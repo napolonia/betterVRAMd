@@ -46,7 +46,7 @@ def handle_run(args: argparse.Namespace) -> int:
         print(result)
         return 0
     finally:
-        manager.shutdown()
+        manager.stop()
 
 
 def handle_chat(args: argparse.Namespace) -> int:
@@ -54,4 +54,4 @@ def handle_chat(args: argparse.Namespace) -> int:
     try:
         return manager.chat(model=args.model)
     finally:
-        manager.shutdown()
+        manager.stop()

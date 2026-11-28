@@ -23,7 +23,7 @@ def handle_status(args: argparse.Namespace) -> int:
         print(status)
         return 0
     finally:
-        manager.shutdown()
+        manager.stop()
 
 
 def handle_version(args: argparse.Namespace) -> int:

@@ -1,4 +1,5 @@
 import argparse
+
 from collections.abc import Sequence
 
 from vramd.cli.commands import register_commands

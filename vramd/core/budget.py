@@ -65,14 +65,19 @@ class ResourceBudgetCalculator:
         used_vram = gpu["used_vram_mb"]
         free_vram = gpu["free_vram_mb"]
 
-        allocatable_vram = max(
-            0,
-            min(
-                self.config.max_vram_mb,
-                free_vram - self.config.minimum_free_vram_mb,
-            ),
-        )
+        allocatable_vram = 0
 
+        if self.config.gpu_enabled:
+            allocatable_vram = max(
+                0,
+                min(
+                    self.config.max_vram_mb,
+                    free_vram - self.config.minimum_free_vram_mb,
+                ),
+            )
+
+        gpu_allowed = allocatable_vram > 0
+        
         gpu_allowed = (
             allocatable_vram > 0
             and self.config.gpu_enabled

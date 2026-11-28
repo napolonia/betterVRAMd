@@ -50,7 +50,7 @@ def _run_manager_operation(operation, *args, **kwargs) -> int:
             print(result)
         return 0
     finally:
-        manager.shutdown()
+        manager.stop()
 
 
 def handle_register(args: argparse.Namespace) -> int:

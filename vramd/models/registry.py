@@ -90,10 +90,19 @@ class ModelRegistry:
 
     def list_models(self) -> list[dict]:
         return [
-            asdict(model)
+            {
+                **asdict(model),
+                "path": str(model.path),
+                "mmproj_path": (
+                    str(model.mmproj_path)
+                    if model.mmproj_path is not None
+                    else None
+                ),
+            }
             for model in self.models.values()
         ]
 
+    
     def discover(self) -> list[Path]:
         """Find main GGUF files without registering them."""
 

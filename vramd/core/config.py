@@ -53,6 +53,7 @@ class VRAMdConfig(BaseModel):
     context_size: int = Field(default=2048, ge=512)
     default_gpu_layers: int = Field(default=10, ge=0)
     threads: int = Field(default=4, ge=1)
+    gpu_offload: str | float = "auto"
     
     # llama-server
     server_host: str = "127.0.0.1"
@@ -105,6 +106,30 @@ class VRAMdConfig(BaseModel):
     def expand_paths(cls, value):
         return Path(value).expanduser()
 
+    @field_validator("gpu_offload", mode="before")
+    @classmethod
+    def validate_gpu_offload(cls, value):
+        if isinstance(value, bool):
+            raise TypeError("gpu_offload cannot be a boolean.")
+
+        if isinstance(value, str):
+            value = value.strip()
+
+            if value in {"auto", "off", "max"}:
+                return value
+
+            try:
+                value = float(value)
+            except ValueError as exc:
+                raise ValueError(
+                    "gpu_offload must be auto, off, max, or a ratio from 0 to 1."
+                ) from exc
+
+        if not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            raise ValueError("gpu_offload ratio must be between 0 and 1.")
+
+        return float(value)
+
 
 TOML_MAPPING = {
     "application": {
@@ -148,6 +173,7 @@ TOML_MAPPING = {
         "context_size": "context_size",
         "default_gpu_layers": "default_gpu_layers",
         "threads": "threads",
+        "gpu_offload": "gpu_offload",
         "server_host": "server_host",
         "server_port": "server_port",
         "server_dynamic_port": "server_dynamic_port",
@@ -156,7 +182,6 @@ TOML_MAPPING = {
         "server_health_check_interval_seconds": "server_health_check_interval_seconds",
         "server_max_parallel_requests": "server_max_parallel_requests",
         "server_api_key_file": "server_api_key_file",
-
     },
     "worker": {
         "use_separate_process": "use_separate_process",

@@ -62,7 +62,7 @@ def handle_shell(args: argparse.Namespace) -> int:
 
         return 0
     finally:
-        manager.shutdown()
+        manager.stop()
 
 
 def handler_with_manager(handler, args, manager):

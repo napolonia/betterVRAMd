@@ -86,10 +86,13 @@ class LifecycleController:
         self,
         name: str,
         budget: ResourceBudget,
-        gpu: str | float = "auto",
+        gpu: str | float | None = None,
     ) -> ModelMemoryEstimate:
         """Select a feasible CPU/GPU configuration without loading."""
         with self._lock:
+            if gpu is None:
+                gpu = self.config.gpu_offload  
+            
             if self.layer_selector is None:
                 raise RuntimeError(
                     "ModelLayerSelector has not been configured."
@@ -136,7 +139,7 @@ class LifecycleController:
         self,
         name: str,
         budget: ResourceBudget,
-        gpu: str | float = "auto",
+        gpu: str | float | None = None,
     ):
         """
         Select, cache and start one model.
@@ -147,6 +150,9 @@ class LifecycleController:
         The caller must supply a current resource budget.
         """
         with self._lock:
+            if gpu is None:
+                gpu = self.config.gpu_offload
+            
             if self.worker is None:
                 raise RuntimeError(
                     "WorkerProcess requires a configuration."
@@ -418,3 +424,28 @@ class LifecycleController:
                     else False
                 ),
             }
+
+    def get_cache_status(self) -> dict:
+        """Return cached model information."""
+        with self._lock:
+            return {
+                "cached_models": self.cache.list_cached(),
+                "count": len(self.cache.list_cached()),
+            }
+
+    def clear_cache(self) -> None:
+        """Clear cached mappings only when no worker can use them."""
+        with self._lock:
+            if self._active_model is not None:
+                raise RuntimeError(
+                    "Cannot clear cache while a model is active. "
+                    "Unload the model first."
+                )
+
+            if self.worker is not None and self.worker.process is not None:
+                raise RuntimeError(
+                    "Cannot clear cache while a worker process "
+                    "is still tracked."
+                )
+
+            self.cache.clear()

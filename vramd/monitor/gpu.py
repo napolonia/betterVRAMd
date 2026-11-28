@@ -33,10 +33,17 @@ class GPUMonitor:
             return
 
         pynvml.nvmlInit()
-        self.handle = pynvml.nvmlDeviceGetHandleByIndex(
-            self.device_index
-        )
-        self.initialized = True
+
+        try:
+            self.handle = pynvml.nvmlDeviceGetHandleByIndex(
+                self.device_index
+            )
+            self.initialized = True
+
+        except Exception:
+            self.handle = None
+            pynvml.nvmlShutdown()
+            raise
 
     def get_snapshot(self) -> GPUMemorySnapshot:
         if not self.initialized or self.handle is None:
@@ -72,7 +79,11 @@ class GPUMonitor:
         return asdict(self.get_snapshot())
 
     def stop(self) -> None:
-        if self.initialized:
+        if not self.initialized:
+            return
+
+        try:
             pynvml.nvmlShutdown()
+        finally:
             self.handle = None
             self.initialized = False

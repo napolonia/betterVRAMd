@@ -336,25 +336,72 @@ Known limitations:
 
 01.6 CLI AND APPLICATION
 
-MODULE: vramd/cli/commands.py
+CLI IMPLEMENTATION
+-----------------
 
-Status : INITIAL STRUCTURE
+CLI package structure exists under vramd/cli/.
 
-Purpose:
-Command-line interface implementation.
+Current modules:
 
-Development notes:
-Complete command implementation remains outstanding.
+  __init__.py
+  main.py
+  commands.py
+  application.py
+  model.py
+  resource.py
+  inference.py
+  queue.py
+  cache.py
+  config.py
+  shell.py
 
-MODULE: vramd/main.py
+IMPLEMENTATION STATUS:
 
-Status : INITIAL STRUCTURE
+- CLI architecture and command conventions: ESTABLISHED.
+- Argument parsing and command dispatch: INITIAL STRUCTURE.
+- Command registration: INITIAL STRUCTURE.
+- Application command handling: INITIAL STRUCTURE.
+- Model management commands: INITIAL IMPLEMENTATION.
+- Resource management commands: INITIAL IMPLEMENTATION.
+- Inference commands: INITIAL STRUCTURE.
+- Queue commands: INITIAL IMPLEMENTATION.
+- Cache commands: INITIAL IMPLEMENTATION.
+- Configuration commands: INITIAL IMPLEMENTATION.
+- Interactive shell: INITIAL STRUCTURE.
+- Application startup/shutdown integration: INCOMPLETE.
 
-Purpose:
-Application entry point.
+IMPORTANT:
 
-Development notes:
-Application startup and shutdown integration remain outstanding.
+Existing command modules must not be considered fully implemented
+or validated merely because their handlers and argument definitions
+exist.
+
+The CLI requires a systematic source review before further
+implementation.
+
+ARCHITECTURAL REQUIREMENTS:
+
+- All CLI operations must use VRAMDManager.
+- CLI modules must not instantiate individual system components.
+- Lifecycle operations must remain under LifecycleController.
+- WorkerProcess remains the exclusive owner of the server process.
+- The CLI must not bypass resource budgeting or model selection.
+
+CURRENT TASK:
+
+Review the existing CLI package, beginning with:
+
+  1. vramd/cli/main.py
+  2. vramd/cli/commands.py
+  3. vramd/cli/application.py
+
+Review the remaining command modules afterward.
+
+TESTING STATUS:
+
+CLI implementation has not been integrated or tested.
+No inference, model loading or integrated testing has been performed.
+
 
 01.7 CONFIGURATION FILES
 
@@ -430,6 +477,36 @@ The intended model loading sequence is:
 Manager-level loading orchestration has been implemented.
 
 The complete path has not been integration-tested.
+
+MANAGER OPERATION SERIALIZATION
+
+VRAMDManager uses an operation lock to serialize operations
+that may affect model state, resource decisions or inference.
+
+The lock currently protects:
+
+- Application start and stop operations.
+- Model loading and unloading.
+- Model configuration selection.
+- Model memory estimation.
+- Single-request execution through execute_next().
+
+This prevents conflicting manager operations from running
+concurrently.
+
+The lock may remain held during inference execution.
+This is intentional under the current single-request
+execution design.
+
+The manager remains the central application coordinator.
+Component ownership and lifecycle responsibilities remain
+unchanged.
+
+IMPLEMENTATION STATUS:
+
+Locking changes have been reviewed and saved.
+They remain untested.
+
 
 02.4 UNLOADING FLOW
 
@@ -626,6 +703,10 @@ GPU Loading Tests : DEFERRED
 Resource Tests : DEFERRED
 Lifecycle Integration : DEFERRED
 Worker Integration : DEFERRED
+
+Recent manager, lifecycle, scheduler, worker and model-layer
+changes have been reviewed and saved.
+
 
 06.2 CURRENT RESTRICTIONS
 

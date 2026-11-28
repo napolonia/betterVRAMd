@@ -32,7 +32,7 @@ def _run(operation) -> int:
             print(result)
         return 0
     finally:
-        manager.shutdown()
+        manager.stop()
 
 
 def handle_status(args: argparse.Namespace) -> int:

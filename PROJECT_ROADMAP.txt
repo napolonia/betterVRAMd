@@ -58,20 +58,20 @@ Current implementation restrictions:
      [FUTURE]
 
 [09] Establish CLI architecture and command conventions.
-     [COMPLETED - ARCHITECTURE ESTABLISHED]
+     [COMPLETED]
 
 [10] Review existing CLI package structure and implementation.
-     [NEXT TASK]
+     [CURRENT TASK]
 
-[11] Implement CLI command interface.
-     [NOT STARTED]
+[11] Implement and complete CLI commands.
+     [SCAFFOLDING EXISTS - INCOMPLETE]
 
 [12] Implement interactive terminal mode.
-     [PLANNED]
+     [PLANNED - INITIAL SCAFFOLDING EXISTS]
 
 [13] Complete application entry point and startup/shutdown integration.
-     [INITIAL STRUCTURE]
-
+     [INITIAL STRUCTURE - INCOMPLETE]
+     
 [14] Implement integrated error handling and logging.
      [PARTIAL]
 
@@ -91,42 +91,51 @@ Current implementation restrictions:
 03. CURRENT DEVELOPMENT TASK
 ===============================================================================
 
-TASK: Establish CLI architecture and command conventions.
+TASK: Review existing CLI package structure and implementation.
 
 OBJECTIVE:
 
-Design a professional command-line interface inspired by llama.cpp.
+Review the existing CLI scaffolding and establish a reliable
+implementation baseline before completing CLI functionality.
 
 SCOPE:
 
-- Define CLI command organization.
-- Define command naming and argument conventions.
-- Define model management commands.
-- Define resource management commands.
-- Define inference commands.
-- Define interactive terminal behaviour.
-- Define CLI-to-VRAMDManager integration.
-- Establish future compatibility with the HTTP API.
+- Review CLI entry point and argument parsing.
+- Review command registration and dispatch.
+- Review application startup and shutdown integration.
+- Review model management commands.
+- Review resource management commands.
+- Review inference and queue commands.
+- Review cache and configuration commands.
+- Review interactive shell scaffolding.
+- Verify CLI-to-VRAMDManager integration.
+- Identify incomplete functionality and architectural issues.
 
 IMPLEMENTATION STATUS:
 
-CLI has not been implemented.
+CLI architecture and command conventions have been established.
 
-The files under vramd/cli/ currently contain no implemented CLI
-functionality.
+Initial CLI scaffolding exists under vramd/cli/.
+
+Command functionality remains incomplete.
+Application integration requires further work.
 
 ACCEPTANCE CRITERIA:
 
-- CLI architecture is documented and approved.
-- Command responsibilities are clearly defined.
-- CLI does not bypass VRAMDManager.
-- Existing lifecycle and resource ownership rules are preserved.
-- Implementation can proceed incrementally.
+- Existing CLI modules have been reviewed.
+- Command responsibilities and ownership are preserved.
+- All commands use VRAMDManager for application coordination.
+- Lifecycle and resource-management restrictions are preserved.
+- Missing functionality and required changes are identified.
+- An incremental implementation plan is agreed.
 
 FIRST ACTION:
 
-Design the CLI command structure before writing implementation code.
+Review the current local CLI source, beginning with its
+entry point, parser and command registration.
 
+
+===============================================================================
 
 ===============================================================================
 04. NEXT TASKS
@@ -179,30 +188,21 @@ Do not repeat these reviews without a specific new issue.
 
 LAST COMPLETED:
   Manager and scheduler integration review.
+  CLI architecture and command conventions established.
 
 CURRENT POSITION:
   Core infrastructure implementation is progressing.
-  Manager and scheduler integration review is complete for the methods
-  examined in the current development sequence.
-
+  Initial CLI scaffolding exists, but command functionality
+  and application integration remain incomplete.
 
 NEXT ACTION:
-Continue CLI architecture design.
-Define command groups, command syntax, inference interaction
-and interactive terminal behaviour.
+  Review the existing CLI package, beginning with its entry
+  point, parser and command registration.
 
-Do not begin implementation until the CLI architecture
-has been discussed and approved.
+Do not begin implementation until the existing source has
+been reviewed and the required changes agreed.
+
 HTTP API and Web Interface remain future development phases.
-
-SOURCE OF TRUTH:
-Current local files supplied by the user.
-
-TESTING:
-No tests or inference have been run.
-Do not run inference, load models or perform integrated testing.
-
-
 
 ===============================================================================
 07. FUTURE DEVELOPMENT PHASES

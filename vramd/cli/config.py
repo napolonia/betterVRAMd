@@ -30,7 +30,7 @@ def handle_show(args: argparse.Namespace) -> int:
         print(manager.get_config())
         return 0
     finally:
-        manager.shutdown()
+        manager.stop()
 
 
 def handle_validate(args: argparse.Namespace) -> int:
@@ -40,4 +40,4 @@ def handle_validate(args: argparse.Namespace) -> int:
         print("Configuration is valid.")
         return 0
     finally:
-        manager.shutdown()
+        manager.stop()

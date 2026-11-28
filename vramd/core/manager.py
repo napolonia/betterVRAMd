@@ -2,7 +2,6 @@
 """Central application manager for betterVRAMd."""
 import threading
 from enum import Enum
-from pathlib import Path
 from typing import Any, Protocol
 
 from vramd.core.budget import ResourceBudgetCalculator
@@ -169,12 +168,13 @@ class VRAMdManager:
 
                 cleanup_errors = self._stop_started_components()
 
-                try:
-                    self.lifecycle.shutdown()
-                except Exception as cleanup_error:
-                    cleanup_errors.append(
-                        f"lifecycle: {cleanup_error}"
-                    )
+                if not cleanup_errors:
+                    try:
+                        self.lifecycle.shutdown()
+                    except Exception as cleanup_error:
+                        cleanup_errors.append(
+                            f"lifecycle: {cleanup_error}"
+                        )
 
                 if cleanup_errors:
                     self.last_error += (
@@ -208,10 +208,11 @@ class VRAMdManager:
 
             errors = self._stop_started_components()
 
-            try:
-                self.lifecycle.shutdown()
-            except Exception as error:
-                errors.append(f"lifecycle: {error}")
+            if not errors:
+                try:
+                    self.lifecycle.shutdown()
+                except Exception as error:
+                    errors.append(f"lifecycle: {error}")
 
             if errors:
                 self.state = ManagerState.FAILED
@@ -300,40 +301,50 @@ class VRAMdManager:
     ) -> dict:
         """Estimate model memory requirements without loading it."""
 
-        metadata = self.lifecycle.inspect_model(name)
-        budget = self.get_resource_budget()
+        with self._operation_lock:
+            metadata = self.lifecycle.inspect_model(name)
+            budget = self.get_resource_budget()
 
-        estimate = self.memory_estimator.estimate(
-            metadata=metadata,
-            budget=budget,
-            gpu_layers=gpu_layers,
-        )
+            estimate = self.memory_estimator.estimate(
+                metadata=metadata,
+                budget=budget,
+                gpu_layers=gpu_layers,
+            )
 
-        return self.memory_estimator.to_dict(estimate)
+            return self.memory_estimator.to_dict(estimate)
 
     def select_model_configuration(
         self,
         name: str,
-        gpu: str | float = "auto",
+        gpu: str | float | None = None,
     ) -> dict:
-        budget = self.get_resource_budget()
+        """Select a feasible model configuration without loading it."""
 
-        estimate = self.lifecycle.select_model_configuration(
-            name=name,
-            budget=budget,
-            gpu=gpu,
-        )
+        with self._operation_lock:
+            if gpu is None:
+                gpu = self.config.gpu_offload
 
-        return self.memory_estimator.to_dict(estimate)
+            budget = self.get_resource_budget()
+
+            estimate = self.lifecycle.select_model_configuration(
+                name=name,
+                budget=budget,
+                gpu=gpu,
+            )
+
+            return self.memory_estimator.to_dict(estimate)
 
     def load_model(
         self,
         name: str,
-        gpu: str | float = "auto",
+        gpu: str | float | None = None,
     ):
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("VRAMDManager is not running.")
+
+            if gpu is None:
+                gpu = self.config.gpu_offload
 
             budget = self.get_resource_budget()
 
@@ -342,9 +353,9 @@ class VRAMdManager:
                 budget=budget,
                 gpu=gpu,
             )
-
-    def unload_model(self, name: str) -> None:
-        """Unload a model through the lifecycle controller."""
+        
+    def unload_model(self, name: str | None = None) -> None:
+        """Unload the specified model or the currently active model."""
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
@@ -352,7 +363,16 @@ class VRAMdManager:
                     "Model unloading requires a running manager."
                 )
 
-            self.lifecycle.unload_model(name)
+            target = (
+                self.lifecycle.active_model
+                if name is None
+                else name
+            )
+
+            if target is None:
+                return
+
+            self.lifecycle.unload_model(target)
 
     def execute_next(self) -> InferenceRequest | None:
         """Execute the next queued inference request, if one is available."""
@@ -398,8 +418,6 @@ class VRAMdManager:
             
             return self.scheduler.complete(request.request_id, result)
 
-    # Model registry operations.
-
     # Model management.
 
     def register_model(self, path: str):
@@ -414,10 +432,16 @@ class VRAMdManager:
 
     def get_model_info(self, name: str) -> dict:
         """Return registered model metadata."""
-
         from dataclasses import asdict
 
-        return asdict(self.model_registry.get(name))
+        info = asdict(self.model_registry.get(name))
+        info["path"] = str(info["path"])
+        info["mmproj_path"] = (
+            str(info["mmproj_path"])
+            if info["mmproj_path"] is not None
+            else None
+        )
+        return info
 
     def inspect_model(self, name: str) -> dict:
         """Inspect model metadata without loading its weights."""
@@ -463,15 +487,38 @@ class VRAMdManager:
     # Cache operations.
 
     def get_cache_status(self) -> dict:
-        raise NotImplementedError
+        """Return cache status through the lifecycle controller."""
+        return self.lifecycle.get_cache_status()
 
     def clear_cache(self) -> None:
-        raise NotImplementedError
+        """Clear cached model mappings safely."""
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "Cache management requires a running manager."
+                )
+
+            self.lifecycle.clear_cache()
 
     # Configuration operations.
 
     def get_config(self) -> dict:
-        raise NotImplementedError
+        """Return the active application configuration."""
+        return self.config.model_dump(mode="json")
 
     def validate_config(self) -> dict:
-        raise NotImplementedError
+        """Validate the active application configuration."""
+        try:
+            VRAMdConfig.model_validate(
+                self.config.model_dump()
+            )
+        except Exception as exc:
+            return {
+                "valid": False,
+                "error": str(exc),
+            }
+
+        return {
+            "valid": True,
+            "error": None,
+        }

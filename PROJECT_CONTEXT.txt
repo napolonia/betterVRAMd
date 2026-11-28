@@ -1911,16 +1911,29 @@ The following restrictions apply to every interface:
 
 16.8 IMPLEMENTATION STATUS
 
-The interface architecture is established at a conceptual level.
+The interface architecture is established.
 
-CLI implementation: Not started.
-Interactive terminal: Planned.
-HTTP API server: Planned.
-Web interface: Planned.
+CLI:
+- Command architecture and conventions established.
+- Initial CLI package and command scaffolding exist.
+- Functional command implementation remains incomplete.
 
-Exact command syntax, API endpoints, authentication,
-frontend technology and deployment configuration
-remain future design decisions.
+Interactive terminal:
+- Architecture established.
+- Initial shell scaffolding exists.
+- Functional implementation remains incomplete.
+
+HTTP API server:
+- Planned for a future development phase.
+
+Web interface:
+- Planned for a future development phase.
+
+The presence of CLI modules does not imply that all
+commands or application integration are functional.
+
+Implementation and testing status are maintained
+in PROJECT_DEV.txt.
 
 ===============================================================================
 MODEL RESIDENCY AND GPU OFFLOAD POLICY
@@ -2009,6 +2022,18 @@ of equivalent VRAM consumption.
 
 Actual memory requirements depend on model architecture,
 layer sizes, context size, KV cache and backend allocations.
+
+The GPU offload policy is an application-level configuration
+passed through the model configuration and loading process.
+
+The policy supports automatic selection, CPU-only operation,
+maximum GPU offloading and a user-defined offload ratio.
+
+The requested policy does not guarantee a particular
+GPU-layer count or actual memory allocation.
+
+Actual configuration selection remains subject to
+ResourceBudget and ModelLayerSelector.
 
 17.4 CONFIGURATION
 
@@ -2108,7 +2133,7 @@ must evaluate:
 - Context and KV cache requirements.
 - Backend runtime overhead.
 
-The Resource Selector determines feasible configurations.
+The ModelLayerSelector determines feasible configurations.
 
 The LifecycleController coordinates the required transitions.
 
@@ -2146,7 +2171,7 @@ Implementation status:
 - Hybrid residency: Architecture established.
 - CPU-only residency: Architecture established.
 - Unloaded residency: Existing lifecycle concept.
-- GPU offload CLI option: Planned.
+- GPU offload CLI option: Initial argument support exists; integration and behaviour require completion
 - Automatic residency selection: Planned.
 - Residency transitions: Requires implementation review.
 - RAM cache integration: Requires implementation review.
@@ -2428,13 +2453,17 @@ LifecycleController remain shared infrastructure.
 
 18.13 IMPLEMENTATION STATUS
 
-CLI architecture: Established conceptually.
-CLI command implementation: Not started.
-Interactive shell: Planned.
+CLI architecture: Established.
+CLI package: Initial scaffolding exists.
+CLI commands: Partially implemented; functionality incomplete.
+Interactive shell: Initial scaffolding exists.
 ConversationManager: Planned.
-GPU offload CLI option: Planned.
+GPU offload policy: Established.
 HTTP API: Future phase.
 Web interface: Future phase.
+
+Implementation and testing status are maintained
+in PROJECT_DEV.txt and PROJECT_ROADMAP.txt.
 
 ===============================================================================
 ===============================================================================
