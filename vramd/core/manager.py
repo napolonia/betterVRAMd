@@ -192,6 +192,7 @@ class VRAMdManager:
             if self.state == ManagerState.STOPPED:
                 try:
                     self.lifecycle.shutdown()
+                    self.last_error = None
                 except Exception as error:
                     self.state = ManagerState.FAILED
                     self.last_error = str(error)
@@ -400,8 +401,10 @@ class VRAMdManager:
                     stop=request.stop,
                     timeout=request.timeout,
                 )
-
-                return self.scheduler.complete(request.request_id, result)
-
+            
             except Exception as exc:
                 return self.scheduler.fail(request.request_id, str(exc))
+            
+            return self.scheduler.complete(request.request_id, result)
+
+            

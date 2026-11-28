@@ -1,63 +1,65 @@
 =============================================================================== 
 betterVRAMd PROJECT DEVELOPMENT STATUS
 
-Document : PROJECT_DEV.txt Project : betterVRAMd Phase : 
-1 - Core Infrastructure Status : Implementation In Progress Testing : 
-Deferred Last Updated : 2026-11-28.13.05 
-Document Role : Live Development Tracking
+Document : PROJECT_DEV.txt
+Project : betterVRAMd
+Phase : 1 - Core Infrastructure
+Status : Implementation In Progress
+Testing : Deferred
+Last Updated : 2026-11-28.16.43
+Document Role : Implementation Status and Technical Development Record
 
-=============================================================================== DEVELOPMENT STATUS AND RULES
+===============================================================================
+DEVELOPMENT STATUS AND RULES
 
 This document tracks the actual implementation progress of betterVRAMd.
 
 It records:
+- Implemented modules.
+- Partially implemented modules.
+- Future modules.
+- Known implementation limitations.
+- Development decisions.
+- Testing status.
+Operational roadmap, current task, priorities and session handoff are
+maintained in PROJECT_ROADMAP.txt.
 
-Implemented modules.
-Partially implemented modules.
-Future modules.
-Known implementation limitations.
-Development decisions.
-Outstanding work.
-Testing status.
-Immediate development priorities.
+IMPORTANT:
+Implementation does not imply successful testing.
 
-IMPORTANT: Implementation does not imply successful testing.
-
-Unless explicitly stated otherwise, module statuses describe implementation progress only.
+Unless explicitly stated otherwise, module statuses describe implementation
+progress only.
 
 No integrated testing has been performed during the current development phase.
 
 00.1 CURRENT DEVELOPMENT PHASE
 
-Phase : 1 - Core Infrastructure Implementation : In Progress Integrated Tests : Deferred Inference Tests : Prohibited During Current Development
+Phase : 1 - Core Infrastructure
+Implementation : In Progress
+Integrated Tests : Deferred
+Inference Tests : Prohibited During Current Development
 
 00.2 DEVELOPMENT RESTRICTIONS
 
 [01] Do not run inference tests during current development.
-
 [02] Do not unnecessarily load models.
-
 [03] Avoid unnecessary GPU workloads and allocations.
-
 [04] Preserve the existing working Python environment.
-
 [05] Do not recreate the virtual environment unnecessarily.
-
 [06] Prefer small, reviewable changes.
-
-[07] Preserve established architectural decisions unless a justified improvement is identified.
-
+[07] Preserve established architectural decisions unless a justified
+improvement is identified.
 [08] Update this document when implementation status changes.
-
 [09] Review one logical change at a time.
-
 [10] Obtain user approval before proceeding with implementation changes.
 
-=============================================================================== IMPLEMENTED MODULES
+===============================================================================
+IMPLEMENTED MODULES
 
 The following modules have been implemented or have an initial implementation.
 
-Their status does not imply integrated testing or complete architectural validation.
+Their status does not imply integrated testing or complete architectural
+validation.
 
 01.1 CORE
 
@@ -65,172 +67,152 @@ MODULE: vramd/core/config.py
 
 Status : IMPLEMENTED
 
-Purpose: TOML configuration and environment overrides.
+Purpose:
+TOML configuration and environment overrides.
 
 Responsibilities:
-
-Load application configuration.
-Read TOML configuration.
-Apply environment variable overrides.
-Provide configuration through VRAMDConfig.
-
-
+- Load application configuration.
+- Read TOML configuration.
+- Apply environment variable overrides.
+- Provide configuration through VRAMDConfig.
 MODULE: vramd/core/manager.py
 
-Status : IMPLEMENTATION ADVANCED — REVIEWED AREAS UPDATED — UNTESTED
+Status : IMPLEMENTATION ADVANCED - REVIEWED AREAS UPDATED - UNTESTED
 
-Purpose: Central application coordinator.
+Purpose:
+Central application coordinator.
 
 Implemented functionality:
-
-Owns ModelRegistry.
-Owns RAMCacheManager.
-Owns ModelMetadataInspector.
-Owns ModelMemoryEstimator.
-Owns ModelLayerSelector.
-Owns LifecycleController.
-Owns InferenceScheduler.
-Owns system and GPU monitoring components.
-Provides resource-budget calculation.
-Provides model memory estimation.
-Provides model configuration selection.
-Provides application status reporting.
-Delegates lifecycle status reporting to LifecycleController.
-Obtains a fresh ResourceBudget before model loading.
-Delegates model loading to LifecycleController.
-Delegates model unloading to LifecycleController.
-Coordinates scheduler requests with backend execution through execute_next().
-Validates manager running state before request execution.
-Checks requested model identity against the active model.
-Checks backend availability and readiness.
-Records request completion or failure through InferenceScheduler.
-Uses a manager-level threading.RLock to serialize start, stop,
-load_model, unload_model and execute_next operations.
-
+- Owns ModelRegistry.
+- Owns RAMCacheManager.
+- Owns ModelMetadataInspector.
+- Owns ModelMemoryEstimator.
+- Owns ModelLayerSelector.
+- Owns LifecycleController.
+- Owns InferenceScheduler.
+- Owns system and GPU monitoring components.
+- Provides resource-budget calculation.
+- Provides model memory estimation.
+- Provides model configuration selection.
+- Provides application status reporting.
+- Delegates lifecycle status reporting to LifecycleController.
+- Obtains a fresh ResourceBudget before model loading.
+- Delegates model loading to LifecycleController.
+- Delegates model unloading to LifecycleController.
+- Coordinates scheduler requests with backend execution through
+  execute_next().
+- Validates manager running state before request execution.
+- Checks requested model identity against the active model.
+- Checks backend availability and readiness.
+- Records request completion or failure through InferenceScheduler.
+- Uses a manager-level threading.RLock to serialize start, stop,
+  load_model, unload_model and execute_next operations.
 Reviewed integration details:
-
-LifecycleController exposes active_model.
-LifecycleController exposes the active backend.
-Manager execution uses these interfaces.
-Completion and failure return request snapshots.
-Manager execution no longer depends on retrieving a request
-after scheduler history pruning.
-
+- LifecycleController exposes active_model.
+- LifecycleController exposes the active backend.
+- Manager execution uses these interfaces.
+- Completion and failure return request snapshots.
+- Manager execution no longer depends on retrieving a request after
+  scheduler history pruning.
 Outstanding:
-
-Review remaining manager/lifecycle failure-state interactions.
-Review scheduler dispatch and request-state edge cases.
-Complete broader architecture review.
-
+- Complete broader architecture review when required by the roadmap.
+- Address specific manager/lifecycle failure-state issues if identified
+  by implementation work or later testing.
 IMPORTANT:
-
 These changes are saved locally but remain untested.
+
 The manager lock serializes operations made through VRAMDManager.
 It does not protect direct LifecycleController calls made outside
 the manager.
 
-
 MODULE: vramd/core/lifecycle.py
 
-Status : IMPLEMENTATION SUBSTANTIALLY ADVANCED REVIEWED — CHANGES SAVED UNTESTED
+Status : IMPLEMENTATION SUBSTANTIALLY ADVANCED - REVIEWED - SAVED - UNTESTED
 
-Purpose: Model lifecycle coordination.
+Purpose:
+Model lifecycle coordination.
 
 Implemented functionality:
-
-Model registration and unregistration coordination.
-Read-only metadata inspection.
-GPU-layer configuration selection.
-ResourceBudget integration.
-Model feasibility validation before caching.
-Single-active-model enforcement.
-Single-worker enforcement.
-RAM cache loading and unloading coordination.
-Worker startup and readiness coordination.
-Multimodal projector path forwarding.
-Failed-start cleanup.
-Protection against releasing mappings while workers remain tracked.
-Stale worker reference handling.
-Model residency state reporting.
-Lifecycle status reporting.
-Cache warming control.
-Application shutdown cleanup.
-Thread-safe lifecycle operations using threading.RLock.
-Worker tracking helper.
-
+- Model registration and unregistration coordination.
+- Read-only metadata inspection.
+- GPU-layer configuration selection.
+- ResourceBudget integration.
+- Model feasibility validation before caching.
+- Single-active-model enforcement.
+- Single-worker enforcement.
+- RAM cache loading and unloading coordination.
+- Worker startup and readiness coordination.
+- Multimodal projector path forwarding.
+- Failed-start cleanup.
+- Protection against releasing mappings while workers remain tracked.
+- Stale worker reference handling.
+- Model residency state reporting.
+- Lifecycle status reporting.
+- Cache warming control.
+- Application shutdown cleanup.
+- Thread-safe lifecycle operations using threading.RLock.
+- Worker tracking helper.
 Additional implementation details:
-
-_active_model tracks the model associated with the current lifecycle operation.
-Startup failure handling preserves the model mapping if the worker process remains tracked.
-Cache mappings created before a loading attempt are preserved when that attempt fails.
-Cache cleanup failures are reported rather than silently discarded.
-Existing worker references are checked before new loading.
-
-
+- _active_model tracks the model associated with the current lifecycle
+  operation.
+- Startup failure handling preserves the model mapping if the worker
+  process remains tracked.
+- Cache mappings created before a loading attempt are preserved when
+  that attempt fails.
+- Cache cleanup failures are reported rather than silently discarded.
+- Existing worker references are checked before new loading.
 Outstanding:
-
-Review remaining manager/lifecycle failure-state interactions.
-Complete GPU memory reclamation verification.
-Review multimodal memory estimation and residency.
-Complete broader lifecycle and architecture validation.
-
-
+- Complete GPU memory reclamation verification.
+- Review multimodal memory estimation and residency.
+- Complete broader lifecycle and architecture validation as required.
 IMPORTANT:
-
-The LifecycleController coordinates model lifecycle decisions.
+LifecycleController coordinates model lifecycle decisions.
 
 It does not own subprocess creation or termination.
 
 WorkerProcess exclusively owns the llama-server subprocess.
 
-
 MODULE: vramd/core/scheduler.py
 
-Status : REVIEWED AREAS UPDATED — IMPLEMENTATION IMPROVEMENTS SAVED — UNTESTED
+Status : REVIEWED AREAS UPDATED - IMPLEMENTATION IMPROVEMENTS SAVED - UNTESTED
 
-Purpose: Inference request scheduling, priority ordering and queue management.
+Purpose:
+Inference request scheduling, priority ordering and queue management.
 
 Implemented functionality:
-
-Request registration and validation.
-Priority-based heap queue.
-FIFO ordering for equal priorities.
-Explicit request lifecycle states.
-Request completion, failure and cancellation.
-Configurable terminal history retention.
-Automatic pruning of oldest terminal requests.
-Protection of queued and running requests during pruning.
-Thread-safe access using threading.RLock.
-Single-running-request enforcement.
-Safe handling of stale queue entries.
-Shallow-copy snapshots through get_request() and list_requests().
-Internal request retrieval through _get_request_unlocked().
-Scheduler statistics through get_status().
-Priority type validation.
-Generation parameter storage and validation.
-Validation of max_tokens, temperature, top_p and timeout.
-Stop sequence validation and normalization into immutable tuples.
-
+- Request registration and validation.
+- Priority-based heap queue.
+- FIFO ordering for equal priorities.
+- Explicit request lifecycle states.
+- Request completion, failure and cancellation.
+- Configurable terminal history retention.
+- Automatic pruning of oldest terminal requests.
+- Protection of queued and running requests during pruning.
+- Thread-safe access using threading.RLock.
+- Single-running-request enforcement.
+- Safe handling of stale queue entries.
+- Shallow-copy snapshots through get_request() and list_requests().
+- Internal request retrieval through _get_request_unlocked().
+- Scheduler statistics through get_status().
+- Priority type validation.
+- Generation parameter storage and validation.
+- Validation of max_tokens, temperature, top_p and timeout.
+- Stop sequence validation and normalization into immutable tuples.
 Recent corrections:
-
-complete() and fail() return shallow copies of terminal requests
-before history pruning.
-This allows VRAMDManager.execute_next() to return the request result
-even when scheduler_history_limit is zero.
-A zero history limit therefore removes terminal requests from
-scheduler storage without preventing the caller from receiving
-the completed or failed request.
-
+- complete() and fail() return shallow copies of terminal requests
+  before history pruning.
+- This allows VRAMDManager.execute_next() to return the request result
+  even when scheduler_history_limit is zero.
+- A zero history limit removes terminal requests from scheduler storage
+  without preventing the caller from receiving the completed or failed
+  request.
 Known limitations:
-
-Mutable nested fields such as result remain shared references
-in shallow copies.
-Scheduler execution is coordinated externally by VRAMDManager.
-The complete scheduler dispatch path has not been tested.
-Direct InferenceRequest construction can bypass submit() validation.
-
+- Mutable nested fields such as result remain shared references in
+  shallow copies.
+- Scheduler execution is coordinated externally by VRAMDManager.
+- The complete scheduler dispatch path has not been tested.
+- Direct InferenceRequest construction can bypass submit() validation.
 All changes are saved locally but remain untested.
-
 
 01.2 MODELS
 
@@ -238,31 +220,36 @@ MODULE: vramd/models/registry.py
 
 Status : IMPLEMENTED
 
-Purpose: Model registration and identity management.
+Purpose:
+Model registration and identity management.
 
 MODULE: vramd/models/cache.py
 
 Status : IMPLEMENTED
 
-Purpose: Model file memory mapping and cache management.
+Purpose:
+Model file memory mapping and cache management.
 
 MODULE: vramd/models/metadata.py
 
 Status : IMPLEMENTED
 
-Purpose: Read-only GGUF metadata inspection.
+Purpose:
+Read-only GGUF metadata inspection.
 
 MODULE: vramd/models/estimator.py
 
 Status : IMPLEMENTED
 
-Purpose: Model memory requirement estimation.
+Purpose:
+Model memory requirement estimation.
 
 MODULE: vramd/models/selector.py
 
 Status : IMPLEMENTED
 
-Purpose: Selection of feasible CPU/GPU inference configurations.
+Purpose:
+Selection of feasible CPU/GPU inference configurations.
 
 01.3 MONITORING
 
@@ -270,13 +257,15 @@ MODULE: vramd/monitor/system.py
 
 Status : IMPLEMENTED
 
-Purpose: System resource monitoring.
+Purpose:
+System resource monitoring.
 
 MODULE: vramd/monitor/gpu.py
 
 Status : IMPLEMENTED
 
-Purpose: GPU resource monitoring.
+Purpose:
+GPU resource monitoring.
 
 01.4 INFERENCE
 
@@ -284,37 +273,37 @@ MODULE: vramd/inference/base.py
 
 Status : IMPLEMENTED
 
-Purpose: Common inference backend interface and result types.
+Purpose:
+Common inference backend interface and result types.
 
 MODULE: vramd/inference/llama_cpp.py
 
 Status : IMPLEMENTED
 
-Purpose: Persistent llama-server HTTP backend and command builder.
+Purpose:
+Persistent llama-server HTTP backend and command builder.
 
 Responsibilities:
-
-Validate configured executable.
-Validate model paths.
-Build llama-server commands.
-Communicate with the running server through HTTP.
-Provide readiness checks.
-Provide inference requests.
-Support optional multimodal projector arguments.
-
+- Validate configured executable.
+- Validate model paths.
+- Build llama-server commands.
+- Communicate with the running server through HTTP.
+- Provide readiness checks.
+- Provide inference requests.
+- Support optional multimodal projector arguments.
 Ownership restriction:
-
 Process creation and termination are not the responsibility of this module.
 
 MODULE: vramd/inference/llama_cli.py
 
 Status : FUTURE
 
-Purpose: Optional alternative inference backend.
+Purpose:
+Optional alternative inference backend.
 
 Development note:
-
-Not required for the initial implementation unless a specific requirement justifies its inclusion.
+Not required for the initial implementation unless a specific requirement
+justifies its inclusion.
 
 01.5 WORKER
 
@@ -324,28 +313,26 @@ Status : EMPTY PACKAGE INITIALIZER
 
 MODULE: vramd/worker/process.py
 
-Status : IMPLEMENTED REVIEWED — CHANGES SAVED UNTESTED
+Status : IMPLEMENTED - REVIEWED - CHANGES SAVED - UNTESTED
 
-Purpose: llama-server subprocess lifecycle management.
+Purpose:
+llama-server subprocess lifecycle management.
 
 Responsibilities:
-
-Create and own the inference subprocess.
-Monitor process startup and termination.
-Handle graceful shutdown.
-Handle forced shutdown.
-Track the selected server port.
-Monitor startup readiness.
-Detect premature process termination.
-Clean up failed startup attempts.
-Retain process references when cleanup fails.
-Expose the associated backend.
-
+- Create and own the inference subprocess.
+- Monitor process startup and termination.
+- Handle graceful shutdown.
+- Handle forced shutdown.
+- Track the selected server port.
+- Monitor startup readiness.
+- Detect premature process termination.
+- Clean up failed startup attempts.
+- Retain process references when cleanup fails.
+- Expose the associated backend.
 Known limitations:
-
-Dynamic port selection has a possible allocation race.
-Restart-on-crash policy is not implemented.
-GPU memory reclamation verification is not implemented.
+- Dynamic port selection has a possible allocation race.
+- Restart-on-crash policy is not implemented.
+- GPU memory reclamation verification is not implemented.
 
 01.6 CLI AND APPLICATION
 
@@ -353,20 +340,20 @@ MODULE: vramd/cli/commands.py
 
 Status : INITIAL STRUCTURE
 
-Purpose: Command-line interface implementation.
+Purpose:
+Command-line interface implementation.
 
 Development notes:
-
 Complete command implementation remains outstanding.
 
 MODULE: vramd/main.py
 
 Status : INITIAL STRUCTURE
 
-Purpose: Application entry point.
+Purpose:
+Application entry point.
 
 Development notes:
-
 Application startup and shutdown integration remain outstanding.
 
 01.7 CONFIGURATION FILES
@@ -376,135 +363,126 @@ FILE: config/default.toml
 Status : IMPLEMENTED
 
 Includes:
-
-Application configuration.
-llama-server configuration.
-Worker lifecycle settings.
-Resource management settings.
-Scheduler configuration.
-=============================================================================== CURRENT INFERENCE ARCHITECTURE
+- Application configuration.
+- llama-server configuration.
+- Worker lifecycle settings.
+- Resource management settings.
+- Scheduler configuration.
+===============================================================================
+CURRENT INFERENCE ARCHITECTURE
 
 02.1 PRIMARY BACKEND
 
-Primary Backend : llama-server Optional Backend : llama-cli (Future)
+Primary Backend : llama-server
+Optional Backend : llama-cli (Future)
 
 llama-server is the primary inference backend.
 
 02.2 COMPONENT OWNERSHIP
 
-VRAMdManager:
-
+VRAMDManager:
 Central application coordinator.
-
 Owns and coordinates application-level components.
 
 LifecycleController:
-
 Coordinates model registration, residency, loading and unloading.
 
 WorkerProcess:
-
 Owns llama-server subprocess creation, monitoring and termination.
 
 LlamaCppBackend:
-
 Communicates with the running llama-server through HTTP.
 
 RAMCacheManager:
-
 Manages model file memory mappings.
 
 ModelRegistry:
-
 Manages registered model identities.
 
 InferenceScheduler:
-
 Manages inference request ordering, queueing and request states.
 
 ResourceBudgetCalculator:
-
 Calculates available RAM and VRAM budgets.
 
 ModelLayerSelector:
-
-Selects feasible CPU/GPU configurations using model estimates and current resource budgets.
+Selects feasible CPU/GPU configurations using model estimates and
+current resource budgets.
 
 02.3 LIFECYCLE AND LOADING FLOW
 
 The intended model loading sequence is:
 
-[01] VRAMdManager receives a model loading request.
-
-[02] VRAMdManager obtains current system and GPU measurements.
-
+[01] VRAMDManager receives a model loading request.
+[02] VRAMDManager obtains current system and GPU measurements.
 [03] ResourceBudgetCalculator calculates the current budget.
-
 [04] LifecycleController retrieves model information.
-
 [05] ModelMetadataInspector provides model metadata.
-
 [06] ModelMemoryEstimator estimates model requirements.
-
 [07] ModelLayerSelector selects a feasible configuration.
-
 [08] LifecycleController validates feasibility.
-
 [09] RAMCacheManager creates the model mapping.
-
 [10] WorkerProcess starts llama-server.
-
 [11] WorkerProcess verifies server readiness.
-
 [12] LifecycleController records the successful active model.
+[13] VRAMDManager reports the resulting model status.
 
-[13] VRAMdManager reports the resulting model status.
+Manager-level loading orchestration has been implemented.
 
-This is the intended architecture.
-
-The complete manager-level orchestration path has not yet been implemented.
+The complete path has not been integration-tested.
 
 02.4 UNLOADING FLOW
 
 The intended unloading sequence is:
 
-[01] VRAMdManager receives an unloading request.
-
+[01] VRAMDManager receives an unloading request.
 [02] LifecycleController validates the requested model.
-
 [03] WorkerProcess stops the inference server.
-
 [04] Successful process termination is established.
-
 [05] LifecycleController releases the model mapping.
-
 [06] Cache and model residency states are updated.
+[07] VRAMDManager reports the resulting status.
 
-[07] VRAMdManager reports the resulting status.
+GPU memory reclamation must be treated separately from successful
+subprocess termination.
 
-GPU memory reclamation must be treated separately from successful subprocess termination.
+02.5 EXECUTION FLOW
 
-02.5 ARCHITECTURAL RESTRICTIONS
+The initial manager-level execution coordination is implemented.
 
-Only one inference worker/server may be active at a time.
-Only one inference model may be resident at a time.
-The backend communicates with the running server.
-WorkerProcess owns the server subprocess.
-LifecycleController coordinates model lifecycle.
-VRAMdManager coordinates application-level components.
-InferenceScheduler must respect lifecycle decisions.
-The scheduler must not independently load or switch models.
-No component may bypass lifecycle-controlled resource decisions.
+The execution flow:
+- VRAMDManager obtains the next queued request.
+- Manager running state is checked.
+- Requested model identity is compared with the active model.
+- Backend availability and readiness are checked.
+- The backend performs the request.
+- InferenceScheduler records completion or failure.
+- The resulting request snapshot is returned.
+The manager does not automatically switch models for a request.
 
+The complete execution path remains untested.
+
+02.6 ARCHITECTURAL RESTRICTIONS
+- Only one inference worker/server may be active at a time.
+- Only one inference model may be resident at a time.
+- The backend communicates with the running server.
+- WorkerProcess owns the server subprocess.
+- LifecycleController coordinates model lifecycle.
+- VRAMDManager coordinates application-level components.
+- InferenceScheduler must respect lifecycle decisions.
+- The scheduler must not independently load or switch models.
+- No component may bypass lifecycle-controlled resource decisions.
 Worker and backend integration has not been fully validated.
 
-=============================================================================== CONFIGURATION IMPLEMENTATION
+===============================================================================
+CONFIGURATION IMPLEMENTATION
 
 03.1 CONFIGURATION SOURCES
 
 Configuration is defined through:
 
-vramd/core/config.py config/default.toml
+vramd/core/config.py
+config/default.toml
 
 TOML_MAPPING connects configuration sections to VRAMDConfig.
 
@@ -519,557 +497,363 @@ Environment variables override TOML configuration.
 03.3 LLAMA-SERVER SETTINGS
 
 The configured server settings include:
-
-server_host
-server_port
-server_dynamic_port
-server_startup_timeout_seconds
-server_request_timeout_seconds
-server_health_check_interval_seconds
-server_max_parallel_requests
-server_api_key_file
+- server_host
+- server_port
+- server_dynamic_port
+- server_startup_timeout_seconds
+- server_request_timeout_seconds
+- server_health_check_interval_seconds
+- server_max_parallel_requests
+- server_api_key_file
 
 03.4 WORKER SETTINGS
 
 The configured worker settings include:
-
-use_separate_process
-shutdown_timeout_seconds
-force_termination
-restart_on_crash
+- use_separate_process
+- shutdown_timeout_seconds
+- force_termination
+- restart_on_crash
 
 03.5 CONFIGURATION VALIDATION
 
 Configuration loading has been implemented.
 
-Dynamic port selection, worker restart behaviour and complete runtime integration still require validation.
+Dynamic port selection, worker restart behaviour and complete runtime
+integration still require validation.
 
-=============================================================================== KNOWN IMPLEMENTATION LIMITATIONS
+===============================================================================
+KNOWN IMPLEMENTATION LIMITATIONS
 
 No integrated testing has been performed.
 
-The following limitations and outstanding implementation concerns are currently identified.
+The following limitations and outstanding implementation concerns
+are currently identified.
 
 04.1 MODEL MEMORY ESTIMATION
-
-Output-layer identification requires validation.
-Tied embeddings require further refinement.
-Architecture-specific tensor placement requires further refinement.
-KV cache requirements are not yet fully included.
-Inference runtime overhead is not yet fully included.
-Computation buffer requirements require further refinement.
-Multimodal projector memory requires inclusion.
+- Output-layer identification requires validation.
+- Tied embeddings require further refinement.
+- Architecture-specific tensor placement requires further refinement.
+- KV cache requirements are not yet fully included.
+- Inference runtime overhead is not yet fully included.
+- Computation buffer requirements require further refinement.
+- Multimodal projector memory requires inclusion.
 
 04.2 GPU-LAYER SELECTION
-
-GPU-layer selection requires validation against actual llama.cpp loading behaviour.
-Tensor placement assumptions require further validation.
-Incomplete metadata handling requires review.
-CPU-only fallback behaviour requires validation.
+- GPU-layer selection requires validation against actual llama.cpp
+  loading behaviour.
+- Tensor placement assumptions require further validation.
+- Incomplete metadata handling requires review.
+- CPU-only fallback behaviour requires validation.
 
 04.3 LIFECYCLE AND MANAGER INTEGRATION
 
 Implemented:
-
-Resource-budget acquisition before model loading.
-Manager-level model loading delegation.
-Manager-level model unloading delegation.
-LifecycleController active-model interface.
-LifecycleController active-backend interface.
-Initial scheduler execution coordination.
-Manager running-state validation.
-Request/model identity checking.
-Backend readiness checking.
-Manager-level operation serialization using threading.RLock.
-Scheduler completion and failure snapshot integration.
-Zero-history-limit execution result handling.
-
+- Resource-budget acquisition before model loading.
+- Manager-level model loading delegation.
+- Manager-level model unloading delegation.
+- LifecycleController active-model interface.
+- LifecycleController active-backend interface.
+- Initial scheduler execution coordination.
+- Manager running-state validation.
+- Request/model identity checking.
+- Backend readiness checking.
+- Manager-level operation serialization using threading.RLock.
+- Scheduler completion and failure snapshot integration.
+- Zero-history-limit execution result handling.
 Outstanding:
-
-Review remaining lifecycle and manager failure-state interactions.
-Review scheduler dispatch edge cases.
-Complete GPU memory reclamation verification.
-Complete multimodal memory estimation.
-Complete broader integration review.
-
+- Complete GPU memory reclamation verification.
+- Complete multimodal memory estimation.
+- Complete broader architecture and lifecycle validation.
 All changes remain untested.
-
 
 04.4 WORKER AND BACKEND INTEGRATION
 
 Implemented:
-
-WorkerProcess and LlamaCppBackend integration structure.
-Process creation and ownership.
-Startup readiness checking.
-Graceful shutdown.
-Forced shutdown.
-Failed-start cleanup.
-Process reference retention after cleanup failure.
-
+- WorkerProcess and LlamaCppBackend integration structure.
+- Process creation and ownership.
+- Startup readiness checking.
+- Graceful shutdown.
+- Forced shutdown.
+- Failed-start cleanup.
+- Process reference retention after cleanup failure.
 Outstanding:
-
-Process lifecycle integration testing.
-Server readiness integration validation.
-Dynamic port allocation validation.
-Worker restart-on-crash policy.
-GPU reclamation verification.
+- Process lifecycle integration testing.
+- Server readiness integration validation.
+- Dynamic port allocation validation.
+- Worker restart-on-crash policy.
+- GPU reclamation verification.
 
 04.5 SCHEDULER
 
 Implemented:
-
-Priority-based request queue.
-Request lifecycle and status transitions.
-Configurable terminal history retention.
-Thread-safe scheduler operations using RLock.
-Single-running-request enforcement.
-Stale queue-entry handling.
-Public request snapshots.
-Internal request retrieval helper.
-Priority validation.
-Generation parameter storage and validation.
-Stop sequence validation and tuple normalization.
-Completion and failure snapshots.
-Correct handling of scheduler_history_limit=0.
-
-Outstanding:
-
-Review remaining scheduler dispatch and state-transition edge cases.
-Review mutable nested result references.
-Complete broader execution-path validation.
-
+- Priority-based request queue.
+- Request lifecycle and status transitions.
+- Configurable terminal history retention.
+- Thread-safe scheduler operations using RLock.
+- Single-running-request enforcement.
+- Stale queue-entry handling.
+- Public request snapshots.
+- Internal request retrieval helper.
+- Priority validation.
+- Generation parameter storage and validation.
+- Stop sequence validation and tuple normalization.
+- Completion and failure snapshots.
+- Correct handling of scheduler_history_limit=0.
+Known limitations:
+- Mutable nested result references remain shared in shallow snapshots.
+- Direct InferenceRequest construction can bypass submit() validation.
+- Complete execution-path validation remains outstanding.
 Testing remains deferred.
 
 04.6 CLI AND APPLICATION
-
-CLI commands require completion.
-Application entry point requires completion.
-Startup and shutdown integration requires completion.
+- CLI commands require completion.
+- Application entry point requires completion.
+- Startup and shutdown integration requires completion.
 
 04.7 ERROR HANDLING AND LOGGING
-
-Integrated error handling requires further implementation.
-Worker and backend error propagation require review.
-Resource cleanup reporting requires integration.
-Application-wide logging requires integration.
-=============================================================================== DEVELOPMENT ROADMAP
-
-Development must continue without running inference or integrated tests during the current implementation phase.
-
-
-05.1 DEVELOPMENT TASKS
-
-[01] Review and finalize worker/process.py.
-     [COMPLETE — REVIEWED, SAVED, UNTESTED]
-
-[02] Review inference request representation and validation.
-     [COMPLETE — REVIEWED, SAVED, UNTESTED]
-
-[03] Refine scheduler and manager execution integration.
-     [IMPLEMENTATION IMPROVEMENTS SAVED — UNTESTED]
-
-[04] Integrate WorkerProcess with LifecycleController.
-     [COMPLETE — IMPLEMENTED, UNTESTED]
-
-[05] Implement resource-aware model loading decisions.
-     [COMPLETE AT LIFECYCLE LEVEL — UNTESTED]
-
-[06] Complete model loading, unloading and execution coordination.
-     [LOADING/UNLOADING IMPLEMENTED AT MANAGER LEVEL;
-      INITIAL EXECUTION COORDINATION IMPLEMENTED]
-
-[07] Complete llama.cpp backend integration.
-     [IMPLEMENTED — REQUIRES VALIDATION]
-
-[08] Implement optional llama-cli backend only if required.
-     [FUTURE]
-
-[09] Complete CLI commands.
-     [NOT STARTED]
-
-[10] Complete application entry point.
-     [INITIAL STRUCTURE]
-
-[11] Implement integrated error handling and logging.
-     [PARTIAL]
-
-[12] Review the complete architecture.
-     [OUTSTANDING]
-
-[13] Update project documentation.
-     [IN PROGRESS]
-
-[14] Conduct controlled final testing.
-     [DEFERRED]
-
-
-05.2 DEVELOPMENT PRIORITIES
-
-Priority 1: Review remaining scheduler dispatch and state-transition
-           edge cases.
-
-Priority 2: Review remaining manager/lifecycle failure-state interactions.
-
-Priority 3: Complete CLI and application startup/shutdown.
-
-Priority 4: Implement integrated error handling and logging.
-
-Priority 5: Complete architecture review.
-
-Priority 6: Prepare controlled final testing.
-
-
-=============================================================================== TESTING POLICY
+- Integrated error handling requires further implementation.
+- Worker and backend error propagation require review.
+- Resource cleanup reporting requires integration.
+- Application-wide logging requires integration.
+===============================================================================
+TESTING POLICY
 
 06.1 CURRENT TESTING STATUS
 
-Integrated Testing : NOT PERFORMED Inference Testing : DEFERRED GPU Loading Tests : DEFERRED Resource Tests : DEFERRED Lifecycle Integration : DEFERRED Worker Integration : DEFERRED
+Integrated Testing : NOT PERFORMED
+Inference Testing : DEFERRED
+GPU Loading Tests : DEFERRED
+Resource Tests : DEFERRED
+Lifecycle Integration : DEFERRED
+Worker Integration : DEFERRED
 
 06.2 CURRENT RESTRICTIONS
 
 During the current implementation phase:
-
-Do not run inference.
-Do not load models.
-Do not perform unnecessary GPU allocations.
-Avoid unnecessary GPU-intensive operations.
-
-Development should focus on code review, implementation, architecture and non-invasive checks.
+- Do not run inference.
+- Do not load models.
+- Do not perform unnecessary GPU allocations.
+- Avoid unnecessary GPU-intensive operations.
+Development should focus on implementation, architecture and non-invasive
+checks, as directed by PROJECT_ROADMAP.txt.
 
 06.3 FINAL TESTING REQUIREMENTS
 
 When implementation is complete, final testing must include:
 
 [01] UNIT TESTS
-
- Validate individual modules and their expected behaviour.
-
+Validate individual modules and their expected behaviour.
 
 [02] INTEGRATION TESTS
-
- Validate component communication and ownership boundaries.
-
+Validate component communication and ownership boundaries.
 
 [03] RESOURCE-MANAGEMENT TESTS
-
- Validate RAM and VRAM budgeting and lifecycle decisions.
-
+Validate RAM and VRAM budgeting and lifecycle decisions.
 
 [04] GPU MONITORING TESTS
-
- Validate passive GPU resource measurements.
-
+Validate passive GPU resource measurements.
 
 [05] CONTROLLED INFERENCE TESTS
-
- Validate model loading, inference execution, unloading
- and GPU memory reclamation.
-
+Validate model loading, inference execution, unloading and GPU memory
+reclamation.
 
 06.4 TESTING SAFETY
 
 Avoid loading large models unnecessarily.
 
-Testing must be performed carefully because previous inference workloads have caused Windows system freezes.
+Testing must be performed carefully because previous inference workloads
+have caused Windows system freezes.
 
 System stability takes priority over test speed.
 
 ===============================================================================
-                         BETTER VRAMD - DEVELOPMENT HANDOFF
+ARCHITECTURE AND OWNERSHIP DECISIONS
+
+07.1 COMPONENT RESPONSIBILITIES
+
+VRAMDManager:
+Application-level coordination.
+
+LifecycleController:
+Model lifecycle coordination.
+
+RAMCacheManager:
+Model memory mappings.
+
+WorkerProcess:
+llama-server subprocess ownership.
+
+LlamaCppBackend:
+Communication with the running server.
+
+InferenceScheduler:
+Request ordering and state transitions.
+
+07.2 ENFORCED ARCHITECTURAL CONSTRAINTS
+
+[01] Only one inference request may execute at a time.
+[02] Only one inference model may be resident at a time.
+[03] The scheduler must not bypass lifecycle decisions.
+[04] WorkerProcess exclusively owns the inference subprocess.
+[05] LlamaCppBackend does not own or manage the subprocess.
+[06] LifecycleController controls model loading and unloading.
+[07] VRAMDManager coordinates scheduler execution with lifecycle state.
+
+07.3 CRITICAL LIFECYCLE RULES
+
+[01] A new model must not be loaded while another model remains resident.
+[02] LifecycleController coordinates all model lifecycle decisions.
+[03] WorkerProcess exclusively owns the inference subprocess.
+[04] LlamaCppBackend communicates with the running server.
+[05] InferenceScheduler must not independently load, unload or switch models.
+[06] VRAMDManager coordinates execution through LifecycleController.
+[07] Single-model and single-request execution constraints must remain
+enforced.
+
 ===============================================================================
+DEVELOPMENT RESTRICTIONS
 
-Date: 2026-11-28
-Phase: 1 - Core Infrastructure Implementation
-
--------------------------------------------------------------------------------
-1. CURRENT DEVELOPMENT POSITION
--------------------------------------------------------------------------------
-
-Development is proceeding through individual file reviews and controlled
-implementation changes.
-
-Recently reviewed and updated:
-
-  [01] vramd/core/manager.py
-  [02] vramd/core/scheduler.py
-  [03] vramd/core/lifecycle.py
-  [04] vramd/worker/process.py
-  [05] vramd/inference/llama_cpp.py
-  [06] vramd/core/config.py
-
-2. LATEST IMPLEMENTATION POSITION
--------------------------------------------------------------------------------
-
-MANAGER
--------
-
-  [DONE] Manager state validation in execute_next().
-  [DONE] Active-model interface verification.
-  [DONE] Active-backend interface verification.
-  [DONE] Request/model identity checking.
-  [DONE] Backend readiness checking.
-  [DONE] Completion and failure integration.
-  [DONE] Manager operation serialization using RLock.
-  [SAVED] Changes remain untested.
-
-SCHEDULER
----------
-
-  [DONE] Thread-safety improvements.
-  [DONE] History-management improvements.
-  [DONE] Zero-history-limit result handling.
-  [DONE] Generation parameter validation.
-  [DONE] Stop sequence validation and normalization.
-  [DONE] Completion and failure request snapshots.
-  [SAVED] Changes remain untested.
-
-3. CURRENT DEVELOPMENT TASK
--------------------------------------------------------------------------------
-
-TASK: Continue core infrastructure implementation.
-
-The initial manager/scheduler integration review and the identified
-corrections have been completed and saved.
-
-Do not reopen completed review items without a specific new issue,
+[01] No inference execution during the current development phase.
+[02] No model loading during the current development phase.
+[03] No unnecessary GPU workloads.
+[04] No integrated testing during this phase.
+[05] One logical change at a time.
+[06] User approval is required before implementation changes.
+[07] GitHub may not contain the latest implementation.
+[08] User-supplied local files are authoritative.
+[09] Review each file individually when required by the current task.
+[10] Do not assume an interface exists without reviewing its source.
+[11] Do not reopen completed review items without a specific new issue,
 interface discrepancy or test finding.
 
-The next development task should address remaining scheduler
-dispatch and state-transition edge cases, using the current local
-source as authoritative.
+===============================================================================
+IMPLEMENTATION REVIEW REQUIREMENTS
 
--------------------------------------------------------------------------------
-4. ARCHITECTURE AND OWNERSHIP DECISIONS
--------------------------------------------------------------------------------
+Each reviewed file must be marked at the end with:
 
-  COMPONENT                 RESPONSIBILITY
-  ---------------------------------------------------------------------------
-  VRAMDManager              Application-level coordination.
-  LifecycleController      Model lifecycle coordination.
-  RAMCacheManager           Model memory mappings.
-  WorkerProcess             llama-server subprocess ownership.
-  LlamaCppBackend           Communication with the running server.
-  InferenceScheduler        Request ordering and state transitions.
+<REVIEW>
 
-  ---------------------------------------------------------------------------
+All implementation changes must preserve established component
+ownership boundaries.
 
-  ENFORCED ARCHITECTURAL CONSTRAINTS
+Before accepting lifecycle or execution integration, account for:
 
-  [01] Only one inference request may execute at a time.
-
-  [02] Only one inference model may be resident at a time.
-
-  [03] The scheduler must not bypass lifecycle decisions.
-
-  [04] WorkerProcess exclusively owns the inference subprocess.
-
-  [05] LlamaCppBackend does not own or manage the subprocess.
-
-  [06] LifecycleController controls model loading and unloading.
-
-  [07] VRAMDManager coordinates scheduler execution with lifecycle state.
-
-
--------------------------------------------------------------------------------
-5. DEVELOPMENT RESTRICTIONS
--------------------------------------------------------------------------------
-
-  [01] No inference execution.
-
-  [02] No model loading.
-
-  [03] No unnecessary GPU workloads.
-
-  [04] No integrated testing during this phase.
-
-  [05] One logical change at a time.
-
-  [06] User approval is required before implementation changes.
-
-  [07] GitHub may not contain the latest implementation.
-
-  [08] User-supplied local files are authoritative.
-
-  [09] Review each file individually before proposing changes.
-
-  [10] Do not assume an interface exists without reviewing its source.
-
-
--------------------------------------------------------------------------------
-6. IMPLEMENTATION REVIEW REQUIREMENTS
--------------------------------------------------------------------------------
-
-  Each reviewed file must be marked at the end with:
-
-      <REVIEW>
-
-  All implementation changes must preserve established component
-  ownership boundaries.
-
-  Before accepting lifecycle or execution integration, account for:
-
-  [01] ResourceBudget evaluation.
-
-  [02] Model metadata inspection and memory estimation.
-
-  [03] GPU-layer configuration selection.
-
-  [04] Current model residency.
-
-  [05] Single-active-model enforcement.
-
-  [06] WorkerProcess startup and readiness.
-
-  [07] Backend integration.
-
-  [08] Controlled model unloading.
-
-  [09] GPU memory reclamation verification, where possible.
-
-  [10] Failure handling and cleanup.
-
-
--------------------------------------------------------------------------------
-7. CRITICAL LIFECYCLE RULES
--------------------------------------------------------------------------------
-
-  [01] A new model must not be loaded while another model remains resident.
-
-  [02] LifecycleController coordinates all model lifecycle decisions.
-
-  [03] WorkerProcess exclusively owns the inference subprocess.
-
-  [04] LlamaCppBackend communicates with the running server.
-
-  [05] InferenceScheduler must not independently load, unload, or switch
-       models.
-
-  [06] VRAMDManager coordinates execution through LifecycleController.
-
-  [07] Single-model and single-request execution constraints must remain
-       enforced.
-
-
--------------------------------------------------------------------------------
-8. NEXT DEVELOPMENT STEP
--------------------------------------------------------------------------------
-
-Continue with the next outstanding implementation priority in
-PROJECT_DEV.txt.
-
-Start by reviewing the relevant current local source.
-
-Do not repeat the completed manager/lifecycle interface review.
-
-Do not assume an interface exists without reviewing its source.
-
-
--------------------------------------------------------------------------------
-FINAL RESTRICTION
--------------------------------------------------------------------------------
-
-  NO INFERENCE EXECUTION.
-  NO MODEL LOADING.
-  NO INTEGRATED TESTING.
-
-  Review first.
-  Propose one logical change.
-  Obtain user approval.
-  Implement only the approved change.
+[01] ResourceBudget evaluation.
+[02] Model metadata inspection and memory estimation.
+[03] GPU-layer configuration selection.
+[04] Current model residency.
+[05] Single-active-model enforcement.
+[06] WorkerProcess startup and readiness.
+[07] Backend integration.
+[08] Controlled model unloading.
+[09] GPU memory reclamation verification, where possible.
+[10] Failure handling and cleanup.
 
 ===============================================================================
-                              END OF HANDOFF
-===============================================================================
-=============================================================================== PROJECT ENVIRONMENT REFERENCE
+PROJECT ENVIRONMENT REFERENCE
 
 Platform:
-
 Linux / WSL2
 
 GPU:
-
-NVIDIA GeForce GTX 1050 4 GB dedicated VRAM CUDA architecture: sm_61
+NVIDIA GeForce GTX 1050
+4 GB dedicated VRAM
+CUDA architecture: sm_61
 
 Inference Backend:
-
 Custom CUDA-enabled llama.cpp
 
 llama.cpp Installation:
-
 ~/llama.cpp/build-cuda/
 
 GGUF Tooling:
-
 ~/llama.cpp/gguf-py/
 
 Development Environment:
-
 ~/projects/betterVRAMd/.venv
 
-IMPORTANT:
+Python:
+3.14.4
 
+IMPORTANT:
 Never recreate the existing virtual environment unnecessarily.
 
 Preserve the working custom llama.cpp installation.
 
 Avoid unnecessary GPU workloads.
 
-=============================================================================== DEVELOPMENT HANDOVER PROCEDURE
+===============================================================================
+DEVELOPMENT HANDOVER PROCEDURE
 
 Before continuing development in a new session:
 
 [01] Read PROJECT_CONTEXT.txt.
-
 [02] Read PROJECT_WORKFLOW.txt.
-
 [03] Read PROJECT_DEV.txt.
-
-[04] Check the actual implementation when necessary.
-
-[05] Treat user-supplied current file contents as authoritative.
-
-[06] Do not assume GitHub reflects the latest local changes.
-
-[07] Preserve existing architecture and working code.
-
-[08] Confirm the current development priority before making implementation changes.
-
-[09] Update this document when implementation status changes.
-
-[10] Keep PROJECT_CONTEXT.txt focused on stable architecture.
+[04] Read PROJECT_ROADMAP.txt.
+[05] Check the actual implementation when required by the current task.
+[06] Treat user-supplied current file contents as authoritative.
+[07] Do not assume GitHub reflects the latest local changes.
+[08] Preserve existing architecture and working code.
+[09] Confirm the current development task in PROJECT_ROADMAP.txt before
+making implementation changes.
+[10] Update PROJECT_DEV.txt when implementation status changes.
+[11] Keep PROJECT_CONTEXT.txt focused on stable architecture.
+[12] Keep operational priorities, current task and session handoff in
+PROJECT_ROADMAP.txt.
 
 IMPORTANT:
-
 GitHub content may be cached or out of date.
 
-The latest user-supplied local files take precedence over repository copies when there is a discrepancy.
+The latest user-supplied local files take precedence over repository copies
+when there is a discrepancy.
 
-=============================================================================== DOCUMENT MAINTENANCE
+===============================================================================
+DOCUMENT MAINTENANCE
 
 Update PROJECT_DEV.txt whenever:
-
-A module is implemented.
-A module receives substantial changes.
-A module is reviewed.
-A known limitation is discovered.
-A limitation is resolved.
-Testing is performed.
-Development priorities change.
-A milestone is completed.
-
+- A module is implemented.
+- A module receives substantial changes.
+- A module is reviewed.
+- A known limitation is discovered.
+- A limitation is resolved.
+- Testing is performed.
+- A milestone is completed.
+- Implementation status changes.
+Update PROJECT_ROADMAP.txt whenever:
+- The current task changes.
+- A roadmap task is completed.
+- Development priorities change.
+- A task is deferred or blocked.
+- A session handoff is prepared.
 When updating module statuses, distinguish between:
 
-NOT STARTED INITIAL STRUCTURE INITIAL IMPLEMENTATION IMPLEMENTED PARTIALLY COMPLETE REVIEWED UNIT TESTED INTEGRATION TESTED VERIFIED
+NOT STARTED
+INITIAL STRUCTURE
+INITIAL IMPLEMENTATION
+IMPLEMENTED
+PARTIALLY COMPLETE
+REVIEWED
+UNIT TESTED
+INTEGRATION TESTED
+VERIFIED
 
-Do not assign a higher status without supporting implementation or testing evidence.
+Do not assign a higher status without supporting implementation or
+testing evidence.
 
-The current testing restrictions remain in effect until the appropriate development milestone is reached.
+The current testing restrictions remain in effect until the appropriate
+development milestone is reached.
 
-=============================================================================== PROJECT IDENTIFICATION
+===============================================================================
+PROJECT IDENTIFICATION
 
-Project : betterVRAMd Development Phase: 1 - Core Infrastructure Current Status : Implementation In Progress Current Milestone: Core Infrastructure
+Project : betterVRAMd
+Development Phase : 1 - Core Infrastructure
+Current Status : Implementation In Progress
+Current Milestone : Core Infrastructure
 
-Immediate Task : Review Remaining Scheduler Dispatch and State-Transition Edge Cases
+Current Task and Next Development Step:
+See PROJECT_ROADMAP.txt.
 
-=============================================================================== END OF PROJECT DEVELOPMENT STATUS
+===============================================================================
+END OF PROJECT DEVELOPMENT STATUS

@@ -1,0 +1,177 @@
+===============================================================================
+betterVRAMd DEVELOPMENT ROADMAP AND HANDOFF
+===============================================================================
+
+Document : PROJECT_ROADMAP.txt
+Project  : betterVRAMd
+Phase    : 1 - Core Infrastructure
+Updated  : 2026-11-28.16.33
+Role     : Roadmap, current task, next tasks and session handoff
+
+===============================================================================
+01. DEVELOPMENT RULES
+===============================================================================
+
+- Follow the roadmap and advance implementation.
+- Do not repeatedly review completed files without a specific reason.
+- Review current local source before proposing changes.
+- Work on one file or logical task at a time.
+- Propose one logical change and obtain approval before implementation.
+- Wait for user confirmation that changes are saved.
+- Do not assume changes are tested.
+- Do not create files or downloads unless explicitly requested.
+- User-supplied local source is authoritative.
+- GitHub source may be outdated and is reference only.
+
+Current implementation restrictions:
+
+  NO INFERENCE EXECUTION.
+  NO MODEL LOADING.
+  NO INTEGRATED TESTING.
+
+===============================================================================
+02. DEVELOPMENT ROADMAP
+===============================================================================
+
+[01] Review and finalize worker/process.py.
+     [COMPLETE - REVIEWED, SAVED, UNTESTED]
+
+[02] Review inference request representation and validation.
+     [COMPLETE - REVIEWED, SAVED, UNTESTED]
+
+[03] Refine scheduler and manager execution integration.
+     [COMPLETE - IMPROVEMENTS SAVED, UNTESTED]
+
+[04] Integrate WorkerProcess with LifecycleController.
+     [COMPLETE - IMPLEMENTED, UNTESTED]
+
+[05] Implement resource-aware model loading decisions.
+     [COMPLETE AT LIFECYCLE LEVEL - UNTESTED]
+
+[06] Complete model loading, unloading and execution coordination.
+     [IMPLEMENTED AT MANAGER LEVEL - REVIEWED, UNTESTED]
+
+[07] Complete llama.cpp backend integration.
+     [IMPLEMENTED - REQUIRES VALIDATION]
+
+[08] Implement optional llama-cli backend only if required.
+     [FUTURE]
+
+[09] Complete CLI commands.
+     [NOT STARTED]
+
+[10] Complete application entry point.
+     [INITIAL STRUCTURE]
+
+[11] Implement integrated error handling and logging.
+     [PARTIAL]
+
+[12] Review the complete architecture.
+     [OUTSTANDING - REVIEW ONLY AS REQUIRED]
+
+[13] Update project documentation.
+     [IN PROGRESS]
+
+[14] Conduct controlled final testing.
+     [DEFERRED]
+
+===============================================================================
+03. CURRENT DEVELOPMENT TASK
+===============================================================================
+
+TASK: Complete CLI commands.
+
+OBJECTIVE:
+  Move from core infrastructure implementation toward usable application
+  command integration.
+
+SCOPE:
+  - Review the current CLI implementation.
+  - Identify incomplete commands and missing command behavior.
+  - Implement one logical CLI improvement at a time.
+  - Preserve the existing manager and lifecycle interfaces.
+  - Do not reopen completed manager or scheduler reviews without a
+    specific implementation issue.
+
+ACCEPTANCE CRITERIA:
+  - CLI commands are implemented according to the existing project design.
+  - Commands use the manager and lifecycle APIs appropriately.
+  - Errors are reported clearly.
+  - No inference or model loading is performed during development review.
+  - Changes are saved and documented.
+
+FIRST ACTION:
+  Ask the user to provide the current local CLI source file(s).
+  Review the actual source before proposing a change.
+
+===============================================================================
+04. NEXT TASKS
+===============================================================================
+
+[01] Complete CLI commands.
+[02] Complete application entry point and startup/shutdown integration.
+[03] Improve integrated error handling and logging.
+[04] Review remaining architecture issues against known limitations.
+[05] Update documentation to reflect implementation.
+[06] Prepare controlled testing plan.
+[07] Conduct testing only after explicit approval and when restrictions
+     are lifted.
+
+===============================================================================
+05. RECENTLY COMPLETED REVIEW
+===============================================================================
+
+SCHEDULER
+---------
+
+  - next_request() dispatch and snapshot behavior.
+  - get_request() and list_requests() snapshot behavior.
+  - cancel() state transition and stale queue entry handling.
+  - _get_request_unlocked() and _require_running() validation.
+  - History pruning and zero-history-limit behavior.
+  - Generation parameter validation.
+
+MANAGER
+-------
+
+  - execute_next() request/model/backend coordination.
+  - Exception handling around inference and scheduler completion.
+  - start() startup failure cleanup.
+  - stop() lifecycle shutdown and error handling.
+  - Manager operation serialization.
+
+Approved and saved changes:
+  - execute_next() completes requests outside the inference try/except.
+  - stop() clears stale last_error after successful shutdown when already
+    STOPPED.
+
+These items are reviewed and saved, but remain untested.
+
+Do not repeat these reviews without a specific new issue.
+
+===============================================================================
+06. SESSION HANDOFF
+===============================================================================
+
+LAST COMPLETED:
+  Manager and scheduler integration review.
+
+CURRENT POSITION:
+  Core infrastructure implementation is progressing.
+  Manager and scheduler integration review is complete for the methods
+  examined in the current development sequence.
+
+NEXT ACTION:
+  Continue with CLI implementation.
+  Request current local CLI source and review it before proposing changes.
+
+SOURCE OF TRUTH:
+  Current local files supplied by the user.
+
+TESTING:
+  No tests or inference have been run.
+  Do not run inference, load models or perform integrated testing.
+
+===============================================================================
+END OF DEVELOPMENT ROADMAP AND HANDOFF
+===============================================================================
