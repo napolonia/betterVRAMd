@@ -86,7 +86,7 @@ class LifecycleController:
         self,
         name: str,
         budget: ResourceBudget,
-        max_gpu_layers: int | None = None,
+        gpu: str | float = "auto",
     ) -> ModelMemoryEstimate:
         """Select a feasible CPU/GPU configuration without loading."""
         with self._lock:
@@ -100,7 +100,7 @@ class LifecycleController:
             return self.layer_selector.select(
                 metadata=metadata,
                 budget=budget,
-                max_gpu_layers=max_gpu_layers,
+                gpu=gpu,
             )
 
     def cache_model(self, name: str):
@@ -136,7 +136,7 @@ class LifecycleController:
         self,
         name: str,
         budget: ResourceBudget,
-        max_gpu_layers: int | None = None,
+        gpu: str | float = "auto",
     ):
         """
         Select, cache and start one model.
@@ -176,13 +176,11 @@ class LifecycleController:
             model = self.registry.get(name)
 
             # Evaluate resource requirements before caching or loading.
-            if max_gpu_layers is None:
-                max_gpu_layers = self.config.default_gpu_layers
 
             estimate = self.select_model_configuration(
                 name=name,
                 budget=budget,
-                max_gpu_layers=max_gpu_layers,
+                gpu=gpu,
             )
 
             if not estimate.feasible:

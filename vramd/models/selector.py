@@ -1,3 +1,4 @@
+import math
 
 from vramd.core.budget import ResourceBudget
 from vramd.models.estimator import (
@@ -31,21 +32,35 @@ class ModelLayerSelector:
         self,
         metadata: dict,
         budget: ResourceBudget,
-        max_gpu_layers: int | None = None,
+        gpu: str | float = "auto",
     ) -> ModelMemoryEstimate:
         """
-        Find the highest feasible GPU-layer configuration.
+        Select a feasible model configuration according to GPU policy.
 
-        max_gpu_layers optionally limits the search range.
-        Returns a ModelMemoryEstimate for the selected configuration.
+        Policies:
+            auto: Highest feasible GPU offload.
+            off: CPU-only.
+            max: Full GPU offload; fail if infeasible.
+            float: Requested GPU-layer ratio (0.0–1.0).
         """
 
-        if max_gpu_layers is not None and max_gpu_layers < 0:
+        if isinstance(gpu, str):
+            if gpu not in ("auto", "off", "max"):
+                raise ValueError(
+                    "gpu must be 'auto', 'off', 'max', "
+                    "or a ratio between 0.0 and 1.0."
+                )
+
+        elif (
+            isinstance(gpu, bool)
+            or not isinstance(gpu, (int, float))
+            or not math.isfinite(gpu)
+            or not 0.0 <= gpu <= 1.0
+        ):
             raise ValueError(
-                "max_gpu_layers cannot be negative."
+                "GPU ratio must be a finite number between 0.0 and 1.0."
             )
 
-        # Obtain the supported -ngl range.
         cpu_estimate = self.estimator.estimate(
             metadata,
             budget,
@@ -65,35 +80,59 @@ class ModelLayerSelector:
             else 0
         )
 
-        # Without reliable layer metadata, use CPU-only estimation.
-        if not block_count or not budget.gpu_allowed:
+        # Explicit CPU-only policy.
+        if gpu == "off" or gpu == 0:
             if cpu_estimate.feasible:
-                if not budget.gpu_allowed:
-                    cpu_estimate.warnings.append(
-                        "GPU offloading unavailable; "
-                        "selected CPU-only configuration."
-                    )
-                else:
-                    cpu_estimate.warnings.append(
-                        "Transformer block count unavailable; "
-                        "GPU offloading disabled."
-                    )
-
                 return cpu_estimate
 
             raise NoFeasibleConfigurationError(cpu_estimate)
 
-        search_limit = total_layers
+        # Explicit GPU policies must not silently fall back.
+        if gpu != "auto":
+            if not budget.gpu_allowed:
+                raise RuntimeError(
+                    f"GPU policy '{gpu}' requested, "
+                    "but GPU offloading is unavailable."
+                )
 
-        if max_gpu_layers is not None:
-            search_limit = min(
-                search_limit,
-                max_gpu_layers,
+            if not block_count or not total_layers:
+                raise RuntimeError(
+                    "Cannot satisfy the requested GPU policy: "
+                    "transformer layer count is unavailable."
+                )
+
+            if gpu == "max":
+                target_layers = total_layers
+            else:
+                target_layers = int(total_layers * gpu)
+
+            estimate = self.estimator.estimate(
+                metadata,
+                budget,
+                gpu_layers=target_layers,
             )
 
-        # Search from the highest GPU-layer count downwards.
-        # Do not assume feasibility is monotonic.
-        for gpu_layers in range(search_limit, 0, -1):
+            if not estimate.feasible:
+                raise RuntimeError(
+                    f"Requested GPU configuration "
+                    f"({target_layers}/{total_layers} layers) "
+                    "is not feasible under the current resource budget."
+                )
+
+            return estimate
+
+        # Automatic policy: search from maximum GPU offload downwards.
+        if not block_count or not budget.gpu_allowed:
+            if cpu_estimate.feasible:
+                cpu_estimate.warnings.append(
+                    "GPU offloading unavailable or transformer "
+                    "block count unavailable; selected CPU-only."
+                )
+                return cpu_estimate
+
+            raise NoFeasibleConfigurationError(cpu_estimate)
+
+        for gpu_layers in range(total_layers, 0, -1):
             estimate = self.estimator.estimate(
                 metadata,
                 budget,
@@ -101,21 +140,13 @@ class ModelLayerSelector:
             )
 
             if estimate.feasible:
-                if search_limit < total_layers:
-                    estimate.warnings.append(
-                        "GPU-layer selection was limited by "
-                        "max_gpu_layers."
-                    )
-
                 return estimate
 
-        # GPU configurations failed: try CPU-only.
         if cpu_estimate.feasible:
             cpu_estimate.warnings.append(
                 "No GPU configuration was feasible; "
                 "selected CPU-only operation."
             )
-
             return cpu_estimate
 
         raise NoFeasibleConfigurationError(cpu_estimate)

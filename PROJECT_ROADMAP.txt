@@ -57,52 +57,76 @@ Current implementation restrictions:
 [08] Implement optional llama-cli backend only if required.
      [FUTURE]
 
-[09] Complete CLI commands.
+[09] Establish CLI architecture and command conventions.
+     [COMPLETED - ARCHITECTURE ESTABLISHED]
+
+[10] Review existing CLI package structure and implementation.
+     [NEXT TASK]
+
+[11] Implement CLI command interface.
      [NOT STARTED]
 
-[10] Complete application entry point.
+[12] Implement interactive terminal mode.
+     [PLANNED]
+
+[13] Complete application entry point and startup/shutdown integration.
      [INITIAL STRUCTURE]
 
-[11] Implement integrated error handling and logging.
+[14] Implement integrated error handling and logging.
      [PARTIAL]
 
-[12] Review the complete architecture.
-     [OUTSTANDING - REVIEW ONLY AS REQUIRED]
+[15] Review the complete architecture.
+     [OUTSTANDING - AS REQUIRED]
 
-[13] Update project documentation.
+[16] Update project documentation.
      [IN PROGRESS]
 
-[14] Conduct controlled final testing.
+[17] Prepare controlled testing plan.
+     [DEFERRED]
+
+[18] Conduct controlled final testing.
      [DEFERRED]
 
 ===============================================================================
 03. CURRENT DEVELOPMENT TASK
 ===============================================================================
 
-TASK: Complete CLI commands.
+TASK: Establish CLI architecture and command conventions.
 
 OBJECTIVE:
-  Move from core infrastructure implementation toward usable application
-  command integration.
+
+Design a professional command-line interface inspired by llama.cpp.
 
 SCOPE:
-  - Review the current CLI implementation.
-  - Identify incomplete commands and missing command behavior.
-  - Implement one logical CLI improvement at a time.
-  - Preserve the existing manager and lifecycle interfaces.
-  - Do not reopen completed manager or scheduler reviews without a
-    specific implementation issue.
+
+- Define CLI command organization.
+- Define command naming and argument conventions.
+- Define model management commands.
+- Define resource management commands.
+- Define inference commands.
+- Define interactive terminal behaviour.
+- Define CLI-to-VRAMDManager integration.
+- Establish future compatibility with the HTTP API.
+
+IMPLEMENTATION STATUS:
+
+CLI has not been implemented.
+
+The files under vramd/cli/ currently contain no implemented CLI
+functionality.
 
 ACCEPTANCE CRITERIA:
-  - CLI commands are implemented according to the existing project design.
-  - Commands use the manager and lifecycle APIs appropriately.
-  - Errors are reported clearly.
-  - No inference or model loading is performed during development review.
-  - Changes are saved and documented.
+
+- CLI architecture is documented and approved.
+- Command responsibilities are clearly defined.
+- CLI does not bypass VRAMDManager.
+- Existing lifecycle and resource ownership rules are preserved.
+- Implementation can proceed incrementally.
 
 FIRST ACTION:
-  Ask the user to provide the current local CLI source file(s).
-  Review the actual source before proposing a change.
+
+Design the CLI command structure before writing implementation code.
+
 
 ===============================================================================
 04. NEXT TASKS
@@ -161,16 +185,75 @@ CURRENT POSITION:
   Manager and scheduler integration review is complete for the methods
   examined in the current development sequence.
 
+
 NEXT ACTION:
-  Continue with CLI implementation.
-  Request current local CLI source and review it before proposing changes.
+Continue CLI architecture design.
+Define command groups, command syntax, inference interaction
+and interactive terminal behaviour.
+
+Do not begin implementation until the CLI architecture
+has been discussed and approved.
+HTTP API and Web Interface remain future development phases.
 
 SOURCE OF TRUTH:
-  Current local files supplied by the user.
+Current local files supplied by the user.
 
 TESTING:
-  No tests or inference have been run.
-  Do not run inference, load models or perform integrated testing.
+No tests or inference have been run.
+Do not run inference, load models or perform integrated testing.
+
+
+
+===============================================================================
+07. FUTURE DEVELOPMENT PHASES
+===============================================================================
+
+[01] HTTP API SERVER
+
+Status: FUTURE - AFTER CORE IMPLEMENTATION AND VALIDATION
+
+Planned capabilities:
+
+- Application status endpoints.
+- Model management endpoints.
+- Resource monitoring endpoints.
+- Resource estimation endpoints.
+- Inference endpoints.
+- Queue management endpoints.
+- OpenAI-compatible API where practical.
+
+The API must use VRAMDManager for application coordination.
+
+It must not bypass LifecycleController or resource-management
+restrictions.
+
+[02] WEB INTERFACE
+
+Status: FUTURE - AFTER HTTP API IMPLEMENTATION
+
+Planned capabilities:
+
+- Interactive chat.
+- Model management.
+- RAM and VRAM monitoring.
+- Resource estimation.
+- Inference configuration.
+- Queue management.
+- Application configuration.
+- Application status.
+
+The Web Interface must communicate through the betterVRAMd HTTP API.
+
+[03] FINAL APPLICATION INTEGRATION
+
+Status: FUTURE
+
+- Integrate all interfaces.
+- Validate resource ownership.
+- Validate lifecycle coordination.
+- Validate API and frontend behaviour.
+- Prepare release documentation.
+
 
 ===============================================================================
 END OF DEVELOPMENT ROADMAP AND HANDOFF

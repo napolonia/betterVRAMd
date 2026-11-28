@@ -65,8 +65,11 @@ default_mode = "hybrid"
 max_workers = 1
 worker_timeout_seconds = 300
 context_size = 2048
-default_gpu_layers = 10
+default_gpu_layers = 10 # Legacy, used for llama.cpp
 threads = 4
+# GPU offload policy: "auto", "off", "max", or a ratio (0.0–1.0)
+gpu_offload = "auto"
+
 
 # llama-server
 server_host = "127.0.0.1"
@@ -84,7 +87,6 @@ server_max_parallel_requests = 1
 # Optional authentication
 # Keep credentials outside the repository.
 # server_api_key_file = "~/.config/vramd/server-api-key"
-
 
 # ============================================================
 # WORKER PROCESS

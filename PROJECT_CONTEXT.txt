@@ -4,7 +4,7 @@ betterVRAMd PROJECT CONTEXT / ARCHITECTURAL HANDOVER
 Document       : PROJECT_CONTEXT.txt
 Project        : betterVRAMd
 Python Package : vramd
-Last Updated   : 2026-11-28.13.05
+Last Updated   : 2026-11-28.18.52
 Status         : Active Development
 Document Role  : Stable Architectural Reference
 
@@ -509,6 +509,7 @@ betterVRAMd/
 +-- PROJECT_CONTEXT.txt
 +-- PROJECT_DEV.txt
 +-- PROJECT_WORKFLOW.txt
++-- main.py
 |
 +-- config/
 |   +-- default.toml
@@ -525,7 +526,16 @@ betterVRAMd/
     |
     +-- cli/
     |   +-- __init__.py
+    |   +-- application.py
+    |   +-- cache.py
     |   +-- commands.py
+    |   +-- config.py
+    |   +-- inference.py
+    |   +-- main.py
+    |   +-- model.py
+    |   +-- queue.py
+    |   +-- resource.py
+    |   +-- shell.py
     |
     +-- core/
     |   +-- __init__.py
@@ -1736,5 +1746,696 @@ PROJECT_DEV.txt defines what has actually been implemented and what remains to b
 
 PROJECT_WORKFLOW.txt defines how development and maintenance are performed.
 
+
+===============================================================================
+USER INTERFACES AND APPLICATION ACCESS
+===============================================================================
+
+16.1 GENERAL ARCHITECTURE
+
+betterVRAMd provides multiple interfaces to the same application
+and resource-management infrastructure.
+
+The interfaces are:
+
+[01] COMMAND-LINE INTERFACE (CLI)
+[02] INTERACTIVE TERMINAL
+[03] HTTP API SERVER
+[04] WEB INTERFACE
+
+All interfaces must use the central application coordination layer.
+
+VRAMDManager remains responsible for application-level orchestration.
+
+No interface may bypass resource-management or lifecycle controls.
+
+16.2 COMMAND-LINE INTERFACE
+
+The CLI provides direct command-line access to betterVRAMd.
+
+Its design takes inspiration from llama.cpp.
+
+Responsibilities:
+
+- Application management.
+- Model registration and inspection.
+- Model loading and unloading.
+- Resource monitoring.
+- Resource estimation.
+- Cache management.
+- Inference execution.
+- Inference generation parameters.
+- Queue management.
+- Configuration management.
+
+The CLI must support conventional individual commands.
+
+It should also provide an interactive terminal mode.
+
+16.3 INTERACTIVE TERMINAL
+
+The interactive terminal provides a persistent command environment.
+
+It should support:
+
+- Application management commands.
+- Model management.
+- Resource inspection.
+- Interactive inference sessions.
+- Inference configuration.
+- Queue inspection.
+
+Interactive inference must use the same manager,
+scheduler and lifecycle coordination as other interfaces.
+
+16.4 HTTP API SERVER
+
+betterVRAMd will provide its own HTTP API.
+
+The API provides programmatic access to application functionality.
+
+Planned capabilities:
+
+- Model registration and inspection.
+- Model loading and unloading.
+- Resource monitoring.
+- Resource estimation.
+- Inference requests.
+- Inference queue management.
+- Application status.
+- Configuration access where permitted.
+
+API requests must be coordinated through VRAMDManager.
+
+The API must not communicate directly with internal components
+to perform resource or lifecycle operations.
+
+OpenAI-compatible inference endpoints are a planned
+compatibility target.
+
+Exact endpoint definitions and compatibility requirements
+remain subject to future design.
+
+16.5 WEB INTERFACE
+
+betterVRAMd will provide a browser-based management interface.
+
+Planned capabilities:
+
+- Interactive chat.
+- Model management.
+- Model loading and unloading.
+- RAM and VRAM monitoring.
+- Resource budget visualization.
+- Model memory estimation.
+- Inference configuration.
+- Queue management.
+- Application status.
+- Configuration management.
+
+The Web Interface will communicate through the betterVRAMd
+HTTP API.
+
+It must not independently manage inference processes,
+allocate GPU resources or bypass lifecycle controls.
+
+16.6 LLAMA-SERVER SEPARATION
+
+llama-server remains the internal inference backend.
+
+Its HTTP interface is used by LlamaCppBackend.
+
+The betterVRAMd HTTP API is a separate application-facing
+interface.
+
+External clients must not bypass betterVRAMd and communicate
+directly with llama-server for managed inference operations.
+
+WorkerProcess retains exclusive ownership of the
+llama-server subprocess.
+
+16.7 SHARED APPLICATION COORDINATION
+
+All interfaces share the same application infrastructure.
+
+The execution path is:
+
+User Interface
+      |
+      v
+CLI / Terminal / HTTP API
+      |
+      v
+VRAMDManager
+      |
+      +---- Resource Management
+      |
+      +---- LifecycleController
+      |
+      +---- InferenceScheduler
+      |
+      v
+WorkerProcess
+      |
+      v
+llama-server
+
+The following restrictions apply to every interface:
+
+- Only one inference model may be resident.
+- Only one inference worker may be active.
+- Resource evaluation precedes model loading.
+- Model switching requires controlled unloading.
+- Inference requests must respect scheduler coordination.
+- Resource ownership remains within established components.
+
+16.8 IMPLEMENTATION STATUS
+
+The interface architecture is established at a conceptual level.
+
+CLI implementation: Not started.
+Interactive terminal: Planned.
+HTTP API server: Planned.
+Web interface: Planned.
+
+Exact command syntax, API endpoints, authentication,
+frontend technology and deployment configuration
+remain future design decisions.
+
+===============================================================================
+MODEL RESIDENCY AND GPU OFFLOAD POLICY
+===============================================================================
+
+17.1 GENERAL PRINCIPLE
+
+betterVRAMd manages model residency across GPU memory and system RAM.
+
+The objective is to balance:
+
+- Inference performance.
+- VRAM availability.
+- System RAM availability.
+- Model loading and switching time.
+- Resource availability for other applications.
+
+llama.cpp performs model loading and inference.
+
+betterVRAMd controls the desired residency configuration,
+resource evaluation and model lifecycle.
+
+17.2 MODEL RESIDENCY STATES
+
+A model has one of four residency states:
+
+[01] GPU-ONLY
+
+- Model weights are fully offloaded to GPU memory, where supported.
+- CPU memory is still required for runtime operations and other
+  backend allocations.
+- Provides maximum GPU acceleration when feasible.
+
+[02] HYBRID
+
+- Model weights are distributed between GPU memory and system RAM.
+- GPU layers are accelerated.
+- Remaining layers execute on the CPU.
+
+[03] CPU-ONLY
+
+- Model weights are resident in system RAM.
+- GPU model allocations are released.
+- Inference executes using the CPU.
+- The model remains loaded and available without requiring
+  a complete reload from disk.
+
+[04] UNLOADED
+
+- The inference worker is stopped.
+- Model GPU allocations are released.
+- Model RAM residency is no longer guaranteed.
+- The original model file remains on disk.
+- Operating-system file caching may retain useful file pages.
+
+These states describe model-weight residency.
+They do not imply that all runtime memory is located
+exclusively in one memory type.
+
+17.3 GPU OFFLOAD POLICY
+
+Users can select the desired GPU offload policy.
+
+Supported values:
+
+--gpu off
+    Disable GPU model-layer offloading.
+    Request CPU-only residency.
+
+--gpu max
+    Request full GPU model-layer offloading.
+    Equivalent to maximum supported GPU offloading.
+
+--gpu <ratio>
+    Request a GPU offload ratio between 0 and 1.
+    Example: --gpu 0.5 requests approximately 50% offloading.
+
+--gpu auto
+    Allow betterVRAMd to determine the appropriate
+    GPU offload configuration based on resource availability.
+
+The default policy is auto.
+
+A requested offload ratio is a target, not a guarantee
+of equivalent VRAM consumption.
+
+Actual memory requirements depend on model architecture,
+layer sizes, context size, KV cache and backend allocations.
+
+17.4 CONFIGURATION
+
+The default GPU offload policy is configured in default.toml.
+
+[inference]
+
+gpu_offload = "auto"
+
+Supported values:
+
+- "auto"
+- "off"
+- "max"
+- Numeric ratio between 0.0 and 1.0.
+
+CLI arguments may override the configured default
+for an individual invocation.
+
+17.5 REQUESTED POLICY AND ACTUAL RESIDENCY
+
+The requested GPU offload policy and actual model residency
+are separate properties.
+
+The requested policy represents user preference.
+
+The actual residency represents the configuration
+successfully established by the backend.
+
+betterVRAMd must verify the resulting configuration.
+
+If an explicitly requested configuration cannot be achieved,
+the application must report the limitation.
+
+It must not silently report an unsuccessful configuration
+as successfully applied.
+
+Automatic mode may select a different configuration
+when resource conditions change.
+
+17.6 RESIDENCY TRANSITIONS
+
+The LifecycleController coordinates residency transitions.
+
+Possible transitions include:
+
+UNLOADED -> GPU-ONLY
+UNLOADED -> HYBRID
+UNLOADED -> CPU-ONLY
+
+GPU-ONLY -> CPU-ONLY
+HYBRID -> CPU-ONLY
+
+CPU-ONLY -> GPU-ONLY
+CPU-ONLY -> HYBRID
+
+GPU-ONLY -> HYBRID
+HYBRID -> GPU-ONLY
+
+GPU-ONLY -> UNLOADED
+HYBRID -> UNLOADED
+CPU-ONLY -> UNLOADED
+
+Transitions must respect resource feasibility
+and worker lifecycle ownership.
+
+Where the backend cannot change residency in place,
+the transition requires a controlled worker restart.
+
+17.7 INFERENCE ACTIVITY
+
+Residency and inference activity are independent properties.
+
+A model may be:
+
+- Resident and idle.
+- Resident and performing inference.
+
+The residency configuration must not be changed
+while inference is actively executing.
+
+Long-running inference requests must be allowed to complete
+unless an explicit shutdown or cancellation operation occurs.
+
+After inference completion, betterVRAMd may evaluate
+whether to retain, change or release model residency.
+
+17.8 RESOURCE MANAGEMENT
+
+Before loading or changing residency, betterVRAMd
+must evaluate:
+
+- Available VRAM.
+- Available system RAM.
+- Configured resource budgets.
+- Model memory requirements.
+- Context and KV cache requirements.
+- Backend runtime overhead.
+
+The Resource Selector determines feasible configurations.
+
+The LifecycleController coordinates the required transitions.
+
+WorkerProcess retains exclusive ownership
+of the llama-server subprocess.
+
+17.9 RAM CACHE AND MODEL RETENTION
+
+CPU-only residency and RAM caching are distinct concepts.
+
+CPU-only residency means the model remains loaded
+in system memory and available for inference.
+
+RAM caching may retain useful model-file pages
+after the inference worker has stopped.
+
+Operating-system file caching is not guaranteed
+and must not be treated as confirmed model residency.
+
+betterVRAMd must not assume that VRAM contents can be
+directly transferred into system RAM.
+
+When transitioning from GPU or hybrid residency
+to CPU-only residency, the backend may require
+a controlled worker restart and model reload.
+
+17.10 IMPLEMENTATION STATUS
+
+The four residency states and GPU offload policy
+are established architectural decisions.
+
+Implementation status:
+
+- GPU-only residency: Architecture established.
+- Hybrid residency: Architecture established.
+- CPU-only residency: Architecture established.
+- Unloaded residency: Existing lifecycle concept.
+- GPU offload CLI option: Planned.
+- Automatic residency selection: Planned.
+- Residency transitions: Requires implementation review.
+- RAM cache integration: Requires implementation review.
+
+===============================================================================
+CLI ARCHITECTURE AND COMMAND DESIGN
+===============================================================================
+
+18.1 GENERAL PRINCIPLE
+
+The betterVRAMd CLI is the primary application interface.
+
+Its design takes inspiration from llama.cpp command conventions.
+
+It provides access to application management, model management,
+resource management, inference and configuration.
+
+All commands must use VRAMDManager as the central
+application coordination layer.
+
+The CLI must not directly manage backend processes
+or bypass resource-management controls.
+
+18.2 COMMAND GROUPS
+
+The CLI provides the following command groups:
+
+APPLICATION
+
+- vramd status
+- vramd version
+
+MODEL MANAGEMENT
+
+- vramd model register
+- vramd model list
+- vramd model info
+- vramd model inspect
+- vramd model load
+- vramd model unload
+- vramd model unregister
+
+RESOURCE MANAGEMENT
+
+- vramd resource status
+- vramd resource estimate
+- vramd resource budget
+
+INFERENCE
+
+- vramd run
+- vramd chat
+
+QUEUE MANAGEMENT
+
+- vramd queue status
+- vramd queue list
+- vramd queue cancel
+
+CACHE MANAGEMENT
+
+- vramd cache status
+- vramd cache clear
+
+CONFIGURATION
+
+- vramd config show
+- vramd config validate
+
+INTERACTIVE TERMINAL
+
+- vramd shell
+
+Exact command syntax and additional options remain
+subject to implementation design.
+
+18.3 MODEL SELECTION
+
+Inference commands accept either:
+
+- A registered model identifier or name.
+- A direct GGUF file path.
+
+Direct file paths do not require permanent registration.
+
+For an unregistered path, betterVRAMd validates the file
+and uses it temporarily.
+
+Temporary use does not automatically modify ModelRegistry.
+
+Registration records model location and metadata.
+It does not load model weights.
+
+File existence and accessibility must be verified
+when inspecting or loading a registered model.
+
+Missing model files must be reported as unavailable.
+
+18.4 MODEL LIFECYCLE COMMANDS
+
+model load:
+
+- Evaluates resource availability.
+- Validates the requested GPU offload policy.
+- Loads the selected model through LifecycleController.
+- Keeps the model resident until explicitly unloaded
+  or a controlled resource-management transition occurs.
+
+model unload:
+
+- Coordinates worker shutdown.
+- Releases model allocations.
+- Verifies resource release where supported.
+
+Only one model may be resident at a time.
+
+Loading a different model requires controlled unloading
+of the currently resident model.
+
+18.5 ONE-SHOT INFERENCE: RUN
+
+Command:
+
+vramd run -m MODEL -p "PROMPT"
+
+The run command performs one inference request.
+
+Execution sequence:
+
+1. Resolve and validate the model.
+2. Evaluate resource requirements.
+3. Load the model if necessary.
+4. Execute one inference request.
+5. Return the generated output.
+6. Stop the worker and release model allocations.
+7. Verify resource release.
+
+Unloading must occur after successful execution,
+inference failure or interruption.
+
+Each run invocation represents an independent
+model-loading and inference execution.
+
+18.6 INTERACTIVE INFERENCE: CHAT
+
+Command:
+
+vramd chat -m MODEL
+
+The chat command provides a persistent conversation.
+
+Execution sequence:
+
+1. Resolve and validate the model.
+2. Evaluate resources and load the model.
+3. Create a conversation session.
+4. Accept multiple user messages.
+5. Submit each message through InferenceScheduler.
+6. Preserve conversation history and context.
+7. Keep the model resident between messages.
+8. End the conversation and perform controlled unloading.
+
+The model must not be unloaded during active inference.
+
+Resource pressure may trigger a controlled residency
+transition when no inference is executing.
+
+18.7 CONVERSATION MANAGEMENT
+
+ConversationManager is responsible for:
+
+- Conversation sessions.
+- Conversation history.
+- Message tracking.
+- Context preparation.
+- Context-length management.
+- Conversation lifecycle.
+
+Conversation management is independent of the CLI.
+
+Future HTTP API and Web interfaces must use the same
+ConversationManager without duplicating conversation logic.
+
+Conversation history may remain in system memory
+while model residency changes.
+
+18.8 INFERENCE SCHEDULING
+
+All inference requests must use InferenceScheduler.
+
+Execution constraints:
+
+- One resident inference model maximum.
+- One active inference worker maximum.
+- One inference execution at a time.
+
+The scheduler coordinates request ordering and execution.
+
+The CLI must not bypass the scheduler.
+
+These restrictions are intentional and target
+resource-constrained hardware.
+
+18.9 LLAMA.CPP COMPATIBILITY
+
+CLI option names should follow llama.cpp conventions
+where practical.
+
+Initial compatibility targets include:
+
+- -m, --model
+- -c, --ctx-size
+- -n, --predict
+- -t, --threads
+- -ngl, --n-gpu-layers
+- --temp
+- --top-p
+- --top-k
+
+betterVRAMd introduces:
+
+--gpu
+
+Supported values:
+
+- off
+- max
+- auto
+- Numeric ratio between 0 and 1.
+
+The GPU option represents a requested GPU offload policy.
+
+Resource validation and actual residency decisions
+remain under betterVRAMd control.
+
+Not every llama.cpp option will be exposed.
+
+Options that bypass resource management, lifecycle
+ownership or application security must be restricted.
+
+18.10 COMMAND CONFIGURATION
+
+Application defaults are loaded from config/default.toml.
+
+CLI arguments may override permitted settings
+for an individual command invocation.
+
+Resource-sensitive settings must be validated.
+
+Mandatory backend restrictions cannot be overridden
+by ordinary CLI arguments.
+
+18.11 INTERACTIVE SHELL
+
+The interactive shell provides persistent access
+to application management commands.
+
+It supports model management, resource inspection,
+configuration, queue management and inference commands.
+
+The shell is distinct from interactive chat.
+
+The shell manages the application.
+Chat manages a conversation.
+
+18.12 FUTURE INTERFACE COMPATIBILITY
+
+CLI commands must use application-level services
+through VRAMDManager.
+
+Command logic should not contain independent
+business or resource-management implementations.
+
+Future HTTP API and Web interfaces must reuse
+the same application services.
+
+ConversationManager, InferenceScheduler and
+LifecycleController remain shared infrastructure.
+
+18.13 IMPLEMENTATION STATUS
+
+CLI architecture: Established conceptually.
+CLI command implementation: Not started.
+Interactive shell: Planned.
+ConversationManager: Planned.
+GPU offload CLI option: Planned.
+HTTP API: Future phase.
+Web interface: Future phase.
+
+===============================================================================
 ===============================================================================
 END OF PROJECT CONTEXT

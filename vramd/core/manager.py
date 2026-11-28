@@ -2,6 +2,7 @@
 """Central application manager for betterVRAMd."""
 import threading
 from enum import Enum
+from pathlib import Path
 from typing import Any, Protocol
 
 from vramd.core.budget import ResourceBudgetCalculator
@@ -313,43 +314,33 @@ class VRAMdManager:
     def select_model_configuration(
         self,
         name: str,
-        max_gpu_layers: int | None = None,
+        gpu: str | float = "auto",
     ) -> dict:
-        """Select the highest feasible GPU-layer configuration."""
-
         budget = self.get_resource_budget()
-
-        if max_gpu_layers is None:
-            max_gpu_layers = self.config.default_gpu_layers
 
         estimate = self.lifecycle.select_model_configuration(
             name=name,
             budget=budget,
-            max_gpu_layers=max_gpu_layers,
+            gpu=gpu,
         )
 
         return self.memory_estimator.to_dict(estimate)
 
-
     def load_model(
         self,
         name: str,
-        max_gpu_layers: int | None = None,
+        gpu: str | float = "auto",
     ):
-        """Load a model using a fresh resource budget."""
-
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
-                raise RuntimeError(
-                    "Model loading requires a running manager."
-                )
+                raise RuntimeError("VRAMDManager is not running.")
 
             budget = self.get_resource_budget()
 
             return self.lifecycle.load_model(
                 name=name,
                 budget=budget,
-                max_gpu_layers=max_gpu_layers,
+                gpu=gpu,
             )
 
     def unload_model(self, name: str) -> None:
@@ -407,4 +398,80 @@ class VRAMdManager:
             
             return self.scheduler.complete(request.request_id, result)
 
-            
+    # Model registry operations.
+
+    # Model management.
+
+    def register_model(self, path: str):
+        """Register a model without loading its weights."""
+
+        return self.lifecycle.register_model(path)
+
+    def list_models(self) -> list[dict]:
+        """List registered models and their residency states."""
+
+        return self.lifecycle.list_models()
+
+    def get_model_info(self, name: str) -> dict:
+        """Return registered model metadata."""
+
+        from dataclasses import asdict
+
+        return asdict(self.model_registry.get(name))
+
+    def inspect_model(self, name: str) -> dict:
+        """Inspect model metadata without loading its weights."""
+
+        return self.lifecycle.inspect_model(name)
+
+    def unregister_model(self, name: str) -> None:
+        """Unregister a model and release associated resources safely."""
+
+        self.lifecycle.unregister_model(name)
+
+    # Queue operations.
+
+    def submit_request(
+        self,
+        model_name: str,
+        prompt: str,
+        **kwargs: Any,
+    ) -> InferenceRequest:
+        """Submit an inference request through the scheduler."""
+
+        return self.scheduler.submit(
+            model_name=model_name,
+            prompt=prompt,
+            **kwargs,
+        )
+
+    def get_queue_status(self) -> dict:
+        """Return inference queue statistics."""
+
+        return self.scheduler.get_status()
+
+    def list_requests(self) -> list[InferenceRequest]:
+        """Return snapshots of registered inference requests."""
+
+        return self.scheduler.list_requests()
+
+    def cancel_request(self, request_id: int) -> None:
+        """Cancel a queued inference request."""
+
+        self.scheduler.cancel(request_id)
+
+    # Cache operations.
+
+    def get_cache_status(self) -> dict:
+        raise NotImplementedError
+
+    def clear_cache(self) -> None:
+        raise NotImplementedError
+
+    # Configuration operations.
+
+    def get_config(self) -> dict:
+        raise NotImplementedError
+
+    def validate_config(self) -> dict:
+        raise NotImplementedError
