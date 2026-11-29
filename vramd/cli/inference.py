@@ -50,8 +50,12 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
 
 
 def handle_chat(args: argparse.Namespace, manager=None) -> int:
+    def operation(app):
+        app.chat(model=args.model)
+        return 0
+
     return run_with_manager(
-        lambda app: app.chat(model=args.model),
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )

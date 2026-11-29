@@ -3,36 +3,46 @@ import argparse
 from collections.abc import Sequence
 
 from vramd.cli.commands import register_commands
-from vramd.cli.execution import run_with_manager
+from vramd.cli.execution import report_error, run_with_manager
 
 
-class VRAMdArgumentParser(argparse.ArgumentParser):
-    """Argument parser with debug options available at every command level."""
+def add_debug_options(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_mutually_exclusive_group()
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    group.add_argument(
+        "--debug",
+        dest="debug",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Enable debug output and tracebacks.",
+    )
 
-        debug_group = self.add_mutually_exclusive_group()
+    group.add_argument(
+        "--no-debug",
+        dest="debug",
+        action="store_false",
+        default=argparse.SUPPRESS,
+        help="Disable debug output and tracebacks.",
+    )
 
-        debug_group.add_argument(
-            "--debug",
-            dest="debug",
-            action="store_true",
-            default=argparse.SUPPRESS,
-            help="Enable debug output and tracebacks.",
-        )
 
-        debug_group.add_argument(
-            "--no-debug",
-            dest="debug",
-            action="store_false",
-            default=argparse.SUPPRESS,
-            help="Disable debug output and tracebacks.",
-        )
+def add_debug_options_to_leaf_parsers(
+    parser: argparse.ArgumentParser,
+) -> None:
+    has_subparsers = False
 
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            has_subparsers = True
+
+            for child_parser in action.choices.values():
+                add_debug_options_to_leaf_parsers(child_parser)
+
+    if not has_subparsers:
+        add_debug_options(parser)
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = VRAMdArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="vramd",
         description="betterVRAMd - Resource-aware local LLM management.",
     )
@@ -44,6 +54,7 @@ def create_parser() -> argparse.ArgumentParser:
     )
 
     register_commands(subparsers)
+    add_debug_options_to_leaf_parsers(parser)
 
     return parser
 
@@ -71,10 +82,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     try:
-        return handler(args)
-    except Exception as exc:
-        from vramd.cli.execution import report_error
+        result = handler(args)
 
+        if not isinstance(result, int) or isinstance(result, bool):
+            raise TypeError(
+                "CLI command handlers must return an integer exit code."
+            )
+
+        return result
+
+    except Exception as exc:
         report_error(exc, getattr(args, "debug", False))
         return 1
 

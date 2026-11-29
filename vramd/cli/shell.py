@@ -61,9 +61,21 @@ def handle_shell(args: argparse.Namespace) -> int:
                 continue
 
             try:
-                command_args = parser.parse_args(shlex.split(line))
+                tokens = shlex.split(line)
+            except ValueError as exc:
+                print(f"Invalid command syntax: {exc}")
+                continue
+            
+            command_debug = debug
+
+            try:
+                command_args = parser.parse_args(tokens)
+                if not hasattr(command_args, "debug"):
+                    command_args.debug = debug
                 handler = getattr(command_args, "handler", None)
 
+                command_debug = command_args.debug
+                
                 if handler is None:
                     print("Unknown or incomplete command. Type 'help'.")
                     continue
@@ -77,13 +89,20 @@ def handle_shell(args: argparse.Namespace) -> int:
                 else:
                     result = handler(command_args)
 
-                if result is not None and result != 0:
+                if not isinstance(result, int) or isinstance(result, bool):
+                    raise TypeError(
+                        "CLI command handlers must return an integer exit code."
+                    )
+                command_debug = command_args.debug
+                
+                if result != 0:
                     print(f"Command exited with status {result}")
+                    exit_code = 1
 
             except SystemExit:
                 continue
             except Exception as exc:
-                report_error(exc, debug)
+                report_error(exc, command_debug)
                 exit_code = 1
 
     finally:

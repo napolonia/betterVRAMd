@@ -13,5 +13,17 @@ def create_application(
 ) -> VRAMdManager:
     """Create, initialize and return a running application manager."""
     manager = VRAMdManager(config=config)
-    manager.start()
+
+    try:
+        manager.start()
+    except Exception as startup_error:
+        try:
+            manager.stop()
+        except Exception as cleanup_error:
+            startup_error.add_note(
+                f"Additional cleanup attempt failed: {cleanup_error}"
+            )
+
+        raise
+
     return manager

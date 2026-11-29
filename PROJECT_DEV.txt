@@ -334,74 +334,101 @@ Known limitations:
 - Restart-on-crash policy is not implemented.
 - GPU memory reclamation verification is not implemented.
 
-01.6 CLI AND APPLICATION
+### 01.6 CLI AND APPLICATION
 
-CLI IMPLEMENTATION
------------------
+CLI PACKAGE
+-----------
 
-CLI package structure exists under vramd/cli/.
+Location: `vramd/cli/`
 
 Current modules:
 
-  __init__.py
-  main.py
-  commands.py
-  application.py
-  model.py
-  resource.py
-  inference.py
-  queue.py
-  cache.py
-  config.py
-  shell.py
+- `__init__.py`
+- `main.py`
+- `commands.py`
+- `application.py`
+- `model.py`
+- `resource.py`
+- `inference.py`
+- `queue.py`
+- `cache.py`
+- `config.py`
+- `shell.py`
+- `execution.py`
+- `utils.py`
 
-IMPLEMENTATION STATUS:
+**CLI ARCHITECTURE**
 
-- CLI architecture and command conventions: ESTABLISHED.
-- Argument parsing and command dispatch: INITIAL STRUCTURE.
-- Command registration: INITIAL STRUCTURE.
-- Application command handling: INITIAL STRUCTURE.
-- Model management commands: INITIAL IMPLEMENTATION.
-- Resource management commands: INITIAL IMPLEMENTATION.
-- Inference commands: INITIAL STRUCTURE.
-- Queue commands: INITIAL IMPLEMENTATION.
-- Cache commands: INITIAL IMPLEMENTATION.
-- Configuration commands: INITIAL IMPLEMENTATION.
-- Interactive shell: INITIAL STRUCTURE.
-- Application startup/shutdown integration: INCOMPLETE.
+Status: ESTABLISHED - SOURCE REVIEW COMPLETED - SAVED - UNTESTED
 
-IMPORTANT:
+Implemented infrastructure:
 
-Existing command modules must not be considered fully implemented
-or validated merely because their handlers and argument definitions
-exist.
+- Argument parsing and command dispatch.
+- Central command registration.
+- Separate command modules.
+- Manager-aware command handlers.
+- Shared execution helper in `execution.py`.
+- GPU policy argument parsing.
+- Leaf-command debug options.
+- `--debug` and `--no-debug` overrides.
+- Integer CLI exit-code contract.
+- Centralized CLI exception reporting.
+- Optional traceback reporting in debug mode.
+- Manager-free command support.
 
-The CLI requires a systematic source review before further
-implementation.
+**APPLICATION LIFECYCLE INTEGRATION**
 
-ARCHITECTURAL REQUIREMENTS:
+Implemented:
 
-- All CLI operations must use VRAMDManager.
-- CLI modules must not instantiate individual system components.
-- Lifecycle operations must remain under LifecycleController.
-- WorkerProcess remains the exclusive owner of the server process.
-- The CLI must not bypass resource budgeting or model selection.
+- One-shot commands create and start an application manager.
+- One-shot commands execute through `run_with_manager()`.
+- Manager shutdown is handled in the execution helper.
+- Existing managers are reused without being started or stopped again.
+- The interactive shell creates one persistent manager.
+- Shell commands reuse the existing manager.
+- The shell stops its manager when the interactive session ends.
+- Startup, command execution and shutdown errors are reported.
+- Invalid handler return values are rejected.
 
-CURRENT TASK:
+The application factory in `vramd/main.py` also handles startup failure cleanup.
 
-Review the existing CLI package, beginning with:
+**COMMAND IMPLEMENTATION STATUS**
 
-  1. vramd/cli/main.py
-  2. vramd/cli/commands.py
-  3. vramd/cli/application.py
+- Application commands: Initial implementation.
+- Model commands: Initial implementation.
+- Resource commands: Initial implementation.
+- Queue commands: Initial implementation.
+- Cache commands: Initial implementation; manager interfaces planned.
+- Configuration commands: Initial implementation; manager interfaces planned.
+- Inference commands: Initial structure; manager integration incomplete.
+- Interactive shell: Initial implementation; inference interaction incomplete.
 
-Review the remaining command modules afterward.
+The command handlers and argument definitions do not imply that all underlying application functionality is implemented.
 
-TESTING STATUS:
+**ARCHITECTURAL REQUIREMENTS**
 
-CLI implementation has not been integrated or tested.
-No inference, model loading or integrated testing has been performed.
+- All manager-aware CLI operations use VRAMDManager.
+- CLI modules do not instantiate individual system components.
+- Lifecycle operations remain under LifecycleController.
+- WorkerProcess remains the exclusive owner of the inference subprocess.
+- Resource evaluation and model configuration selection remain under manager/lifecycle coordination.
+- Existing managers are reused by the interactive shell.
+- CLI handlers return integer exit codes.
 
+**OUTSTANDING WORK**
+
+- Complete missing manager interfaces used by CLI commands.
+- Complete inference and interactive chat integration.
+- Complete cache and configuration command functionality.
+- Review remaining application entry-point integration.
+- Complete application-wide logging and error reporting.
+- Review the full CLI against the remaining architecture requirements.
+
+**TESTING STATUS**
+
+All reviewed CLI changes are saved locally but remain untested.
+
+No integrated CLI, model-loading or inference tests have been performed.
 
 01.7 CONFIGURATION FILES
 

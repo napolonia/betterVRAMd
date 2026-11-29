@@ -2,8 +2,10 @@ import argparse
 
 from vramd.cli.execution import run_with_manager
 
-#TODO: get_config() and validate_config() are planned manager interfaces
-#validate_config() should ideally report validation errors clearly and return a meaningful non-zero CLI exit code rather than allowing an unhandled exception. We can address that when implementing CLI error handling.
+# TODO: get_config() and validate_config() are planned manager interfaces.
+# validate_config() should provide clear, actionable validation errors.
+# The CLI execution layer handles exceptions and non-zero exit codes.
+
 
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(

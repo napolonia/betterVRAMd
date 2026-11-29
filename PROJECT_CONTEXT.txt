@@ -525,17 +525,19 @@ betterVRAMd/
     +-- __init__.py
     |
     +-- cli/
-    |   +-- __init__.py
-    |   +-- application.py
-    |   +-- cache.py
-    |   +-- commands.py
-    |   +-- config.py
-    |   +-- inference.py
-    |   +-- main.py
-    |   +-- model.py
-    |   +-- queue.py
-    |   +-- resource.py
-    |   +-- shell.py
+        +-- __init__.py
+        +-- application.py
+        +-- cache.py
+        +-- commands.py
+        +-- config.py
+        +-- execution.py
+        +-- inference.py
+        +-- main.py
+        +-- model.py
+        +-- queue.py
+        +-- resource.py
+        +-- shell.py
+        +-- utils.py
     |
     +-- core/
     |   +-- __init__.py
@@ -1911,29 +1913,14 @@ The following restrictions apply to every interface:
 
 16.8 IMPLEMENTATION STATUS
 
-The interface architecture is established.
+The interface architecture and intended responsibilities are
+defined in this document.
 
-CLI:
-- Command architecture and conventions established.
-- Initial CLI package and command scaffolding exist.
-- Functional command implementation remains incomplete.
+Actual implementation progress, incomplete functionality
+and testing status are maintained in PROJECT_DEV.txt.
 
-Interactive terminal:
-- Architecture established.
-- Initial shell scaffolding exists.
-- Functional implementation remains incomplete.
-
-HTTP API server:
-- Planned for a future development phase.
-
-Web interface:
-- Planned for a future development phase.
-
-The presence of CLI modules does not imply that all
-commands or application integration are functional.
-
-Implementation and testing status are maintained
-in PROJECT_DEV.txt.
+The active development task and priorities are maintained
+in PROJECT_ROADMAP.txt.
 
 ===============================================================================
 MODEL RESIDENCY AND GPU OFFLOAD POLICY
@@ -2454,13 +2441,14 @@ LifecycleController remain shared infrastructure.
 18.13 IMPLEMENTATION STATUS
 
 CLI architecture: Established.
-CLI package: Initial scaffolding exists.
-CLI commands: Partially implemented; functionality incomplete.
-Interactive shell: Initial scaffolding exists.
+CLI package: Established.
+CLI commands: Implemented, not tested.
+Interactive shell: Implemented, not tested.
 ConversationManager: Planned.
 GPU offload policy: Established.
 HTTP API: Future phase.
 Web interface: Future phase.
+Agentic behavior: Future phase. 
 
 Implementation and testing status are maintained
 in PROJECT_DEV.txt and PROJECT_ROADMAP.txt.

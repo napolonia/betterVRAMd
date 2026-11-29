@@ -61,19 +61,19 @@ Current implementation restrictions:
      [COMPLETED]
 
 [10] Review existing CLI package structure and implementation.
-     [CURRENT TASK]
+     [COMPLETED]
 
 [11] Implement and complete CLI commands.
-     [SCAFFOLDING EXISTS - INCOMPLETE]
+     [Next task]
 
 [12] Implement interactive terminal mode.
-     [PLANNED - INITIAL SCAFFOLDING EXISTS]
+     [Initial Implementation reviewed; completion pending]
 
 [13] Complete application entry point and startup/shutdown integration.
-     [INITIAL STRUCTURE - INCOMPLETE]
+     [Partially implemented]
      
 [14] Implement integrated error handling and logging.
-     [PARTIAL]
+     [CLI error handling implemented; application-wide logging outstanding]
 
 [15] Review the complete architecture.
      [OUTSTANDING - AS REQUIRED]
@@ -88,54 +88,51 @@ Current implementation restrictions:
      [DEFERRED]
 
 ===============================================================================
-03. CURRENT DEVELOPMENT TASK
+### 03. CURRENT DEVELOPMENT TASK
 ===============================================================================
 
-TASK: Review existing CLI package structure and implementation.
+
+TASK: Implement and complete CLI commands.
 
 OBJECTIVE:
 
-Review the existing CLI scaffolding and establish a reliable
-implementation baseline before completing CLI functionality.
+Complete the existing CLI functionality using the established
+command architecture and application coordination interfaces.
 
 SCOPE:
 
-- Review CLI entry point and argument parsing.
-- Review command registration and dispatch.
-- Review application startup and shutdown integration.
-- Review model management commands.
-- Review resource management commands.
-- Review inference and queue commands.
-- Review cache and configuration commands.
-- Review interactive shell scaffolding.
-- Verify CLI-to-VRAMDManager integration.
-- Identify incomplete functionality and architectural issues.
+- Complete missing VRAMDManager interfaces required by CLI commands.
+- Complete cache management commands.
+- Complete configuration inspection and validation commands.
+- Complete inference command integration.
+- Complete interactive chat integration.
+- Preserve manager reuse and application lifecycle ownership.
+- Preserve resource-budget and model-lifecycle restrictions.
+- Ensure consistent error reporting and exit-code handling.
 
-IMPLEMENTATION STATUS:
+IMPLEMENTATION RULES:
 
-CLI architecture and command conventions have been established.
-
-Initial CLI scaffolding exists under vramd/cli/.
-
-Command functionality remains incomplete.
-Application integration requires further work.
+- Review the relevant current source before proposing changes.
+- Work on one file or logical task at a time.
+- Propose changes before implementation.
+- Obtain user approval before changing code.
+- Wait for confirmation that changes have been saved.
+- Update PROJECT_DEV.txt as implementation progresses.
+- Do not run tests or inference during this implementation phase.
 
 ACCEPTANCE CRITERIA:
 
-- Existing CLI modules have been reviewed.
-- Command responsibilities and ownership are preserved.
-- All commands use VRAMDManager for application coordination.
-- Lifecycle and resource-management restrictions are preserved.
-- Missing functionality and required changes are identified.
-- An incremental implementation plan is agreed.
+- Required manager interfaces are implemented.
+- CLI commands use the appropriate manager interfaces.
+- One-shot and persistent-shell lifecycle behaviour remains consistent.
+- Missing functionality and errors are reported appropriately.
+- CLI command responsibilities remain separate from application logic.
+- Implementation is ready for the subsequent architecture review.
 
 FIRST ACTION:
 
-Review the current local CLI source, beginning with its
-entry point, parser and command registration.
-
-
-===============================================================================
+Identify the remaining CLI command dependencies on unimplemented
+VRAMDManager interfaces and establish the implementation order.
 
 ===============================================================================
 04. NEXT TASKS
@@ -243,6 +240,14 @@ Planned capabilities:
 - Application status.
 
 The Web Interface must communicate through the betterVRAMd HTTP API.
+
+Future: Agent Integration
+- Investigate llama.cpp's native agent and tool-calling capabilities.
+- Evaluate MCP integration and compatibility with the project's llama.cpp build.
+- Design a lightweight agent orchestration layer integrated with VRAMdManager.
+- Initial use case: execute approved tests and inspect results.
+- Add permissions, execution limits, logging, and human approval for sensitive actions.
+- Avoid reimplementing functionality already provided by llama.cpp.
 
 [03] FINAL APPLICATION INTEGRATION
 

@@ -1,13 +1,10 @@
 import sys
 import traceback
 from collections.abc import Callable
-from typing import TypeVar
 
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.manager import VRAMdManager
 from vramd.main import create_application
-
-T = TypeVar("T")
 
 
 def report_error(exc: Exception, debug: bool = False) -> None:
@@ -23,12 +20,11 @@ def report_error(exc: Exception, debug: bool = False) -> None:
     else:
         print(f"Error: {exc}", file=sys.stderr)
 
-
 def run_with_manager(
-    operation: Callable[[VRAMdManager], T],
+    operation: Callable[[VRAMdManager], int],
     manager: VRAMdManager | None = None,
     debug: bool | None = None,
-) -> T | int:
+) -> int:
     """Execute an operation using an existing or newly created manager."""
 
     if manager is not None:
@@ -37,14 +33,22 @@ def run_with_manager(
         )
 
         try:
-            return operation(manager)
+            result = operation(manager)
+
+            if not isinstance(result, int) or isinstance(result, bool):
+                raise TypeError(
+                    "CLI command handlers must return an integer exit code."
+                )
+
+            return result
+
         except Exception as exc:
             report_error(exc, effective_debug)
             return 1
 
     app = None
     effective_debug = bool(debug)
-    result: T | int = 1
+    result = 1
 
     try:
         config: VRAMdConfig = load_config()
@@ -54,10 +58,17 @@ def run_with_manager(
 
         effective_debug = config.debug
         app = create_application(config)
+
         result = operation(app)
+
+        if not isinstance(result, int) or isinstance(result, bool):
+            raise TypeError(
+                "CLI command handlers must return an integer exit code."
+            )
 
     except Exception as exc:
         report_error(exc, effective_debug)
+        result = 1
 
     finally:
         if app is not None:
