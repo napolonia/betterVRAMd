@@ -1,6 +1,7 @@
 import argparse
 
-from vramd.main import create_application
+from vramd.cli.execution import run_with_manager
+from vramd.cli.utils import parse_gpu_policy
 
 
 def register_commands(subparsers) -> None:
@@ -16,12 +17,17 @@ def register_commands(subparsers) -> None:
     )
     status.set_defaults(handler=handle_status)
 
-    #TODO: extend it later to accept the --gpu policy
     estimate = commands.add_parser(
         "estimate",
         help="Estimate model memory requirements.",
     )
     estimate.add_argument("name")
+    estimate.add_argument(
+        "--gpu",
+        type=parse_gpu_policy,
+        default=None,
+        help="GPU offload policy: auto, off, max, or a ratio from 0 to 1.",
+    )
     estimate.set_defaults(handler=handle_estimate)
 
     budget = commands.add_parser(
@@ -31,25 +37,33 @@ def register_commands(subparsers) -> None:
     budget.set_defaults(handler=handle_budget)
 
 
-def _run(operation) -> int:
-    manager = create_application()
-    try:
-        result = operation(manager)
-        print(result)
-        return 0
-    finally:
-        manager.stop()
-
-
-def handle_status(args: argparse.Namespace) -> int:
-    return _run(lambda manager: manager.get_resource_status())
-
-
-def handle_estimate(args: argparse.Namespace) -> int:
-    return _run(
-        lambda manager: manager.estimate_model_memory(args.name)
+def handle_status(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.get_resource_status()),
+        manager,
+        debug=getattr(args, "debug", None),
     )
 
 
-def handle_budget(args: argparse.Namespace) -> int:
-    return _run(lambda manager: manager.get_resource_budget())
+def handle_estimate(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(
+            app.estimate_model_memory(args.name, gpu=args.gpu)
+        ),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def handle_budget(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.get_resource_budget()),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def _print_result(result) -> int:
+    if result is not None:
+        print(result)
+    return 0

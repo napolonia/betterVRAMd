@@ -5,13 +5,13 @@ import threading
 
 from vramd.core.budget import ResourceBudget
 from vramd.core.config import VRAMdConfig
+from vramd.inference.base import InferenceBackend
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimate
 from vramd.models.metadata import ModelMetadataInspector
 from vramd.models.registry import ModelInfo, ModelRegistry
 from vramd.models.selector import ModelLayerSelector
 from vramd.worker.process import WorkerProcess
-from vramd.inference.base import InferenceBackend
 
 
 class LifecycleController:

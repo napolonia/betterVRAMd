@@ -1,7 +1,6 @@
 import argparse
 
-from vramd.main import create_application
-
+from vramd.cli.execution import run_with_manager
 
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(
@@ -30,26 +29,33 @@ def register_commands(subparsers) -> None:
     cancel.set_defaults(handler=handle_cancel)
 
 
-def _run(operation) -> int:
-    manager = create_application()
-    try:
-        result = operation(manager)
-        if result is not None:
-            print(result)
-        return 0
-    finally:
-        manager.stop()
-
-
-def handle_status(args: argparse.Namespace) -> int:
-    return _run(lambda manager: manager.get_queue_status())
-
-
-def handle_list(args: argparse.Namespace) -> int:
-    return _run(lambda manager: manager.list_requests())
-
-
-def handle_cancel(args: argparse.Namespace) -> int:
-    return _run(
-        lambda manager: manager.cancel_request(args.request_id)
+def handle_status(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.get_queue_status()),
+        manager,
+        debug=getattr(args, "debug", None),
     )
+
+
+def handle_list(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.list_requests()),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def handle_cancel(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(
+            app.cancel_request(args.request_id)
+        ),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def _print_result(result) -> int:
+    if result is not None:
+        print(result)
+    return 0

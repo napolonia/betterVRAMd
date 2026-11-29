@@ -1,10 +1,10 @@
 import argparse
 
-from vramd.main import create_application
+from vramd.cli.execution import run_with_manager
 
 
 def register_commands(subparsers) -> None:
-    #TODO: run and chat not yet implemented in manager
+    #TODO: run and chat not yet implemented in manager, manager will be the one managing load/unload..
     run = subparsers.add_parser(
         "run",
         help="Generate a single response.",
@@ -35,23 +35,23 @@ def register_commands(subparsers) -> None:
     chat.set_defaults(handler=handle_chat)
 
 
-def handle_run(args: argparse.Namespace) -> int:
-    manager = create_application()
-    try:
-        result = manager.run(
+def handle_run(args: argparse.Namespace, manager=None) -> int:
+    def operation(app):
+        result = app.run(
             model=args.model,
             prompt=args.prompt,
             max_tokens=args.predict,
         )
-        print(result)
+        if result is not None:
+            print(result)
         return 0
-    finally:
-        manager.stop()
+
+    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
 
 
-def handle_chat(args: argparse.Namespace) -> int:
-    manager = create_application()
-    try:
-        return manager.chat(model=args.model)
-    finally:
-        manager.stop()
+def handle_chat(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: app.chat(model=args.model),
+        manager,
+        debug=getattr(args, "debug", None),
+    )

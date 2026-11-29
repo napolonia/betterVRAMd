@@ -1,6 +1,7 @@
 import argparse
 
-from vramd.main import create_application
+from vramd.cli.execution import run_with_manager
+from vramd.cli.utils import parse_gpu_policy
 
 
 def register_commands(subparsers) -> None:
@@ -29,7 +30,8 @@ def register_commands(subparsers) -> None:
     load.add_argument("name")
     load.add_argument(
         "--gpu",
-        default="auto",
+        type=parse_gpu_policy,
+        default=None,
         help="GPU offload policy: auto, off, max, or a ratio from 0 to 1.",
     )
     load.set_defaults(handler=handle_load)
@@ -41,71 +43,65 @@ def register_commands(subparsers) -> None:
     unregister.add_argument("name")
     unregister.set_defaults(handler=handle_unregister)
 
-
-def _run_manager_operation(operation, *args, **kwargs) -> int:
-    manager = create_application()
-    try:
-        result = operation(manager, *args, **kwargs)
-        if result is not None:
-            print(result)
-        return 0
-    finally:
-        manager.stop()
-
-
-def handle_register(args: argparse.Namespace) -> int:
-    return _run_manager_operation(
-        lambda manager: manager.register_model(args.path)
+def handle_register(args, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.register_model(args.path)),
+        manager,
+        debug=getattr(args, "debug", None),
     )
 
 
-def handle_list(args: argparse.Namespace) -> int:
-    return _run_manager_operation(lambda manager: manager.list_models())
-
-
-def handle_info(args: argparse.Namespace) -> int:
-    return _run_manager_operation(
-        lambda manager: manager.get_model_info(args.name)
+def handle_list(args, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.list_models()),
+        manager,
+        debug=getattr(args, "debug", None),
     )
 
 
-def handle_inspect(args: argparse.Namespace) -> int:
-    return _run_manager_operation(
-        lambda manager: manager.inspect_model(args.name)
+def handle_info(args, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.get_model_info(args.name)),
+        manager,
+        debug=getattr(args, "debug", None),
     )
 
 
-def handle_load(args: argparse.Namespace) -> int:
-    gpu = _parse_gpu(args.gpu)
-    return _run_manager_operation(
-        lambda manager: manager.load_model(args.name, gpu=gpu)
+def handle_inspect(args, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.inspect_model(args.name)),
+        manager,
+        debug=getattr(args, "debug", None),
     )
 
 
-def handle_unload(args: argparse.Namespace) -> int:
-    return _run_manager_operation(lambda manager: manager.unload_model())
-
-
-def handle_unregister(args: argparse.Namespace) -> int:
-    return _run_manager_operation(
-        lambda manager: manager.unregister_model(args.name)
+def handle_load(args, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(
+            app.load_model(args.name, gpu=args.gpu)
+        ),
+        manager,
+        debug=getattr(args, "debug", None),
     )
 
 
-def _parse_gpu(value: str) -> str | float:
-    if value in {"auto", "off", "max"}:
-        return value
+def handle_unload(args, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.unload_model()),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
 
-    try:
-        ratio = float(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            "GPU policy must be auto, off, max, or a ratio from 0 to 1."
-        ) from exc
 
-    if not 0 <= ratio <= 1:
-        raise argparse.ArgumentTypeError(
-            "GPU ratio must be between 0 and 1."
-        )
+def handle_unregister(args, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.unregister_model(args.name)),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
 
-    return ratio
+
+def _print_result(result) -> int:
+    if result is not None:
+        print(result)
+    return 0

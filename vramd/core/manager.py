@@ -297,22 +297,21 @@ class VRAMdManager:
     def estimate_model_memory(
         self,
         name: str,
-        gpu_layers: int = 0,
+        gpu: str | float | None = None,
     ) -> dict:
         """Estimate model memory requirements without loading it."""
 
         with self._operation_lock:
-            metadata = self.lifecycle.inspect_model(name)
             budget = self.get_resource_budget()
 
-            estimate = self.memory_estimator.estimate(
-                metadata=metadata,
+            estimate = self.lifecycle.select_model_configuration(
+                name=name,
                 budget=budget,
-                gpu_layers=gpu_layers,
+                gpu=gpu,
             )
 
             return self.memory_estimator.to_dict(estimate)
-
+        
     def select_model_configuration(
         self,
         name: str,

@@ -1,6 +1,6 @@
 import argparse
 
-from vramd.main import create_application
+from vramd.cli.execution import run_with_manager
 
 #TODO:get_cache_status() and clear_cache() are planned manager interfaces.
 
@@ -24,20 +24,23 @@ def register_commands(subparsers) -> None:
     clear.set_defaults(handler=handle_clear)
 
 
-def _run(operation) -> int:
-    manager = create_application()
-    try:
-        result = operation(manager)
-        if result is not None:
-            print(result)
-        return 0
-    finally:
-        manager.stop()
+def handle_status(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.get_cache_status()),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
 
 
-def handle_status(args: argparse.Namespace) -> int:
-    return _run(lambda manager: manager.get_cache_status())
+def handle_clear(args: argparse.Namespace, manager=None) -> int:
+    return run_with_manager(
+        lambda app: _print_result(app.clear_cache()),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
 
 
-def handle_clear(args: argparse.Namespace) -> int:
-    return _run(lambda manager: manager.clear_cache())
+def _print_result(result) -> int:
+    if result is not None:
+        print(result)
+    return 0

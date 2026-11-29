@@ -1,6 +1,6 @@
 import argparse
 
-from vramd.main import create_application
+from vramd.cli.execution import run_with_manager
 
 
 def register_commands(subparsers) -> None:
@@ -12,18 +12,21 @@ def register_commands(subparsers) -> None:
     subparsers.add_parser(
         "version",
         help="Show betterVRAMd version.",
-    ).set_defaults(handler=handle_version)
+    ).set_defaults(
+        handler=handle_version,
+        requires_manager=False,
+    )
 
 
-def handle_status(args: argparse.Namespace) -> int:
-    manager = create_application()
-
-    try:
-        status = manager.get_status()
-        print(status)
+def handle_status(
+    args: argparse.Namespace,
+    manager=None,
+) -> int:
+    def operation(app):
+        print(app.get_status())
         return 0
-    finally:
-        manager.stop()
+
+    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
 
 
 def handle_version(args: argparse.Namespace) -> int:

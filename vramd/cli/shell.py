@@ -3,6 +3,8 @@ import shlex
 
 from vramd.cli.main import create_parser
 from vramd.main import create_application
+from vramd.cli.execution import report_error
+from vramd.core.config import load_config
 
 
 def register_commands(subparsers) -> None:
@@ -10,15 +12,35 @@ def register_commands(subparsers) -> None:
         "shell",
         help="Start the interactive management shell.",
     )
-    shell.set_defaults(handler=handle_shell)
-
+    shell.set_defaults(
+        handler=handle_shell,
+        requires_manager=False,
+        allow_in_shell=False,
+    )
 
 def handle_shell(args: argparse.Namespace) -> int:
-    manager = create_application()
+    config = load_config()
+    debug_override = getattr(args, "debug", None)
+
+    if debug_override is not None:
+        config = config.model_copy(
+            update={"debug": debug_override}
+        )
+
+    debug = config.debug
+
+    try:
+        manager = create_application(config)
+    except Exception as exc:
+        report_error(exc, debug)
+        return 1
+
     parser = create_parser()
 
     print("betterVRAMd interactive shell")
     print("Type 'help' for commands or 'exit' to quit.")
+
+    exit_code = 0
 
     try:
         while True:
@@ -46,28 +68,29 @@ def handle_shell(args: argparse.Namespace) -> int:
                     print("Unknown or incomplete command. Type 'help'.")
                     continue
 
-                result = handler_with_manager(
-                    handler,
-                    command_args,
-                    manager,
-                )
-                if result:
-                    print(result)
+                if not getattr(command_args, "allow_in_shell", True):
+                    print("This command cannot be run from inside the shell.")
+                    continue
+
+                if getattr(command_args, "requires_manager", True):
+                    result = handler(command_args, manager)
+                else:
+                    result = handler(command_args)
+
+                if result is not None and result != 0:
+                    print(f"Command exited with status {result}")
 
             except SystemExit:
-                # Keep the interactive shell running after parser errors.
                 continue
             except Exception as exc:
-                print(f"Error: {exc}")
+                report_error(exc, debug)
+                exit_code = 1
 
-        return 0
     finally:
-        manager.stop()
+        try:
+            manager.stop()
+        except Exception as exc:
+            report_error(exc, debug)
+            exit_code = 1
 
-
-def handler_with_manager(handler, args, manager):
-    # TODO: route shell commands through the existing manager rather
-    # than creating a separate application instance in each handler.
-    raise NotImplementedError(
-        "Shared-manager shell command dispatch is not implemented yet."
-    )
+    return exit_code
