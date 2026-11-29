@@ -2,6 +2,7 @@
 import os
 import tomllib
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -15,6 +16,7 @@ class VRAMdConfig(BaseModel):
     # Application
     app_name: str = "VRAMd"
     version: str = "0.1.0"
+    interface: Literal["cli", "gui"] = "cli"
     log_level: str = "INFO"
     debug: bool = False
 
@@ -135,6 +137,7 @@ TOML_MAPPING = {
     "application": {
         "name": "app_name",
         "version": "version",
+        "interface": "interface",
         "log_level": "log_level",
         "debug": "debug",
     },

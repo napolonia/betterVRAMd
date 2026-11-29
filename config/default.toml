@@ -3,9 +3,11 @@
 # VRAMd - Main Configuration
 # ============================================================
 
+
 [application]
 name = "betterVRAMd"
 version = "0.1.0"
+interface = "cli" # cli or gui
 log_level = "INFO"
 debug = false
 

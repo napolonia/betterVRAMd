@@ -6,7 +6,7 @@ Project : betterVRAMd
 Phase : 1 - Core Infrastructure
 Status : Implementation In Progress
 Testing : Deferred
-Last Updated : 2026-11-28.16.43
+Last Updated : 2026-11-29.18:15
 Document Role : Implementation Status and Technical Development Record
 
 ===============================================================================
@@ -376,21 +376,43 @@ Implemented infrastructure:
 - Optional traceback reporting in debug mode.
 - Manager-free command support.
 
-**APPLICATION LIFECYCLE INTEGRATION**
+APPLICATION ENTRY POINT AND LIFECYCLE INTEGRATION
+
+Status: IMPLEMENTED - REVIEWED - SAVED - UNTESTED
 
 Implemented:
 
-- One-shot commands create and start an application manager.
-- One-shot commands execute through `run_with_manager()`.
-- Manager shutdown is handled in the execution helper.
-- Existing managers are reused without being started or stopped again.
-- The interactive shell creates one persistent manager.
-- Shell commands reuse the existing manager.
-- The shell stops its manager when the interactive session ends.
-- Startup, command execution and shutdown errors are reported.
-- Invalid handler return values are rejected.
+- Central application entry point in vramd/main.py.
+- Application factory through create_application().
+- Interface selection through VRAMDConfig.interface.
+- CLI interface selection and dispatch.
+- GUI interface placeholder with an explicit not-implemented message.
+- Package execution through vramd/__main__.py.
+- Command-line argument forwarding to the CLI entry point.
+- One-shot command manager lifecycle through run_with_manager().
+- Persistent manager lifecycle in the interactive shell.
+- Startup failure cleanup in create_application().
+- Manager shutdown after one-shot commands and shell sessions.
 
-The application factory in `vramd/main.py` also handles startup failure cleanup.
+Entry-point flow:
+
+python -m vramd
+    -> vramd/__main__.py
+    -> vramd/main.py
+    -> configured interface selection
+    -> vramd/cli/main.py
+
+The central dispatcher selects the interface but does not independently
+create or manage a second application manager.
+
+The GUI implementation remains outstanding.
+
+The CLI and central entry-point integration have been reviewed at
+source level and saved locally.
+
+IMPORTANT:
+A successful invocation displaying CLI help confirms basic entry-point
+execution only. It does not constitute integrated testing.
 
 **COMMAND IMPLEMENTATION STATUS**
 
@@ -420,7 +442,9 @@ The command handlers and argument definitions do not imply that all underlying a
 - Complete missing manager interfaces used by CLI commands.
 - Complete inference and interactive chat integration.
 - Complete cache and configuration command functionality.
-- Review remaining application entry-point integration.
+- Implement the graphical interface when that development phase begins.
+- Review remaining application integration requirements against the
+  established architecture.
 - Complete application-wide logging and error reporting.
 - Review the full CLI against the remaining architecture requirements.
 
@@ -710,15 +734,39 @@ Known limitations:
 Testing remains deferred.
 
 04.6 CLI AND APPLICATION
-- CLI commands require completion.
-- Application entry point requires completion.
-- Startup and shutdown integration requires completion.
+
+Implemented:
+- CLI architecture and command registration.
+- Initial command handlers and argument definitions.
+- Shared CLI execution and error-reporting infrastructure.
+- Interactive shell manager reuse.
+- Central application entry point.
+- Configurable CLI/GUI interface selection.
+- Package execution through python -m vramd.
+- CLI startup and shutdown lifecycle integration.
+
+Outstanding:
+- Complete remaining CLI command functionality.
+- Implement missing manager interfaces required by CLI commands.
+- Complete inference and interactive chat integration.
+- Implement the GUI interface.
+- Complete broader application integration review.
+
+All implementation remains untested.
 
 04.7 ERROR HANDLING AND LOGGING
-- Integrated error handling requires further implementation.
-- Worker and backend error propagation require review.
-- Resource cleanup reporting requires integration.
-- Application-wide logging requires integration.
+
+Implemented:
+- CLI exception reporting.
+- Optional traceback reporting in debug mode.
+- CLI integer exit-code validation.
+- Manager startup and shutdown error reporting.
+- Startup failure cleanup in the application factory.
+
+Outstanding:
+- Application-wide logging.
+- Further review of worker and backend error propagation.
+- Broader resource cleanup and error-reporting integration.
 ===============================================================================
 TESTING POLICY
 

@@ -5,7 +5,7 @@ betterVRAMd DEVELOPMENT ROADMAP AND HANDOFF
 Document : PROJECT_ROADMAP.txt
 Project  : betterVRAMd
 Phase    : 1 - Core Infrastructure
-Updated  : 2026-11-28.16.33
+Updated  : 2026-11-29.18:19
 Role     : Roadmap, current task, next tasks and session handoff
 
 ===============================================================================
@@ -61,25 +61,26 @@ Current implementation restrictions:
      [COMPLETED]
 
 [10] Review existing CLI package structure and implementation.
-     [COMPLETED]
+     [COMPLETED - SOURCE REVIEW COMPLETED]
 
 [11] Implement and complete CLI commands.
-     [Next task]
+     [INITIAL IMPLEMENTATION - REMAINING FUNCTIONALITY OUTSTANDING]
 
 [12] Implement interactive terminal mode.
-     [Initial Implementation reviewed; completion pending]
+     [INITIAL IMPLEMENTATION - REVIEWED - INFERENCE INTERACTION INCOMPLETE]
 
 [13] Complete application entry point and startup/shutdown integration.
-     [Partially implemented]
-     
+     [CENTRAL ENTRY POINT AND CLI LIFECYCLE INTEGRATION IMPLEMENTED -
+      REVIEWED - UNTESTED]
+
 [14] Implement integrated error handling and logging.
-     [CLI error handling implemented; application-wide logging outstanding]
+     [CLI ERROR HANDLING IMPLEMENTED - APPLICATION-WIDE LOGGING OUTSTANDING]
 
 [15] Review the complete architecture.
      [OUTSTANDING - AS REQUIRED]
 
 [16] Update project documentation.
-     [IN PROGRESS]
+     [IN PROGRESS - CURRENT STATUS SYNCHRONIZATION]
 
 [17] Prepare controlled testing plan.
      [DEFERRED]
@@ -138,14 +139,15 @@ VRAMDManager interfaces and establish the implementation order.
 04. NEXT TASKS
 ===============================================================================
 
-[01] Complete CLI commands.
-[02] Complete application entry point and startup/shutdown integration.
-[03] Improve integrated error handling and logging.
+[01] Complete remaining CLI commands and manager interfaces.
+[02] Complete inference and interactive chat integration.
+[03] Improve application-wide logging and error reporting.
 [04] Review remaining architecture issues against known limitations.
-[05] Update documentation to reflect implementation.
+[05] Implement the GUI interface in its planned development phase.
 [06] Prepare controlled testing plan.
-[07] Conduct testing only after explicit approval and when restrictions
-     are lifted.
+[07] Conduct testing only after implementation is complete, restrictions
+     are lifted and explicit approval is given.
+
 
 ===============================================================================
 05. RECENTLY COMPLETED REVIEW
@@ -183,23 +185,45 @@ Do not repeat these reviews without a specific new issue.
 06. SESSION HANDOFF
 ===============================================================================
 
+06. SESSION HANDOFF
+===============================================================================
+
 LAST COMPLETED:
-  Manager and scheduler integration review.
-  CLI architecture and command conventions established.
+
+- Manager and scheduler integration review.
+- CLI architecture and command conventions established.
+- CLI package source review.
+- Central application entry-point integration.
+- CLI interface selection through application configuration.
+- Package execution through python -m vramd.
 
 CURRENT POSITION:
-  Core infrastructure implementation is progressing.
-  Initial CLI scaffolding exists, but command functionality
-  and application integration remain incomplete.
+
+The CLI has an initial implementation.
+The interactive shell has an initial implementation.
+The central application entry point is implemented.
+CLI command functionality remains incomplete where manager interfaces
+or inference integration are still outstanding.
+
+The basic package entry-point invocation successfully displayed
+the CLI help menu.
+
+This is not integrated testing.
 
 NEXT ACTION:
-  Review the existing CLI package, beginning with its entry
-  point, parser and command registration.
 
-Do not begin implementation until the existing source has
-been reviewed and the required changes agreed.
+Continue task 11.
+
+Identify the remaining CLI command dependencies on unimplemented
+VRAMDManager interfaces and establish the implementation order.
+
+Review the relevant current source before proposing changes.
+
+Do not run tests, inference or model loading during this phase.
 
 HTTP API and Web Interface remain future development phases.
+The GUI interface is also not yet implemented.
+
 
 ===============================================================================
 07. FUTURE DEVELOPMENT PHASES

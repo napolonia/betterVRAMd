@@ -4,7 +4,7 @@ betterVRAMd PROJECT CONTEXT / ARCHITECTURAL HANDOVER
 Document       : PROJECT_CONTEXT.txt
 Project        : betterVRAMd
 Python Package : vramd
-Last Updated   : 2026-11-28.18.52
+Last Updated   : 2026-11-29.18:22
 Status         : Active Development
 Document Role  : Stable Architectural Reference
 
@@ -60,6 +60,8 @@ betterVRAMd is a self-contained Linux/WSL2 VRAM and inference resource manager.
 Its purpose is to manage its own inference workloads while coordinating system RAM, GPU memory, model caching and inference processes.
 
 The application is designed around resource safety, controlled model residency and predictable inference lifecycle management.
+
+While leveraging resources in constraint environments, by managing v/ram loading only when necessary.
 
 01.2 CORE OBJECTIVES
 
@@ -430,15 +432,20 @@ SYSTEM ARCHITECTURE
 
 The application is divided into five main architectural areas.
 
-07.1 CLIENT LAYER
+07.1 CLIENT AND INTERFACE LAYER
 
 Responsibilities:
 
 - CLI.
-- Future API.
-- Future prompt interface.
+- Interactive terminal.
+- Future graphical interface.
+- Future HTTP API.
+- Future Web Interface.
 
 Provides user-facing access to application functionality.
+
+All interfaces must use the central application coordination
+layer and must not bypass VRAMDManager.
 
 07.2 CORE LAYER
 
@@ -508,21 +515,23 @@ betterVRAMd/
 |
 +-- PROJECT_CONTEXT.txt
 +-- PROJECT_DEV.txt
++-- PROJECT_ROADMAP.txt
 +-- PROJECT_WORKFLOW.txt
-+-- main.py
++-- gpu_probe.py
 |
 +-- config/
 |   +-- default.toml
-|   +-- gpu_probe.py
 |
 +-- scripts/
-|   +-- update_dev.py
+|   +-- gpu_probe.py
 |
 +-- tests/
 |   +-- __init__.py
 |
 +-- vramd/
     +-- __init__.py
+    +-- __main__.py
+    +-- main.py
     |
     +-- cli/
         +-- __init__.py
@@ -552,8 +561,6 @@ betterVRAMd/
     |   +-- base.py
     |   +-- llama_cli.py
     |   +-- llama_cpp.py
-    |
-    +-- main.py
     |
     +-- models/
     |   +-- __init__.py
@@ -1615,6 +1622,13 @@ Platform       : Linux / WSL2
 Inference      : Custom CUDA-enabled llama.cpp
 Model Format   : GGUF
 
+- vramd/main.py is the central application entry point.
+- vramd/__main__.py provides standard Python package execution.
+- VRAMDConfig.interface selects the primary CLI or GUI interface.
+- The HTTP API is a separate application-facing service and is not
+  selected through the CLI/GUI interface setting.
+- VRAMDManager remains the central application coordinator.
+
 14.2 RESOURCE MANAGEMENT
 
 - Only one active inference model at a time.
@@ -1771,6 +1785,88 @@ VRAMDManager remains responsible for application-level orchestration.
 
 No interface may bypass resource-management or lifecycle controls.
 
+16.1.1 CENTRAL APPLICATION ENTRY POINT
+
+Module:
+
+vramd/main.py
+
+Package entry point:
+
+vramd/__main__.py
+
+The central application entry point is responsible for:
+
+- Loading application configuration.
+- Selecting the configured application interface.
+- Dispatching execution to the selected interface.
+- Providing the application factory through create_application().
+
+The package entry point delegates execution to vramd/main.py.
+
+PACKAGE EXECUTION
+
+The standard application invocation is:
+
+python -m vramd
+
+Execution flow:
+
+vramd/__main__.py
+        |
+        v
+vramd/main.py
+        |
+        v
+Load application configuration
+        |
+        v
+Select configured interface
+        |
+        +------ CLI ------> vramd/cli/main.py
+        |
+        +------ GUI ------> Graphical interface
+
+INTERFACE SELECTION
+
+VRAMDConfig.interface determines the selected application interface.
+
+Supported configuration values:
+
+- cli
+- gui
+
+The default interface is cli.
+
+The GUI interface remains a separate graphical application
+implementation.
+
+The central dispatcher selects an interface but does not
+duplicate application manager lifecycle ownership.
+
+APPLICATION MANAGER
+
+create_application() constructs and starts VRAMDManager.
+
+The selected interface uses the application manager through
+the established application coordination architecture.
+
+The CLI retains responsibility for its command dispatch,
+while its execution layer manages one-shot and persistent
+manager usage.
+
+API SEPARATION
+
+The HTTP API is a separate application-facing service.
+
+It is not a value of VRAMDConfig.interface.
+
+The API may be provided independently of the selected
+CLI or GUI interface.
+
+All interfaces and services must preserve VRAMDManager
+coordination and established component ownership.
+
 16.2 COMMAND-LINE INTERFACE
 
 The CLI provides direct command-line access to betterVRAMd.
@@ -1878,29 +1974,43 @@ llama-server subprocess.
 
 16.7 SHARED APPLICATION COORDINATION
 
-All interfaces share the same application infrastructure.
+The central application entry point selects the configured
+primary application interface.
 
-The execution path is:
+The application interfaces and services share the same
+application coordination infrastructure.
 
-User Interface
-      |
-      v
-CLI / Terminal / HTTP API
-      |
-      v
+The general execution architecture is:
+
+Application Entry Point
+        |
+        v
+Configured Interface Selection
+        |
+        +---- CLI
+        |
+        +---- GUI
+        |
+        +---- HTTP API Service
+        |
+        v
 VRAMDManager
-      |
-      +---- Resource Management
-      |
-      +---- LifecycleController
-      |
-      +---- InferenceScheduler
-      |
-      v
+        |
+        +---- Resource Management
+        |
+        +---- LifecycleController
+        |
+        +---- InferenceScheduler
+        |
+        v
 WorkerProcess
-      |
-      v
+        |
+        v
 llama-server
+
+The HTTP API and Web Interface remain separate application
+integration components. The Web Interface communicates
+through the betterVRAMd HTTP API.
 
 The following restrictions apply to every interface:
 

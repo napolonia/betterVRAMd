@@ -1,7 +1,6 @@
 import argparse
 import shlex
 
-from vramd.cli.main import create_parser
 from vramd.main import create_application
 from vramd.cli.execution import report_error
 from vramd.core.config import load_config
@@ -34,7 +33,8 @@ def handle_shell(args: argparse.Namespace) -> int:
     except Exception as exc:
         report_error(exc, debug)
         return 1
-
+    
+    from vramd.cli.main import create_parser
     parser = create_parser()
 
     print("betterVRAMd interactive shell")

@@ -1,4 +1,7 @@
 """Application initialization for betterVRAMd."""
+import sys
+from collections.abc import Sequence
+
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.manager import VRAMdManager
 
@@ -27,3 +30,31 @@ def create_application(
         raise
 
     return manager
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Start betterVRAMd using the configured interface."""
+
+    try:
+        config = load_config()
+    except Exception as exc:
+        print(f"Error loading application configuration: {exc}", file=sys.stderr)
+        return 1
+
+    if config.interface == "cli":
+        from vramd.cli.main import main as cli_main
+
+        return cli_main(argv)
+
+    if config.interface == "gui":
+        print(
+            "The graphical interface is not implemented yet.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(
+        f"Unsupported application interface: {config.interface}",
+        file=sys.stderr,
+    )
+    return 1

@@ -1,13 +1,20 @@
 
 """Central application manager for betterVRAMd."""
 import threading
+from collections.abc import Sequence
 from enum import Enum
+from pathlib import Path
 from typing import Any, Protocol
 
 from vramd.core.budget import ResourceBudgetCalculator
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.lifecycle import LifecycleController
-from vramd.core.scheduler import InferenceRequest, InferenceScheduler
+from vramd.core.scheduler import (
+    InferenceRequest,
+    InferenceScheduler,
+    RequestStatus,
+)
+from vramd.inference.base import InferenceResult
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
@@ -372,6 +379,171 @@ class VRAMdManager:
                 return
 
             self.lifecycle.unload_model(target)
+
+    def _resolve_model(self, model: str) -> str:
+        """Resolve a registered model name or GGUF path.
+
+        Register valid models automatically when they are not
+        already registered. Existing registrations are reused
+        only when their resolved paths match.
+        """
+
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("Model name or path cannot be empty.")
+
+        # Prefer an exact registered-name match.
+        if model in self.model_registry.models:
+            return model
+
+        model_path = Path(model).expanduser().resolve()
+
+        if not model_path.is_file():
+            raise FileNotFoundError(
+                f"Model name or GGUF file not found: {model}"
+            )
+
+        if model_path.suffix.lower() != ".gguf":
+            raise ValueError("Only GGUF models are supported.")
+
+        if model_path.name.lower().startswith("mmproj-"):
+            raise ValueError(
+                "Multimodal projectors cannot be registered "
+                "as independent models."
+            )
+
+        model_name = model_path.stem
+        existing = self.model_registry.models.get(model_name)
+
+        if existing is not None:
+            registered_path = existing.path.expanduser().resolve()
+
+            if registered_path == model_path:
+                return model_name
+
+            raise ValueError(
+                f"Model name conflict: '{model_name}' is already "
+                f"registered from '{registered_path}', not "
+                f"'{model_path}'. Unregister the existing model "
+                "before registering the alternative."
+            )
+
+        registered = self.register_model(str(model_path))
+        return registered.name
+
+    def run(
+        self,
+        model: str,
+        prompt: str,
+        *,
+        max_tokens: int | None = None,
+        temperature: float = 0.7,
+        top_p: float = 0.95,
+        stop: Sequence[str] | None = None,
+        timeout: float | None = None,
+    ) -> InferenceResult:
+        """Execute one inference request using the requested model."""
+
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "VRAMdManager must be running to execute inference."
+                )
+
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("Prompt cannot be empty.")
+
+            if max_tokens is None:
+                max_tokens = 512
+
+            model_name = self._resolve_model(model)
+
+            return self._execute_inference(
+                model_name=model_name,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                stop=stop,
+                timeout=timeout,
+            )
+
+
+    def _execute_inference(
+        self,
+        model_name: str,
+        prompt: str,
+        *,
+        max_tokens: int = 512,
+        temperature: float = 0.7,
+        top_p: float = 0.95,
+        stop: Sequence[str] | None = None,
+        timeout: float | None = None,
+    ) -> InferenceResult:
+        """Load a model, execute one request and unload it."""
+
+        # execute_next() processes the scheduler's next request.
+        # Ensure it will process the request submitted below.
+        queue_status = self.get_queue_status()
+
+        if queue_status["queued"] > 0 or queue_status["running"] > 0:
+            raise RuntimeError(
+                "Cannot execute run while other inference requests "
+                "are queued or running."
+            )
+
+        loaded = False
+
+        try:
+            self.load_model(
+                name=model_name,
+                gpu=self.config.gpu_offload,
+            )
+            loaded = True
+
+            request = self.submit_request(
+                model_name=model_name,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                stop=stop,
+                timeout=timeout,
+            )
+
+            completed = self.execute_next()
+
+            if completed is None:
+                raise RuntimeError(
+                    "The inference scheduler did not execute the request."
+                )
+
+            if completed.request_id != request.request_id:
+                raise RuntimeError(
+                    "The scheduler executed an unexpected request."
+                )
+
+            if completed.status == RequestStatus.FAILED:
+                raise RuntimeError(
+                    f"Inference failed: {completed.error}"
+                )
+
+            if completed.status != RequestStatus.COMPLETED:
+                raise RuntimeError(
+                    f"Unexpected inference request state: "
+                    f"{completed.status.value}"
+                )
+
+            if not isinstance(completed.result, InferenceResult):
+                raise TypeError(
+                    "Inference backend returned an invalid result."
+                )
+
+            return completed.result
+
+        finally:
+            if loaded:
+                self.unload_model(model_name)
+
 
     def execute_next(self) -> InferenceRequest | None:
         """Execute the next queued inference request, if one is available."""

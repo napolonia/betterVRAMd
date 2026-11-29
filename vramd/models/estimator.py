@@ -40,6 +40,7 @@ class ModelMemoryEstimator:
             )
         )
 
+    #TODO: We need to account for kv and other memory related vars, since its a case by case.
     def estimate(
         self,
         metadata: dict,

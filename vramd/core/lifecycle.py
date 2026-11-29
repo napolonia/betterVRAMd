@@ -428,9 +428,10 @@ class LifecycleController:
     def get_cache_status(self) -> dict:
         """Return cached model information."""
         with self._lock:
+            list_cache = self.cache.list_cached()
             return {
-                "cached_models": self.cache.list_cached(),
-                "count": len(self.cache.list_cached()),
+                "cached_models": list_cache,
+                "count": len(list_cache),
             }
 
     def clear_cache(self) -> None:
