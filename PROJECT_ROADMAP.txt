@@ -82,70 +82,99 @@ Current implementation restrictions:
 [16] Update project documentation.
      [IN PROGRESS - CURRENT STATUS SYNCHRONIZATION]
 
-[17] Prepare controlled testing plan.
+[17] Align manager and lifecycle implementation with the authoritative
+     inference-scoped model lifecycle.
+     [OUTSTANDING - SOURCE REVIEW FINDINGS IDENTIFIED]
+
+[18] Correct lifecycle cleanup reliability and error propagation.
+     [OUTSTANDING - SOURCE REVIEW FINDINGS IDENTIFIED]
+
+[19] Resume and complete remaining CLI functionality after lifecycle
+     alignment.
+     [PENDING]
+
+[20] Prepare controlled testing plan.
      [DEFERRED]
 
-[18] Conduct controlled final testing.
+[21] Conduct controlled final testing.
      [DEFERRED]
 
 ===============================================================================
-### 03. CURRENT DEVELOPMENT TASK
+03. CURRENT DEVELOPMENT TASK
 ===============================================================================
 
-
-TASK: Implement and complete CLI commands.
+TASK: Align manager and lifecycle implementation with the authoritative
+      inference-scoped model lifecycle.
 
 OBJECTIVE:
 
-Complete the existing CLI functionality using the established
-command architecture and application coordination interfaces.
+Ensure that every inference execution path follows the intended
+load-infer-unload lifecycle.
+
+The application may remain running between requests, but the inference
+backend and its model-related allocations must be released after each
+request.
 
 SCOPE:
 
-- Complete missing VRAMDManager interfaces required by CLI commands.
-- Complete cache management commands.
-- Complete configuration inspection and validation commands.
-- Complete inference command integration.
-- Complete interactive chat integration.
-- Preserve manager reuse and application lifecycle ownership.
-- Preserve resource-budget and model-lifecycle restrictions.
-- Ensure consistent error reporting and exit-code handling.
+- Review and align VRAMDManager execution paths.
+- Ensure execute_next() cannot leave the model loaded after inference.
+- Review the public load_model() and unload_model() interfaces.
+- Prevent persistent idle model residency.
+- Ensure cleanup is attempted after successful and failed inference.
+- Correct manager shutdown cleanup dependencies.
+- Review cleanup exception handling and error propagation.
+- Preserve model registration independently of model loading.
+- Preserve Linux OS page-cache reuse without treating it as guaranteed
+  application-owned RAM residency.
+- Ensure the interactive shell can remain open while each inference
+  request independently loads and unloads its model.
 
 IMPLEMENTATION RULES:
 
-- Review the relevant current source before proposing changes.
+- Review the relevant current local source before proposing changes.
 - Work on one file or logical task at a time.
 - Propose changes before implementation.
 - Obtain user approval before changing code.
 - Wait for confirmation that changes have been saved.
 - Update PROJECT_DEV.txt as implementation progresses.
-- Do not run tests or inference during this implementation phase.
+- Do not run tests, inference or model loading during this phase.
 
 ACCEPTANCE CRITERIA:
 
-- Required manager interfaces are implemented.
-- CLI commands use the appropriate manager interfaces.
-- One-shot and persistent-shell lifecycle behaviour remains consistent.
-- Missing functionality and errors are reported appropriately.
-- CLI command responsibilities remain separate from application logic.
-- Implementation is ready for the subsequent architecture review.
+- All inference execution paths enforce inference-scoped model residency.
+- Successful and failed requests both trigger post-inference cleanup.
+- Manager shutdown attempts lifecycle cleanup even when unrelated
+  component cleanup fails.
+- Cleanup errors do not silently obscure the original inference error.
+- Model registration remains independent of model residency.
+- Mapping lifetime and OS page-cache lifetime remain distinct.
+- Implementation status accurately reflects what has and has not
+  been validated.
 
 FIRST ACTION:
 
-Identify the remaining CLI command dependencies on unimplemented
-VRAMDManager interfaces and establish the implementation order.
+Review the current manager execution and cleanup interfaces.
+
+Establish the smallest implementation change that enforces
+post-inference unloading across all supported execution paths.
+
+Do not begin implementation until the proposed change is approved.
 
 ===============================================================================
 04. NEXT TASKS
 ===============================================================================
 
-[01] Complete remaining CLI commands and manager interfaces.
-[02] Complete inference and interactive chat integration.
-[03] Improve application-wide logging and error reporting.
-[04] Review remaining architecture issues against known limitations.
-[05] Implement the GUI interface in its planned development phase.
-[06] Prepare controlled testing plan.
-[07] Conduct testing only after implementation is complete, restrictions
+[01] Align manager execution paths with inference-scoped model residency.
+[02] Correct lifecycle cleanup ordering and error propagation.
+[03] Review and resolve remaining lifecycle interface inconsistencies.
+[04] Resume and complete remaining CLI commands and manager interfaces.
+[05] Complete inference and interactive chat integration.
+[06] Improve application-wide logging and error reporting.
+[07] Review remaining architecture issues against known limitations.
+[08] Implement the GUI interface in its planned development phase.
+[09] Prepare controlled testing plan.
+[10] Conduct testing only after implementation is complete, restrictions
      are lifted and explicit approval is given.
 
 
@@ -171,20 +200,37 @@ MANAGER
   - start() startup failure cleanup.
   - stop() lifecycle shutdown and error handling.
   - Manager operation serialization.
+ 
+  ADDITIONAL LIFECYCLE ALIGNMENT FINDINGS
+---------------------------------------
+
+Source review identified the following outstanding issues:
+
+- run() performs one-request loading, execution and unloading.
+- execute_next() does not independently unload the model after execution.
+- load_model() permits loading outside an active inference request.
+- These interfaces can permit persistent idle model residency.
+- Manager shutdown can skip lifecycle shutdown when component cleanup
+  reports errors.
+- Startup failure cleanup has a similar dependency.
+- Cleanup exception handling requires further review.
+
+These are source-review findings, not test results.
+
+No implementation changes have been made for these findings.
 
 Approved and saved changes:
   - execute_next() completes requests outside the inference try/except.
   - stop() clears stale last_error after successful shutdown when already
     STOPPED.
 
+
+
 These items are reviewed and saved, but remain untested.
 
 Do not repeat these reviews without a specific new issue.
 
 ===============================================================================
-06. SESSION HANDOFF
-===============================================================================
-
 06. SESSION HANDOFF
 ===============================================================================
 
@@ -196,33 +242,34 @@ LAST COMPLETED:
 - Central application entry-point integration.
 - CLI interface selection through application configuration.
 - Package execution through python -m vramd.
+- Initial manager and lifecycle source review.
+- Project intent and memory lifecycle documentation review.
 
 CURRENT POSITION:
 
 The CLI has an initial implementation.
 The interactive shell has an initial implementation.
 The central application entry point is implemented.
-CLI command functionality remains incomplete where manager interfaces
-or inference integration are still outstanding.
 
-The basic package entry-point invocation successfully displayed
-the CLI help menu.
+The manager and lifecycle still have known differences from the
+authoritative inference-scoped model lifecycle.
 
-This is not integrated testing.
+Documentation alignment is in progress.
 
 NEXT ACTION:
 
-Continue task 11.
+Align manager execution and cleanup paths with the authoritative
+inference-scoped model lifecycle.
 
-Identify the remaining CLI command dependencies on unimplemented
-VRAMDManager interfaces and establish the implementation order.
+Review the relevant current local source before proposing changes.
 
-Review the relevant current source before proposing changes.
+Do not implement changes without explicit approval.
 
 Do not run tests, inference or model loading during this phase.
 
-HTTP API and Web Interface remain future development phases.
-The GUI interface is also not yet implemented.
+After lifecycle alignment, resume the remaining CLI functionality.
+
+HTTP API, Web Interface and GUI remain future development phases.
 
 
 ===============================================================================
@@ -272,6 +319,20 @@ Future: Agent Integration
 - Initial use case: execute approved tests and inspect results.
 - Add permissions, execution limits, logging, and human approval for sensitive actions.
 - Avoid reimplementing functionality already provided by llama.cpp.
+
+INFERENCE LIFECYCLE REQUIREMENT:
+
+Interfaces may maintain their own application sessions and conversation
+state between requests.
+
+They must not require persistent model residency between inference
+requests.
+
+Each inference request must follow the application-controlled
+load-infer-unload lifecycle.
+
+Conversation history and other application data may remain available
+independently of the inference backend's lifetime.
 
 [03] FINAL APPLICATION INTEGRATION
 

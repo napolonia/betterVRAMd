@@ -1,35 +1,42 @@
+
 ===============================================================================
 betterVRAMd PROJECT CONTEXT / ARCHITECTURAL HANDOVER
 
-Document       : PROJECT_CONTEXT.txt
-Project        : betterVRAMd
-Python Package : vramd
-Last Updated   : 2026-11-29.18:22
-Status         : Active Development
-Document Role  : Stable Architectural Reference
+Document        : PROJECT_CONTEXT.txt
+Project         : betterVRAMd
+Python Package  : vramd
+Last Updated    : 2026-11-30.10:23
+Status          : Active Development
+Document Role   : Stable Architectural Reference
 
 ===============================================================================
 
 DOCUMENT PURPOSE AND SCOPE
 
-This document defines the stable identity, objectives, environment, architecture, component responsibilities and established design decisions of betterVRAMd.
+This document defines the stable identity, objectives, environment,
+architecture, component responsibilities and established design decisions
+of betterVRAMd.
 
 It serves as the architectural reference for future development sessions.
 
 DOCUMENT RESPONSIBILITIES
 
 PROJECT_CONTEXT.txt
-Project identity, environment, architecture, design principles, component ownership and established architectural decisions.
+    Project identity, environment, architecture, component ownership,
+    memory model and established architectural decisions.
 
 PROJECT_DEV.txt
-Implementation progress, completed work, pending tasks, development decisions, discovered problems, fixes and testing status.
+    Implementation progress, completed work, pending tasks, development
+    decisions, discovered problems, fixes and testing status.
 
 PROJECT_WORKFLOW.txt
-Development procedures, review practices, testing procedures, documentation maintenance and session handover instructions.
+    Development procedures, review practices, testing procedures,
+    documentation maintenance and session handover instructions.
 
 IMPORTANT: PROJECT_CONTEXT.txt is not a development diary.
 
-Temporary implementation details, unfinished tasks and testing results belong in PROJECT_DEV.txt.
+Temporary implementation details, unfinished tasks and testing results
+belong in PROJECT_DEV.txt.
 
 DOCUMENTATION RULE
 
@@ -40,28 +47,60 @@ Always distinguish between:
 [03] Planned functionality.
 [04] Tested and verified functionality.
 
-The presence of a module or file does not prove that its functionality is implemented or working.
+The presence of a module or file does not prove that its functionality
+is implemented or working.
+
+ARCHITECTURAL AUTHORITY
+
+This document establishes the intended architecture.
+
+When implementation conflicts with this document, do not silently
+reinterpret the architecture to match the current code.
+
+Record the discrepancy in PROJECT_DEV.txt and determine whether:
+- The implementation requires correction.
+- The architectural decision requires explicit reconsideration.
+
+The intended memory and inference lifecycle defined in this document
+takes precedence over older descriptions of persistent model residency.
 
 ===============================================================================
 
-PROJECT IDENTITY AND OBJECTIVES
+01. PROJECT IDENTITY AND OBJECTIVES
 
-Project Name  : betterVRAMd
-Python Package: vramd
-Platform      : Linux / WSL2
-Model Format  : GGUF
-Inference     : llama.cpp
+Project Name   : betterVRAMd
+Python Package : vramd
+Platform       : Linux / WSL2
+Model Format   : GGUF
+Inference      : llama.cpp
 Primary Backend: llama-server
 
 01.1 PROJECT OVERVIEW
 
-betterVRAMd is a self-contained Linux/WSL2 VRAM and inference resource manager.
+betterVRAMd is a self-contained Linux/WSL2 inference and GPU resource
+manager.
 
-Its purpose is to manage its own inference workloads while coordinating system RAM, GPU memory, model caching and inference processes.
+Its purpose is to manage its own inference workloads while coordinating:
 
-The application is designed around resource safety, controlled model residency and predictable inference lifecycle management.
+- System RAM.
+- GPU VRAM.
+- Model files and memory mappings.
+- Operating-system file caching.
+- Inference processes.
+- Model loading and unloading.
 
-While leveraging resources in constraint environments, by managing v/ram loading only when necessary.
+The application is designed around resource safety, inference-scoped
+model residency and reuse of available operating-system file cache.
+
+The permanent model files remain on storage.
+
+System RAM may temporarily contain useful model-file pages through
+normal operating-system caching and active inference allocations.
+
+GPU VRAM is used by the inference backend while inference is active.
+
+The application must not treat system RAM or GPU VRAM as permanent
+model repositories.
 
 01.2 CORE OBJECTIVES
 
@@ -69,7 +108,7 @@ While leveraging resources in constraint environments, by managing v/ram loading
 
 - Register multiple GGUF models.
 - Inspect model metadata without loading weights.
-- Maintain read-only model memory mappings.
+- Maintain read-only model memory mappings where appropriate.
 - Support associated multimodal projector files.
 - Track model registration and lifecycle state.
 
@@ -78,23 +117,32 @@ While leveraging resources in constraint environments, by managing v/ram loading
 - Calculate safe RAM and VRAM budgets.
 - Estimate model memory requirements.
 - Select feasible CPU/GPU configurations.
-- Allocate GPU resources when an inference model is loaded.
-- Release model-owned GPU resources after unloading.
+- Allocate GPU resources for active inference.
+- Stop the inference backend after each request.
 - Verify GPU memory reclamation where possible.
 
 [03] INFERENCE MANAGEMENT
 
 - Use a separate inference worker process.
-- Maintain persistent model residency.
+- Use inference-scoped model residency.
 - Support multiple sequential inference requests.
 - Support CPU-only inference.
 - Support hybrid CPU/GPU inference.
-- Support full GPU inference when resources permit.
-- Permit only one resident inference model.
+- Support GPU inference when resources permit.
+- Permit only one active inference model.
 - Prevent concurrent inference workers.
-- Coordinate queued requests with the active inference backend.
+- Coordinate queued requests with the inference lifecycle.
 
-[04] SYSTEM STABILITY
+[04] MEMORY AND STORAGE MANAGEMENT
+
+- Keep permanent model files on SSD/HDD.
+- Use normal operating-system file caching where available.
+- Allow useful cached file pages to be reused between requests.
+- Avoid treating mmap mappings as guaranteed physical RAM residency.
+- Avoid deliberately discarding useful OS page-cache contents.
+- Do not assume CUDA allocations are automatically transferred to RAM.
+
+[05] SYSTEM STABILITY
 
 - Prioritize resource safety over inference speed.
 - Avoid unnecessary GPU workloads.
@@ -105,7 +153,7 @@ While leveraging resources in constraint environments, by managing v/ram loading
 
 ===============================================================================
 
-RESOURCE CONCEPTS AND DEFINITIONS
+02. RESOURCE CONCEPTS AND DEFINITIONS
 
 The following concepts must remain separate throughout the architecture.
 
@@ -123,54 +171,108 @@ Registration includes:
 
 Registration does not load model weights or allocate GPU memory.
 
-02.2 MODEL CACHING
+Registration persists independently of model loading and unloading.
 
-Provides read-only memory mappings of model files.
+02.2 PERMANENT MODEL STORAGE
 
-Caching may optionally include page warming.
+The original GGUF model files remain on SSD/HDD.
 
-Caching does not imply inference residency.
+Storage is the permanent source of truth.
 
-02.3 MODEL RESIDENCY
+The application must not require a permanent full model copy in system RAM
+or GPU VRAM.
 
-A model is resident when the inference backend has loaded it.
+When model pages are not available in memory, they are read from storage.
 
-Residency may involve:
+02.3 MEMORY MAPPING
 
-- System RAM allocations.
-- GPU VRAM allocations.
-- Inference runtime allocations.
-- KV cache allocations.
+The application may use read-only mmap mappings of model files.
+
+An mmap mapping:
+
+- Maps a file into a process virtual address space.
+- Allows file-backed pages to be accessed without reading the entire
+  model into a separate Python bytes object.
+- May use the operating system's file page cache.
+- Does not guarantee that all mapped pages are physically resident.
+- Does not guarantee that pages remain resident under memory pressure.
+
+A mapping and the physical page-cache contents are different things.
+
+Closing a mapping does not mean that Linux must evict the corresponding
+file pages from its page cache.
+
+02.4 OPERATING-SYSTEM FILE PAGE CACHE
+
+Linux may retain recently accessed model-file pages in system RAM.
+
+These pages may be reused by later model access.
+
+The operating system decides:
+
+- Which file pages remain cached.
+- Which pages are reclaimed.
+- When storage reads are necessary.
+- How memory pressure affects cached pages.
+
+The application may benefit from this behavior but must not assume
+that any particular page remains cached.
+
+The OS page cache is not an application-owned permanent model store.
+
+02.5 ACTIVE INFERENCE ALLOCATIONS
+
+While inference is active, the backend may allocate:
+
+- CPU-side model and runtime memory.
+- GPU model weights.
+- KV cache.
 - Computation buffers.
 - Auxiliary model components.
+- Other inference-runtime allocations.
 
-02.4 INFERENCE ACTIVITY
+These allocations belong to the active inference process and its runtime.
 
-Inference activity means that the backend is actively processing an inference request.
+They are distinct from the operating-system file page cache.
 
-An idle inference queue does not automatically mean that the resident model must be unloaded.
+02.6 GPU VRAM
 
-Model unloading is controlled by LifecycleController and the resource-management policy.
+GPU VRAM is used by the inference backend during active inference
+according to the selected CPU/GPU configuration.
 
-02.5 MEMORY CONCEPTS
+When the inference request completes, the backend must be stopped
+so that its process-owned GPU allocations can be released.
 
-The following memory concepts must not be treated as interchangeable:
+Actual GPU memory reclamation should be verified where possible.
 
-[01] Filesystem page cache.
-[02] Explicitly pinned RAM.
-[03] Memory-mapped model files.
-[04] Inference runtime allocations.
-[05] GPU VRAM allocations.
+02.7 MEMORY DISTINCTIONS
 
-IMPORTANT: Memory mapping a model does not mean that its entire contents are physically resident in RAM.
+The following must never be treated as interchangeable:
 
-mmap does not guarantee residency or protect model pages from memory pressure.
+[01] Permanent model files on SSD/HDD.
+[02] Linux filesystem page cache.
+[03] Virtual memory mappings created by mmap.
+[04] Active inference CPU allocations.
+[05] Active inference GPU allocations.
+[06] Application metadata and conversation history.
+
+IMPORTANT:
+
+Memory mapping a model does not mean that the entire model is physically
+resident in RAM.
+
+Closing an mmap mapping does not guarantee page-cache eviction.
+
+Stopping an inference process does not imply that Linux must discard
+useful file pages from its page cache.
 
 Do not indiscriminately pin model pages using mlock.
 
+Do not assume arbitrary CUDA tensors are transferred from VRAM to RAM.
+
 ===============================================================================
 
-TARGET ENVIRONMENT
+03. TARGET ENVIRONMENT
 
 03.1 HOST HARDWARE
 
@@ -217,11 +319,13 @@ IMPORTANT: The existing virtual environment is working.
 
 Do not recreate it unnecessarily.
 
-An accidental duplicate environment named .venv-1 was previously identified. It should not be recreated or retained unnecessarily.
+An accidental duplicate environment named .venv-1 was previously
+identified. It should not be recreated or retained unnecessarily.
 
 03.5 DEVELOPMENT ENVIRONMENT
 
-Chrome must remain available during development because it is used to communicate with ChatGPT.
+Chrome must remain available during development because it is used
+to communicate with ChatGPT.
 
 The target machine is sensitive to combined memory pressure from:
 
@@ -232,11 +336,11 @@ The target machine is sensitive to combined memory pressure from:
 
 Development procedures must prioritize system stability.
 
-IMPORTANT: Avoid unnecessary memory-intensive workloads.
+Avoid unnecessary memory-intensive workloads.
 
 ===============================================================================
 
-LLAMA.CPP ENVIRONMENT
+04. LLAMA.CPP ENVIRONMENT
 
 04.1 PRIMARY INFERENCE ENGINE
 
@@ -249,7 +353,8 @@ Executables:
 ~/llama.cpp/build-cuda/bin/llama-server
 ~/llama.cpp/build-cuda/bin/llama-cli
 
-The custom CUDA-enabled llama.cpp installation is the authoritative source for:
+The custom CUDA-enabled llama.cpp installation is the authoritative
+source for:
 
 - Inference executables.
 - Python GGUF tooling.
@@ -275,16 +380,17 @@ CUDA inference was previously verified using llama-cli.
 
 Example command:
 
-~/llama.cpp/build-cuda/bin/llama-cli 
-    -m ~/models-tmp/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf 
-    -ngl 10 
-    -c 2048 
-    -n 512 
+~/llama.cpp/build-cuda/bin/llama-cli \
+    -m ~/models-tmp/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf \
+    -ngl 10 \
+    -c 2048 \
+    -n 512 \
     -p "Say hello in one sentence."
 
 This establishes that CUDA inference was previously functional.
 
-It does not establish that the current betterVRAMd application has completed integrated inference testing.
+It does not establish that the current betterVRAMd application has
+completed integrated inference testing.
 
 04.4 DEVELOPMENT RESTRICTION
 
@@ -292,7 +398,8 @@ DO NOT RUN INFERENCE TESTS DURING CURRENT DEVELOPMENT.
 
 Previous inference testing has caused Windows system freezes.
 
-The application should be built and reviewed before integrated inference testing is attempted.
+The application should be built and reviewed before integrated
+inference testing is attempted.
 
 Development must:
 
@@ -301,11 +408,12 @@ Development must:
 - Prioritize system stability.
 - Preserve the working development environment.
 
-Integrated testing must be conducted carefully when development reaches the appropriate stage.
+Integrated testing must be conducted carefully when development
+reaches the appropriate stage.
 
 ===============================================================================
 
-RESOURCE SAFETY AND INITIAL CONFIGURATION
+05. RESOURCE SAFETY AND INITIAL CONFIGURATION
 
 05.1 HARDWARE CONSTRAINTS
 
@@ -316,7 +424,8 @@ The initial target machine has:
 - Approximately 9.7 GiB available to WSL2.
 - Limited tolerance for concurrent memory-intensive workloads.
 
-Resource calculations must account for the difference between physical host memory and memory available to WSL2.
+Resource calculations must account for the difference between physical
+host memory and memory available to WSL2.
 
 05.2 INITIAL GPU CONFIGURATION
 
@@ -339,6 +448,10 @@ Default Cache Strategy    : mmap
 
 These values are configurable.
 
+The RAM budget applies to managed application and inference resource
+planning. It must not be interpreted as a guarantee that Linux will
+retain a corresponding amount of file page cache.
+
 05.4 RESOURCE SAFETY PRIORITIES
 
 Development must:
@@ -350,30 +463,78 @@ Development must:
 [05] Preserve sufficient memory for other applications.
 [06] Avoid aggressive page locking.
 [07] Avoid unnecessary model loading.
-[08] Prefer predictable cleanup over performance optimizations.
+[08] Preserve useful OS page-cache data by not deliberately evicting it.
+[09] Prefer predictable cleanup over performance optimizations.
 
 05.5 SINGLE-MODEL REQUIREMENT
 
-Only one inference model may be loaded by the inference worker at any given time.
+Only one inference model may be loaded by the inference worker
+at any given time.
 
 Multiple models may be registered.
 
 However:
 
 - Only one inference server may be active.
-- Only one inference model may be resident in that server.
-- Switching models requires unloading the previous model.
-- A new model must not load while another remains resident.
+- Only one inference model may be active in that server.
+- Switching models requires stopping the previous worker.
+- A new model must not load while another worker remains active.
 - Concurrent inference workers are prohibited.
 - An associated mmproj does not count as another model.
 
-This restriction must be enforced at the manager/lifecycle coordination level.
+This restriction must be enforced at the manager/lifecycle coordination
+level.
 
 It must not rely solely on assumptions made by the inference backend.
 
+05.6 INFERENCE-SCOPED RESIDENCY
+
+Model residency exists only for the duration of an inference request.
+
+The general lifecycle is:
+
+    MODEL FILE ON SSD/HDD
+             |
+             v
+    RESOURCE EVALUATION
+             |
+             v
+    OPEN / REUSE FILE MAPPING
+             |
+             v
+    START INFERENCE BACKEND
+             |
+             v
+    LOAD MODEL INTO BACKEND
+             |
+             v
+    EXECUTE ONE INFERENCE REQUEST
+             |
+             v
+    STOP INFERENCE BACKEND
+             |
+             v
+    RELEASE PROCESS-OWNED RAM/VRAM
+             |
+             v
+    CLOSE MANAGED MAPPING WHEN APPROPRIATE
+             |
+             v
+    MODEL FILE REMAINS ON SSD/HDD
+             |
+             v
+    OS MAY RETAIN USEFUL FILE PAGES IN RAM
+
+The operating system may retain file pages after the inference
+backend has stopped.
+
+The next request may benefit from those pages if they remain cached.
+
+The application must not guarantee this outcome.
+
 ===============================================================================
 
-ARCHITECTURAL OPERATING PRINCIPLES
+06. ARCHITECTURAL OPERATING PRINCIPLES
 
 06.1 OBSERVE -> DECIDE -> EXECUTE
 
@@ -383,52 +544,88 @@ Collect passive system and GPU resource measurements.
 
 DECIDE
 
-Calculate resource budgets, estimate model requirements and select an appropriate inference configuration.
+Calculate resource budgets, estimate model requirements and select
+an appropriate inference configuration.
 
 EXECUTE
 
-Load, unload and execute inference through the controlled inference worker.
+Load, execute and unload inference through the controlled worker.
 
-RULE: Monitoring components must never make resource-allocation or model-lifecycle decisions.
+Monitoring components must never make resource-allocation or
+model-lifecycle decisions.
 
 06.2 RESOURCE MANAGEMENT BEFORE LOADING
 
-Model loading must be preceded by resource evaluation.
+Each inference request must be preceded by resource evaluation.
 
 The general sequence is:
 
 [01] Observe current system and GPU resources.
 [02] Calculate safe resource budgets.
-[03] Inspect model metadata.
+[03] Inspect model metadata when necessary.
 [04] Estimate model memory requirements.
 [05] Select a feasible inference configuration.
-[06] Check current model residency.
-[07] Unload an existing model when switching.
+[06] Verify that no other inference worker is active.
+[07] Open or reuse the required model mapping.
 [08] Start the inference worker.
 [09] Verify server readiness.
-[10] Confirm model residency where possible.
+[10] Execute the inference request.
+[11] Stop the inference worker.
+[12] Release process-owned resources.
+[13] Verify cleanup where possible.
 
 Estimates are not guarantees of successful allocation.
 
-06.3 SINGLE ACTIVE MODEL
+06.3 ONE ACTIVE MODEL
 
-Only one inference model may be resident at a time.
+Only one inference model may be active at a time.
 
 The application must prevent overlapping model-loading operations.
 
-Model switching requires controlled unloading before loading the replacement model.
+A new request cannot start until the previous worker has stopped
+and its lifecycle cleanup has completed.
 
 06.4 SEPARATION OF RESPONSIBILITIES
 
 Each component must have a clearly defined responsibility.
 
-Components must not silently assume responsibilities belonging to other components.
+Components must not silently assume responsibilities belonging
+to other components.
 
 Dependency ownership and process ownership must remain explicit.
 
+06.5 INFERENCE REQUEST IS THE LIFECYCLE UNIT
+
+The unit of model residency is one inference request.
+
+It is not:
+
+- The application lifetime.
+- The CLI shell lifetime.
+- The chat session lifetime.
+- The queue lifetime.
+- The model registration lifetime.
+
+Each request independently enters and exits the inference lifecycle.
+
+06.6 OS CACHE REUSE IS OPPORTUNISTIC
+
+The application must allow normal Linux page-cache behavior to work.
+
+It must not:
+
+- Treat a mapped file as guaranteed RAM residency.
+- Treat page warming as guaranteed permanent residency.
+- Assume the OS will retain all previously accessed pages.
+- Deliberately clear useful page-cache data after every request.
+- Introduce a second persistent model repository in RAM.
+
+The objective is to benefit from available cache without taking ownership
+of the operating system's cache policy.
+
 ===============================================================================
 
-SYSTEM ARCHITECTURE
+07. SYSTEM ARCHITECTURE
 
 The application is divided into five main architectural areas.
 
@@ -444,8 +641,8 @@ Responsibilities:
 
 Provides user-facing access to application functionality.
 
-All interfaces must use the central application coordination
-layer and must not bypass VRAMDManager.
+All interfaces must use the central application coordination layer
+and must not bypass VRAMDManager.
 
 07.2 CORE LAYER
 
@@ -456,16 +653,16 @@ Responsibilities:
 - Passive resource monitoring coordination.
 - Resource budget calculation.
 - Model registry.
-- RAM cache management.
+- RAM cache and mapping management.
 - Model metadata inspection.
 - Memory estimation.
 - GPU-layer selection.
-- Loading scheduling.
 - Lifecycle coordination.
 - Inference queue management.
 - Application-level inference execution coordination.
 
-The core coordinates application behaviour and resource-management decisions.
+The core coordinates application behaviour and resource-management
+decisions.
 
 07.3 MODEL LAYER
 
@@ -476,7 +673,7 @@ Responsibilities:
 - Model memory estimation.
 - GPU-layer selection.
 - Read-only model file mapping.
-- Cache tracking.
+- Mapping tracking.
 
 Model registration must never load model weights.
 
@@ -505,11 +702,12 @@ Monitoring is passive and read-only.
 
 ===============================================================================
 
-PROJECT STRUCTURE
+08. PROJECT STRUCTURE
 
 The following represents the established project structure.
 
-It must be reconciled with the actual local repository when structural changes are made.
+It must be reconciled with the actual local repository when structural
+changes are made.
 
 betterVRAMd/
 |
@@ -534,19 +732,19 @@ betterVRAMd/
     +-- main.py
     |
     +-- cli/
-        +-- __init__.py
-        +-- application.py
-        +-- cache.py
-        +-- commands.py
-        +-- config.py
-        +-- execution.py
-        +-- inference.py
-        +-- main.py
-        +-- model.py
-        +-- queue.py
-        +-- resource.py
-        +-- shell.py
-        +-- utils.py
+    |   +-- __init__.py
+    |   +-- application.py
+    |   +-- cache.py
+    |   +-- commands.py
+    |   +-- config.py
+    |   +-- execution.py
+    |   +-- inference.py
+    |   +-- main.py
+    |   +-- model.py
+    |   +-- queue.py
+    |   +-- resource.py
+    |   +-- shell.py
+    |   +-- utils.py
     |
     +-- core/
     |   +-- __init__.py
@@ -585,13 +783,14 @@ File existence does not imply implementation completion.
 
 Implementation and testing status belongs in PROJECT_DEV.txt.
 
-Future modules must not be presented as existing files until they have actually been created.
+Future modules must not be presented as existing files until they
+have actually been created.
 
 Update this tree whenever files are created, removed or reorganized.
 
 ===============================================================================
 
-RESOURCE MANAGEMENT COMPONENTS
+09. RESOURCE MANAGEMENT COMPONENTS
 
 09.1 RESOURCE BUDGET CALCULATOR
 
@@ -626,6 +825,7 @@ Restrictions:
 - Does not allocate memory.
 - Does not load models.
 - Does not make lifecycle decisions.
+- Does not claim ownership of OS page-cache contents.
 
 09.2 MODEL METADATA INSPECTOR
 
@@ -639,7 +839,8 @@ Perform read-only GGUF metadata inspection.
 
 Requirements:
 
-- Use Python GGUF tooling bundled with the configured custom llama.cpp installation.
+- Use Python GGUF tooling bundled with the configured custom llama.cpp
+  installation.
 - Do not load model weights.
 - Do not allocate GPU memory.
 - Provide model architecture information.
@@ -685,11 +886,14 @@ Known limitations and future improvements:
 
 [04] Include multimodal projector memory where applicable.
 
-[05] Verify GPU-layer tensor placement assumptions against supported llama.cpp architectures.
+[05] Verify GPU-layer tensor placement assumptions against supported
+     llama.cpp architectures.
 
-[06] Distinguish estimated feasibility from guaranteed successful model loading.
+[06] Distinguish estimated feasibility from guaranteed successful
+     model loading.
 
-IMPORTANT: A memory estimate alone must never authorize model loading or GPU allocation.
+IMPORTANT: A memory estimate alone must never authorize model loading
+or GPU allocation.
 
 09.4 MODEL LAYER SELECTOR
 
@@ -699,7 +903,8 @@ vramd/models/selector.py
 
 Responsibility:
 
-Select the highest feasible llama.cpp GPU-layer configuration for one model.
+Select the highest feasible llama.cpp GPU-layer configuration
+for one model.
 
 Design requirements:
 
@@ -708,7 +913,8 @@ Design requirements:
 - Respect max_gpu_layers.
 - Do not assume feasibility is monotonic.
 - Fall back to CPU-only when GPU configurations are infeasible.
-- Raise NoFeasibleConfigurationError when CPU-only operation also exceeds the safe RAM budget.
+- Raise NoFeasibleConfigurationError when CPU-only operation also
+  exceeds the safe RAM budget.
 
 Known improvements:
 
@@ -716,7 +922,8 @@ Known improvements:
 
 [02] Handle incomplete GPU tensor metadata gracefully.
 
-[03] Permit CPU-only fallback when GPU estimation fails because of incomplete metadata, provided CPU estimation is feasible.
+[03] Permit CPU-only fallback when GPU estimation fails because of
+     incomplete metadata, provided CPU estimation is feasible.
 
 [04] Catch only expected metadata-related estimation errors.
 
@@ -755,6 +962,8 @@ Restrictions:
 
 Multiple GGUF models may be registered simultaneously.
 
+Registration persists after inference requests finish.
+
 09.6 RAM CACHE MANAGER
 
 Module:
@@ -763,36 +972,56 @@ vramd/models/cache.py
 
 Responsibility:
 
-Manage read-only model file mappings and cache resources.
+Manage read-only model file mappings.
 
 Responsibilities:
 
 - Create read-only mmap mappings.
 - Track active mappings.
-- Support optional page warming.
-- Clean up mappings.
+- Support optional page warming if explicitly configured.
+- Close and clean up managed mappings.
 
 Restrictions:
 
 - Does not allocate VRAM.
 - Does not load inference models.
-- Does not pin all model pages indiscriminately.
 - Does not start inference processes.
+- Does not pin all model pages indiscriminately.
+- Does not claim guaranteed physical RAM residency.
+- Does not deliberately evict useful OS page-cache pages.
 
-mmap is the default cache strategy.
+IMPORTANT DISTINCTION:
+
+RAMCacheManager manages application-owned mmap mappings.
+
+It does not own Linux's filesystem page cache.
+
+A mapping may be closed after inference while the operating system
+retains useful file pages in its page cache.
+
+The OS decides whether those pages remain available.
+
+Page warming, if retained, is an optional attempt to access file pages.
+It is not a guarantee of residency and is not required for the
+inference lifecycle to function.
+
+mmap remains the default mapping strategy.
 
 Memory locking remains disabled by default.
 
 09.7 MULTIMODAL MODEL SUPPORT
 
-An mmproj file is an auxiliary component of its associated inference model.
+An mmproj file is an auxiliary component of its associated
+inference model.
 
 Requirements:
 
 - Must not be treated as an independent inference model.
 - Must be passed to llama.cpp when required.
-- Its memory requirements must eventually be included in model resource estimation.
-- Must be unloaded together with its associated model.
+- Its memory requirements must eventually be included in model
+  resource estimation.
+- Must be used only during the associated inference lifecycle.
+- Must be released when the inference backend stops.
 
 09.8 MODEL LOADING DECISIONS
 
@@ -807,24 +1036,34 @@ Loading decisions must account for:
 - Runtime overhead.
 - Auxiliary model components.
 
-The application must not load a new inference model while another model remains resident.
+The application must not load a new inference model while another
+inference worker remains active.
 
 09.9 MODEL UNLOADING
 
-Unloading must:
+Unloading is mandatory after every inference request.
+
+It must:
 
 - Stop the associated inference worker/server.
-- Release model-owned runtime resources.
+- Release process-owned runtime resources.
 - Release associated auxiliary resources.
-- Clean up managed model mappings when appropriate.
+- Close managed model mappings when appropriate.
 - Verify GPU memory reclamation where possible.
 - Report cleanup failures.
 
-Successful process termination and successful GPU memory reclamation are separate verification conditions.
+Closing an mmap mapping does not mean that Linux page-cache pages
+must be discarded.
+
+The application must not deliberately clear useful OS page-cache
+contents as part of ordinary model unloading.
+
+Successful process termination and successful GPU memory reclamation
+are separate verification conditions.
 
 ===============================================================================
 
-INFERENCE ARCHITECTURE
+10. INFERENCE ARCHITECTURE
 
 10.1 PRIMARY BACKEND
 
@@ -833,12 +1072,18 @@ Inference Engine: llama.cpp
 
 llama-server provides:
 
-- Persistent model residency.
+- Model loading.
 - HTTP-based inference.
-- Multiple sequential inference requests without reloading model weights.
+- Sequential inference requests while the server is active.
 - Health and readiness endpoints.
 
-The server remains running while its model is resident.
+For betterVRAMd, the server is temporary.
+
+It is started for an inference request and stopped after that request
+finishes.
+
+The fact that llama-server supports persistent model residency does
+not mean betterVRAMd should keep it running between requests.
 
 10.2 BACKEND-INDEPENDENT INTERFACE
 
@@ -890,7 +1135,8 @@ Status:
 
 Future optional backend.
 
-Not required for the initial implementation unless a specific requirement justifies its inclusion.
+Not required for the initial implementation unless a specific
+requirement justifies its inclusion.
 
 llama-server remains the primary inference approach.
 
@@ -917,11 +1163,13 @@ Responsibilities:
 
 The worker owns the llama-server child process.
 
-LifecycleController coordinates its use but does not directly create or terminate subprocesses.
+LifecycleController coordinates its use but does not directly
+create or terminate subprocesses.
 
 LlamaCppBackend communicates with the running server.
 
-Worker termination must complete before associated model resources are released.
+Worker termination must complete before associated model mappings
+are released.
 
 10.6 PROCESS AND MODEL LIFECYCLE
 
@@ -931,15 +1179,65 @@ WorkerProcess creates and terminates the inference server process.
 
 LlamaCppBackend communicates with the running server.
 
-Server termination must release its associated GPU allocations.
+The server is stopped after each inference request.
+
+Server termination is the primary process-level mechanism for
+releasing backend-owned GPU and CPU allocations.
 
 Only one inference worker/server may be active at any time.
 
-Only one inference model may be resident at any time.
+Only one inference model may be active at any time.
+
+10.7 INFERENCE REQUEST LIFECYCLE
+
+Each inference request follows this general sequence:
+
+[01] Resolve the requested model.
+[02] Validate model availability.
+[03] Observe system and GPU resources.
+[04] Calculate ResourceBudget.
+[05] Inspect metadata or reuse valid metadata.
+[06] Estimate model requirements.
+[07] Select a feasible CPU/GPU configuration.
+[08] Open or reuse the required model mapping.
+[09] Start WorkerProcess.
+[10] Wait for backend readiness.
+[11] Execute exactly one inference request.
+[12] Capture the result or inference error.
+[13] Stop WorkerProcess.
+[14] Release process-owned resources.
+[15] Close the managed mapping when appropriate.
+[16] Verify cleanup where possible.
+[17] Return the result or report the error.
+
+The unload operation must be attempted after:
+
+- Successful inference.
+- Backend failure.
+- Request timeout.
+- Inference exception.
+- Cancellation.
+- Interruption, where cleanup can be performed safely.
+
+A cleanup failure must remain visible.
+
+A new request must not begin while the previous worker remains
+tracked as active.
+
+10.8 SEQUENTIAL REQUESTS
+
+Multiple inference requests are supported sequentially.
+
+Each request receives its own inference lifecycle.
+
+The next request may reuse OS-cached model-file pages if Linux
+has retained them.
+
+It must not depend on the previous inference worker remaining alive.
 
 ===============================================================================
 
-CONFIGURATION AND APPLICATION OPERATION
+11. CONFIGURATION AND APPLICATION OPERATION
 
 11.1 MAIN CONFIGURATION
 
@@ -989,6 +1287,9 @@ These are initial configurable defaults.
 
 They are not universal hardware requirements.
 
+warm_cache_enabled controls optional page touching where implemented.
+It does not establish guaranteed RAM residency.
+
 11.3 SERVER CONFIGURATION
 
 Server configuration is defined in VRAMDConfig and config/default.toml.
@@ -1011,38 +1312,56 @@ Worker configuration includes:
 - Forced termination policy.
 - Restart-on-crash policy.
 
+Maximum parallel inference execution remains one.
+
 11.4 ENVIRONMENT VARIABLES
 
-Environment variables using the VRAMD_ prefix override TOML configuration.
+Environment variables using the VRAMD_ prefix override TOML
+configuration.
 
 11.5 APPLICATION STARTUP
 
 Application startup must not automatically:
 
 - Load models.
-- Warm model pages.
+- Start inference workers.
 - Allocate GPU resources.
-- Start unnecessary inference workers.
+- Start unnecessary inference processes.
 
 Model registration must not trigger model loading.
 
-Page warming, when explicitly requested and enabled, is controlled by cache policy.
+Application startup may initialize monitoring, configuration,
+registry and other non-inference components.
 
 11.6 APPLICATION SHUTDOWN
 
 Application shutdown must:
 
-- Stop active inference workers.
-- Release active model mappings.
-- Clear managed cache resources.
+- Stop any active inference worker.
+- Release active process-owned resources.
+- Close managed model mappings.
 - Stop managed components.
 - Report cleanup failures.
 
+Application shutdown must attempt inference cleanup even if an
+unrelated component fails to stop.
+
 Resource ownership must remain explicit throughout shutdown.
+
+11.7 POST-REQUEST CLEANUP
+
+Post-request cleanup is mandatory and must not depend on normal
+application shutdown.
+
+The completion or failure of one inference request must trigger
+its own worker cleanup.
+
+The application must not wait until application exit to release
+inference-owned GPU resources.
 
 ===============================================================================
 
-COMPONENT OWNERSHIP AND INTEGRATION
+12. COMPONENT OWNERSHIP AND INTEGRATION
 
 12.1 VRAMD MANAGER
 
@@ -1073,13 +1392,13 @@ Responsibilities:
 - Resource-aware model loading coordination.
 - Application status reporting.
 - Coordination between model lifecycle and inference scheduling.
-- Single-request inference execution coordination.
+- Complete inference request execution.
 
 VRAMDManager creates and owns ModelRegistry and RAMCacheManager.
 
 It injects references to both into LifecycleController.
 
-VRAMdManager remains responsible for application-level orchestration.
+VRAMDManager remains responsible for application-level orchestration.
 
 It obtains current resource measurements and calculates a ResourceBudget
 before delegating model loading to LifecycleController.
@@ -1092,35 +1411,69 @@ LifecycleController and the active inference backend.
 The manager must not duplicate lifecycle operations or bypass
 LifecycleController when obtaining or using the active backend.
 
-Model loading decisions must use current resource measurements and a ResourceBudget before delegating model startup to LifecycleController.
+INFERENCE EXECUTION
 
-Manager status reporting must obtain lifecycle information through LifecycleController.get_status(), rather than independently accessing lifecycle internal state.
+A complete manager-level inference operation must coordinate:
 
-The manager owns InferenceScheduler directly.
+- Request validation.
+- Model resolution.
+- Resource measurement.
+- Resource budget calculation.
+- Model configuration selection.
+- Model loading.
+- Backend readiness.
+- Inference execution.
+- Result or error recording.
+- Mandatory unloading.
+- Cleanup reporting.
 
-INFERENCE EXECUTION COORDINATION
+The complete lifecycle must be protected by appropriate cleanup
+handling.
 
-VRAMDManager.execute_next() coordinates execution of one queued request.
+The original inference error must not be silently hidden by a
+subsequent cleanup error.
+
+The manager must not report successful request completion until
+the request result and its lifecycle cleanup have been handled.
+
+QUEUED REQUEST EXECUTION
+
+VRAMDManager.execute_next() coordinates execution of one queued
+request.
+
+It must apply the same inference-scoped lifecycle as a direct
+inference request.
+
+It must not merely dispatch a request to an already resident model
+and leave the worker running.
 
 The method:
 
 - Requires the manager to be running.
 - Retrieves the next request from InferenceScheduler.
-- Checks that the requested model matches the active model.
+- Resolves and validates the requested model.
+- Checks that no other worker remains active.
+- Obtains current resource measurements.
+- Calculates ResourceBudget.
+- Selects a feasible configuration.
+- Loads the requested model through LifecycleController.
 - Obtains the active backend through LifecycleController.
 - Checks backend readiness.
 - Calls backend.generate() using the request parameters.
 - Records successful results through InferenceScheduler.complete().
 - Records execution errors through InferenceScheduler.fail().
+- Stops the worker and performs lifecycle cleanup.
 - Returns the updated request state.
 
-The manager does not automatically switch models when a request requires a different model.
+The manager does not automatically keep a model loaded for later
+requests.
 
-A model mismatch is recorded as a request failure.
+A model mismatch must not bypass lifecycle management.
 
 The execution method processes at most one request per call.
 
-A continuous execution loop or background execution service remains separate future work.
+A continuous execution loop or background execution service
+remains separate future work.
 
 12.2 LIFECYCLE CONTROLLER
 
@@ -1142,7 +1495,7 @@ Responsibilities:
 - Read-only model metadata inspection.
 - Model configuration selection.
 - Resource-aware model loading coordination.
-- RAM cache loading and unloading.
+- RAM mapping loading and unloading.
 - Worker startup and shutdown coordination.
 - Single-active-model enforcement.
 - Model lifecycle state reporting.
@@ -1160,41 +1513,45 @@ Before caching or starting a worker, LifecycleController:
 - Selects the configured GPU-layer limit.
 - Evaluates the model configuration using ModelLayerSelector.
 - Rejects configurations that are not feasible.
-- Checks existing cache and worker state.
+- Checks existing mapping and worker state.
 - Creates the model mapping if necessary.
 - Reserves the active-model identity.
 - Starts the inference worker using the selected GPU-layer configuration.
 - Verifies that the worker remains running after startup.
 
-The returned ModelMemoryEstimate represents the selected configuration and its estimated resource requirements.
+The returned ModelMemoryEstimate represents the selected configuration
+and its estimated resource requirements.
 
-A feasible estimate does not guarantee successful inference-server allocation.
+A feasible estimate does not guarantee successful inference-server
+allocation.
 
 WORKER OWNERSHIP
 
-LifecycleController coordinates WorkerProcess but does not directly create or terminate subprocesses.
+LifecycleController coordinates WorkerProcess but does not directly
+create or terminate subprocesses.
 
 WorkerProcess exclusively owns the inference subprocess.
 
-If startup fails and the subprocess cannot be cleaned up, lifecycle state and model mapping information must be retained for safe recovery.
-
-MODEL INSPECTION AND SELECTION
-
-inspect_model() obtains GGUF metadata without loading model weights.
-
-select_model_configuration() delegates configuration selection to ModelLayerSelector using the supplied ResourceBudget.
+If startup fails and the subprocess cannot be cleaned up, lifecycle
+state and model mapping information must be retained for safe recovery.
 
 CACHE MANAGEMENT
 
-cache_model() delegates memory mapping operations to the injected RAMCacheManager.
+cache_model() delegates memory mapping operations to the injected
+RAMCacheManager.
 
-Only one model may be cached at a time.
+A mapping may be opened for the active inference lifecycle.
 
-Cache residency and inference residency remain separate concepts.
+Mapping state must not be interpreted as guaranteed physical RAM
+residency.
+
+Closing a mapping does not require eviction of corresponding
+OS page-cache pages.
 
 BACKEND ACCESS
 
-The backend property exposes the backend associated with the lifecycle-managed worker, when available.
+The backend property exposes the backend associated with the
+lifecycle-managed worker, when available.
 
 It does not transfer subprocess ownership to the caller.
 
@@ -1202,17 +1559,19 @@ VRAMDManager uses this property to coordinate inference execution.
 
 MODEL UNREGISTRATION
 
-A model must be unloaded before its registration is removed when it owns active or cached resources.
+A model must not be unregistered while it owns active resources.
 
 Failed resource cleanup must prevent unsafe registry removal.
 
 STATUS REPORTING
 
-get_status() provides an atomic snapshot of lifecycle information, including:
+get_status() provides a snapshot of lifecycle information, including:
 
-- Cached model count.
+- Managed mapping count.
 - Active model identity.
 - Worker running state.
+
+The status must distinguish active inference state from mapping state.
 
 ARCHITECTURAL RESTRICTIONS
 
@@ -1221,7 +1580,8 @@ ARCHITECTURAL RESTRICTIONS
 - Does not directly create or terminate subprocesses.
 - Does not independently calculate system resource budgets.
 - Does not bypass resource feasibility evaluation during loading.
-- Does not permit multiple resident inference models.
+- Does not permit multiple active inference models.
+- Does not keep a worker resident between completed requests.
 
 12.3 MODEL REGISTRY
 
@@ -1244,14 +1604,18 @@ Module:
 
 vramd/models/cache.py
 
-Owns read-only memory mappings and cache tracking.
+Owns read-only memory mappings and mapping tracking.
 
-Does not:
+It does not own the operating system's filesystem page cache.
+
+It does not:
 
 - Allocate VRAM.
 - Load inference models.
 - Start inference processes.
 - Make model-loading decisions.
+- Guarantee physical RAM residency.
+- Deliberately evict useful page-cache data.
 
 12.5 MODEL METADATA INSPECTOR
 
@@ -1261,7 +1625,8 @@ vramd/models/metadata.py
 
 Owned by VRAMDManager.
 
-Uses Python GGUF tooling bundled with the configured custom llama.cpp build.
+Uses Python GGUF tooling bundled with the configured custom llama.cpp
+build.
 
 Performs read-only metadata inspection.
 
@@ -1275,7 +1640,8 @@ vramd/models/estimator.py
 
 Owned by VRAMDManager.
 
-Estimates model memory requirements and compares them against ResourceBudget.
+Estimates model memory requirements and compares them against
+ResourceBudget.
 
 Does not allocate resources.
 
@@ -1301,7 +1667,8 @@ vramd/core/budget.py
 
 Owned by VRAMDManager.
 
-Calculates safe resource limits using passive system and GPU measurements.
+Calculates safe resource limits using passive system and GPU
+measurements.
 
 Does not allocate resources or make model lifecycle decisions.
 
@@ -1331,7 +1698,8 @@ Owned directly by VRAMDManager.
 
 Responsibility:
 
-Manage inference requests, scheduling order, queue state and request history.
+Manage inference requests, scheduling order, queue state and request
+history.
 
 Current functionality:
 
@@ -1372,11 +1740,13 @@ All public methods accessing shared scheduler state acquire the lock.
 
 Nested locking is supported through RLock.
 
-Internal methods that are called while the lock is already held may use unlocked helpers, such as _get_request_unlocked(), to avoid unnecessary nested locking.
+Internal methods called while the lock is already held may use
+unlocked helpers such as _get_request_unlocked().
 
 REQUEST HISTORY
 
-The scheduler retains terminal requests according to the configured scheduler_history_limit.
+The scheduler retains terminal requests according to the configured
+scheduler_history_limit.
 
 Eligible for pruning:
 
@@ -1389,7 +1759,8 @@ Never eligible for pruning:
 QUEUED
 RUNNING
 
-Request history retention must not interfere with active queue entries or running requests.
+Request history retention must not interfere with active queue entries
+or running requests.
 
 REQUEST OBJECT OWNERSHIP
 
@@ -1402,13 +1773,16 @@ Public methods returning requests provide shallow copies:
 - get_request()
 - list_requests()
 
-External callers cannot directly modify internal request state through these returned objects.
+External callers cannot directly modify internal request state through
+these returned objects.
 
-Mutable fields, particularly result, may still contain shared references. Deep-copy isolation is not currently guaranteed.
+Mutable fields, particularly result, may still contain shared references.
+Deep-copy isolation is not currently guaranteed.
 
 EXECUTION OWNERSHIP
 
-The scheduler manages request registration, queue ordering and request state.
+The scheduler manages request registration, queue ordering and request
+state.
 
 It does not:
 
@@ -1420,34 +1794,13 @@ It does not:
 
 EXECUTION INTEGRATION
 
-InferenceScheduler manages inference request state and queue ordering.
+VRAMDManager is responsible for coordinating request execution.
 
-It does not own the inference backend, worker process or model lifecycle.
+Every dispatched request must receive its own complete inference
+lifecycle.
 
-VRAMdManager is responsible for coordinating request execution.
-
-Execution coordination must:
-
-Validate requested model identity.
-Ensure the requested model is the active model.
-Obtain the active backend through LifecycleController.
-Dispatch inference parameters to the backend.
-Record successful results through scheduler completion.
-Record execution errors through scheduler failure handling.
-Preserve single-request and single-model execution constraints.
-
-APPLICATION COORDINATION
-
-VRAMdManager owns InferenceScheduler and coordinates it with
-LifecycleController.
-
-The scheduler must not independently obtain resource budgets,
-select GPU configurations, load models or unload models.
-
-Model switching and loading decisions remain under the control
-of VRAMdManager and LifecycleController.
-
-The scheduler must never bypass lifecycle-controlled resource decisions.
+The scheduler must not independently retain a model or backend
+between requests.
 
 12.11 WORKER PROCESS
 
@@ -1465,7 +1818,8 @@ Responsible for:
 - Termination.
 - Failed-start cleanup.
 
-Does not own model registration, resource budgeting or model configuration selection.
+Does not own model registration, resource budgeting or model
+configuration selection.
 
 12.12 INFERENCE BACKEND
 
@@ -1481,7 +1835,8 @@ It does not create or terminate the server subprocess.
 
 VRAMDManager
 
-Owns application-level components and coordinates application behaviour, including single-request execution.
+Owns application-level components and coordinates complete inference
+request execution.
 
 ModelRegistry
 
@@ -1489,11 +1844,12 @@ Owns model registration metadata.
 
 RAMCacheManager
 
-Owns read-only memory mappings and cache tracking.
+Owns read-only memory mappings and mapping tracking.
 
 LifecycleController
 
-Coordinates model lifecycle, resource-aware configuration selection, caching, worker startup/shutdown and active backend access.
+Coordinates model lifecycle, resource-aware configuration selection,
+mapping management, worker startup/shutdown and active backend access.
 
 WorkerProcess
 
@@ -1521,48 +1877,81 @@ Selects feasible CPU/GPU inference configurations.
 
 SystemMonitor / GPUMonitor
 
-Provide passive resource measurements only.
+Provide passive resource measurements.
 
 InferenceScheduler
 
-Manages inference request registration, queueing, scheduling state and history.
+Manages inference request registration, queueing, scheduling state
+and history.
 
-VRAMDManager coordinates the scheduler with application components and dispatches individual requests through the lifecycle-managed backend.
+VRAMDManager coordinates the scheduler with application components
+and performs each request's complete inference lifecycle.
 
 ===============================================================================
 
-ERROR HANDLING AND RESOURCE CLEANUP
+13. ERROR HANDLING AND RESOURCE CLEANUP
 
 13.1 STARTUP FAILURES
 
 Model startup is coordinated by LifecycleController.
 
-Resource feasibility must be evaluated before model caching or worker startup.
+Resource feasibility must be evaluated before model mapping or
+worker startup.
 
 If worker startup fails:
 
 - Cleanup must be attempted through WorkerProcess.
 - Process references must not be discarded when cleanup fails.
 - Lifecycle state must be retained while a subprocess remains tracked.
-- Model mappings must be preserved when necessary for safe cleanup.
-- Cache entries created by the failed loading attempt may only be removed when worker cleanup has succeeded and no process remains tracked.
-- Pre-existing cache mappings must not be removed by failed startup cleanup.
+- Model mapping information must be preserved when necessary for
+  safe cleanup.
+- Cache entries created by the failed loading attempt may only be
+  removed when worker cleanup has succeeded and no process remains
+  tracked.
+- Pre-existing mappings must not be removed by failed startup cleanup.
 
-Cleanup failures must be reported without silently losing the original startup error.
+Cleanup failures must be reported without silently losing the original
+startup error.
 
-A worker that remains tracked after failed startup must prevent another model from loading.
+A worker that remains tracked after failed startup must prevent
+another model from loading.
 
-Worker termination and GPU memory reclamation remain separate verification conditions.
+Worker termination and GPU memory reclamation remain separate
+verification conditions.
 
-13.2 MEMORY CLEANUP
+13.2 INFERENCE CLEANUP
+
+Every inference request must attempt worker shutdown regardless
+of whether inference succeeds or fails.
+
+Cleanup must not depend on:
+
+- Application shutdown.
+- Successful shutdown of unrelated components.
+- Successful scheduler history maintenance.
+- Successful monitor shutdown.
+
+Inference resource cleanup has priority over unrelated component
+cleanup.
+
+A failure in one component must not prevent an attempt to stop
+the inference worker.
+
+13.3 MEMORY CLEANUP
 
 Failed memory mapping cleanup must be reported.
 
 Resource cleanup failures must remain visible to the manager.
 
-The application must distinguish successful cleanup from cleanup that was attempted but could not be verified.
+The application must distinguish:
 
-13.3 INFERENCE ERRORS
+- Cleanup completed successfully.
+- Cleanup attempted but failed.
+- Cleanup completed but could not be independently verified.
+
+Closing an mmap mapping is not equivalent to clearing Linux page cache.
+
+13.4 INFERENCE ERRORS
 
 The following error categories must remain distinguishable:
 
@@ -1574,10 +1963,12 @@ The following error categories must remain distinguishable:
 [06] Inference timeouts.
 [07] Worker termination failures.
 [08] GPU memory reclamation failures.
+[09] Mapping cleanup failures.
 
-Inference execution errors are recorded against the corresponding scheduler request.
+Inference execution errors are recorded against the corresponding
+scheduler request.
 
-13.4 PROCESS TERMINATION
+13.5 PROCESS TERMINATION
 
 Shutdown should attempt graceful termination first.
 
@@ -1587,15 +1978,35 @@ Forced termination must be logged.
 
 Shutdown failures must not silently discard process references.
 
-13.5 GPU MEMORY RECLAMATION
+The application must not start another inference worker while the
+previous worker remains tracked as active.
 
-Worker termination does not automatically prove that GPU memory has been reclaimed.
+13.6 GPU MEMORY RECLAMATION
 
-GPU memory measurements should be used to verify reclamation where possible.
+Worker termination is the primary mechanism for releasing the
+backend process's GPU allocations.
 
-Verification must account for unrelated GPU usage and measurement limitations.
+Worker termination does not automatically prove that all GPU memory
+has been reclaimed.
 
-13.6 LOGGING
+GPU memory measurements should be used to verify reclamation where
+possible.
+
+Verification must account for unrelated GPU usage and measurement
+limitations.
+
+13.7 OS PAGE-CACHE RETENTION
+
+Ordinary inference cleanup must not deliberately evict useful
+Linux filesystem page-cache contents.
+
+The application must not confuse page-cache retention with active
+model residency.
+
+The OS may retain or reclaim file pages independently of the
+inference worker lifecycle.
+
+13.8 LOGGING
 
 Logging must provide sufficient information to diagnose:
 
@@ -1605,12 +2016,15 @@ Logging must provide sufficient information to diagnose:
 - Inference errors.
 - Memory cleanup failures.
 - GPU memory reclamation.
+- Mapping cleanup.
+- Resource availability.
 
-Sensitive configuration values and API keys must not be unnecessarily exposed.
+Sensitive configuration values and API keys must not be unnecessarily
+exposed.
 
 ===============================================================================
 
-ESTABLISHED ARCHITECTURAL DECISIONS
+14. ESTABLISHED ARCHITECTURAL DECISIONS
 
 The following decisions are established and must not be changed casually.
 
@@ -1640,46 +2054,54 @@ Model Format   : GGUF
 - Resource budgeting must precede loading decisions.
 - Memory estimates are preliminary, not guarantees.
 - GPU memory reclamation must be verified where possible.
+- Inference resources must be released after every request.
 
-14.3 MODEL HANDLING
+14.3 MODEL STORAGE AND MEMORY
 
+- Permanent model files remain on SSD/HDD.
 - Model registration does not load weights.
 - Metadata inspection is read-only.
-- mmap is the default cache strategy.
+- mmap is the default mapping strategy.
 - Memory locking is disabled by default.
-- mmproj is an auxiliary component of its associated model.
-- Model switching requires unloading the previous model.
-- Model mappings and inference residency are separate concepts.
+- Linux page-cache retention is opportunistic.
+- RAMCacheManager manages mappings, not the OS page cache.
+- Closing a mapping does not require page-cache eviction.
+- The application must not deliberately discard useful page-cache data.
+- The application must not assume that model pages remain cached.
+- CUDA allocations are not assumed to transfer into system RAM.
 
-14.4 INFERENCE ARCHITECTURE
+14.4 INFERENCE LIFECYCLE
+
+- Model residency is limited to one inference request.
+- Each request starts the backend and loads its model.
+- Each request stops the backend after inference.
+- The same rule applies to direct and queued inference.
+- Chat messages are separate inference requests.
+- The model is not kept resident between chat messages.
+- Conversation history may remain in application memory.
+- Later requests may benefit from OS page-cache reuse.
+- No component may bypass single-model or single-worker enforcement.
+
+14.5 INFERENCE ARCHITECTURE
 
 - llama-server is the primary inference backend.
 - The inference backend does not own the server subprocess.
 - WorkerProcess exclusively owns subprocess lifecycle.
 - LifecycleController coordinates model lifecycle.
-- VRAMDManager coordinates application-level model loading decisions and component interactions.
+- VRAMDManager coordinates application-level inference execution.
 - Model loading requires a current ResourceBudget.
-- Model configuration feasibility must be evaluated before caching or worker startup.
-- Only one inference model may be resident at a time.
-- Only one inference worker/server may be active at a time.
-- InferenceScheduler manages request registration, queueing, scheduling and history.
+- Model configuration feasibility must be evaluated before loading.
+- InferenceScheduler manages request registration, queueing,
+  scheduling and history.
 - Scheduler shared state is protected by threading.RLock.
 - Terminal request history is subject to configurable retention.
 - Queued and running requests must never be pruned.
-- VRAMDManager coordinates single-request execution through the active backend exposed by LifecycleController.
 - The scheduler does not own backend dispatch or worker lifecycle.
-- The current execution interface processes at most one queued request per call.
+- Each executed request must complete its own load/execute/unload cycle.
 - Continuous background execution remains future integration work.
-- Requests requiring a model other than the active model must not trigger automatic model switching.
-- Scheduling and execution must respect LifecycleController and resource-management decisions.
-- No component may bypass single-model or single-worker enforcement.
-- VRAMdManager is responsible for coordinating scheduler execution
-  and backend dispatch.
-- Execution integration must respect LifecycleController ownership
-  and single-model/single-worker constraints.
+- Requests must not trigger overlapping model-loading operations.
 
-
-14.5 COMPONENT OWNERSHIP
+14.6 COMPONENT OWNERSHIP
 
 - VRAMDManager owns application-level components.
 - LifecycleController receives dependencies through injection.
@@ -1691,20 +2113,22 @@ Model Format   : GGUF
 - ResourceBudgetCalculator calculates limits.
 - ModelMemoryEstimator estimates requirements.
 - ModelLayerSelector recommends configurations.
-- InferenceScheduler owns request state and queue management, not inference execution.
+- InferenceScheduler owns request state and queue management,
+  not inference execution.
 
-14.6 DEVELOPMENT SAFETY
+14.7 DEVELOPMENT SAFETY
 
 - Do not run inference tests during current development.
 - Avoid unnecessary GPU workloads.
 - Do not recreate the working virtual environment.
-- Preserve established architecture unless a justified improvement is identified.
+- Preserve established architecture unless a justified improvement
+  is identified.
 - Prefer small, reviewable changes over unnecessary rewrites.
 - Prioritize system stability over inference performance.
 
 ===============================================================================
 
-DOCUMENT MAINTENANCE
+15. DOCUMENT MAINTENANCE
 
 15.1 PROJECT_CONTEXT.txt
 
@@ -1716,8 +2140,10 @@ Update when:
 - Component ownership changes.
 - New architectural constraints are established.
 - Major integration boundaries change.
+- The memory or inference lifecycle changes.
 
-Do not use this document to track ordinary implementation progress or temporary development problems.
+Do not use this document to track ordinary implementation progress
+or temporary development problems.
 
 15.2 PROJECT_DEV.txt
 
@@ -1729,8 +2155,10 @@ Update when:
 - A problem is discovered or resolved.
 - Testing is performed.
 - Development priorities change.
+- Implementation is found to conflict with this architecture.
 
-This document is the authoritative record of implementation and testing status.
+This document is the authoritative record of implementation
+and testing status.
 
 15.3 PROJECT_WORKFLOW.txt
 
@@ -1752,20 +2180,24 @@ Do not present planned modules as existing files.
 
 15.5 DOCUMENT CONSISTENCY
 
-All three project documents must remain consistent.
+All project documents must remain consistent.
 
 However, each document has a separate responsibility.
 
-PROJECT_CONTEXT.txt defines what the project is and how its architecture is intended to work.
+PROJECT_CONTEXT.txt defines what the project is and how its
+architecture is intended to work.
 
-PROJECT_DEV.txt defines what has actually been implemented and what remains to be done.
+PROJECT_DEV.txt defines what has actually been implemented
+and what remains to be done.
 
-PROJECT_WORKFLOW.txt defines how development and maintenance are performed.
+PROJECT_WORKFLOW.txt defines how development and maintenance
+are performed.
 
+PROJECT_ROADMAP.txt defines development priorities and planned work.
 
 ===============================================================================
-USER INTERFACES AND APPLICATION ACCESS
-===============================================================================
+
+16. USER INTERFACES AND APPLICATION ACCESS
 
 16.1 GENERAL ARCHITECTURE
 
@@ -1841,8 +2273,8 @@ The default interface is cli.
 The GUI interface remains a separate graphical application
 implementation.
 
-The central dispatcher selects an interface but does not
-duplicate application manager lifecycle ownership.
+The central dispatcher selects an interface but does not duplicate
+application manager lifecycle ownership.
 
 APPLICATION MANAGER
 
@@ -1861,11 +2293,11 @@ The HTTP API is a separate application-facing service.
 
 It is not a value of VRAMDConfig.interface.
 
-The API may be provided independently of the selected
-CLI or GUI interface.
+The API may be provided independently of the selected CLI or GUI
+interface.
 
-All interfaces and services must preserve VRAMDManager
-coordination and established component ownership.
+All interfaces and services must preserve VRAMDManager coordination
+and established component ownership.
 
 16.2 COMMAND-LINE INTERFACE
 
@@ -1877,10 +2309,9 @@ Responsibilities:
 
 - Application management.
 - Model registration and inspection.
-- Model loading and unloading.
 - Resource monitoring.
 - Resource estimation.
-- Cache management.
+- Mapping/cache management.
 - Inference execution.
 - Inference generation parameters.
 - Queue management.
@@ -1889,6 +2320,9 @@ Responsibilities:
 The CLI must support conventional individual commands.
 
 It should also provide an interactive terminal mode.
+
+There must be no ordinary command that leaves a model resident
+indefinitely after an inference request.
 
 16.3 INTERACTIVE TERMINAL
 
@@ -1903,8 +2337,13 @@ It should support:
 - Inference configuration.
 - Queue inspection.
 
-Interactive inference must use the same manager,
-scheduler and lifecycle coordination as other interfaces.
+Interactive inference must use the same manager, scheduler and
+lifecycle coordination as other interfaces.
+
+The shell may remain open between requests.
+
+The inference backend must not remain open merely because the shell
+remains open.
 
 16.4 HTTP API SERVER
 
@@ -1915,7 +2354,6 @@ The API provides programmatic access to application functionality.
 Planned capabilities:
 
 - Model registration and inspection.
-- Model loading and unloading.
 - Resource monitoring.
 - Resource estimation.
 - Inference requests.
@@ -1931,8 +2369,8 @@ to perform resource or lifecycle operations.
 OpenAI-compatible inference endpoints are a planned
 compatibility target.
 
-Exact endpoint definitions and compatibility requirements
-remain subject to future design.
+Exact endpoint definitions and compatibility requirements remain
+subject to future design.
 
 16.5 WEB INTERFACE
 
@@ -1942,7 +2380,6 @@ Planned capabilities:
 
 - Interactive chat.
 - Model management.
-- Model loading and unloading.
 - RAM and VRAM monitoring.
 - Resource budget visualization.
 - Model memory estimation.
@@ -1951,11 +2388,10 @@ Planned capabilities:
 - Application status.
 - Configuration management.
 
-The Web Interface will communicate through the betterVRAMd
-HTTP API.
+The Web Interface will communicate through the betterVRAMd HTTP API.
 
-It must not independently manage inference processes,
-allocate GPU resources or bypass lifecycle controls.
+It must not independently manage inference processes, allocate GPU
+resources or bypass lifecycle controls.
 
 16.6 LLAMA-SERVER SEPARATION
 
@@ -1963,22 +2399,21 @@ llama-server remains the internal inference backend.
 
 Its HTTP interface is used by LlamaCppBackend.
 
-The betterVRAMd HTTP API is a separate application-facing
-interface.
+The betterVRAMd HTTP API is a separate application-facing interface.
 
-External clients must not bypass betterVRAMd and communicate
-directly with llama-server for managed inference operations.
+External clients must not bypass betterVRAMd and communicate directly
+with llama-server for managed inference operations.
 
-WorkerProcess retains exclusive ownership of the
-llama-server subprocess.
+WorkerProcess retains exclusive ownership of the llama-server
+subprocess.
 
 16.7 SHARED APPLICATION COORDINATION
 
-The central application entry point selects the configured
-primary application interface.
+The central application entry point selects the configured primary
+application interface.
 
-The application interfaces and services share the same
-application coordination infrastructure.
+The application interfaces and services share the same application
+coordination infrastructure.
 
 The general execution architecture is:
 
@@ -2007,38 +2442,46 @@ WorkerProcess
         |
         v
 llama-server
+        |
+        v
+Inference Result
+        |
+        v
+Worker Shutdown and Cleanup
 
 The HTTP API and Web Interface remain separate application
-integration components. The Web Interface communicates
-through the betterVRAMd HTTP API.
+integration components. The Web Interface communicates through
+the betterVRAMd HTTP API.
 
 The following restrictions apply to every interface:
 
-- Only one inference model may be resident.
+- Only one inference model may be active.
 - Only one inference worker may be active.
 - Resource evaluation precedes model loading.
-- Model switching requires controlled unloading.
+- Every inference request triggers backend cleanup.
 - Inference requests must respect scheduler coordination.
 - Resource ownership remains within established components.
+- No interface may keep the backend resident between requests.
 
 16.8 IMPLEMENTATION STATUS
 
 The interface architecture and intended responsibilities are
 defined in this document.
 
-Actual implementation progress, incomplete functionality
-and testing status are maintained in PROJECT_DEV.txt.
+Actual implementation progress, incomplete functionality and
+testing status are maintained in PROJECT_DEV.txt.
 
 The active development task and priorities are maintained
 in PROJECT_ROADMAP.txt.
 
 ===============================================================================
-MODEL RESIDENCY AND GPU OFFLOAD POLICY
-===============================================================================
+
+17. MODEL EXECUTION AND GPU OFFLOAD POLICY
 
 17.1 GENERAL PRINCIPLE
 
-betterVRAMd manages model residency across GPU memory and system RAM.
+betterVRAMd manages the CPU/GPU execution configuration of each
+inference request.
 
 The objective is to balance:
 
@@ -2050,21 +2493,25 @@ The objective is to balance:
 
 llama.cpp performs model loading and inference.
 
-betterVRAMd controls the desired residency configuration,
-resource evaluation and model lifecycle.
+betterVRAMd controls resource evaluation, configuration selection
+and the inference lifecycle.
 
-17.2 MODEL RESIDENCY STATES
+The selected CPU/GPU configuration exists only while the
+inference backend is active.
 
-A model has one of four residency states:
+17.2 EXECUTION CONFIGURATIONS
 
-[01] GPU-ONLY
+The application supports three inference configurations.
 
-- Model weights are fully offloaded to GPU memory, where supported.
-- CPU memory is still required for runtime operations and other
+[01] GPU-ONLY / MAXIMUM GPU OFFLOAD
+
+- Requests maximum supported GPU-layer offloading.
+- Model weights are offloaded to GPU memory where supported.
+- CPU memory remains necessary for runtime operations and other
   backend allocations.
 - Provides maximum GPU acceleration when feasible.
 
-[02] HYBRID
+[02] HYBRID CPU/GPU
 
 - Model weights are distributed between GPU memory and system RAM.
 - GPU layers are accelerated.
@@ -2072,95 +2519,87 @@ A model has one of four residency states:
 
 [03] CPU-ONLY
 
-- Model weights are resident in system RAM.
-- GPU model allocations are released.
-- Inference executes using the CPU.
-- The model remains loaded and available without requiring
-  a complete reload from disk.
+- GPU model-layer offloading is disabled.
+- Model execution uses system memory and CPU processing.
+- GPU model allocations are not requested.
+- CPU-side runtime allocations exist while inference is active.
 
-[04] UNLOADED
+These are execution configurations, not persistent residency states.
 
-- The inference worker is stopped.
-- Model GPU allocations are released.
-- Model RAM residency is no longer guaranteed.
-- The original model file remains on disk.
-- Operating-system file caching may retain useful file pages.
+After inference finishes, the backend is stopped regardless of
+which configuration was used.
 
-These states describe model-weight residency.
-They do not imply that all runtime memory is located
-exclusively in one memory type.
+17.3 UNLOADED / INACTIVE STATE
 
-17.3 GPU OFFLOAD POLICY
+When no inference request is executing:
+
+- No inference worker should remain active.
+- No inference model should remain loaded in the backend.
+- Backend-owned GPU allocations should have been released.
+- Backend-owned CPU allocations should have been released.
+- The permanent model file remains on SSD/HDD.
+- Managed mmap mappings may be closed.
+- Linux may retain useful file pages in its page cache.
+
+An inactive model is not considered resident merely because
+some of its file pages remain in system RAM.
+
+17.4 GPU OFFLOAD POLICY
 
 Users can select the desired GPU offload policy.
 
 Supported values:
 
 --gpu off
+
     Disable GPU model-layer offloading.
-    Request CPU-only residency.
+    Request CPU-only inference.
 
 --gpu max
-    Request full GPU model-layer offloading.
-    Equivalent to maximum supported GPU offloading.
+
+    Request maximum supported GPU model-layer offloading.
 
 --gpu <ratio>
+
     Request a GPU offload ratio between 0 and 1.
     Example: --gpu 0.5 requests approximately 50% offloading.
 
 --gpu auto
-    Allow betterVRAMd to determine the appropriate
-    GPU offload configuration based on resource availability.
+
+    Allow betterVRAMd to determine the appropriate GPU offload
+    configuration based on resource availability.
 
 The default policy is auto.
 
-A requested offload ratio is a target, not a guarantee
-of equivalent VRAM consumption.
+A requested offload ratio is a target, not a guarantee of equivalent
+VRAM consumption.
 
-Actual memory requirements depend on model architecture,
-layer sizes, context size, KV cache and backend allocations.
+Actual memory requirements depend on:
+
+- Model architecture.
+- Layer sizes.
+- Context size.
+- KV cache.
+- Backend allocations.
+- Auxiliary model components.
 
 The GPU offload policy is an application-level configuration
 passed through the model configuration and loading process.
 
-The policy supports automatic selection, CPU-only operation,
-maximum GPU offloading and a user-defined offload ratio.
+Actual configuration selection remains subject to ResourceBudget
+and ModelLayerSelector.
 
-The requested policy does not guarantee a particular
-GPU-layer count or actual memory allocation.
+17.5 REQUESTED POLICY AND ACTUAL CONFIGURATION
 
-Actual configuration selection remains subject to
-ResourceBudget and ModelLayerSelector.
-
-17.4 CONFIGURATION
-
-The default GPU offload policy is configured in default.toml.
-
-[inference]
-
-gpu_offload = "auto"
-
-Supported values:
-
-- "auto"
-- "off"
-- "max"
-- Numeric ratio between 0.0 and 1.0.
-
-CLI arguments may override the configured default
-for an individual invocation.
-
-17.5 REQUESTED POLICY AND ACTUAL RESIDENCY
-
-The requested GPU offload policy and actual model residency
+The requested GPU offload policy and actual execution configuration
 are separate properties.
 
 The requested policy represents user preference.
 
-The actual residency represents the configuration
-successfully established by the backend.
+The actual configuration represents what the backend successfully
+establishes for the current inference request.
 
-betterVRAMd must verify the resulting configuration.
+betterVRAMd must verify the resulting configuration where possible.
 
 If an explicitly requested configuration cannot be achieved,
 the application must report the limitation.
@@ -2168,60 +2607,37 @@ the application must report the limitation.
 It must not silently report an unsuccessful configuration
 as successfully applied.
 
-Automatic mode may select a different configuration
-when resource conditions change.
+Automatic mode may select a different configuration when
+resource conditions require it.
 
-17.6 RESIDENCY TRANSITIONS
+17.6 CONFIGURATION LIFETIME
 
-The LifecycleController coordinates residency transitions.
+The selected CPU/GPU configuration applies to one inference request.
 
-Possible transitions include:
+It does not create a persistent model residency state.
 
-UNLOADED -> GPU-ONLY
-UNLOADED -> HYBRID
-UNLOADED -> CPU-ONLY
+A subsequent request must perform its own resource evaluation
+and configuration selection.
 
-GPU-ONLY -> CPU-ONLY
-HYBRID -> CPU-ONLY
-
-CPU-ONLY -> GPU-ONLY
-CPU-ONLY -> HYBRID
-
-GPU-ONLY -> HYBRID
-HYBRID -> GPU-ONLY
-
-GPU-ONLY -> UNLOADED
-HYBRID -> UNLOADED
-CPU-ONLY -> UNLOADED
-
-Transitions must respect resource feasibility
-and worker lifecycle ownership.
-
-Where the backend cannot change residency in place,
-the transition requires a controlled worker restart.
+The subsequent request may select a different configuration
+if available resources or user settings have changed.
 
 17.7 INFERENCE ACTIVITY
 
-Residency and inference activity are independent properties.
+The inference backend is active only while processing a request
+or performing the required startup and cleanup operations.
 
-A model may be:
+The backend must not remain idle with a loaded model between
+completed requests.
 
-- Resident and idle.
-- Resident and performing inference.
+Long-running inference requests must be allowed to complete unless
+an explicit shutdown or cancellation operation occurs.
 
-The residency configuration must not be changed
-while inference is actively executing.
-
-Long-running inference requests must be allowed to complete
-unless an explicit shutdown or cancellation operation occurs.
-
-After inference completion, betterVRAMd may evaluate
-whether to retain, change or release model residency.
+After request completion or failure, unloading is mandatory.
 
 17.8 RESOURCE MANAGEMENT
 
-Before loading or changing residency, betterVRAMd
-must evaluate:
+Before loading, betterVRAMd must evaluate:
 
 - Available VRAM.
 - Available system RAM.
@@ -2229,53 +2645,87 @@ must evaluate:
 - Model memory requirements.
 - Context and KV cache requirements.
 - Backend runtime overhead.
+- Auxiliary model components.
 
 The ModelLayerSelector determines feasible configurations.
 
-The LifecycleController coordinates the required transitions.
+The LifecycleController coordinates model loading and unloading.
 
-WorkerProcess retains exclusive ownership
-of the llama-server subprocess.
+WorkerProcess retains exclusive ownership of the llama-server
+subprocess.
 
-17.9 RAM CACHE AND MODEL RETENTION
+17.9 RAM CACHE AND MODEL REUSE
 
-CPU-only residency and RAM caching are distinct concepts.
+The permanent model file remains on SSD/HDD.
 
-CPU-only residency means the model remains loaded
-in system memory and available for inference.
+During model access, Linux may place file pages in its page cache.
 
-RAM caching may retain useful model-file pages
-after the inference worker has stopped.
+After inference:
 
-Operating-system file caching is not guaranteed
-and must not be treated as confirmed model residency.
+- The worker is stopped.
+- Backend-owned memory is released.
+- The managed mmap mapping may be closed.
+- OS page-cache pages may remain available.
+- Linux may reclaim those pages when memory is needed.
 
-betterVRAMd must not assume that VRAM contents can be
-directly transferred into system RAM.
+A later inference request may reuse cached file pages.
 
-When transitioning from GPU or hybrid residency
-to CPU-only residency, the backend may require
-a controlled worker restart and model reload.
+If pages are no longer cached, Linux reads them from storage again.
 
-17.10 IMPLEMENTATION STATUS
+The application must not assume that cached pages remain available.
 
-The four residency states and GPU offload policy
-are established architectural decisions.
+The application must not create an additional persistent RAM copy
+of every registered model.
 
-Implementation status:
+The application must not assume that VRAM contents can be directly
+transferred into system RAM.
 
-- GPU-only residency: Architecture established.
-- Hybrid residency: Architecture established.
-- CPU-only residency: Architecture established.
-- Unloaded residency: Existing lifecycle concept.
-- GPU offload CLI option: Initial argument support exists; integration and behaviour require completion
-- Automatic residency selection: Planned.
-- Residency transitions: Requires implementation review.
-- RAM cache integration: Requires implementation review.
+17.10 CHAT AND CONVERSATION CONTEXT
+
+Conversation history is separate from model residency.
+
+A chat session may remain open while the inference backend is stopped
+between messages.
+
+For each user message:
+
+[01] Preserve conversation history in the application.
+[02] Prepare the required model input and conversation context.
+[03] Evaluate resources.
+[04] Start the inference backend.
+[05] Load the model.
+[06] Execute the message's inference request.
+[07] Capture the generated response.
+[08] Stop the inference backend.
+[09] Release backend-owned resources.
+[10] Preserve updated conversation history.
+
+The next message starts a new inference lifecycle.
+
+Conversation history may remain in application memory, but the
+model itself must not remain loaded between messages.
+
+17.11 IMPLEMENTATION STATUS
+
+The following are established architectural decisions:
+
+- CPU-only inference.
+- Hybrid CPU/GPU inference.
+- Maximum GPU offloading when feasible.
+- Automatic GPU offload selection.
+- Inference-scoped model residency.
+- Mandatory backend shutdown after every request.
+- Opportunistic OS page-cache reuse.
+- Separation between conversation history and model residency.
+
+Implementation status is maintained in PROJECT_DEV.txt.
+
+The existence of a configuration option or module does not prove
+that the complete lifecycle is implemented.
 
 ===============================================================================
-CLI ARCHITECTURE AND COMMAND DESIGN
-===============================================================================
+
+18. CLI ARCHITECTURE AND COMMAND DESIGN
 
 18.1 GENERAL PRINCIPLE
 
@@ -2286,11 +2736,11 @@ Its design takes inspiration from llama.cpp command conventions.
 It provides access to application management, model management,
 resource management, inference and configuration.
 
-All commands must use VRAMDManager as the central
-application coordination layer.
+All commands must use VRAMDManager as the central application
+coordination layer.
 
-The CLI must not directly manage backend processes
-or bypass resource-management controls.
+The CLI must not directly manage backend processes or bypass
+resource-management controls.
 
 18.2 COMMAND GROUPS
 
@@ -2307,8 +2757,6 @@ MODEL MANAGEMENT
 - vramd model list
 - vramd model info
 - vramd model inspect
-- vramd model load
-- vramd model unload
 - vramd model unregister
 
 RESOURCE MANAGEMENT
@@ -2342,8 +2790,16 @@ INTERACTIVE TERMINAL
 
 - vramd shell
 
-Exact command syntax and additional options remain
-subject to implementation design.
+There is no ordinary persistent model-load command.
+
+Model loading is an internal operation performed as part of
+an inference request.
+
+An administrative unload or cleanup operation may be provided
+for recovery, but it must not establish persistent model residency.
+
+Exact command syntax and additional options remain subject
+to implementation design.
 
 18.3 MODEL SELECTION
 
@@ -2354,39 +2810,36 @@ Inference commands accept either:
 
 Direct file paths do not require permanent registration.
 
-For an unregistered path, betterVRAMd validates the file
-and uses it temporarily.
+For an unregistered path, betterVRAMd validates the file and
+uses it temporarily.
 
 Temporary use does not automatically modify ModelRegistry.
 
 Registration records model location and metadata.
 It does not load model weights.
 
-File existence and accessibility must be verified
-when inspecting or loading a registered model.
+File existence and accessibility must be verified when inspecting
+or executing a registered model.
 
 Missing model files must be reported as unavailable.
 
-18.4 MODEL LIFECYCLE COMMANDS
+18.4 MODEL LIFECYCLE OPERATIONS
 
-model load:
+Model loading and unloading are controlled internally
+by the inference lifecycle.
 
-- Evaluates resource availability.
-- Validates the requested GPU offload policy.
-- Loads the selected model through LifecycleController.
-- Keeps the model resident until explicitly unloaded
-  or a controlled resource-management transition occurs.
+A user request to execute inference triggers:
 
-model unload:
+- Resource evaluation.
+- Configuration selection.
+- Model mapping as required.
+- Backend startup.
+- Model loading.
+- Inference execution.
+- Backend shutdown.
+- Resource cleanup.
 
-- Coordinates worker shutdown.
-- Releases model allocations.
-- Verifies resource release where supported.
-
-Only one model may be resident at a time.
-
-Loading a different model requires controlled unloading
-of the currently resident model.
+The model must not remain loaded after the request finishes.
 
 18.5 ONE-SHOT INFERENCE: RUN
 
@@ -2398,19 +2851,24 @@ The run command performs one inference request.
 
 Execution sequence:
 
-1. Resolve and validate the model.
-2. Evaluate resource requirements.
-3. Load the model if necessary.
-4. Execute one inference request.
-5. Return the generated output.
-6. Stop the worker and release model allocations.
-7. Verify resource release.
+[01] Resolve and validate the model.
+[02] Evaluate resource requirements.
+[03] Select a feasible configuration.
+[04] Open or reuse the required model mapping.
+[05] Start the inference backend.
+[06] Load the model.
+[07] Execute one inference request.
+[08] Capture the generated output.
+[09] Stop the worker.
+[10] Release backend-owned resources.
+[11] Close the managed mapping when appropriate.
+[12] Verify resource release where possible.
+[13] Return the generated output.
 
-Unloading must occur after successful execution,
-inference failure or interruption.
+Unloading must occur after successful execution, inference failure,
+timeout or interruption wherever cleanup can be performed safely.
 
-Each run invocation represents an independent
-model-loading and inference execution.
+Each run invocation represents an independent inference lifecycle.
 
 18.6 INTERACTIVE INFERENCE: CHAT
 
@@ -2418,23 +2876,32 @@ Command:
 
 vramd chat -m MODEL
 
-The chat command provides a persistent conversation.
+The chat command provides a persistent conversation session.
+
+The conversation session may remain open, but the inference backend
+must not remain resident between messages.
 
 Execution sequence:
 
-1. Resolve and validate the model.
-2. Evaluate resources and load the model.
-3. Create a conversation session.
-4. Accept multiple user messages.
-5. Submit each message through InferenceScheduler.
-6. Preserve conversation history and context.
-7. Keep the model resident between messages.
-8. End the conversation and perform controlled unloading.
+[01] Resolve and validate the model.
+[02] Create a conversation session.
+[03] Accept a user message.
+[04] Preserve and prepare conversation history.
+[05] Submit the message through InferenceScheduler.
+[06] Start a new inference lifecycle.
+[07] Execute the message.
+[08] Capture the generated response.
+[09] Stop the worker and release backend resources.
+[10] Update conversation history.
+[11] Return to the message input prompt.
+[12] Repeat for the next message.
 
-The model must not be unloaded during active inference.
+When the conversation ends, conversation resources are cleaned up
+according to conversation policy.
 
-Resource pressure may trigger a controlled residency
-transition when no inference is executing.
+The model is not kept resident between messages.
+
+A later message may benefit from Linux page-cache reuse.
 
 18.7 CONVERSATION MANAGEMENT
 
@@ -2452,8 +2919,10 @@ Conversation management is independent of the CLI.
 Future HTTP API and Web interfaces must use the same
 ConversationManager without duplicating conversation logic.
 
-Conversation history may remain in system memory
-while model residency changes.
+Conversation history may remain in system memory while the
+inference backend is inactive.
+
+Conversation history is not model residency.
 
 18.8 INFERENCE SCHEDULING
 
@@ -2461,21 +2930,21 @@ All inference requests must use InferenceScheduler.
 
 Execution constraints:
 
-- One resident inference model maximum.
+- One active inference model maximum.
 - One active inference worker maximum.
 - One inference execution at a time.
+- One complete inference lifecycle per request.
 
-The scheduler coordinates request ordering and execution.
+The scheduler coordinates request ordering and execution state.
 
 The CLI must not bypass the scheduler.
 
-These restrictions are intentional and target
-resource-constrained hardware.
+These restrictions are intentional and target resource-constrained
+hardware.
 
 18.9 LLAMA.CPP COMPATIBILITY
 
-CLI option names should follow llama.cpp conventions
-where practical.
+CLI option names should follow llama.cpp conventions where practical.
 
 Initial compatibility targets include:
 
@@ -2501,52 +2970,56 @@ Supported values:
 
 The GPU option represents a requested GPU offload policy.
 
-Resource validation and actual residency decisions
+Resource validation and actual execution configuration decisions
 remain under betterVRAMd control.
 
 Not every llama.cpp option will be exposed.
 
-Options that bypass resource management, lifecycle
-ownership or application security must be restricted.
+Options that bypass resource management, lifecycle ownership
+or application security must be restricted.
 
 18.10 COMMAND CONFIGURATION
 
 Application defaults are loaded from config/default.toml.
 
-CLI arguments may override permitted settings
-for an individual command invocation.
+CLI arguments may override permitted settings for an individual
+command invocation.
 
 Resource-sensitive settings must be validated.
 
-Mandatory backend restrictions cannot be overridden
-by ordinary CLI arguments.
+Mandatory backend restrictions cannot be overridden by ordinary
+CLI arguments.
 
 18.11 INTERACTIVE SHELL
 
-The interactive shell provides persistent access
-to application management commands.
+The interactive shell provides persistent access to application
+management commands.
 
-It supports model management, resource inspection,
-configuration, queue management and inference commands.
+It supports model management, resource inspection, configuration,
+queue management and inference commands.
 
 The shell is distinct from interactive chat.
 
 The shell manages the application.
+
 Chat manages a conversation.
+
+Neither shell lifetime nor chat-session lifetime may keep the
+inference backend resident between completed requests.
 
 18.12 FUTURE INTERFACE COMPATIBILITY
 
-CLI commands must use application-level services
-through VRAMDManager.
+CLI commands must use application-level services through
+VRAMDManager.
 
-Command logic should not contain independent
-business or resource-management implementations.
+Command logic should not contain independent business or
+resource-management implementations.
 
-Future HTTP API and Web interfaces must reuse
-the same application services.
+Future HTTP API and Web interfaces must reuse the same
+application services.
 
-ConversationManager, InferenceScheduler and
-LifecycleController remain shared infrastructure.
+ConversationManager, InferenceScheduler and LifecycleController
+remain shared infrastructure.
 
 18.13 IMPLEMENTATION STATUS
 
@@ -2558,11 +3031,12 @@ ConversationManager: Planned.
 GPU offload policy: Established.
 HTTP API: Future phase.
 Web interface: Future phase.
-Agentic behavior: Future phase. 
+Agentic behavior: Future phase.
 
-Implementation and testing status are maintained
-in PROJECT_DEV.txt and PROJECT_ROADMAP.txt.
+Implementation and testing status are maintained in PROJECT_DEV.txt
+and PROJECT_ROADMAP.txt.
 
 ===============================================================================
-===============================================================================
+
 END OF PROJECT CONTEXT
+===============================================================================

@@ -425,6 +425,9 @@ Development procedures are maintained in:
 
 
 Do not casually change established architectural decisions.
+Newly approved architectural decisions must be reflected in
+PROJECT_CONTEXT.txt and respected by all implementation work.
+If documentation conflicts, resolve the conflict before proceeding.
 
 07.2 COMPONENT RESPONSIBILITIES
 
@@ -479,15 +482,38 @@ MONITORING:
  - Do not allow monitoring components to make allocation decisions.
  - Do not allow inference backends to own worker processes.
  - Do not allow the scheduler to bypass lifecycle decisions.
+ - LifecycleController coordinates all model loading and unloading.
+ - The scheduler must not independently load, unload or switch models.
+ - Manager execution paths must enforce post-inference cleanup.
+ - No interface may bypass inference-scoped model residency.
 
 07.4 MODEL LIFECYCLE
+
  - Model registration must remain separate from model loading.
  - Registration must not load model weights.
  - Application startup must not automatically load models.
  - Application startup must not automatically warm model pages.
- - Only one inference model may be resident at a time.
+ - Only one inference model may be active at a time.
  - Only one inference worker/server may be active at a time.
+ - Model residency is limited to active inference.
+ - Each inference request follows a load-infer-unload lifecycle.
  - Model switching requires unloading the previous model.
+ - Model registration persists independently of loading and unloading.
+
+MEMORY MANAGEMENT:
+
+ - Permanent model files remain on SSD/HDD.
+ - System RAM may be used through mmap and the Linux OS file page cache.
+ - OS page-cache retention is opportunistic and controlled by Linux.
+ - The application must not treat mapped pages as guaranteed
+   physically resident RAM.
+ - Closing an mmap mapping does not necessarily evict page-cache pages.
+ - CPU-offloaded model allocations exist during active inference.
+ - GPU VRAM is used during active inference.
+ - Do not assume arbitrary GPU allocations transfer to system RAM
+   during unloading.
+ - Ordinary model unloading must not deliberately discard useful
+   operating-system page-cache contents.
 
 07.5 RESOURCE MANAGEMENT
  - Resource budgeting must precede loading decisions.
@@ -549,10 +575,23 @@ After significant implementation or architectural changes:
 
  [04] Save documentation alongside the relevant code changes.
 
+ARCHITECTURAL CONSISTENCY:
 
-Do not turn PROJECT_CONTEXT.txt into a development diary.
+ - PROJECT_CONTEXT.txt defines the stable architectural intent.
+ - PROJECT_DEV.txt records actual implementation status and deviations.
+ - PROJECT_ROADMAP.txt defines development priorities and handover.
+ - PROJECT_WORKFLOW.txt defines development procedures.
 
-Do not use PROJECT_DEV.txt as a replacement for stable architectural documentation.
+Documentation must distinguish intended architecture from implemented
+behaviour.
+
+In particular:
+
+ - Model registration does not imply model loading.
+ - An mmap mapping does not guarantee physical RAM residency.
+ - OS page-cache retention is not application-owned model residency.
+ - Model unloading must be distinguished from page-cache eviction.
+ - Reviewed implementation must not be described as tested.
 
 08.3 GIT OPERATIONS
 
