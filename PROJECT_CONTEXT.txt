@@ -5,7 +5,7 @@ betterVRAMd PROJECT CONTEXT / ARCHITECTURAL HANDOVER
 Document        : PROJECT_CONTEXT.txt
 Project         : betterVRAMd
 Python Package  : vramd
-Last Updated    : 2026-11-30.10:23
+Last Updated    : 2026-11-30.10:49
 Status          : Active Development
 Document Role   : Stable Architectural Reference
 
@@ -85,17 +85,16 @@ Its purpose is to manage its own inference workloads while coordinating:
 - System RAM.
 - GPU VRAM.
 - Model files and memory mappings.
-- Operating-system file caching.
 - Inference processes.
 - Model loading and unloading.
 
-The application is designed around resource safety, inference-scoped
-model residency and reuse of available operating-system file cache.
+The application benefits from normal operating-system file caching.
+It does not own or control the retention of cached file pages.
 
-The permanent model files remain on storage.
+Permanent model files remain on SSD/HDD.
 
 System RAM may temporarily contain useful model-file pages through
-normal operating-system caching and active inference allocations.
+the Linux filesystem page cache, as well as active inference allocations.
 
 GPU VRAM is used by the inference backend while inference is active.
 
@@ -596,17 +595,18 @@ Dependency ownership and process ownership must remain explicit.
 
 06.5 INFERENCE REQUEST IS THE LIFECYCLE UNIT
 
-The unit of model residency is one inference request.
+The inference request defines the lifetime of model residency.
 
-It is not:
+Model residency does not extend to:
 
-- The application lifetime.
-- The CLI shell lifetime.
-- The chat session lifetime.
-- The queue lifetime.
-- The model registration lifetime.
+- Application lifetime.
+- CLI shell lifetime.
+- Chat session lifetime.
+- Queue lifetime.
+- Model registration lifetime.
 
-Each request independently enters and exits the inference lifecycle.
+Each inference request independently follows the complete
+load-infer-unload lifecycle.
 
 06.6 OS CACHE REUSE IS OPPORTUNISTIC
 
@@ -1001,9 +1001,20 @@ retains useful file pages in its page cache.
 
 The OS decides whether those pages remain available.
 
-Page warming, if retained, is an optional attempt to access file pages.
-It is not a guarantee of residency and is not required for the
-inference lifecycle to function.
+OPTIONAL PAGE WARMING:
+
+Page warming is an optional operation that touches mapped file pages.
+
+It may cause additional storage reads and populate the operating
+system's page cache.
+
+It does not guarantee that pages remain resident.
+
+Page warming is not required for normal mmap operation or
+OS page-cache reuse.
+
+The application should prefer normal operating-system caching
+unless explicit requirements justify page warming.
 
 mmap remains the default mapping strategy.
 
@@ -1074,16 +1085,17 @@ llama-server provides:
 
 - Model loading.
 - HTTP-based inference.
-- Sequential inference requests while the server is active.
+- Sequential inference requests while the server remains active.
 - Health and readiness endpoints.
 
-For betterVRAMd, the server is temporary.
+betterVRAMd uses a temporary server lifecycle.
 
-It is started for an inference request and stopped after that request
-finishes.
+Each betterVRAMd inference request receives its own server process
+and model-loading lifecycle.
 
-The fact that llama-server supports persistent model residency does
-not mean betterVRAMd should keep it running between requests.
+Although llama-server supports persistent model residency and
+multiple sequential requests, betterVRAMd does not use those
+capabilities to retain a loaded model between requests.
 
 10.2 BACKEND-INDEPENDENT INTERFACE
 
@@ -1491,7 +1503,8 @@ Receives dependencies through injection:
 
 Responsibilities:
 
-- Model registration and unregistration.
+- Coordination of model registration and unregistration through
+  ModelRegistry.
 - Read-only model metadata inspection.
 - Model configuration selection.
 - Resource-aware model loading coordination.
@@ -2299,6 +2312,18 @@ interface.
 All interfaces and services must preserve VRAMDManager coordination
 and established component ownership.
 
+API SERVICE LIFECYCLE
+
+The HTTP API is a separate application-facing service.
+
+It may operate alongside the selected CLI or GUI interface.
+
+Its startup and shutdown must use the established application
+coordination infrastructure.
+
+It must not create an independent inference lifecycle or bypass
+VRAMDManager.
+
 16.2 COMMAND-LINE INTERFACE
 
 The CLI provides direct command-line access to betterVRAMd.
@@ -2905,7 +2930,9 @@ A later message may benefit from Linux page-cache reuse.
 
 18.7 CONVERSATION MANAGEMENT
 
-ConversationManager is responsible for:
+A ConversationManager is planned for centralized conversation handling.
+
+Its intended responsibilities are:
 
 - Conversation sessions.
 - Conversation history.
@@ -2916,13 +2943,18 @@ ConversationManager is responsible for:
 
 Conversation management is independent of the CLI.
 
-Future HTTP API and Web interfaces must use the same
+Future HTTP API and Web interfaces should use the same
 ConversationManager without duplicating conversation logic.
 
 Conversation history may remain in system memory while the
 inference backend is inactive.
 
 Conversation history is not model residency.
+
+IMPLEMENTATION STATUS:
+
+ConversationManager is planned functionality, not an established
+implemented component.
 
 18.8 INFERENCE SCHEDULING
 
@@ -3023,18 +3055,11 @@ remain shared infrastructure.
 
 18.13 IMPLEMENTATION STATUS
 
-CLI architecture: Established.
-CLI package: Established.
-CLI commands: Implemented, not tested.
-Interactive shell: Implemented, not tested.
-ConversationManager: Planned.
-GPU offload policy: Established.
-HTTP API: Future phase.
-Web interface: Future phase.
-Agentic behavior: Future phase.
+The CLI architecture and command responsibilities are defined here.
 
-Implementation and testing status are maintained in PROJECT_DEV.txt
-and PROJECT_ROADMAP.txt.
+Actual implementation progress, incomplete functionality,
+known limitations and testing status belong exclusively in
+PROJECT_DEV.txt and PROJECT_ROADMAP.txt.
 
 ===============================================================================
 
