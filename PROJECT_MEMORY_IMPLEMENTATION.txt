@@ -2064,8 +2064,10 @@ LIMITATIONS:
       failures.
 
 NEXT:
-    - Continue static review of safe/non-retryable failure
-      classification and the server quarantine/full-unload path.
+    - Review remaining lifecycle/architecture limitations and keep the
+      handover documents synchronized.
+    - Prepare a controlled testing plan only when implementation is
+      complete and explicit approval is given.
     - No builds, tests, inference, model loads or benchmarks without
       separate explicit approval.
 
