@@ -6,7 +6,7 @@ Project         : betterVRAMd
 Phase           : 1 - Core Infrastructure
 Status          : Implementation In Progress
 Testing         : Deferred
-Last Updated    : 2026-11-30.10:49
+Last Updated    : 2026-12-02
 Document Role   : Implementation Status and Technical Development Record
 
 ===============================================================================
@@ -31,8 +31,9 @@ Unless explicitly stated otherwise, module statuses describe implementation
 progress only.
 
 No integrated testing has been performed during the current development phase.
-The manager-controlled SLEEP 2.0 / WAKE Python integration is source
-implemented and statically reviewed, but remains untested.
+The manager-controlled SLEEP 2.0 / WAKE Python integration and the
+llama.cpp context-aware VRAM wake preflight are source implemented and
+statically reviewed, but remain untested.
 
 00.1 CURRENT DEVELOPMENT PHASE
 
@@ -53,7 +54,9 @@ Inference Tests : Prohibited During Current Development
 improvement is identified.
 [08] Update this document when implementation status changes.
 [09] Review one logical change at a time.
-[10] Obtain user approval before proceeding with implementation changes.
+[10] Continue autonomously within the user's authorization to work on
+     the designated feature branches. Obtain approval before changing
+     the agreed architecture or running prohibited tests/builds/inference.
 
 ===============================================================================
 IMPLEMENTED MODULES
@@ -592,8 +595,11 @@ The intended sequence is:
      CPU/GPU configuration, map the model file and start llama-server.
 [07] If the requested model is retained but asleep, check the retained
      GPU placement without re-counting resident CPU weights as new RAM,
-     then call POST /internal/wake. The server checks exact mapped bytes
-     and free VRAM before restoring any VMM buffer.
+     then call POST /internal/wake. Before sleep, llama.cpp captured the
+     live context/KV and scheduler compute VRAM footprint. Wake preflight
+     checks exact mapped VMM weight restore bytes plus that context/compute
+     footprint and the configured minimum-free reserve before restoring
+     any VMM buffer.
 [08] The backend executes the inference request.
 [09] After completion or inference failure, call POST /internal/sleep.
 [10] Retain the worker/server and model while eligible GPU weight
@@ -602,8 +608,14 @@ The intended sequence is:
 
 A failed wake quarantines the worker. LifecycleController attempts a
 full worker unload and normal model reload from permanent storage.
-A failed sleep also triggers full worker unload. If cleanup itself
-fails, the worker remains tracked and no new inference may use it.
+A failed or unsupported sleep also triggers full worker unload. If
+cleanup itself fails, the worker remains tracked and no new inference
+may use it.
+
+The server's POST /internal/wake endpoint reports success only after
+VMM weights are restored and the saved context parameters have produced
+a new inference context. A failed context recreation is not reported
+as awake and follows the same quarantine/full-reload path.
 
 Model registration is independent of model loading, sleeping and
 unloading. Unloading does not unregister a model.
@@ -646,9 +658,11 @@ execute_next():
 - Requests SLEEP 2.0 after success or inference failure.
 - Records completion or failure through InferenceScheduler.
 
-A successful sleep retains the server/model for the next request.
-A failed sleep causes full worker unload. A failed wake causes
-quarantine, full unload and a normal model-load fallback.
+A successful SLEEP 2.0 retains the server/model for the next request.
+A failed or unsupported sleep causes full worker unload. A failed
+wake causes quarantine, full unload and a normal model-load fallback.
+Models without eligible CUDA VMM weight buffers therefore use full
+unload/reload rather than retained-model sleep.
 
 The scheduler does not load, unload, sleep or wake models.
 
@@ -669,6 +683,11 @@ The scheduler does not load, unload, sleep or wake models.
 - VRAMDManager coordinates request execution and lifecycle timing.
 - The scheduler must not independently load, unload or switch models.
 - Failed or uncertain transitions must not permit inference to resume.
+- The retained-wake VRAM preflight currently requires context/compute
+  allocations to use one logical GPU device matching the retained model
+  device; unsupported multi-device placements fail closed.
+- Host RAM context allocations are validated by actual context
+  recreation, not by the current VRAM preflight.
 - Ordinary OS page-cache contents must not be deliberately discarded.
 
 CONFIGURATION IMPLEMENTATION
@@ -729,9 +748,14 @@ are currently identified.
 - Output-layer identification requires validation.
 - Tied embeddings require further refinement.
 - Architecture-specific tensor placement requires further refinement.
-- KV cache requirements are not yet fully included.
-- Inference runtime overhead is not yet fully included.
-- Computation buffer requirements require further refinement.
+- KV cache requirements are not yet fully included in Python pre-load
+  estimates. The llama.cpp retained-wake path separately captures live
+  context/KV and compute VRAM usage before sleep for its wake preflight.
+- Inference runtime overhead is not yet fully included in Python
+  pre-load estimates.
+- Computation buffer requirements require further refinement in Python
+  pre-load estimates; llama.cpp's wake preflight uses the live scheduler
+  compute-buffer footprint.
 - Multimodal projector memory requires inclusion.
 
 04.2 GPU-LAYER SELECTION
@@ -758,7 +782,8 @@ Implemented:
 - Zero-history-limit execution result handling.
 
 Implemented:
-- Inference-scoped model residency through manager request execution.
+- Inference-scoped physical VRAM residency through manager request
+  execution, retaining the sleeping worker/model when eligible.
 - Post-inference SLEEP 2.0 and full-unload fallback.
 - No persistent manager/CLI load command. Manager load/unload
   convenience wrappers remain commented out; LifecycleController
@@ -772,7 +797,11 @@ Implemented:
 
 Outstanding:
 - Complete GPU memory reclamation verification.
-- Complete KV-cache, context and scratch-memory estimation.
+- Improve Python pre-load KV-cache/context/scratch-memory estimates.
+  llama.cpp's retained wake path now separately preflights actual GPU
+  context/KV/compute bytes captured from the live context before sleep.
+  Host RAM context allocations are not included in that VRAM preflight;
+  actual context recreation must succeed before the server reports awake.
 - Complete multimodal memory estimation.
 - Complete broader architecture and lifecycle validation.
 
@@ -1017,8 +1046,10 @@ Before accepting lifecycle or execution integration, account for:
 [08] Controlled model unloading.
 [09] GPU memory reclamation verification, where possible.
 [10] Failure handling and cleanup.
-[11] Inference-scoped model residency.
-[12] Mandatory post-inference unloading on success and failure.
+[11] Inference-scoped physical VRAM residency, with retained sleeping
+     worker/model when eligible.
+[12] Mandatory post-inference SLEEP 2.0 attempt on success/failure;
+     full unload when sleep is unsupported or fails.
 [13] Separation of mmap lifetime and OS page-cache lifetime.
 [14] Separation of registered models and actively loaded models.
 [15] Correct cleanup behavior when unrelated component shutdown fails.

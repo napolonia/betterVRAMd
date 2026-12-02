@@ -2,7 +2,7 @@
 
 Document      : PROJECT_WORKFLOW.txt
 Project       : betterVRAMd 
-Last Updated  : 2026-11-30.10:49 
+Last Updated  : 2026-12-02 
 Document Role : Development Procedures and Collaboration Rules
 
 ===============================================================================
@@ -83,10 +83,10 @@ The general development sequence is:
  REVIEW CHANGES
     |
     v
- CONFIRM IMPLEMENTATION
+ UPDATE DOCUMENTATION
     |
     v
- UPDATE DOCUMENTATION
+ ONE TASK COMMIT AND PUSH
     |
     v
  CONTINUE TO NEXT TASK
@@ -234,19 +234,34 @@ Review the complete task diff before committing.
 
 04.2 IMPLEMENTATION HANDOVER
 
-When direct GitHub work on the authorized feature branch is approved:
+Direct GitHub work is authorized on the designated feature branches:
 
- [01] Implement the coherent task directly on that branch.
+ - betterVRAMd: vmm-sleep-wake
+ - llama.cpp: bettervramd-vmm
 
- [02] Review the combined diff and perform permitted static checks.
+For each coherent task:
 
- [03] Update implementation and handover documentation.
+ [01] Check the latest working-branch head and current source.
 
- [04] Create one meaningful commit for the completed task.
+ [02] Implement related changes directly on the feature branch.
 
- [05] Push the commit to the working branch.
+ [03] Review the combined diff and perform permitted static checks.
 
- [06] Report the exact branch and commit.
+ [04] Update implementation and handover documentation.
+
+ [05] Create one meaningful commit for the completed task in each
+      repository that changed.
+
+ [06] Push the commit to the working branch.
+
+ [07] Report the exact branch and commit.
+
+Do not pause for approval for ordinary in-scope edits. Ask before
+changing the approved architecture or running builds, tests, inference,
+model loads or benchmarks.
+
+Never modify main/master directly. Do not rewrite shared or user-pulled
+branch history.
 
 Do not ask the user to act as an intermediary for ordinary code edits.
 The user will pull locally when testing is needed or implementation

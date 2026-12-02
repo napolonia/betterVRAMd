@@ -5,7 +5,7 @@ betterVRAMd DEVELOPMENT ROADMAP AND HANDOFF
 Document        : PROJECT_ROADMAP.txt
 Project         : betterVRAMd
 Phase           : 1 - Core Infrastructure
-Last Updated    : 2026-11-30.10:49
+Last Updated    : 2026-12-02
 Role            : Roadmap, current task, next tasks and session handoff
 
 ===============================================================================
@@ -14,14 +14,16 @@ Role            : Roadmap, current task, next tasks and session handoff
 
 - Follow the roadmap and advance implementation.
 - Do not repeatedly review completed files without a specific reason.
-- Review current local source before proposing changes.
-- Work on one file or logical task at a time.
-- Propose one logical change and obtain approval before implementation.
-- Wait for user confirmation that changes are saved.
-- Do not assume changes are tested.
-- Do not create files or downloads unless explicitly requested.
-- User-supplied local source is authoritative.
-- GitHub source may be outdated and is reference only.
+- Check the current GitHub feature-branch source before making changes.
+- Work on one coherent implementation task at a time.
+- The user has authorized autonomous implementation on the designated
+  feature branches; do not pause for approval for ordinary in-scope edits.
+- Ask before changing the agreed architecture or expanding task scope.
+- Do not run builds, tests, inference, model loads or benchmarks without
+  separate explicit approval.
+- Do not assume source implementation is runtime verified.
+- Do not create downloadable files unless explicitly requested.
+- If the user supplies newer local source, reconcile it before overwriting.
 
 Current implementation restrictions:
 
@@ -82,12 +84,12 @@ Current implementation restrictions:
 [16] Update project documentation.
      [IN PROGRESS - CURRENT STATUS SYNCHRONIZATION]
 
-[17] Align manager and lifecycle implementation with the authoritative
-     inference-scoped model lifecycle.
-     [OUTSTANDING - SOURCE REVIEW FINDINGS IDENTIFIED]
+[17] Align manager and lifecycle implementation with the approved
+     manager-controlled SLEEP 2.0 / WAKE lifecycle.
+     [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
 
 [18] Correct lifecycle cleanup reliability and error propagation.
-     [OUTSTANDING - SOURCE REVIEW FINDINGS IDENTIFIED]
+     [IMPLEMENTED AT MANAGER LEVEL - STATIC REVIEW ONLY]
 
 [19] Resume and complete remaining CLI functionality after lifecycle
      alignment.
@@ -103,33 +105,42 @@ Current implementation restrictions:
 03. CURRENT DEVELOPMENT TASK
 ===============================================================================
 
-TASK: Static review of Python manager/lifecycle edge cases and final
-      cross-repository consistency.
+TASK: Complete static review of llama.cpp retained-model wake readiness
+      and keep the cross-repository handover consistent.
 
 IMPLEMENTED IN SOURCE (NOT RUNTIME-VERIFIED):
 - Python manager/worker/backend SLEEP 2.0 / WAKE orchestration.
 - Native idle sleep explicitly disabled with --sleep-idle-seconds -1.
 - Aggregate VMM backup RAM preflight against host-available memory,
   configured max_ram_mb and memory_reserve_mb.
-- Aggregate VMM wake preflight against exact mapped sizes, free VRAM,
-  configured max_vram_mb and minimum_free_vram_mb.
-- VMM destruction retains failed resource records for retry.
-- New VMM allocations fail closed while orphaned cleanup remains pending.
+- Aggregate VMM wake preflight against exact mapped weight sizes,
+  current free VRAM, configured max_vram_mb and minimum_free_vram_mb.
+- llama.cpp captures the live context/KV and scheduler compute VRAM
+  footprint before destroying the context for SLEEP 2.0.
+- llama.cpp checks exact VMM weight restore bytes plus the captured
+  context/compute footprint and configured free-VRAM reserve before
+  restoring any VMM buffer.
+- The server recreates the context after weight restoration and reports
+  "awake" only after the model and context are ready.
+- Context/compute GPU preflight fails closed when allocations span
+  unsupported logical devices or do not match the retained model device.
+- VMM destruction retains failed resource records for retry; new VMM
+  allocations fail closed while orphan cleanup remains pending.
 - Model sleep fails closed if non-host weights are not all CUDA VMM on
   one physical device.
-- Context, threadpool, slot, batch and sampler configuration recreation
-  has received static review.
+- Context, threadpool, slot, batch and sampler reconstruction received
+  static source review.
 - Lifecycle status distinguishes running, sleeping and cleanup-required.
 - Model switching unloads the old worker before new resource-budget
   calculation; application shutdown remains full teardown.
 
 CURRENT REVIEW:
-- Review Python lifecycle cleanup and failure reporting edge cases.
-- Same-model wake checks the retained GPU placement without
-  re-counting already-resident CPU weights as new RAM; exact VMM
-  mapped-size/free-VRAM preflight runs server-side.
-- Reconcile remaining project documentation with
-  PROJECT_MEMORY_ARCHITECTURE.txt.
+- Review host-RAM context/KV allocation behavior; it is not part of the
+  current GPU wake preflight and is validated by actual context creation.
+- Review whether a bounded wake retry is useful before the current
+  quarantine/full-unload fallback. A failed wake currently blocks
+  inference and triggers full worker unload/reload.
+- Reconcile documentation with PROJECT_MEMORY_ARCHITECTURE.txt.
 - Keep runtime/build/inference verification deferred.
 
 RESTRICTIONS:
@@ -140,17 +151,17 @@ RESTRICTIONS:
 04. NEXT TASKS
 ===============================================================================
 
-[01] Complete static review of Python lifecycle cleanup and failure paths.
-[02] Confirm endpoint response, API-key and timeout/error contracts by
-     static source review.
-[03] Complete KV-cache/context/scratch and multimodal memory estimation.
-[04] Reconcile remaining project documentation with approved architecture.
-[05] Complete inference and interactive chat integration.
-[06] Improve application-wide logging and error reporting.
-[07] Review remaining architecture issues against known limitations.
-[08] Implement the GUI interface in its planned development phase.
-[09] Prepare a controlled testing plan.
-[10] Conduct testing only after implementation is complete, restrictions
+[01] Review host-RAM context/KV/compute allocations and determine whether
+     a safe preflight is possible using existing llama.cpp facilities.
+[02] Review the wake failure path and decide whether one bounded retry
+     should precede full worker unload/reload.
+[03] Review remaining architecture and implementation limitations.
+[04] Complete inference and interactive chat integration.
+[05] Improve application-wide logging and error reporting.
+[06] Reconcile documentation after each completed implementation task.
+[07] Implement the GUI interface in its planned development phase.
+[08] Prepare a controlled testing plan.
+[09] Conduct testing only after implementation is complete, restrictions
      are lifted and explicit approval is given.
 
 
@@ -178,8 +189,11 @@ VMM RESOURCE SAFETY
 -------------------
 - Aggregate RAM backup preflight against host available memory,
   configured RAM cap and reserve.
-- Aggregate VRAM wake preflight against exact mapped sizes, free VRAM,
-  configured maximum and minimum-free reserve.
+- Aggregate VRAM wake preflight against exact mapped weight sizes, free
+  VRAM, configured maximum and minimum-free reserve.
+- Captures live context/KV and scheduler compute VRAM usage before
+  context destruction; wake preflight includes those bytes with weight
+  restore requirements and the minimum-free reserve.
 - Model collection rejects non-host weight buffers outside VMM on one
   physical CUDA device.
 - Failed VMM buffer destruction retains an orphan cleanup record.
@@ -226,14 +240,14 @@ reviewed but remains untested.
 
 NEXT ACTION:
 
-Continue static review of VMM resource-safety and server context
-reconstruction. Reconcile remaining documentation with the approved
-VMM weight sleep/wake architecture.
+Continue static review of the host-RAM side of context recreation and
+the wake failure/retry policy. Keep all memory estimation and allocation
+knowledge inside llama.cpp; betterVRAMd remains the lifecycle orchestrator.
 
-Do not run builds, tests, inference or model loading without separate
-explicit approval.
+Do not run builds, tests, inference, model loads or benchmarks without
+separate explicit approval.
 
-After lifecycle alignment, resume the remaining CLI functionality.
+After lifecycle review, resume the remaining CLI functionality.
 
 HTTP API, Web Interface and GUI remain future development phases.
 
