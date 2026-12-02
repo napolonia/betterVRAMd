@@ -2152,8 +2152,10 @@ Model Format   : GGUF
 - The next request must wake the retained model before inference.
 - Wake succeeds only after model weights are restored and the context,
   KV cache and compute resources are recreated successfully.
-- A failed WAKE may be retried once by llama.cpp only when it can prove
-  the VMM buffers remain in a valid state and rollback succeeded.
+- A failed WAKE may be retried once by llama.cpp only when the VMM
+  state is proven valid: a failed buffer retains its sleeping backup
+  and rollback succeeded, host preflight failed after weights were
+  restored, or context construction returned no partial context.
 - A failed retry or any uncertain/unsafe transition requires worker
   quarantine and full unload/reload recovery.
 - Full unload occurs on explicit unload, model switch, application
@@ -3034,10 +3036,12 @@ Execution sequence:
 [13] Repeat for the next message.
 
 A failed wake must block inference. llama.cpp makes one bounded retry
-only when the retained VMM state is known safe; if that retry fails or
+only when the retained VMM state is known safe. If that retry fails or
 the state is uncertain, the server returns failure and betterVRAMd
-quarantines the worker and performs full unload/reload recovery. When the conversation ends, the worker
-is fully shut down and conversation resources are cleaned up.
+quarantines the worker and performs full unload/reload recovery.
+
+When the conversation ends, the worker is fully shut down and
+conversation resources are cleaned up.
 
 The model's physical VRAM backing and context are not kept resident
 between messages. A later full reload may benefit from Linux
