@@ -271,8 +271,10 @@ are restored and their RAM backups are freed, llama.cpp checks captured
 host context/KV/compute and output-buffer bytes against currently
 available system RAM while preserving the configured RAM reserve.
 The server may report "awake" only after context recreation succeeds.
-A host-memory preflight failure after weight restore is still a failed
-wake and requires worker quarantine/full unload.
+A host-memory preflight failure after weight restore is retryable only
+while the VMM state remains valid. llama.cpp attempts one safe retry;
+if it still fails, the server reports wake failure and betterVRAMd
+quarantines the worker and performs full unload/reload.
 
 Full worker termination remains the cleanup path for model switching,
 explicit unload, application shutdown and failed/uncertain transitions.
@@ -1273,9 +1275,11 @@ Each inference request follows this general sequence:
 [10] Verify lifecycle state and cleanup where possible.
 [11] Return the result or report the error.
 
-A failed wake must never permit inference. The manager quarantines the
-worker and uses full unload/reload recovery. A cleanup failure remains
-visible and blocks new inference.
+A failed wake must never permit inference. llama.cpp retries once only
+when the retained VMM state is known safe. If the retry fails or the
+state is uncertain, the manager quarantines the worker and uses full
+unload/reload recovery. A cleanup failure remains visible and blocks
+new inference.
 
 A new request must not begin while the previous worker is tracked as
 active or cleanup-required.
@@ -1291,8 +1295,10 @@ After inference, it requests SLEEP 2.0 again.
 A request for a different model requires full unload of the previous
 worker before the next model's resource budget is calculated.
 
-A failed wake triggers quarantine and full unload/reload recovery.
-OS page-cache reuse may help a full reload, but is never guaranteed.
+A failed wake receives one bounded retry only when llama.cpp confirms
+the VMM state is safe. If it still fails or the state is uncertain,
+the worker is quarantined and fully unloaded/reloaded. OS page-cache
+reuse may help a full reload, but is never guaranteed.
 
 ===============================================================================
 
@@ -2146,8 +2152,10 @@ Model Format   : GGUF
 - The next request must wake the retained model before inference.
 - Wake succeeds only after model weights are restored and the context,
   KV cache and compute resources are recreated successfully.
-- Failed or uncertain sleep/wake transitions require worker quarantine
-  and full unload/reload recovery.
+- A failed WAKE may be retried once by llama.cpp only when it can prove
+  the VMM buffers remain in a valid state and rollback succeeded.
+- A failed retry or any uncertain/unsafe transition requires worker
+  quarantine and full unload/reload recovery.
 - Full unload occurs on explicit unload, model switch, application
   shutdown or failed lifecycle recovery.
 - Chat messages are separate inference requests.
@@ -3019,8 +3027,10 @@ Execution sequence:
 [12] Return to the message input prompt.
 [13] Repeat for the next message.
 
-A failed wake must block inference and trigger quarantine plus
-full unload/reload recovery. When the conversation ends, the worker
+A failed wake must block inference. llama.cpp makes one bounded retry
+only when the retained VMM state is known safe; if that retry fails or
+the state is uncertain, the server returns failure and betterVRAMd
+quarantines the worker and performs full unload/reload recovery. When the conversation ends, the worker
 is fully shut down and conversation resources are cleaned up.
 
 The model's physical VRAM backing and context are not kept resident
