@@ -139,9 +139,12 @@ IMPLEMENTED IN SOURCE (NOT RUNTIME-VERIFIED):
   calculation; application shutdown remains full teardown.
 
 CURRENT REVIEW:
-- Review whether one bounded wake retry is useful before the current
-  quarantine/full-unload fallback. A failed wake currently blocks
-  inference and triggers full worker unload/reload.
+- Review the static retryability classification: a valid sleeping VMM
+  buffer with successful rollback, a host-memory preflight failure after
+  weights are fully restored, or a context-construction failure that
+  returned no partial context may be retried once.
+- Confirm unsafe/uncertain states remain non-retryable and lead to
+  quarantine/full unload after the bounded retry.
 - Review the host-memory preflight's fail-closed behavior and the fact
   that actual context allocation can still fail after preflight.
 - Reconcile documentation with PROJECT_MEMORY_ARCHITECTURE.txt.
@@ -155,8 +158,8 @@ RESTRICTIONS:
 04. NEXT TASKS
 ===============================================================================
 
-[01] Review the wake failure path and decide whether one bounded retry
-     should precede full worker unload/reload.
+[01] Complete static review of safe/non-retryable wake failure
+     classification and quarantine/full-unload behavior.
 [02] Review remaining architecture and implementation limitations.
 [03] Complete inference and interactive chat integration.
 [04] Improve application-wide logging and error reporting.
@@ -242,7 +245,8 @@ reviewed but remains untested.
 
 NEXT ACTION:
 
-Continue static review of the wake failure/retry policy. Host-backed
+Continue static review of the bounded wake retry's safe/fatal failure
+classification and its quarantine/full-unload path. Host-backed
 context/KV/compute and output-buffer memory are now captured and checked
 inside llama.cpp after VMM backup release. Keep all memory estimation
 and allocation knowledge inside llama.cpp; betterVRAMd remains the

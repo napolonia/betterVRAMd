@@ -1872,8 +1872,9 @@ NEXT:
     - Historical next step, completed in the following entry:
       review host-RAM context allocation preflight using existing
       llama.cpp facilities without creating a second estimator.
-    - Review whether one bounded WAKE retry is useful before the
-      current immediate quarantine/full-unload fallback.
+    - Historical next step, completed in the following entry:
+      implement a bounded retry only for verified-safe VMM/context
+      failure states before quarantine/full unload.
     - Keep all memory-layout and allocation decisions inside llama.cpp;
       betterVRAMd remains responsible for orchestration and recovery.
     - No builds, tests, inference, model loads or benchmarks without
@@ -1942,9 +1943,10 @@ IMPLEMENTATION:
       recreate the inference context. The server still reports "awake"
       only after context recreation succeeds.
     - A host-memory preflight failure can occur after weights have
-      already been restored. The wake API documents that the caller
-      must not resume inference and must fully unload the model; the
-      server's existing quarantine/full-unload path does this.
+      already been restored. The wake API marks it retryable because
+      the VMM buffers remain valid; the server retries once. If that
+      retry fails, or the state is unsafe, inference remains blocked
+      and the worker is quarantined/full-unloaded.
 
 STATUS:
     Source implementation merged into the llama.cpp feature branch.
@@ -1966,8 +1968,9 @@ LIMITATIONS:
     - The implementation has not been compiled or runtime-tested.
 
 NEXT:
-    - Review whether one bounded WAKE retry is useful before the
-      current immediate quarantine/full-unload fallback.
+    - Historical next step, completed in the following entry:
+      implement a bounded retry only for verified-safe VMM/context
+      failure states before quarantine/full unload.
     - Keep all memory-layout and allocation decisions inside llama.cpp;
       betterVRAMd remains responsible for orchestration and recovery.
     - No builds, tests, inference, model loads or benchmarks without
@@ -1989,8 +1992,103 @@ CURRENT HANDOVER:
     The latest agreed wake contract is:
       - "awake": weights restored, VRAM and host-memory preflights pass,
         and context recreation succeeds;
-      - failure: no inference; a bounded retry policy remains to review;
-      - unrecoverable/uncertain state: quarantine and full reload.
+      - failure: no inference; llama.cpp retries once only when the
+        retained VMM state is proven safe;
+      - failed retry or unrecoverable/uncertain state: quarantine and
+        full reload.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Added one bounded retry for retained-model WAKE failures that are
+    proven safe to retry. Unsafe or uncertain VMM states remain fatal.
+
+REPOSITORY:
+    napolonia/llama.cpp
+    Working branch: bettervramd-vmm
+
+FILES:
+    common/common.cpp
+    common/common.h
+    src/llama-ext.h
+    src/llama-model.h
+    src/llama-model.cpp
+    tools/server/server-context.cpp
+    ggml/include/ggml-cuda.h
+    ggml/src/ggml-cuda/ggml-cuda.cu
+    ggml/src/ggml-cuda/ggml-cuda-vmm.cuh
+    ggml/src/ggml-cuda/ggml-cuda-vmm.cu
+
+IMPLEMENTATION:
+    - llama_model::wake() can return a retryable-failure indication.
+    - A failed VMM buffer is retryable only when it remains in a valid
+      sleeping state: not failed, not mapped, not prepared, no live
+      VMM handle, and its pageable-RAM backup still exists.
+    - If a later VMM buffer fails, all buffers restored earlier in the
+      attempt are reconciled. A retry is permitted only when that
+      rollback/reconciliation succeeds as well.
+    - An incomplete rollback, invalid buffer state or missing backup
+      is non-retryable and requires full unload.
+    - A VRAM preflight failure before restoration is retryable because
+      no VMM state was changed.
+    - A host-memory preflight failure after weight restoration is
+      retryable because the model buffers remain in a valid awake state.
+    - A context-construction failure that returns no context object is
+      retryable; invalid saved parameters or an existing/partial context
+      are not.
+    - common_init_result::wake_and_recreate_context() performs at most
+      two total attempts: the initial attempt and one retry, and only
+      retries when the lower-level result marks the state safe.
+    - The retry covers weight restoration and context recreation. The
+      server's /internal/wake endpoint reports "awake" only after a
+      complete attempt has recreated the context successfully.
+    - If the retry also fails, or the state is unsafe/uncertain, the
+      server returns failure. betterVRAMd blocks inference, quarantines
+      the worker and performs full unload/reload recovery.
+
+STATUS:
+    Source implementation merged into the llama.cpp feature branch.
+    Static source review only. No build, test, model load, inference run
+    or benchmark was performed.
+
+LIMITATIONS:
+    - The retry is immediate and bounded to one attempt; it is not a
+      delayed/user-triggered retry.
+    - Deterministic budget/preflight failures may simply repeat once
+      before the full-unload fallback.
+    - No runtime verification has established retry behavior for CUDA
+      allocation failures, rollback failures or context-construction
+      failures.
+
+NEXT:
+    - Continue static review of safe/non-retryable failure
+      classification and the server quarantine/full-unload path.
+    - No builds, tests, inference, model loads or benchmarks without
+      separate explicit approval.
+
+---------------------------------------------------------------------
+
+CURRENT HANDOVER:
+    betterVRAMd working branch: vmm-sleep-wake
+    llama.cpp working branch: bettervramd-vmm
+
+    betterVRAMd owns model registration, configuration, request
+    orchestration, sleep/wake timing and full unload/reload recovery.
+
+    llama.cpp owns VMM weight backup/restore, live context/KV/compute
+    and output-buffer memory measurement, GPU and host wake preflight,
+    one safe bounded retry, context recreation and the truthful
+    awake/failure result.
+
+    The latest agreed wake contract is:
+      - "awake": weights restored, VRAM and host-memory preflights pass,
+        and context recreation succeeds;
+      - safe failure: one bounded retry is attempted; inference remains
+        blocked until the retry fully succeeds;
+      - failed retry or unsafe/uncertain state: quarantine and full reload.
 
 ======================================================================
                          END OF DOCUMENT
