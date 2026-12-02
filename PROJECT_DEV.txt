@@ -612,9 +612,11 @@ The intended sequence is:
 
 llama.cpp attempts one bounded retry only when it can prove the retained
 VMM state is safe: the failed buffer still has a valid sleeping backup
-and rollback of previously restored buffers succeeded, or context
-creation failed without returning a partial context. An incomplete
-rollback or invalid VMM state is not retried.
+and rollback of previously restored buffers succeeded. A host-memory
+preflight failure after all weights are restored is also retryable
+because the model buffers remain in a valid awake state. Context
+creation is retryable only when it returns no partial context. An
+incomplete rollback or invalid VMM state is not retried.
 
 If the retry fails, the wake endpoint returns an error. betterVRAMd
 quarantines the worker, fully unloads it and performs a normal model
@@ -703,7 +705,8 @@ The scheduler does not load, unload, sleep or wake models.
   device; unsupported multi-device placements fail closed.
 - llama.cpp performs at most one retry when the failed VMM buffer remains
   in a valid sleeping state and rollback of previously restored buffers
-  succeeds, or when context creation fails without returning a partial
+  succeeds, when host-memory preflight fails after weights are fully
+  restored, or when context creation fails without returning a partial
   context. Incomplete rollback and invalid VMM state are not retried.
 - Host RAM context/KV/compute and output-buffer allocations are
   preflighted after VMM weight backups have been released, using current
