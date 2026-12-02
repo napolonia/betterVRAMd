@@ -129,13 +129,18 @@ model repositories.
 - Estimate model memory requirements.
 - Select feasible CPU/GPU configurations.
 - Allocate GPU resources for active inference.
-- Stop the inference backend after each request.
+- Request SLEEP 2.0 after each request when the model is eligible.
+- Release context/KV/compute allocations and eligible model-weight
+  physical VRAM backing between requests.
+- Retain the worker/model asleep when SLEEP 2.0 succeeds; use full
+  unload for unsupported or failed sleep.
 - Verify GPU memory reclamation where possible.
 
 [03] INFERENCE MANAGEMENT
 
 - Use a separate inference worker process.
-- Use inference-scoped model residency.
+- Use inference-scoped physical VRAM residency, with retained sleeping
+  worker/model objects when SLEEP 2.0 is supported.
 - Support multiple sequential inference requests.
 - Support CPU-only inference.
 - Support hybrid CPU/GPU inference.
@@ -1078,14 +1083,27 @@ Loading decisions must account for:
 The application must not load a new inference model while another
 inference worker remains active.
 
-09.9 MODEL UNLOADING
+09.9 POST-INFERENCE SLEEP AND MODEL UNLOADING
 
-Unloading is mandatory after every inference request.
+After each inference request, betterVRAMd attempts manager-controlled
+SLEEP 2.0 when the model is eligible.
 
-It must:
+A successful sleep:
+- Frees the inference context, KV cache and compute allocations.
+- Releases physical VRAM backing for eligible model weights.
+- Retains the worker/server and model objects for the next same-model
+  request.
 
+Full unloading is required when:
+- The model has no eligible CUDA VMM weight buffers.
+- Sleep fails or the transition is uncertain.
+- A different model is requested.
+- The user explicitly unloads the model.
+- The application shuts down.
+
+Full unloading must:
 - Stop the associated inference worker/server.
-- Release process-owned runtime resources.
+- Release process-owned runtime resources and VMM backups.
 - Release associated auxiliary resources.
 - Close managed model mappings when appropriate.
 - Verify GPU memory reclamation where possible.
@@ -2674,8 +2692,9 @@ are separate properties.
 
 The requested policy represents user preference.
 
-The actual configuration represents what the backend successfully
-establishes for the current inference request.
+The actual configuration represents the CPU/GPU placement established
+when the model is loaded. A same-model WAKE reuses that retained
+placement; it does not silently select a new placement.
 
 betterVRAMd must verify the resulting configuration where possible.
 
@@ -2685,33 +2704,36 @@ the application must report the limitation.
 It must not silently report an unsuccessful configuration
 as successfully applied.
 
-Automatic mode may select a different configuration when
-resource conditions require it.
+Automatic mode may select a different configuration when a new
+model load is required and resource conditions have changed.
 
 17.6 CONFIGURATION LIFETIME
 
-The selected CPU/GPU configuration applies to one inference request.
+The selected CPU/GPU placement remains attached to the retained model
+while it is asleep.
 
-It does not create a persistent model residency state.
+Each same-model request performs fresh resource measurements and checks
+whether the retained placement can be woken, but does not reselect or
+move model layers merely because another request is starting.
 
-A subsequent request must perform its own resource evaluation
-and configuration selection.
-
-The subsequent request may select a different configuration
-if available resources or user settings have changed.
+A different model or a full reload performs a new configuration
+selection using the then-current resource budget.
 
 17.7 INFERENCE ACTIVITY
 
-The inference backend is active only while processing a request
-or performing the required startup and cleanup operations.
+The inference backend is active while processing a request or
+performing startup, WAKE, SLEEP or cleanup operations.
 
-The backend must not remain idle with a loaded model between
-completed requests.
+After a successful SLEEP 2.0, the worker/server may remain alive with
+the same model asleep between requests. The inference context and
+eligible model-weight physical VRAM backing must not remain allocated.
 
 Long-running inference requests must be allowed to complete unless
 an explicit shutdown or cancellation operation occurs.
 
-After request completion or failure, unloading is mandatory.
+After request completion or failure, SLEEP 2.0 is attempted when the
+model is eligible. Full unloading is mandatory when sleep is
+unsupported, fails or leaves an uncertain lifecycle state.
 
 17.8 RESOURCE MANAGEMENT
 
