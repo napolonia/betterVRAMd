@@ -2798,10 +2798,12 @@ requirement against current available RAM and the configured system-RAM
 reserve. It then recreates the context. The server reports "awake" only
 after context recreation succeeds.
 
-If VMM restoration or context creation fails, llama.cpp retries once
-only when the failed buffer state is known safe and rollback succeeded,
-or no partial context was returned. If that retry fails or the VMM
-state is uncertain, the server reports failure and betterVRAMd performs
+If GPU/host preflight, VMM restoration or context creation fails,
+llama.cpp retries once only when the VMM state is proven safe: a failed
+buffer retains its valid sleeping backup and rollback succeeded, host
+preflight failed after weights were fully restored, or context creation
+returned no partial context. If that retry fails or the VMM state is
+uncertain, the server reports failure and betterVRAMd performs
 quarantine plus full unload/reload.
 
 Full unload stops the worker and releases model/VMM objects and RAM

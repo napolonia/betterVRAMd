@@ -82,7 +82,7 @@ Current implementation restrictions:
      [OUTSTANDING - AS REQUIRED]
 
 [16] Update project documentation.
-     [IN PROGRESS - CURRENT STATUS SYNCHRONIZATION]
+     [COMPLETED - CURRENT STATUS SYNCHRONIZED]
 
 [17] Align manager and lifecycle implementation with the approved
      manager-controlled SLEEP 2.0 / WAKE lifecycle.
@@ -105,8 +105,9 @@ Current implementation restrictions:
 03. CURRENT DEVELOPMENT TASK
 ===============================================================================
 
-TASK: Complete static review of llama.cpp retained-model wake readiness
-      and keep the cross-repository handover consistent.
+TASK: Retained-model SLEEP 2.0 / WAKE integration and cross-repository
+      handover.
+      [COMPLETED - STATIC REVIEW ONLY - UNTESTED]
 
 IMPLEMENTED IN SOURCE (NOT RUNTIME-VERIFIED):
 - Python manager/worker/backend SLEEP 2.0 / WAKE orchestration.
@@ -139,16 +140,17 @@ IMPLEMENTED IN SOURCE (NOT RUNTIME-VERIFIED):
   calculation; application shutdown remains full teardown.
 
 CURRENT REVIEW:
-- Review the static retryability classification: a valid sleeping VMM
-  buffer with successful rollback, a host-memory preflight failure after
-  weights are fully restored, or a context-construction failure that
-  returned no partial context may be retried once.
-- Confirm unsafe/uncertain states remain non-retryable and lead to
+- Static source review completed for the bounded retry: a valid sleeping
+  VMM buffer with successful rollback, a host-memory preflight failure
+  after weights are fully restored, or a context-construction failure
+  that returned no partial context may be retried once.
+- Unsafe/uncertain states remain non-retryable and lead to
   quarantine/full unload after the bounded retry.
-- Review the host-memory preflight's fail-closed behavior and the fact
-  that actual context allocation can still fail after preflight.
-- Reconcile documentation with PROJECT_MEMORY_ARCHITECTURE.txt.
-- Keep runtime/build/inference verification deferred.
+- Host-memory preflight is fail-closed; actual context allocation can
+  still fail after preflight.
+- Cross-repository documentation is reconciled with
+  PROJECT_MEMORY_ARCHITECTURE.txt.
+- Runtime/build/inference verification remains deferred.
 
 RESTRICTIONS:
 - No builds, tests, inference, model loads or benchmarks without
@@ -158,15 +160,13 @@ RESTRICTIONS:
 04. NEXT TASKS
 ===============================================================================
 
-[01] Complete static review of safe/non-retryable wake failure
-     classification and quarantine/full-unload behavior.
-[02] Review remaining architecture and implementation limitations.
-[03] Complete inference and interactive chat integration.
-[04] Improve application-wide logging and error reporting.
-[05] Reconcile documentation after each completed implementation task.
-[06] Implement the GUI interface in its planned development phase.
-[07] Prepare a controlled testing plan.
-[08] Conduct testing only after implementation is complete, restrictions
+[01] Review remaining architecture and implementation limitations.
+[02] Complete inference and interactive chat integration.
+[03] Improve application-wide logging and error reporting.
+[04] Reconcile documentation after each completed implementation task.
+[05] Implement the GUI interface in its planned development phase.
+[06] Prepare a controlled testing plan.
+[07] Conduct testing only after implementation is complete, restrictions
      are lifted and explicit approval is given.
 
 
@@ -245,12 +245,11 @@ reviewed but remains untested.
 
 NEXT ACTION:
 
-Continue static review of the bounded wake retry's safe/fatal failure
-classification and its quarantine/full-unload path. Host-backed
-context/KV/compute and output-buffer memory are now captured and checked
-inside llama.cpp after VMM backup release. Keep all memory estimation
-and allocation knowledge inside llama.cpp; betterVRAMd remains the
-lifecycle orchestrator.
+Continue static review of remaining architecture and implementation
+limitations. The retained-model wake path now includes GPU and host
+preflight, one safe bounded retry and a final context-recreation
+readiness check. Keep all memory estimation and allocation knowledge
+inside llama.cpp; betterVRAMd remains the lifecycle orchestrator.
 
 Do not run builds, tests, inference, model loads or benchmarks without
 separate explicit approval.
