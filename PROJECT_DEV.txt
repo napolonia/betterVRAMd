@@ -610,16 +610,24 @@ The intended sequence is:
      backing is held in ordinary pageable RAM.
 [11] The next request wakes the retained model before inference.
 
-A failed wake quarantines the worker. LifecycleController attempts a
-full worker unload and normal model reload from permanent storage.
-A failed or unsupported sleep also triggers full worker unload. If
-cleanup itself fails, the worker remains tracked and no new inference
-may use it.
+llama.cpp attempts one bounded retry only when it can prove the retained
+VMM state is safe: the failed buffer still has a valid sleeping backup
+and rollback of previously restored buffers succeeded, or context
+creation failed without returning a partial context. An incomplete
+rollback or invalid VMM state is not retried.
+
+If the retry fails, the wake endpoint returns an error. betterVRAMd
+quarantines the worker, fully unloads it and performs a normal model
+reload from permanent storage. A failed or unsupported sleep also
+triggers full worker unload. If cleanup itself fails, the worker
+remains tracked and no new inference may use it.
 
 The server's POST /internal/wake endpoint reports success only after
-VMM weights are restored and the saved context parameters have produced
-a new inference context. A failed context recreation is not reported
-as awake and follows the same quarantine/full-reload path.
+VMM weights are restored, the host-memory preflight passes and the saved
+context parameters have produced a new inference context. A recoverable
+wake or context-creation failure may be retried once internally; a
+second failure or unsafe VMM state is not reported as awake and follows
+the quarantine/full-reload path.
 
 Model registration is independent of model loading, sleeping and
 unloading. Unloading does not unregister a model.
@@ -634,7 +642,8 @@ Full unload is reserved for:
 - Explicit model unload or unregister operations.
 - Switching to a different model.
 - Application shutdown.
-- Failed or uncertain sleep/wake transitions requiring recovery.
+- Failed or uncertain sleep/wake transitions after llama.cpp's one
+  safe retry has failed or the VMM state is not safe to retry.
 - Worker/process failure or failed recovery.
 
 A full unload stops llama-server before releasing the managed model
@@ -663,8 +672,10 @@ execute_next():
 - Records completion or failure through InferenceScheduler.
 
 A successful SLEEP 2.0 retains the server/model for the next request.
-A failed or unsupported sleep causes full worker unload. A failed
-wake causes quarantine, full unload and a normal model-load fallback.
+A failed or unsupported sleep causes full worker unload. A wake failure
+gets one safe retry inside llama.cpp; if it still fails or the VMM state
+is uncertain, betterVRAMd quarantines, fully unloads and performs a
+normal model-load fallback.
 Models without eligible CUDA VMM weight buffers therefore use full
 unload/reload rather than retained-model sleep.
 
@@ -690,6 +701,10 @@ The scheduler does not load, unload, sleep or wake models.
 - The retained-wake VRAM preflight currently requires context/compute
   allocations to use one logical GPU device matching the retained model
   device; unsupported multi-device placements fail closed.
+- llama.cpp performs at most one retry when the failed VMM buffer remains
+  in a valid sleeping state and rollback of previously restored buffers
+  succeeds, or when context creation fails without returning a partial
+  context. Incomplete rollback and invalid VMM state are not retried.
 - Host RAM context/KV/compute and output-buffer allocations are
   preflighted after VMM weight backups have been released, using current
   MemAvailable (Linux) or GlobalMemoryStatusEx (Windows) and the
