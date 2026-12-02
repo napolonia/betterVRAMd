@@ -32,8 +32,9 @@ progress only.
 
 No integrated testing has been performed during the current development phase.
 The manager-controlled SLEEP 2.0 / WAKE Python integration and the
-llama.cpp context-aware VRAM and host-memory wake preflight are source
-implemented and statically reviewed, but remain untested.
+llama.cpp context-aware VRAM/host-memory preflight with one bounded safe
+wake retry are source implemented and statically reviewed, but remain
+untested.
 
 00.1 CURRENT DEVELOPMENT PHASE
 
