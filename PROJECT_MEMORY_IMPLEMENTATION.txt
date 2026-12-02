@@ -1897,6 +1897,101 @@ CURRENT HANDOVER:
       - failure: no inference; retry policy is still to be reviewed;
       - unrecoverable/uncertain state: quarantine and full reload.
 
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Extended retained-model WAKE preflight to include host-backed
+    context/KV/compute allocations and the context output buffer.
+
+REPOSITORY:
+    napolonia/llama.cpp
+    Working branch: bettervramd-vmm
+
+FILES:
+    common/common.cpp
+    src/llama-context.cpp
+    src/llama-ext.h
+    src/llama-model.h
+    src/llama-model.cpp
+    ggml/include/ggml-cuda.h
+    ggml/src/ggml-cuda/ggml-cuda.cu
+    ggml/src/ggml-cuda/ggml-cuda-vmm.cuh
+    ggml/src/ggml-cuda/ggml-cuda-vmm.cu
+
+IMPLEMENTATION:
+    - llama_context::memory_breakdown() now includes buf_output under
+      its host buffer type, in addition to the existing model, KV/context,
+      MoE-cache and scheduler compute breakdown.
+    - Before free_context() destroys the live context,
+      common_init_result captures context+compute bytes separately
+      for host-backed and GPU-backed buffer types.
+    - GPU context/compute bytes are checked together with exact VMM
+      weight restore bytes and VRAMD_MINIMUM_FREE_VRAM_MB before any
+      VMM weight is restored.
+    - After all VMM weights are restored, their pageable-RAM backups
+      have been freed. llama.cpp then checks the captured host context,
+      KV, compute and output-buffer bytes against current available
+      system RAM, preserving VRAMD_MEMORY_RESERVE_MB.
+    - The host check uses MemAvailable on Linux and
+      GlobalMemoryStatusEx on Windows, reusing the existing host-memory
+      query used by VMM backup preflight.
+    - Only after the host preflight passes does common_init_result
+      recreate the inference context. The server still reports "awake"
+      only after context recreation succeeds.
+    - A host-memory preflight failure can occur after weights have
+      already been restored. The wake API documents that the caller
+      must not resume inference and must fully unload the model; the
+      server's existing quarantine/full-unload path does this.
+
+STATUS:
+    Source implementation merged into the llama.cpp feature branch.
+    Static source review only. No build, test, model load, inference run
+    or benchmark was performed.
+
+LIMITATIONS:
+    - The host preflight checks current available physical RAM plus the
+      configured VRAMD_MEMORY_RESERVE_MB. It does not apply
+      VRAMD_MAX_RAM_MB to context bytes; that setting remains the
+      configured VMM backup cap.
+    - Memory can change between the host preflight and context creation.
+      Backend allocator limits can also reject allocations. The actual
+      context recreation remains the final readiness check.
+    - GPU context/compute preflight currently fails closed for multiple
+      logical device placements, even if they might share one physical
+      GPU. This is conservative and matches the initial single-device
+      target.
+    - The implementation has not been compiled or runtime-tested.
+
+NEXT:
+    - Review whether one bounded WAKE retry is useful before the
+      current immediate quarantine/full-unload fallback.
+    - Keep all memory-layout and allocation decisions inside llama.cpp;
+      betterVRAMd remains responsible for orchestration and recovery.
+    - No builds, tests, inference, model loads or benchmarks without
+      separate explicit approval.
+
+---------------------------------------------------------------------
+
+CURRENT HANDOVER:
+    betterVRAMd working branch: vmm-sleep-wake
+    llama.cpp working branch: bettervramd-vmm
+
+    betterVRAMd owns model registration, configuration, request
+    orchestration, sleep/wake timing and full unload/reload recovery.
+
+    llama.cpp owns VMM weight backup/restore, live context/KV/compute
+    and output-buffer memory measurement, GPU and host wake preflight,
+    context recreation and the truthful awake/failure result.
+
+    The latest agreed wake contract is:
+      - "awake": weights restored, VRAM and host-memory preflights pass,
+        and context recreation succeeds;
+      - failure: no inference; a bounded retry policy remains to review;
+      - unrecoverable/uncertain state: quarantine and full reload.
+
 ======================================================================
                          END OF DOCUMENT
 ======================================================================
