@@ -612,10 +612,10 @@ A failed or unsupported sleep also triggers full worker unload. If
 cleanup itself fails, the worker remains tracked and no new inference
 may use it.
 
-llama.cpp reports WAKE success only after VMM weights are restored and
-the saved context parameters have produced a new inference context.
-A failed context recreation is not reported as awake and follows the
-same quarantine/full-reload path.
+The server's POST /internal/wake endpoint reports success only after
+VMM weights are restored and the saved context parameters have produced
+a new inference context. A failed context recreation is not reported
+as awake and follows the same quarantine/full-reload path.
 
 Model registration is independent of model loading, sleeping and
 unloading. Unloading does not unregister a model.
