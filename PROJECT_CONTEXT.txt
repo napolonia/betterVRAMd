@@ -251,11 +251,13 @@ They are distinct from the operating-system file page cache.
 GPU VRAM is used by the inference backend during active inference
 according to the selected CPU/GPU configuration.
 
-When the request completes, betterVRAMd requests SLEEP 2.0. llama.cpp
-destroys context/KV/compute allocations, backs up eligible VMM model
-weights to pageable RAM and releases their physical VRAM backing.
-The llama-server process, model object, VMM buffer objects and reserved
-virtual addresses may remain alive while asleep.
+When the request completes, betterVRAMd attempts SLEEP 2.0. For an
+eligible model, llama.cpp destroys context/KV/compute allocations,
+backs up VMM model weights to pageable RAM and releases their physical
+VRAM backing. The llama-server process, model object, VMM buffer
+objects and reserved virtual addresses may remain alive while asleep.
+If the model is CPU-only, unsupported or sleep fails, betterVRAMd uses
+full worker unload/reload instead.
 
 The next request must wake the model before inference. The server may
 report "awake" only after weights are restored and context recreation
@@ -2110,8 +2112,10 @@ Model Format   : GGUF
 14.4 INFERENCE LIFECYCLE
 
 - Physical VRAM residency is limited to the active inference request.
-- A successful request is followed by manager-controlled SLEEP 2.0.
-- The worker/server and llama_model may remain alive while asleep.
+- A completed request is followed by a manager-controlled SLEEP 2.0
+  attempt when the model is eligible for retained sleep.
+- The worker/server and llama_model may remain alive after successful
+  sleep.
 - Sleep destroys context/KV/compute allocations and releases physical
   VRAM backing for eligible model weights; VMM virtual addresses remain
   reserved and weight backups are held in ordinary pageable RAM.
@@ -2585,8 +2589,10 @@ The application supports three inference configurations.
 
 These are execution configurations, not persistent residency states.
 
-After inference finishes, the backend is stopped regardless of
-which configuration was used.
+After inference, betterVRAMd attempts SLEEP 2.0 regardless of the
+CPU/GPU configuration. Retention succeeds only when the model has
+eligible CUDA VMM weight buffers and all sleep checks pass. CPU-only
+models and unsupported configurations use full worker unload/reload.
 
 17.3 SLEEPING AND FULLY UNLOADED STATES
 
@@ -2790,8 +2796,8 @@ The following are established architectural decisions:
 - Maximum GPU offloading when feasible.
 - Automatic GPU offload selection.
 - Inference-scoped physical VRAM residency.
-- Manager-controlled SLEEP 2.0 after each request when eligible.
-- Retention of the worker/model object while asleep.
+- Manager-controlled SLEEP 2.0 attempt after each request.
+- Retention of the worker/model object only when sleep succeeds.
 - Full unload on model switch, explicit unload, shutdown or failure.
 - Opportunistic OS page-cache reuse.
 - Separation between conversation history and model/VRAM residency.
@@ -2914,9 +2920,9 @@ A user request to execute inference triggers:
 - Backend startup and model loading when no retained model is available.
 - A successful WAKE before inference when the model is retained.
 - Inference execution.
-- Manager-controlled SLEEP 2.0 after the request.
-- Full unload on model switch, explicit unload, shutdown or failed
-  lifecycle recovery.
+- Manager-controlled SLEEP 2.0 attempt after the request.
+- Full unload when sleep is unsupported or fails, and on model switch,
+  explicit unload, shutdown or failed lifecycle recovery.
 
 The worker/model object may remain alive after a successful sleep,
 but model-related physical VRAM backing and context allocations must
