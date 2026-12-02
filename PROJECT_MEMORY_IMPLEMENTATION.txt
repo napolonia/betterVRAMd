@@ -1856,9 +1856,9 @@ STATUS:
     or benchmark was performed.
 
 LIMITATIONS:
-    - Host RAM context/KV/compute allocations are not included in this
-      GPU VRAM preflight; actual context recreation must succeed before
-      the server reports "awake".
+    - At this first implementation milestone, host RAM context/KV/compute
+      allocations were not included. This limitation was addressed in
+      the following 2026-12-02 host-context preflight entry.
     - Context/compute GPU preflight currently fails closed for multiple
       logical device placements, even if they might share one physical
       GPU. This is conservative and matches the initial single-device
@@ -1869,9 +1869,9 @@ LIMITATIONS:
     - The implementation has not been compiled or runtime-tested.
 
 NEXT:
-    - Review whether host-RAM context allocations can be safely
-      preflighted using existing llama.cpp facilities without creating
-      a second estimator.
+    - Historical next step, completed in the following entry:
+      review host-RAM context allocation preflight using existing
+      llama.cpp facilities without creating a second estimator.
     - Review whether one bounded WAKE retry is useful before the
       current immediate quarantine/full-unload fallback.
     - Keep all memory-layout and allocation decisions inside llama.cpp;
