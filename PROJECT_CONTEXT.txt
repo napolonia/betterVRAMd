@@ -264,9 +264,15 @@ objects and reserved virtual addresses may remain alive while asleep.
 If the model is CPU-only, unsupported or sleep fails, betterVRAMd uses
 full worker unload/reload instead.
 
-The next request must wake the model before inference. The server may
-report "awake" only after weights are restored and context recreation
-succeeds.
+The next request must wake the model before inference. Before restoring
+weights, llama.cpp checks exact VMM weight bytes plus captured GPU
+context/KV/compute bytes and the configured VRAM reserve. After weights
+are restored and their RAM backups are freed, llama.cpp checks captured
+host context/KV/compute and output-buffer bytes against currently
+available system RAM while preserving the configured RAM reserve.
+The server may report "awake" only after context recreation succeeds.
+A host-memory preflight failure after weight restore is still a failed
+wake and requires worker quarantine/full unload.
 
 Full worker termination remains the cleanup path for model switching,
 explicit unload, application shutdown and failed/uncertain transitions.
@@ -2763,9 +2769,10 @@ SLEEP 2.0 uses a separate, explicit pageable-RAM backup for eligible
 GPU-resident model weights. This is not the OS file page cache and
 does not replace the permanent model file.
 
-Before destroying the inference context, llama.cpp captures the
-live context/KV and scheduler compute VRAM footprint for the next
-wake preflight. Sleep then:
+Before destroying the inference context, llama.cpp captures the live
+context/KV and scheduler compute footprint by backend buffer type.
+The memory breakdown includes the context output buffer as well as
+KV/memory, MoE cache and scheduler compute allocations. Sleep then:
 
 - Frees context-dependent allocations, including KV and compute buffers.
 - Copies eligible GPU model weights to ordinary pageable RAM.
@@ -2775,8 +2782,11 @@ wake preflight. Sleep then:
 
 On WAKE, llama.cpp checks exact VMM weight restore bytes plus the
 captured context/compute VRAM requirement and configured free-VRAM
-reserve before restoring weights. It recreates the context afterward.
-The server reports "awake" only after context recreation succeeds.
+reserve before restoring weights. Once weights are restored and VMM
+RAM backups are freed, it checks the captured host context/compute
+requirement against current available RAM and the configured system-RAM
+reserve. It then recreates the context. The server reports "awake" only
+after context recreation succeeds.
 
 Full unload stops the worker and releases model/VMM objects and RAM
 backups. The OS may still retain model-file pages in its page cache.

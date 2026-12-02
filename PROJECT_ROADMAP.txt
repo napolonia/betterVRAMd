@@ -115,11 +115,15 @@ IMPLEMENTED IN SOURCE (NOT RUNTIME-VERIFIED):
   configured max_ram_mb and memory_reserve_mb.
 - Aggregate VMM wake preflight against exact mapped weight sizes,
   current free VRAM, configured max_vram_mb and minimum_free_vram_mb.
-- llama.cpp captures the live context/KV and scheduler compute VRAM
-  footprint before destroying the context for SLEEP 2.0.
-- llama.cpp checks exact VMM weight restore bytes plus the captured
-  context/compute footprint and configured free-VRAM reserve before
-  restoring any VMM buffer.
+- llama.cpp captures the live context/KV, scheduler compute and output
+  buffer footprint by backend buffer type before destroying the context.
+- llama.cpp checks exact VMM weight restore bytes plus captured GPU
+  context/compute bytes and configured free-VRAM reserve before restoring
+  any VMM buffer.
+- After VMM weights are restored and their RAM backups are freed,
+  llama.cpp checks captured host context/KV/compute and output-buffer
+  bytes against current available system RAM while preserving
+  VRAMD_MEMORY_RESERVE_MB, before recreating the context.
 - The server recreates the context after weight restoration and reports
   "awake" only after the model and context are ready.
 - Context/compute GPU preflight fails closed when allocations span
@@ -135,11 +139,11 @@ IMPLEMENTED IN SOURCE (NOT RUNTIME-VERIFIED):
   calculation; application shutdown remains full teardown.
 
 CURRENT REVIEW:
-- Review host-RAM context/KV allocation behavior; it is not part of the
-  current GPU wake preflight and is validated by actual context creation.
-- Review whether a bounded wake retry is useful before the current
+- Review whether one bounded wake retry is useful before the current
   quarantine/full-unload fallback. A failed wake currently blocks
   inference and triggers full worker unload/reload.
+- Review the host-memory preflight's fail-closed behavior and the fact
+  that actual context allocation can still fail after preflight.
 - Reconcile documentation with PROJECT_MEMORY_ARCHITECTURE.txt.
 - Keep runtime/build/inference verification deferred.
 
@@ -151,17 +155,15 @@ RESTRICTIONS:
 04. NEXT TASKS
 ===============================================================================
 
-[01] Review host-RAM context/KV/compute allocations and determine whether
-     a safe preflight is possible using existing llama.cpp facilities.
-[02] Review the wake failure path and decide whether one bounded retry
+[01] Review the wake failure path and decide whether one bounded retry
      should precede full worker unload/reload.
-[03] Review remaining architecture and implementation limitations.
-[04] Complete inference and interactive chat integration.
-[05] Improve application-wide logging and error reporting.
-[06] Reconcile documentation after each completed implementation task.
-[07] Implement the GUI interface in its planned development phase.
-[08] Prepare a controlled testing plan.
-[09] Conduct testing only after implementation is complete, restrictions
+[02] Review remaining architecture and implementation limitations.
+[03] Complete inference and interactive chat integration.
+[04] Improve application-wide logging and error reporting.
+[05] Reconcile documentation after each completed implementation task.
+[06] Implement the GUI interface in its planned development phase.
+[07] Prepare a controlled testing plan.
+[08] Conduct testing only after implementation is complete, restrictions
      are lifted and explicit approval is given.
 
 
@@ -240,9 +242,11 @@ reviewed but remains untested.
 
 NEXT ACTION:
 
-Continue static review of the host-RAM side of context recreation and
-the wake failure/retry policy. Keep all memory estimation and allocation
-knowledge inside llama.cpp; betterVRAMd remains the lifecycle orchestrator.
+Continue static review of the wake failure/retry policy. Host-backed
+context/KV/compute and output-buffer memory are now captured and checked
+inside llama.cpp after VMM backup release. Keep all memory estimation
+and allocation knowledge inside llama.cpp; betterVRAMd remains the
+lifecycle orchestrator.
 
 Do not run builds, tests, inference, model loads or benchmarks without
 separate explicit approval.

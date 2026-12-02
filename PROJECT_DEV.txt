@@ -32,8 +32,8 @@ progress only.
 
 No integrated testing has been performed during the current development phase.
 The manager-controlled SLEEP 2.0 / WAKE Python integration and the
-llama.cpp context-aware VRAM wake preflight are source implemented and
-statically reviewed, but remain untested.
+llama.cpp context-aware VRAM and host-memory wake preflight are source
+implemented and statically reviewed, but remain untested.
 
 00.1 CURRENT DEVELOPMENT PHASE
 
@@ -595,11 +595,15 @@ The intended sequence is:
      CPU/GPU configuration, map the model file and start llama-server.
 [07] If the requested model is retained but asleep, check the retained
      GPU placement without re-counting resident CPU weights as new RAM,
-     then call POST /internal/wake. Before sleep, llama.cpp captured the
-     live context/KV and scheduler compute VRAM footprint. Wake preflight
-     checks exact mapped VMM weight restore bytes plus that context/compute
-     footprint and the configured minimum-free reserve before restoring
-     any VMM buffer.
+     then call POST /internal/wake. Before sleep, llama.cpp captures the
+     live context/KV, scheduler compute and output-buffer footprint by
+     backend buffer type. Wake preflight checks exact mapped VMM weight
+     restore bytes plus GPU context/compute bytes and the configured
+     minimum-free reserve before restoring any VMM buffer. After weight
+     restoration frees the VMM RAM backups, llama.cpp checks host
+     context/KV/compute and output-buffer bytes against current available
+     system RAM while preserving VRAMD_MEMORY_RESERVE_MB, then recreates
+     the context.
 [08] The backend executes the inference request.
 [09] After completion or inference failure, call POST /internal/sleep.
 [10] Retain the worker/server and model while eligible GPU weight
@@ -686,8 +690,14 @@ The scheduler does not load, unload, sleep or wake models.
 - The retained-wake VRAM preflight currently requires context/compute
   allocations to use one logical GPU device matching the retained model
   device; unsupported multi-device placements fail closed.
-- Host RAM context allocations are validated by actual context
-  recreation, not by the current VRAM preflight.
+- Host RAM context/KV/compute and output-buffer allocations are
+  preflighted after VMM weight backups have been released, using current
+  MemAvailable (Linux) or GlobalMemoryStatusEx (Windows) and the
+  configured VRAMD_MEMORY_RESERVE_MB.
+- This host preflight does not apply VRAMD_MAX_RAM_MB to context bytes;
+  that setting remains the VMM backup cap. Actual context allocation
+  remains the final check and may still fail if memory changes or a
+  backend allocator rejects the request.
 - Ordinary OS page-cache contents must not be deliberately discarded.
 
 CONFIGURATION IMPLEMENTATION
@@ -750,7 +760,9 @@ are currently identified.
 - Architecture-specific tensor placement requires further refinement.
 - KV cache requirements are not yet fully included in Python pre-load
   estimates. The llama.cpp retained-wake path separately captures live
-  context/KV and compute VRAM usage before sleep for its wake preflight.
+  context/KV/compute VRAM and host-RAM usage before sleep, including the
+  context output buffer, for its wake preflight. This does not replace
+  complete Python pre-load estimation.
 - Inference runtime overhead is not yet fully included in Python
   pre-load estimates.
 - Computation buffer requirements require further refinement in Python
@@ -798,10 +810,10 @@ Implemented:
 Outstanding:
 - Complete GPU memory reclamation verification.
 - Improve Python pre-load KV-cache/context/scratch-memory estimates.
-  llama.cpp's retained wake path now separately preflights actual GPU
-  context/KV/compute bytes captured from the live context before sleep.
-  Host RAM context allocations are not included in that VRAM preflight;
-  actual context recreation must succeed before the server reports awake.
+  llama.cpp's retained wake path preflights actual GPU context/KV/compute
+  bytes before weight restoration, then checks host context/KV/compute
+  and output-buffer bytes after VMM backups are freed. Actual context
+  recreation must still succeed before the server reports awake.
 - Complete multimodal memory estimation.
 - Complete broader architecture and lifecycle validation.
 
