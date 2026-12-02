@@ -168,20 +168,19 @@ class VRAMdManager:
                     component.start()
 
                 self.state = ManagerState.RUNNING
-
+ 
             except Exception as error:
                 self.last_error = str(error)
                 self.state = ManagerState.FAILED
 
                 cleanup_errors = self._stop_started_components()
 
-                if not cleanup_errors:
-                    try:
-                        self.lifecycle.shutdown()
-                    except Exception as cleanup_error:
-                        cleanup_errors.append(
-                            f"lifecycle: {cleanup_error}"
-                        )
+                try:
+                    self.lifecycle.shutdown()
+                except Exception as cleanup_error:
+                    cleanup_errors.append(
+                        f"lifecycle: {cleanup_error}"
+                    )
 
                 if cleanup_errors:
                     self.last_error += (
@@ -215,11 +214,10 @@ class VRAMdManager:
 
             errors = self._stop_started_components()
 
-            if not errors:
-                try:
-                    self.lifecycle.shutdown()
-                except Exception as error:
-                    errors.append(f"lifecycle: {error}")
+            try:
+                self.lifecycle.shutdown()
+            except Exception as error:
+                errors.append(f"lifecycle: {error}")
 
             if errors:
                 self.state = ManagerState.FAILED
@@ -340,45 +338,45 @@ class VRAMdManager:
 
             return self.memory_estimator.to_dict(estimate)
 
-    def load_model(
-        self,
-        name: str,
-        gpu: str | float | None = None,
-    ):
-        with self._operation_lock:
-            if self.state != ManagerState.RUNNING:
-                raise RuntimeError("VRAMDManager is not running.")
+    # def load_model(
+    #     self,
+    #     name: str,
+    #     gpu: str | float | None = None,
+    # ):
+    #     with self._operation_lock:
+    #         if self.state != ManagerState.RUNNING:
+    #             raise RuntimeError("VRAMDManager is not running.")
 
-            if gpu is None:
-                gpu = self.config.gpu_offload
+    #         if gpu is None:
+    #             gpu = self.config.gpu_offload
 
-            budget = self.get_resource_budget()
+    #         budget = self.get_resource_budget()
 
-            return self.lifecycle.load_model(
-                name=name,
-                budget=budget,
-                gpu=gpu,
-            )
+    #         return self.lifecycle.load_model(
+    #             name=name,
+    #             budget=budget,
+    #             gpu=gpu,
+    #         )
         
-    def unload_model(self, name: str | None = None) -> None:
-        """Unload the specified model or the currently active model."""
+    # def unload_model(self, name: str | None = None) -> None:
+    #     """Unload the specified model or the currently active model."""
 
-        with self._operation_lock:
-            if self.state != ManagerState.RUNNING:
-                raise RuntimeError(
-                    "Model unloading requires a running manager."
-                )
+    #     with self._operation_lock:
+    #         if self.state != ManagerState.RUNNING:
+    #             raise RuntimeError(
+    #                 "Model unloading requires a running manager."
+    #             )
 
-            target = (
-                self.lifecycle.active_model
-                if name is None
-                else name
-            )
+    #         target = (
+    #             self.lifecycle.active_model
+    #             if name is None
+    #             else name
+    #         )
 
-            if target is None:
-                return
+    #         if target is None:
+    #             return
 
-            self.lifecycle.unload_model(target)
+    #         self.lifecycle.unload_model(target)
 
     def _resolve_model(self, model: str) -> str:
         """Resolve a registered model name or GGUF path.
@@ -479,10 +477,8 @@ class VRAMdManager:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
     ) -> InferenceResult:
-        """Load a model, execute one request and unload it."""
+        """Submit and execute one synchronous inference request."""
 
-        # execute_next() processes the scheduler's next request.
-        # Ensure it will process the request submitted below.
         queue_status = self.get_queue_status()
 
         if queue_status["queued"] > 0 or queue_status["running"] > 0:
@@ -491,82 +487,82 @@ class VRAMdManager:
                 "are queued or running."
             )
 
-        loaded = False
+        request = self.submit_request(
+            model_name=model_name,
+            prompt=prompt,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            stop=stop,
+            timeout=timeout,
+        )
 
         try:
-            self.load_model(
-                name=model_name,
-                gpu=self.config.gpu_offload,
-            )
-            loaded = True
-
-            request = self.submit_request(
-                model_name=model_name,
-                prompt=prompt,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                top_p=top_p,
-                stop=stop,
-                timeout=timeout,
-            )
-
             completed = self.execute_next()
+        except Exception:
+            self.scheduler.cancel_if_queued(request.request_id)
+            raise
 
-            if completed is None:
-                raise RuntimeError(
-                    "The inference scheduler did not execute the request."
-                )
+        if completed is None:
+            raise RuntimeError(
+                "The inference scheduler did not execute the request."
+            )
 
-            if completed.request_id != request.request_id:
-                raise RuntimeError(
-                    "The scheduler executed an unexpected request."
-                )
+        if completed.request_id != request.request_id:
+            raise RuntimeError(
+                "The scheduler executed an unexpected request."
+            )
 
-            if completed.status == RequestStatus.FAILED:
-                raise RuntimeError(
-                    f"Inference failed: {completed.error}"
-                )
+        if completed.status == RequestStatus.FAILED:
+            raise RuntimeError(
+                f"Inference failed: {completed.error}"
+            )
 
-            if completed.status != RequestStatus.COMPLETED:
-                raise RuntimeError(
-                    f"Unexpected inference request state: "
-                    f"{completed.status.value}"
-                )
+        if completed.status != RequestStatus.COMPLETED:
+            raise RuntimeError(
+                f"Unexpected inference request state: "
+                f"{completed.status.value}"
+            )
 
-            if not isinstance(completed.result, InferenceResult):
-                raise TypeError(
-                    "Inference backend returned an invalid result."
-                )
+        if not isinstance(completed.result, InferenceResult):
+            raise TypeError(
+                "Inference backend returned an invalid result."
+            )
 
-            return completed.result
-
-        finally:
-            if loaded:
-                self.unload_model(model_name)
-
+        return completed.result
 
     def execute_next(self) -> InferenceRequest | None:
-        """Execute the next queued inference request, if one is available."""
+        """Execute one queued request with its own model lifecycle."""
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "VRAMDManager must be running to execute inference."
                 )
+            # Recover residual resources before accepting another request.
+            self.lifecycle.shutdown()
 
             request = self.scheduler.next_request()
 
             if request is None:
                 return None
 
-            try:
-                active_model = self.lifecycle.active_model
+            execution_error: Exception | None = None
+            result = None
+            load_attempted = False
 
-                if active_model != request.model_name:
-                    raise RuntimeError(
-                        f"Request requires model '{request.model_name}', "
-                        f"but active model is '{active_model}'."
-                    )
+            try:
+                # Reject unknown models before attempting lifecycle cleanup.
+                self.model_registry.get(request.model_name)
+
+                budget = self.get_resource_budget()
+
+                load_attempted = True
+                self.lifecycle._load_model(
+                    name=request.model_name,
+                    budget=budget,
+                    gpu=self.config.gpu_offload,
+                )
 
                 backend = self.lifecycle.backend
 
@@ -583,18 +579,42 @@ class VRAMdManager:
                     stop=request.stop,
                     timeout=request.timeout,
                 )
-            
-            except Exception as exc:
-                return self.scheduler.fail(request.request_id, str(exc))
-            
-            return self.scheduler.complete(request.request_id, result)
 
+            except Exception as exc:
+                execution_error = exc
+
+            finally:
+                if load_attempted:
+                    try:
+                        self.lifecycle._unload_model(request.model_name)
+                    except Exception as cleanup_error:
+                        if execution_error is None:
+                            execution_error = cleanup_error
+                        else:
+                            execution_error = RuntimeError(
+                                f"{execution_error}; "
+                                f"cleanup also failed: {cleanup_error}"
+                            )
+
+            if execution_error is not None:
+                return self.scheduler.fail(
+                    request.request_id,
+                    str(execution_error),
+                )
+
+            return self.scheduler.complete(
+                request.request_id,
+                result,
+            )
+
+        
     # Model management.
 
     def register_model(self, path: str):
         """Register a model without loading its weights."""
 
-        return self.lifecycle.register_model(path)
+        with self._operation_lock:
+            return self.lifecycle.register_model(path)
 
     def list_models(self) -> list[dict]:
         """List registered models and their residency states."""
@@ -622,7 +642,8 @@ class VRAMdManager:
     def unregister_model(self, name: str) -> None:
         """Unregister a model and release associated resources safely."""
 
-        self.lifecycle.unregister_model(name)
+        with self._operation_lock:
+            self.lifecycle.unregister_model(name)
 
     # Queue operations.
 
@@ -634,11 +655,12 @@ class VRAMdManager:
     ) -> InferenceRequest:
         """Submit an inference request through the scheduler."""
 
-        return self.scheduler.submit(
-            model_name=model_name,
-            prompt=prompt,
-            **kwargs,
-        )
+        with self._operation_lock:
+            return self.scheduler.submit(
+                model_name=model_name,
+                prompt=prompt,
+                **kwargs,
+            )
 
     def get_queue_status(self) -> dict:
         """Return inference queue statistics."""

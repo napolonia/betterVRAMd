@@ -1,0 +1,744 @@
+======================================================================
+                 BETTERVRAMD - MEMORY ARCHITECTURE
+======================================================================
+
+Document: PROJECT_MEMORY_ARCHITECTURE.txt
+Purpose:   Define the intended memory architecture and design rules.
+Status:    Architectural reference
+Stability: Changes only when major architectural decisions change.
+
+======================================================================
+1. CORE OBJECTIVE
+======================================================================
+
+The objective is to minimize unnecessary model loading from permanent
+storage while using system RAM as reusable temporary memory between
+inference requests.
+
+VRAM should be used for model execution, not as permanent storage for
+an idle model.
+
+After inference finishes, model-related VRAM allocations should be
+released while preserving reusable model data in system RAM whenever
+the underlying implementation allows it.
+
+When another request arrives, the system should reuse available RAM
+data to reduce the need to read model data from SSD/HDD again.
+
+The intended behavior is a sleep/wake lifecycle:
+
+    INITIALIZE
+        |
+        v
+    REGISTER MODEL
+        |
+        v
+    LOAD MODEL
+        |
+        v
+    INFERENCE
+        |
+        v
+    RELEASE VRAM / ENTER SLEEP
+        |
+        v
+    WAIT FOR REQUEST
+        |
+        v
+    WAKE / RESTORE GPU PLACEMENT
+        |
+        v
+    INFERENCE
+        |
+        +-----------> REPEAT
+
+======================================================================
+2. RESOURCE RESPONSIBILITIES
+======================================================================
+
+2.1 PERMANENT STORAGE (SSD/HDD)
+--------------------------------
+
+- Source of truth for model files.
+- Stores GGUF files and auxiliary model files.
+- Model files are never replaced by RAM cache contents.
+- Storage remains the fallback when reusable RAM data is unavailable.
+
+2.2 SYSTEM RAM
+--------------
+
+- Provides temporary CPU-side model memory.
+- Should retain or allow reuse of model file data between requests.
+- Should reduce repeated reads from permanent storage when possible.
+- Holds CPU-offloaded model layers during inference.
+- Must remain available to the operating system and other applications.
+- No guaranteed full-model pinning or aggressive memory locking.
+
+RAM reuse may rely on existing llama.cpp memory handling and Linux
+memory-mapped file behavior, including the operating system page cache.
+
+The architecture does not assume that cached pages are permanently
+resident or immune to operating-system reclamation.
+
+2.3 GPU VRAM
+------------
+
+- Used for GPU-offloaded model data and inference-related allocations.
+- Model-related VRAM allocations should exist while inference requires
+  them.
+- After inference, model-related VRAM allocations should be released.
+- Idle VRAM residency is not part of the intended design.
+
+======================================================================
+3. MODEL LIFECYCLE
+======================================================================
+
+3.1 INITIALIZATION
+------------------
+
+- Start the manager and required components.
+- Initialize configuration and resource monitoring.
+- Prepare the model registry and lifecycle coordination.
+- Do not load model weights merely because the manager starts.
+
+3.2 REGISTRATION
+----------------
+
+- Register model metadata and its storage location.
+- Registration must not load model weights.
+- Registration must remain independent of loading and unloading.
+- Unloading a model must not unregister it.
+
+3.3 LOADING
+-----------
+
+When an inference request requires a model:
+
+- Resolve the registered model.
+- Inspect available resources and select an execution configuration.
+- Reuse available RAM-resident model data where possible.
+- Read missing model data from permanent storage when necessary.
+- Prepare CPU and GPU model placement.
+- Allocate VRAM for GPU-offloaded model portions.
+- Keep CPU-offloaded portions in system RAM.
+
+3.4 INFERENCE
+-------------
+
+- Execute inference through the selected backend.
+- Use the configured CPU/GPU placement.
+- Monitor resource usage without allowing monitoring components to
+  independently control model lifecycle decisions.
+
+3.5 SLEEP / POST-INFERENCE
+--------------------------
+
+After the active inference request finishes:
+
+- Stop accepting new inference work until the transition is complete.
+- Ensure outstanding GPU work has completed.
+- Destroy the llama_context and release context-dependent resources.
+- Back up eligible GPU-resident model WEIGHTS buffers to ordinary
+  pageable system RAM using the custom CUDA VMM implementation.
+- Unmap and release their physical VRAM backing.
+- Preserve their reserved GPU virtual addresses.
+- Retain the llama_model and its model metadata.
+- Keep model registration intact.
+- Keep the llama.cpp server process alive.
+- Do not deliberately discard reusable OS page-cache data.
+
+CPU-resident model weights remain in their original placement.
+They are not copied into VRAM or into the explicit GPU-weight backup.
+
+If sleep fails, the model must not be treated as safely sleeping.
+Use the approved recovery and full-load fallback policy.
+
+3.6 WAKE / NEXT REQUEST
+-----------------------
+
+When another request arrives:
+
+- betterVRAMd decides when the model should wake.
+- Confirm that sufficient VRAM capacity appears available for the
+  required restored allocations and safety margin.
+- Restore eligible GPU WEIGHTS buffers from their RAM backups using
+  the custom CUDA VMM implementation.
+- Restore each buffer at its original reserved virtual address.
+- Release each RAM backup only after successful restoration.
+- Recreate the llama_context using the retained llama_model.
+- Recreate or reinitialize context-dependent resources.
+- Rebuild dependent llama.cpp server state before accepting requests.
+- Resume inference only after the wake transition succeeds.
+
+A VRAM capacity preflight is not a guarantee. Actual allocation,
+mapping and restoration failures must be handled.
+
+If wake fails, do not permit inference using a partially restored
+model. Recover safely and fall back to a normal full model load
+from permanent storage.
+
+======================================================================
+4. MEMORY-RELATED RESOURCES
+======================================================================
+
+4.1 MODEL WEIGHTS
+-----------------
+
+The approved design explicitly preserves GPU-resident model weights
+between inference requests.
+
+During sleep:
+
+- Only eligible GPU-resident model WEIGHTS buffers participate.
+- Their logical contents are copied into ordinary pageable RAM.
+- Their physical VRAM backing is unmapped and released.
+- Their reserved virtual addresses remain available for restoration.
+
+During wake:
+
+- New physical VRAM backing is allocated.
+- It is mapped at the original reserved virtual address.
+- The weight contents are restored from the RAM backup.
+- The RAM backup is released only after successful restoration.
+
+CPU-resident model weights remain in their original placement.
+
+This is an explicit CUDA VMM-backed GPU-weight preservation mechanism.
+It is separate from ordinary mmap and Linux page-cache reuse.
+
+The existing llama.cpp VMM scratch pool must not be used for persistent
+model-weight allocations. Each eligible model buffer requires an
+independently manageable VMM allocation.
+
+The implementation must handle full-GPU and hybrid CPU/GPU placement.
+It must not assume that all model weights are GPU-resident.
+
+4.2 KV CACHE
+------------
+
+KV cache handling is a separate concern from model-weight reuse.
+
+The design may support configurable policies:
+
+- DISCARD: Release KV cache after inference.
+- CPU BACKUP: Preserve or back up KV data in system RAM where feasible.
+- VRAM RETENTION: Retain KV data in VRAM only when explicitly allowed
+  by the resource policy.
+
+The initial conservative direction is to discard KV cache when entering
+sleep and create a fresh cache when waking.
+
+Any alternative must be evaluated for feasibility and resource cost.
+
+4.3 CUDA GRAPHS
+--------------
+
+CUDA graphs may be retained or discarded according to implementation
+capabilities and resource constraints.
+
+The initial conservative direction is to discard them during sleep
+and recreate them when required.
+
+4.4 TEMPORARY GPU BUFFERS
+-------------------------
+
+Temporary GPU buffers should be released when no longer required and
+recreated when inference resumes.
+
+======================================================================
+5. COMPONENT RESPONSIBILITIES
+======================================================================
+
+MANAGER
+-------
+- Coordinates requests and high-level execution.
+- Enforces the one-model-at-a-time policy.
+- Coordinates lifecycle and scheduling.
+
+LIFECYCLE
+---------
+- Owns model lifecycle decisions and transitions.
+- Decides when sleep and wake occur.
+- Coordinates sleep/wake operations through the worker/server path.
+- Keeps registration separate from runtime model residency.
+- Coordinates recovery and full-load fallback.
+
+REGISTRY
+--------
+- Tracks registered models and their metadata.
+- Does not own runtime model residency.
+
+SCHEDULER
+---------
+- Coordinates pending requests and execution order.
+- Does not independently allocate or release model memory.
+
+WORKER
+------
+- Owns the llama.cpp server process.
+- Keeps the server process alive across the intended sleep/wake cycle.
+- Provides the controlled path for lifecycle operations.
+- Ensures lifecycle operations do not race with active inference.
+- Supports normal process shutdown and full-load fallback.
+
+BACKEND
+-------
+- Communicates with llama.cpp to perform inference.
+- Does not independently decide when model sleep or wake occurs.
+- Does not independently own manager-level scheduling or lifecycle.
+
+RAM CACHE
+---------
+- Provides reusable RAM-side model data where implemented.
+- Must be evaluated alongside Linux page-cache and mmap behavior.
+- Must not duplicate existing operating-system functionality without
+  a demonstrated need.
+
+MONITORING
+----------
+- Observes GPU, RAM, and system resources.
+- Remains passive and read-only.
+- Does not independently trigger model lifecycle transitions.
+
+======================================================================
+6. ARCHITECTURAL CONSTRAINTS
+======================================================================
+
+- betterVRAMd owns sleep/wake timing and lifecycle decisions.
+- llama.cpp provides the custom low-level model, buffer and context
+  operations.
+- The llama.cpp server process remains alive during the intended
+  sleep/wake cycle.
+- The llama_model is retained while eligible GPU weight buffers sleep.
+- Context-dependent resources are released and recreated.
+- Only eligible GPU model WEIGHTS buffers use the initial VMM backup.
+- GPU virtual addresses are preserved across sleep/wake where VMM
+  supports the operation.
+- VRAM restoration requires capacity checks and recoverable failure
+  handling.
+- The existing llama.cpp full unload/reload idle-sleep mechanism is
+  not a substitute for this design.
+  
+======================================================================
+7. OUT OF SCOPE UNLESS EXPLICITLY APPROVED
+======================================================================
+
+- Guaranteed full-model physical RAM pinning.
+- Aggressive mlock or permanent RAM reservation.
+- Custom migration of arbitrary CUDA tensors beyond eligible model
+  WEIGHTS buffers.
+- KV cache preservation in the initial implementation.
+- CUDA graph preservation in the initial implementation.
+- Temporary compute/scratch buffer preservation.
+- Guaranteed physical RAM pinning or aggressive mlock.
+- Idle VRAM residency of model weights.
+- Idle model residency in VRAM.
+- Treating RAM as permanent model storage.
+- Replacing or modifying original model files through caching.
+- Creating a second cache subsystem without evaluating the existing
+  RAM cache and Linux page-cache behavior.
+- Unnecessary lifecycle, worker, scheduler, or concurrency complexity.
+- Multiple simultaneously resident inference models.
+
+======================================================================
+8. DESIGN CHANGE POLICY
+======================================================================
+
+This document defines the intended architecture.
+
+Implementation discoveries do not automatically change this document.
+
+If a requirement appears infeasible or incompatible with llama.cpp:
+
+1. Document the evidence in PROJECT_MEMORY_IMPLEMENTATION.txt.
+2. Explain the technical limitation and its consequences.
+3. Propose alternatives.
+4. Obtain approval before changing architectural decisions.
+5. Update this document only after the decision is established.
+
+
+# ====================================================================
+# VRAM WEIGHT SLEEP / WAKE ARCHITECTURE
+# ====================================================================
+
+STATUS: APPROVED ARCHITECTURE - IMPLEMENTATION IN PROGRESS
+REFERENCE IMPLEMENTATION: llama.cpp b1-41c7a1b
+SCOPE: INITIAL SINGLE-GPU CUDA PROTOTYPE
+
+1. OBJECTIVE
+------------
+
+Implement a VRAM -> system RAM -> VRAM cycle for model weights.
+
+After inference:
+- Preserve GPU-resident model weights in ordinary system RAM.
+- Release their physical VRAM allocations.
+- Retain the loaded llama_model and its model metadata.
+- Keep CPU-resident model weights in their original locations.
+
+Before the next inference:
+- Check available VRAM capacity.
+- Restore the backed-up GPU weights to VRAM.
+- Release their temporary RAM backups after successful restoration.
+- Recreate the inference context using the retained model.
+
+Storage remains the permanent source of truth.
+
+This mechanism must work with both full GPU offload and hybrid CPU/GPU offload. It must discover actual buffer placement rather than assume that --gpu max means every model weight is on the GPU.
+
+2. RESOURCE OWNERSHIP
+---------------------
+
+STORAGE:
+- Original GGUF model files.
+- Auxiliary model files.
+- Permanent source of truth.
+
+SYSTEM RAM:
+- Existing CPU-resident model weights remain unchanged.
+- Temporary backups of GPU-resident model weights while sleeping.
+- Backups use ordinary pageable memory initially.
+- No guaranteed RAM pinning or mlock.
+
+VRAM:
+- GPU-resident model weights during active inference.
+- KV cache and compute resources while the context exists.
+- Temporary CUDA resources during inference.
+
+Only GPU WEIGHTS buffers participate in the initial backup cycle.
+
+KV cache, CUDA graphs, compute buffers, scratch allocations, and other temporary resources are separate. They are released and recreated through context destruction and initialization.
+
+3. CUDA WEIGHT BUFFER DESIGN
+----------------------------
+
+Use CUDA Virtual Memory Management (VMM) for standard CUDA backend buffer allocations.
+
+Keep the existing CUDA backend buffer type identity. Do not introduce a separate weight-specific buffer type for the initial prototype.
+
+Each VMM-backed CUDA buffer must track:
+
+- CUDA device.
+- Reserved virtual address.
+- Logical buffer size.
+- VMM mapped size, rounded to the device allocation granularity.
+- Physical allocation handle while active.
+- Temporary pageable RAM backup while sleeping.
+- Current allocation state.
+
+The virtual address remains reserved while sleeping. This allows existing tensor data pointers to remain valid when the physical VRAM backing is restored at the same address.
+
+The existing VMM scratch pool remains separate and unchanged.
+
+VMM must be compiled into the build and supported by the device at runtime. If unavailable, use the existing full unload/reload behavior instead of attempting this sleep mechanism.
+
+4. BUFFER SLEEP / WAKE OPERATIONS
+---------------------------------
+
+Add optional sleep and wake operations to the GGML backend buffer interface.
+
+CUDA implements these operations. Other backends may report that they do not support them.
+
+Multi-buffers must be handled recursively, operating on their individual child buffers.
+
+The model-level operation selects only buffers marked:
+
+    GGML_BACKEND_BUFFER_USAGE_WEIGHTS
+
+No CPU buffers or non-weight CUDA buffers are backed up.
+
+SLEEP:
+
+1. Ensure inference and outstanding GPU work have completed.
+2. Synchronize CUDA before accessing or releasing weight allocations.
+3. Allocate a RAM backup for each eligible CUDA weight buffer.
+4. Copy the complete logical buffer contents from VRAM to RAM.
+5. Unmap the VMM physical backing.
+6. Release the physical VRAM allocation.
+7. Retain the reserved virtual address and RAM backup.
+
+The backup must include the complete logical backend buffer, including any tensor padding within that buffer.
+
+WAKE:
+
+1. Check available VRAM against the total required mapped allocation sizes and a safety margin.
+2. If capacity is insufficient, leave the model sleeping and report the problem. A later retry may be attempted.
+3. Create new physical VMM allocations.
+4. Map them at their original reserved virtual addresses.
+5. Set the required device access permissions.
+6. Restore the contents from RAM to VRAM.
+7. Synchronize and verify successful restoration.
+8. Release each temporary RAM backup only after its corresponding VRAM restoration succeeds.
+
+A capacity preflight is not a guarantee: another application may allocate VRAM immediately afterward. Actual allocation and mapping failures must therefore be handled.
+
+5. FAILURE HANDLING
+-------------------
+
+Use a simple all-or-nothing model recovery policy.
+
+If RAM backup allocation, VRAM-to-RAM copying, or VMM release fails during sleep:
+- Do not permit inference.
+- Mark the retained model unusable.
+- Clean up active and sleeping VMM buffers safely.
+- Fall back to a normal full model load from storage.
+
+If VRAM allocation, mapping, or RAM-to-VRAM restoration fails during wake:
+- Do not permit inference.
+- Preserve enough state for safe destruction.
+- Destroy the partially restored model.
+- Fall back to a normal full model load from storage.
+
+Buffer destruction must understand both active and sleeping states. It must never call cudaFree on a VMM-reserved address.
+
+6. MODEL LIFECYCLE
+------------------
+
+INITIAL LOAD:
+- Load the model normally.
+- Allocate model buffers.
+- Mark weight buffers with WEIGHTS usage.
+- Create the inference context.
+- Perform inference normally.
+
+SLEEP:
+- Stop accepting inference work.
+- Synchronize and destroy the llama_context.
+- Back up and release only eligible CUDA WEIGHTS buffers.
+- Retain the llama_model and its CPU-side model data.
+- Keep model registration and metadata intact.
+
+WAKE:
+- Restore GPU weight buffers.
+- Recreate the llama_context from the retained llama_model.
+- Recreate KV cache, compute buffers, and other context-owned resources.
+- Reinitialize context-dependent server state.
+- Resume inference.
+
+FULL UNLOAD:
+- Destroy the context if it exists.
+- Destroy the model.
+- Release all active or sleeping VMM allocations and RAM backups.
+- Preserve model registration unless explicitly unregistered.
+
+LIFECYCLE OWNERSHIP
+-------------------
+
+betterVRAMd decides when model sleep and wake occur.
+
+llama.cpp provides the underlying model, buffer and context operations
+through our custom implementation and integration points.
+
+The existing llama.cpp server idle-sleep mechanism must not be used
+as a substitute. Its full model destruction and reload behavior does
+not implement the approved weight-only sleep/wake design.
+
+Lifecycle operations must be coordinated through a safe server
+execution path. They must not be triggered directly from an HTTP
+request handler while inference or dependent server operations are
+active.
+
+7. LLAMA.CPP INTEGRATION
+------------------------
+
+A. MODEL BUFFER OWNERSHIP
+
+The model owns its tensor contexts and backend buffers through its internal implementation.
+
+Add a model-level sleep/wake operation that iterates those owned buffers and invokes the GGML buffer operations.
+
+Do not make the server inspect individual tensors or CUDA pointers.
+
+B. COMMON INITIALIZATION OWNER
+
+common_init_result currently owns separate model and context pointers.
+
+Extend it with separate context lifecycle operations:
+
+- Free context while retaining model.
+- Recreate context from the retained model.
+- Preserve the effective context parameters used during initial creation.
+- Reattach or recreate the CPU threadpools.
+- Preserve model-owned LoRA adapter objects.
+- Reapply context-dependent settings when recreating the context.
+- Keep backend sampler configuration valid when the context is recreated.
+
+The saved context parameters must reflect the effective values after fitting and model-specific adjustments, not merely the original command-line values.
+
+C. SERVER LIFECYCLE
+
+The current server sleep path destroys common_init_result and reloads the model on wake.
+
+Introduce a separate sleep path that:
+- Retains common_init_result and its model.
+- Destroys only the context-dependent resources.
+- Sleeps the model's eligible CUDA weight buffers.
+
+The wake path restores weights first, then recreates the context and rebuilds server-side state such as slots and batch state.
+
+Keep full destruction and normal model reload available as the fallback path.
+
+8. INITIAL PROTOTYPE LIMITS
+---------------------------
+
+Initial target:
+- One CUDA GPU.
+- One llama.cpp build/revision.
+- Standard GGUF text model.
+- CUDA model WEIGHTS buffers.
+- Full GPU and hybrid CPU/GPU placement.
+- Pageable RAM backup.
+- VMM-backed standard CUDA buffers.
+
+Initially exclude:
+- KV cache preservation.
+- CUDA graph preservation.
+- Custom tensor migration beyond model weight buffers.
+- Multimodal mmproj sleep/wake.
+- Speculative/draft model sleep/wake.
+- Multi-GPU peer-access support.
+- Pinned host-memory optimization.
+- Additional cache-management subsystems.
+
+Unsupported configurations must use the normal full unload/reload path rather than partially applying the new mechanism.
+
+9. VALIDATION GATES
+-------------------
+
+Before implementation:
+- Verify VMM is compiled into the selected build.
+- Verify runtime VMM support on the GTX 1050 under WSL2.
+- Confirm VMM allocation granularity and device access requirements.
+- Confirm exact model buffer enumeration and usage tagging.
+- Confirm context parameters and context-dependent settings can be recreated correctly.
+
+After implementation is separately authorized:
+- First validate VMM allocation, copy, unmap, remap, and restoration independently.
+- Then validate buffer-level sleep/wake.
+- Then validate model-level sleep/wake.
+- Only afterward consider an explicitly authorized inference test.
+
+No inference tests, model loads, or benchmarks are authorized by this proposal.
+
+10. DESIGN PRINCIPLES
+---------------------
+
+- Storage remains the source of truth.
+- Only GPU-resident model weights are copied to RAM.
+- CPU-resident model weights are not moved unnecessarily.
+- VRAM is released while sleeping.
+- Existing tensor virtual addresses are preserved where VMM permits.
+- Context resources are separate from model weights.
+- RAM backups are temporary, not permanent model storage.
+- Failure results in a normal full reload.
+- One active inference model at a time.
+- Architecture changes require explicit approval.
+
+
+# ==================================================================
+# VMM IMPLEMENTATION DETAILS - TECHNICAL ADDENDUM
+# ==================================================================
+
+STATUS: TECHNICAL DESIGN REFERENCE - IMPLEMENTATION IN PROGRESS
+REFERENCE: llama.cpp b1-41c7a1b
+
+1. INDEPENDENT MODEL BUFFER ALLOCATIONS
+---------------------------------------
+
+Persistent CUDA model buffers must use independent VMM allocations.
+
+Do not reuse the existing ggml_cuda_pool_vmm scratch allocator.
+
+The scratch allocator uses a shared virtual-address pool and LIFO allocation/free behavior. It is not suitable for independently sleeping and restoring persistent model buffers.
+
+Each model buffer owns its own reserved virtual-address range and mapping.
+
+2. BUFFER STATE
+---------------
+
+Each VMM-backed model buffer tracks:
+
+- CUDA device ID.
+- Reserved virtual address.
+- Logical buffer size.
+- Rounded VMM mapping size.
+- VMM allocation granularity.
+- Temporary pageable RAM backup.
+- Backup size.
+- Allocation state: ACTIVE, SLEEPING or DESTROYED.
+
+The VMM mapping size is rounded up to the device allocation granularity.
+
+For the validated GTX 1050:
+
+    VMM granularity = 2 MiB
+
+The RAM backup contains the logical buffer size, not the unused rounded tail.
+
+3. VMM HANDLE LIFETIME
+----------------------
+
+A physical allocation handle is temporary.
+
+Allocation:
+- Create physical allocation handle.
+- Map it at the reserved virtual address.
+- Set device access permissions.
+- Release the handle after successful mapping.
+
+The mapped physical allocation remains valid after releasing the handle.
+
+Sleep:
+- Copy buffer contents to RAM.
+- Unmap the virtual address.
+- Physical VRAM backing is released because no allocation handle is retained.
+
+Wake:
+- Create a new physical allocation handle.
+- Map it at the original virtual address.
+- Set access permissions.
+- Release the temporary handle after mapping.
+
+The original virtual address remains reserved throughout sleep.
+
+4. BUFFER DESTRUCTION
+---------------------
+
+ACTIVE:
+- Unmap the physical allocation.
+- Release the reserved virtual address.
+
+SLEEPING:
+- Release the reserved virtual address.
+- Release the RAM backup.
+
+DESTROYED:
+- No additional resource release.
+
+Never call cudaFree on a VMM-reserved address.
+
+5. ERROR HANDLING
+-----------------
+
+Sleep/wake operations must use recoverable CUDA Driver API error handling.
+
+Do not use aborting CU_CHECK behavior for expected allocation, mapping or restoration failures.
+
+Every partial VMM operation must clean up resources already acquired.
+
+On failure, mark the model unusable and use the agreed full model reload fallback.
+
+6. COMPATIBILITY
+----------------
+
+Initial support:
+- Single CUDA GPU.
+- VMM-capable device.
+- Standard CUDA allocations.
+- Ordinary pageable RAM backups.
+
+If VMM is unavailable, use normal unload/reload behavior.
+
+If GGML_CUDA_ENABLE_UNIFIED_MEMORY is enabled, the initial sleep mechanism must be disabled for that configuration or use a compatible explicitly validated path.
+
+Multi-GPU access and peer mapping remain outside the initial prototype.

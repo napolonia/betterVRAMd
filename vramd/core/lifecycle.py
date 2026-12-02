@@ -59,20 +59,34 @@ class LifecycleController:
             return self.registry.register(path)
 
     def unregister_model(self, name: str) -> None:
-        """Unregister a model after releasing any cached resources."""
+        """Unregister a model after safely releasing associated resources."""
+
         with self._lock:
             self.registry.get(name)
 
-            if name == self._active_model:
-                self.unload_model(name)
-            else:
-                cached_names = {
-                    item["name"]
-                    for item in self.cache.list_cached()
-                }
+            if (
+                self._active_model is not None
+                and self._active_model != name
+            ):
+                raise RuntimeError(
+                    f"Cannot unregister '{name}' while "
+                    f"'{self._active_model}' is active."
+                )
 
-                if name in cached_names:
-                    self.unload_model(name)
+            cached_names = {
+                item["name"]
+                for item in self.cache.list_cached()
+            }
+
+            if (
+                name == self._active_model
+                or name in cached_names
+            ):
+                self._unload_model(name)
+
+            elif self._has_tracked_worker():
+                # Recover an orphaned worker before unregistering.
+                self.shutdown()
 
             self.registry.unregister(name)
 
@@ -106,8 +120,8 @@ class LifecycleController:
                 gpu=gpu,
             )
 
-    def cache_model(self, name: str):
-        """Create a read-only memory mapping for one registered model."""
+    def _cache_model(self, name: str):
+        """Create a temporary read-only mapping for inference."""
         with self._lock:
             model = self.registry.get(name)
 
@@ -135,7 +149,7 @@ class LifecycleController:
             return self.cache.load(name, model)
 
 
-    def load_model(
+    def _load_model(
         self,
         name: str,
         budget: ResourceBudget,
@@ -210,7 +224,7 @@ class LifecycleController:
             cache_created = False
 
             if name not in cached_names:
-                self.cache_model(name)
+                self._cache_model(name)
                 cache_created = True
 
             # Reserve the active-model identity before starting the worker.
@@ -270,8 +284,8 @@ class LifecycleController:
                 raise
 
 
-    def unload_model(self, name: str) -> None:
-        """Stop inference before releasing the model mapping."""
+    def _unload_model(self, name: str) -> None:
+        """Stop inference before releasing the temporary model mapping."""
         with self._lock:
             self.registry.get(name)
 
@@ -314,33 +328,34 @@ class LifecycleController:
                 self.cache.unload(name)
 
 
-    def warm_model(self, name: str) -> None:
-        """Warm the cached model if warming is explicitly enabled."""
-        with self._lock:
-            if (
-                self.config is not None
-                and not self.config.warm_cache_enabled
-            ):
-                return
+    # # def warm_model(self, name: str) -> None:
+    #     """Warm the cached model if warming is explicitly enabled."""
+    #     with self._lock:
+    #         if (
+    #             self.config is not None
+    #             and not self.config.warm_cache_enabled
+    #         ):
+    #             return
 
-            self.registry.get(name)
+    #         self.registry.get(name)
 
-            cached_names = {
-                item["name"]
-                for item in self.cache.list_cached()
-            }
+    #         cached_names = {
+    #             item["name"]
+    #             for item in self.cache.list_cached()
+    #         }
 
-            if name not in cached_names:
-                raise RuntimeError(
-                    f"Cannot warm model '{name}': "
-                    "model is not cached."
-                )
+    #         if name not in cached_names:
+    #             raise RuntimeError(
+    #                 f"Cannot warm model '{name}': "
+    #                 "model is not cached."
+    #             )
 
-            self.cache.warm(name)
+    #         self.cache.warm(name)
 
 
     def get_model_state(self, name: str) -> str:
-        """Return the current model residency state."""
+        """Return the model's registration and active inference state."""
+
         with self._lock:
             self.registry.get(name)
 
@@ -352,10 +367,10 @@ class LifecycleController:
                 for item in self.cache.list_cached()
             }
 
-            return (
-                "cached" if name in cached_names
-                else "registered"
-            )
+            if name in cached_names:
+                return "cleanup_required"
+
+            return "registered"
 
     def list_models(self) -> list[dict]:
         """List registered models and their current states."""
@@ -374,7 +389,7 @@ class LifecycleController:
                     "state": (
                         "running"
                         if model.name == self._active_model
-                        else "cached"
+                        else "cleanup_required"
                         if model.name in cached_names
                         else "registered"
                     ),
@@ -413,7 +428,7 @@ class LifecycleController:
         )
 
     def get_status(self) -> dict:
-        """Return an atomic snapshot of model lifecycle state."""
+        """Return an atomic snapshot of active inference resources."""
         with self._lock:
             return {
                 "cached_models": len(self.cache.list_cached()),
@@ -426,7 +441,7 @@ class LifecycleController:
             }
 
     def get_cache_status(self) -> dict:
-        """Return cached model information."""
+        """Report temporary model mappings, not Linux page-cache contents."""
         with self._lock:
             list_cache = self.cache.list_cached()
             return {

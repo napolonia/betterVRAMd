@@ -261,6 +261,21 @@ class InferenceScheduler:
             
             self._prune_history()
 
+    def cancel_if_queued(self, request_id: int) -> bool:
+        """Cancel a request only if it is still queued."""
+
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+
+            if request.status != RequestStatus.QUEUED:
+                return False
+
+            request.status = RequestStatus.CANCELLED
+            request.finished_at = time.time()
+
+            self._prune_history()
+            return True
+
     def get_request(self, request_id: int) -> InferenceRequest:
         """Retrieve a snapshot of a request by its ID."""
         with self._lock:
