@@ -189,8 +189,11 @@ VMM RESOURCE SAFETY
 -------------------
 - Aggregate RAM backup preflight against host available memory,
   configured RAM cap and reserve.
-- Aggregate VRAM wake preflight against exact mapped sizes, free VRAM,
-  configured maximum and minimum-free reserve.
+- Aggregate VRAM wake preflight against exact mapped weight sizes, free
+  VRAM, configured maximum and minimum-free reserve.
+- Captures live context/KV and scheduler compute VRAM usage before
+  context destruction; wake preflight includes those bytes with weight
+  restore requirements and the minimum-free reserve.
 - Model collection rejects non-host weight buffers outside VMM on one
   physical CUDA device.
 - Failed VMM buffer destruction retains an orphan cleanup record.
