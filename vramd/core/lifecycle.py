@@ -40,6 +40,7 @@ class LifecycleController:
         )
 
         self._active_model: str | None = None
+        self._active_gpu_layers: int | None = None
 
     @property
     def active_model(self) -> str | None:
@@ -243,6 +244,7 @@ class LifecycleController:
                         "after becoming ready."
                     )
 
+                self._active_gpu_layers = selected_gpu_layers
                 return backend
 
             except Exception as exc:
@@ -270,6 +272,7 @@ class LifecycleController:
                     ) from exc
 
                 self._active_model = None
+                self._active_gpu_layers = None
 
                 # Only release a mapping created by this load attempt.
                 if cache_created:
@@ -283,6 +286,162 @@ class LifecycleController:
 
                 raise
 
+
+    def _load_with_recovery(
+        self,
+        name: str,
+        budget: ResourceBudget,
+        gpu: str | float | None,
+    ) -> InferenceBackend:
+        """Load a model and retry cleanup if startup leaves tracked state."""
+        try:
+            return self._load_model(name=name, budget=budget, gpu=gpu)
+        except Exception as load_error:
+            if self._active_model is not None or self._has_tracked_worker():
+                try:
+                    self.shutdown()
+                except Exception as cleanup_error:
+                    raise RuntimeError(
+                        "Model loading failed and recovery cleanup "
+                        f"also failed: {cleanup_error}"
+                    ) from load_error
+            raise
+
+    def prepare_model_for_inference(
+        self,
+        name: str,
+        budget: ResourceBudget,
+        gpu: str | float | None = None,
+    ) -> InferenceBackend:
+        """Load or wake one model, recovering through a full reload if needed."""
+        with self._lock:
+            if gpu is None and self.config is not None:
+                gpu = self.config.gpu_offload
+
+            self.registry.get(name)
+            if self._active_model == name:
+                worker = self.worker
+                if (
+                    worker is not None
+                    and worker.is_running
+                    and not worker.is_quarantined
+                    and worker.backend is not None
+                    and not worker.is_asleep
+                ):
+                    return worker.backend
+
+                # The retained model's CPU weights are already resident.
+                # For wake, re-check the current GPU placement only rather
+                # than counting those CPU weights as a fresh RAM allocation.
+                if (
+                    worker is not None
+                    and worker.is_running
+                    and not worker.is_quarantined
+                    and worker.backend is not None
+                    and worker.is_asleep
+                    and gpu == "auto"
+                    and self._active_gpu_layers is not None
+                    and self._active_gpu_layers > 0
+                    and self.layer_selector is not None
+                ):
+                    current_estimate = self.layer_selector.estimator.estimate(
+                        metadata=self.inspect_model(name),
+                        budget=budget,
+                        gpu_layers=self._active_gpu_layers,
+                    )
+                    if (
+                        budget.gpu_allowed
+                        and current_estimate.estimated_vram_mb
+                        <= budget.allocatable_vram_mb
+                    ):
+                        try:
+                            worker.wake_model()
+                        except Exception as wake_error:
+                            try:
+                                self.shutdown()
+                            except Exception as cleanup_error:
+                                raise RuntimeError(
+                                    "Model wake failed and full worker "
+                                    "unload also failed: "
+                                    f"{cleanup_error}"
+                                ) from wake_error
+                            return self._load_with_recovery(
+                                name=name, budget=budget, gpu=gpu
+                            )
+                        return worker.backend
+
+            estimate = self.select_model_configuration(
+                name=name,
+                budget=budget,
+                gpu=gpu,
+            )
+            if not estimate.feasible:
+                raise RuntimeError(
+                    "Selected model configuration is not feasible "
+                    "under the current resource budget."
+                )
+
+            if self._active_model == name:
+                worker = self.worker
+                if (
+                    worker is not None
+                    and worker.is_running
+                    and not worker.is_quarantined
+                    and worker.backend is not None
+                ):
+                    if estimate.gpu_layers == self._active_gpu_layers:
+                        if worker.is_asleep:
+                            try:
+                                worker.wake_model()
+                            except Exception as wake_error:
+                                try:
+                                    self.shutdown()
+                                except Exception as cleanup_error:
+                                    raise RuntimeError(
+                                        "Model wake failed and full worker "
+                                        "unload also failed: "
+                                        f"{cleanup_error}"
+                                    ) from wake_error
+                                return self._load_with_recovery(
+                                    name=name, budget=budget, gpu=gpu
+                                )
+                        return worker.backend
+                    self._unload_model(name)
+                else:
+                    self.shutdown()
+            elif (
+                self._active_model is not None
+                or self._has_tracked_worker()
+                or self.cache.list_cached()
+            ):
+                self.shutdown()
+            return self._load_with_recovery(
+                name=name,
+                budget=budget,
+                gpu=gpu,
+            )
+
+    def sleep_model(self, name: str) -> bool:
+        """Sleep the active model; fully unload it if sleep fails."""
+        with self._lock:
+            if self._active_model != name:
+                raise RuntimeError(
+                    f"Cannot sleep '{name}': it is not the active model."
+                )
+            if self.worker is None:
+                raise RuntimeError("Active model has no associated worker.")
+            try:
+                self.worker.sleep_model()
+                return True
+            except Exception as sleep_error:
+                try:
+                    self.shutdown()
+                except Exception as cleanup_error:
+                    raise RuntimeError(
+                        "Model sleep failed and full worker unload "
+                        f"also failed: {cleanup_error}"
+                    ) from sleep_error
+                return False
 
     def _unload_model(self, name: str) -> None:
         """Stop inference before releasing the temporary model mapping."""
@@ -305,6 +464,7 @@ class LifecycleController:
                 self.worker.stop()
 
                 self._active_model = None
+                self._active_gpu_layers = None
 
             elif self.worker is not None and self.worker.is_running:
                 raise RuntimeError(
@@ -360,6 +520,14 @@ class LifecycleController:
             self.registry.get(name)
 
             if name == self._active_model:
+                if (
+                    self.worker is None
+                    or not self.worker.is_running
+                    or self.worker.is_quarantined
+                ):
+                    return "cleanup_required"
+                if self.worker.is_asleep:
+                    return "sleeping"
                 return "running"
 
             cached_names = {
@@ -387,7 +555,22 @@ class LifecycleController:
                     "size_bytes": model.size_bytes,
                     "size_mb": model.size_mb,
                     "state": (
-                        "running"
+                        "cleanup_required"
+                        if (
+                            model.name == self._active_model
+                            and (
+                                self.worker is None
+                                or not self.worker.is_running
+                                or self.worker.is_quarantined
+                            )
+                        )
+                        else "sleeping"
+                        if (
+                            model.name == self._active_model
+                            and self.worker is not None
+                            and self.worker.is_asleep
+                        )
+                        else "running"
                         if model.name == self._active_model
                         else "cleanup_required"
                         if model.name in cached_names
@@ -415,6 +598,7 @@ class LifecycleController:
                 )
 
             self._active_model = None
+            self._active_gpu_layers = None
 
             # Only reached after successful worker shutdown.
             self.cache.clear()
@@ -430,6 +614,26 @@ class LifecycleController:
     def get_status(self) -> dict:
         """Return an atomic snapshot of active inference resources."""
         with self._lock:
+            if self._active_model is not None:
+                if (
+                    self.worker is None
+                    or self.worker.process is None
+                    or not self.worker.is_running
+                    or self.worker.is_quarantined
+                ):
+                    model_state = "cleanup_required"
+                else:
+                    model_state = self.worker.model_state
+            elif self.worker is not None and (
+                self.worker.process is not None
+                or self.worker.is_quarantined
+            ):
+                model_state = "cleanup_required"
+            elif self.worker is not None:
+                model_state = self.worker.model_state
+            else:
+                model_state = "unloaded"
+
             return {
                 "cached_models": len(self.cache.list_cached()),
                 "active_model": self._active_model,
@@ -438,6 +642,7 @@ class LifecycleController:
                     if self.worker is not None
                     else False
                 ),
+                "model_state": model_state,
             }
 
     def get_cache_status(self) -> dict:

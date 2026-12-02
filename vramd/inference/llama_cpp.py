@@ -156,6 +156,8 @@ class LlamaCppBackend(InferenceBackend):
             str(self.config.threads),
             "--parallel",
             str(self.config.server_max_parallel_requests),
+            "--sleep-idle-seconds",
+            "-1",
             "--no-webui",
         ]
 
@@ -234,6 +236,66 @@ class LlamaCppBackend(InferenceBackend):
             "llama-server did not become ready before "
             "the startup timeout."
         )
+
+    def _post_lifecycle(self, endpoint: str, expected_state: str) -> None:
+        """Request a manager-controlled model lifecycle transition."""
+        request = Request(
+            f"{self.base_url}{endpoint}",
+            data=b"",
+            headers=self._headers(),
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.request_timeout) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+                if (
+                    response.status != 200
+                    or not isinstance(payload, dict)
+                    or payload.get("status") != expected_state
+                ):
+                    raise BackendUnavailableError(
+                        "llama-server returned an unexpected lifecycle "
+                        f"response for {endpoint}."
+                    )
+        except HTTPError as exc:
+            detail = f"HTTP {exc.code}"
+            try:
+                error_payload = json.loads(exc.read().decode("utf-8"))
+                if isinstance(error_payload, dict):
+                    message = error_payload.get("message")
+                    error = error_payload.get("error")
+                    if not isinstance(message, str) and isinstance(error, dict):
+                        message = error.get("message")
+                    elif not isinstance(message, str) and isinstance(error, str):
+                        message = error
+                    if isinstance(message, str) and message:
+                        detail = message
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                pass
+            raise BackendUnavailableError(
+                f"llama-server lifecycle transition failed: {detail}"
+            ) from exc
+        except (TimeoutError, socket.timeout) as exc:
+            raise BackendUnavailableError(
+                f"llama-server lifecycle request timed out: {endpoint}"
+            ) from exc
+        except URLError as exc:
+            raise BackendUnavailableError(
+                f"Could not communicate with llama-server for {endpoint}."
+            ) from exc
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise BackendUnavailableError(
+                f"Invalid response from llama-server lifecycle endpoint "
+                f"{endpoint}."
+            ) from exc
+
+    def sleep_model(self) -> None:
+        """Release GPU weight backing while retaining the model/server."""
+        self._post_lifecycle("/internal/sleep", "sleeping")
+
+    def wake_model(self) -> None:
+        """Restore retained GPU weights before the next inference."""
+        self._post_lifecycle("/internal/wake", "awake")
 
     def generate(
         self,

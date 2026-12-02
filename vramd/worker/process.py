@@ -35,6 +35,20 @@ class WorkerProcess:
         self._process: subprocess.Popen | None = None
         self._backend: LlamaCppBackend | None = None
         self._port: int | None = None
+        self._model_state = "unloaded"
+        self._quarantined = False
+
+    @property
+    def model_state(self) -> str:
+        return self._model_state
+
+    @property
+    def is_asleep(self) -> bool:
+        return self._model_state == "sleeping"
+
+    @property
+    def is_quarantined(self) -> bool:
+        return self._quarantined
 
     @property
     def process(self) -> subprocess.Popen | None:
@@ -115,6 +129,16 @@ class WorkerProcess:
                 self._port,
             )
 
+            environment = os.environ.copy()
+            environment["VRAMD_MAX_RAM_MB"] = str(self.config.max_ram_mb)
+            environment["VRAMD_MEMORY_RESERVE_MB"] = str(
+                self.config.memory_reserve_mb
+            )
+            environment["VRAMD_MAX_VRAM_MB"] = str(self.config.max_vram_mb)
+            environment["VRAMD_MINIMUM_FREE_VRAM_MB"] = str(
+                self.config.minimum_free_vram_mb
+            )
+
             self._process = subprocess.Popen(
                 command,
                 stdin=subprocess.DEVNULL,
@@ -122,11 +146,14 @@ class WorkerProcess:
                 stderr=subprocess.DEVNULL,
                 close_fds=True,
                 start_new_session=True,
+                env=environment,
             )
 
             self._backend = backend
 
+            self._model_state = "starting"
             self._wait_until_ready()
+            self._model_state = "awake"
 
             logger.info(
                 "llama-server ready (PID %s, port %s)",
@@ -141,6 +168,8 @@ class WorkerProcess:
                 self._cleanup_failed_start()
 
             except WorkerShutdownError as cleanup_error:
+                self._model_state = "failed"
+                self._quarantined = True
                 raise WorkerStartupError(
                     "llama-server startup failed and process cleanup "
                     f"also failed: {cleanup_error}"
@@ -250,6 +279,46 @@ class WorkerProcess:
             time.sleep(min(0.05, remaining))
 
 
+
+    def sleep_model(self) -> None:
+        """Sleep eligible model weights without stopping llama-server."""
+        if not self.is_running or self._backend is None:
+            raise WorkerProcessError("Cannot sleep a model without a running server.")
+        if self._quarantined:
+            raise WorkerProcessError("The worker is quarantined and must be unloaded.")
+        if self._model_state == "sleeping":
+            return
+        if self._model_state != "awake":
+            raise WorkerProcessError(f"Cannot sleep worker in state: {self._model_state}.")
+        try:
+            self._backend.sleep_model()
+        except Exception as exc:
+            self._model_state = "failed"
+            self._quarantined = True
+            raise WorkerProcessError(
+                "Model sleep failed; worker is quarantined until unload."
+            ) from exc
+        self._model_state = "sleeping"
+
+    def wake_model(self) -> None:
+        """Wake retained model weights without restarting llama-server."""
+        if not self.is_running or self._backend is None:
+            raise WorkerProcessError("Cannot wake a model without a running server.")
+        if self._quarantined:
+            raise WorkerProcessError("The worker is quarantined and must be unloaded.")
+        if self._model_state == "awake":
+            return
+        if self._model_state != "sleeping":
+            raise WorkerProcessError(f"Cannot wake worker in state: {self._model_state}.")
+        try:
+            self._backend.wake_model()
+        except Exception as exc:
+            self._model_state = "failed"
+            self._quarantined = True
+            raise WorkerProcessError(
+                "Model wake failed; worker is quarantined until unload."
+            ) from exc
+        self._model_state = "awake"
 
     def stop(self) -> None:
         """Stop the server and verify its entire process group exits."""
@@ -367,3 +436,5 @@ class WorkerProcess:
         self._process = None
         self._backend = None
         self._port = None
+        self._model_state = "unloaded"
+        self._quarantined = False

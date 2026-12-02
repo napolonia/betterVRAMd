@@ -31,6 +31,8 @@ Unless explicitly stated otherwise, module statuses describe implementation
 progress only.
 
 No integrated testing has been performed during the current development phase.
+The manager-controlled SLEEP 2.0 / WAKE Python integration is source
+implemented and statically reviewed, but remains untested.
 
 00.1 CURRENT DEVELOPMENT PHASE
 
@@ -78,7 +80,7 @@ Responsibilities:
 
 MODULE: vramd/core/manager.py
 
-Status : IMPLEMENTATION ADVANCED - REVIEWED AREAS UPDATED - UNTESTED
+Status : SLEEP/WAKE ORCHESTRATION IMPLEMENTED - STATIC REVIEW - UNTESTED
 
 Purpose:
 Central application coordinator.
@@ -102,6 +104,12 @@ Implemented functionality:
 - Delegates model unloading to LifecycleController.
 - Coordinates scheduler requests with backend execution through
   execute_next().
+- Retains one server/model lifecycle across sequential requests.
+- Wakes the retained model before the next request.
+- Requests SLEEP 2.0 after each completed or failed inference.
+- Performs a full unload when the requested model changes.
+- Performs a full unload during application shutdown.
+- Uses resource estimates before waking retained GPU weights.
 - Validates manager running state before request execution.
 - Checks requested model identity against the active model.
 - Checks backend availability and readiness.
@@ -119,20 +127,20 @@ Outstanding:
 - Complete broader architecture review when required by the roadmap.
 - Address specific manager/lifecycle failure-state issues if identified
   by implementation work or later testing.
-Additional lifecycle alignment findings:
+SLEEP 2.0 integration findings:
 
-- run() performs model loading, one-request execution and unloading.
-- execute_next() does not unload the model after execution.
-- load_model() permits model residency outside active inference.
-- Independent loading and queued execution therefore do not yet
-  enforce inference-scoped model residency.
-- The manager shutdown path currently attempts LifecycleController
-  shutdown only when component cleanup has no errors.
-- A component cleanup failure can prevent lifecycle shutdown.
-- The startup failure cleanup path has a similar dependency.
-- Cleanup ordering and error propagation require correction.
+- execute_next() reuses the active worker/model for sequential requests.
+- A sleeping model is woken through the lifecycle controller before
+  inference; resource estimates are checked before wake.
+- A different-model request triggers full unload before loading.
+- After inference, SLEEP 2.0 is requested through the worker/backend.
+- A failed wake triggers worker quarantine, full unload and a normal
+  load fallback from permanent storage.
+- A failed sleep triggers full worker unload; the next request reloads
+  from permanent storage.
+- Application shutdown remains a full worker/model teardown.
 
-These findings are based on source review.
+These findings are based on static source review only.
 They have not been validated through execution or integration tests.
 
 IMPORTANT:
@@ -144,7 +152,7 @@ the manager.
 
 MODULE: vramd/core/lifecycle.py
 
-Status : IMPLEMENTATION SUBSTANTIALLY ADVANCED - REVIEWED - SAVED - UNTESTED
+Status : SLEEP/WAKE ORCHESTRATION IMPLEMENTED - STATIC REVIEW - UNTESTED
 
 Purpose:
 Model lifecycle coordination.
@@ -169,6 +177,12 @@ Implemented functionality:
 - Application shutdown cleanup.
 - Thread-safe lifecycle operations using threading.RLock.
 - Worker tracking helper.
+- Coordinates manager-triggered model wake and post-inference sleep.
+- Keeps the server/model active while GPU weight backing is asleep.
+- Checks selected resource feasibility before waking a retained model.
+- Falls back to full worker unload and storage reload after wake failure.
+- Falls back to full worker unload after sleep failure.
+- Reports running, sleeping and cleanup-required model states.
 Additional implementation details:
 - _active_model tracks the model associated with the current lifecycle
   operation.
@@ -313,7 +327,7 @@ Common inference backend interface and result types.
 
 MODULE: vramd/inference/llama_cpp.py
 
-Status : IMPLEMENTED
+Status : SLEEP/WAKE HTTP CONTROLS IMPLEMENTED - STATIC REVIEW - UNTESTED
 
 Purpose:
 Persistent llama-server HTTP backend and command builder.
@@ -325,6 +339,10 @@ Responsibilities:
 - Communicate with the running server through HTTP.
 - Provide readiness checks.
 - Provide inference requests.
+- Explicitly pass --sleep-idle-seconds -1 so native idle sleep cannot
+  race with manager-controlled sleep/wake.
+- Provide POST /internal/sleep and POST /internal/wake controls.
+- Validate lifecycle response states and surface server transition errors.
 - Support optional multimodal projector arguments.
 Ownership restriction:
 Process creation and termination are not the responsibility of this module.
@@ -348,7 +366,7 @@ Status : EMPTY PACKAGE INITIALIZER
 
 MODULE: vramd/worker/process.py
 
-Status : IMPLEMENTED - REVIEWED - CHANGES SAVED - UNTESTED
+Status : SLEEP/WAKE WORKER CONTROLS IMPLEMENTED - STATIC REVIEW - UNTESTED
 
 Purpose:
 llama-server subprocess lifecycle management.
@@ -364,6 +382,13 @@ Responsibilities:
 - Clean up failed startup attempts.
 - Retain process references when cleanup fails.
 - Expose the associated backend.
+- Retain the server process across model sleep/wake transitions.
+- Pass configured max_ram_mb, memory_reserve_mb, max_vram_mb and
+  minimum_free_vram_mb to llama-server for aggregate VMM RAM/VRAM
+  preflight.
+- Track awake, sleeping, failed/quarantined and unloaded states.
+- Quarantine uncertain transitions until full worker unload.
+- Keep process termination and full teardown under worker ownership.
 Known limitations:
 - Dynamic port selection has a possible allocation race.
 - Restart-on-crash policy is not implemented.
@@ -542,162 +567,110 @@ ModelLayerSelector:
 Selects feasible CPU/GPU configurations using model estimates and
 current resource budgets.
 
-02.3 INFERENCE-SCOPED MODEL LIFECYCLE
+02.3 MANAGER-CONTROLLED MODEL SLEEP/WAKE LIFECYCLE
 
-The intended architecture uses inference-scoped model residency.
+The approved architecture is defined in PROJECT_MEMORY_ARCHITECTURE.txt.
 
 Permanent model files remain on SSD/HDD and are the source of truth.
+Ordinary OS page-cache reuse remains opportunistic and OS-managed.
+CPU-offloaded model weights remain in system RAM.
 
-System RAM may be used through Linux mmap and the operating system's
-file page cache. Cached file pages are opportunistic and may be retained
-or reclaimed by the operating system.
-
-CPU-offloaded model layers and other backend allocations reside in
-system RAM while inference is active.
-
-GPU VRAM is used while inference is actively running.
+The custom llama.cpp SLEEP 2.0 / WAKE path preserves eligible
+GPU-resident model WEIGHTS in ordinary pageable RAM while releasing
+their physical VRAM backing. The llama_model, VMM buffer objects,
+reserved virtual addresses and llama-server process remain alive.
 
 The intended sequence is:
 
 [01] VRAMDManager receives an inference request.
-[02] VRAMDManager obtains current system and GPU measurements.
-[03] ResourceBudgetCalculator calculates the current resource budget.
-[04] LifecycleController retrieves registered model information.
-[05] ModelMetadataInspector provides model metadata.
-[06] ModelMemoryEstimator estimates model requirements.
-[07] ModelLayerSelector selects a feasible CPU/GPU configuration.
-[08] LifecycleController validates feasibility.
-[09] RAMCacheManager establishes the required model file mapping.
-[10] WorkerProcess starts llama-server.
-[11] WorkerProcess verifies server readiness.
-[12] The backend executes the inference request.
-[13] The inference result is returned.
-[14] WorkerProcess stops llama-server.
-[15] Successful process termination is established.
-[16] LifecycleController releases the model mapping.
-[17] The application reports the resulting lifecycle state.
+[02] LifecycleController resolves the registered model.
+[03] If another model is active, or the retained worker requires cleanup,
+     fully unload it.
+[04] VRAMDManager obtains current system and GPU measurements.
+[05] ResourceBudgetCalculator calculates the current resource budget.
+[06] If the requested model is not retained, select a feasible
+     CPU/GPU configuration, map the model file and start llama-server.
+[07] If the requested model is retained but asleep, check the retained
+     GPU placement without re-counting resident CPU weights as new RAM,
+     then call POST /internal/wake. The server checks exact mapped bytes
+     and free VRAM before restoring any VMM buffer.
+[08] The backend executes the inference request.
+[09] After completion or inference failure, call POST /internal/sleep.
+[10] Retain the worker/server and model while eligible GPU weight
+     backing is held in ordinary pageable RAM.
+[11] The next request wakes the retained model before inference.
 
-The operating system may retain useful file pages in its page cache
-after the mapping is released.
+A failed wake quarantines the worker. LifecycleController attempts a
+full worker unload and normal model reload from permanent storage.
+A failed sleep also triggers full worker unload. If cleanup itself
+fails, the worker remains tracked and no new inference may use it.
 
-Releasing an mmap mapping does not imply that Linux page-cache
-contents have been discarded.
+Model registration is independent of model loading, sleeping and
+unloading. Unloading does not unregister a model.
 
-A subsequent inference request may reuse pages still present in
-the operating-system page cache. Missing pages are read from storage.
+02.4 POST-INFERENCE SLEEP AND FULL UNLOAD
 
-The operating system remains responsible for page-cache retention
-and reclamation.
+After each inference request completes or fails, betterVRAMd requests
+SLEEP 2.0. The successful transition releases eligible physical VRAM
+backing while retaining the model and server process.
 
-IMPORTANT:
-Model registration is independent of model loading and unloading.
+Full unload is reserved for:
+- Explicit model unload or unregister operations.
+- Switching to a different model.
+- Application shutdown.
+- Failed or uncertain sleep/wake transitions requiring recovery.
+- Worker/process failure or failed recovery.
 
-A registered model does not need to remain loaded between requests.
+A full unload stops llama-server before releasing the managed model
+mapping. Successful process termination and GPU memory reclamation
+remain separate verification conditions.
 
-The intended architecture does not require a separate guaranteed
-RAM-resident model cache.
-
-02.4 POST-INFERENCE UNLOADING FLOW
-
-After each inference request completes, the inference backend must
-be stopped and its model-related allocations released.
-
-The intended sequence is:
-
-[01] The inference request completes or fails.
-[02] WorkerProcess stops the inference server.
-[03] Successful process termination is established.
-[04] LifecycleController clears the active model state.
-[05] LifecycleController releases the model mmap mapping.
-[06] Manager and lifecycle status are updated.
-[07] The inference result or failure is returned to the caller.
-
-GPU memory reclamation is a separate verification concern.
-
-Successful subprocess termination is the intended resource-release
-boundary for backend-owned allocations.
-
-Actual GPU memory reclamation must be verified during the appropriate
-testing phase.
-
-IMPORTANT:
-Closing the mmap mapping does not explicitly evict Linux page-cache
-pages.
-
-The application must not deliberately discard useful operating-system
-page-cache contents as part of ordinary model unloading.
-
-The operating system decides whether cached file pages remain in RAM
-or are reclaimed under memory pressure.
+The operating system may retain model-file pages in its page cache
+after a mapping is released. The application does not deliberately
+discard those pages.
 
 02.5 EXECUTION FLOW
 
-The manager currently exposes multiple execution paths.
-
 run():
-- Provides a one-request execution lifecycle.
-- Loads the requested model.
-- Executes the request.
-- Unloads the model in a finally block.
-- Attempts cleanup after both successful and failed execution.
+- Resolves or registers the requested model.
+- Submits a synchronous request through InferenceScheduler.
+- Delegates execution to execute_next().
 
 execute_next():
-- Executes the next queued request against the currently active model.
-- Validates manager state, model identity and backend readiness.
-- Records request completion or failure.
-- Returns the resulting request snapshot.
-- Does not independently unload the model after execution.
+- Retrieves one queued request.
+- Obtains the current resource budget.
+- Reuses the active server/model when the same model is requested.
+- Wakes retained weights before inference when the model is asleep.
+- Fully unloads before switching to another model.
+- Executes one request while the manager lock serializes lifecycle work.
+- Requests SLEEP 2.0 after success or inference failure.
+- Records completion or failure through InferenceScheduler.
 
-load_model() and unload_model():
-- Expose independent lifecycle operations.
-- Currently permit model loading outside run().
-- Can therefore allow model residency between inference requests.
+A successful sleep retains the server/model for the next request.
+A failed sleep causes full worker unload. A failed wake causes
+quarantine, full unload and a normal model-load fallback.
 
-ARCHITECTURAL ALIGNMENT:
-
-The intended architecture requires inference-scoped model residency.
-
-run() currently follows this lifecycle more closely.
-
-The independent loading interface and execute_next() behavior do not
-yet enforce the complete intended lifecycle.
-
-These differences are known implementation gaps and must be addressed
-before the implementation can be considered aligned with the intended
-architecture.
-
-The scheduler must not independently load, unload or switch models.
-
-The complete execution and cleanup paths remain untested.
+The scheduler does not load, unload, sleep or wake models.
 
 02.6 ARCHITECTURAL RESTRICTIONS
 
 - Only one inference worker/server may be active at a time.
-- Only one model may be active for inference at a time.
-- Model residency is intended to exist only during active inference.
-- Model registration persists independently of model residency.
+- Only one model may be active at a time.
+- Model registration persists independently of runtime residency.
 - Permanent model files remain on SSD/HDD.
-- System RAM may be used through mmap and the operating-system
-  file page cache.
-- OS page-cache retention is opportunistic, not guaranteed.
-- CPU-offloaded model allocations exist during active inference.
-- GPU VRAM is used during active inference.
-- The backend communicates with the running server.
+- OS page-cache retention is opportunistic and not guaranteed.
+- CPU-offloaded model weights remain in system RAM.
+- Eligible GPU model WEIGHTS are backed up to pageable RAM during
+  SLEEP 2.0 and restored before context recreation on WAKE.
+- KV cache and other context-dependent resources are recreated.
 - WorkerProcess owns the server subprocess.
-- LifecycleController coordinates model loading and unloading.
-- VRAMDManager coordinates application-level components.
-- InferenceScheduler must respect lifecycle decisions.
-- The scheduler must not independently load or switch models.
-- No component may bypass lifecycle-controlled resource decisions.
-- Ordinary unloading must not be treated as an instruction to evict
-  operating-system file page-cache contents.
-- Arbitrary CUDA allocations must not be assumed to migrate from
-  VRAM to system RAM during unloading.
+- LlamaCppBackend owns HTTP communication, not process creation.
+- LifecycleController owns load, sleep, wake, unload and recovery.
+- VRAMDManager coordinates request execution and lifecycle timing.
+- The scheduler must not independently load, unload or switch models.
+- Failed or uncertain transitions must not permit inference to resume.
+- Ordinary OS page-cache contents must not be deliberately discarded.
 
-The current implementation does not yet enforce every intended
-inference-scoped lifecycle restriction.
-
-===============================================================================
 CONFIGURATION IMPLEMENTATION
 
 03.1 CONFIGURATION SOURCES
@@ -784,18 +757,22 @@ Implemented:
 - Scheduler completion and failure snapshot integration.
 - Zero-history-limit execution result handling.
 
+Implemented:
+- Inference-scoped model residency through manager request execution.
+- Post-inference SLEEP 2.0 and full-unload fallback.
+- No persistent manager/CLI load command. Manager load/unload
+  convenience wrappers remain commented out; LifecycleController
+  uses private load/unload operations internally.
+- Model switching unloads the prior worker before calculating the
+  next model's resource budget.
+- Manager shutdown attempts lifecycle cleanup even when another
+  component's stop operation fails.
+- Cleanup errors are reported without silently replacing the original
+  inference failure.
+
 Outstanding:
-- Enforce inference-scoped model residency across all execution paths.
-- Prevent independent loading from creating persistent idle residency.
-- Align execute_next() with the required post-inference cleanup.
-- Review whether explicit load_model() and unload_model() interfaces
-  should remain public or become internal lifecycle operations.
-- Correct manager shutdown cleanup dependencies.
-- Ensure lifecycle cleanup is attempted even when unrelated
-  component cleanup fails.
-- Review cleanup exception handling so that an unloading failure
-  does not silently obscure the original inference failure.
 - Complete GPU memory reclamation verification.
+- Complete KV-cache, context and scratch-memory estimation.
 - Complete multimodal memory estimation.
 - Complete broader architecture and lifecycle validation.
 

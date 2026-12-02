@@ -61,8 +61,20 @@ Record the discrepancy in PROJECT_DEV.txt and determine whether:
 - The implementation requires correction.
 - The architectural decision requires explicit reconsideration.
 
-The intended memory and inference lifecycle defined in this document
-takes precedence over older descriptions of persistent model residency.
+The current approved memory lifecycle is defined by
+PROJECT_MEMORY_ARCHITECTURE.txt. It takes precedence over older
+descriptions in this document that require unloading the server/model
+after every request or prohibit persistent model residency.
+
+The approved target retains llama-server and llama_model between
+requests. After inference, betterVRAMd requests SLEEP 2.0 to back up
+eligible GPU WEIGHTS in pageable RAM and release physical VRAM backing.
+Before the next request, betterVRAMd requests WAKE and recreates the
+inference context. Full unload remains the path for model switching,
+explicit unload, application shutdown and failed-transition recovery.
+
+Legacy per-request unload descriptions elsewhere in this document
+must be read as superseded historical behavior.
 
 ===============================================================================
 

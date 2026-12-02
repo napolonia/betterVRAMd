@@ -167,10 +167,11 @@ SOURCE OF TRUTH
 
 The authoritative information sources are:
 
- 1. Current user-supplied local file contents.
- 2. Confirmed local implementation changes.
- 3. Current repository contents.
- 4. Previous development conversations.
+ 1. Explicit current user instructions and approved architecture.
+ 2. Current working-branch source and project documentation on GitHub.
+ 3. Confirmed implementation changes and commit history.
+ 4. Current user-supplied local file contents when provided.
+ 5. Previous development conversations.
 
 
 User-supplied current file contents take precedence.
@@ -182,15 +183,18 @@ Repository:
  https://github.com/napolonia/betterVRAMd
 
 
-GitHub is a reference, not a guaranteed representation of the latest local repository state.
+The authorized GitHub working branch is the shared continuity point
+for implementation across development sessions.
 
 IMPORTANT:
 
- - GitHub content may be cached or outdated.
- - Never assume the repository reflects recent local changes.
- - Never repeatedly retrieve a file when its contents appear
-   outdated.
- - Request the current local file when necessary.
+ - Check the current branch head and source before making changes.
+ - Use the authorized feature branch; never modify main directly.
+ - Keep code, implementation status and handover documentation on GitHub.
+ - The user may pull locally when testing is needed or implementation
+   is complete.
+ - If the user supplies newer local contents, reconcile them before
+   overwriting anything.
 
 03.3 LOCAL CHANGE CONFIRMATION
 
@@ -203,7 +207,7 @@ Likewise:
  - Pushed does not mean tested.
 
 
-Never assume a commit or push has occurred without user confirmation.
+Verify the remote branch before reporting a commit or push; do not infer success from a local operation.
 
 03.4 HANDLING DISCREPANCIES
 
@@ -218,25 +222,35 @@ When repository contents differ from user-supplied contents:
 ===============================================================================
 
 COLLABORATION PROCEDURE
-04.1 ONE TASK AT A TIME
+04.1 ONE LOGICAL TASK AT A TIME
 
-Work on one file or logical development task at a time.
+Work on one coherent implementation task at a time. Related changes
+across backend, worker, lifecycle, manager and documentation may be
+grouped when they implement one end-to-end feature.
 
 Do not combine unrelated implementation changes.
 
+Review the complete task diff before committing.
+
 04.2 IMPLEMENTATION HANDOVER
 
-After providing code or a modification:
+When direct GitHub work on the authorized feature branch is approved:
 
- [01] Wait for the user to apply the changes.
+ [01] Implement the coherent task directly on that branch.
 
- [02] Wait for confirmation that the changes were saved.
+ [02] Review the combined diff and perform permitted static checks.
 
- [03] Review the result when necessary.
+ [03] Update implementation and handover documentation.
 
- [04] Update implementation status when appropriate.
+ [04] Create one meaningful commit for the completed task.
 
- [05] Proceed to the next task only after confirmation.
+ [05] Push the commit to the working branch.
+
+ [06] Report the exact branch and commit.
+
+Do not ask the user to act as an intermediary for ordinary code edits.
+The user will pull locally when testing is needed or implementation
+is complete.
 
 04.3 COMMUNICATION
  - Keep responses concise and technical.
@@ -485,10 +499,11 @@ MONITORING:
  - Do not allow monitoring components to make allocation decisions.
  - Do not allow inference backends to own worker processes.
  - Do not allow the scheduler to bypass lifecycle decisions.
- - LifecycleController coordinates all model loading and unloading.
+ - LifecycleController coordinates model load, sleep, wake, unload and
+   failure recovery.
  - The scheduler must not independently load, unload or switch models.
- - Manager execution paths must enforce post-inference cleanup.
- - No interface may bypass inference-scoped model residency.
+ - Manager execution paths must enforce post-inference SLEEP 2.0.
+ - No interface may bypass lifecycle-controlled sleep/wake decisions.
 
 07.4 MODEL LIFECYCLE
 
@@ -498,10 +513,16 @@ MONITORING:
  - Application startup must not automatically warm model pages.
  - Only one inference model may be active at a time.
  - Only one inference worker/server may be active at a time.
- - Model residency is limited to active inference.
- - Each inference request follows a load-infer-unload lifecycle.
- - Model switching requires unloading the previous model.
- - Model registration persists independently of loading and unloading.
+ - The llama-server process and llama_model may remain alive while
+   eligible GPU weight buffers are asleep.
+ - Each completed inference request is followed by manager-controlled
+   SLEEP 2.0.
+ - The next request wakes the retained model before inference.
+ - Model switching requires full unloading of the previous model.
+ - Explicit unload and application shutdown require full teardown.
+ - Failed or uncertain sleep/wake transitions require quarantine and
+   full unload/reload recovery.
+ - Model registration persists independently of runtime residency.
 
 MEMORY MANAGEMENT:
 
@@ -511,12 +532,14 @@ MEMORY MANAGEMENT:
  - The application must not treat mapped pages as guaranteed
    physically resident RAM.
  - Closing an mmap mapping does not necessarily evict page-cache pages.
- - CPU-offloaded model allocations exist during active inference.
- - GPU VRAM is used during active inference.
- - Do not assume arbitrary GPU allocations transfer to system RAM
-   during unloading.
- - Ordinary model unloading must not deliberately discard useful
-   operating-system page-cache contents.
+ - CPU-offloaded model weights remain in system RAM.
+ - Eligible GPU-resident model WEIGHTS are copied to ordinary pageable
+   RAM during SLEEP 2.0; this is explicit VMM backup, not OS page cache.
+ - Physical VRAM backing is released while reserved GPU virtual
+   addresses and model buffer objects are retained.
+ - WAKE restores the weights before recreating the inference context.
+ - KV cache and other context-dependent resources are recreated.
+ - Ordinary OS page-cache contents are not deliberately discarded.
 
 07.5 RESOURCE MANAGEMENT
  - Resource budgeting must precede loading decisions.
@@ -598,18 +621,26 @@ In particular:
 
 08.3 GIT OPERATIONS
 
-Git operations remain under user control.
+The user has authorized direct work on the designated feature branch.
 
 Rules:
 
- - Never assume a commit has occurred.
- - Never assume changes have been pushed.
- - Do not overwrite uncommitted user changes.
- - Do not perform commits or pushes without authorization.
- - Preserve the existing repository history.
-
-
-The user confirms when repository changes have been committed or pushed.
+ - Never modify main directly.
+ - Group related changes into a coherent task.
+ - Review the combined diff and permitted static checks before committing.
+ - Create one meaningful commit per completed task, not one commit per
+   minor edit.
+ - Push completed task commits to the authorized working branch.
+ - Use separate commits only for independent milestones or safer
+   recovery/review.
+ - Never overwrite user-supplied newer local changes.
+ - Do not force-push or rewrite shared history.
+ - A one-time squash is permitted only before the user's first pull,
+   when the branch is exclusively assistant-managed and the user has
+   explicitly requested task consolidation. Preserve the final tree.
+ - Once the user or another collaborator has pulled/shared the branch,
+   preserve history; do not rewrite it.
+ - Report the exact branch and commit after pushing.
 
 ===============================================================================
 

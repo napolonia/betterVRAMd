@@ -61,62 +61,122 @@ Important:
 ======================================================================
 
 Overall status:
-    [IN PROGRESS]
+    [IN PROGRESS - SOURCE IMPLEMENTATION ADVANCED - UNTESTED]
 
 Architecture:
     [APPROVED]
-    The custom CUDA VMM weight sleep/wake architecture is approved.
-    See PROJECT_MEMORY_ARCHITECTURE.txt.
+    The custom CUDA VMM weight SLEEP 2.0 / WAKE architecture is approved.
+    PROJECT_MEMORY_ARCHITECTURE.txt remains the architecture authority.
 
-Existing betterVRAMd implementation:
-    [PARTIALLY VERIFIED - STATIC SOURCE INSPECTION]
-    Registration, lifecycle, manager, scheduler, worker and backend
-    behavior have been inspected. The current inspected synchronous request path still performs request-scoped full model loading and unloading. It has not yet been updated to preserve the loaded model and llama-server process between requests or to invoke the custom SLEEP 2.0 / WAKE lifecycle.
+Current working branches:
+    betterVRAMd:
+        napolonia/betterVRAMd
+        branch: vmm-sleep-wake
+
+    llama.cpp:
+        napolonia/llama.cpp
+        branch: bettervramd-vmm
+
+Repository separation:
+    betterVRAMd owns the Python manager, lifecycle, worker, backend
+    communication and project documentation.
+    llama.cpp owns CUDA VMM buffer allocation, model/context lifecycle
+    support and the server-side sleep/wake control endpoints.
+    These repositories are separate dependencies and must be reviewed
+    independently.
 
 llama.cpp custom VMM implementation:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
-    Low-level VMM buffer allocation, pageable RAM backup, sleep/wake
-    operations, backend interfaces, multi-buffer accessors and
-    model-loading integration are present in the working tree.
+    [PARTIALLY IMPLEMENTED - STATIC REVIEW ONLY]
+    The working branch contains per-buffer CUDA VMM allocation,
+    pageable-RAM backup, sleep/wake transactions, recursive model
+    weight-buffer handling, rollback/recovery and strengthened cleanup.
 
-Model-level sleep/wake:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
-    Model-level methods now collect eligible VMM weight buffers,
-    recursively traverse multi-buffer wrappers, and coordinate
-    prepare, commit, rollback and wake operations.
+    Aggregate RAM preflight now totals eligible VMM weight-buffer sizes
+    and checks them against host-available RAM, configured max_ram_mb
+    and memory_reserve_mb. Linux uses MemAvailable from /proc/meminfo;
+    Windows uses GlobalMemoryStatusEx. Unsupported platforms fail
+    closed. This is a preflight, not a reservation: memory can change
+    before allocation, so transaction rollback and server quarantine
+    remain necessary.
 
-    Complete correctness, buffer coverage and failure recovery have
-    not been established by compilation or runtime testing.
+    Failed VMM destruction retains the resource bookkeeping object in
+    an orphan registry. Later VMM allocations retry cleanup and fail
+    closed while earlier cleanup remains incomplete.
 
-Context lifecycle:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
-    common_init_result now has separate context destruction and
-    recreation methods while retaining the model. Effective context
-    parameters and CPU threadpool settings are retained for recreation.
+    Model sleep also fails closed if any non-host model weight buffer
+    is outside the supported single-physical-CUDA VMM placement. This
+    prevents a successful sleep response while unbacked GPU weights
+    remain resident.
 
-    Correctness of all retained parameters and dependent resources
-    has not been established by build or runtime testing.
+    These changes have not been built or runtime-tested.
 
-Server context integration:
-    [IN PROGRESS - SOURCE INSPECTION]
-    The server's context-dependent resources and fresh load path have
-    been inspected. The required teardown/rebind/reinitialization
-    sequence is now better understood, but custom server sleep/wake
-    operations are not yet integrated.
+llama.cpp model/context lifecycle:
+    [PARTIALLY IMPLEMENTED - STATIC REVIEW ONLY]
+    Context destruction/recreation is separated from retained model
+    lifetime, with context parameters and threadpool handling.
+    The supported path excludes multimodal projectors, speculative
+    models, LoRA, control vectors and backend sampling where the
+    current recreation path does not safely restore their state.
 
-betterVRAMd sleep/wake orchestration:
-[NOT YET INTEGRATED]
-The Python-side lifecycle and backend communication contract for custom SLEEP 2.0 / WAKE has not yet been established or implemented.
+llama.cpp server control:
+    [IMPLEMENTED IN WORKING BRANCH - NOT BUILD/RUNTIME VERIFIED]
+    The corrected design removes native automatic idle-sleep hookup.
+    The existing native idle-sleep policy remains unchanged, including
+    --sleep-idle-seconds -1.
+
+    Manager-controlled POST /internal/sleep and POST /internal/wake
+    endpoints dispatch lifecycle operations on the server loop after
+    in-flight requests and slot updates have completed. Requests are
+    held while the model is asleep. Failed transitions quarantine the
+    server until its worker is unloaded.
+
+betterVRAMd worker/manager lifecycle:
+    [IMPLEMENTED IN PYTHON SOURCE - STATIC REVIEW ONLY - UNTESTED]
+    LlamaCppBackend calls the sleep/wake endpoints and validates their
+    response states. It explicitly launches llama-server with
+    --sleep-idle-seconds -1 so native idle sleep cannot race with the
+    manager-controlled lifecycle.
+    WorkerProcess retains the server and tracks awake, sleeping,
+    failed/quarantined and unloaded states. It passes configured
+    max_ram_mb, memory_reserve_mb, max_vram_mb and
+    minimum_free_vram_mb to llama-server.
+
+    LifecycleController reuses a retained model, checks resource
+    feasibility before wake, and performs full unload/reload recovery
+    after wake failure. A failed sleep triggers full worker unload.
+    Model switching and application shutdown remain full teardown paths.
+    Lifecycle status reports cleanup_required when the worker is dead
+    or quarantined rather than presenting stale awake state.
+
+betterVRAMd request orchestration:
+    [IMPLEMENTED IN PYTHON SOURCE - STATIC REVIEW ONLY - UNTESTED]
+    VRAMDManager wakes a retained model before inference and requests
+    SLEEP 2.0 after each inference attempt. Sequential same-model
+    requests reuse the server/model. Under the automatic GPU policy,
+    retained-model feasibility checks the current GPU placement without
+    counting already-resident CPU weights as a fresh RAM allocation;
+    explicit CPU/max/ratio policies still go through normal configuration
+    selection. llama.cpp then performs exact mapped-size/free-VRAM
+    preflight before restore.
+    On a model switch or cleanup-required worker state, it fully unloads
+    first and only then measures resources for the next model.
+    Registration remains independent of loading, sleeping and unloading.
 
 Runtime sleep/wake:
     [NOT VERIFIED]
     No successful end-to-end custom sleep/wake test has been established.
 
-Inference testing:
-    No inference tests, model loads, or benchmarks are authorized
-    without separate explicit approval.
-    
-======================================================================
+Build and inference testing:
+    No builds, tests, inference, model loads or benchmarks have been
+    run or authorized. Separate explicit approval is required.
+
+Development workflow:
+    Group related changes into a coherent task, review the combined
+    diff, perform permitted static checks, create one meaningful commit,
+    then push the task to its working branch. Use separate commits for
+    genuinely independent milestones or when separation improves
+    recovery/review. Do not commit and push every minor edit.
+
 3. IMPLEMENTATION AREAS
 ======================================================================
 
@@ -391,157 +451,120 @@ The implementation has not yet been compiled or runtime-tested.
 ----------------------------------------
 
 Requirement:
-    Support sleep/wake while retaining the model, its eligible GPU
-    weight buffers, and the llama-server process.
-    The custom SLEEP 2.0 / WAKE mechanism is owned by betterVRAMd. It must not depend on, reuse, or be conflated with llama.cpp's native sleep functionality.
+    Integrate betterVRAMd with the custom llama.cpp SLEEP 2.0 / WAKE
+    control path while retaining the server process, loaded model and
+    eligible VMM weight-buffer objects between requests.
 
 Status:
-    [IN PROGRESS - SOURCE INSPECTION AND PARTIAL IMPLEMENTATION]
+    [IMPLEMENTED IN PYTHON SOURCE - STATIC REVIEW ONLY - UNTESTED]
 
-Existing findings:
-    The current betterVRAMd worker starts llama-server as a subprocess.
+Repository boundary:
+    llama.cpp owns CUDA VMM buffer allocation, model-level weight
+    preservation, context recreation and the server-side control
+    endpoints. betterVRAMd owns transition timing, request coordination,
+    worker state and full-unload recovery.
 
-    The current backend communicates with the server over HTTP.
+llama.cpp-side implementation handover (static review only):
+    - VMM buffer allocation, pageable-RAM backup and sleep/wake
+      operations are present in the working branch.
+    - Model-level collection recursively traverses multi-buffer wrappers
+      and requires every non-host model-weight buffer to be CUDA VMM.
+      It also requires all VMM weight buffers to belong to one physical
+      CUDA device. Mixed non-VMM GPU weights, non-CUDA GPU weights,
+      multi-GPU placements and models with no VMM weight buffers fail
+      closed and use full worker unload.
+    - Task 2 reviewed allocation, backup, sleep, wake, rollback and
+      destruction, strengthening cleanup for partial failures.
+    - Context destruction/recreation support is present, with
+      supported-path restrictions for auxiliary state.
+    - The custom control path exposes POST /internal/sleep and
+      POST /internal/wake on single-model server instances.
+    - Server-loop coordination waits for in-flight requests and slot
+      updates; requests remain blocked while model weights sleep.
+    - Failed transitions quarantine the server until worker unload.
+    - Failed VMM buffer destruction retains the orphaned resource record
+      in a process-wide cleanup list. The next VMM allocation retries
+      cleanup and fails closed if any earlier resource remains unreleased.
 
-    The current synchronous request path starts a worker, performs
-    inference, and unloads/stops the worker afterward.
+betterVRAMd-side implementation:
+    - LlamaCppBackend sends POST /internal/sleep and POST /internal/wake,
+      validates the returned lifecycle state and reports HTTP/network
+      failures.
+    - Static review confirms the server API-key middleware protects the
+      internal endpoints. LlamaCppBackend sends Authorization: Bearer
+      from the configured key file, and passes --api-key-file to the
+      server. /health remains public.
+    - Lifecycle HTTP requests use server_request_timeout_seconds
+      (default 300 seconds). HTTP error parsing accepts both top-level
+      and nested server error messages.
+    - WorkerProcess retains the server process and tracks awake,
+      sleeping, failed/quarantined and unloaded states.
+    - LifecycleController checks the selected resource configuration
+      before waking a retained model.
+    - Before SLEEP 2.0, llama_model totals all eligible VMM weight-buffer
+      sizes and checks aggregate backup bytes against host-available RAM,
+      VRAMD_MAX_RAM_MB and VRAMD_MEMORY_RESERVE_MB.
+    - Before WAKE, the manager checks VRAM feasibility for the retained
+      GPU placement without re-counting CPU weights already resident in
+      RAM. llama_model then totals exact VMM mapped sizes and checks
+      cudaMemGetInfo against VRAMD_MAX_VRAM_MB and
+      VRAMD_MINIMUM_FREE_VRAM_MB before restoring any physical backing.
+    - Linux uses MemAvailable from /proc/meminfo; Windows uses
+      GlobalMemoryStatusEx for RAM preflight. Unsupported RAM-query
+      platforms fail closed and use full worker unload rather than risk
+      overcommit.
+    - WorkerProcess passes max_ram_mb, memory_reserve_mb, max_vram_mb
+      and minimum_free_vram_mb from the active VRAMDConfig to
+      llama-server through its environment.
+    - Same-model requests reuse the retained server/model and wake it
+      before inference.
+    - A different-model request fully unloads the previous worker/model
+      before the manager obtains the next model's resource budget.
+    - A dead or quarantined retained worker is cleaned up before budget
+      calculation, preventing stale worker/backup allocations from
+      distorting model selection.
+    - VRAMDManager requests SLEEP 2.0 after each inference attempt.
+    - Failed wake triggers quarantine, full unload and normal model
+      load fallback from the registered storage file.
+    - Failed sleep triggers full worker unload; the next request loads
+      normally from permanent storage.
+    - Application shutdown remains a full teardown path.
+    - Model registration remains independent of loading and unloading.
 
-    The scheduler is a request queue. It does not currently provide
-    a persistent background inference loop in the inspected path.
+Failure and fallback behavior:
+    A failed or ambiguous server transition must not be treated as
+    success. The worker is quarantined. LifecycleController attempts
+    full process teardown before releasing the managed mapping. If
+    teardown fails, process references and model state remain tracked,
+    preventing another inference from using an uncertain worker.
 
-    The existing server load_model() function is a fresh model-load
-    path. It calls common_init_from_params(), creates model/context
-    state, initializes optional speculative and multimodal resources,
-    clears/rebuilds slots, initializes the batch and configures the
-    prompt cache.
-    
-    The common_init_result context API has been implemented in the
-    working tree. What remains is the server-side teardown and reconstruction around it.
+    At the VMM layer, failed buffer destruction keeps the resource
+    bookkeeping object reachable in an orphan registry. Subsequent
+    VMM allocation attempts retry those releases and refuse new VMM
+    allocations while any earlier cleanup remains incomplete. Final
+    process teardown remains the ultimate CUDA-resource cleanup boundary.
 
-    It is not suitable as the custom wake path because it loads a
-    new model rather than recreating a context from the retained model.
-    
-    The current request-scoped worker termination behavior is an implementation gap, not the approved target lifecycle. The target requires llama-server to remain running while the model is sleeping. The retained model and VMM buffer objects must remain alive so their RAM backups and reserved virtual addresses remain available for WAKE.
+Remaining verification:
+    - Runtime-confirm the endpoint response contract, API-key behavior
+      and transition timeout against the selected built llama-server
+      binary. Static source review confirms route states, middleware
+      protection, Bearer header handling and configured timeout.
+    - Confirm host-memory and cudaMemGetInfo queries and configured
+      RAM/VRAM limits on the supported Linux/WSL2 and Windows targets.
+    - The exact VRAM preflight covers VMM model weights. KV-cache,
+      context and scratch-memory overhead are not yet fully included in
+      ModelMemoryEstimator. Context recreation/allocation failure must
+      continue to quarantine and full-unload the worker.
+    - Confirm orphaned VMM cleanup retries after transient driver/context
+      failures and that new VMM allocations remain blocked until cleanup
+      succeeds.
+    - Confirm all unsupported server configurations are rejected or
+      routed through full unload/reload.
+    - Build and runtime verification remain deferred pending approval.
 
-COMMON_INIT_RESULT CHANGES
---------------------------
-
-The working-tree changes now include:
-
-    - Separate free_context() and recreate_context() operations.
-    - Retention of the effective llama_context_params used to create
-      the original context.
-    - Retention of CPU and batch CPU threadpool settings.
-    - Detachment and release of threadpools when freeing the context.
-    - Reattachment/recreation of threadpools after context recreation.
-    - Rebinding the retained sampler configuration pointer.
-    - Rejection of context recreation when ctx_other is non-null.
-
-Status:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
-
-These changes establish implementation work for retaining the model
-while replacing its context. They do not yet establish that every
-context-dependent server resource is safely released and recreated.
-
-SERVER SLOT FINDINGS
---------------------
-
-The inspected server_slot contains context-dependent state including:
-
-    - ctx_tgt and ctx_dft pointers.
-    - common_memory context pointers.
-    - sampler state attached to the target context.
-    - speculative decoding state.
-    - multimodal context and batch state.
-    - TTS context.
-    - realtime audio state.
-    - prompt and generation state.
-
-slot.reset() performs normal task/reset cleanup, including detaching
-the sampler from the target context and resetting several auxiliary
-objects.
-
-It does not by itself destroy and reconstruct every context-dependent
-resource or rebind all stored context pointers.
-
-common_memory is a wrapper containing raw context pointers. It must
-be initialized again with the recreated context.
-
-prompt_clear() operates on the context through common_memory and must
-only be called while the old context remains valid.
-
-The custom sleep teardown must therefore be a dedicated lifecycle
-operation. It must not assume that calling slot.reset() alone makes
-the slot safe to retain across context destruction.
-
-SERVER BATCH FINDINGS
----------------------
-
-server_batch owns a common_batch view constructed from llama_context.
-
-common_batch contains a context-bound llama_batch_ext object.
-
-server_batch.clear() clears batch contents but does not reconstruct
-that context-bound object.
-
-After context recreation, the server batch must be reinitialized
-against the new context. Clearing the old batch is insufficient.
-
-PROMPT CACHE AND CHECKPOINT FINDINGS
-------------------------------------
-
-The inspected prompt cache and prompt checkpoints store serialized
-sequence-state data in byte vectors together with prompt metadata.
-They do not store raw llama_context pointers.
-
-This makes retaining serialized prompt data across context recreation
-a possible implementation direction.
-
-However, compatibility of saved state with a recreated context has
-not been runtime-verified.
-
-Initial prototype restrictions remain:
-
-    - Speculative/draft context is excluded.
-    - Multimodal/mmproj is excluded.
-    - No claim is made that every prompt-cache entry can safely be
-      restored after context recreation.
-    - Prompt-cache preservation must be validated before it is relied
-      upon by the implementation.
-
-TARGET INTEGRATION
-------------------
-
-The intended sequence remains:
-
-    1. Reach a safe server execution point.
-    2. Stop accepting new inference work, wait for the active inference operation to finish, and confirm that all supported server slots and sessions are idle.
-    3. Complete outstanding GPU work.
-    4. Release or detach context-dependent slot resources while the
-       old context is still valid.
-    5. Free the llama context while retaining the model.
-    6. Sleep eligible CUDA weight buffers.
-    7. Keep the server process, retained model, VMM buffer objects, reserved virtual addresses, and RAM backups alive.
-    8. On wake, restore weight buffers before recreating the context.
-    9. Recreate the context from the retained model and saved parameters.
-   10. Reinitialize slots, common_memory references and server_batch.
-   11. Recreate or rebind any other required context-dependent state.
-   12. Resume request processing only after all restoration succeeds.
-   13. Keep llama-server and the retained model alive after WAKE and subsequent inference requests. Terminate the server and destroy the model only on explicit unload or application shutdown.
-
-The exact teardown and reinitialization responsibilities for every
-server_slot resource still require implementation.
-
-Failure handling:
-    Any partial teardown, sleep, wake or reinitialization failure must
-    prevent inference. The retained model must be treated as unusable
-    when safe recovery cannot be guaranteed. Use the approved cleanup
-    and full model reload fallback.
-
-Important:
-    The custom sleep/wake lifecycle is separate from the server's
-    ordinary fresh load_model() path.
+Testing status:
+    [NOT TESTED]
+    No builds, tests, model loads, inference or benchmarks were run.
 
 3.8 RAM CACHE AND OS PAGE CACHE
 -------------------------------
@@ -1302,66 +1325,32 @@ Safety restrictions:
 ======================================================================
 
 PRIORITY 1:
-    Complete the server-side sleep teardown design:
-        - Require all slots to be idle.
-        - Detach/destroy context-dependent resources safely.
-        - Preserve the retained model and approved serialized state.
-        - Free the old context only after dependent resources are handled.
+    Complete static review of Python worker/lifecycle cleanup and
+    unexpected server-exit recovery paths.
 
 PRIORITY 2:
-    Complete the server-side wake reconstruction design:
-        - Restore VMM weight buffers first.
-        - Recreate the context from retained parameters.
-        - Rebind common_memory and slot context references.
-        - Reinitialize server_batch/common_batch.
-        - Recreate or rebind other required context-dependent resources.
+    Verify the server endpoint response contract, API-key handling and
+    timeout/error behavior through static source review.
 
 PRIORITY 3:
-    Review the current model-level buffer traversal and transaction
-    handling for complete coverage, duplicate prevention and safe
-    partial-failure cleanup.
+    Complete KV-cache, context and scratch-memory estimation. The
+    current exact VRAM preflight covers VMM model weights only.
 
 PRIORITY 4:
-    Establish the safe server execution point for sleep/wake commands.
-    Do not execute lifecycle operations from an HTTP handler while
-    inference or dependent server operations are active.
+    Reconcile any remaining implementation/roadmap documentation
+    inconsistencies with PROJECT_MEMORY_ARCHITECTURE.txt.
 
 PRIORITY 5:
-    Design the betterVRAMd-to-llama.cpp lifecycle interface.
-
-PRIORITY 6:
-    Define the complete failure and full-reload fallback sequence.
-
-PRIORITY 7:
-    Reconcile the implementation with the approved architecture and
-    document actual implementation status.
-
-PRIORITY 8:
-    Obtain approval before further implementation changes.
-
-PRIORITY 9:
-    Perform separately authorized static, build and runtime verification.
-
-Reordering priorities:
-1. Finish model-level VMM buffer transaction and failure handling.
-2. Finish context teardown and recreation design.
-3. Finish server-side SLEEP 2.0 / WAKE operations.
-4. Establish the safe server execution point and slot/session eligibility checks.
-5. Define the Python-to-server lifecycle command contract.
-6. Integrate persistent server/model lifecycle into betterVRAMd.
-7. Define complete failure recovery and full-load fallback.
-8. Reconcile documentation and record actual verification.
-9. Obtain approval for builds and runtime testing.
+    Obtain explicit approval before builds, tests, inference, model
+    loads, benchmarks or memory-intensive experiments.
 
 Restrictions:
     - No builds or tests without explicit approval.
     - No inference tests, model loads or benchmarks without explicit
       approval.
     - No memory-intensive experiments without approval.
-    - Do not modify architecture or future-planning documents as part
-      of this implementation update.
+    - Do not change the approved architecture without explicit approval.
 
-======================================================================
 11. DEVELOPMENT HISTORY
 ======================================================================
 
@@ -1560,6 +1549,255 @@ FINDINGS:
 
 STATUS:
     Static source inspection only. No runtime verification.
+
+---------------------------------------------------------------------
+
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Reconciled the implementation status across the betterVRAMd and
+    llama.cpp repositories and recorded the task-batched commit/push
+    workflow.
+
+EVIDENCE:
+    User-provided handover describing VMM resource-safety work,
+    retained-model/context lifecycle work, and the corrected
+    manager-controlled POST /internal/sleep and POST /internal/wake
+    server path. Existing betterVRAMd source documentation still
+    records request-scoped worker teardown.
+
+STATUS:
+    Documentation update based on the supplied implementation
+    handover and existing betterVRAMd repository documentation.
+    No code, build or runtime verification was performed.
+
+LIMITATIONS:
+    Exact llama.cpp branch contents and commit state still require
+    cross-repository inspection. Endpoint behavior is not
+    build- or runtime-verified.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Implemented the initial betterVRAMd Python integration for the
+    manager-controlled SLEEP 2.0 / WAKE lifecycle.
+
+FILES:
+    vramd/inference/llama_cpp.py
+    vramd/worker/process.py
+    vramd/core/lifecycle.py
+    vramd/core/manager.py
+    PROJECT_DEV.txt
+    PROJECT_CONTEXT.txt
+    PROJECT_WORKFLOW.txt
+    PROJECT_MEMORY_IMPLEMENTATION.txt
+
+IMPLEMENTATION:
+    - Added HTTP controls for POST /internal/sleep and POST
+      /internal/wake.
+    - Added worker awake/sleeping/quarantined/unloaded state.
+    - Added retained-model wake and resource-feasibility selection.
+    - Added aggregate host-RAM preflight before VMM weight backup, using
+      configured RAM cap and reserve values passed to llama-server.
+    - Reused the same server/model for sequential same-model requests.
+    - Requested SLEEP 2.0 after each inference.
+    - Added full unload/reload fallback for failed wake and full unload
+      fallback for failed sleep.
+    - Preserved full teardown for model switching and shutdown.
+    - Reconciled architecture, implementation and workflow documentation.
+
+STATUS:
+    Source implementation and static review only. No build, test,
+    inference, model load or benchmark was run.
+
+LIMITATIONS:
+    Runtime compatibility with the selected custom llama-server binary,
+    endpoint behavior, VMM memory restoration and GPU memory reclamation
+    remain unverified.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Added aggregate RAM backup preflight and retained failed VMM
+    destruction records for cleanup retry in the llama.cpp branch.
+    Reconciled the overall implementation status and next priorities.
+
+EVIDENCE:
+    llama.cpp branch bettervramd-vmm:
+        RAM preflight, orphan cleanup registry and server lifecycle
+        source changes.
+
+    betterVRAMd branch vmm-sleep-wake:
+        Worker environment propagation and implementation/roadmap
+        documentation updates.
+
+STATUS:
+    Source-level implementation and static review only.
+    No build, test, inference, model load or benchmark was run.
+
+LIMITATIONS:
+    Host memory queries, backup allocation behavior, orphan cleanup
+    retries and end-to-end lifecycle remain runtime-unverified.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Corrected lifecycle status reporting for an unexpectedly exited or
+    quarantined worker. Removed transient commit hashes from the branch
+    summary so the handover records stable branch names.
+
+STATUS:
+    Source-level change and static review only. No tests were run.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Made the native idle-sleep disable explicit in the betterVRAMd
+    llama-server command by passing --sleep-idle-seconds -1.
+
+REASON:
+    The custom manager-controlled SLEEP 2.0 / WAKE path must be the
+    only idle lifecycle controller. The llama.cpp CLI default is also
+    -1, but an explicit argument prevents a future default change from
+    silently re-enabling native idle sleep.
+
+STATUS:
+    Source and documentation update only. No tests or builds were run.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Tightened model-level VMM buffer collection so sleep/wake is
+    permitted only when all non-host model weights are VMM-backed on
+    one physical CUDA device.
+
+REASON:
+    Collecting only the VMM subset could otherwise leave unsupported
+    non-VMM GPU weight buffers resident while reporting the model asleep.
+
+STATUS:
+    Source-level implementation and static review only.
+    No build, test, inference, model load or benchmark was run.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Added exact aggregate VMM wake preflight using mapped buffer sizes,
+    cudaMemGetInfo, configured max_vram_mb and minimum_free_vram_mb.
+    WorkerProcess now passes all four RAM/VRAM budget values to
+    llama-server.
+
+STATUS:
+    Source-level implementation and static review only.
+    No build, test, inference, model load or benchmark was run.
+
+LIMITATIONS:
+    Free VRAM can change after preflight. Per-buffer restore failure
+    still uses transaction rollback and server quarantine.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Changed manager request execution so a different or cleanup-required
+    retained worker is fully unloaded before resource budget calculation
+    and new-model configuration selection.
+
+REASON:
+    The previous sleeping model's pageable-RAM backups must not make a
+    feasible next model appear infeasible.
+
+STATUS:
+    Source-level implementation and static review only.
+    No tests or runtime verification were performed.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Changed same-model wake feasibility to evaluate the retained GPU
+    placement without treating already-resident CPU model weights as
+    a new RAM allocation.
+
+SAFETY:
+    Python checks the retained placement's estimated VRAM requirement.
+    llama.cpp independently checks exact mapped VMM bytes and free VRAM
+    before restoring any buffer.
+
+STATUS:
+    Source-level implementation and static review only.
+    No tests or runtime verification were performed.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Recorded the remaining memory-estimation limitation: exact VMM
+    wake preflight covers model-weight mappings, while KV-cache,
+    context and scratch-memory overhead are not yet fully estimated.
+
+SAFETY:
+    Context recreation/allocation failures remain quarantined and use
+    full worker unload/reload. No runtime guarantee is claimed.
+
+STATUS:
+    Documentation update only. No tests or builds were run.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Completed static review of internal endpoint response states,
+    API-key middleware, bearer header handling and lifecycle request
+    timeout configuration.
+
+STATUS:
+    Source-level contract reviewed. Built-binary and runtime behavior
+    remain unverified.
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-02
+
+CHANGE:
+    Corrected lifecycle status reporting so a normally stopped worker
+    reports unloaded rather than cleanup_required. A dead, quarantined
+    or unassociated tracked process still reports cleanup_required.
+
+STATUS:
+    Source-level implementation and static review only.
+    No tests or runtime verification were performed.
 
 ---------------------------------------------------------------------
 

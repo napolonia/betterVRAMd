@@ -267,6 +267,7 @@ class VRAMdManager:
             "cached_models": lifecycle_status["cached_models"],
             "active_model": lifecycle_status["active_model"],
             "worker_running": lifecycle_status["worker_running"],
+            "model_state": lifecycle_status["model_state"],
             "scheduler": self.scheduler.get_status(),
             "last_error": self.last_error,
         }
@@ -532,45 +533,43 @@ class VRAMdManager:
         return completed.result
 
     def execute_next(self) -> InferenceRequest | None:
-        """Execute one queued request with its own model lifecycle."""
-
+        """Execute one request, sleeping retained weights after completion."""
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "VRAMDManager must be running to execute inference."
                 )
-            # Recover residual resources before accepting another request.
-            self.lifecycle.shutdown()
-
             request = self.scheduler.next_request()
-
             if request is None:
                 return None
-
             execution_error: Exception | None = None
             result = None
-            load_attempted = False
-
+            model_ready = False
             try:
-                # Reject unknown models before attempting lifecycle cleanup.
                 self.model_registry.get(request.model_name)
 
-                budget = self.get_resource_budget()
+                # Release a different or unusable retained worker before
+                # measuring resources for the next model.
+                if self.lifecycle.active_model != request.model_name:
+                    self.lifecycle.shutdown()
+                elif (
+                    self.lifecycle.get_model_state(request.model_name)
+                    == "cleanup_required"
+                ):
+                    self.lifecycle.shutdown()
 
-                load_attempted = True
-                self.lifecycle._load_model(
+                budget = self.get_resource_budget()
+                self.lifecycle.prepare_model_for_inference(
                     name=request.model_name,
                     budget=budget,
                     gpu=self.config.gpu_offload,
                 )
-
+                model_ready = True
                 backend = self.lifecycle.backend
-
                 if backend is None or not backend.is_ready():
                     raise RuntimeError(
                         "The active inference backend is unavailable."
                     )
-
                 result = backend.generate(
                     request.prompt,
                     max_tokens=request.max_tokens,
@@ -579,33 +578,24 @@ class VRAMdManager:
                     stop=request.stop,
                     timeout=request.timeout,
                 )
-
             except Exception as exc:
                 execution_error = exc
-
             finally:
-                if load_attempted:
+                if model_ready:
                     try:
-                        self.lifecycle._unload_model(request.model_name)
+                        self.lifecycle.sleep_model(request.model_name)
                     except Exception as cleanup_error:
                         if execution_error is None:
                             execution_error = cleanup_error
                         else:
                             execution_error = RuntimeError(
                                 f"{execution_error}; "
-                                f"cleanup also failed: {cleanup_error}"
+                                f"post-inference cleanup also failed: "
+                                f"{cleanup_error}"
                             )
-
             if execution_error is not None:
-                return self.scheduler.fail(
-                    request.request_id,
-                    str(execution_error),
-                )
-
-            return self.scheduler.complete(
-                request.request_id,
-                result,
-            )
+                return self.scheduler.fail(request.request_id, str(execution_error))
+            return self.scheduler.complete(request.request_id, result)
 
         
     # Model management.
