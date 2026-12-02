@@ -139,9 +139,10 @@ IMPLEMENTED IN SOURCE (NOT RUNTIME-VERIFIED):
   calculation; application shutdown remains full teardown.
 
 CURRENT REVIEW:
-- Review the static retryability classification: only a valid sleeping
-  VMM buffer state with successful rollback, or a context-construction
-  failure that returned no partial context, may be retried once.
+- Review the static retryability classification: a valid sleeping VMM
+  buffer with successful rollback, a host-memory preflight failure after
+  weights are fully restored, or a context-construction failure that
+  returned no partial context may be retried once.
 - Confirm unsafe/uncertain states remain non-retryable and lead to
   quarantine/full unload after the bounded retry.
 - Review the host-memory preflight's fail-closed behavior and the fact
