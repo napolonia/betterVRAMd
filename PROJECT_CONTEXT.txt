@@ -251,10 +251,20 @@ They are distinct from the operating-system file page cache.
 GPU VRAM is used by the inference backend during active inference
 according to the selected CPU/GPU configuration.
 
-When the inference request completes, the backend must be stopped
-so that its process-owned GPU allocations can be released.
+When the request completes, betterVRAMd requests SLEEP 2.0. llama.cpp
+destroys context/KV/compute allocations, backs up eligible VMM model
+weights to pageable RAM and releases their physical VRAM backing.
+The llama-server process, model object, VMM buffer objects and reserved
+virtual addresses may remain alive while asleep.
 
-Actual GPU memory reclamation should be verified where possible.
+The next request must wake the model before inference. The server may
+report "awake" only after weights are restored and context recreation
+succeeds.
+
+Full worker termination remains the cleanup path for model switching,
+explicit unload, application shutdown and failed/uncertain transitions.
+Actual GPU memory reclamation should be verified where possible; small
+CUDA runtime/process overhead may remain.
 
 02.7 MEMORY DISTINCTIONS
 
@@ -498,9 +508,11 @@ level.
 
 It must not rely solely on assumptions made by the inference backend.
 
-05.6 INFERENCE-SCOPED RESIDENCY
+05.6 INFERENCE-SCOPED VRAM RESIDENCY
 
-Model residency exists only for the duration of an inference request.
+Physical inference-model VRAM residency exists only for the duration
+of an inference request. An eligible worker/server and model object
+may remain alive between sequential requests while asleep.
 
 The general lifecycle is:
 
@@ -513,35 +525,37 @@ The general lifecycle is:
     OPEN / REUSE FILE MAPPING
              |
              v
-    START INFERENCE BACKEND
+    START WORKER AND LOAD MODEL IF NOT RETAINED
              |
              v
-    LOAD MODEL INTO BACKEND
+    WAKE RETAINED MODEL IF ASLEEP
+             |
+             v
+    WAIT UNTIL MODEL AND CONTEXT ARE READY
              |
              v
     EXECUTE ONE INFERENCE REQUEST
              |
              v
-    STOP INFERENCE BACKEND
+    CAPTURE RESULT
              |
              v
-    RELEASE PROCESS-OWNED RAM/VRAM
+    REQUEST SLEEP 2.0
              |
              v
-    CLOSE MANAGED MAPPING WHEN APPROPRIATE
+    FREE CONTEXT/KV/COMPUTE AND ELIGIBLE VRAM BACKING
              |
              v
-    MODEL FILE REMAINS ON SSD/HDD
+    KEEP WORKER/MODEL OBJECTS IF SLEEP SUCCEEDED
              |
              v
-    OS MAY RETAIN USEFUL FILE PAGES IN RAM
+    FULL UNLOAD ON MODEL SWITCH, SHUTDOWN OR FAILURE
 
-The operating system may retain file pages after the inference
-backend has stopped.
+SLEEP 2.0 uses explicit pageable-RAM backups for eligible GPU model
+weights. This is separate from the operating-system file page cache.
 
-The next request may benefit from those pages if they remain cached.
-
-The application must not guarantee this outcome.
+The operating system may retain model-file pages in its page cache,
+but the application must not guarantee that they remain cached.
 
 ===============================================================================
 
@@ -1199,14 +1213,16 @@ are released.
 
 LifecycleController coordinates model lifecycle decisions.
 
-WorkerProcess creates and terminates the inference server process.
+WorkerProcess creates, monitors and terminates the inference server.
 
 LlamaCppBackend communicates with the running server.
 
-The server is stopped after each inference request.
+After each request, betterVRAMd requests SLEEP 2.0. The worker/server
+may remain alive while eligible model weights are asleep and the
+context/KV/compute allocations have been released.
 
-Server termination is the primary process-level mechanism for
-releasing backend-owned GPU and CPU allocations.
+Full server termination is used for model switching, explicit unload,
+application shutdown and failed/uncertain lifecycle recovery.
 
 Only one inference worker/server may be active at any time.
 
@@ -1216,48 +1232,41 @@ Only one inference model may be active at any time.
 
 Each inference request follows this general sequence:
 
-[01] Resolve the requested model.
-[02] Validate model availability.
-[03] Observe system and GPU resources.
-[04] Calculate ResourceBudget.
-[05] Inspect metadata or reuse valid metadata.
-[06] Estimate model requirements.
-[07] Select a feasible CPU/GPU configuration.
-[08] Open or reuse the required model mapping.
-[09] Start WorkerProcess.
-[10] Wait for backend readiness.
-[11] Execute exactly one inference request.
-[12] Capture the result or inference error.
-[13] Stop WorkerProcess.
-[14] Release process-owned resources.
-[15] Close the managed mapping when appropriate.
-[16] Verify cleanup where possible.
-[17] Return the result or report the error.
+[01] Resolve and validate the requested model.
+[02] Observe system and GPU resources.
+[03] Calculate ResourceBudget and select a feasible configuration
+     when a full model load is required.
+[04] Reuse the retained worker/model when the same model is asleep;
+     otherwise start the worker and load the model.
+[05] Wait for successful wake or initial backend readiness.
+[06] Execute exactly one inference request.
+[07] Capture the result or inference error.
+[08] Request SLEEP 2.0 after the request.
+[09] On successful sleep, retain the worker/model asleep. On failed
+     sleep, quarantine and fully unload the worker.
+[10] Verify lifecycle state and cleanup where possible.
+[11] Return the result or report the error.
 
-The unload operation must be attempted after:
+A failed wake must never permit inference. The manager quarantines the
+worker and uses full unload/reload recovery. A cleanup failure remains
+visible and blocks new inference.
 
-- Successful inference.
-- Backend failure.
-- Request timeout.
-- Inference exception.
-- Cancellation.
-- Interruption, where cleanup can be performed safely.
-
-A cleanup failure must remain visible.
-
-A new request must not begin while the previous worker remains
-tracked as active.
+A new request must not begin while the previous worker is tracked as
+active or cleanup-required.
 
 10.8 SEQUENTIAL REQUESTS
 
 Multiple inference requests are supported sequentially.
 
-Each request receives its own inference lifecycle.
+For another request using the same model, betterVRAMd wakes the
+retained model and waits for the server to confirm full readiness.
+After inference, it requests SLEEP 2.0 again.
 
-The next request may reuse OS-cached model-file pages if Linux
-has retained them.
+A request for a different model requires full unload of the previous
+worker before the next model's resource budget is calculated.
 
-It must not depend on the previous inference worker remaining alive.
+A failed wake triggers quarantine and full unload/reload recovery.
+OS page-cache reuse may help a full reload, but is never guaranteed.
 
 ===============================================================================
 
@@ -2079,7 +2088,10 @@ Model Format   : GGUF
 - Resource budgeting must precede loading decisions.
 - Memory estimates are preliminary, not guarantees.
 - GPU memory reclamation must be verified where possible.
-- Inference resources must be released after every request.
+- Inference context/KV/compute allocations and eligible model-weight
+  physical VRAM backing must be released after every request.
+- An eligible worker/server and model object may remain alive while
+  the model is asleep and its physical VRAM backing is released.
 
 14.3 MODEL STORAGE AND MEMORY
 
@@ -2097,12 +2109,20 @@ Model Format   : GGUF
 
 14.4 INFERENCE LIFECYCLE
 
-- Model residency is limited to one inference request.
-- Each request starts the backend and loads its model.
-- Each request stops the backend after inference.
-- The same rule applies to direct and queued inference.
+- Physical VRAM residency is limited to the active inference request.
+- A successful request is followed by manager-controlled SLEEP 2.0.
+- The worker/server and llama_model may remain alive while asleep.
+- Sleep destroys context/KV/compute allocations and releases physical
+  VRAM backing for eligible model weights; VMM virtual addresses remain
+  reserved and weight backups are held in ordinary pageable RAM.
+- The next request must wake the retained model before inference.
+- Wake succeeds only after model weights are restored and the context,
+  KV cache and compute resources are recreated successfully.
+- Failed or uncertain sleep/wake transitions require worker quarantine
+  and full unload/reload recovery.
+- Full unload occurs on explicit unload, model switch, application
+  shutdown or failed lifecycle recovery.
 - Chat messages are separate inference requests.
-- The model is not kept resident between chat messages.
 - Conversation history may remain in application memory.
 - Later requests may benefit from OS page-cache reuse.
 - No component may bypass single-model or single-worker enforcement.
@@ -2122,7 +2142,9 @@ Model Format   : GGUF
 - Terminal request history is subject to configurable retention.
 - Queued and running requests must never be pruned.
 - The scheduler does not own backend dispatch or worker lifecycle.
-- Each executed request must complete its own load/execute/unload cycle.
+- Each executed request must complete its own wake-or-load / execute /
+  sleep cycle; full unload is reserved for explicit unload, model switch,
+  shutdown or failed lifecycle recovery.
 - Continuous background execution remains future integration work.
 - Requests must not trigger overlapping model-loading operations.
 
@@ -2566,20 +2588,33 @@ These are execution configurations, not persistent residency states.
 After inference finishes, the backend is stopped regardless of
 which configuration was used.
 
-17.3 UNLOADED / INACTIVE STATE
+17.3 SLEEPING AND FULLY UNLOADED STATES
 
-When no inference request is executing:
+SLEEPING STATE
 
-- No inference worker should remain active.
-- No inference model should remain loaded in the backend.
-- Backend-owned GPU allocations should have been released.
-- Backend-owned CPU allocations should have been released.
-- The permanent model file remains on SSD/HDD.
+When no inference request is executing and the same model is retained:
+
+- The worker/server and llama_model object may remain alive.
+- VMM buffer objects and reserved virtual addresses remain owned
+  by the retained model.
+- Eligible GPU model weights have pageable-RAM backups and no
+  physical VRAM backing.
+- The inference context, KV cache and compute allocations are freed.
+- No inference may be dispatched until a successful WAKE completes.
+
+FULLY UNLOADED STATE
+
+After explicit unload, model switching, application shutdown or
+failed/uncertain lifecycle recovery:
+
+- The worker/server process is stopped.
+- The model and VMM buffer objects are destroyed.
+- Model-related physical VRAM allocations and RAM backups are released.
 - Managed mmap mappings may be closed.
-- Linux may retain useful file pages in its page cache.
+- Linux may retain useful model-file pages in its page cache.
 
-An inactive model is not considered resident merely because
-some of its file pages remain in system RAM.
+An inactive model is not considered resident merely because some
+model-file pages remain in system RAM.
 
 17.4 GPU OFFLOAD POLICY
 
@@ -2693,54 +2728,58 @@ subprocess.
 
 17.9 RAM CACHE AND MODEL REUSE
 
-The permanent model file remains on SSD/HDD.
+The permanent model file remains on SSD/HDD. Linux may place its
+file pages in the OS page cache during model access.
 
-During model access, Linux may place file pages in its page cache.
+SLEEP 2.0 uses a separate, explicit pageable-RAM backup for eligible
+GPU-resident model weights. This is not the OS file page cache and
+does not replace the permanent model file.
 
-After inference:
+Before destroying the inference context, llama.cpp captures the
+live context/KV and scheduler compute VRAM footprint for the next
+wake preflight. Sleep then:
 
-- The worker is stopped.
-- Backend-owned memory is released.
-- The managed mmap mapping may be closed.
-- OS page-cache pages may remain available.
-- Linux may reclaim those pages when memory is needed.
+- Frees context-dependent allocations, including KV and compute buffers.
+- Copies eligible GPU model weights to ordinary pageable RAM.
+- Releases their physical VRAM backing while retaining VMM virtual
+  address reservations and model buffer objects.
+- Keeps the worker/server and llama_model alive when sleep succeeds.
 
-A later inference request may reuse cached file pages.
+On WAKE, llama.cpp checks exact VMM weight restore bytes plus the
+captured context/compute VRAM requirement and configured free-VRAM
+reserve before restoring weights. It recreates the context afterward.
+The server reports "awake" only after context recreation succeeds.
 
-If pages are no longer cached, Linux reads them from storage again.
+Full unload stops the worker and releases model/VMM objects and RAM
+backups. The OS may still retain model-file pages in its page cache.
 
-The application must not assume that cached pages remain available.
-
-The application must not create an additional persistent RAM copy
-of every registered model.
-
-The application must not assume that VRAM contents can be directly
-transferred into system RAM.
+The application must not assume that cached file pages remain available
+or create an additional permanent RAM copy of every registered model.
 
 17.10 CHAT AND CONVERSATION CONTEXT
 
-Conversation history is separate from model residency.
+Conversation history is separate from model and VRAM residency.
 
-A chat session may remain open while the inference backend is stopped
-between messages.
+A chat session may remain open while the worker/server remains alive
+with the model asleep between messages.
 
 For each user message:
 
 [01] Preserve conversation history in the application.
 [02] Prepare the required model input and conversation context.
-[03] Evaluate resources.
-[04] Start the inference backend.
-[05] Load the model.
+[03] Evaluate current resources.
+[04] Wake the retained model, or start the worker and load it if
+     no retained model is available.
+[05] Wait until the server confirms the model and context are ready.
 [06] Execute the message's inference request.
 [07] Capture the generated response.
-[08] Stop the inference backend.
-[09] Release backend-owned resources.
-[10] Preserve updated conversation history.
+[08] Request SLEEP 2.0 and release context/KV/compute and eligible
+     physical VRAM backing.
+[09] Preserve updated conversation history.
 
-The next message starts a new inference lifecycle.
-
-Conversation history may remain in application memory, but the
-model itself must not remain loaded between messages.
+The next message wakes the same retained model when possible.
+Conversation history may remain in application memory while the model
+is asleep; physical inference VRAM allocations do not remain resident.
 
 17.11 IMPLEMENTATION STATUS
 
@@ -2750,10 +2789,12 @@ The following are established architectural decisions:
 - Hybrid CPU/GPU inference.
 - Maximum GPU offloading when feasible.
 - Automatic GPU offload selection.
-- Inference-scoped model residency.
-- Mandatory backend shutdown after every request.
+- Inference-scoped physical VRAM residency.
+- Manager-controlled SLEEP 2.0 after each request when eligible.
+- Retention of the worker/model object while asleep.
+- Full unload on model switch, explicit unload, shutdown or failure.
 - Opportunistic OS page-cache reuse.
-- Separation between conversation history and model residency.
+- Separation between conversation history and model/VRAM residency.
 
 Implementation status is maintained in PROJECT_DEV.txt.
 
@@ -2862,21 +2903,24 @@ Missing model files must be reported as unavailable.
 
 18.4 MODEL LIFECYCLE OPERATIONS
 
-Model loading and unloading are controlled internally
+Model loading, sleeping, waking and unloading are controlled internally
 by the inference lifecycle.
 
 A user request to execute inference triggers:
 
-- Resource evaluation.
-- Configuration selection.
-- Model mapping as required.
-- Backend startup.
-- Model loading.
+- Resource evaluation and configuration selection when a full load
+  is required.
+- Reuse of the retained worker/model when the same model is asleep.
+- Backend startup and model loading when no retained model is available.
+- A successful WAKE before inference when the model is retained.
 - Inference execution.
-- Backend shutdown.
-- Resource cleanup.
+- Manager-controlled SLEEP 2.0 after the request.
+- Full unload on model switch, explicit unload, shutdown or failed
+  lifecycle recovery.
 
-The model must not remain loaded after the request finishes.
+The worker/model object may remain alive after a successful sleep,
+but model-related physical VRAM backing and context allocations must
+not remain resident between requests.
 
 18.5 ONE-SHOT INFERENCE: RUN
 
@@ -2890,17 +2934,18 @@ Execution sequence:
 
 [01] Resolve and validate the model.
 [02] Evaluate resource requirements.
-[03] Select a feasible configuration.
+[03] Select a feasible configuration when a full load is required.
 [04] Open or reuse the required model mapping.
-[05] Start the inference backend.
-[06] Load the model.
+[05] Wake the retained model, or start the worker and load it if
+     no retained model is available.
+[06] Wait for the backend to confirm model/context readiness.
 [07] Execute one inference request.
 [08] Capture the generated output.
-[09] Stop the worker.
-[10] Release backend-owned resources.
-[11] Close the managed mapping when appropriate.
-[12] Verify resource release where possible.
-[13] Return the generated output.
+[09] Request SLEEP 2.0 after the request.
+[10] Keep the worker/model asleep if sleep succeeds; otherwise
+     quarantine and fully unload.
+[11] Verify lifecycle state where possible.
+[12] Return the generated output.
 
 Unloading must occur after successful execution, inference failure,
 timeout or interruption wherever cleanup can be performed safely.
@@ -2913,10 +2958,10 @@ Command:
 
 vramd chat -m MODEL
 
-The chat command provides a persistent conversation session.
-
-The conversation session may remain open, but the inference backend
-must not remain resident between messages.
+The chat command provides a persistent conversation session. The
+worker/server may remain alive with the same model asleep between
+messages, while inference context and physical model VRAM backing
+are released after each request.
 
 Execution sequence:
 
@@ -2925,20 +2970,22 @@ Execution sequence:
 [03] Accept a user message.
 [04] Preserve and prepare conversation history.
 [05] Submit the message through InferenceScheduler.
-[06] Start a new inference lifecycle.
-[07] Execute the message.
-[08] Capture the generated response.
-[09] Stop the worker and release backend resources.
-[10] Update conversation history.
-[11] Return to the message input prompt.
-[12] Repeat for the next message.
+[06] Wake the retained model, or load it if no retained model exists.
+[07] Wait for successful model/context readiness.
+[08] Execute the message.
+[09] Capture the generated response.
+[10] Request SLEEP 2.0; retain the worker/model if sleep succeeds.
+[11] Update conversation history.
+[12] Return to the message input prompt.
+[13] Repeat for the next message.
 
-When the conversation ends, conversation resources are cleaned up
-according to conversation policy.
+A failed wake must block inference and trigger quarantine plus
+full unload/reload recovery. When the conversation ends, the worker
+is fully shut down and conversation resources are cleaned up.
 
-The model is not kept resident between messages.
-
-A later message may benefit from Linux page-cache reuse.
+The model's physical VRAM backing and context are not kept resident
+between messages. A later full reload may benefit from Linux
+page-cache reuse.
 
 18.7 CONVERSATION MANAGEMENT
 
@@ -2958,8 +3005,9 @@ Conversation management is independent of the CLI.
 Future HTTP API and Web interfaces should use the same
 ConversationManager without duplicating conversation logic.
 
-Conversation history may remain in system memory while the
-inference backend is inactive.
+Conversation history may remain in system memory while the model
+is asleep. The worker/server may remain alive, but the model's
+physical VRAM backing and inference context are released.
 
 Conversation history is not model residency.
 
