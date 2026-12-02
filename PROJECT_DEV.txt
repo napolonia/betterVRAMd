@@ -782,7 +782,8 @@ Implemented:
 - Zero-history-limit execution result handling.
 
 Implemented:
-- Inference-scoped physical VRAM residency through manager request execution, retaining the sleeping worker/model when eligible.
+- Inference-scoped physical VRAM residency through manager request
+  execution, retaining the sleeping worker/model when eligible.
 - Post-inference SLEEP 2.0 and full-unload fallback.
 - No persistent manager/CLI load command. Manager load/unload
   convenience wrappers remain commented out; LifecycleController
@@ -1045,8 +1046,10 @@ Before accepting lifecycle or execution integration, account for:
 [08] Controlled model unloading.
 [09] GPU memory reclamation verification, where possible.
 [10] Failure handling and cleanup.
-[11] Inference-scoped physical VRAM residency, with retained sleeping worker/model when eligible.
-[12] Mandatory post-inference SLEEP 2.0 attempt on success/failure; full unload when sleep is unsupported or fails.
+[11] Inference-scoped physical VRAM residency, with retained sleeping
+     worker/model when eligible.
+[12] Mandatory post-inference SLEEP 2.0 attempt on success/failure;
+     full unload when sleep is unsupported or fails.
 [13] Separation of mmap lifetime and OS page-cache lifetime.
 [14] Separation of registered models and actively loaded models.
 [15] Correct cleanup behavior when unrelated component shutdown fails.
