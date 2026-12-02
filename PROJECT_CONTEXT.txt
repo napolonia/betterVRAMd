@@ -2975,8 +2975,10 @@ Execution sequence:
 [11] Verify lifecycle state where possible.
 [12] Return the generated output.
 
-Unloading must occur after successful execution, inference failure,
-timeout or interruption wherever cleanup can be performed safely.
+SLEEP 2.0 must be attempted after successful execution, inference
+failure, timeout or interruption when the model is eligible. Full
+unload is required when sleep is unsupported, fails or cleanup is
+uncertain.
 
 Each run invocation represents an independent inference lifecycle.
 
