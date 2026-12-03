@@ -1021,3 +1021,36 @@ workers are future work.
 
 Tests/builds/inference were not run. Continue static review and documentation
 alignment; user approval remains required before verification.
+
+
+===============================================================================
+PERSISTENT REGISTRY / CLI SESSION REVIEW - 2026-12-03
+===============================================================================
+
+Completed the static review of persistent model registration and the
+application-session lifecycle on vmm-sleep-wake.
+
+- Startup restores model metadata only; it does not load model weights.
+- The interactive shell is the persistent CLI session boundary.
+- Register, run, chat, unload and unregister commands share the shell's
+  manager instance.
+- Inference sleeps the retained model; a later request wakes it.
+- Explicit unload releases worker/mappings but preserves registration.
+- Unregister cleans up resources before deleting the registration.
+- Failed cleanup prevents unregister; failed manifest persistence restores
+  the in-memory registration even if resources were already released.
+- Switching models fully unloads the old model before loading the new one.
+- Standalone commands remain process-scoped and clean up on exit.
+- Only one sleeping model is retained; multi-model sleeping remains future
+  work.
+
+Documentation now lists the explicit unload command and records the reviewed
+session lifecycle. No code change was required by this review. All added
+registry/session tests remain unexecuted. No builds, tests, model loads or
+inference were run.
+
+NEXT:
+Continue the remaining source review and then prepare the consolidated local
+verification checklist. Do not execute builds or tests; the user performs
+verification after explicit approval.
+===============================================================================
