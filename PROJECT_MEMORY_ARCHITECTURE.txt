@@ -742,3 +742,39 @@ If VMM is unavailable, use normal unload/reload behavior.
 If GGML_CUDA_ENABLE_UNIFIED_MEMORY is enabled, the initial sleep mechanism must be disabled for that configuration or use a compatible explicitly validated path.
 
 Multi-GPU access and peer mapping remain outside the initial prototype.
+
+
+===============================================================================
+APPROVED RESOURCE-BUDGET PREFLIGHT CLARIFICATION - 2026-12-03
+===============================================================================
+
+The configured maximum budgets apply to the complete managed resource
+footprint that the retained wake path recreates, not only to model
+weights.
+
+VRAM:
+- Count all mapped retained GPU model-weight buffers.
+- Add the GPU context and scheduler compute allocations required after
+  wake.
+- The combined amount must fit VRAMD_MAX_VRAM_MB.
+- Independently check actual free CUDA memory for the weight buffers
+  that still need restoration plus context/compute allocations.
+- Preserve VRAMD_MINIMUM_FREE_VRAM_MB after those allocations.
+
+System RAM:
+- VMM weight backups must fit VRAMD_MAX_RAM_MB and preserve
+  VRAMD_MEMORY_RESERVE_MB before sleep releases physical VRAM backing.
+- Recreated host context/KV/compute/output allocations must also fit
+  VRAMD_MAX_RAM_MB and preserve the configured system RAM reserve.
+- File-backed model pages remain OS-managed and opportunistic; they are
+  not guaranteed or pinned by this budget.
+
+A preflight is advisory, not a guarantee against allocations by other
+processes between checking and allocating. Every actual VMM map,
+restore and context-creation failure must still be handled by the
+transactional rollback/quarantine/full-unload rules above.
+
+The current implementation remains weights-only for retained sleep:
+KV/context-dependent state is discarded and rebuilt on wake. Preserving
+KV cache or multiple sleeping models remains out of scope unless
+separately approved.
