@@ -1142,3 +1142,49 @@ Next sequence:
 The kernel diagnostic is committed on the existing llama.cpp branch
 `bettervramd-vmm`. No new branches were created. The inference root cause
 remains unproven; no runtime test of the new diagnostic has been performed.
+
+
+
+===============================================================================
+FAILED INFERENCE RECOVERY - 2026-12-03
+===============================================================================
+
+Corrected the post-inference lifecycle after the first-inference timeout
+investigation.
+
+Previous behaviour:
+- VRAMDManager requested SLEEP 2.0 from a finally block after every request,
+  including failed and timed-out generation.
+- A timed-out HTTP request does not prove llama-server stopped processing
+  its task. Sending SLEEP in that state makes the server cancel/drain a
+  potentially stuck task and can block the lifecycle request.
+
+Current behaviour:
+- Successful inference: request SLEEP 2.0 and retain the worker as before.
+- Failed inference after worker readiness: skip SLEEP, quarantine the worker,
+  and attempt full worker/process-group shutdown.
+- The model mapping is released only if worker shutdown succeeds.
+- If shutdown fails, the worker remains tracked and quarantined; it cannot
+  be reused as a healthy awake worker. Cleanup remains explicitly required.
+- Failures before the worker becomes ready continue through the existing
+  startup/load recovery path.
+
+Added mocked regression coverage for:
+- generation failure skips sleep and invokes worker abort/unload;
+- cleanup failure is appended to the original inference failure;
+- lifecycle quarantines before shutdown;
+- failed shutdown leaves the worker quarantined.
+
+This avoids the unsafe sleep request after a failed inference. It does NOT
+guarantee that Linux/WSL can terminate a process stuck in an uninterruptible
+GPU-driver wait; in that case process-group cleanup still fails closed and
+the mapping is retained rather than falsely reported as released.
+
+Source changes and tests are committed but NOT executed. No builds, tests,
+server starts, model loads, inference or GPU operations were run.
+
+NEXT:
+Review the diff and prepare the focused local Python test command. Keep
+GPU/runtime verification gated until the user has recovered the host and
+explicitly approves it.
+===============================================================================
