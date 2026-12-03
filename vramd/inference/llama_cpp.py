@@ -12,7 +12,7 @@ import os
 import socket
 import time
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -296,6 +296,174 @@ class LlamaCppBackend(InferenceBackend):
     def wake_model(self) -> None:
         """Restore retained GPU weights before the next inference."""
         self._post_lifecycle("/internal/wake", "awake")
+
+    def _post_json(
+        self,
+        endpoint: str,
+        payload: dict,
+        timeout: float | None = None,
+    ) -> dict:
+        """POST JSON to a llama-server utility endpoint."""
+        request = Request(
+            f"{self.base_url}{endpoint}",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=self._headers(),
+            method="POST",
+        )
+        try:
+            with urlopen(
+                request,
+                timeout=timeout if timeout is not None else self.request_timeout,
+            ) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            if exc.code in (502, 503, 504):
+                raise BackendUnavailableError(
+                    f"llama-server unavailable (HTTP {exc.code}) at {endpoint}."
+                ) from exc
+            raise InferenceRequestError(
+                f"llama-server utility request failed (HTTP {exc.code}) at {endpoint}."
+            ) from exc
+        except (TimeoutError, socket.timeout) as exc:
+            raise InferenceTimeoutError(
+                f"llama-server utility request timed out at {endpoint}."
+            ) from exc
+        except URLError as exc:
+            if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+                raise InferenceTimeoutError(
+                    f"llama-server utility request timed out at {endpoint}."
+                ) from exc
+            raise BackendUnavailableError(
+                f"Could not communicate with llama-server at {endpoint}."
+            ) from exc
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise InferenceRequestError(
+                f"Invalid response from llama-server at {endpoint}."
+            ) from exc
+
+        if not isinstance(data, dict):
+            raise InferenceRequestError(
+                f"llama-server returned an invalid response at {endpoint}."
+            )
+        return data
+
+    def generate_messages(
+        self,
+        messages: Sequence[Mapping[str, str]],
+        *,
+        max_tokens: int = 512,
+        temperature: float = 0.7,
+        top_p: float = 0.95,
+        stop: Sequence[str] | None = None,
+        timeout: float | None = None,
+    ) -> InferenceResult:
+        """Format structured messages and trim whole old turns to fit context."""
+        if (
+            isinstance(messages, (str, bytes))
+            or not isinstance(messages, Sequence)
+            or not messages
+        ):
+            raise ValueError("messages must be a non-empty sequence.")
+
+        if (
+            not isinstance(max_tokens, int)
+            or isinstance(max_tokens, bool)
+            or max_tokens < 1
+        ):
+            raise ValueError("max_tokens must be a positive integer.")
+
+        normalized = []
+        for message in messages:
+            if not isinstance(message, Mapping):
+                raise TypeError("Each message must be a mapping.")
+            role = message.get("role")
+            content = message.get("content")
+            if role not in {"system", "developer", "user", "assistant"}:
+                raise ValueError(f"Unsupported chat role: {role!r}")
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("Message content cannot be empty.")
+            normalized.append({"role": role, "content": content})
+
+        system_messages = [
+            item for item in normalized
+            if item["role"] in {"system", "developer"}
+        ]
+        turns: list[list[dict[str, str]]] = []
+        for item in normalized:
+            if item["role"] in {"system", "developer"}:
+                continue
+            if item["role"] == "user":
+                turns.append([item])
+            elif turns:
+                turns[-1].append(item)
+            else:
+                raise ValueError(
+                    "Conversation messages must begin with a user message."
+                )
+
+        if not turns:
+            raise ValueError("Chat messages must include a user message.")
+
+        if max_tokens >= self.config.context_size:
+            raise ValueError(
+                "max_tokens must be smaller than the configured context size."
+            )
+
+        if not self.is_ready():
+            raise BackendUnavailableError("llama-server is not ready.")
+
+        while True:
+            active_messages = system_messages + [
+                item for turn in turns for item in turn
+            ]
+            template_data = self._post_json(
+                "/apply-template",
+                {"messages": active_messages},
+                timeout,
+            )
+            prompt = template_data.get("prompt")
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise InferenceRequestError(
+                    "llama-server returned an invalid formatted chat prompt."
+                )
+
+            token_data = self._post_json(
+                "/tokenize",
+                {"content": prompt},
+                timeout,
+            )
+            tokens = token_data.get("tokens")
+            if (
+                not isinstance(tokens, list)
+                or any(
+                    isinstance(token, bool) or not isinstance(token, int)
+                    for token in tokens
+                )
+            ):
+                raise InferenceRequestError(
+                    "llama-server returned an invalid tokenization result."
+                )
+
+            if len(tokens) + max_tokens <= self.config.context_size:
+                return self.generate(
+                    prompt,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    top_p=top_p,
+                    stop=stop,
+                    timeout=timeout,
+                )
+
+            if len(turns) <= 1:
+                raise InferenceRequestError(
+                    "The system prompt and latest user message exceed the "
+                    "configured context window, even after older turns "
+                    "were removed."
+                )
+
+            # Drop the oldest complete user-led exchange, never the system
+            # messages or the latest user turn.
+            turns.pop(0)
 
     def generate(
         self,
