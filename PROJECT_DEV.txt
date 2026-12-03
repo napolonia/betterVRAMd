@@ -1631,3 +1631,15 @@ UNSUPPORTED CACHE FAMILIES - 2026-12-03
 The estimator now also fails closed when GGUF metadata indicates KDA, WKV,
 PosNet or ConvNeXt-specific state/layouts. Those families need dedicated
 allocation formulas before they can be safely selected. No tests were run.
+
+ESTIMATOR AND SELECTOR TEST COVERAGE - 2026-12-03
+------------------------------------------------
+Mocked unit coverage is in:
+- tests/test_model_memory_estimator.py
+- tests/test_model_selector.py
+
+Coverage includes context padding, parallel-slot sizing, F16 KV placement,
+SWA dimension bounds, Qwen3.5 hybrid attention/recurrent state, tied output
+embeddings, output normalization, unknown non-layer tensors, malformed or
+unsupported cache metadata, and automatic CPU fallback when GPU tensor
+placement cannot be estimated safely. None of these tests have been run.
