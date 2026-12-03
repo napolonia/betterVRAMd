@@ -188,14 +188,36 @@ Until then, ideas remain isolated in this document.
 
    
 ======================================================================
-6. IMPORTANT MEMORY BEHAVIOUR
+6. PROMOTED MEMORY BEHAVIOUR - NOW PART OF ACTIVE ARCHITECTURE
 ======================================================================
-IDEA: When RAM -> VRAM transfer is to happen for an inference we need
-to make sure VRAM still has space for the transfer, other apps may have/are
-using in between inferences.
 
-IMPLEMENTATION: simple IF vram has space then continue, otherwise halt till either
-vram has space or tell that it was not possible since vram does not have enough space anymore
+ORIGINAL IDEA:
+    Before restoring retained GPU weights from RAM, verify that VRAM
+    still has sufficient capacity. Other applications may consume VRAM
+    between inference requests.
+
+APPROVAL / PROMOTION:
+    [APPROVED - PROMOTED TO ACTIVE DEVELOPMENT]
+
+This requirement is now defined in:
+    PROJECT_MEMORY_ARCHITECTURE.txt
+    PROJECT_MEMORY_IMPLEMENTATION.txt
+
+Current approved behavior:
+- Preflight the complete retained model-weight plus GPU context/compute
+  footprint against the configured VRAM budget.
+- Also check actual free VRAM and preserve the configured minimum-free
+  reserve before attempting restoration.
+- If the preflight or a real allocation fails in a state proven safe
+  to retry, perform one bounded retry.
+- If wake still fails or the VMM state is uncertain, block inference,
+  quarantine the worker, fully unload it and attempt normal model
+  loading. If normal loading also cannot fit, report failure.
+- Do not wait indefinitely for VRAM or claim the model is awake before
+  restoration and context recreation both succeed.
+
+This section is retained as the decision history, not as an unapproved
+future idea.
 
 
 
