@@ -344,3 +344,17 @@ def test_unsupported_recurrent_architecture_fails_closed():
     assert estimate.kv_cache_estimated is False
     assert estimate.recurrent_state_estimated is False
     assert estimate.feasible is False
+
+
+def test_dsa_indexer_cache_layout_fails_closed():
+    metadata = make_metadata()
+    metadata["metadata"]["test.attention.indexer.head_count"] = 4
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.feasible is False
