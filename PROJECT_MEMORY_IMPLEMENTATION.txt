@@ -2095,3 +2095,83 @@ CURRENT HANDOVER:
 ======================================================================
                          END OF DOCUMENT
 ======================================================================
+
+
+======================================================================
+CURRENT STATUS RECONCILIATION - 2026-12-03
+======================================================================
+
+This entry supersedes earlier gap/status statements below where they
+conflict with later implementation history and the current source tree.
+Historical entries are retained as a development record.
+
+BETTERVRAMD PYTHON SLEEP/WAKE INTEGRATION
+-----------------------------------------
+STATUS:
+    [IMPLEMENTED IN SOURCE - STATIC REVIEWED - NOT RUNTIME VERIFIED]
+
+Current source confirms:
+- VRAMDManager.execute_next() prepares/wakes the model before inference
+  and requests sleep after the inference request completes.
+- LifecycleController.prepare_model_for_inference() reuses a retained
+  same-model worker and invokes wake when it is sleeping.
+- LifecycleController.sleep_model() invokes worker sleep and falls back
+  to full shutdown if sleep fails.
+- WorkerProcess keeps llama-server running across sleep/wake and tracks
+  awake, sleeping and quarantined states.
+- Worker backend exposes the internal sleep/wake HTTP controls.
+- Model switching and application shutdown retain full teardown behavior.
+- Wake/sleep failures are quarantined and routed through full
+  unload/reload recovery.
+
+Therefore the older GAP 008 statement [NOT YET INTEGRATED] and GAP 011
+statement [NOT IMPLEMENTED] are historical and no longer describe the
+current branch. Their remaining work should be read alongside the later
+implementation entries and the priorities below.
+
+LLAMA.CPP SLEEP/WAKE AND CONTEXT RESTORATION
+--------------------------------------------
+STATUS:
+    [SOURCE IMPLEMENTATION ADVANCED - STATIC REVIEWED - NOT VERIFIED]
+
+The latest recorded source work includes:
+- Per-buffer CUDA VMM weight backup/restore and transactional cleanup.
+- Retained-model server sleep/wake controls.
+- Context destruction and recreation.
+- GPU preflight including VMM weights plus context/KV/compute needs.
+- Host-RAM preflight including context/KV/compute/output buffers.
+- One bounded retry for states explicitly classified safe to retry.
+- Server reports awake only after successful weight restoration,
+  preflight and context recreation.
+
+Do not interpret these source changes as proof of correct runtime
+behavior. No build, test, model load, inference run or benchmark has
+been performed.
+
+REMAINING WORK BEFORE PROJECT_MEMORY CAN BE CALLED COMPLETE
+-----------------------------------------------------------
+1. Complete static end-to-end review of server context-dependent
+   resources (slots, batch/common memory, samplers, prompt-cache and
+   auxiliary resources) across sleep and context recreation.
+2. Review Python worker/lifecycle cleanup, unexpected server exits,
+   endpoint response handling, API-key behavior and timeout paths
+   against the actual llama.cpp branch.
+3. Review all sleep/wake partial-failure paths and ensure quarantine,
+   cleanup and full reload leave no stale worker/model state.
+4. Review resource estimates and preflight limits, including any
+   remaining model/KV/context/scratch/RAM accounting gaps.
+5. Reconcile PROJECT_MEMORY_ARCHITECTURE, PROJECT_MEMORY_IMPLEMENTATION,
+   PROJECT_DEV and PROJECT_ROADMAP so historical status is not mistaken
+   for current status.
+6. Prepare the controlled verification plan. Builds, tests, inference,
+   model loads and benchmarks remain prohibited until the user
+   explicitly authorizes them.
+
+OVERALL:
+    [IN PROGRESS - SOURCE IMPLEMENTATION ADVANCED - UNTESTED]
+
+The Python sleep/wake orchestration is present in the current branch.
+The low-level and server-side implementation is substantially advanced.
+The project is not complete: remaining static review and documentation
+reconciliation are outstanding, and runtime verification has not been
+authorized or performed.
