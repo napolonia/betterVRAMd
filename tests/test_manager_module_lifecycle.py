@@ -80,7 +80,7 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
     manager.scheduler.complete.assert_called_once_with(7, result)
 
 
-def test_execute_request_sleeps_even_when_generation_fails(manager):
+def test_execute_request_unloads_instead_of_sleeping_when_generation_fails(manager):
     manager.lifecycle.backend.generate.side_effect = RuntimeError("generation failed")
     failed = object()
     manager.scheduler.fail.return_value = failed
@@ -88,9 +88,36 @@ def test_execute_request_sleeps_even_when_generation_fails(manager):
     returned = manager.execute_next()
 
     assert returned is failed
-    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    manager.lifecycle.abort_model.assert_called_once_with(
+        "example",
+        "generation failed",
+    )
+    manager.lifecycle.sleep_model.assert_not_called()
     manager.scheduler.fail.assert_called_once_with(7, "generation failed")
     manager.scheduler.complete.assert_not_called()
+
+
+def test_execute_request_reports_cleanup_failure_after_generation_failure(manager):
+    manager.lifecycle.backend.generate.side_effect = TimeoutError("request timed out")
+    manager.lifecycle.abort_model.side_effect = RuntimeError(
+        "worker quarantined; shutdown incomplete"
+    )
+    failed = object()
+    manager.scheduler.fail.return_value = failed
+
+    returned = manager.execute_next()
+
+    assert returned is failed
+    manager.lifecycle.abort_model.assert_called_once_with(
+        "example",
+        "request timed out",
+    )
+    manager.lifecycle.sleep_model.assert_not_called()
+    manager.scheduler.fail.assert_called_once_with(
+        7,
+        "request timed out; post-inference cleanup also failed: "
+        "worker quarantined; shutdown incomplete",
+    )
 
 
 def test_execute_request_does_not_sleep_if_preparation_fails(manager):
@@ -317,3 +344,37 @@ def test_set_default_model_delegates_to_registry(manager):
 
     assert result == "example"
     manager.model_registry.set_default.assert_called_once_with("example")
+
+
+
+def test_abort_model_quarantines_worker_before_shutdown():
+    from vramd.core.lifecycle import LifecycleController
+
+    lifecycle = LifecycleController.__new__(LifecycleController)
+    lifecycle._lock = RLock()
+    lifecycle._active_model = "example"
+    lifecycle.worker = Mock()
+    lifecycle.shutdown = Mock()
+
+    lifecycle.abort_model("example", "request timed out")
+
+    lifecycle.worker.quarantine.assert_called_once_with("request timed out")
+    lifecycle.shutdown.assert_called_once_with()
+
+
+def test_abort_model_keeps_worker_quarantined_when_shutdown_fails():
+    from vramd.core.lifecycle import LifecycleController
+
+    lifecycle = LifecycleController.__new__(LifecycleController)
+    lifecycle._lock = RLock()
+    lifecycle._active_model = "example"
+    lifecycle.worker = Mock()
+    lifecycle.shutdown = Mock(
+        side_effect=RuntimeError("process group remains tracked")
+    )
+
+    with pytest.raises(RuntimeError, match="cleanup remains required"):
+        lifecycle.abort_model("example", "request timed out")
+
+    lifecycle.worker.quarantine.assert_called_once_with("request timed out")
+    lifecycle.shutdown.assert_called_once_with()
