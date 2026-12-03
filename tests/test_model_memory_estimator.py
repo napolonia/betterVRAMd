@@ -51,7 +51,7 @@ def test_cpu_estimate_includes_full_f16_kv_cache():
     expected_total_mb = (4000 + 4_194_304) * 1.15 / (1024 ** 2)
 
     assert estimate.kv_cache_estimated is True
-    assert estimate.context_size == 100
+    assert estimate.context_size == 4096
     assert estimate.estimated_kv_ram_mb == round(expected_kv_mb, 2)
     assert estimate.estimated_kv_vram_mb == 0
     assert estimate.estimated_ram_mb == round(expected_total_mb, 2)
