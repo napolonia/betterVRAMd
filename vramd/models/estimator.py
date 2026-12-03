@@ -76,6 +76,10 @@ class ModelMemoryEstimator:
     def _positive_int(value) -> int | None:
         if isinstance(value, bool):
             return None
+        if isinstance(value, float) and (
+            not math.isfinite(value) or not value.is_integer()
+        ):
+            return None
         try:
             result = int(value)
         except (TypeError, ValueError, OverflowError):
