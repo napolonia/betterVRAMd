@@ -3013,3 +3013,19 @@ CUDA VMM FAULT-HARNESS CMAKE AND SOURCE REVIEW - 2026-12-03:
 - No concrete CMake wiring or source defect was identified in this pass.
   This remains source-level review only; the user must configure, build and
   run test-cuda-vmm-fault locally. Do not claim runtime verification.
+
+
+CUDA 12.6 FAULT-HARNESS COMPILE FIX - 2026-12-03:
+- User's local CUDA 12.6 build exposed a preprocessor conflict in the
+  test-only wrappers for cuCtxPushCurrent, cuCtxPopCurrent and
+  cuDevicePrimaryCtxRelease. CUDA headers define these legacy names as
+  object-like aliases to their versioned _v2 symbols; redefining them
+  directly caused macro-redefinition warnings and NVCC errors because
+  the wrapper's qualified call could not resolve the legacy name.
+- Fixed on napolonia/llama.cpp:bettervramd-vmm in commit
+  2a3e6c177b7d9ecee36e4b773fdbfd28be1a9496. The test source now undefines
+  the three aliases before defining its wrappers and calls the explicit
+  _v2 declarations inside the wrappers.
+- This is a source fix based on the user's compiler output. It has not
+  yet been rebuilt. User-local CUDA 12.6 compilation and both test runs
+  remain pending; do not mark the fault harness as built or tested.
