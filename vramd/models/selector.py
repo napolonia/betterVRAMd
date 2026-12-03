@@ -149,21 +149,35 @@ class ModelLayerSelector:
 
             raise NoFeasibleConfigurationError(cpu_estimate)
 
+        gpu_estimation_errors = []
         for gpu_layers in range(total_layers, 0, -1):
-            estimate = self.estimator.estimate(
-                metadata,
-                budget,
-                gpu_layers=gpu_layers,
-            )
+            try:
+                estimate = self.estimator.estimate(
+                    metadata,
+                    budget,
+                    gpu_layers=gpu_layers,
+                )
+            except (TypeError, ValueError) as exc:
+                gpu_estimation_errors.append(str(exc))
+                continue
 
             if estimate.feasible:
                 return estimate
 
         if cpu_estimate.feasible:
-            cpu_estimate.warnings.append(
-                "No GPU configuration was feasible; "
-                "selected CPU-only operation."
-            )
+            if gpu_estimation_errors:
+                cpu_estimate.warnings.append(
+                    "GPU-layer placement could not be estimated safely; "
+                    "selected CPU-only operation."
+                )
+                cpu_estimate.warnings.append(
+                    f"GPU estimate detail: {gpu_estimation_errors[0]}"
+                )
+            else:
+                cpu_estimate.warnings.append(
+                    "No GPU configuration was feasible; "
+                    "selected CPU-only operation."
+                )
             return cpu_estimate
 
         raise NoFeasibleConfigurationError(cpu_estimate)
