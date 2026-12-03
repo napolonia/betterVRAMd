@@ -1,6 +1,7 @@
 
 """Coordinate model registration, caching and inference lifecycle."""
 
+import logging
 import threading
 
 from vramd.core.budget import ResourceBudget
@@ -12,6 +13,9 @@ from vramd.models.metadata import ModelMetadataInspector
 from vramd.models.registry import ModelInfo, ModelRegistry
 from vramd.models.selector import ModelLayerSelector
 from vramd.worker.process import WorkerProcess
+
+
+logger = logging.getLogger(__name__)
 
 
 class LifecycleController:
@@ -318,6 +322,7 @@ class LifecycleController:
     ) -> InferenceBackend:
         """Load or wake one model, recovering through a full reload if needed."""
         with self._lock:
+            logger.debug("Preparing model %s for inference", name)
             if gpu is None and self.config is not None:
                 gpu = self.config.gpu_offload
 
@@ -435,6 +440,7 @@ class LifecycleController:
                 raise RuntimeError("Active model has no associated worker.")
             try:
                 self.worker.sleep_model()
+                logger.debug("Model %s entered sleeping state", name)
                 return True
             except Exception as sleep_error:
                 try:
