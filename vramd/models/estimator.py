@@ -30,7 +30,7 @@ class ModelMemoryEstimator:
     KV_CACHE_TYPE_K_BYTES = 2  # llama.cpp backend is explicitly configured F16.
     KV_CACHE_TYPE_V_BYTES = 2
 
-    LAYER_PATTERN = re.compile(r"(?:^|\\.)blk\\.(\\d+)(?:\\.|$)")
+    LAYER_PATTERN = re.compile(r"(?:^|\.)blk\.(\d+)(?:\.|$)")
 
     def __init__(
         self,
