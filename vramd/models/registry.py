@@ -92,8 +92,8 @@ class ModelRegistry:
                     ),
                 )
             default_model = payload.get("default_model")
-            if default_model is None and restored:
-                # Backward compatibility: older manifests had no default.
+            if "default_model" not in payload and restored:
+                # Backward compatibility: older manifests had no default field.
                 default_model = next(iter(restored))
             if default_model is not None and default_model not in restored:
                 raise ValueError(
