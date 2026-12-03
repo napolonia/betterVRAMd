@@ -1213,16 +1213,25 @@ AREA:
     End-to-end recovery and fallback.
 
 STATUS:
-    [NOT VERIFIED]
+    [IMPLEMENTED IN SOURCE - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
-REQUIRED:
-    Ensure failures at each stage leave the system in a safe state
-    and permit fallback to normal full model loading.
+CURRENT EVIDENCE:
+    Partial sleep preparation is rolled back by discarding prepared
+    backups or restoring already-unmapped buffers. Partial wake attempts
+    reconcile buffers restored earlier in the attempt; failed
+    reconciliation makes the operation non-retryable. Failed retained
+    wake/context recreation is rejected by the server's retained-only
+    path, so it cannot silently fall back to an in-process full reload.
+    betterVRAMd quarantines the worker and recovers through full process
+    unload/reload. VMM buffer destruction retains bookkeeping for CUDA
+    resources that could not be released and retries orphan cleanup
+    before allocating further VMM buffers.
 
 REMAINING:
-    Define and verify cleanup for partial buffer sleep, partial buffer
-    wake, context recreation failure and server-state reconstruction
-    failure. No inference may resume after an incomplete operation.
+    User-local verification of injected failures at each transition,
+    orphan cleanup retry, context recreation failure, and full worker
+    unload/reload recovery. No inference may resume after an incomplete
+    operation.
     
 
     
@@ -1337,15 +1346,14 @@ Safety restrictions:
 ======================================================================
 
 PRIORITY 1:
-    Finish static review of Python worker/lifecycle cleanup and
-    unexpected server-exit recovery paths. The main state transitions
-    and cleanup paths have been inspected; remaining work is focused
-    test-gap coverage and documentation reconciliation.
+    Static review of Python worker/lifecycle cleanup and retained
+    failure recovery is complete. Remaining validation is performed
+    locally by the user.
 
 PRIORITY 2:
-    Complete static review of endpoint HTTP error, timeout and
-    authentication handling. The endpoint path and expected-state
-    contract are now covered by mocked unit tests.
+    Endpoint path, expected-state contract, bearer header construction,
+    HTTP 503 and timeout handling are covered by mocked unit tests.
+    URLError-specific behaviour remains a small test-coverage gap.
 
 PRIORITY 3:
     Reconcile stale gap records and implementation status with the
