@@ -647,3 +647,40 @@ NEXT HANDOFF:
 After the tensor-placement review, reconcile documentation and prepare the
 controlled verification proposal. Obtain explicit approval before its
 compile-only stage and again before any runtime/model-load/inference stage.
+
+
+===============================================================================
+ESTIMATOR TENSOR-PLACEMENT REVIEW - 2026-12-03
+===============================================================================
+
+Static comparison completed between ModelMemoryEstimator tensor-name
+classification and the custom llama.cpp branch's src/llama-arch.cpp tensor
+name registry plus representative model loaders.
+
+Confirmed:
+- output.weight and output.* are recognized as output tensors.
+- output_norm, output_res_query and token_embd_norm names are covered.
+- cls.output and cls.norm are covered by the cls. prefix.
+- token_embd remains separate so a tied output embedding can be counted
+  as a GPU duplicate while the input embedding remains in RAM.
+- Other non-layer tensors, including architecture-specific auxiliary
+  heads not explicitly classified, are conservatively counted in both
+  RAM and VRAM when GPU offload is requested. This can overestimate but
+  does not optimistically omit their bytes.
+- GPU layer accounting follows the final transformer blocks selected by
+  -ngl; the output layer is accounted separately and has no KV cache.
+
+No evidence-backed tensor-prefix correction was required in this pass.
+This is source comparison only; no tests, builds or runtime checks were run.
+
+CURRENT POSITION:
+The supported estimator layouts and conservative fallback policy have
+received static review. Unsupported cache families remain intentionally
+infeasible until dedicated allocation models exist. Mocked estimator and
+selector tests are present but unexecuted.
+
+NEXT ACTION:
+Prepare the controlled verification proposal using the existing plan in
+PROJECT_MEMORY_IMPLEMENTATION.txt. Do not execute any stage without the
+user's separate explicit approval. The compile-only stage and runtime
+stages require separate approvals.
