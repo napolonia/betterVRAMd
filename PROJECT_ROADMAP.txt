@@ -587,3 +587,11 @@ Automatic selection now skips unsafe GPU placement estimates and falls back
 to CPU when the CPU estimate is feasible. Explicit GPU requests still fail
 closed. Positive fractional GPU policies select at least the output layer.
 Mocked coverage added; tests remain unexecuted.
+
+HYBRID ARCHITECTURE GUARD - 2026-12-03
+--------------------------------------
+Cross-checked llama.cpp's hybrid architecture registry. The estimator now
+fails closed for recognized hybrid architectures other than the specifically
+modeled Qwen3.5/Qwen3.5-MoE layouts. Added mocked coverage for representative
+unsupported architectures. Tests remain unexecuted; runtime verification
+remains deferred until user approval.
