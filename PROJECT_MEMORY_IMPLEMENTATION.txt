@@ -2926,3 +2926,21 @@ REVIEW RESULT:
     this static pass. This does not constitute a real server wake/sleep test.
     Actual llama-server lifecycle, context reconstruction, and process
     recovery remain pending end-to-end testing on the user's machine.
+
+
+SERVER QUEUE TRANSITION REVIEW - 2026-12-03:
+- run_when_idle serializes lifecycle transitions with the server loop and waits
+  for in-flight work to drain. The loop executes the operation only after
+  normal, deferred and unhandled task queues are empty.
+- wait_until_no_sleep blocks new request work while either a custom lifecycle
+  transition is active or lifecycle_asleep is set.
+- sleep success and quarantine both set lifecycle_asleep before the operation
+  completes. On wake, it is cleared only after retained model/context and
+  server slot/batch state have been reconstructed successfully.
+- process_lifecycle_op clears the transition lock and propagates operation
+  exceptions through the waiting promise. The quarantine state remains set
+  independently, so clearing the transition lock does not reopen inference.
+- terminate() completes a pending lifecycle promise exceptionally, avoiding a
+  caller waiting forever if the queue stops before the operation executes.
+- Static review found no new queue serialization defect. These queue semantics
+  have not been exercised by a real concurrent sleep/wake run in this project.
