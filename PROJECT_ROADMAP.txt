@@ -325,3 +325,22 @@ controlled verification plan.
 
 No builds, tests, inference, model loads, benchmarks or live HTTP
 requests were performed.
+
+
+===============================================================================
+COMBINED WAKE RESOURCE-BUDGET CORRECTION - 2026-12-03
+===============================================================================
+
+Corrected the retained-wake preflight so configured maximum budgets
+apply to the full recreated footprint:
+- VRAM maximum includes mapped GPU model weights plus GPU context and
+  compute allocations, not weights alone.
+- Physical free VRAM still separately accounts for weights needing
+  restoration plus context/compute and preserves minimum-free reserve.
+- Host context/KV/compute/output allocations now obey the configured
+  maximum RAM cap as well as the system reserve.
+- VMM backup allocation continues to obey maximum RAM and reserve.
+
+Updated the VMM declaration, implementation, CUDA wrapper and
+non-CUDA stub. Static cross-reference review remains required; no
+build or runtime verification was performed.
