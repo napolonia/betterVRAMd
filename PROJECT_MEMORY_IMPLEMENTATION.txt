@@ -2422,3 +2422,21 @@ PASS CRITERIA
 A successful compile does not prove runtime correctness. A successful
 single sleep/wake cycle does not prove all partial-failure paths; those
 remain separate follow-up work after the first safe pass.
+
+
+======================================================================
+CONTROLLED PLAN CLARIFICATION - 2026-12-03
+======================================================================
+
+The earlier GLOBAL SAFETY CONDITIONS item requiring Chrome to remain
+available is superseded. The user confirmed that Chrome availability is
+no longer a development constraint following the Windows NVIDIA driver
+update.
+
+The remaining safety intent still applies: avoid unnecessary concurrent
+memory-intensive workloads, use one worker/model, preserve configured
+RAM/VRAM reserves, and stop immediately on Windows/WSL instability.
+
+This clarification does not authorize any verification stage. Explicit
+approval is still required separately before compile-only work and before
+runtime/model-load/inference work.
