@@ -2,8 +2,6 @@ import argparse
 
 from vramd.cli.execution import run_with_manager
 
-#TODO:get_cache_status() and clear_cache() are planned manager interfaces.
-
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(
         "cache",
