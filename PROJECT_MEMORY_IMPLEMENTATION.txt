@@ -2543,3 +2543,39 @@ EVIDENCE:
 STATUS:
     Static review and test-source update only. No tests, builds,
     inference, model loads or benchmarks were run.
+
+===============================================================================
+CUDA VMM BUFFER SMOKE TEST - USER VERIFIED - 2026-12-03
+===============================================================================
+
+The user built and ran the dedicated model-free CUDA VMM lifecycle test from
+napolonia/llama.cpp:bettervramd-vmm on the local CUDA sm_61 environment.
+
+Reported commands:
+    cmake -S . -B build-cuda
+    cmake --build build-cuda --target test-cuda-vmm --parallel 4
+    ctest --test-dir build-cuda -R '^test-cuda-vmm$' --output-on-failure
+
+Reported result:
+    test-cuda-vmm: Passed (1/1, 3.56 seconds).
+
+The test verifies:
+- CUDA VMM support detection and allocation of a small buffer.
+- Invalid zero-size and null-buffer API contracts.
+- Prepare/commit/rollback/wake transition behavior.
+- Preservation of buffer contents across prepared rollback,
+  committed-sleep rollback and normal wake.
+- Preservation of the original virtual address after restoration.
+- Successful buffer destruction.
+
+This is user-reported hardware verification of the low-level VMM buffer
+lifecycle only. It does NOT verify model-level buffer discovery, aggregate
+sleep/wake transactions, server context recreation, HTTP endpoints,
+betterVRAMd worker orchestration, full model inference, or recovery after
+injected CUDA failures. Those remain separate verification stages.
+
+The test was compiled as C++ and linked to CUDA::cudart after explicitly
+finding CUDAToolkit in tests/CMakeLists.txt. It does not require compiling
+the test source as CUDA.
+
+No assistant-side builds or tests were run.
