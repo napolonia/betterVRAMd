@@ -812,7 +812,8 @@ are currently identified.
 - Automatic selection now skips GPU estimates that fail on incomplete tensor
   metadata and falls back to CPU when the CPU estimate is feasible.
 - Explicit GPU policies fail rather than silently selecting CPU.
-- Mocked CPU-fallback coverage was added but remains unexecuted.
+- Any positive GPU ratio selects at least the output layer.
+- Mocked CPU-fallback and small-ratio coverage was added but remains unexecuted.
 
 04.3 LIFECYCLE AND MANAGER INTEGRATION
 
