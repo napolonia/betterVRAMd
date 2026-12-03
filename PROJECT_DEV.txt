@@ -1564,3 +1564,19 @@ multimodal projector memory and architecture-specific tensor placement
 refinements. llama.cpp's retained-wake live preflight remains authoritative
 for actual retained-wake allocations. No builds, tests or runtime operations
 were performed.
+
+KV ESTIMATOR SAFETY FOLLOW-UP - 2026-12-03
+------------------------------------------
+Static review against llama.cpp context initialization confirmed that the
+configured --ctx-size is padded to 256 tokens and, with non-unified KV,
+each parallel sequence is separately padded to 256 before the total context
+is finalized. The estimator now mirrors this calculation and the worker
+explicitly passes --no-kv-unified so the assumptions cannot be changed by
+an inherited environment default.
+
+The estimator fails closed for MLA metadata (kv_lora_rank/q_lora_rank),
+whose compressed latent cache layout is not represented by the standard
+per-head K/V formula. Explicit key/value head lengths are used when present;
+otherwise dimensions are derived only when embedding_length divides evenly
+by attention.head_count. Mocked tests cover context padding, parallel-slot
+padding and MLA fail-closed behavior. Tests remain unexecuted.
