@@ -795,7 +795,8 @@ are currently identified.
   transformer blocks as attention layers only for standard architectures.
 - Qwen3.5 F32 recurrent R/S state is separately estimated and split across
   RAM/VRAM using the selected layers and configured parallel slots.
-  Unsupported recurrent layouts and MLA/DSA indexer caches fail closed.
+  Unsupported recurrent layouts, MLA/DSA indexer caches, KDA/WKV state and
+  auxiliary PosNet/ConvNeXt layouts fail closed.
   Estimates remain static and require validation against live llama.cpp
   allocations.
 - Inference runtime overhead is not yet fully included in Python
@@ -1623,3 +1624,9 @@ memory implementations confirmed:
 
 Added mocked Qwen3.5 coverage for attention KV and recurrent-state RAM/VRAM
 splitting. Tests remain unexecuted; no build or runtime work was performed.
+
+UNSUPPORTED CACHE FAMILIES - 2026-12-03
+---------------------------------------
+The estimator now also fails closed when GGUF metadata indicates KDA, WKV,
+PosNet or ConvNeXt-specific state/layouts. Those families need dedicated
+allocation formulas before they can be safely selected. No tests were run.
