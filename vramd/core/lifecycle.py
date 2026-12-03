@@ -322,7 +322,7 @@ class LifecycleController:
     ) -> InferenceBackend:
         """Load or wake one model, recovering through a full reload if needed."""
         with self._lock:
-            logger.debug("Preparing model %s for inference", name)
+            logger.info("Preparing model %s for inference", name)
             if gpu is None and self.config is not None:
                 gpu = self.config.gpu_offload
 
@@ -363,7 +363,9 @@ class LifecycleController:
                         <= budget.allocatable_vram_mb
                     ):
                         try:
+                            logger.info("Requesting WAKE for retained model %s", name)
                             worker.wake_model()
+                            logger.info("WAKE completed for retained model %s", name)
                         except Exception as wake_error:
                             try:
                                 self.shutdown()
@@ -400,7 +402,9 @@ class LifecycleController:
                     if estimate.gpu_layers == self._active_gpu_layers:
                         if worker.is_asleep:
                             try:
+                                logger.info("Requesting WAKE for retained model %s", name)
                                 worker.wake_model()
+                                logger.info("WAKE completed for retained model %s", name)
                             except Exception as wake_error:
                                 try:
                                     self.shutdown()
@@ -439,8 +443,9 @@ class LifecycleController:
             if self.worker is None:
                 raise RuntimeError("Active model has no associated worker.")
             try:
+                logger.info("Requesting SLEEP 2.0 for active model %s", name)
                 self.worker.sleep_model()
-                logger.debug("Model %s entered sleeping state", name)
+                logger.info("Model %s entered sleeping state", name)
                 return True
             except Exception as sleep_error:
                 logger.exception(

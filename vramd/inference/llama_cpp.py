@@ -8,6 +8,7 @@ Process creation and termination are owned by worker/process.py.
 """
 
 import json
+import logging
 import os
 import socket
 import time
@@ -26,6 +27,8 @@ from vramd.inference.base import (
     InferenceResult,
     InferenceTimeoutError,
 )
+
+logger = logging.getLogger(__name__)
 
 #TODO: limitation remains: The health check and inference request are separate HTTP calls. 
 #   The server can become unavailable between them; the actual request handling must still deal with that possibility.
@@ -245,6 +248,7 @@ class LlamaCppBackend(InferenceBackend):
 
     def _post_lifecycle(self, endpoint: str, expected_state: str) -> None:
         """Request a manager-controlled model lifecycle transition."""
+        logger.info("Sending llama-server lifecycle request: POST %s", endpoint)
         request = Request(
             f"{self.base_url}{endpoint}",
             data=b"",
@@ -259,10 +263,12 @@ class LlamaCppBackend(InferenceBackend):
                     or not isinstance(payload, dict)
                     or payload.get("status") != expected_state
                 ):
+                    logger.error("llama-server returned unexpected lifecycle response for %s: HTTP %s, payload=%r", endpoint, response.status, payload)
                     raise BackendUnavailableError(
                         "llama-server returned an unexpected lifecycle "
                         f"response for {endpoint}."
                     )
+                logger.info("llama-server lifecycle request succeeded: POST %s -> %s", endpoint, expected_state)
         except HTTPError as exc:
             detail = f"HTTP {exc.code}"
             try:
@@ -278,18 +284,22 @@ class LlamaCppBackend(InferenceBackend):
                         detail = message
             except (UnicodeDecodeError, json.JSONDecodeError):
                 pass
+            logger.error("llama-server lifecycle request failed: POST %s -> HTTP %s (%s)", endpoint, exc.code, detail)
             raise BackendUnavailableError(
                 f"llama-server lifecycle transition failed: {detail}"
             ) from exc
         except (TimeoutError, socket.timeout) as exc:
+            logger.exception("llama-server lifecycle request timed out: POST %s", endpoint)
             raise BackendUnavailableError(
                 f"llama-server lifecycle request timed out: {endpoint}"
             ) from exc
         except URLError as exc:
+            logger.error("Could not communicate with llama-server for POST %s: %s", endpoint, exc.reason)
             raise BackendUnavailableError(
                 f"Could not communicate with llama-server for {endpoint}."
             ) from exc
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            logger.exception("Invalid response from llama-server lifecycle endpoint %s", endpoint)
             raise BackendUnavailableError(
                 f"Invalid response from llama-server lifecycle endpoint "
                 f"{endpoint}."

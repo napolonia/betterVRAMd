@@ -562,7 +562,7 @@ class VRAMdManager:
             request = self.scheduler.next_request()
             if request is None:
                 return None
-            logger.debug("Executing inference request %s for model %s", request.request_id, request.model_name)
+            logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
             execution_error: Exception | None = None
             result = None
             model_ready = False
@@ -586,6 +586,7 @@ class VRAMdManager:
                     gpu=self.config.gpu_offload,
                 )
                 model_ready = True
+                logger.info("Model %s is ready; beginning inference request %s", request.model_name, request.request_id)
                 backend = self.lifecycle.backend
                 if backend is None or not backend.is_ready():
                     raise RuntimeError(
@@ -618,7 +619,12 @@ class VRAMdManager:
             finally:
                 if model_ready:
                     try:
-                        self.lifecycle.sleep_model(request.model_name)
+                        logger.info("Inference request %s finished; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
+                        slept = self.lifecycle.sleep_model(request.model_name)
+                        if slept:
+                            logger.info("SLEEP 2.0 completed for model %s after request %s", request.model_name, request.request_id)
+                        else:
+                            logger.warning("SLEEP 2.0 failed for model %s after request %s; lifecycle performed full-unload recovery", request.model_name, request.request_id)
                     except Exception as cleanup_error:
                         if execution_error is None:
                             execution_error = cleanup_error
@@ -630,7 +636,7 @@ class VRAMdManager:
                             )
             if execution_error is not None:
                 return self.scheduler.fail(request.request_id, str(execution_error))
-            logger.debug("Inference request %s completed", request.request_id)
+            logger.info("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
 
         

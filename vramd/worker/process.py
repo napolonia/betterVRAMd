@@ -323,15 +323,18 @@ class WorkerProcess:
             return
         if self._model_state != "awake":
             raise WorkerProcessError(f"Cannot sleep worker in state: {self._model_state}.")
+        logger.info("Worker sending SLEEP 2.0 request to llama-server")
         try:
             self._backend.sleep_model()
         except Exception as exc:
+            logger.exception("Worker SLEEP 2.0 request failed")
             self._model_state = "failed"
             self._quarantined = True
             raise WorkerProcessError(
                 "Model sleep failed; worker is quarantined until unload."
             ) from exc
         self._model_state = "sleeping"
+        logger.info("Worker state changed to sleeping; llama-server process retained")
 
     def wake_model(self) -> None:
         """Wake retained model weights without restarting llama-server."""
@@ -343,15 +346,18 @@ class WorkerProcess:
             return
         if self._model_state != "sleeping":
             raise WorkerProcessError(f"Cannot wake worker in state: {self._model_state}.")
+        logger.info("Worker sending WAKE request to llama-server")
         try:
             self._backend.wake_model()
         except Exception as exc:
+            logger.exception("Worker WAKE request failed")
             self._model_state = "failed"
             self._quarantined = True
             raise WorkerProcessError(
                 "Model wake failed; worker is quarantined until unload."
             ) from exc
         self._model_state = "awake"
+        logger.info("Worker state changed to awake; retained llama-server process reused")
 
     def stop(self) -> None:
         """Stop the server and verify its entire process group exits."""
