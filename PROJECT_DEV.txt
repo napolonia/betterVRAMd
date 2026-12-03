@@ -1719,3 +1719,13 @@ transitions without spawning a subprocess:
 
 The server-command test uses temporary placeholder files only. No
 llama-server process is started. These tests remain unexecuted.
+
+SLEEP FAILURE RESULT-SEMANTICS TEST CORRECTION - 2026-12-03
+-----------------------------------------------------------
+Static review of LifecycleController.sleep_model() found that a backend
+sleep failure is handled by full worker shutdown and reported as False when
+that cleanup succeeds. This is a recovered lifecycle outcome, not a failed
+inference result. Manager tests now distinguish it from an exception raised
+when cleanup itself fails: recovered sleep failure preserves the completed
+inference result; failed cleanup marks the request failed. These tests remain
+unexecuted.
