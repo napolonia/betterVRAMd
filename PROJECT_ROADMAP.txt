@@ -245,25 +245,18 @@ reviewed but remains untested.
 
 NEXT ACTION:
 
-Continue static review of remaining architecture and implementation
-limitations. The retained-model wake path now includes GPU and host
-preflight, one safe bounded retry and a final context-recreation
-readiness check. Keep all memory estimation and allocation knowledge
-inside llama.cpp; betterVRAMd remains the lifecycle orchestrator.
+Continue review of remaining CLI/application integration and limitations.
+Initial single-request and interactive chat flows are implemented through
+VRAMDManager.run and have received source-level review only.
+Review context handling and remaining CLI command functionality.
 
 Do not run builds, tests, inference, model loads or benchmarks without
 separate explicit approval.
 
-After lifecycle review, resume the remaining CLI functionality.
+Model-specific chat templates and context-window history trimming remain
+outstanding.
 
-HTTP API, Web Interface and GUI remain future development phases.
-
-
-===============================================================================
-07. FUTURE DEVELOPMENT PHASES
-===============================================================================
-
-[01] HTTP API SERVER
+HTTP API SERVER
 
 Status: FUTURE - AFTER CORE IMPLEMENTATION AND VALIDATION
 
