@@ -378,3 +378,17 @@ def test_kda_wkv_and_auxiliary_encoder_layouts_fail_closed():
 
         assert estimate.kv_cache_estimated is False
         assert estimate.feasible is False
+
+
+def test_fractional_kv_dimension_metadata_fails_closed():
+    metadata = make_metadata()
+    metadata["metadata"]["test.attention.key_length"] = 64.5
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.feasible is False
