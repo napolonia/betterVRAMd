@@ -1054,3 +1054,25 @@ Continue the remaining source review and then prepare the consolidated local
 verification checklist. Do not execute builds or tests; the user performs
 verification after explicit approval.
 ===============================================================================
+
+
+===============================================================================
+CONSOLIDATED VERIFICATION CHECKLIST PREPARED - 2026-12-03
+===============================================================================
+
+Added a staged local verification checklist to PROJECT_MEMORY_IMPLEMENTATION.txt:
+1. Focused Python regression groups, followed by the full Python suite.
+2. Existing llama.cpp CUDA build and targeted VMM transaction/fault tests.
+3. Separately approved server-start-only check.
+4. Separately approved inference -> SLEEP -> same-process WAKE acceptance.
+5. Separately approved failure/fallback verification.
+
+The checklist includes exact commands and evidence to capture. It is
+preparation only and does not authorize execution. The user performs all
+local commands and supplies output for review. No tests, builds, model loads,
+inference, benchmarks or live HTTP requests were run.
+
+NEXT:
+Wait for the user's local verification result or explicit approval for the
+next controlled stage. Do not start runtime testing autonomously.
+===============================================================================
