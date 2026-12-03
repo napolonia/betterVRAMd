@@ -456,8 +456,8 @@ CURRENT STATUS:
   the user's separate explicit approval.
 
 NEXT ACTION:
-- Review remaining unsupported cache layouts (MLA, DSA/indexer and
-  recurrent architectures other than Qwen3.5).
+- Review remaining unsupported cache layouts (MLA, DSA/indexer, KDA/WKV,
+  PosNet/ConvNeXt and recurrent architectures other than Qwen3.5).
 - Check output/non-layer tensor prefixes across additional architectures
   and retain conservative RAM/VRAM accounting.
 - Add mocked coverage for malformed and incomplete estimator metadata.
@@ -565,3 +565,10 @@ KV only on non-recurrent trunk layers, F32 recurrent R/S state on recurrent
 trunk layers, and no main-context cache on MTP nextn blocks. Unsupported
 MLA/DSA and other recurrent layouts fail closed. Mocked tests were added but
 not executed. Runtime verification remains pending explicit approval.
+
+SPECIALIZED CACHE FAIL-CLOSED TESTS - 2026-12-03
+------------------------------------------------
+Added mocked tests confirming that KDA, WKV, PosNet and ConvNeXt metadata
+cannot silently pass through the standard KV/recurrent estimate. These
+layouts remain unsupported until dedicated allocation models are added.
+Tests remain unexecuted.
