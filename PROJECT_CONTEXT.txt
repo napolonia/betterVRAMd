@@ -938,6 +938,12 @@ Current KV-cache estimate:
   architectures may therefore be overestimated.
 - Splits KV bytes between RAM and VRAM according to the selected final
   transformer blocks, matching llama.cpp's per-layer KV device placement.
+- Includes recognized output-layer tensors such as output_norm on the
+  output device. Tied output embeddings are counted as a GPU duplicate while
+  the original input embedding remains in RAM.
+- Counts unclassified non-layer tensors in both RAM and VRAM for GPU
+  configurations, preferring conservative overestimation to optimistic
+  placement assumptions.
 - Marks the configuration infeasible when required dimensions cannot be
   derived safely.
 
