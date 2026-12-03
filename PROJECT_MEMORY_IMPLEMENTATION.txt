@@ -940,26 +940,26 @@ AREA:
     CUDA model buffer allocation.
 
 STATUS:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
+    [SOURCE IMPLEMENTED - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
 BASELINE BEHAVIOR:
     The original standard CUDA buffer allocation path uses
     cudaMalloc/cudaFree.
 
 CURRENT IMPLEMENTATION:
-    The working tree contains a custom VMM-backed allocation
-    mechanism for standard CUDA model buffers.
+    The working branch contains independent per-buffer CUDA VMM
+    allocations for eligible model-weight buffers.
 
 REQUIRED BEHAVIOR:
-    Eligible model-weight buffers must have independent VMM physical
+    Eligible model-weight buffers have independent VMM physical
     backing that can be released and restored while preserving their
     reserved virtual addresses.
 
 REMAINING:
-    Verify allocation ownership, mapping lifetime, allocation
-    granularity, cleanup and compatibility with the selected build.
-    Confirm that the existing scratch VMM pool remains separate from
-    persistent model-buffer allocations.
+    User-local compile and runtime verification of allocation
+    ownership, mapping lifetime, granularity and cleanup. The custom
+    persistent model-buffer allocator remains separate from the
+    existing scratch VMM pool.
 
 EVIDENCE:
     llama.cpp commit 41c7a1b source inspection and current working-tree
@@ -978,25 +978,24 @@ AREA:
     Buffer sleep/wake interface.
 
 STATUS:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
+    [SOURCE IMPLEMENTED - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
 BASELINE BEHAVIOR:
     The original standard CUDA buffer interface does not provide the
     complete sleep/wake lifecycle required by this design.
 
 CURRENT IMPLEMENTATION:
-    The working tree contains custom VMM buffer operations used by
-    model-level prepare, commit, rollback and wake methods.
+    Custom VMM buffer operations provide prepare, commit, rollback,
+    wake and destruction handling for model-level transactions.
 
 REQUIRED BEHAVIOR:
-    Provide safe operations to sleep and wake eligible buffers.
-    Multi-buffer wrappers must be handled recursively, operating on
-    their individual child buffers.
+    Safely sleep and wake eligible buffers, recursively handling
+    multi-buffer wrappers and their individual child buffers.
 
 REMAINING:
-    Verify how the custom operations are exposed through the relevant
-    buffer interface, how unsupported backends are handled, and how
-    partial operations are cleaned up.
+    User-local compile and runtime verification of interface
+    integration, unsupported-backend handling and partial-operation
+    cleanup.
 
 EVIDENCE:
     Current working-tree implementation and llama.cpp source
@@ -1015,24 +1014,24 @@ AREA:
     Model-weight identification.
 
 STATUS:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
+    [SOURCE IMPLEMENTED - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
 BASELINE BEHAVIOR:
     The model loader assigns WEIGHTS usage to model-weight buffers.
 
 CURRENT IMPLEMENTATION:
-    Model-level methods traverse model-owned buffers, including
-    recursive multi-buffer children, and collect CUDA VMM buffers
-    marked WEIGHTS.
+    Model-level collection traverses model-owned buffers and
+    recursive multi-buffer children, selecting CUDA VMM buffers
+    marked WEIGHTS. The retained-sleep eligibility path rejects
+    unsupported non-host weight placements.
 
 REQUIRED BEHAVIOR:
     Sleep only eligible CUDA buffers marked as model weights.
-    Do not include CPU buffers or non-weight CUDA allocations.
+    Exclude CPU buffers and unrelated/non-weight allocations.
 
 REMAINING:
-    Verify complete buffer coverage, uniqueness, correct usage
-    filtering, and behavior with both full GPU and hybrid CPU/GPU
-    placement.
+    User-local runtime verification of complete buffer coverage,
+    uniqueness, usage filtering and full-GPU/hybrid placement.
 
 EVIDENCE:
     Current working-tree model-level buffer collection and
@@ -1051,30 +1050,25 @@ AREA:
     Model and context lifecycle separation.
 
 STATUS:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
+    [SOURCE IMPLEMENTED - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
 BASELINE BEHAVIOR:
-    The existing server sleep path destroys and reloads the model.
+    The original server sleep path destroys and reloads the model.
 
 CURRENT IMPLEMENTATION:
-    common_init_result has separate context destruction and
-    recreation methods while retaining the model.
-    The implementation also retains effective context parameters
-    and CPU threadpool settings needed for recreation.
+    common_init_result separates context destruction/recreation from
+    retained model lifetime. Server sleep/wake controls coordinate
+    slot, batch, memory and context teardown/reconstruction while
+    retaining the model and eligible VMM weight buffers.
 
 REQUIRED BEHAVIOR:
-    Preserve the loaded model and its eligible sleeping weight buffers
-    while releasing context-dependent resources.
-    Restore model weights before recreating the inference context
-    and rebuilding the required server state.
+    Retain the model while releasing context-dependent resources;
+    restore weights before recreating context and server state.
 
 REMAINING:
-    Implement dedicated server-side sleep and wake paths.
-    Tear down and reconstruct context-dependent slot and batch state.
-    Rebind or recreate common_memory and other context-dependent
-    resources.
-    Verify sampler and auxiliary-resource lifetimes.
-    Keep normal full model destruction and reload as the fallback.
+    User-local runtime verification of context/slot/batch recreation,
+    auxiliary-resource lifetimes and repeated sleep/wake cycles.
+    Full model destruction/reload remains the recovery path.
 
 EVIDENCE:
     Current working-tree common_init_result context API changes and
@@ -1093,14 +1087,21 @@ AREA:
     Failure handling.
 
 STATUS:
-    [PARTIALLY IMPLEMENTED - COMPLETENESS NOT ESTABLISHED]
+    [SOURCE IMPLEMENTED - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
 REQUIRED BEHAVIOR:
-    Failed backup or restoration must not corrupt model state.
+    Failed backup or restoration must not corrupt model state or
+    permit inference from a partially transitioned model.
 
-PROPOSED APPROACH:
-    Use recoverable VMM operations and safe cleanup.
-    Fall back to full model loading from storage when sleep/wake fails.
+CURRENT IMPLEMENTATION:
+    Sleep preparation/commit and wake restoration have rollback and
+    reconciliation paths. Unsafe or incomplete transitions quarantine
+    the server; betterVRAMd performs full worker shutdown/reload.
+    Failed CUDA destruction retains orphan bookkeeping for cleanup retry.
+
+REMAINING:
+    User-local runtime verification of injected transition failures,
+    rollback, orphan cleanup and full worker recovery.
 
 DECISION:
     Approved.
@@ -1132,7 +1133,7 @@ AREA:
     Model-owned buffer traversal and coordinated operations.
 
 STATUS:
-    [PARTIALLY IMPLEMENTED - NOT VERIFIED]
+    [SOURCE IMPLEMENTED - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
 CURRENT EVIDENCE:
     Model-level methods collect CUDA VMM buffers marked WEIGHTS.
@@ -1141,8 +1142,8 @@ CURRENT EVIDENCE:
     across the collected buffers.
 
 REMAINING:
-    Verify complete buffer coverage, uniqueness, correct selection,
-    and safe recovery from partial operations.
+    User-local runtime verification of complete buffer coverage,
+    uniqueness, correct selection and partial-operation recovery.
 
 GAP 008
 -------
@@ -1151,21 +1152,22 @@ AREA:
     betterVRAMd lifecycle orchestration.
 
 STATUS:
-    [NOT YET INTEGRATED]
+    [SUPERSEDED - IMPLEMENTED IN SOURCE - STATIC REVIEWED]
 
-REQUIRED:
-    betterVRAMd must decide when to sleep and wake the retained model
-    and invoke the custom llama.cpp operations through a safe path.
+HISTORICAL BASELINE:
+    betterVRAMd previously performed full model
+    load/inference/unload for each request.
 
 CURRENT BEHAVIOR:
-    The inspected synchronous manager path still performs full model
-    load/inference/unload.
+    VRAMDManager and LifecycleController coordinate retained sleep/wake,
+    worker state, quarantine and full unload/reload recovery. See the
+    current status reconciliation and lifecycle review below.
     
 GAP 011
 -------
 
 AREA: Persistent server and model lifecycle
-STATUS: [NOT IMPLEMENTED]
+STATUS: [SUPERSEDED - IMPLEMENTED IN SOURCE - STATIC REVIEWED]
 
 REQUIRED:
 - Keep llama-server alive between inference requests.
@@ -1357,13 +1359,19 @@ PRIORITY 2:
     user to verify locally.
 
 PRIORITY 3:
-    Reconcile stale gap records and implementation status with the
-    current source and PROJECT_MEMORY_ARCHITECTURE.txt.
+    [COMPLETED 2026-12-03] Reconcile the historical GAP 001-008 and
+    GAP 011 records with current source and the approved architecture.
+    GAP 009-010 already reflect the current static-review status.
+    Runtime/build verification remains outstanding and belongs to
+    the user's controlled local verification.
 
 PRIORITY 4:
-    Complete KV-cache, context and scratch-memory estimation only
-    where it is required by the approved architecture. The current
-    exact VRAM preflight covers VMM model weights only.
+    No additional retained-wake context/KV/compute estimator work is
+    currently indicated by this review. llama.cpp's wake memory
+    breakdown and preflight account for model weights plus context,
+    KV, MoE cache, scheduler compute and output-buffer allocations,
+    with host/GPU budgets and reserves. Initial Python model-placement
+    estimation remains approximate and is a separate limitation.
 
 Workflow:
     - The user performs local builds and tests.
