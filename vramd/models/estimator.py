@@ -118,6 +118,8 @@ class ModelMemoryEstimator:
         if (
             prefix + "attention.kv_lora_rank" in model_metadata
             or prefix + "attention.q_lora_rank" in model_metadata
+            or prefix + "attention.key_length_mla" in model_metadata
+            or prefix + "attention.key_length_mla_swa" in model_metadata
         ):
             return None
 
@@ -136,22 +138,37 @@ class ModelMemoryEstimator:
         if kv_head_count > head_count:
             return None
 
-        key_length = cls._positive_int(
-            model_metadata.get(prefix + "attention.key_length")
-        )
-        value_length = cls._positive_int(
-            model_metadata.get(prefix + "attention.value_length")
-        )
+        key_lengths = [
+            cls._positive_int(model_metadata.get(prefix + key))
+            for key in (
+                "attention.key_length",
+                "attention.key_length_swa",
+            )
+        ]
+        value_lengths = [
+            cls._positive_int(model_metadata.get(prefix + key))
+            for key in (
+                "attention.value_length",
+                "attention.value_length_swa",
+            )
+        ]
+        key_lengths = [value for value in key_lengths if value is not None]
+        value_lengths = [value for value in value_lengths if value is not None]
 
-        if key_length is None or value_length is None:
+        if not key_lengths or not value_lengths:
             default_head_length, remainder = divmod(
                 embedding_length,
                 head_count,
             )
             if remainder:
                 return None
-            key_length = key_length or default_head_length
-            value_length = value_length or default_head_length
+            key_lengths.append(default_head_length)
+            value_lengths.append(default_head_length)
+
+        # Full-attention and sliding-window layers may have different head
+        # dimensions. Use the maximum metadata dimension for a safe bound.
+        key_length = max(key_lengths)
+        value_length = max(value_lengths)
 
         return kv_head_count * key_length, kv_head_count * value_length
 
