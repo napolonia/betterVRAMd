@@ -1653,3 +1653,34 @@ estimator now explicitly fails closed for those architectures until their
 cache/state layouts have dedicated models. Architecture identifiers were
 matched to the GGUF names in llama.cpp. Added mocked tests for Qwen3Next,
 Granite Hybrid, LFM2 and Clover-MoE. Tests remain unexecuted.
+
+
+===============================================================================
+LIFECYCLE DOCUMENTATION SUPERSESSION - 2026-12-03
+===============================================================================
+
+The older statements in sections 07.2 and 07.3 that describe mandatory
+inference-scoped full unloading after every request are historical and are
+superseded by the approved manager-controlled SLEEP 2.0 / WAKE implementation
+recorded in the later SLEEP/WAKE updates and PROJECT_ROADMAP.txt.
+
+Current behavior:
+- After an eligible inference request, the manager requests SLEEP 2.0.
+- The llama.cpp process and model mapping may be retained while CUDA VMM
+  model-weight backing is transferred to host RAM and physical VRAM backing
+  is released.
+- Context/KV/compute allocations are released during sleep and recreated
+  during wake, subject to resource preflight.
+- A subsequent same-model request wakes the retained worker/model.
+- Model switching, shutdown, unsupported sleep, or sleep/wake failure uses
+  the full worker unload/recovery path as appropriate.
+- Retaining a sleeping process or mapping is not idle physical model VRAM
+  residency and does not guarantee OS page-cache residency.
+- WorkerProcess remains the sole owner of the llama-server subprocess;
+  LifecycleController coordinates lifecycle; VRAMDManager coordinates
+  request execution and sleep/wake.
+
+This clarification supersedes only the stale lifecycle wording. It does not
+change the approved storage/RAM/VRAM roles or authorize runtime verification.
+All implementation and mocked tests remain unexecuted unless separately
+approved by the user.
