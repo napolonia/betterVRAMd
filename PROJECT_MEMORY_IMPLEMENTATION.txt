@@ -2602,3 +2602,88 @@ model-wide transactions, context recreation, server endpoints, worker
 orchestration and injected CUDA failure recovery are not verified by it.
 
 No assistant-side builds or tests were run.
+
+
+
+===============================================================================
+CUDA VMM FAILURE-PATH REVIEW AND TEST PREPARATION - 2026-12-03
+===============================================================================
+
+STATUS:
+    [STATIC REVIEWED - FAILURE INJECTION NOT IMPLEMENTED OR VERIFIED]
+
+The low-level CUDA VMM path was traced by operation and resulting state.
+
+PREPARE-SLEEP:
+- Device selection or pre-copy synchronization failure leaves the buffer
+  mapped and awake, with no backup attached.
+- Host backup allocation failure leaves the buffer unchanged.
+- Device-to-host copy or post-copy synchronization failure frees the
+  temporary backup and leaves the buffer mapped and awake.
+- Only a fully copied backup transitions the buffer to prepared.
+
+COMMIT-SLEEP:
+- Device selection or cuMemUnmap failure leaves the buffer mapped and
+  prepared. Aggregate model rollback can discard that buffer's backup
+  and restore any earlier buffers already committed to sleeping.
+- A successful unmap is the only transition to sleeping/unmapped.
+
+WAKE/RESTORE:
+- Physical allocation or mapping failure retains the original host
+  backup. If temporary handle cleanup succeeds, the buffer remains in
+  a retryable sleeping state.
+- Access-setup failure attempts to unmap and release the new physical
+  handle. Successful cleanup preserves retryability; failed cleanup
+  marks the buffer failed and retains the mapping/handle bookkeeping
+  for destruction.
+- Host-to-device copy or synchronization failure similarly attempts
+  to remove the partial mapping and handle. A clean rollback preserves
+  the sleeping backup; failed cleanup makes the buffer non-retryable.
+- Failure to release the physical handle after a successful copy marks
+  the buffer failed. The worker must not be reported awake; teardown is
+  the safe recovery.
+- At model level, a later-buffer wake failure triggers an attempt to
+  re-back-up already-restored buffers. If reconciliation cannot be
+  completed, retryability is cleared and the worker must be unloaded.
+
+DESTRUCTION:
+- Failed device activation, unmap, handle release or VA release keeps
+  the VMM bookkeeping object reachable on the orphan list.
+- New VMM buffer allocation is refused while orphan cleanup remains
+  incomplete; a later allocation attempt retries cleanup first.
+- Host backups are freed during destruction even when CUDA resource
+  cleanup must be retried. The orphan record retains the CUDA resource
+  state, not the discarded model contents; this path is teardown-only.
+- If cleanup-context pop or primary-context release fails, the current
+  implementation logs and deliberately does not release a context that
+  may still be current. This can retain a primary-context reference;
+  it is a separate context-reference leak edge, not loss of the VMM
+  address/handle bookkeeping.
+
+TEST GAP:
+The current hardware smoke test exercises successful transitions and
+destruction only. It does not force any CUDA API failure. No reliable
+existing seam was found: the implementation calls CUDA Runtime and
+Driver APIs directly.
+
+PROPOSED FAILURE-COVERAGE ORDER:
+1. Add a private, test-only CUDA operation dispatch seam. Do not expose
+   fault injection through the public ggml API, environment variables,
+   or normal production controls. The test build should be isolated from
+   the production ggml-cuda target.
+2. Inject one-shot failures for backup allocation/copy/synchronization,
+   physical allocation, map, access setup, unmap, restore copy/
+   synchronization, handle release, VA release and cleanup-context
+   activation/pop/release. Assert exact state, retryability and retained
+   cleanup bookkeeping after each injected failure.
+3. Add multi-buffer model transaction coverage: later prepare failure,
+   later commit failure, later wake failure after one or more successful
+   restores, and failed re-backup/reconciliation.
+4. Keep server context-recreation and betterVRAMd worker quarantine/
+   full-process recovery as separate integration verification stages.
+5. Preserve the existing successful hardware smoke test as the baseline.
+
+The test seam design must be checked against the current CUDA CMake
+directory/language setup before implementation. Avoid duplicating the
+production CUDA target or adding test hooks to its normal exported API.
+No builds or tests were run for this review.
