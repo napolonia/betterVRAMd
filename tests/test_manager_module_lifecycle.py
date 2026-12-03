@@ -253,6 +253,22 @@ def test_load_model_delegates_to_lifecycle_without_inference(manager):
     manager.lifecycle.backend.generate.assert_not_called()
 
 
+def test_load_model_uses_default_when_name_is_omitted(manager):
+    manager.model_registry.default_model = "example"
+    manager.lifecycle.load_model = Mock()
+    budget = object()
+    manager.get_resource_budget.return_value = budget
+
+    result = manager.load_model()
+
+    assert result == "example"
+    manager.lifecycle.load_model.assert_called_once_with(
+        name="example",
+        budget=budget,
+        gpu="auto",
+    )
+
+
 def test_run_uses_persisted_default_when_model_is_omitted(manager):
     manager.model_registry.default_model = "example"
     manager._execute_inference = Mock(return_value="result")
