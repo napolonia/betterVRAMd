@@ -116,8 +116,8 @@ class InferenceBackend(ABC):
         """
         if not messages:
             raise ValueError("messages cannot be empty.")
-        transcript = "\\n\\n".join(
-            f"{message['role'].capitalize()}:\\n{message['content']}"
+        transcript = "\n\n".join(
+            f"{message['role'].capitalize()}:\n{message['content']}"
             for message in messages
         )
         return self.generate(
