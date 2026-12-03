@@ -471,8 +471,8 @@ create or manage a second application manager.
 
 The GUI implementation remains outstanding.
 
-The CLI and central entry-point integration have been reviewed at
-source level and saved locally.
+The CLI and central entry-point integration are committed to the
+vmm-sleep-wake feature branch and have received source-level review.
 
 IMPORTANT:
 A successful invocation displaying CLI help confirms basic entry-point
@@ -480,16 +480,23 @@ execution only. It does not constitute integrated testing.
 
 **COMMAND IMPLEMENTATION STATUS**
 
-- Application commands: Initial implementation.
-- Model commands: Initial implementation.
-- Resource commands: Initial implementation.
-- Queue commands: Initial implementation.
-- Cache commands: Initial implementation; manager interfaces planned.
-- Configuration commands: Initial implementation; manager interfaces planned.
-- Inference commands: Initial structure; manager integration incomplete.
-- Interactive shell: Initial implementation; inference interaction incomplete.
+- Application commands: Implemented (status/version); static review only.
+- Model commands: Implemented (register/list/info/inspect/unregister);
+  static review only.
+- Resource commands: Implemented (status/estimate/budget); static review only.
+- Queue commands: Implemented (status/list/cancel); static review only.
+- Cache commands: Implemented (status/clear) with manager interfaces present;
+  static review only.
+- Configuration commands: Implemented (show/validate); static review only.
+- Inference commands: Implemented (single prompt and structured chat);
+  static review only.
+- Interactive shell: Implemented with persistent manager reuse and
+  inference chat; static review only.
+- GUI: Not implemented; remains a later development phase.
 
-The command handlers and argument definitions do not imply that all underlying application functionality is implemented.
+Static source review confirms that the currently registered manager-aware
+CLI handlers call manager interfaces present in VRAMDManager. This does
+not establish runtime correctness or polished output formatting.
 
 **ARCHITECTURAL REQUIREMENTS**
 
@@ -503,18 +510,16 @@ The command handlers and argument definitions do not imply that all underlying a
 
 **OUTSTANDING WORK**
 
-- Complete missing manager interfaces used by CLI commands.
-- Complete inference and interactive chat integration.
-- Complete cache and configuration command functionality.
-- Implement the graphical interface when that development phase begins.
-- Review remaining application integration requirements against the
-  established architecture.
-- Complete application-wide logging and error reporting.
-- Review the full CLI against the remaining architecture requirements.
+- Implement the graphical interface in its planned development phase.
+- Continue broader architecture review for concrete source-level gaps.
+- Improve CLI presentation or add command-specific options only where
+  required by the agreed user workflow.
+- Prepare controlled verification after implementation review is complete.
 
 **TESTING STATUS**
 
-All reviewed CLI changes are saved locally but remain untested.
+CLI, structured chat, manager interfaces and application logging remain
+source-reviewed but untested.
 
 No integrated CLI, model-loading or inference tests have been performed.
 
@@ -882,22 +887,19 @@ Testing remains deferred.
 
 04.6 CLI AND APPLICATION
 
-Implemented:
+Implemented (static review only; untested):
 - CLI architecture and command registration.
-- Initial command handlers and argument definitions.
-- Shared CLI execution and error-reporting infrastructure.
+- Application, model, resource, queue, cache and configuration commands.
+- Single-prompt inference and structured interactive chat.
 - Interactive shell manager reuse.
-- Central application entry point.
-- Configurable CLI/GUI interface selection.
-- Package execution through python -m vramd.
-- CLI startup and shutdown lifecycle integration.
+- Central application entry point and configurable interface selection.
+- CLI startup/shutdown lifecycle integration and error reporting.
+- Application-wide rotating file and console logging.
 
 Outstanding:
-- Complete remaining CLI command functionality.
-- Implement missing manager interfaces required by CLI commands.
-- Complete inference and interactive chat integration.
-- Implement the GUI interface.
-- Complete broader application integration review.
+- Implement the GUI interface in its planned phase.
+- Continue broader application integration review.
+- Refine CLI presentation/options where required by the agreed workflow.
 
 All implementation remains untested.
 
@@ -1517,3 +1519,13 @@ exchange, and early rejection of invalid generation options. All server
 communication is mocked; these tests do not start a server or load a model.
 Tests have NOT been executed. They are committed for later user-approved
 verification.
+
+
+CLI STATUS RECONCILIATION - 2026-12-03
+--------------------------------------
+A source-level cross-check of vramd/cli command registrations against
+VRAMDManager confirms that all currently registered manager-aware handlers
+have corresponding manager interfaces. Earlier outstanding notes for
+cache/config manager interfaces and inference/chat integration were stale;
+those paths are now implemented in source. The GUI remains unimplemented.
+No CLI command or integration test was run as part of this review.
