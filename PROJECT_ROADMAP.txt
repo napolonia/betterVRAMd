@@ -539,9 +539,10 @@ per-layer CPU/GPU placement. Effective context follows llama.cpp's
 256-token padding rules rather than multiplying the full context by slots. Unknown dimensions
 fail closed. Mocked estimator tests were added but not executed.
 
-Next: static review of architecture-dependent weight placement and tied
-embeddings/output tensors; then add mocked coverage for those cases. All
-runtime verification remains prohibited without explicit user approval.
+Next: review remaining unsupported cache layouts (MLA, DSA/indexer and
+non-Qwen3.5 recurrent models), and add mocked coverage for malformed or
+incomplete metadata. Keep all runtime verification deferred until explicit
+user approval.
 
 TIED EMBEDDING FOLLOW-UP - 2026-12-03
 -------------------------------------
@@ -549,3 +550,11 @@ The output-weight fallback now models llama.cpp's tied token-embedding
 output duplicate separately from the CPU input embedding. The remaining
 static review focus is architecture-specific layer count and non-layer
 tensor placement. Mocked tests have not been executed.
+
+QWEN3.5 HYBRID CACHE UPDATE - 2026-12-03
+----------------------------------------
+The estimator now models Qwen3.5/Qwen3.5-MoE's hybrid cache layout: attention
+KV only on non-recurrent trunk layers, F32 recurrent R/S state on recurrent
+trunk layers, and no main-context cache on MTP nextn blocks. Unsupported
+MLA/DSA and other recurrent layouts fail closed. Mocked tests were added but
+not executed. Runtime verification remains pending explicit approval.
