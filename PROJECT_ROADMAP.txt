@@ -572,3 +572,11 @@ Added mocked tests confirming that KDA, WKV, PosNet and ConvNeXt metadata
 cannot silently pass through the standard KV/recurrent estimate. These
 layouts remain unsupported until dedicated allocation models are added.
 Tests remain unexecuted.
+
+ESTIMATOR/SELECTOR MOCK COVERAGE - 2026-12-03
+--------------------------------------------
+Added tests/test_model_memory_estimator.py and tests/test_model_selector.py.
+They cover KV/context and Qwen3.5 recurrent-state estimates, output and tied
+embedding placement, conservative unknown-tensor accounting, unsupported
+cache layouts, malformed metadata, and CPU fallback when GPU placement is
+unknown. Tests are committed but unexecuted.
