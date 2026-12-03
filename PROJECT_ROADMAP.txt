@@ -451,11 +451,11 @@ CURRENT STATUS:
 
 NEXT ACTION:
 - Continue static review of architecture-dependent tensor placement,
-  especially tied embeddings, output tensors and mixed-attention layers.
-- Check the new KV estimate against GGUF metadata conventions and the
-  custom llama.cpp model/KV allocation path; keep unsupported cases fail-closed.
-- Add mocked unit coverage for estimator edge cases. Do not execute tests,
-  builds, model loads or inference without the user's explicit approval.
+  especially non-layer tensors, architecture-specific output heads and
+  llama.cpp's n_layer_all versus GGUF block_count behavior.
+- Add mocked coverage for the remaining estimator placement assumptions.
+- Keep tests, builds, model loads and inference deferred until explicit
+  user approval.
 
 
 STATIC REVIEW FOLLOW-UP - 2026-12-03
@@ -542,3 +542,10 @@ fail closed. Mocked estimator tests were added but not executed.
 Next: static review of architecture-dependent weight placement and tied
 embeddings/output tensors; then add mocked coverage for those cases. All
 runtime verification remains prohibited without explicit user approval.
+
+TIED EMBEDDING FOLLOW-UP - 2026-12-03
+-------------------------------------
+The output-weight fallback now models llama.cpp's tied token-embedding
+output duplicate separately from the CPU input embedding. The remaining
+static review focus is architecture-specific layer count and non-layer
+tensor placement. Mocked tests have not been executed.
