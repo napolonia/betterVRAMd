@@ -684,3 +684,16 @@ Prepare the controlled verification proposal using the existing plan in
 PROJECT_MEMORY_IMPLEMENTATION.txt. Do not execute any stage without the
 user's separate explicit approval. The compile-only stage and runtime
 stages require separate approvals.
+
+
+SLEEP/WAKE MOCKED TEST COVERAGE - 2026-12-03
+--------------------------------------------
+Added mocked lifecycle coverage for retained same-model wake, wake-failure
+full-reload fallback, sleep success, sleep-failure shutdown, manager request
+preparation/generation/sleep ordering, generation failure cleanup, and
+preparation/sleep failure handling.
+
+Tests are present in tests/test_sleep_wake_lifecycle.py and
+tests/test_manager_module_lifecycle.py. They are source-only additions and
+have not been executed. No runtime, server, model-load or inference
+verification is implied.
