@@ -791,10 +791,13 @@ are currently identified.
 - A conservative context-sized F16 KV-cache estimate is now included in
   Python pre-load RAM/VRAM budgeting. It derives head dimensions from GGUF
   metadata, assumes full attention-head count when KV-head count is absent,
-  and conservatively counts every transformer block as a KV layer.
-  Missing required dimensions fail closed (configuration infeasible).
-  Architecture-specific layer patterns and actual allocation sizes still
-  require validation against live llama.cpp reports.
+  uses the attention/recurrent layer mask for Qwen3.5, and counts all
+  transformer blocks as attention layers only for standard architectures.
+- Qwen3.5 F32 recurrent R/S state is separately estimated and split across
+  RAM/VRAM using the selected layers and configured parallel slots.
+  Unsupported recurrent layouts and MLA/DSA indexer caches fail closed.
+  Estimates remain static and require validation against live llama.cpp
+  allocations.
 - Inference runtime overhead is not yet fully included in Python
   pre-load estimates.
 - Computation buffer requirements require further refinement in Python
@@ -1602,3 +1605,21 @@ metadata and uses the maximum dimension as a conservative bound. MLA-specific
 KV metadata is rejected because its compressed cache layout needs a separate
 model. Added mocked coverage for the larger SWA dimensions; tests remain
 unexecuted.
+
+QWEN3.5 HYBRID MEMORY ESTIMATION - 2026-12-03
+---------------------------------------------
+Static comparison with the custom llama.cpp qwen35/qwen35moe model and
+memory implementations confirmed:
+- block_count represents n_layer_all, including nextn blocks; the main
+  attention/recurrent cache excludes nextn_predict_layers.
+- attention.recurrent_layers is used when present; otherwise the Qwen3.5
+  full_attention_interval fallback (default 4) is mirrored.
+- Only non-recurrent trunk layers are counted for attention KV cache.
+- Recurrent layers allocate F32 R/S state using ssm.conv_kernel,
+  ssm.inner_size, ssm.state_size and ssm.group_count, with one row per
+  configured server sequence. The cache follows model.dev_layer placement.
+- Unsupported recurrent architectures and indexer/MLA cache layouts fail
+  closed rather than being treated as zero bytes.
+
+Added mocked Qwen3.5 coverage for attention KV and recurrent-state RAM/VRAM
+splitting. Tests remain unexecuted; no build or runtime work was performed.
