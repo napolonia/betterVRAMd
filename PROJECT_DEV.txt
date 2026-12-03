@@ -481,7 +481,7 @@ execution only. It does not constitute integrated testing.
 **COMMAND IMPLEMENTATION STATUS**
 
 - Application commands: Implemented (status/version); static review only.
-- Model commands: Implemented (register/list/info/inspect/unregister);
+- Model commands: Implemented (register/list/info/inspect/unload/unregister);
   static review only.
 - Resource commands: Implemented (status/estimate/budget); static review only.
 - Queue commands: Implemented (status/list/cancel); static review only.
@@ -1941,3 +1941,30 @@ Multiple simultaneously sleeping models remain future work.
 
 Source and mocked regression tests added; tests have NOT been run.
 No builds, inference, model loads or benchmarks were performed.
+
+
+PERSISTENT REGISTRY AND APPLICATION SESSION STATIC REVIEW - 2026-12-03
+------------------------------------------------------------------------
+
+Completed a follow-up source review of the persistent registry, model
+unload/unregister ordering, model switching and the interactive shell.
+
+Confirmed:
+- Registry startup restores metadata only; model weights are not loaded.
+- Registry mutation is serialized by the lifecycle lock in manager-owned
+  operations. Read-only registry access does not mutate registration state.
+- Unregister releases any active worker/mapping before removing the
+  registration. If cleanup fails, the registration remains.
+- If manifest persistence fails after cleanup, the registry restores the
+  in-memory registration; the model resources remain safely unloaded.
+- The interactive shell reuses one manager for register/list/run/chat/
+  unload/unregister commands and stops it on exit.
+- A one-shot command owns and stops its own manager; it cannot retain an
+  in-memory worker across separate process invocations.
+- Model switching performs full cleanup of the previous model before
+  resource budgeting and loading of the next model.
+
+No source defect requiring a lifecycle change was identified in this pass.
+The persistent-session limitation remains one retained sleeping model at
+a time. Registry persistence, CLI and lifecycle tests remain unexecuted.
+No build, test, model load or inference was performed.
