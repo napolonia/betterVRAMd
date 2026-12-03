@@ -3294,3 +3294,10 @@ received a final static review. Direct backend calls now validate generation
 options before template/tokenization requests. This does not constitute
 runtime verification. Testing/building/inference remain subject to explicit
 user approval; see PROJECT_DEV.txt.
+
+
+CONTEXT TOKEN COUNT NOTE - 2026-12-03
+-------------------------------------
+The native chat context preflight calls /tokenize with add_special=true and
+parse_special=true to match llama-server's /completion prompt-tokenization
+behavior. Do not treat this as runtime verified; see PROJECT_DEV.txt.
