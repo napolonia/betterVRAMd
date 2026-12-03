@@ -1377,3 +1377,27 @@ stub for the host-allocation preflight signature.
 STATUS:
     Static source correction only. No build, test, inference, model
     load, benchmark or live HTTP request was performed.
+
+
+LOW-LEVEL FAILURE-PATH REVIEW - 2026-12-03
+
+Static review completed for:
+- VMM backup preflight and aggregate buffer-size checks.
+- Transactional VMM sleep prepare/commit/rollback.
+- Partial wake restoration and mixed-buffer rollback.
+- VMM mapping/handle/address cleanup and orphan-resource retention.
+- Server context recreation retry eligibility.
+- Worker process-group shutdown, forced termination and failed-start
+  cleanup.
+- Unexpected server exit detection and manager cleanup-before-reuse.
+
+No obvious state-loss path was found in the reviewed source. This is
+not proof of correct CUDA or process behavior at runtime.
+
+The PROJECT_MEMORY documents and PROJECT_CONTEXT have been reconciled
+with the approved weights-only sleep/wake design and combined resource
+caps.
+
+NEXT:
+    Prepare a staged controlled verification plan. Do not build, test,
+    load models, run inference or benchmark without explicit approval.
