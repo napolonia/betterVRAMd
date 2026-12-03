@@ -5,7 +5,7 @@ betterVRAMd DEVELOPMENT ROADMAP AND HANDOFF
 Document        : PROJECT_ROADMAP.txt
 Project         : betterVRAMd
 Phase           : 1 - Core Infrastructure
-Last Updated    : 2026-12-02
+Last Updated    : 2026-12-03
 Role            : Roadmap, current task, next tasks and session handoff
 
 ===============================================================================
@@ -161,8 +161,10 @@ RESTRICTIONS:
 ===============================================================================
 
 [01] Review remaining architecture and implementation limitations.
-[02] Complete inference and interactive chat integration.
-[03] Improve application-wide logging and error reporting.
+[02] Integrate native llama.cpp chat-template formatting and
+     context-window-aware history trimming through manager/scheduler/
+     backend request flow.
+[03] Implement application-wide logging using existing configuration.
 [04] Reconcile documentation after each completed implementation task.
 [05] Implement the GUI interface in its planned development phase.
 [06] Prepare a controlled testing plan.
@@ -245,10 +247,15 @@ reviewed but remains untested.
 
 NEXT ACTION:
 
-Review the remaining application integration, especially chat context
-management and application-wide logging/error reporting. CLI command
-handlers now map to implemented manager interfaces; initial run/chat
-flows are source-reviewed but untested.
+Implement native chat-template formatting and context-aware history
+trimming. The custom llama.cpp branch exposes /apply-template and
+/tokenize; betterVRAMd currently uses /completion with a plain-text
+prompt, so structured messages must be carried through the manager and
+scheduler and formatted inside backend execution after model wake.
+
+Then implement application-wide logging. Existing logging settings and
+paths are present in configuration, but no logger initialization or
+logger calls were found in the repository. Reuse those settings.
 
 Do not run builds, tests, inference, model loads or benchmarks without
 separate explicit approval.
@@ -344,3 +351,34 @@ STATUS:
 ===============================================================================
 END OF DEVELOPMENT ROADMAP AND HANDOFF
 ===============================================================================
+
+===============================================================================
+LATEST REVIEW - 2026-12-03
+===============================================================================
+
+CHAT TEMPLATE / CONTEXT MANAGEMENT
+----------------------------------
+- Confirmed the custom llama.cpp branch documents and registers
+  POST /apply-template and POST /tokenize.
+- Confirmed betterVRAMd currently uses /completion with a plain-text
+  prompt; the backend interface and scheduler request currently carry
+  only a string prompt.
+- Agreed implementation direction: pass structured messages through
+  manager/scheduler, then call /apply-template inside backend execution
+  after the manager has prepared/woken the model.
+- Use /tokenize on the formatted prompt for context-aware history
+  trimming; preserve system messages and discard oldest complete
+  exchanges first.
+- No implementation or live HTTP request performed for this review.
+
+APPLICATION LOGGING
+-------------------
+- Existing log level, enable/file/console flags, directory, rotation
+  size and backup-count configuration are already available.
+- No logger initialization or logger calls were found in the repository.
+- Implement using the existing configuration; avoid duplicate settings.
+
+STATUS:
+    Static source/documentation review only.
+    No builds, tests, inference, model loads, benchmarks or live
+    HTTP requests were performed.
