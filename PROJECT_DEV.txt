@@ -1704,3 +1704,18 @@ All worker, backend, registry, scheduler and resource interactions in these
 tests are mocked. No server, model, inference, GPU or HTTP operation is used.
 The tests have been added but have not been executed. Runtime and mocked
 verification status must remain distinct.
+
+
+WORKER-LEVEL SLEEP/WAKE MOCK COVERAGE - 2026-12-03
+---------------------------------------------------
+Extended tests/test_sleep_wake_lifecycle.py to cover WorkerProcess state
+transitions without spawning a subprocess:
+- Successful sleep/wake changes the model state while preserving the
+  same process object.
+- Backend sleep/wake failures move the worker to failed and quarantined.
+- Server command construction explicitly retains
+  --sleep-idle-seconds -1, leaving all sleep timing under betterVRAMd
+  control rather than llama.cpp's native idle timer.
+
+The server-command test uses temporary placeholder files only. No
+llama-server process is started. These tests remain unexecuted.
