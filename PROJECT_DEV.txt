@@ -780,7 +780,10 @@ are currently identified.
 
 04.1 MODEL MEMORY ESTIMATION
 - Output-layer identification requires validation.
-- Tied embeddings require further refinement.
+- When output.weight is absent, the estimator models llama.cpp's duplicated
+  token_embd output tensor on the output device while retaining the original
+  input embedding in RAM. This source-based correction has mocked coverage
+  but still requires runtime validation.
 - Architecture-specific tensor placement requires further refinement.
 - A conservative context-sized F16 KV-cache estimate is now included in
   Python pre-load RAM/VRAM budgeting. It derives head dimensions from GGUF
@@ -1580,3 +1583,11 @@ per-head K/V formula. Explicit key/value head lengths are used when present;
 otherwise dimensions are derived only when embedding_length divides evenly
 by attention.head_count. Mocked tests cover context padding, parallel-slot
 padding and MLA fail-closed behavior. Tests remain unexecuted.
+
+TIED OUTPUT EMBEDDING ESTIMATION - 2026-12-03
+---------------------------------------------
+Static review of the custom llama.cpp model loader confirmed that when an
+architecture omits output.weight, llama.cpp may duplicate token_embd.weight
+for the output layer. The estimator now counts that duplicate in VRAM while
+keeping the original input embedding in RAM. Added mocked coverage. This is
+source-aligned but remains runtime-unverified.
