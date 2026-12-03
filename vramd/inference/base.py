@@ -100,6 +100,35 @@ class InferenceBackend(ABC):
         Must not start a backend or load a model.
         """
 
+    def generate_messages(
+        self,
+        messages: Sequence[dict[str, str]],
+        *,
+        max_tokens: int = 512,
+        temperature: float = 0.7,
+        top_p: float = 0.95,
+        stop: Sequence[str] | None = None,
+        timeout: float | None = None,
+    ) -> InferenceResult:
+        """Generate from structured messages using a plain-text fallback.
+
+        Backends with native chat-template support should override this.
+        """
+        if not messages:
+            raise ValueError("messages cannot be empty.")
+        transcript = "\\n\\n".join(
+            f"{message['role'].capitalize()}:\\n{message['content']}"
+            for message in messages
+        )
+        return self.generate(
+            transcript,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            stop=stop,
+            timeout=timeout,
+        )
+
     @abstractmethod
     def generate(
         self,
