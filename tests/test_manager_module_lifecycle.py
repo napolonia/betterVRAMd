@@ -132,3 +132,65 @@ def test_cleanup_exception_fails_request_even_after_generation(manager):
     manager.scheduler.fail.assert_called_once_with(
         7, "sleep failed and worker cleanup failed"
     )
+
+
+
+def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
+    """Exercise the manager -> lifecycle -> worker transition across requests."""
+    from vramd.core.lifecycle import LifecycleController
+    from vramd.worker.process import WorkerProcess
+
+    backend = Mock()
+    backend.is_ready.return_value = True
+    backend.generate.side_effect = [object(), object()]
+
+    worker = WorkerProcess.__new__(WorkerProcess)
+    worker.config = None
+    worker._process = Mock()
+    worker._process.poll.return_value = None
+    worker._backend = backend
+    worker._port = 8080
+    worker._model_state = "awake"
+    worker._quarantined = False
+
+    lifecycle = LifecycleController.__new__(LifecycleController)
+    lifecycle._lock = RLock()
+    lifecycle.registry = manager.model_registry
+    lifecycle.cache = Mock()
+    lifecycle.metadata_inspector = Mock()
+    lifecycle.layer_selector = Mock()
+    lifecycle.layer_selector.estimator.estimate.return_value = SimpleNamespace(
+        estimated_vram_mb=100
+    )
+    lifecycle.config = SimpleNamespace(gpu_offload="auto")
+    lifecycle.worker = worker
+    lifecycle._active_model = "example"
+    lifecycle._active_gpu_layers = 4
+    lifecycle._active_gpu_policy = "auto"
+    lifecycle.inspect_model = Mock(return_value={})
+    manager.lifecycle = lifecycle
+
+    budget = SimpleNamespace(
+        gpu_allowed=True,
+        allocatable_vram_mb=200,
+    )
+    manager.get_resource_budget.return_value = budget
+    manager.scheduler.next_request.side_effect = [
+        InferenceRequest(request_id=1, model_name="example", prompt="first"),
+        InferenceRequest(request_id=2, model_name="example", prompt="second"),
+    ]
+    manager.scheduler.complete.side_effect = [object(), object()]
+
+    first = manager.execute_next()
+    assert first is not None
+    assert worker.model_state == "sleeping"
+    backend.sleep_model.assert_called_once_with()
+    backend.wake_model.assert_not_called()
+
+    second = manager.execute_next()
+    assert second is not None
+    assert worker.model_state == "sleeping"
+    assert backend.wake_model.call_count == 1
+    assert backend.sleep_model.call_count == 2
+    assert backend.generate.call_count == 2
+    assert worker.is_running
