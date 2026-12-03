@@ -109,14 +109,19 @@ def test_default_model_selection_persists(tmp_path: Path):
 
 
 def test_unregistering_default_clears_selection(tmp_path: Path):
-    model_path = tmp_path / "example.gguf"
-    model_path.write_bytes(b"placeholder")
-    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
-    registry.register(model_path)
+    first_path = tmp_path / "first.gguf"
+    second_path = tmp_path / "second.gguf"
+    first_path.write_bytes(b"first")
+    second_path.write_bytes(b"second")
+    manifest = tmp_path / "models.json"
+    registry = ModelRegistry(tmp_path, manifest)
+    registry.register(first_path)
+    registry.register(second_path)
 
-    registry.unregister("example")
+    registry.unregister("first")
 
     assert registry.default_model is None
+    assert ModelRegistry(tmp_path, manifest).default_model is None
 
 
 def test_set_default_requires_registered_model(tmp_path: Path):
