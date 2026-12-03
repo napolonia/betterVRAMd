@@ -70,6 +70,8 @@ class LifecycleController:
         with self._lock:
             target = self._active_model if name is None else name
             if target is None:
+                if self._has_tracked_worker() or self.cache.list_cached():
+                    self.shutdown()
                 return None
 
             self.registry.get(target)
