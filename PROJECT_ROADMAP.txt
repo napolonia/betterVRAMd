@@ -379,7 +379,9 @@ A staged plan is recorded in PROJECT_MEMORY_IMPLEMENTATION.txt:
 This plan is not authorization. Obtain explicit approval before the
 compile stage and again before any runtime/model-load/inference stage.
 No benchmark or low-level fault injection is part of the first pass.
-Keep Chrome available and stop immediately on host/WSL instability.
+Chrome no longer needs to remain open during development; the user
+confirmed this requirement is obsolete after the Windows NVIDIA driver
+update. Stop immediately on host/WSL instability.
 
 
 CHAT TEMPLATE AND CONTEXT MANAGEMENT - 2026-12-03
