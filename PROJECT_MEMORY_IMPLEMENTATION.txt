@@ -2579,3 +2579,26 @@ finding CUDAToolkit in tests/CMakeLists.txt. It does not require compiling
 the test source as CUDA.
 
 No assistant-side builds or tests were run.
+
+===============================================================================
+CUDA VMM STATE-AWARE DESTRUCTION TEST - USER VERIFIED - 2026-12-03
+===============================================================================
+
+The user pulled llama.cpp commit 8f11e0ac (test: cover VMM buffer
+destruction across states) and reported:
+
+    ctest --test-dir build-cuda -R '^test-cuda-vmm$' --output-on-failure
+    1/1 test-cuda-vmm Passed (3.01 seconds).
+
+The expanded model-free hardware test now also verifies destruction of:
+- A prepared buffer with a pageable-RAM backup while its VRAM mapping
+  remains active.
+- A committed sleeping buffer with its VRAM mapping released but its
+  virtual-address reservation and host backup still present.
+
+This supplements the previously verified content-preservation and
+prepare/commit/rollback/wake cases. It remains low-level buffer coverage;
+model-wide transactions, context recreation, server endpoints, worker
+orchestration and injected CUDA failure recovery are not verified by it.
+
+No assistant-side builds or tests were run.
