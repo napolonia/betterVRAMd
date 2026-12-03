@@ -680,10 +680,12 @@ infeasible until dedicated allocation models exist. Mocked estimator and
 selector tests are present but unexecuted.
 
 NEXT ACTION:
-Prepare the controlled verification proposal using the existing plan in
-PROJECT_MEMORY_IMPLEMENTATION.txt. Do not execute any stage without the
-user's separate explicit approval. The compile-only stage and runtime
-stages require separate approvals.
+The implementation-gap and architecture reconciliation is complete.
+The controlled verification stages and pass criteria are already recorded
+in PROJECT_MEMORY_IMPLEMENTATION.txt. Wait for the user's explicit
+approval before compile-only work; obtain separate approval before any
+runtime/model-load/inference stage. No additional source change is
+indicated by this documentation review.
 
 
 SLEEP/WAKE MOCKED TEST COVERAGE - 2026-12-03
@@ -798,3 +800,27 @@ expose them. Define supported modalities and a safe media transport contract
 (local paths versus uploaded bytes/encoded content) before implementation.
 Multimodal requests can continue to use full worker unload/reload; retained
 MTMD sleep is a separate, later capability.
+
+
+===============================================================================
+IMPLEMENTATION-GAP RECONCILIATION - 2026-12-03
+===============================================================================
+
+Updated PROJECT_MEMORY_IMPLEMENTATION.txt against the approved memory
+architecture and current working-branch source:
+- GAP 001-007 now distinguish source implementation/static review from
+  outstanding user-local compile and runtime verification.
+- GAP 008 and GAP 011 are explicitly marked superseded by the retained
+  Python/server lifecycle implementation.
+- GAP 009-010 remain current static-review records.
+- The obsolete priority claiming wake VRAM preflight covered only VMM
+  model weights was corrected: current llama.cpp wake accounting includes
+  model weights plus context/KV/MoE/compute/output allocations and host/GPU
+  budget checks. Python initial placement estimation remains approximate.
+
+No architecture or source code was changed. No builds, tests, model loads,
+inference, benchmarks or live HTTP requests were performed.
+
+NEXT:
+Wait for the user's explicit approval before controlled verification.
+===============================================================================
