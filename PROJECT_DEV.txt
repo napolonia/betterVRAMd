@@ -1248,3 +1248,14 @@ Testing:
 - Existing development testing restrictions remain in effect.
 
 ===============================================================================
+
+CLI COMMAND SURFACE REVIEW - 2026-12-03
+
+- Reviewed application, model, resource, queue, cache and configuration
+  command handlers against VRAMDManager interfaces.
+- No missing manager method was identified in the reviewed handlers.
+- Removed the stale cache CLI TODO; get_cache_status() and clear_cache()
+  are implemented.
+- Command output remains intentionally simple; structured formatting
+  is a later usability improvement.
+- Source review only; no command execution or tests performed.
