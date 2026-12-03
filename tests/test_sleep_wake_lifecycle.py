@@ -222,7 +222,7 @@ def test_backend_lifecycle_endpoint_contract(
 
 
 def test_backend_lifecycle_rejects_unexpected_server_state():
-    from unittest.mock import patch
+    from unittest.mock import MagicMock, patch
 
     from vramd.inference.base import BackendUnavailableError
     from vramd.inference.llama_cpp import LlamaCppBackend
@@ -235,9 +235,9 @@ def test_backend_lifecycle_rejects_unexpected_server_state():
     response = Mock()
     response.status = 200
     response.read.return_value = b'{"status":"awake"}'
-    response_context = Mock()
-    response_context.__enter__ = Mock(return_value=response)
-    response_context.__exit__ = Mock(return_value=False)
+    response_context = MagicMock()
+    response_context.__enter__.return_value = response
+    response_context.__exit__.return_value = False
 
     with patch(
         "vramd.inference.llama_cpp.urlopen",
