@@ -277,3 +277,70 @@ def test_qwen35_hybrid_kv_and_recurrent_state_are_split_by_layer():
     assert estimate.estimated_kv_vram_mb == round(expected_kv_mb, 2)
     assert estimate.estimated_recurrent_ram_mb == round(expected_recurrent_mb, 2)
     assert estimate.estimated_recurrent_vram_mb == round(expected_recurrent_mb, 2)
+
+
+def test_qwen35_full_attention_interval_fallback_models_recurrent_state():
+    metadata = {
+        "architecture": "qwen35",
+        "tensor_bytes": 5100,
+        "metadata": {
+            "qwen35.block_count": 4,
+            "qwen35.full_attention_interval": 2,
+            "qwen35.embedding_length": 128,
+            "qwen35.attention.head_count": 4,
+            "qwen35.attention.head_count_kv": 2,
+            "qwen35.attention.key_length": 32,
+            "qwen35.attention.value_length": 32,
+            "qwen35.ssm.conv_kernel": 4,
+            "qwen35.ssm.inner_size": 128,
+            "qwen35.ssm.state_size": 16,
+            "qwen35.ssm.group_count": 2,
+        },
+        "tensors": [
+            {"name": f"blk.{index}.weight", "size_bytes": 1000}
+            for index in range(4)
+        ] + [
+            {"name": "output.weight", "size_bytes": 500},
+            {"name": "output_norm.weight", "size_bytes": 100},
+            {"name": "token_embd.weight", "size_bytes": 500},
+        ],
+    }
+
+    estimate = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=3,
+    )
+
+    assert estimate.kv_cache_estimated is True
+    assert estimate.recurrent_state_estimated is True
+    assert estimate.estimated_kv_ram_mb == round(
+        131_072 * 1.15 / (1024 ** 2),
+        2,
+    )
+    assert estimate.estimated_recurrent_ram_mb == round(
+        20_992 * 1.15 / (1024 ** 2),
+        2,
+    )
+
+
+def test_unsupported_recurrent_architecture_fails_closed():
+    metadata = make_metadata()
+    metadata["architecture"] = "other"
+    old_metadata = metadata["metadata"]
+    metadata["metadata"] = {
+        key.replace("test.", "other."): value
+        for key, value in old_metadata.items()
+    }
+    metadata["metadata"]["other.attention.recurrent_layers"] = [True, False]
+    metadata["metadata"]["other.ssm.state_size"] = 16
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.recurrent_state_estimated is False
+    assert estimate.feasible is False
