@@ -241,19 +241,25 @@ LAST COMPLETED:
 
 CURRENT POSITION:
 
-The CLI has an initial implementation.
-The interactive shell has an initial implementation.
-The central application entry point is implemented.
+The current CLI command set and interactive structured-chat path are
+implemented and statically reviewed; GUI remains future work.
+The central application entry point and application logging are implemented.
+The Python manager/worker/backend includes manager-controlled SLEEP 2.0 /
+WAKE, with same-model sleeping-worker reuse.
+The Python pre-load estimator includes F16 attention KV cache, Qwen3.5
+recurrent R/S state, context padding, tied output embeddings and conservative
+unknown-tensor accounting.
 
-The Python manager/worker/backend now contains an initial
-manager-controlled SLEEP 2.0 / WAKE integration. It is statically
-reviewed but remains untested.
+All new behavior and mocked tests remain unexecuted. The user previously
+built llama-server and checked its executable/dependencies, but no integrated
+runtime/model/inference verification has been performed.
 
 NEXT ACTION:
-    PROJECT_MEMORY static review and documentation reconciliation are
-    complete. Prepare a staged controlled verification plan with
-    explicit pass/fail criteria. Do not build, test, load models, run
-    inference or benchmark until the user explicitly approves.
+    Continue static review of unsupported cache layouts (MLA, DSA/indexer
+    and recurrent architectures other than Qwen3.5), then refine architecture-
+    specific tensor placement. Add mocked coverage for malformed metadata.
+    Do not build, test, load models, run inference or benchmark until the
+    user explicitly approves.
 
 ---------------------------------------------------------------------
 
