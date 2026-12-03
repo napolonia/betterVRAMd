@@ -25,6 +25,7 @@ class VRAMdConfig(BaseModel):
     model_directory: Path = Path.home() / "models-tmp"
     cache_directory: Path = Path.home() / ".cache/vramd"
     log_directory: Path = Path.home() / ".local/share/vramd/logs"
+    registry_file: Path = Path.home() / ".local/share/vramd/models.json"
     runtime_directory: Path = Path("/tmp/vramd")
     config_directory: Path = PROJECT_ROOT / "config"
     llama_cpp_directory: Path = Path.home() / "llama.cpp"
@@ -100,7 +101,7 @@ class VRAMdConfig(BaseModel):
 
     @field_validator(
         "project_root", "model_directory", "cache_directory",
-        "log_directory", "runtime_directory", "config_directory",
+        "log_directory", "registry_file", "runtime_directory", "config_directory",
         "llama_cpp_directory", "llama_cli", "llama_server", "server_api_key_file",
         mode="before",
     )
@@ -146,6 +147,7 @@ TOML_MAPPING = {
         "model_directory": "model_directory",
         "cache_directory": "cache_directory",
         "log_directory": "log_directory",
+        "registry_file": "registry_file",
         "runtime_directory": "runtime_directory",
         "config_directory": "config_directory",
         "llama_cpp_directory": "llama_cpp_directory",
