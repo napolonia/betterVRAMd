@@ -1900,3 +1900,44 @@ SLEEP -> WAKE -> SLEEP, with the worker process retained. This complements
 the existing isolated manager, lifecycle, worker and HTTP contract tests.
 The new test has been committed but NOT run. User-local test execution remains
 pending. It is a mocked orchestration test, not an end-to-end CUDA/server test.
+
+
+
+===============================================================================
+PERSISTENT MODEL REGISTRY AND EXPLICIT UNLOAD - 2026-12-03
+===============================================================================
+
+The application registry now persists model registration metadata in the
+user-data manifest configured by paths.registry_file (default:
+~/.local/share/vramd/models.json).
+
+The manifest stores model names, resolved GGUF paths, file sizes,
+registration timestamps and optional mmproj paths. It does not store model
+weights, map files, start workers or load anything into RAM/VRAM. Startup
+restores registration metadata only. Missing model files remain registered
+so a temporarily unavailable path does not silently erase the user's list;
+inference still validates the selected path when it is used.
+
+Registry updates are written through a temporary file and atomic replace.
+A failed save rolls the in-memory registration change back.
+
+Added model unload as a distinct operation:
+- "vramd model unload" releases the active model's worker and cache mapping.
+- "vramd model unload NAME" requests release for that registered model.
+- Unload preserves the model's registry entry.
+- "vramd model unregister NAME" removes the registration after safe cleanup.
+- Application exit continues to stop the worker and clear temporary mappings.
+
+The persistent CLI session remains "vramd shell". Commands in that shell
+share one manager: inference sleeps eligible model weights between requests,
+"model unload" releases them explicitly, and "exit" performs application
+shutdown. Standalone "vramd run" remains process-scoped and cleans up when
+its process exits; retaining an in-memory worker across separate invocations
+would require a daemon/service boundary and is not implemented here.
+
+Current limitation: only one sleeping worker/model is retained at a time.
+Switching models fully unloads the previous worker before loading the next.
+Multiple simultaneously sleeping models remain future work.
+
+Source and mocked regression tests added; tests have NOT been run.
+No builds, inference, model loads or benchmarks were performed.
