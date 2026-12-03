@@ -451,3 +451,12 @@ NEXT ACTION:
 - Correct any source-level issues found and keep documentation aligned.
 - Then prepare the next controlled verification handoff. No local action
   is required from the user until a coherent implementation is ready.
+
+
+STATIC REVIEW FOLLOW-UP - 2026-12-03
+-----------------------------------
+The chat-template request path received one defensive correction:
+generation options (temperature, top_p, timeout and stop sequences) are
+validated before any template/tokenization HTTP request. This closes an
+early-validation gap for direct backend callers. Implementation remains
+untested; no build or runtime verification was performed.
