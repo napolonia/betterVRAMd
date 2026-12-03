@@ -69,7 +69,7 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     )
 
 
-def test_sleep_failure_shuts_down_retained_worker(controller):
+def test_sleep_failure_shuts_down_retained_worker(controller, caplog):
     controller.worker.sleep_model.side_effect = RuntimeError("sleep failed")
     controller.shutdown = Mock()
 
@@ -78,6 +78,8 @@ def test_sleep_failure_shuts_down_retained_worker(controller):
     assert result is False
     controller.worker.sleep_model.assert_called_once_with()
     controller.shutdown.assert_called_once_with()
+    assert "Retained sleep failed for model example" in caplog.text
+    assert "sleep failed" in caplog.text
 
 
 def test_sleep_success_retains_worker(controller):
