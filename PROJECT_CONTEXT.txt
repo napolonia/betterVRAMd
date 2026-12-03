@@ -930,7 +930,8 @@ Current KV-cache estimate:
   configured context slightly. It does not multiply the full context by
   the parallel slot count.
 - Assumes F16 K and V cache elements; the worker command explicitly
-  selects F16 and enables KV offload.
+  selects F16, enables KV offload and disables unified KV so per-slot
+  context padding follows the estimator's calculation.
 - Derives attention head dimensions and KV-head count from GGUF metadata.
 - Uses the full attention-head count when KV-head count is absent, which
   is conservative for standard grouped-query attention.
