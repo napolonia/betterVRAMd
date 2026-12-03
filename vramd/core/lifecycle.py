@@ -64,6 +64,18 @@ class LifecycleController:
         with self._lock:
             return self.registry.register(path)
 
+    def unload_model(self, name: str | None = None) -> str | None:
+        """Release a model's worker and mapping without unregistering it."""
+
+        with self._lock:
+            target = self._active_model if name is None else name
+            if target is None:
+                return None
+
+            self.registry.get(target)
+            self._unload_model(target)
+            return target
+
     def unregister_model(self, name: str) -> None:
         """Unregister a model after safely releasing associated resources."""
 
