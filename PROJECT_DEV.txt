@@ -1780,3 +1780,30 @@ destroying the main llama_context releases MTMD allocations. Multimodal
 retained sleep remains unsupported until the complete MTMD lifecycle is
 implemented and verified. This is a static source review and documentation
 clarification only; no tests, builds, model loads or inference were run.
+
+
+SLEEP/WAKE HOST RAM BUDGET ACCOUNTING - 2026-12-03
+--------------------------------------------------
+
+Static review found that the native VMM RAM checks previously applied the
+configured max-RAM cap to backup bytes or recreated context bytes separately,
+without including the main model's already-resident CPU/host weights.
+
+The custom llama.cpp branch now measures retained host model memory from the
+model's backend memory breakdown and applies the combined cap:
+- Before sleep: retained host model weights + pageable VMM weight backups.
+- Before wake restoration: retained host model weights + recreated
+  context/KV/compute host allocations.
+- Wake's available-memory preflight separately counts the exact pageable
+  VMM backup allocations as reclaimable, because successful restoration
+  frees them before context recreation. Available RAM is checked again after
+  restoration with no reclaimable bytes.
+
+This complements the existing reserve check; it does not relax the configured
+RAM reserve or treat CPU-resident weights as reclaimable. The server still
+frees context before preparing VMM backups, and unsupported multimodal models
+continue to use full unload/reload.
+
+Status: source changes committed to the custom llama.cpp branch and statically
+reviewed. No build or tests have been run for these latest changes. This is
+not runtime verification.
