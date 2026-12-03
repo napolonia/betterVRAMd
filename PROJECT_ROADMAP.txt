@@ -697,3 +697,12 @@ Tests are present in tests/test_sleep_wake_lifecycle.py and
 tests/test_manager_module_lifecycle.py. They are source-only additions and
 have not been executed. No runtime, server, model-load or inference
 verification is implied.
+
+
+WORKER-LEVEL SLEEP/WAKE COVERAGE - 2026-12-03
+----------------------------------------------
+Expanded tests/test_sleep_wake_lifecycle.py to cover WorkerProcess sleeping
+and waking state transitions, quarantine after backend failure, process
+retention, and the server command's explicit --sleep-idle-seconds -1 setting.
+The command test uses temporary placeholder files and does not start
+llama-server. All new tests remain unexecuted.
