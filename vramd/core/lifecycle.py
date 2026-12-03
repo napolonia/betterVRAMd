@@ -73,6 +73,15 @@ class LifecycleController:
                 return None
 
             self.registry.get(target)
+            if target != self._active_model:
+                cached_names = {
+                    item["name"] for item in self.cache.list_cached()
+                }
+                if target not in cached_names:
+                    if self._active_model is None and self._has_tracked_worker():
+                        self._unload_model(target)
+                    else:
+                        return None
             self._unload_model(target)
             return target
 
