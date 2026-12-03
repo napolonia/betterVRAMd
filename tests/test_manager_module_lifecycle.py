@@ -102,9 +102,26 @@ def test_execute_request_does_not_sleep_if_preparation_fails(manager):
     manager.scheduler.fail.assert_called_once_with(7, "preparation failed")
 
 
-def test_sleep_failure_fails_request_even_after_generation(manager):
+def test_recovered_sleep_failure_preserves_completed_inference(manager):
     manager.lifecycle.backend.generate.return_value = object()
-    manager.lifecycle.sleep_model.side_effect = RuntimeError("sleep failed")
+    manager.lifecycle.sleep_model.return_value = False
+    completed = object()
+    manager.scheduler.complete.return_value = completed
+
+    returned = manager.execute_next()
+
+    assert returned is completed
+    manager.scheduler.complete.assert_called_once_with(
+        7, manager.lifecycle.backend.generate.return_value
+    )
+    manager.scheduler.fail.assert_not_called()
+
+
+def test_cleanup_exception_fails_request_even_after_generation(manager):
+    manager.lifecycle.backend.generate.return_value = object()
+    manager.lifecycle.sleep_model.side_effect = RuntimeError(
+        "sleep failed and worker cleanup failed"
+    )
     failed = object()
     manager.scheduler.fail.return_value = failed
 
@@ -112,4 +129,6 @@ def test_sleep_failure_fails_request_even_after_generation(manager):
 
     assert returned is failed
     manager.scheduler.complete.assert_not_called()
-    manager.scheduler.fail.assert_called_once_with(7, "sleep failed")
+    manager.scheduler.fail.assert_called_once_with(
+        7, "sleep failed and worker cleanup failed"
+    )
