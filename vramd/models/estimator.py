@@ -520,6 +520,15 @@ class ModelMemoryEstimator:
                     raise ValueError(f"Invalid tensor size: {name}")
 
                 inspected_tensor_bytes += size_bytes
+                if (
+                    name.startswith("token_embd_norm.")
+                    and metadata.get("architecture") in ("jina-bert-v2", "jina-bert-v3")
+                ):
+                    # Jina BERT uses token_embd_norm as a repeating tensor
+                    # on block 0, not as the output norm.
+                    layer_bytes[0] = layer_bytes.get(0, 0) + size_bytes
+                    continue
+
                 if name.startswith("output."):
                     output_weight_bytes += size_bytes
                     continue
