@@ -55,7 +55,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
 
 def handle_chat(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
-        history: list[tuple[str, str]] = []
+        history: list[dict[str, str]] = []
 
         print("Interactive chat. Use /clear to reset context or /exit to quit.")
 
@@ -77,12 +77,12 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 print("Conversation context cleared.")
                 continue
 
-            prompt = _build_chat_prompt(history, message)
+            pending_messages = [*history, {"role": "user", "content": message}]
 
             try:
                 result = app.run(
                     model=args.model,
-                    prompt=prompt,
+                    messages=pending_messages,
                     max_tokens=args.predict,
                 )
             except Exception as exc:
@@ -91,7 +91,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
             response = result.text
             print(f"Assistant> {response}")
-            history.extend((("User", message), ("Assistant", response)))
+            history.extend((
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": response},
+            ))
 
         return 0
 
@@ -101,19 +104,3 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         debug=getattr(args, "debug", None),
     )
 
-
-def _build_chat_prompt(
-    history: list[tuple[str, str]],
-    message: str,
-) -> str:
-    """Build a plain-text conversation transcript for completion backends."""
-    parts = [
-        "Continue the following conversation as the assistant.",
-    ]
-    parts.extend(
-        f"{role}:\n{content}"
-        for role, content in history
-    )
-    parts.append(f"User:\n{message}")
-    parts.append("Assistant:")
-    return "\n\n".join(parts)
