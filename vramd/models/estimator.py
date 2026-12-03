@@ -246,28 +246,41 @@ class ModelMemoryEstimator:
         if head_count is None or embedding_length is None:
             return None
 
-        kv_head_count = cls._positive_int(
-            model_metadata.get(prefix + "attention.head_count_kv")
-        ) or head_count
+        kv_head_key = prefix + "attention.head_count_kv"
+        if kv_head_key in model_metadata:
+            kv_head_count = cls._positive_int(
+                model_metadata[kv_head_key]
+            )
+            if kv_head_count is None:
+                return None
+        else:
+            kv_head_count = head_count
         if kv_head_count > head_count:
             return None
 
-        key_lengths = [
-            cls._positive_int(model_metadata.get(prefix + key))
-            for key in (
-                "attention.key_length",
-                "attention.key_length_swa",
-            )
-        ]
-        value_lengths = [
-            cls._positive_int(model_metadata.get(prefix + key))
-            for key in (
-                "attention.value_length",
-                "attention.value_length_swa",
-            )
-        ]
-        key_lengths = [value for value in key_lengths if value is not None]
-        value_lengths = [value for value in value_lengths if value is not None]
+        key_lengths = []
+        value_lengths = []
+        for key in (
+            "attention.key_length",
+            "attention.key_length_swa",
+        ):
+            metadata_key = prefix + key
+            if metadata_key in model_metadata:
+                value = cls._positive_int(model_metadata[metadata_key])
+                if value is None:
+                    return None
+                key_lengths.append(value)
+
+        for key in (
+            "attention.value_length",
+            "attention.value_length_swa",
+        ):
+            metadata_key = prefix + key
+            if metadata_key in model_metadata:
+                value = cls._positive_int(model_metadata[metadata_key])
+                if value is None:
+                    return None
+                value_lengths.append(value)
 
         if not key_lengths or not value_lengths:
             default_head_length, remainder = divmod(
