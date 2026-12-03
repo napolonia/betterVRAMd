@@ -2890,3 +2890,39 @@ NEXT:
    integration review; do not claim end-to-end verification yet.
 
 No assistant-side build, test, model load, inference or benchmark was run.
+
+
+SERVER AND WORKER FAILURE-PATH REVIEW - 2026-12-03
+===============================================================================
+
+STATIC REVIEWED:
+- server_context_impl::sleep_model_at_idle refuses unsupported retained
+  configurations and active slots/audio/realtime sessions. It clears
+  context-bound slot state, batch and prompt cache before freeing the
+  inference context and beginning the model weight transaction.
+- A failed context free, VMM prepare or VMM commit quarantines the server
+  lifecycle and keeps the task queue asleep. It does not report successful
+  sleep.
+- wake_model_at_idle requires the retained common_init_result and calls
+  load_model(params_base, true), so retained wake cannot silently fall back
+  to a new in-process model load. Failure marks the lifecycle failed; the
+  queue remains asleep and the route returns HTTP 503.
+- Successful retained wake reconstructs slots, slot memory, context-bound
+  state, batch and prompt-cache objects before the server emits READY and
+  reopens the task queue.
+- /internal/sleep returns HTTP 409 on failure and /internal/wake returns
+  HTTP 503. Successful responses explicitly report "sleeping" and "awake".
+- betterVRAMd WorkerProcess converts endpoint failures into a quarantined
+  worker state. ModelLifecycleController catches wake failure, stops the
+  worker process before clearing the model mapping, then starts a fresh
+  worker through _load_with_recovery. If process shutdown cannot be
+  confirmed, it preserves tracked state and does not release the mapping.
+- Existing mocked tests cover endpoint status/state contracts, worker
+  quarantine, process-group shutdown invariants, and controller full-reload
+  recovery after a failed retained wake.
+
+REVIEW RESULT:
+    No new concrete defect found in these server/worker failure paths during
+    this static pass. This does not constitute a real server wake/sleep test.
+    Actual llama-server lifecycle, context reconstruction, and process
+    recovery remain pending end-to-end testing on the user's machine.
