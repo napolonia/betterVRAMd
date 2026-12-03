@@ -295,6 +295,21 @@ def test_run_without_model_or_default_fails_clearly(manager):
         manager.run(prompt="hello")
 
 
+def test_list_models_marks_the_selected_default(manager):
+    manager.model_registry.default_model = "example"
+    manager.lifecycle.list_models.return_value = [
+        {"name": "example", "state": "registered"},
+        {"name": "other", "state": "registered"},
+    ]
+
+    models = manager.list_models()
+
+    assert models == [
+        {"name": "example", "state": "registered", "is_default": True},
+        {"name": "other", "state": "registered", "is_default": False},
+    ]
+
+
 def test_set_default_model_delegates_to_registry(manager):
     manager.model_registry.set_default.return_value = "example"
 
