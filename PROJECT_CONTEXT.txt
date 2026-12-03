@@ -3205,3 +3205,28 @@ PROJECT_DEV.txt and PROJECT_ROADMAP.txt.
 
 END OF PROJECT CONTEXT
 ===============================================================================
+
+
+CHAT TEMPLATE AND CONTEXT MANAGEMENT - 2026-12-03
+--------------------------------------------------
+Implemented in source on vmm-sleep-wake (static review only; untested):
+- Interactive CLI chat now retains structured role/content messages.
+- Scheduler snapshots carry immutable message tuples alongside the
+  existing plain-prompt request path.
+- VRAMDManager dispatches structured messages only after normal model
+  preparation/wake and before the existing post-inference sleep.
+- The llama.cpp backend uses POST /apply-template to render the model's
+  native chat template, then POST /tokenize to count the formatted prompt.
+- When prompt tokens plus requested generation tokens exceed context_size,
+  oldest complete user-led exchanges are removed and formatting/counting
+  repeats. System/developer messages and the newest user exchange remain.
+- If the system prompt and newest user exchange alone exceed the context
+  budget, the request fails explicitly rather than truncating message text.
+- Other backends inherit a plain-text structured-message fallback.
+- Existing plain-prompt inference remains supported.
+
+The implementation uses the existing llama.cpp server endpoints and keeps
+all template/tokenization requests inside the manager-controlled active
+inference window. No direct chat-completions inference route was introduced.
+
+No tests, builds, model loads, inference or live HTTP requests were run.
