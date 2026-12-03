@@ -307,6 +307,7 @@ def test_worker_stop_clears_state_only_after_process_group_exit(
     ],
 )
 def test_backend_lifecycle_reports_http_and_timeout_failures(failure, message):
+    import io
     import socket
     from urllib.error import HTTPError
     from unittest.mock import patch
@@ -320,7 +321,7 @@ def test_backend_lifecycle_reports_http_and_timeout_failures(failure, message):
     backend.api_key = None
 
     error = (
-        HTTPError(backend.base_url + "/internal/sleep", 503, "unavailable", None, None)
+        HTTPError(backend.base_url + "/internal/sleep", 503, "unavailable", None, io.BytesIO(b""))
         if failure == "http"
         else socket.timeout("timed out")
     )
