@@ -913,3 +913,29 @@ NEXT:
 Continue checking architecture-specific tensor names which do not use
 blk.N prefixes, then prepare the consolidated local compile/test checklist.
 The user performs all builds and tests.
+
+===============================================================================
+ARCHITECTURE-SPECIFIC NON-BLOCK TENSOR REVIEW - 2026-12-03
+===============================================================================
+
+Completed the remaining non-blk.N tensor-name placement check against
+llama-arch.cpp and model-specific load_arch_tensors() implementations.
+
+- token_embd is the CPU input embedding; when output.weight is absent,
+  the estimator separately accounts for llama.cpp's tied output duplicate.
+- output.* and the recognized output norm/classification prefixes match
+  output-layer placement.
+- token_embd_norm is architecture-dependent: Jina BERT v2/v3 use it on
+  repeating block 0, while LFM2 uses it as the output norm. LFM2 remains
+  fail-closed as an unsupported hybrid architecture.
+- The Jina BERT v2/v3 block-0 placement correction and regression test
+  are committed.
+- Other unclassified non-layer tensors remain conservatively counted in
+  both RAM and VRAM rather than assigned optimistically.
+
+The Python tensor-placement review is complete at source level. No tests
+or builds were run.
+
+NEXT:
+Prepare the consolidated local verification commands for the user.
+The user performs all compilation and tests; do not execute them.
