@@ -482,3 +482,12 @@ special-token parsing. llama.cpp's /completion path tokenizes prompts with
 special-token insertion enabled; matching that behavior prevents the chat
 context check from undercounting prompt tokens. This is static source
 alignment only, not runtime verification.
+
+
+TEST COVERAGE HANDOFF - 2026-12-03
+----------------------------------
+Added mocked unit coverage for native chat template formatting, matching
+special-token counts, context trimming, oversized latest exchanges, and
+pre-request validation. The tests mock all server calls and do not require
+model loading. They have not been run; execution remains subject to explicit
+user approval.
