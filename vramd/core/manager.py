@@ -276,6 +276,7 @@ class VRAMdManager:
             "registered_components": list(self.components.keys()),
             "active_components": list(self._started_components),
             "registered_models": len(self.model_registry.models),
+            "default_model": self.model_registry.default_model,
             "cached_models": lifecycle_status["cached_models"],
             "active_model": lifecycle_status["active_model"],
             "worker_running": lifecycle_status["worker_running"],
@@ -353,7 +354,7 @@ class VRAMdManager:
 
     def load_model(
         self,
-        model: str,
+        model: str | None = None,
         gpu: str | float | None = None,
     ) -> str:
         """Load or wake a model without submitting an inference request."""
@@ -361,7 +362,15 @@ class VRAMdManager:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("Model loading requires a running manager.")
 
-            model_name = self._resolve_model(model)
+            if model is None:
+                model_name = self.get_default_model()
+                if model_name is None:
+                    raise RuntimeError(
+                        "No default model is selected. Register a model "
+                        "or set one with 'model default NAME'."
+                    )
+            else:
+                model_name = self._resolve_model(model)
             if gpu is None:
                 gpu = self.config.gpu_offload
 
@@ -665,9 +674,13 @@ class VRAMdManager:
             return self.model_registry.set_default(name)
 
     def list_models(self) -> list[dict]:
-        """List registered models and their residency states."""
+        """List registered models, residency states and default selection."""
 
-        return self.lifecycle.list_models()
+        default_model = self.get_default_model()
+        models = self.lifecycle.list_models()
+        for model_info in models:
+            model_info["is_default"] = model_info["name"] == default_model
+        return models
 
     def get_model_info(self, name: str) -> dict:
         """Return registered model metadata."""
