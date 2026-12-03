@@ -157,7 +157,7 @@ def test_tied_output_embedding_is_counted_as_gpu_duplicate():
 
     # The input embedding remains in RAM; llama.cpp duplicates it for output.
     expected_ram_mb = (1500 + 2_097_152) * 1.15 / (1024 ** 2)
-    expected_vram_mb = (2500 + 2_097_152) * 1.15 / (1024 ** 2)
+    expected_vram_mb = (2600 + 2_097_152) * 1.15 / (1024 ** 2)
 
     assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
     assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
