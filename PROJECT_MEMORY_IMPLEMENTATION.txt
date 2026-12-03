@@ -1317,11 +1317,12 @@ Not verified by the assistant's source review:
 
 Python unit-test coverage currently includes mocked lifecycle orchestration,
 worker state transitions, request sequencing and command construction.
-Additional endpoint-contract tests now cover the /internal/sleep and
-/internal/wake POST paths, expected response states, and bearer header
-construction. These tests have not been run by the assistant. Remaining
-coverage gaps include HTTP error/timeout cases, process-group cleanup
-failure paths, and real CUDA/VMM behaviour.
+Additional tests cover the /internal/sleep and /internal/wake POST paths,
+expected response states, bearer header construction, and worker
+process-group shutdown success/failure invariants. These tests have not
+been run by the assistant. Remaining coverage gaps include HTTP
+error/timeout cases, forced process-group termination, and real
+CUDA/VMM behaviour.
 
 Safety restrictions:
 
