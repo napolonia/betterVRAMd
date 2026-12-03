@@ -92,6 +92,25 @@ def test_missing_kv_metadata_fails_closed():
     assert any("infeasible" in warning.lower() for warning in estimate.warnings)
 
 
+def test_malformed_metadata_and_oversized_byte_counts_fail_cleanly():
+    import pytest
+
+    estimator = ModelMemoryEstimator(context_size=512)
+
+    with pytest.raises(ValueError, match="metadata must be a dictionary"):
+        estimator.estimate(None, make_budget(), gpu_layers=0)
+
+    metadata = make_metadata()
+    metadata["tensor_bytes"] = 10 ** 1000
+    with pytest.raises(ValueError, match="Valid tensor_bytes"):
+        estimator.estimate(metadata, make_budget(), gpu_layers=0)
+
+    metadata = make_metadata()
+    metadata["tensors"][0]["size_bytes"] = 10 ** 1000
+    with pytest.raises(ValueError, match="Invalid tensor size"):
+        estimator.estimate(metadata, make_budget(), gpu_layers=1)
+
+
 def test_invalid_context_size_is_rejected():
     import pytest
 
