@@ -122,3 +122,17 @@ def test_context_padding_and_parallel_slot_partition_are_accounted_for():
     assert padded.effective_context_size == 4352
     # llama.cpp pads each non-unified slot to 256 tokens.
     assert parallel.effective_context_size == 4608
+
+
+def test_mla_kv_layout_fails_closed():
+    metadata = make_metadata()
+    metadata["metadata"]["test.attention.kv_lora_rank"] = 128
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.feasible is False
