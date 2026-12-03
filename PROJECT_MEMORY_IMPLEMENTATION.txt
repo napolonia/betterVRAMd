@@ -1352,8 +1352,9 @@ PRIORITY 1:
 
 PRIORITY 2:
     Endpoint path, expected-state contract, bearer header construction,
-    HTTP 503 and timeout handling are covered by mocked unit tests.
-    URLError-specific behaviour remains a small test-coverage gap.
+    HTTP 503, timeout and URLError connection-failure handling are
+    covered by mocked unit tests. Runtime behavior remains for the
+    user to verify locally.
 
 PRIORITY 3:
     Reconcile stale gap records and implementation status with the
@@ -2510,3 +2511,28 @@ destroying the main llama_context releases MTMD allocations. Multimodal
 retained sleep remains unsupported until the complete MTMD lifecycle is
 implemented and verified. This is a static source review and documentation
 clarification only; no tests, builds, model loads or inference were run.
+
+
+---------------------------------------------------------------------
+
+DATE:
+    2026-12-03
+
+CHANGE:
+    Completed the cross-repository retained lifecycle recovery review
+    and added mocked coverage for URLError connection failures.
+
+FILES:
+    tests/test_sleep_wake_lifecycle.py
+    PROJECT_MEMORY_IMPLEMENTATION.txt
+
+EVIDENCE:
+    betterVRAMd endpoint paths and expected states match llama.cpp.
+    Wake failures quarantine the worker; recovery stops and verifies
+    the full process group before clearing the model mapping and
+    starting a fresh worker. Failed shutdown preserves tracked process
+    and cache state. Added a mocked test for URLError handling.
+
+STATUS:
+    Static review and test-source update only. No tests, builds,
+    inference, model loads or benchmarks were run.
