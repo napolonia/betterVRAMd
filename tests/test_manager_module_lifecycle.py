@@ -347,6 +347,19 @@ def test_set_default_model_delegates_to_registry(manager):
 
 
 
+def test_worker_quarantine_marks_failed_and_unusable():
+    from vramd.worker.process import WorkerProcess
+
+    worker = WorkerProcess.__new__(WorkerProcess)
+    worker._model_state = "awake"
+    worker._quarantined = False
+
+    worker.quarantine("request timed out")
+
+    assert worker.model_state == "failed"
+    assert worker.is_quarantined
+
+
 def test_abort_model_quarantines_worker_before_shutdown():
     from vramd.core.lifecycle import LifecycleController
 
