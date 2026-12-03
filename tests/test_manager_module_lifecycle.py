@@ -200,3 +200,23 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     assert backend.sleep_model.call_count == 2
     assert backend.generate.call_count == 2
     assert worker.is_running
+
+
+
+def test_unload_inactive_registered_model_is_noop(manager):
+    from vramd.core.lifecycle import LifecycleController
+
+    lifecycle = LifecycleController.__new__(LifecycleController)
+    lifecycle._lock = RLock()
+    lifecycle.registry = Mock()
+    lifecycle.cache = Mock()
+    lifecycle.cache.list_cached.return_value = []
+    lifecycle._active_model = "another-model"
+    lifecycle._has_tracked_worker = Mock(return_value=False)
+    lifecycle._unload_model = Mock()
+
+    result = lifecycle.unload_model("example")
+
+    assert result is None
+    lifecycle._unload_model.assert_not_called()
+    lifecycle.registry.get.assert_called_once_with("example")
