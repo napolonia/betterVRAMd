@@ -1507,3 +1507,13 @@ CONTEXT TOKEN-COUNT CORRECTION - 2026-12-03
   by the completion path. This avoids underestimating prompt context usage.
 - Source-level correction only; no tests, builds, live HTTP requests or
   inference were performed.
+
+
+MOCKED CHAT TESTS ADDED - 2026-12-03
+------------------------------------
+Added tests/test_llama_cpp_chat.py covering native template/tokenize calls,
+special-token accounting, oldest complete-turn trimming, an overlong latest
+exchange, and early rejection of invalid generation options. All server
+communication is mocked; these tests do not start a server or load a model.
+Tests have NOT been executed. They are committed for later user-approved
+verification.
