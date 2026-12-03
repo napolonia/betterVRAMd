@@ -178,3 +178,70 @@ def test_server_command_disables_native_idle_sleep_timer(tmp_path):
 
     timer_index = command.index("--sleep-idle-seconds")
     assert command[timer_index + 1] == "-1"
+
+
+@pytest.mark.parametrize(
+    ("method_name", "endpoint", "expected_state"),
+    [
+        ("sleep_model", "/internal/sleep", "sleeping"),
+        ("wake_model", "/internal/wake", "awake"),
+    ],
+)
+def test_backend_lifecycle_endpoint_contract(
+    method_name, endpoint, expected_state
+):
+    from unittest.mock import patch
+
+    from vramd.inference.llama_cpp import LlamaCppBackend
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.base_url = "http://127.0.0.1:8080"
+    backend.request_timeout = 5
+    backend.api_key = "test-key"
+
+    response = Mock()
+    response.status = 200
+    response.read.return_value = (
+        ('{"status":"' + expected_state + '"}').encode("utf-8")
+    )
+    response_context = Mock()
+    response_context.__enter__ = Mock(return_value=response)
+    response_context.__exit__ = Mock(return_value=False)
+
+    with patch(
+        "vramd.inference.llama_cpp.urlopen",
+        return_value=response_context,
+    ) as open_url:
+        getattr(backend, method_name)()
+
+    request = open_url.call_args.args[0]
+    assert request.full_url == backend.base_url + endpoint
+    assert request.method == "POST"
+    assert request.get_header("Authorization") == "Bearer test-key"
+    open_url.assert_called_once_with(request, timeout=5)
+
+
+def test_backend_lifecycle_rejects_unexpected_server_state():
+    from unittest.mock import patch
+
+    from vramd.inference.base import BackendUnavailableError
+    from vramd.inference.llama_cpp import LlamaCppBackend
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.base_url = "http://127.0.0.1:8080"
+    backend.request_timeout = 5
+    backend.api_key = None
+
+    response = Mock()
+    response.status = 200
+    response.read.return_value = b'{"status":"awake"}'
+    response_context = Mock()
+    response_context.__enter__ = Mock(return_value=response)
+    response_context.__exit__ = Mock(return_value=False)
+
+    with patch(
+        "vramd.inference.llama_cpp.urlopen",
+        return_value=response_context,
+    ):
+        with pytest.raises(BackendUnavailableError, match="unexpected lifecycle response"):
+            backend.sleep_model()
