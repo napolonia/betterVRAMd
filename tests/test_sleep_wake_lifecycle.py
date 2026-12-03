@@ -353,3 +353,52 @@ def test_backend_lifecycle_reports_connection_errors():
             match="Could not communicate with llama-server",
         ):
             backend.wake_model()
+
+
+
+def test_worker_start_captures_server_output_in_configured_log(
+    tmp_path, monkeypatch
+):
+    import subprocess
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from vramd.worker.process import WorkerProcess
+
+    config = SimpleNamespace(
+        server_host="127.0.0.1",
+        server_dynamic_port=False,
+        server_port=8080,
+        log_directory=tmp_path,
+        logging_enabled=True,
+        file_logging=True,
+    )
+    backend = Mock()
+    backend.build_command.return_value = ["llama-server"]
+    process = SimpleNamespace(pid=12345, poll=lambda: None)
+    popen = Mock(return_value=process)
+
+    monkeypatch.setattr(
+        "vramd.worker.process.LlamaCppBackend",
+        lambda config, port: backend,
+    )
+    monkeypatch.setattr(
+        "vramd.worker.process.subprocess.Popen",
+        popen,
+    )
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_until_ready",
+        lambda self: None,
+    )
+
+    worker = WorkerProcess(config)
+    worker.start(tmp_path / "model.gguf", gpu_layers=1)
+
+    popen_kwargs = popen.call_args.kwargs
+    log_path = tmp_path / "llama-server.log"
+
+    assert popen_kwargs["stdout"].name == str(log_path)
+    assert popen_kwargs["stdout"].closed
+    assert popen_kwargs["stderr"] == subprocess.STDOUT
+    assert "llama-server launch" in log_path.read_text()
