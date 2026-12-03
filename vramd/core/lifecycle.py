@@ -443,6 +443,11 @@ class LifecycleController:
                 logger.debug("Model %s entered sleeping state", name)
                 return True
             except Exception as sleep_error:
+                logger.exception(
+                    "Retained sleep failed for model %s; "
+                    "falling back to full worker unload",
+                    name,
+                )
                 try:
                     self.shutdown()
                 except Exception as cleanup_error:
