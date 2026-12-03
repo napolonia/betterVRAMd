@@ -13,9 +13,12 @@ class NoFeasibleConfigurationError(RuntimeError):
     def __init__(self, cpu_estimate: ModelMemoryEstimate):
         self.cpu_estimate = cpu_estimate
 
-        if not cpu_estimate.kv_cache_estimated:
+        if (
+            not cpu_estimate.kv_cache_estimated
+            or not cpu_estimate.recurrent_state_estimated
+        ):
             reason = (
-                "required KV-cache dimensions could not be estimated safely"
+                "required KV/recurrent cache memory could not be estimated safely"
             )
         else:
             reason = "even the CPU-only estimate exceeds the safe RAM budget"
@@ -119,10 +122,13 @@ class ModelLayerSelector:
             )
 
             if not estimate.feasible:
-                if not estimate.kv_cache_estimated:
+                if (
+                    not estimate.kv_cache_estimated
+                    or not estimate.recurrent_state_estimated
+                ):
                     raise RuntimeError(
                         "Requested GPU configuration cannot be selected "
-                        "safely because KV-cache dimensions are unavailable."
+                        "safely because KV/recurrent cache memory is unavailable."
                     )
                 raise RuntimeError(
                     f"Requested GPU configuration "
