@@ -392,3 +392,23 @@ def test_fractional_kv_dimension_metadata_fails_closed():
 
     assert estimate.kv_cache_estimated is False
     assert estimate.feasible is False
+
+
+def test_unmodeled_llama_cpp_hybrid_architectures_fail_closed():
+    for architecture in ("qwen3next", "granitehybrid", "lfm2", "clover_moe"):
+        metadata = make_metadata()
+        metadata["architecture"] = architecture
+        metadata["metadata"] = {
+            key.replace("test.", architecture + "."): value
+            for key, value in metadata["metadata"].items()
+        }
+
+        estimate = ModelMemoryEstimator(context_size=4096).estimate(
+            metadata,
+            make_budget(),
+            gpu_layers=0,
+        )
+
+        assert estimate.kv_cache_estimated is False
+        assert estimate.recurrent_state_estimated is False
+        assert estimate.feasible is False
