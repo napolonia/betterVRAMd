@@ -934,10 +934,16 @@ Current KV-cache estimate:
 - Derives attention head dimensions and KV-head count from GGUF metadata.
 - Uses the full attention-head count when KV-head count is absent, which
   is conservative for standard grouped-query attention.
-- Counts every transformer block as a KV-bearing layer; mixed recurrent
-  architectures may therefore be overestimated.
-- Splits KV bytes between RAM and VRAM according to the selected final
-  transformer blocks, matching llama.cpp's per-layer KV device placement.
+- Uses GGUF recurrent-layer metadata when available. Qwen3.5/Qwen3.5-MoE
+  fallback matches llama.cpp's full_attention_interval rule and excludes
+  MTP nextn blocks from the main cache.
+- Estimates Qwen3.5 F32 recurrent R/S state separately, using SSM dimensions
+  and the configured parallel slot count; splits it by selected layers.
+- Splits attention KV bytes between RAM and VRAM according to the selected
+  final transformer blocks, matching llama.cpp's per-layer KV placement.
+- MLA and DSA/indexer cache layouts, and recurrent layouts outside the
+  supported Qwen3.5 formula, fail closed rather than returning an optimistic
+  memory estimate.
 - Includes recognized output-layer tensors such as output_norm on the
   output device. Tied output embeddings are counted as a GPU duplicate while
   the original input embedding remains in RAM.
