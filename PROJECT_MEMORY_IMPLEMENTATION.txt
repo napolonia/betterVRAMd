@@ -2148,30 +2148,119 @@ Do not interpret these source changes as proof of correct runtime
 behavior. No build, test, model load, inference run or benchmark has
 been performed.
 
+SERVER CONTEXT AND RESOURCE LIFECYCLE REVIEW - 2026-12-03
+------------------------------------------------------------
+STATUS:
+    [STATIC REVIEWED - SOURCE IMPLEMENTED - NOT RUNTIME VERIFIED]
+
+The current llama.cpp server implementation was traced through
+server_context_impl, server_queue, server_slot and load_model():
+
+- server_queue.run_when_idle() blocks new lifecycle work while another
+  transition is active, waits for in-flight work and queued tasks to
+  drain, and executes the transition on the server worker loop.
+- The sleep route uses the lifecycle-bypass response path and returns
+  HTTP 200 with {"status":"sleeping"} only after sleep succeeds.
+  Unsupported or failed sleep returns HTTP 409.
+- Wake returns HTTP 200 with {"status":"awake"} only after retained
+  weights are restored and load_model() recreates the inference context
+  and server-side state. Failed wake returns HTTP 503 and keeps inference
+  blocked until worker unload.
+- Sleep clears per-slot prompt/KV state, resets and destroys slots,
+  clears the server batch and prompt cache, and frees the inference
+  context before releasing model weight VRAM backing.
+- Context recreation rebuilds slots, per-slot memory wrappers, batch
+  storage and prompt-cache configuration. Per-request samplers are
+  created when each request is assigned; backend sampling is excluded
+  from retained sleep.
+- Multimodal/mmproj, speculative decoding, LoRA, control vectors,
+  backend sampling and decision-model configurations are rejected by
+  the retained-sleep eligibility check. Active audio/realtime slots
+  are also rejected.
+- The existing chat-template state is retained across the sleep/wake
+  path and is not reinitialized by the ordinary server init() path.
+
+The context/KV, MoE cache, output buffer and scheduler compute
+allocations are included in llama_get_memory_breakdown(). The wake
+preflight separates host and GPU allocations, requires one compatible
+logical CUDA device for retained GPU context allocations, and checks
+model weight restore plus context/compute headroom before proceeding.
+
+PYTHON WORKER/LIFECYCLE AND HTTP CONTRACT REVIEW - 2026-12-03
+-------------------------------------------------------------
+STATUS:
+    [STATIC REVIEWED - SOURCE IMPLEMENTED - NOT RUNTIME VERIFIED]
+
+- The backend sends Bearer API-key authentication to the internal
+  lifecycle endpoints when an API-key file is configured. The server
+  API-key middleware protects those endpoints; only health/UI paths
+  are public.
+- Backend response validation matches the server's "sleeping" and
+  "awake" response payloads. HTTP 409/503, malformed responses,
+  transport failures and timeouts surface as lifecycle errors.
+- WorkerProcess changes its state only after the backend confirms the
+  transition. Any transition error marks the worker failed/quarantined.
+- LifecycleController performs full worker shutdown before releasing
+  the model mapping. Failed cleanup preserves tracked process/model
+  state rather than claiming the resources were released.
+- get_model_state() reports cleanup_required for a dead or quarantined
+  worker. VRAMDManager resolves that state through full shutdown before
+  preparing the next request.
+- Inference completion and failure both enter the post-request sleep
+  path. A sleep failure triggers full shutdown; a wake failure triggers
+  full shutdown and a normal model-load recovery.
+- The health check and inference request remain separate HTTP calls;
+  the actual inference request handles server disappearance and
+  timeout errors. This race is documented and not eliminated.
+
+RETAINED GPU POLICY CORRECTION - 2026-12-03
+------------------------------------------
+Static review found that the retained-model wake fast path only handled
+the "auto" GPU policy. For a retained model using an explicit "max" or
+ratio policy, the generic estimator could count already-resident
+CPU-offloaded weights as a new RAM allocation while the VMM weight
+backups were still occupying RAM. That could reject a valid same-model
+wake before llama.cpp's more accurate wake preflight ran.
+
+LifecycleController now records the GPU policy used for the active
+worker and applies the retained-placement VRAM-only check when the
+requested policy matches that policy. This avoids treating resident
+CPU weights as a fresh allocation for same-policy wake. A policy change
+still requires the ordinary configuration-selection path.
+
+This is a source correction only. It has not been tested or executed.
+
+RESOURCE ACCOUNTING LIMITATIONS
+-------------------------------
+The llama.cpp wake preflight captures actual context/KV, MoE cache,
+scheduler compute and output-buffer allocations by backend buffer type.
+It checks GPU restore/context headroom and host allocation headroom after
+the VMM weight backups have been restored.
+
+The betterVRAMd Python ModelMemoryEstimator remains an initial model
+placement estimator. Its documented estimate still excludes KV cache,
+compute buffers and runtime overhead. Therefore Python-side initial
+selection is approximate; the server's wake preflight is more precise
+for a previously initialized retained model. Startup/load behavior and
+all memory margins remain runtime-unverified.
+
 REMAINING WORK BEFORE PROJECT_MEMORY CAN BE CALLED COMPLETE
 -----------------------------------------------------------
-1. Complete static end-to-end review of server context-dependent
-   resources (slots, batch/common memory, samplers, prompt-cache and
-   auxiliary resources) across sleep and context recreation.
-2. Review Python worker/lifecycle cleanup, unexpected server exits,
-   endpoint response handling, API-key behavior and timeout paths
-   against the actual llama.cpp branch.
-3. Review all sleep/wake partial-failure paths and ensure quarantine,
-   cleanup and full reload leave no stale worker/model state.
-4. Review resource estimates and preflight limits, including any
-   remaining model/KV/context/scratch/RAM accounting gaps.
-5. Reconcile PROJECT_MEMORY_ARCHITECTURE, PROJECT_MEMORY_IMPLEMENTATION,
-   PROJECT_DEV and PROJECT_ROADMAP so historical status is not mistaken
-   for current status.
-6. Prepare the controlled verification plan. Builds, tests, inference,
-   model loads and benchmarks remain prohibited until the user
-   explicitly authorizes them.
+1. Finish the low-level VMM partial-failure/cleanup review, including
+   CUDA handle/mapping cleanup and all mixed-buffer rollback cases.
+2. Finish the final cross-check of Python lifecycle cleanup and
+   unexpected process-exit handling against the complete source.
+3. Reconcile PROJECT_MEMORY_ARCHITECTURE, PROJECT_MEMORY_IMPLEMENTATION,
+   PROJECT_MEMORY_FUTURE, PROJECT_DEV and PROJECT_ROADMAP.
+4. Prepare the controlled verification plan and explicit pass/fail
+   criteria. No build, test, inference, model load or benchmark may run
+   until the user explicitly authorizes it.
 
 OVERALL:
     [IN PROGRESS - SOURCE IMPLEMENTATION ADVANCED - UNTESTED]
 
-The Python sleep/wake orchestration is present in the current branch.
-The low-level and server-side implementation is substantially advanced.
-The project is not complete: remaining static review and documentation
-reconciliation are outstanding, and runtime verification has not been
-authorized or performed.
+Server resource recreation and the Python lifecycle/HTTP contracts have
+now received a static review. One retained-wake placement issue was
+corrected in source. Remaining low-level failure-path review,
+documentation reconciliation and all runtime verification are
+outstanding.
