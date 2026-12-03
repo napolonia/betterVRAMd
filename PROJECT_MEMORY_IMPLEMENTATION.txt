@@ -3078,3 +3078,74 @@ Static source review only. No build, test, inference, model load or runtime
 endpoint request was performed. Use the first missing INFO log boundary to
 locate any remaining break between manager, backend HTTP, server route and
 CUDA VMM execution.
+
+
+===============================================================================
+CONSOLIDATED LOCAL VERIFICATION CHECKLIST - 2026-12-03
+===============================================================================
+
+PREPARATION (NO RUNTIME):
+- Update the existing local betterVRAMd checkout on branch vmm-sleep-wake.
+- Update the existing llama.cpp checkout on branch bettervramd-vmm.
+- Confirm both checkouts are on the intended branches before building.
+- Preserve the existing build-cuda directory and current CUDA 12.6 setup.
+
+STAGE 1 - PYTHON MOCKED / MODEL-FREE REGRESSION TESTS:
+Run from the betterVRAMd repository root:
+    python -m pytest -q tests/test_model_memory_estimator.py
+    python -m pytest -q tests/test_model_selector.py tests/test_model_registry_persistence.py
+    python -m pytest -q tests/test_manager_module_lifecycle.py tests/test_sleep_wake_lifecycle.py tests/test_llama_cpp_chat.py
+
+If all focused groups pass, run the complete Python suite:
+    python -m pytest -q
+
+These tests must not start llama-server or load a real model. Report the
+first failure with its complete traceback before proceeding.
+
+STAGE 2 - LLAMA.CPP COMPILE / LOW-LEVEL TESTS:
+From the llama.cpp checkout, reuse build-cuda:
+    cmake --build build-cuda --parallel 1
+    cmake --build build-cuda --target test-model-vmm-transaction test-cuda-vmm-fault --parallel 4
+    ctest --test-dir build-cuda -R '^(test-model-vmm-transaction|test-cuda-vmm-fault)$' --output-on-failure
+
+The two targeted VMM tests previously passed on the user's CUDA 12.6 setup
+after commit 2a3e6c177b7d9ecee36e4b773fdbfd28be1a9496. Re-run after pulling
+only if the local checkout does not contain that commit or later source
+changes affect these targets. A full build may expose integration/compiler
+issues not covered by the isolated test targets.
+
+STAGE 3 - SERVER START ONLY:
+Only after explicit approval. Start the custom llama-server with a supported
+text-only VMM model and conservative resource limits. Do not send inference
+yet. Confirm readiness and record process PID and startup logs.
+
+STAGE 4 - ONE INFERENCE / SLEEP / SAME-PROCESS WAKE:
+Only after separate explicit approval. Through one persistent betterVRAMd
+shell session:
+- Register the model if it is not already registered.
+- Run a short inference.
+- Confirm INFO logs show manager -> worker -> HTTP -> server SLEEP.
+- Confirm worker PID is unchanged and model weight VRAM is released.
+- Run a second inference.
+- Confirm WAKE and successful inference on the same worker PID.
+- Repeat once to check repeated transitions.
+- Explicitly unload, then exit the shell and confirm process/mapping cleanup.
+
+STAGE 5 - FAILURE / FALLBACK:
+Only after separate explicit approval. Exercise supported controlled failure
+seams and unsupported model/configuration fallback. Confirm HTTP status,
+worker quarantine, process-group exit before mapping release, and fresh
+worker recovery where applicable. Do not start with fault injection.
+
+SAFETY / SCOPE:
+- No build, test, server start, model load, inference, benchmark or live HTTP
+  request is authorized by this checklist itself.
+- Do not combine stages or continue after a failure without reviewing it.
+- Do not use multimodal models for retained-sleep acceptance; MTMD retained
+  sleep remains unsupported and must use full unload/reload fallback.
+- Do not claim end-to-end sleep/wake verified from mocked tests or isolated
+  CUDA VMM tests.
+- The user runs all local commands and supplies output; assistant reviews
+  results and determines the next stage with explicit approval.
+
+===============================================================================
