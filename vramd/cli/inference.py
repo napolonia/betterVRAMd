@@ -86,7 +86,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     max_tokens=args.predict,
                 )
             except Exception as exc:
-                report_error(exc, app.config.debug)
+                report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
 
             response = result.text
