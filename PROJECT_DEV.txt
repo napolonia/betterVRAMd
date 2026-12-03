@@ -835,9 +835,16 @@ Implemented:
 - Inference-scoped physical VRAM residency through manager request
   execution, retaining the sleeping worker/model when eligible.
 - Post-inference SLEEP 2.0 and full-unload fallback.
-- No persistent manager/CLI load command. Manager load/unload
-  convenience wrappers remain commented out; LifecycleController
-  uses private load/unload operations internally.
+- Explicit manager/CLI model loading is available again. The manager
+  resolves a registered name or GGUF path, obtains a current resource
+  budget and delegates load/wake to LifecycleController without submitting
+  an inference request.
+- Model load, unload and default selection are separate operations.
+- The persistent registry stores the selected default model; first
+  registration selects the initial default, and unregistering that model
+  clears the selection.
+- run/chat use the selected default when -m is omitted; explicit -m
+  overrides it.
 - Model switching unloads the prior worker before calculating the
   next model's resource budget.
 - Manager shutdown attempts lifecycle cleanup even when another
@@ -1030,7 +1037,9 @@ Maintains model registration independently of model loading.
 
 [01] Only one inference request may execute at a time.
 [02] Only one inference model may be active at a time.
-[03] The intended model residency period is limited to active inference.
+[03] A loaded model may retain a sleeping worker between requests;
+     SLEEP 2.0 releases eligible physical VRAM backing while preserving
+     the process and host-side model mapping.
 [04] The scheduler must not bypass lifecycle decisions.
 [05] WorkerProcess exclusively owns the inference subprocess.
 [06] LlamaCppBackend does not own or manage the subprocess.
@@ -1044,9 +1053,11 @@ Maintains model registration independently of model loading.
 07.3 CRITICAL LIFECYCLE RULES
 
 [01] Permanent model files remain on SSD/HDD.
-[02] A model must not remain loaded solely to serve as an idle
-     application-level model cache.
-[03] A model is loaded for inference and unloaded after the request.
+[02] An idle retained model must not keep eligible physical VRAM
+     backing; a sleeping worker may remain with host-side weights.
+[03] After inference, request SLEEP 2.0 when eligible. Full unload is
+     reserved for explicit unload/unregister, model switching, shutdown
+     and failed or unsupported sleep/wake recovery.
 [04] Only one model may be active for inference at a time.
 [05] LifecycleController coordinates all model lifecycle decisions.
 [06] WorkerProcess exclusively owns the inference subprocess.
