@@ -8,7 +8,7 @@ import time
 import copy
 import math 
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
@@ -28,7 +28,8 @@ class RequestStatus(str, Enum):
 class InferenceRequest:
     request_id: int
     model_name: str
-    prompt: str
+    prompt: str | None = None
+    messages: tuple[tuple[str, str], ...] | None = None
     priority: int = 0
     status: RequestStatus = RequestStatus.QUEUED
     created_at: float = field(default_factory=time.time)
@@ -64,7 +65,7 @@ class InferenceScheduler:
     def submit(
         self,
         model_name: str,
-        prompt: str,
+        prompt: str | None = None,
         priority: int = 0,
         *,
         max_tokens: int = 512,
@@ -72,6 +73,7 @@ class InferenceScheduler:
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        messages: Sequence[Mapping[str, str]] | None = None,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
         with self._lock:
@@ -81,8 +83,35 @@ class InferenceScheduler:
             if not isinstance(model_name, str) or not model_name.strip():
                 raise ValueError("Model name cannot be empty.")
 
-            if not isinstance(prompt, str) or not prompt.strip():
-                raise ValueError("Prompt cannot be empty.")
+            if (prompt is None) == (messages is None):
+                raise ValueError("Provide exactly one of prompt or messages.")
+
+            normalized_messages = None
+            if prompt is not None:
+                if not isinstance(prompt, str) or not prompt.strip():
+                    raise ValueError("Prompt cannot be empty.")
+            else:
+                if (
+                    isinstance(messages, (str, bytes))
+                    or not isinstance(messages, Sequence)
+                    or not messages
+                ):
+                    raise ValueError("messages must be a non-empty sequence.")
+
+                normalized = []
+                for item in messages:
+                    if not isinstance(item, Mapping):
+                        raise TypeError("Each message must be a mapping.")
+                    role = item.get("role")
+                    content = item.get("content")
+                    if role not in {"system", "developer", "user", "assistant"}:
+                        raise ValueError(f"Unsupported chat role: {role!r}")
+                    if not isinstance(content, str) or not content.strip():
+                        raise ValueError("Message content cannot be empty.")
+                    normalized.append((role, content))
+                if not any(role == "user" for role, _ in normalized):
+                    raise ValueError("Chat messages must include a user message.")
+                normalized_messages = tuple(normalized)
 
             if not isinstance(priority, int) or isinstance(priority, bool):
                 raise TypeError("Priority must be an integer.")
@@ -163,6 +192,7 @@ class InferenceScheduler:
                 request_id=request_id,
                 model_name=model_name,
                 prompt=prompt,
+                messages=normalized_messages,
                 priority=priority if self.priority_enabled else 0,
                 max_tokens=max_tokens,
                 temperature=temperature,
