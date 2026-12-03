@@ -1,10 +1,9 @@
 import argparse
 
-from vramd.cli.execution import run_with_manager
+from vramd.cli.execution import report_error, run_with_manager
 
 
 def register_commands(subparsers) -> None:
-    #TODO: run and chat not yet implemented in manager, manager will be the one managing load/unload..
     run = subparsers.add_parser(
         "run",
         help="Generate a single response.",
@@ -32,6 +31,12 @@ def register_commands(subparsers) -> None:
         required=True,
         help="Registered model name or GGUF file path.",
     )
+    chat.add_argument(
+        "-n", "--predict",
+        type=int,
+        default=512,
+        help="Maximum number of tokens per response.",
+    )
     chat.set_defaults(handler=handle_chat)
 
 
@@ -42,8 +47,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             prompt=args.prompt,
             max_tokens=args.predict,
         )
-        if result is not None:
-            print(result)
+        print(result.text)
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
@@ -51,7 +55,44 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
 
 def handle_chat(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
-        app.chat(model=args.model)
+        history: list[tuple[str, str]] = []
+
+        print("Interactive chat. Use /clear to reset context or /exit to quit.")
+
+        while True:
+            try:
+                message = input("You> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+
+            if not message:
+                continue
+
+            command = message.lower()
+            if command in {"/exit", "/quit", "exit", "quit"}:
+                break
+            if command == "/clear":
+                history.clear()
+                print("Conversation context cleared.")
+                continue
+
+            prompt = _build_chat_prompt(history, message)
+
+            try:
+                result = app.run(
+                    model=args.model,
+                    prompt=prompt,
+                    max_tokens=args.predict,
+                )
+            except Exception as exc:
+                report_error(exc, app.config.debug)
+                continue
+
+            response = result.text
+            print(f"Assistant> {response}")
+            history.extend((("User", message), ("Assistant", response)))
+
         return 0
 
     return run_with_manager(
@@ -59,3 +100,20 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         manager,
         debug=getattr(args, "debug", None),
     )
+
+
+def _build_chat_prompt(
+    history: list[tuple[str, str]],
+    message: str,
+) -> str:
+    """Build a plain-text conversation transcript for completion backends."""
+    parts = [
+        "Continue the following conversation as the assistant.",
+    ]
+    parts.extend(
+        f"{role}:\n{content}"
+        for role, content in history
+    )
+    parts.append(f"User:\n{message}")
+    parts.append("Assistant:")
+    return "\n\n".join(parts)
