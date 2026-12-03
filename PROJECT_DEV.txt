@@ -1594,3 +1594,11 @@ architecture omits output.weight, llama.cpp may duplicate token_embd.weight
 for the output layer. The estimator now counts that duplicate in VRAM while
 keeping the original input embedding in RAM. Added mocked coverage. This is
 source-aligned but remains runtime-unverified.
+
+KV DIMENSION VARIANTS - 2026-12-03
+----------------------------------
+The estimator now considers both regular and sliding-window K/V head-length
+metadata and uses the maximum dimension as a conservative bound. MLA-specific
+KV metadata is rejected because its compressed cache layout needs a separate
+model. Added mocked coverage for the larger SWA dimensions; tests remain
+unexecuted.
