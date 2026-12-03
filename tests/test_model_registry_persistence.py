@@ -45,3 +45,43 @@ def test_missing_model_file_does_not_erase_saved_registration(tmp_path: Path):
 
     restored = ModelRegistry(tmp_path, manifest)
     assert restored.get("example").path == model_path.resolve()
+
+
+
+def test_register_rolls_back_when_manifest_save_fails(tmp_path: Path, monkeypatch):
+    model_path = tmp_path / "example.gguf"
+    model_path.write_bytes(b"placeholder")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+
+    def fail_save():
+        raise RuntimeError("manifest write failed")
+
+    monkeypatch.setattr(registry, "_save", fail_save)
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="manifest write failed"):
+        registry.register(model_path)
+
+    assert registry.models == {}
+
+
+def test_unregister_restores_registration_when_manifest_save_fails(
+    tmp_path: Path, monkeypatch
+):
+    model_path = tmp_path / "example.gguf"
+    model_path.write_bytes(b"placeholder")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registered = registry.register(model_path)
+
+    def fail_save():
+        raise RuntimeError("manifest write failed")
+
+    monkeypatch.setattr(registry, "_save", fail_save)
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="manifest write failed"):
+        registry.unregister("example")
+
+    assert registry.get("example") == registered
