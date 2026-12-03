@@ -460,7 +460,7 @@ class LlamaCppBackend(InferenceBackend):
 
             token_data = self._post_json(
                 "/tokenize",
-                {"content": prompt},
+                {"content": prompt, "add_special": True, "parse_special": True},
                 timeout,
             )
             tokens = token_data.get("tokens")
