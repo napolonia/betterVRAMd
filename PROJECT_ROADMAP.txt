@@ -781,3 +781,20 @@ system reserve remains enforced.
 
 Source-only change; latest build and tests have not been run. Runtime sleep /
 wake verification remains pending explicit staged approval.
+
+
+MULTIMODAL REQUEST PAYLOADS - 2026-12-03
+----------------------------------------
+The Python application currently forwards the mmproj file path to llama-server,
+but its request types remain text-only: prompt strings or role/content strings.
+The CLI also accepts text only. The backend posts formatted text to
+/completion and does not forward image/audio content or uploaded files.
+
+Thus end-to-end multimodal request input (image/audio payloads through
+betterVRAMd) remains NOT IMPLEMENTED, even though multimodal model loading and
+mmproj association exist. The custom llama-server has multimodal-capable chat,
+transcription and realtime routes, but the application does not currently
+expose them. Define supported modalities and a safe media transport contract
+(local paths versus uploaded bytes/encoded content) before implementation.
+Multimodal requests can continue to use full worker unload/reload; retained
+MTMD sleep is a separate, later capability.

@@ -1812,3 +1812,30 @@ continue to use full unload/reload.
 Status: source changes committed to the custom llama.cpp branch and statically
 reviewed. No build or tests have been run for these latest changes. This is
 not runtime verification.
+
+
+MULTIMODAL REQUEST INPUT GAP - 2026-12-03
+-----------------------------------------
+
+The current application can discover and forward an mmproj path when starting
+llama-server, but that does not yet provide end-to-end multimodal requests.
+Static review of the Python request path found:
+- InferenceRequest stores prompt text or role/content string messages only.
+- InferenceScheduler.submit() accepts message content as strings.
+- InferenceBackend.generate_messages() and LlamaCppBackend.generate_messages()
+  accept text-only messages.
+- LlamaCppBackend sends the formatted prompt to /completion; it does not
+  forward image/audio parts, uploaded files or multipart data.
+- The current CLI run/chat commands accept text prompts only.
+
+The custom llama-server has multimodal-capable chat/transcription/realtime
+routes, but betterVRAMd does not currently expose those payloads to them.
+Therefore the current status is: mmproj model loading/path integration exists;
+end-to-end image/audio request input through betterVRAMd is NOT IMPLEMENTED.
+
+Before implementation, define the application request contract and supported
+modalities, including whether media arrives as local paths, uploaded bytes or
+encoded content. Keep this separate from retained MTMD sleep/wake: multimodal
+inference can use the existing full unload/reload fallback while the request
+payload path is developed. No code changes or runtime tests were made for this
+gap identification.
