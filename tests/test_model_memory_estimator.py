@@ -203,3 +203,20 @@ def test_unknown_non_layer_tensor_is_counted_in_ram_and_vram():
     assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
     assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
     assert any("Unclassified non-layer tensors" in warning for warning in estimate.warnings)
+
+
+def test_kv_estimate_uses_larger_sliding_window_head_dimensions():
+    metadata = make_metadata()
+    metadata["metadata"]["test.attention.key_length_swa"] = 128
+    metadata["metadata"]["test.attention.value_length_swa"] = 128
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    # The SWA dimensions are twice the regular dimensions, so the safe
+    # estimate uses twice the regular full-context KV cache.
+    expected_kv_mb = 8_388_608 * 1.15 / (1024 ** 2)
+    assert estimate.estimated_kv_ram_mb == round(expected_kv_mb, 2)
