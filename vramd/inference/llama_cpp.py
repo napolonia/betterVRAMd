@@ -155,6 +155,7 @@ class LlamaCppBackend(InferenceBackend):
             "--cache-type-v",
             "f16",
             "--kv-offload",
+            "--no-kv-unified",
             "--n-gpu-layers",
             str(gpu_layers),
             "--threads",
