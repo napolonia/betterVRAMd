@@ -67,6 +67,7 @@ def test_register_rolls_back_when_manifest_save_fails(tmp_path: Path, monkeypatc
         registry.register(model_path)
 
     assert registry.models == {}
+    assert registry.default_model is None
 
 
 def test_unregister_restores_registration_when_manifest_save_fails(
@@ -88,6 +89,7 @@ def test_unregister_restores_registration_when_manifest_save_fails(
         registry.unregister("example")
 
     assert registry.get("example") == registered
+    assert registry.default_model == "example"
 
 
 def test_default_model_selection_persists(tmp_path: Path):
