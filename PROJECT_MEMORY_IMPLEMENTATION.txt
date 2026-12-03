@@ -3188,3 +3188,51 @@ Added mocked/unit coverage for registry persistence and rollback, manager
 load/default delegation, lifecycle load delegation, and CLI parser behavior.
 Tests have NOT been run. No server, model, inference, build or runtime
 operation was performed as part of this source change.
+
+
+
+
+INFERENCE HANG INVESTIGATION UPDATE - 2026-12-03
+-------------------------------------------------
+
+The first inference after explicit model load stalled inside the server's
+`/completion` processing path. The later SLEEP request was received but
+could not enter its lifecycle transition because the queue still had an
+in-flight task. No VMM sleep/backup/unmap stage was reached; do not treat
+SLEEP as the initiating failure.
+
+The WSL process diagnostic showed the llama-server main process as a zombie
+and its CUDA event-handler thread blocked in `dxgvmb_send_sync_msg`. The
+captured stack was in `dxgprocess_adapter_destroy` during process exit.
+This establishes a WSL GPU-driver teardown hang, but not the original
+generation failure's cause.
+
+Static comparisons found:
+- llama-server launch arguments and betterVRAMd's backend generation code
+  unchanged from the earlier reference revision.
+- Explicit model load uses the same lifecycle preparation path as inference.
+- Chat and raw run both ultimately use `POST /completion`; chat adds
+  template formatting and token-counting calls first.
+- llama.cpp's raw completion tokenizer enables both special-token parsing
+  and BOS handling.
+- The model loader selects the VMM-specific CUDA buffer type for model
+  weights, with VMM explicitly enabled.
+
+Added on napolonia/llama.cpp:bettervramd-vmm:
+- `tests/test-cuda-vmm-kernel.cu`: a real CUDA kernel read/write check
+  against a VMM-backed allocation, both initially mapped and after
+  sleep/wake at the original VA.
+- `tests/CMakeLists.txt`: builds the diagnostic when CUDA is enabled.
+  It is intentionally not registered with CTest; it must be invoked
+  explicitly after build and only during an approved GPU diagnostic stage.
+
+Commits:
+- d54a9304ba6ddbc07d258dff156b01329b2c6faf
+- 99978c79c490dea327b91ab2165cf7b9db7be30f
+- f4200b216c5cf6bd2b8cd9042e63fe237414f1af
+
+No build or test has been run for this diagnostic. The inference root cause
+remains open. Next step is to build the diagnostic target without executing
+it, review the build result, and obtain explicit approval before running
+the kernel or attempting another model inference. Do not change driver
+versions or CUDA toolkit settings.
