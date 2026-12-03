@@ -1644,3 +1644,12 @@ SWA dimension bounds, Qwen3.5 hybrid attention/recurrent state, tied output
 embeddings, output normalization, unknown non-layer tensors, malformed or
 unsupported cache metadata, and automatic CPU fallback when GPU tensor
 placement cannot be estimated safely. None of these tests have been run.
+
+HYBRID ARCHITECTURE GUARD - 2026-12-03
+--------------------------------------
+Static comparison with llama.cpp's llm_arch_is_hybrid() and architecture
+name table identified additional hybrid architectures beyond Qwen3.5. The
+estimator now explicitly fails closed for those architectures until their
+cache/state layouts have dedicated models. Architecture identifiers were
+matched to the GGUF names in llama.cpp. Added mocked tests for Qwen3Next,
+Granite Hybrid, LFM2 and Clover-MoE. Tests remain unexecuted.
