@@ -13,7 +13,7 @@ IMPORTANT
 
 This document is NOT part of the current implementation requirements.
 
-Items recorded here:
+Items in the exploratory sections of this document:
 
 - Are ideas, not approved features.
 - Must not influence current implementation decisions.
@@ -21,6 +21,10 @@ Items recorded here:
 - Require separate research and discussion before approval.
 - Must be moved into the architecture and implementation documents
   only when explicitly approved for development.
+
+Section 6 is an exception: it records a previously listed idea that has
+since been explicitly approved and promoted into the active architecture.
+It is retained here only as decision history, not as an unapproved idea.
 
 The current development scope is defined exclusively by:
 
