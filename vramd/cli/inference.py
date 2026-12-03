@@ -10,8 +10,8 @@ def register_commands(subparsers) -> None:
     )
     run.add_argument(
         "-m", "--model",
-        required=True,
-        help="Registered model name or GGUF file path.",
+        default=None,
+        help="Registered model name or GGUF file path (defaults to the selected model).",
     )
     run.add_argument("prompt", help="Input prompt.")
     run.add_argument(
@@ -28,8 +28,8 @@ def register_commands(subparsers) -> None:
     )
     chat.add_argument(
         "-m", "--model",
-        required=True,
-        help="Registered model name or GGUF file path.",
+        default=None,
+        help="Registered model name or GGUF file path (defaults to the selected model).",
     )
     chat.add_argument(
         "-n", "--predict",
