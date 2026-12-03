@@ -113,7 +113,7 @@ class ModelLayerSelector:
             if gpu == "max":
                 target_layers = total_layers
             else:
-                target_layers = int(total_layers * gpu)
+                target_layers = max(1, int(total_layers * gpu))
 
             estimate = self.estimator.estimate(
                 metadata,
