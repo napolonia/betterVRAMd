@@ -939,3 +939,34 @@ or builds were run.
 NEXT:
 Prepare the consolidated local verification commands for the user.
 The user performs all compilation and tests; do not execute them.
+
+===============================================================================
+ESTIMATOR INTEGRATION REVIEW - 2026-12-03
+===============================================================================
+
+Reviewed ModelLayerSelector, LifecycleController and VRAMDManager call
+paths after the estimator corrections.
+
+- Initial model selection runs before model caching or worker startup.
+- Automatic GPU selection catches invalid per-placement estimates and
+  falls back to CPU only when the CPU estimate itself is feasible.
+- Explicit GPU policies do not silently fall back.
+- Unsupported or malformed cache metadata leaves both CPU and GPU
+  estimates infeasible; it is not treated as a zero-cost cache.
+- The manager's estimate and select commands use the same selector path.
+- Retained same-policy wake checks the existing placement's VRAM
+  estimate without counting already-resident CPU weights as a new RAM
+  allocation. The llama.cpp wake preflight remains authoritative for
+  actual weight restore and context/compute headroom.
+
+No additional integration defect was identified in these call paths.
+Static review only; tests remain unexecuted.
+
+CURRENT USER VERIFICATION:
+The user has been given the focused command:
+    python -m pytest -q tests/test_model_memory_estimator.py
+No result has been reported yet.
+
+NEXT:
+After the focused result, prepare the broader staged verification
+instructions. No assistant-side builds or test execution.
