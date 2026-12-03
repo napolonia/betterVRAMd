@@ -580,3 +580,10 @@ They cover KV/context and Qwen3.5 recurrent-state estimates, output and tied
 embedding placement, conservative unknown-tensor accounting, unsupported
 cache layouts, malformed metadata, and CPU fallback when GPU placement is
 unknown. Tests are committed but unexecuted.
+
+GPU SELECTOR EDGE-CASE COVERAGE - 2026-12-03
+--------------------------------------------
+Automatic selection now skips unsafe GPU placement estimates and falls back
+to CPU when the CPU estimate is feasible. Explicit GPU requests still fail
+closed. Positive fractional GPU policies select at least the output layer.
+Mocked coverage added; tests remain unexecuted.
