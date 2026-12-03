@@ -279,6 +279,34 @@ def test_qwen35_hybrid_kv_and_recurrent_state_are_split_by_layer():
     assert estimate.estimated_recurrent_vram_mb == round(expected_recurrent_mb, 2)
 
 
+def test_qwen35_recurrent_mask_rejects_recurrent_mtp_tail():
+    metadata = make_metadata()
+    metadata["architecture"] = "qwen35"
+    metadata["metadata"] = {
+        key.replace("test.", "qwen35."): value
+        for key, value in metadata["metadata"].items()
+    }
+    metadata["metadata"]["qwen35.nextn_predict_layers"] = 1
+    metadata["metadata"]["qwen35.attention.recurrent_layers"] = [
+        False, True,
+    ]
+    metadata["metadata"]["qwen35.ssm.conv_kernel"] = 4
+    metadata["metadata"]["qwen35.ssm.inner_size"] = 128
+    metadata["metadata"]["qwen35.ssm.state_size"] = 16
+    metadata["metadata"]["qwen35.ssm.group_count"] = 2
+
+    estimate = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    # The second block is the MTP tail, which this estimator does not model.
+    assert estimate.kv_cache_estimated is False
+    assert estimate.recurrent_state_estimated is False
+    assert estimate.feasible is False
+
+
 def test_qwen35_full_attention_interval_fallback_models_recurrent_state():
     metadata = {
         "architecture": "qwen35",
