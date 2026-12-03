@@ -20,6 +20,8 @@ def test_registry_restores_registration_without_loading_model(tmp_path: Path):
     assert restored.get("example").size_bytes == len(b"placeholder model bytes")
     assert restored.get("example").registered_at == registered.registered_at
     assert not list((tmp_path / "state").glob("*.tmp"))
+    assert first.default_model == "example"
+    assert restored.default_model == "example"
 
 
 def test_unregister_is_persisted(tmp_path: Path):
@@ -33,6 +35,7 @@ def test_unregister_is_persisted(tmp_path: Path):
 
     restored = ModelRegistry(tmp_path, manifest)
     assert restored.models == {}
+    assert restored.default_model is None
 
 
 def test_missing_model_file_does_not_erase_saved_registration(tmp_path: Path):
@@ -85,3 +88,93 @@ def test_unregister_restores_registration_when_manifest_save_fails(
         registry.unregister("example")
 
     assert registry.get("example") == registered
+
+
+def test_default_model_selection_persists(tmp_path: Path):
+    first_path = tmp_path / "first.gguf"
+    second_path = tmp_path / "second.gguf"
+    first_path.write_bytes(b"first")
+    second_path.write_bytes(b"second")
+    manifest = tmp_path / "models.json"
+
+    registry = ModelRegistry(tmp_path, manifest)
+    registry.register(first_path)
+    registry.register(second_path)
+    registry.set_default("second")
+
+    restored = ModelRegistry(tmp_path, manifest)
+    assert restored.default_model == "second"
+
+
+def test_unregistering_default_clears_selection(tmp_path: Path):
+    model_path = tmp_path / "example.gguf"
+    model_path.write_bytes(b"placeholder")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(model_path)
+
+    registry.unregister("example")
+
+    assert registry.default_model is None
+
+
+def test_set_default_requires_registered_model(tmp_path: Path):
+    import pytest
+
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    with pytest.raises(KeyError, match="Unknown model"):
+        registry.set_default("missing")
+
+
+def test_set_default_rolls_back_when_manifest_save_fails(
+    tmp_path: Path, monkeypatch
+):
+    first_path = tmp_path / "first.gguf"
+    second_path = tmp_path / "second.gguf"
+    first_path.write_bytes(b"first")
+    second_path.write_bytes(b"second")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(first_path)
+    registry.register(second_path)
+
+    def fail_save():
+        raise RuntimeError("manifest write failed")
+
+    monkeypatch.setattr(registry, "_save", fail_save)
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="manifest write failed"):
+        registry.set_default("second")
+
+    assert registry.default_model == "first"
+
+
+def test_legacy_manifest_without_default_uses_first_registration(tmp_path: Path):
+    import json
+
+    manifest = tmp_path / "models.json"
+    manifest.write_text(json.dumps({
+        "version": 1,
+        "models": [
+            {
+                "name": "first",
+                "path": str(tmp_path / "first.gguf"),
+                "size_bytes": 1,
+                "format": "gguf",
+                "registered_at": 1.0,
+                "mmproj_path": None,
+            },
+            {
+                "name": "second",
+                "path": str(tmp_path / "second.gguf"),
+                "size_bytes": 2,
+                "format": "gguf",
+                "registered_at": 2.0,
+                "mmproj_path": None,
+            },
+        ],
+    }))
+
+    registry = ModelRegistry(tmp_path, manifest)
+
+    assert registry.default_model == "first"
