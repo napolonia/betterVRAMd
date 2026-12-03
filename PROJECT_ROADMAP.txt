@@ -970,3 +970,31 @@ No result has been reported yet.
 NEXT:
 After the focused result, prepare the broader staged verification
 instructions. No assistant-side builds or test execution.
+
+===============================================================================
+JINA BERT PLACEMENT TEST CORRECTION - 2026-12-03
+===============================================================================
+
+The user's first local run of tests/test_model_memory_estimator.py reported
+20 passed and one failure in the new Jina BERT placement regression.
+
+Review confirmed the implementation's VRAM total correctly included the
+GPU-resident KV cache. The test had compared the complete VRAM estimate
+against tensor weights alone. Its tiny synthetic tensor sizes also rounded
+to 0.00 MB, obscuring the placement difference.
+
+Corrected the regression test:
+- Scale synthetic tensor sizes to MB-scale values so the public two-decimal
+  estimate can distinguish placement.
+- Compare total VRAM minus the separately reported KV VRAM against the
+  expected GPU tensor-weight total.
+- Keep the RAM assertion accounting for the CPU-resident KV cache.
+
+Commit:
+- 571978def870780a1095905e85ad02dfdd8d3ff3
+  test: account for KV cache in Jina placement regression
+
+The user should pull this commit and rerun:
+    python -m pytest -q tests/test_model_memory_estimator.py
+
+No source implementation change was needed for this failure.
