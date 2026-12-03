@@ -21,7 +21,7 @@ def make_budget(ram_mb=100, vram_mb=100):
 def make_metadata():
     return {
         "architecture": "test",
-        "tensor_bytes": 4000,
+        "tensor_bytes": 4100,
         "metadata": {
             "test.block_count": 2,
             "test.embedding_length": 512,
@@ -34,6 +34,7 @@ def make_metadata():
             {"name": "blk.0.attn.weight", "size_bytes": 1000},
             {"name": "blk.1.attn.weight", "size_bytes": 2000},
             {"name": "output.weight", "size_bytes": 500},
+            {"name": "output_norm.weight", "size_bytes": 100},
             {"name": "token_embd.weight", "size_bytes": 500},
         ],
     }
@@ -48,7 +49,7 @@ def test_cpu_estimate_includes_full_f16_kv_cache():
 
     # 2 layers * 4096 tokens * (128 K + 128 V elements) * 2 bytes.
     expected_kv_mb = 4_194_304 * 1.15 / (1024 ** 2)
-    expected_total_mb = (4000 + 4_194_304) * 1.15 / (1024 ** 2)
+    expected_total_mb = (4100 + 4_194_304) * 1.15 / (1024 ** 2)
 
     assert estimate.kv_cache_estimated is True
     assert estimate.context_size == 4096
@@ -68,7 +69,7 @@ def test_gpu_kv_cache_follows_offloaded_transformer_layers():
     # One of two transformer blocks is offloaded; output layer has no KV.
     expected_kv_mb = 2_097_152 * 1.15 / (1024 ** 2)
     expected_ram_mb = (1500 + 2_097_152) * 1.15 / (1024 ** 2)
-    expected_vram_mb = (2500 + 2_097_152) * 1.15 / (1024 ** 2)
+    expected_vram_mb = (2600 + 2_097_152) * 1.15 / (1024 ** 2)
 
     assert estimate.estimated_kv_ram_mb == round(expected_kv_mb, 2)
     assert estimate.estimated_kv_vram_mb == round(expected_kv_mb, 2)
@@ -161,3 +162,19 @@ def test_tied_output_embedding_is_counted_as_gpu_duplicate():
     assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
     assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
     assert any("tied token-embedding output duplicate" in warning for warning in estimate.warnings)
+
+
+def test_output_norm_is_assigned_to_gpu_output_layer():
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        make_metadata(),
+        make_budget(),
+        gpu_layers=1,
+    )
+
+    # The output head and output_norm are on the output device; no transformer
+    # block is offloaded at -ngl 1.
+    expected_vram_mb = 600 * 1.15 / (1024 ** 2)
+    expected_ram_mb = (4100 - 600 + 4_194_304) * 1.15 / (1024 ** 2)
+
+    assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
+    assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
