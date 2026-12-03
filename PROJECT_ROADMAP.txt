@@ -1113,3 +1113,32 @@ NEXT VERIFICATION:
     5. Explicitly unload or exit to confirm cleanup.
     6. Do not proceed to inference/SLEEP/WAKE validation without separate
        approval.
+
+
+
+
+CURRENT BLOCKER - INITIAL INFERENCE HANG - 2026-12-03
+-----------------------------------------------------
+
+The persistent registry and explicit model-load implementation has passed
+the user's local Python suite (78 passed, 1 existing deprecation warning)
+and the startup-only model-load check. The next acceptance stage exposed a
+first-inference hang after llama-server accepted a raw `/completion` task.
+
+Do not expand scope into multi-model sleeping, multimodal request input,
+driver changes or unrelated CUDA optimization while this blocker is open.
+
+Next sequence:
+1. Build the new opt-in llama.cpp VMM kernel diagnostic target only.
+2. Review the build output; do not execute the target without explicit
+   approval because CUDA synchronization previously triggered a WSL GPU
+   driver hang.
+3. If approved and the kernel test succeeds, compare a minimal raw prompt
+   against a template-formatted prompt using the same server/model.
+4. If the kernel test fails or hangs, isolate the VMM pointer/kernel path
+   before changing betterVRAMd inference orchestration.
+5. Update this roadmap with the observed result before proceeding.
+
+The kernel diagnostic is committed on the existing llama.cpp branch
+`bettervramd-vmm`. No new branches were created. The inference root cause
+remains unproven; no runtime test of the new diagnostic has been performed.
