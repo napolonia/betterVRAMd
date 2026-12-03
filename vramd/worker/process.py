@@ -152,8 +152,8 @@ class WorkerProcess:
                     server_log = server_log_path.open("ab", buffering=0)
                     server_log.write(
                         (
-                            "\\n===== llama-server launch "
-                            f"{time.strftime('%Y-%m-%d %H:%M:%S')} =====\\n"
+                            "\n===== llama-server launch "
+                            f"{time.strftime('%Y-%m-%d %H:%M:%S')} =====\n"
                         ).encode("utf-8")
                     )
                     logger.info(
