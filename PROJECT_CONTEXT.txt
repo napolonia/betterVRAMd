@@ -3347,3 +3347,8 @@ CHAT TEST COVERAGE - 2026-12-03
 Mocked unit tests now cover the native structured-chat request path and
 context trimming. They are intentionally server/model-free but remain
 UNEXECUTED pending explicit user approval. See PROJECT_DEV.txt.
+
+- The estimator explicitly rejects llama.cpp-recognized hybrid architectures
+  whose cache/state layouts are not modeled. Qwen3.5 and Qwen3.5-MoE remain
+  the only currently supported hybrid layouts; other hybrid architectures
+  fail closed rather than being treated as attention-only.
