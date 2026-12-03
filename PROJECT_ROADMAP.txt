@@ -361,3 +361,20 @@ Two source corrections were made during review:
 PROJECT_MEMORY is now at the controlled-verification planning stage.
 All runtime behavior remains unverified. No build, test, model load,
 inference, benchmark or live HTTP request has been performed.
+
+ 
+===============================================================================
+CONTROLLED VERIFICATION PLAN - PROPOSED ONLY - 2026-12-03
+===============================================================================
+
+A staged plan is recorded in PROJECT_MEMORY_IMPLEMENTATION.txt:
+1. Compile-only build, reusing the existing CUDA build directory.
+2. Separately approved low-risk text-only server start.
+3. One short inference followed by SLEEP 2.0.
+4. Same-process WAKE, context recreation and one more short inference.
+5. Full unload and conservative budget-refusal recovery.
+
+This plan is not authorization. Obtain explicit approval before the
+compile stage and again before any runtime/model-load/inference stage.
+No benchmark or low-level fault injection is part of the first pass.
+Keep Chrome available and stop immediately on host/WSL instability.
