@@ -371,25 +371,15 @@ class VRAMdManager:
     #             gpu=gpu,
     #         )
         
-    # def unload_model(self, name: str | None = None) -> None:
-    #     """Unload the specified model or the currently active model."""
+    def unload_model(self, name: str | None = None) -> str | None:
+        """Release model resources while preserving its registration."""
 
-    #     with self._operation_lock:
-    #         if self.state != ManagerState.RUNNING:
-    #             raise RuntimeError(
-    #                 "Model unloading requires a running manager."
-    #             )
-
-    #         target = (
-    #             self.lifecycle.active_model
-    #             if name is None
-    #             else name
-    #         )
-
-    #         if target is None:
-    #             return
-
-    #         self.lifecycle.unload_model(target)
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "Model unloading requires a running manager."
+                )
+            return self.lifecycle.unload_model(name)
 
     def _resolve_model(self, model: str) -> str:
         """Resolve a registered model name or GGUF path.
