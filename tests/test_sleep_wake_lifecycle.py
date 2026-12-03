@@ -329,3 +329,27 @@ def test_backend_lifecycle_reports_http_and_timeout_failures(failure, message):
     with patch("vramd.inference.llama_cpp.urlopen", side_effect=error):
         with pytest.raises(BackendUnavailableError, match=message):
             backend.sleep_model()
+
+
+
+def test_backend_lifecycle_reports_connection_errors():
+    from urllib.error import URLError
+    from unittest.mock import patch
+
+    from vramd.inference.base import BackendUnavailableError
+    from vramd.inference.llama_cpp import LlamaCppBackend
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.base_url = "http://127.0.0.1:8080"
+    backend.request_timeout = 5
+    backend.api_key = None
+
+    with patch(
+        "vramd.inference.llama_cpp.urlopen",
+        side_effect=URLError("connection refused"),
+    ):
+        with pytest.raises(
+            BackendUnavailableError,
+            match="Could not communicate with llama-server",
+        ):
+            backend.wake_model()
