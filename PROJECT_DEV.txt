@@ -1352,3 +1352,28 @@ STATUS:
     Source edits and static review only.
     No build, test, model load, inference, benchmark or live HTTP request
     was performed. Runtime behavior remains unverified.
+
+
+COMBINED WAKE RESOURCE-BUDGET CORRECTION - 2026-12-03
+
+Static review found that the low-level retained-wake preflight enforced
+the configured VRAM maximum against model weights but not the combined
+model-weight plus GPU context/compute footprint. The host context
+allocation check preserved the system RAM reserve but did not apply
+VRAMD_MAX_RAM_MB.
+
+Corrected the custom llama.cpp branch:
+- Combined mapped model weights + GPU context/compute must fit
+  VRAMD_MAX_VRAM_MB.
+- Actual CUDA free VRAM must also fit the restore + context/compute
+  requirement while preserving VRAMD_MINIMUM_FREE_VRAM_MB.
+- Host context/KV/compute/output allocations must fit VRAMD_MAX_RAM_MB
+  and preserve the configured system RAM reserve.
+- VMM weight backups retain their existing max-RAM and reserve checks.
+
+Updated the shared declaration, CUDA implementation, and non-CUDA
+stub for the host-allocation preflight signature.
+
+STATUS:
+    Static source correction only. No build, test, inference, model
+    load, benchmark or live HTTP request was performed.
