@@ -65,7 +65,8 @@ class VRAMdManager:
 
         # Model management.
         self.model_registry = ModelRegistry(
-            self.config.model_directory
+            self.config.model_directory,
+            self.config.registry_file,
         )
 
         self.ram_cache = RAMCacheManager()
