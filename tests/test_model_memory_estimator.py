@@ -183,6 +183,44 @@ def test_tied_output_embedding_is_counted_as_gpu_duplicate():
     assert any("tied token-embedding output duplicate" in warning for warning in estimate.warnings)
 
 
+def test_jina_bert_token_embedding_norm_follows_first_layer_placement():
+    metadata = make_metadata()
+    metadata["architecture"] = "jina-bert-v2"
+    metadata["metadata"] = {
+        key.replace("test.", "jina-bert-v2."): value
+        for key, value in metadata["metadata"].items()
+    }
+    metadata["tensors"].append({
+        "name": "token_embd_norm.weight",
+        "size_bytes": 200,
+    })
+    metadata["tensor_bytes"] += 200
+
+    output_only = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=1,
+    )
+    all_layers = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=3,
+    )
+
+    # With only the output layer offloaded, block-0 norm stays in RAM.
+    assert output_only.estimated_vram_mb == round(600 * 1.15 / (1024 ** 2), 2)
+    assert output_only.estimated_ram_mb == round(
+        (3700 + 4 * 512 * (128 + 128)) * 1.15 / (1024 ** 2),
+        2,
+    )
+
+    # Once block 0 is offloaded, its token embedding norm follows it.
+    assert all_layers.estimated_vram_mb == round(
+        (600 + 1000 + 2000 + 200) * 1.15 / (1024 ** 2),
+        2,
+    )
+
+
 def test_output_norm_is_assigned_to_gpu_output_layer():
     estimate = ModelMemoryEstimator(context_size=4096).estimate(
         make_metadata(),
