@@ -450,10 +450,11 @@ CURRENT STATUS:
   the user's separate explicit approval.
 
 NEXT ACTION:
-- Continue static review of architecture-dependent tensor placement,
-  especially non-layer tensors, architecture-specific output heads and
-  llama.cpp's n_layer_all versus GGUF block_count behavior.
-- Add mocked coverage for the remaining estimator placement assumptions.
+- Review remaining unsupported cache layouts (MLA, DSA/indexer and
+  recurrent architectures other than Qwen3.5).
+- Check output/non-layer tensor prefixes across additional architectures
+  and retain conservative RAM/VRAM accounting.
+- Add mocked coverage for malformed and incomplete estimator metadata.
 - Keep tests, builds, model loads and inference deferred until explicit
   user approval.
 
