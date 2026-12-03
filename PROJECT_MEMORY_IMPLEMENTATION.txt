@@ -2956,3 +2956,39 @@ SUPPORTED-PLACEMENT FALLBACK CLARIFICATION:
   betterVRAMd stops the worker and releases the cache mapping rather than
   pretending the model entered retained sleep. It is not a retained-wake
   retry case.
+
+
+END-TO-END ACCEPTANCE MATRIX - PREPARED, NOT EXECUTED:
+1. Supported text-only VMM model:
+   - Start betterVRAMd with the custom llama-server and native idle sleep
+     disabled.
+   - Load once and run inference.
+   - Request retained sleep; expect HTTP 200 / "sleeping", same worker PID,
+     queue unavailable to inference, and released weight VRAM mapping.
+   - Request retained wake; expect HTTP 200 / "awake", same worker PID,
+     rebuilt context/slots/batch, and successful inference.
+2. Repeat sleep/wake several times:
+   - Confirm model output remains valid and original VMM virtual addresses
+     and weight contents survive each transition.
+   - Confirm prompt/KV cache is intentionally cold after wake.
+3. Wake failure:
+   - Inject a low-level failure using the private fault harness or a
+     controlled integration seam.
+   - Expect server HTTP 503, worker quarantine, process stop, mapping release
+     only after confirmed process-group exit, and a fresh worker/model load.
+4. Sleep failure:
+   - Expect HTTP 409, worker quarantine and full worker shutdown; never report
+     retained sleep success.
+5. Unsupported model/configuration (multimodal, CPU-only, non-VMM or
+   multi-device placement):
+   - Expect retained sleep refusal and the documented full-unload fallback.
+6. Process shutdown failure:
+   - Confirm worker/process and cache mapping remain tracked; do not start a
+     replacement worker over potentially live resources.
+7. Context recreation failure:
+   - Verify the one safe retry only for retryable failure, then HTTP 503 and
+     full-process recovery if the second attempt fails.
+
+Acceptance evidence must include worker PID/state, HTTP status/body, inference
+success after wake, and whether a fresh process was started. Do not infer
+success from the mocked Python tests or the model-free CUDA tests alone.
