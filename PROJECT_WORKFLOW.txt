@@ -323,9 +323,9 @@ Backend:
  Custom CUDA-enabled llama.cpp build.
 
 
-Development applications include:
+Development applications may include:
 
- - Chrome.
+ - Chrome (not required to remain open during development).
  - VS Code.
  - WSL2.
  - Other Windows applications.
