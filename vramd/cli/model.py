@@ -37,6 +37,27 @@ def register_commands(subparsers) -> None:
     inspect.add_argument("name")
     inspect.set_defaults(handler=handle_inspect)
 
+    load = commands.add_parser(
+        "load",
+        help="Load or wake a registered model without running inference.",
+    )
+    load.add_argument(
+        "name",
+        help="Registered model name or GGUF file path.",
+    )
+    load.set_defaults(handler=handle_load)
+
+    default = commands.add_parser(
+        "default",
+        help="Show or select the default inference model.",
+    )
+    default.add_argument(
+        "name",
+        nargs="?",
+        help="Registered model name; omit to show the current default.",
+    )
+    default.set_defaults(handler=handle_default)
+
     unload = commands.add_parser(
         "unload",
         help="Release a model's resources but keep it registered.",
@@ -83,6 +104,36 @@ def handle_info(args, manager=None) -> int:
 def handle_inspect(args, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(app.inspect_model(args.name)),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def handle_load(args, manager=None) -> int:
+    def operation(app):
+        loaded = app.load_model(args.name)
+        print(f"Model loaded and ready: {loaded}")
+        return 0
+
+    return run_with_manager(
+        operation,
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def handle_default(args, manager=None) -> int:
+    def operation(app):
+        if args.name is None:
+            current = app.get_default_model()
+            print(current if current is not None else "No default model selected.")
+        else:
+            selected = app.set_default_model(args.name)
+            print(f"Default model set: {selected}")
+        return 0
+
+    return run_with_manager(
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
