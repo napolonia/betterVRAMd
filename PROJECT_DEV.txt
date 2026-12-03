@@ -1540,9 +1540,10 @@ No CLI command or integration test was run as part of this review.
 KV-CACHE PRE-LOAD ESTIMATION - 2026-12-03
 -----------------------------------------
 Implemented on vmm-sleep-wake (static review only; untested):
-- ModelMemoryEstimator now includes configured-context F16 K/V cache bytes
-  in both RAM and VRAM estimates, multiplied by configured server parallel
-  streams (conservative for unified-cache configurations).
+- ModelMemoryEstimator now includes configured total server-context F16 K/V
+  cache bytes in both RAM and VRAM estimates. llama.cpp divides the total
+  context across non-unified parallel streams (or shares it when unified),
+  so parallelism does not multiply the total cache allocation.
 - GGUF attention metadata supplies head counts and head dimensions. Missing
   KV-head count falls back to full attention-head count; all transformer
   blocks are counted as KV-bearing, intentionally overestimating mixed
