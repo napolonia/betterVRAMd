@@ -220,3 +220,17 @@ def test_unload_inactive_registered_model_is_noop(manager):
     assert result is None
     lifecycle._unload_model.assert_not_called()
     lifecycle.registry.get.assert_called_once_with("example")
+
+
+
+def test_unload_without_active_model_cleans_orphaned_worker():
+    from vramd.core.lifecycle import LifecycleController
+
+    lifecycle = LifecycleController.__new__(LifecycleController)
+    lifecycle._lock = RLock()
+    lifecycle._active_model = None
+    lifecycle._has_tracked_worker = Mock(return_value=True)
+    lifecycle.shutdown = Mock()
+
+    assert lifecycle.unload_model() is None
+    lifecycle.shutdown.assert_called_once_with()
