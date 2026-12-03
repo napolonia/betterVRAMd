@@ -998,3 +998,26 @@ The user should pull this commit and rerun:
     python -m pytest -q tests/test_model_memory_estimator.py
 
 No source implementation change was needed for this failure.
+
+
+===============================================================================
+PERSISTENT APPLICATION SESSION FOLLOW-UP - 2026-12-03
+===============================================================================
+
+Implemented on vmm-sleep-wake (source only; untested):
+- Persistent JSON model-registration manifest under user data.
+- Startup restoration of model metadata only; no model weights are loaded
+  during registration or registry restoration.
+- Atomic registry writes and rollback of in-memory changes on save failure.
+- Explicit manager/lifecycle unload API and "vramd model unload [NAME]".
+- Unload releases worker/mapping while preserving model registration.
+- "vramd shell" remains the persistent CLI session boundary; standalone
+  commands remain process-scoped and clean up on exit.
+- Added registry persistence and manager delegation regression tests.
+
+Current limitation: one retained sleeping worker/model; switching models
+unloads the previous worker before loading the next. Simultaneous sleeping
+workers are future work.
+
+Tests/builds/inference were not run. Continue static review and documentation
+alignment; user approval remains required before verification.
