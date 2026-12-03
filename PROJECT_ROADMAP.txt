@@ -27,9 +27,11 @@ Role            : Roadmap, current task, next tasks and session handoff
 
 Current implementation restrictions:
 
-  NO INFERENCE EXECUTION.
-  NO MODEL LOADING.
-  NO INTEGRATED TESTING.
+  No inference request or generation without separate explicit approval.
+  Server/model startup is permitted only for the currently approved
+  startup-only verification stage; do not submit a prompt.
+  No builds or tests are run by the assistant. User-run verification
+  proceeds in the staged checklist and pauses on the first failure.
 
 ===============================================================================
 02. DEVELOPMENT ROADMAP
@@ -162,6 +164,10 @@ RESTRICTIONS:
 04. NEXT TASKS
 ===============================================================================
 
+[00] Restore explicit manager/CLI model loading and persistent default-model
+     selection.
+     [IMPLEMENTED ON vmm-sleep-wake - STATIC REVIEW ONLY - UNTESTED]
+
 [01] Review remaining architecture and implementation limitations.
 [02] Integrate native llama.cpp chat-template formatting and
      context-window-aware history trimming through manager/scheduler/
@@ -241,25 +247,19 @@ LAST COMPLETED:
 
 CURRENT POSITION:
 
-The current CLI command set and interactive structured-chat path are
-implemented and statically reviewed; GUI remains future work.
-The central application entry point and application logging are implemented.
-The Python manager/worker/backend includes manager-controlled SLEEP 2.0 /
-WAKE, with same-model sleeping-worker reuse.
-The Python pre-load estimator includes F16 attention KV cache, Qwen3.5
-recurrent R/S state, context padding, tied output embeddings and conservative
-unknown-tensor accounting.
-
-All new behavior and mocked tests remain unexecuted. The user previously
-built llama-server and checked its executable/dependencies, but no integrated
-runtime/model/inference verification has been performed.
+The CLI now exposes explicit "model load [NAME]" and "model unload [NAME]"
+operations, plus persistent "model default [NAME]" selection. Registering
+the first model selects it by default. "run" and "chat" accept omitted -m
+and use that default; an explicit -m overrides it. The model registry
+manifest remains backward-compatible with earlier manifests.
 
 NEXT ACTION:
-    Continue static review of unsupported cache layouts (MLA, DSA/indexer
-    and recurrent architectures other than Qwen3.5), then refine architecture-
-    specific tensor placement. Add mocked coverage for malformed metadata.
-    Do not build, test, load models, run inference or benchmark until the
-    user explicitly approves.
+    User pulls the updated existing vmm-sleep-wake branch, then runs the
+    focused Python regression group and full Python suite. Review failures
+    before proceeding. After Python verification, repeat the approved
+    startup-only check with "model load" (no prompt/inference), inspect
+    status/logs, then explicitly unload or exit. No inference test is
+    authorized by startup approval.
 
 ---------------------------------------------------------------------
 
@@ -1076,3 +1076,40 @@ NEXT:
 Wait for the user's local verification result or explicit approval for the
 next controlled stage. Do not start runtime testing autonomously.
 ===============================================================================
+
+
+===============================================================================
+LATEST IMPLEMENTATION HANDOFF - 2026-12-03
+===============================================================================
+
+EXPLICIT LOAD / DEFAULT MODEL LIFECYCLE
+---------------------------------------
+- Restored manager and lifecycle load operations using the existing shared
+  prepare/wake/recovery path.
+- Added "model load [NAME]" to load/wake without a prompt.
+- Added persisted default selection to ModelRegistry; first registration
+  becomes default, explicit selection persists, unregistering the default
+  clears it, and old manifests select their first entry for compatibility.
+- "run" and "chat" now accept omitted -m and resolve the selected default.
+- "model list" and manager status expose the default selection.
+- Added tests for registry persistence/rollback, manager load/default
+  behavior, lifecycle delegation and CLI parsing.
+
+STATUS:
+    Source implementation and static review only.
+    New tests have NOT been run.
+    No build, server startup, model load, inference or benchmark was run
+    during implementation.
+
+NEXT VERIFICATION:
+    1. Pull the updated existing vmm-sleep-wake branch.
+    2. Run focused Python tests:
+       python -m pytest -q tests/test_model_registry_persistence.py
+       python -m pytest -q tests/test_model_selector.py
+       python -m pytest -q tests/test_manager_module_lifecycle.py tests/test_sleep_wake_lifecycle.py tests/test_llama_cpp_chat.py tests/test_cli_default_model.py
+    3. If focused tests pass, run python -m pytest -q.
+    4. Only then repeat the already-approved startup-only check using
+       "model load" with no inference prompt. Verify status/logs.
+    5. Explicitly unload or exit to confirm cleanup.
+    6. Do not proceed to inference/SLEEP/WAKE validation without separate
+       approval.
