@@ -37,6 +37,17 @@ def register_commands(subparsers) -> None:
     inspect.add_argument("name")
     inspect.set_defaults(handler=handle_inspect)
 
+    unload = commands.add_parser(
+        "unload",
+        help="Release a model's resources but keep it registered.",
+    )
+    unload.add_argument(
+        "name",
+        nargs="?",
+        help="Model to unload (defaults to the active model).",
+    )
+    unload.set_defaults(handler=handle_unload)
+
     unregister = commands.add_parser(
         "unregister",
         help="Remove a model from the registry.",
@@ -72,6 +83,22 @@ def handle_info(args, manager=None) -> int:
 def handle_inspect(args, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(app.inspect_model(args.name)),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def handle_unload(args, manager=None) -> int:
+    def operation(app):
+        unloaded = app.unload_model(args.name)
+        if unloaded is None:
+            print("No active model to unload.")
+        else:
+            print(f"Model resources released: {unloaded}")
+        return 0
+
+    return run_with_manager(
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
