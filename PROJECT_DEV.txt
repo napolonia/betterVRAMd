@@ -1472,3 +1472,13 @@ NEXT ACTION:
 - Correct any source-level issues found and keep documentation aligned.
 - Then prepare the next controlled verification handoff. No local action
   is required from the user until a coherent implementation is ready.
+
+
+STATIC REVIEW FOLLOW-UP - 2026-12-03
+-----------------------------------
+- LlamaCppBackend.generate_messages() now validates temperature, top_p,
+  timeout and stop sequences before making /apply-template or /tokenize
+  requests. This prevents invalid direct backend calls from causing
+  utility HTTP side effects before the normal generation validation.
+- Static source review only. No tests, builds, model loads, inference or
+  live HTTP requests were performed.
