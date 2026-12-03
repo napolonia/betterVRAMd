@@ -3045,3 +3045,36 @@ USER-VERIFIED CUDA VMM TRANSACTION AND FAULT TESTS - 2026-12-03:
 - Next acceptance stage: full server/worker end-to-end testing using the
   acceptance matrix documented above. Keep the scope on existing
   branches; do not introduce new branches or speculative features.
+
+
+SLEEP 2.0 / WAKE LOGGING ADDENDUM - 2026-12-03
+----------------------------------------------
+
+Static review of the approved vmm-sleep-wake branch confirmed that
+VRAMDManager.execute_next() calls LifecycleController.sleep_model() from its
+finally block whenever model_ready is true. This covers both successful and
+failed inference execution. It does not call sleep if model preparation fails
+before the model becomes ready.
+
+The prior successful sleep messages in the manager and lifecycle controller
+were DEBUG level. The configured default application log level is INFO, so
+those messages were suppressed under the normal configuration. This was a
+logging visibility gap, not evidence that the call path was absent.
+
+Added INFO-level tracing at manager, lifecycle, worker and backend boundaries,
+including explicit POST /internal/sleep and POST /internal/wake dispatch,
+validated response state, worker state changes and full-unload recovery.
+Added llama-server route/transition/stage logs and CUDA VMM failure logs with
+CUDA status codes for relevant driver/runtime operations.
+
+Changes are committed on the existing working branches:
+- napolonia/llama.cpp:bettervramd-vmm
+  - 850f3223014f4e9e865f08699ee854c96c2a2871
+  - 987b260ab0080067cac43b3fa5bbacd4dc1ba378
+- napolonia/betterVRAMd:vmm-sleep-wake
+  - 3b8ffc689e9d12756a77add1ac90667abfe89726
+
+Static source review only. No build, test, inference, model load or runtime
+endpoint request was performed. Use the first missing INFO log boundary to
+locate any remaining break between manager, backend HTTP, server route and
+CUDA VMM execution.

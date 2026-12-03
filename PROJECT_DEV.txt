@@ -1839,3 +1839,35 @@ encoded content. Keep this separate from retained MTMD sleep/wake: multimodal
 inference can use the existing full unload/reload fallback while the request
 payload path is developed. No code changes or runtime tests were made for this
 gap identification.
+
+
+SLEEP 2.0 / WAKE OBSERVABILITY - 2026-12-03
+------------------------------------------
+
+Static review confirmed the manager already attempts SLEEP 2.0 from
+VRAMDManager.execute_next() in its finally block whenever model preparation
+completed successfully. This includes inference success and inference failure.
+The request is not attempted when model preparation fails before model_ready.
+
+The previous manager/lifecycle success messages were DEBUG level, while the
+configured default log level is INFO. This explains why normal logs could show
+no visible indication of the sleep attempt even when the call path was reached.
+
+Added INFO-level tracing across manager, lifecycle, worker and backend:
+- Inference request start and model readiness.
+- Manager decision to request post-inference SLEEP 2.0.
+- Worker dispatch of POST /internal/sleep and POST /internal/wake.
+- Backend request, validated response, HTTP error, timeout and transport error.
+- Retained worker state changes and full-unload fallback after sleep failure.
+
+llama.cpp server logging was also expanded to report receipt of the internal
+HTTP endpoints, transition start, context release, VMM backup preparation,
+VMM unmap commit, success and failure stage. CUDA VMM low-level logging now
+reports device selection, backup allocation/copy/synchronization, mapping and
+unmap failures with CUDA status codes where available.
+
+This is source implementation and static inspection only. No build, test,
+inference, model load or runtime endpoint request was performed. The next
+runtime diagnostic should use the first missing log boundary to identify
+whether manager dispatch, backend HTTP transmission, server route reception,
+or the CUDA VMM operation is not being reached.
