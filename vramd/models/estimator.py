@@ -17,7 +17,10 @@ class ModelMemoryEstimate:
     estimated_vram_mb: float
     estimated_kv_ram_mb: float
     estimated_kv_vram_mb: float
+    estimated_recurrent_ram_mb: float
+    estimated_recurrent_vram_mb: float
     kv_cache_estimated: bool
+    recurrent_state_estimated: bool
     available_ram_mb: float
     available_vram_mb: float
     feasible: bool
@@ -98,6 +101,102 @@ class ModelMemoryEstimator:
             model_metadata.get(f"{architecture}.block_count")
         )
         return value or 0
+
+    @classmethod
+    def _get_layer_cache_layout(
+        cls,
+        metadata: dict,
+        block_count: int,
+    ) -> tuple[list[int], list[int]] | None:
+        """Return (attention-KV layer indices, recurrent layer indices)."""
+        architecture = metadata.get("architecture")
+        model_metadata = metadata.get("metadata", {})
+        if not architecture or not isinstance(model_metadata, dict):
+            return None
+
+        prefix = f"{architecture}."
+        if any(
+            key.startswith(prefix + "attention.indexer.")
+            for key in model_metadata
+        ):
+            # DSA/indexer caches are a separate allocation not modelled here.
+            return None
+
+        raw_nextn = model_metadata.get(prefix + "nextn_predict_layers", 0)
+        if raw_nextn is None or (
+            isinstance(raw_nextn, int)
+            and not isinstance(raw_nextn, bool)
+            and raw_nextn == 0
+        ):
+            nextn_layers = 0
+        else:
+            nextn_layers = cls._positive_int(raw_nextn)
+            if nextn_layers is None:
+                return None
+        if nextn_layers > block_count:
+            return None
+
+        trunk_layers = block_count - nextn_layers
+        recurrent_key = prefix + "attention.recurrent_layers"
+        has_ssm_metadata = any(
+            key.startswith(prefix + "ssm.")
+            for key in model_metadata
+        )
+
+        def decode_recurrent_mask(raw) -> list[bool] | None:
+            if not isinstance(raw, (list, tuple)) or len(raw) != block_count:
+                return None
+            result = []
+            for value in raw:
+                if isinstance(value, bool):
+                    result.append(value)
+                elif isinstance(value, int) and value in (0, 1):
+                    result.append(bool(value))
+                else:
+                    return None
+            return result
+
+        recurrent_mask = None
+        if recurrent_key in model_metadata:
+            recurrent_mask = decode_recurrent_mask(
+                model_metadata[recurrent_key]
+            )
+            if recurrent_mask is None:
+                return None
+        elif architecture in ("qwen35", "qwen35moe"):
+            raw_interval = model_metadata.get(
+                prefix + "full_attention_interval",
+                4,
+            )
+            interval = cls._positive_int(raw_interval)
+            if interval is None:
+                return None
+            recurrent_mask = [
+                index < trunk_layers and (index + 1) % interval != 0
+                for index in range(block_count)
+            ]
+        elif has_ssm_metadata or prefix + "full_attention_interval" in model_metadata:
+            # Other recurrent layouts need their own state/cache model.
+            return None
+        else:
+            recurrent_mask = [False] * block_count
+
+        recurrent_layers = [
+            index
+            for index in range(trunk_layers)
+            if recurrent_mask[index]
+        ]
+        if recurrent_layers and architecture not in ("qwen35", "qwen35moe"):
+            return None
+        if recurrent_layers and not has_ssm_metadata:
+            return None
+
+        attention_layers = [
+            index
+            for index in range(trunk_layers)
+            if not recurrent_mask[index]
+        ]
+        return attention_layers, recurrent_layers
 
     @classmethod
     def _get_kv_dimensions(cls, metadata: dict) -> tuple[int, int] | None:
@@ -181,13 +280,16 @@ class ModelMemoryEstimator:
         gpu_layers: int,
     ) -> tuple[int, int] | None:
         dimensions = self._get_kv_dimensions(metadata)
+        layout = self._get_layer_cache_layout(metadata, block_count)
         if (
             dimensions is None
+            or layout is None
             or block_count <= 0
             or self.effective_context_size <= 0
         ):
             return None
 
+        attention_layers, _ = layout
         key_width, value_width = dimensions
         bytes_per_token_per_layer = (
             key_width * self.KV_CACHE_TYPE_K_BYTES
@@ -196,16 +298,71 @@ class ModelMemoryEstimator:
         total_bytes = (
             bytes_per_token_per_layer
             * self.effective_context_size
-            * block_count
+            * len(attention_layers)
         )
 
-        # llama.cpp's -ngl count includes the output layer, which has no KV.
+        # -ngl includes the output layer; transformer blocks are offloaded
+        # from the end of n_layer_all toward the beginning.
         gpu_block_count = min(block_count, max(0, gpu_layers - 1))
+        first_gpu_block = block_count - gpu_block_count
+        gpu_attention_count = sum(
+            index >= first_gpu_block for index in attention_layers
+        )
         gpu_bytes = (
             bytes_per_token_per_layer
             * self.effective_context_size
-            * gpu_block_count
+            * gpu_attention_count
         )
+        return total_bytes - gpu_bytes, gpu_bytes
+
+    def _estimate_recurrent_state(
+        self,
+        metadata: dict,
+        block_count: int,
+        gpu_layers: int,
+    ) -> tuple[int, int] | None:
+        layout = self._get_layer_cache_layout(metadata, block_count)
+        if layout is None:
+            return None
+
+        _, recurrent_layers = layout
+        if not recurrent_layers:
+            return 0, 0
+
+        architecture = metadata.get("architecture")
+        model_metadata = metadata.get("metadata", {})
+        prefix = f"{architecture}."
+        d_conv = self._positive_int(
+            model_metadata.get(prefix + "ssm.conv_kernel")
+        )
+        d_inner = self._positive_int(
+            model_metadata.get(prefix + "ssm.inner_size")
+        )
+        d_state = self._positive_int(
+            model_metadata.get(prefix + "ssm.state_size")
+        )
+        n_group = self._positive_int(
+            model_metadata.get(prefix + "ssm.group_count")
+        )
+        if None in (d_conv, d_inner, d_state, n_group):
+            return None
+
+        # llama.cpp's Qwen3.5 GDN recurrent cache uses F32 R and S tensors.
+        n_embd_r = (d_conv - 1) * (d_inner + 2 * n_group * d_state)
+        n_embd_s = d_state * d_inner
+        bytes_per_layer = (
+            (n_embd_r + n_embd_s)
+            * 4
+            * self.parallel_requests
+        )
+
+        gpu_block_count = min(block_count, max(0, gpu_layers - 1))
+        first_gpu_block = block_count - gpu_block_count
+        gpu_recurrent_count = sum(
+            index >= first_gpu_block for index in recurrent_layers
+        )
+        total_bytes = bytes_per_layer * len(recurrent_layers)
+        gpu_bytes = bytes_per_layer * gpu_recurrent_count
         return total_bytes - gpu_bytes, gpu_bytes
 
     def estimate(
