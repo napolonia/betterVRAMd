@@ -228,6 +228,12 @@ class ModelMemoryEstimator:
         else:
             recurrent_mask = [False] * block_count
 
+        # nextn_predict_layers are auxiliary prediction blocks, not part of
+        # the main recurrent/attention cache model. A recurrent flag in that
+        # tail would require a separate MTP state estimator; fail closed.
+        if any(recurrent_mask[trunk_layers:]):
+            return None
+
         recurrent_layers = [
             index
             for index in range(trunk_layers)
