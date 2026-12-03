@@ -860,8 +860,9 @@ Outstanding:
 - Dynamic port allocation validation.
 - Worker restart-on-crash policy.
 - Verification of GPU memory reclamation after process termination.
-- Verification that backend shutdown occurs after every inference
-  request, including failed requests.
+- Verify post-inference SLEEP 2.0 after successful and failed requests,
+  and full backend shutdown only for model switching, application
+  shutdown, or failed/uncertain lifecycle recovery.
 
 04.5 SCHEDULER
 
