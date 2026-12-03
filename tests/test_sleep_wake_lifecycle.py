@@ -245,3 +245,55 @@ def test_backend_lifecycle_rejects_unexpected_server_state():
     ):
         with pytest.raises(BackendUnavailableError, match="unexpected lifecycle response"):
             backend.sleep_model()
+
+
+def test_worker_stop_keeps_state_when_process_group_does_not_exit(
+    worker, monkeypatch
+):
+    from vramd.worker.process import WorkerProcess, WorkerShutdownError
+
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=False,
+    )
+    process = worker.process
+    monkeypatch.setattr(WorkerProcess, "_send_signal", staticmethod(Mock()))
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: False),
+    )
+
+    with pytest.raises(WorkerShutdownError, match="Process remains tracked"):
+        worker.stop()
+
+    assert worker.process is process
+    assert worker.backend is not None
+    assert worker.port == 8080
+    assert worker.model_state == "awake"
+
+
+def test_worker_stop_clears_state_only_after_process_group_exit(
+    worker, monkeypatch
+):
+    from vramd.worker.process import WorkerProcess
+
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=False,
+    )
+    process = worker.process
+    monkeypatch.setattr(WorkerProcess, "_send_signal", staticmethod(Mock()))
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: True),
+    )
+
+    worker.stop()
+
+    process.wait.assert_called_once_with(timeout=0)
+    assert worker.process is None
+    assert worker.backend is None
+    assert worker.port is None
+    assert worker.model_state == "unloaded"
