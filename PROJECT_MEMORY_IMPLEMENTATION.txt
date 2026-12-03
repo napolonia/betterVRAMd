@@ -1186,23 +1186,25 @@ AREA:
     llama.cpp server context and state restoration.
 
 STATUS:
-    [PARTIALLY IMPLEMENTED - SOURCE INSPECTION AND CONTEXT API CHANGES]
+    [IMPLEMENTED IN SOURCE - STATIC REVIEWED - NOT RUNTIME VERIFIED]
 
 CURRENT EVIDENCE:
-    common_init_result now has separate context destruction and
-    recreation methods and retains context parameters and CPU
-    threadpool settings.
+    Sleep clears slot prompt/callback/reset state while the original
+    context is valid, then clears the slot collection, batch state and
+    prompt cache before freeing the inference context.
 
-    Source inspection identified context-dependent server_slot
-    resources, the context-bound server_batch/common_batch object,
-    and the need to rebind common_memory.
+    Wake uses the retained-only load path. The context recreation path
+    rebuilds the server slots and their context-bound memory/TTS state,
+    then reinitializes server_batch against the recreated context.
+
+    Unsupported projector, speculative, LoRA, control-vector, backend
+    sampling and decision-model configurations fail closed.
 
 REMAINING:
-    Implement and verify dedicated slot teardown and reconstruction.
-    Reinitialize server_batch against the recreated context.
-    Recreate or rebind all required context-dependent resources.
-    Establish safe sampler and auxiliary-resource lifetimes.
-    Validate any prompt-cache state retained across recreation.
+    User-local runtime verification of slot teardown/recreation,
+    sampler and auxiliary-resource lifetimes, and repeated
+    sleep/wake cycles. Prompt-cache state is intentionally discarded,
+    not retained across context recreation.
 
 GAP 010
 -------
