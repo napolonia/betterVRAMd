@@ -88,3 +88,67 @@ def test_sleep_success_retains_worker(controller):
     assert result is True
     controller.worker.sleep_model.assert_called_once_with()
     controller.shutdown.assert_not_called()
+
+
+@pytest.fixture
+def worker():
+    """Create a running worker shell without spawning a subprocess."""
+    from vramd.worker.process import WorkerProcess
+
+    instance = WorkerProcess.__new__(WorkerProcess)
+    instance.config = None
+    instance._process = Mock()
+    instance._process.poll.return_value = None
+    instance._backend = Mock()
+    instance._port = 8080
+    instance._model_state = "awake"
+    instance._quarantined = False
+    return instance
+
+
+def test_worker_sleep_transitions_to_sleeping_without_stopping_process(worker):
+    process = worker.process
+
+    worker.sleep_model()
+
+    assert worker.model_state == "sleeping"
+    assert worker.is_asleep is True
+    assert worker.process is process
+    worker.backend.sleep_model.assert_called_once_with()
+
+
+def test_worker_sleep_failure_quarantines_worker(worker):
+    from vramd.worker.process import WorkerProcessError
+
+    worker.backend.sleep_model.side_effect = RuntimeError("sleep failed")
+
+    with pytest.raises(WorkerProcessError, match="quarantined"):
+        worker.sleep_model()
+
+    assert worker.model_state == "failed"
+    assert worker.is_quarantined is True
+
+
+def test_worker_wake_transitions_to_awake_without_restarting_process(worker):
+    worker._model_state = "sleeping"
+    process = worker.process
+
+    worker.wake_model()
+
+    assert worker.model_state == "awake"
+    assert worker.is_asleep is False
+    assert worker.process is process
+    worker.backend.wake_model.assert_called_once_with()
+
+
+def test_worker_wake_failure_quarantines_worker(worker):
+    from vramd.worker.process import WorkerProcessError
+
+    worker._model_state = "sleeping"
+    worker.backend.wake_model.side_effect = RuntimeError("wake failed")
+
+    with pytest.raises(WorkerProcessError, match="quarantined"):
+        worker.wake_model()
+
+    assert worker.model_state == "failed"
+    assert worker.is_quarantined is True
