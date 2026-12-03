@@ -97,18 +97,15 @@ def test_invalid_context_size_is_rejected():
         ModelMemoryEstimator(context_size=0)
 
 
-def test_parallel_server_streams_scale_kv_cache_budget():
-    single = ModelMemoryEstimator(
-        context_size=4096,
-        parallel_requests=1,
+def test_kv_cache_budget_scales_with_total_context_size():
+    half_context = ModelMemoryEstimator(
+        context_size=2048,
     ).estimate(make_metadata(), make_budget(), gpu_layers=0)
-    parallel = ModelMemoryEstimator(
+    full_context = ModelMemoryEstimator(
         context_size=4096,
-        parallel_requests=2,
     ).estimate(make_metadata(), make_budget(), gpu_layers=0)
 
-    assert parallel.estimated_kv_ram_mb == round(
-        single.estimated_kv_ram_mb * 2,
+    assert full_context.estimated_kv_ram_mb == round(
+        half_context.estimated_kv_ram_mb * 2,
         2,
     )
-    assert parallel.parallel_requests == 2
