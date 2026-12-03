@@ -1188,3 +1188,37 @@ Review the diff and prepare the focused local Python test command. Keep
 GPU/runtime verification gated until the user has recovered the host and
 explicitly approves it.
 ===============================================================================
+
+
+POST-FAILURE RECOVERY REVIEW - 2026-12-03
+----------------------------------------
+Static review of the new failure path is complete.
+
+Reviewed:
+- VRAMDManager only calls sleep_model after a successful backend response.
+- A generation/backend exception after model readiness calls
+  LifecycleController.abort_model instead.
+- abort_model marks the WorkerProcess failed/quarantined before shutdown.
+- WorkerProcess.stop still attempts process-group termination; quarantine
+  does not prevent cleanup.
+- LifecycleController.shutdown clears the model cache and active-model
+  bookkeeping only after worker shutdown succeeds.
+- If process-group termination fails, the worker and mapping remain tracked,
+  and get_model_state/status report cleanup_required. A subsequent request
+  cannot reuse the quarantined worker.
+
+Focused local verification (not yet run against these latest commits):
+    .venv/bin/python -m pytest -q tests/test_manager_module_lifecycle.py tests/test_sleep_wake_lifecycle.py
+
+If focused tests pass:
+    .venv/bin/python -m pytest -q
+
+These are Python-only tests with mocked worker/backend lifecycle paths.
+They do not authorize a CUDA diagnostic, model load, inference, or GPU
+operation. The user is currently independently checking the chat path;
+wait for that result before recommending another runtime test.
+
+The original inference hang remains unresolved. Chat success would make the
+raw-prompt /completion preparation path a stronger suspect, but would not
+by itself prove that tokenization or prompt formatting is the cause. Both
+modes ultimately use llama.cpp completion processing.
