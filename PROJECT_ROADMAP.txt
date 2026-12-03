@@ -473,3 +473,12 @@ All recent chat/context and logging changes remain untested. Do not run
 builds, tests, model loads, inference or benchmarks without the user's
 separate explicit approval. Next action: prepare a conservative, staged
 verification plan for user approval; do not start verification autonomously.
+
+
+CONTEXT PREFLIGHT FOLLOW-UP - 2026-12-03
+----------------------------------------
+The /tokenize preflight now explicitly enables special-token insertion and
+special-token parsing. llama.cpp's /completion path tokenizes prompts with
+special-token insertion enabled; matching that behavior prevents the chat
+context check from undercounting prompt tokens. This is static source
+alignment only, not runtime verification.
