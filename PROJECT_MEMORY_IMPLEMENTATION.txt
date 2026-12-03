@@ -2687,3 +2687,41 @@ The test seam design must be checked against the current CUDA CMake
 directory/language setup before implementation. Avoid duplicating the
 production CUDA target or adding test hooks to its normal exported API.
 No builds or tests were run for this review.
+
+
+
+===============================================================================
+FAULT-TEST HARNESS BUILD DESIGN - 2026-12-03
+===============================================================================
+
+The failure-injection harness will compile ggml-cuda-vmm.cu a second time
+as part of a dedicated test-only executable, rather than link the test
+against ggml-cuda and expose a setter on the production backend.
+
+Constraints:
+- The fault-test executable must not link ggml-cuda, because it compiles
+  the VMM implementation itself and would otherwise create duplicate
+  definitions.
+- Compile the VMM source with a private GGML_CUDA_VMM_TESTING definition.
+  The definition enables a private operation override API used only by
+  the fault-test source.
+- The ordinary ggml-cuda target must not receive the test definition,
+  test API, environment-variable controls or exported fault controls.
+- Place the test target in the CUDA-enabled CMake directory scope (or a
+  child directory) so its .cu source uses the already-configured CUDA
+  language/toolchain. The earlier smoke-test CMake issue showed that
+  simply marking a source CUDA in the sibling tests directory is not
+  sufficient.
+- Link only the dependencies required by the VMM implementation
+  (ggml-base, CUDA runtime and CUDA driver); do not link the production
+  ggml-cuda target.
+- Register the executable with CTest from the normal tests directory.
+
+The private operation seam should support deterministic one-shot failures
+and call-through to real CUDA functions. Tests should assert both the
+returned result and the exact retained buffer state. Failure injection
+must be reset between cases and must never leak into normal execution.
+
+This is an implementation design, not yet source or CMake work. The
+existing successful hardware test remains unchanged. No builds or tests
+were run.
