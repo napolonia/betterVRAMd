@@ -404,6 +404,37 @@ class LlamaCppBackend(InferenceBackend):
         if not turns:
             raise ValueError("Chat messages must include a user message.")
 
+        if (
+            not isinstance(temperature, (int, float))
+            or isinstance(temperature, bool)
+            or not math.isfinite(temperature)
+            or temperature < 0
+        ):
+            raise ValueError("temperature must be a finite number >= 0.")
+
+        if (
+            not isinstance(top_p, (int, float))
+            or isinstance(top_p, bool)
+            or not math.isfinite(top_p)
+            or not 0 < top_p <= 1
+        ):
+            raise ValueError("top_p must be a finite number in the range (0, 1].")
+
+        if timeout is not None and (
+            not isinstance(timeout, (int, float))
+            or isinstance(timeout, bool)
+            or not math.isfinite(timeout)
+            or timeout <= 0
+        ):
+            raise ValueError("timeout must be a finite number > 0.")
+
+        if stop is not None and (
+            isinstance(stop, (str, bytes))
+            or not isinstance(stop, Sequence)
+            or not all(isinstance(item, str) and item for item in stop)
+        ):
+            raise ValueError("stop must contain non-empty strings.")
+
         if max_tokens >= self.config.context_size:
             raise ValueError(
                 "max_tokens must be smaller than the configured context size."
