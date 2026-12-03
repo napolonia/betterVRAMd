@@ -3149,3 +3149,42 @@ SAFETY / SCOPE:
   results and determines the next stage with explicit approval.
 
 ===============================================================================
+
+
+===============================================================================
+EXPLICIT MODEL LOAD AND DEFAULT MODEL SELECTION - 2026-12-03
+===============================================================================
+
+The manager and CLI now expose explicit model loading independently of
+inference:
+- "model load [NAME]" loads or wakes the selected default model, or the
+  named registered model / GGUF path, without submitting a prompt.
+- VRAMDManager.load_model() obtains a fresh resource budget and delegates
+  to LifecycleController.load_model().
+- LifecycleController.load_model() uses the same prepare/wake/recovery path
+  as inference, avoiding a second worker-start implementation.
+- "model unload [NAME]" remains the explicit full resource-release operation;
+  registration is preserved.
+- The loaded worker remains awake after explicit load. The first inference
+  runs normally and requests SLEEP 2.0 afterward; subsequent inference wakes
+  the retained worker. Switching model or exiting the application performs
+  full cleanup.
+
+Default model selection:
+- The registry manifest now stores default_model.
+- Registering the first model automatically selects it as the initial
+  default. Additional registrations do not change the selection.
+- "model default" displays the current selection; "model default NAME"
+  changes it and persists the selection.
+- "run" and "chat" use the selected default when -m is omitted. Explicit
+  -m overrides it.
+- Unregistering the selected default clears the selection; no arbitrary
+  replacement is chosen.
+- Older manifests without a default remain readable and select their first
+  registered entry for backward compatibility.
+- Model listing and manager status expose the default selection.
+
+Added mocked/unit coverage for registry persistence and rollback, manager
+load/default delegation, lifecycle load delegation, and CLI parser behavior.
+Tests have NOT been run. No server, model, inference, build or runtime
+operation was performed as part of this source change.
