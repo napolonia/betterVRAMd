@@ -3276,3 +3276,11 @@ NEXT ACTION:
 - Correct any source-level issues found and keep documentation aligned.
 - Then prepare the next controlled verification handoff. No local action
   is required from the user until a coherent implementation is ready.
+
+
+CHAT REQUEST VALIDATION NOTE - 2026-12-03
+-----------------------------------------
+The llama.cpp structured-message backend validates generation options
+before calling its template and tokenization utility endpoints. Invalid
+temperature, top_p, timeout or stop settings therefore fail locally before
+utility HTTP requests. See PROJECT_DEV.txt for implementation status.
