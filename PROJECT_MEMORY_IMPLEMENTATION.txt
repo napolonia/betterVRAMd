@@ -2801,3 +2801,24 @@ NEXT:
    integration stages.
 
 No build, test, model load, inference or benchmark was run by the assistant.
+
+
+MODEL-TRANSACTION STATIC REVIEW AFTER HARNESS IMPLEMENTATION:
+- llama_model::prepare_sleep prepares buffers in collected order and invokes
+  rollback_sleep across the full collected set if a later prepare fails.
+- llama_model::commit_sleep commits in order and invokes rollback_sleep
+  across the full set if a later commit fails.
+- llama_model::wake records successfully awakened buffers. If a later
+  buffer fails but retains a valid sleeping backup, earlier buffers are
+  reconciled back to sleep when possible.
+- If re-backup preparation cannot be completed, earlier buffers can remain
+  awake. This remains retryable only when the failed buffer retains its
+  original retryable backup and rollback of every previously awakened
+  buffer reports success. A subsequent wake treats already-awake buffers
+  as successful no-op transitions and retries the remaining sleeping ones.
+  Any failed rollback clears retryability and requires unload/recovery.
+- This is a static review of the existing model transaction code. The new
+  CUDA fault executable tests individual VMM buffer transitions and does
+  not call llama_model::prepare_sleep, commit_sleep or wake. Multi-buffer
+  model transaction fault coverage remains open; do not describe it as
+  hardware- or runtime-verified.
