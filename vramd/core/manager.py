@@ -351,25 +351,28 @@ class VRAMdManager:
 
             return self.memory_estimator.to_dict(estimate)
 
-    # def load_model(
-    #     self,
-    #     name: str,
-    #     gpu: str | float | None = None,
-    # ):
-    #     with self._operation_lock:
-    #         if self.state != ManagerState.RUNNING:
-    #             raise RuntimeError("VRAMDManager is not running.")
+    def load_model(
+        self,
+        model: str,
+        gpu: str | float | None = None,
+    ) -> str:
+        """Load or wake a model without submitting an inference request."""
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("Model loading requires a running manager.")
 
-    #         if gpu is None:
-    #             gpu = self.config.gpu_offload
+            model_name = self._resolve_model(model)
+            if gpu is None:
+                gpu = self.config.gpu_offload
 
-    #         budget = self.get_resource_budget()
+            budget = self.get_resource_budget()
+            self.lifecycle.load_model(
+                name=model_name,
+                budget=budget,
+                gpu=gpu,
+            )
+            return model_name
 
-    #         return self.lifecycle.load_model(
-    #             name=name,
-    #             budget=budget,
-    #             gpu=gpu,
-    #         )
         
     def unload_model(self, name: str | None = None) -> str | None:
         """Release model resources while preserving its registration."""
@@ -433,7 +436,7 @@ class VRAMdManager:
 
     def run(
         self,
-        model: str,
+        model: str | None = None,
         prompt: str | None = None,
         *,
         messages: Sequence[Mapping[str, str]] | None = None,
@@ -462,7 +465,15 @@ class VRAMdManager:
             if max_tokens is None:
                 max_tokens = 512
 
-            model_name = self._resolve_model(model)
+            if model is None:
+                model_name = self.get_default_model()
+                if model_name is None:
+                    raise RuntimeError(
+                        "No default model is selected. Register a model "
+                        "or set one with 'model default NAME'."
+                    )
+            else:
+                model_name = self._resolve_model(model)
 
             return self._execute_inference(
                 model_name=model_name,
@@ -638,6 +649,20 @@ class VRAMdManager:
 
         with self._operation_lock:
             return self.lifecycle.register_model(path)
+
+    def get_default_model(self) -> str | None:
+        """Return the persisted default model name, if one is selected."""
+        with self._operation_lock:
+            return self.model_registry.default_model
+
+    def set_default_model(self, name: str) -> str:
+        """Persist the registered model used when inference omits -m."""
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "Changing the default model requires a running manager."
+                )
+            return self.model_registry.set_default(name)
 
     def list_models(self) -> list[dict]:
         """List registered models and their residency states."""
