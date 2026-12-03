@@ -595,3 +595,55 @@ fails closed for recognized hybrid architectures other than the specifically
 modeled Qwen3.5/Qwen3.5-MoE layouts. Added mocked coverage for representative
 unsupported architectures. Tests remain unexecuted; runtime verification
 remains deferred until user approval.
+
+
+===============================================================================
+SESSION HANDOFF RECONCILIATION - 2026-12-03
+===============================================================================
+
+The earlier NEXT ACTION entries above are historical. The current source
+and later PROJECT_DEV entries supersede them as follows:
+
+COMPLETED SINCE THOSE HANDOFFS (SOURCE ONLY; UNTESTED):
+- Native structured chat, llama.cpp /apply-template and /tokenize,
+  special-token-aware context counting and oldest-complete-exchange trimming.
+- Early generation-option validation before template/tokenization requests.
+- Application-wide logging using existing configuration.
+- F16 KV pre-load estimates with llama.cpp context/slot padding.
+- Qwen3.5/Qwen3.5-MoE attention KV and recurrent R/S placement.
+- Tied output embedding duplication and conservative unknown tensor
+  accounting.
+- Fail-closed handling for MLA, DSA/indexer, KDA, WKV, PosNet, ConvNeXt,
+  unsupported recurrent layouts and recognized unmodeled hybrid architectures.
+- Mocked tests for chat/context, estimator and selector behavior, including
+  malformed/unsupported metadata and automatic CPU fallback.
+
+CURRENT TASK:
+Continue static review of architecture-specific tensor placement in
+ModelMemoryEstimator against the custom llama.cpp model loader and tensor
+buffer placement. Confirm output-layer prefixes and non-layer tensor
+classification do not undercount RAM or VRAM. Make only evidence-backed,
+conservative corrections and add mocked coverage where a concrete gap exists.
+
+DOCUMENTATION ALIGNMENT:
+PROJECT_DEV contains historical lifecycle wording that describes immediate
+model unloading after each request. The approved current behavior is
+manager-controlled SLEEP 2.0: retain the worker/model mapping while sleeping
+eligible CUDA VMM weight backing to host RAM, release context/compute
+allocations, and wake the same process for the next same-model request.
+Unsupported or failed sleep falls back to full worker unload. This does not
+mean idle physical model weights remain resident in VRAM.
+
+VERIFICATION RESTRICTIONS:
+- No builds, tests (including mocked tests), model loads, inference,
+  benchmarks or live HTTP requests without the user's separate explicit
+  approval.
+- Static source review and ordinary in-scope edits may continue.
+- The controlled verification plan remains proposed, not authorized.
+- Continue only on betterVRAMd:vmm-sleep-wake and llama.cpp:bettervramd-vmm.
+  Do not create additional branches unless genuinely necessary.
+
+NEXT HANDOFF:
+After the tensor-placement review, reconcile documentation and prepare the
+controlled verification proposal. Obtain explicit approval before its
+compile-only stage and again before any runtime/model-load/inference stage.
