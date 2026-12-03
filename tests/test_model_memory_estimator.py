@@ -178,3 +178,28 @@ def test_output_norm_is_assigned_to_gpu_output_layer():
 
     assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
     assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
+
+
+def test_unknown_non_layer_tensor_is_counted_in_ram_and_vram():
+    metadata = make_metadata()
+    unknown_bytes = 2_000_000
+    metadata["tensors"].append({
+        "name": "custom.extra.weight",
+        "size_bytes": unknown_bytes,
+    })
+    metadata["tensor_bytes"] += unknown_bytes
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=1,
+    )
+
+    expected_vram_mb = (600 + unknown_bytes) * 1.15 / (1024 ** 2)
+    expected_ram_mb = (
+        4100 + unknown_bytes - 600 + 4_194_304
+    ) * 1.15 / (1024 ** 2)
+
+    assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
+    assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
+    assert any("Unclassified non-layer tensors" in warning for warning in estimate.warnings)
