@@ -100,6 +100,15 @@ class ModelMemoryEstimator:
             return None
 
         prefix = f"{architecture}."
+
+        # MLA stores a compressed latent KV representation; the standard
+        # per-head K/V formula below does not model that allocation safely.
+        if (
+            prefix + "attention.kv_lora_rank" in model_metadata
+            or prefix + "attention.q_lora_rank" in model_metadata
+        ):
+            return None
+
         head_count = cls._positive_int(
             model_metadata.get(prefix + "attention.head_count")
         )
@@ -122,12 +131,15 @@ class ModelMemoryEstimator:
             model_metadata.get(prefix + "attention.value_length")
         )
 
-        default_head_length, remainder = divmod(embedding_length, head_count)
-        if remainder:
-            return None
-
-        key_length = key_length or default_head_length
-        value_length = value_length or default_head_length
+        if key_length is None or value_length is None:
+            default_head_length, remainder = divmod(
+                embedding_length,
+                head_count,
+            )
+            if remainder:
+                return None
+            key_length = key_length or default_head_length
+            value_length = value_length or default_head_length
 
         return kv_head_count * key_length, kv_head_count * value_length
 
