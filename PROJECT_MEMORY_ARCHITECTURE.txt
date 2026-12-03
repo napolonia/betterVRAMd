@@ -778,3 +778,10 @@ The current implementation remains weights-only for retained sleep:
 KV/context-dependent state is discarded and rebuilt on wake. Preserving
 KV cache or multiple sleeping models remains out of scope unless
 separately approved.
+
+The current failure policy is bounded rather than an indefinite wait:
+retry once only when low-level VMM state is proven safe to retry. If
+that retry fails, or the state is uncertain, block inference, quarantine
+the worker, fully unload it and attempt a normal model load. If that
+load also cannot fit, report failure. Never report the model awake
+before both weight restoration and context recreation succeed.
