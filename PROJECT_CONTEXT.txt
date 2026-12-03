@@ -3301,3 +3301,10 @@ CONTEXT TOKEN COUNT NOTE - 2026-12-03
 The native chat context preflight calls /tokenize with add_special=true and
 parse_special=true to match llama-server's /completion prompt-tokenization
 behavior. Do not treat this as runtime verified; see PROJECT_DEV.txt.
+
+
+CHAT TEST COVERAGE - 2026-12-03
+-------------------------------
+Mocked unit tests now cover the native structured-chat request path and
+context trimming. They are intentionally server/model-free but remain
+UNEXECUTED pending explicit user approval. See PROJECT_DEV.txt.
