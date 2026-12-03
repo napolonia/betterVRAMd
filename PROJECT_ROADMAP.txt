@@ -824,3 +824,52 @@ inference, benchmarks or live HTTP requests were performed.
 NEXT:
 Wait for the user's explicit approval before controlled verification.
 ===============================================================================
+
+===============================================================================
+MODEL CACHE LAYOUT AND MALFORMED METADATA REVIEW - 2026-12-03
+===============================================================================
+
+Completed a focused static audit of vramd/models/estimator.py and its
+mocked estimator tests.
+
+Existing fail-closed handling was confirmed for:
+- MLA latent-KV metadata.
+- DSA/indexer cache metadata.
+- KDA, WKV and auxiliary encoder layouts.
+- Known unsupported hybrid/recurrent architectures.
+- Recurrent architectures other than the explicitly modelled Qwen3.5
+  layout.
+- Invalid recurrent masks, unsupported MTP layouts and incomplete
+  attention dimensions.
+
+Two gaps were corrected:
+1. A Qwen3.5 recurrent-layer mask could mark a nextn_predict_layers
+   auxiliary MTP block as recurrent. The estimator only accounts for
+   the main trunk, so this metadata could otherwise be silently omitted.
+   It now rejects any recurrent flag in the MTP tail.
+2. Malformed metadata containers and extremely large integer byte counts
+   could raise incidental Python exceptions during validation. The
+   estimator now rejects non-dictionary metadata and safely rejects
+   byte counts that overflow math.isfinite conversion.
+
+Mocked regression coverage was added for both cases. These tests have
+NOT been executed.
+
+Commits on vmm-sleep-wake:
+- 95f67255712f78727b24031d7ce7ab4096dcff9a
+  fix: reject unmodeled recurrent MTP cache layers
+- 43ec5b7cf57b602a6030143327e236d34127e108
+  test: cover recurrent MTP cache rejection
+- 3f04f6738b8ab739f23d7a5350822942fe329d02
+  fix: validate malformed estimator metadata safely
+- 5f536568325700d130f24fdf5dcbe45963992dc8
+  fix: validate metadata container before access
+- f74a5dec8ce32ed509bceb0de7cdb2b9f80c4e0c
+  test: cover malformed estimator metadata
+
+NEXT STATIC REVIEW:
+Compare Python tensor-to-RAM/VRAM placement estimates against the
+current llama.cpp model loader's actual tensor placement rules,
+including output/auxiliary tensors, tied embeddings and architecture-
+specific prefixes. Do not run builds or tests; the user performs those
+locally when the implementation review is ready.
