@@ -2725,3 +2725,79 @@ must be reset between cases and must never leak into normal execution.
 This is an implementation design, not yet source or CMake work. The
 existing successful hardware test remains unchanged. No builds or tests
 were run.
+
+
+===============================================================================
+CUDA VMM FAILURE-INJECTION HARNESS - SOURCE IMPLEMENTED - 2026-12-03
+===============================================================================
+
+STATUS:
+    The private low-level fault-injection seam, isolated CUDA test target and
+    first failure-path test suite are now present on
+    napolonia/llama.cpp:bettervramd-vmm.
+    This is source/CMake implementation plus static review only. The user
+    performs all local builds and tests; no assistant-side build or test was
+    run. Hardware execution remains pending.
+
+LLAMA.CPP FILES:
+    ggml/src/ggml-cuda/ggml-cuda-vmm.cu
+    ggml/src/ggml-cuda/ggml-cuda-vmm.cuh
+    ggml/src/ggml-cuda/CMakeLists.txt
+    tests/CMakeLists.txt
+    tests/test-cuda-vmm-fault.cpp
+
+IMPLEMENTATION:
+- The VMM source has a test-only one-shot operation failure mask. Multiple
+  distinct operations can be queued for one test case so cleanup failures
+  can be combined with the operation that triggered cleanup.
+- The seam covers all 19 CUDA Runtime/Driver calls used by this source,
+  plus pageable host-backup allocation.
+- Test-only state inspection reports mapped, sleeping, prepared, failed,
+  orphaned, handle-valid and backup state.
+- All declarations, failure controls and state inspection are guarded by
+  GGML_CUDA_VMM_TESTING. The regular ggml-cuda target is not compiled with
+  that definition and does not expose the test controls.
+- A separate test executable recompiles ggml-cuda-vmm.cu in the CUDA-enabled
+  CMake directory. It links ggml-base, CUDA runtime and CUDA driver only;
+  it deliberately does not link ggml-cuda, avoiding duplicate VMM symbols.
+- CTest registration remains in tests/CMakeLists.txt.
+
+INITIAL FAILURE COVERAGE:
+- Capability query and VRAM preflight failure.
+- Allocation setup: device selection, driver initialization/device lookup,
+  allocation granularity, VA reservation, physical allocation, mapping
+  and access setup.
+- Prepare: host backup allocation, synchronization and device-to-host copy.
+- Commit: unmap failure and rollback of the prepared state.
+- Wake: physical allocation, mapping, access setup, host-to-device copy,
+  synchronization and handle-release failures.
+- Restore reconciliation: copy failure combined with failed compensating
+  unmap; the mapped handle is retained, the buffer is marked failed and
+  destruction is then checked.
+- Destruction: primary-context fallback, context retain/push/pop/release
+  failures, unmap failure, VA-release failure, orphan bookkeeping and
+  retry-before-next-allocation.
+
+STATIC REVIEW NOTES:
+- The injected operations are one-shot and resettable. The mask supports
+  scheduling multiple distinct failures in the same transaction.
+- Test target is created only when CUDA is enabled and VMM is not disabled.
+  It compiles the VMM source independently and does not alter production
+  target definitions or link dependencies.
+- All 19 direct CUDA Runtime/Driver call names found in the VMM source have
+  corresponding test wrappers.
+- The test covers the individual failure categories listed above, but this
+  does not replace multi-buffer llama_model transaction tests, server
+  context-recreation tests, or betterVRAMd worker quarantine/reload tests.
+- Context-pop and primary-context-release errors intentionally retain a
+  context reference when it may still be current; the test process verifies
+  VMM resource cleanup, not elimination of that documented reference leak.
+
+NEXT:
+1. User-local configure/build and execution of test-cuda-vmm-fault when ready.
+2. Correct any real compiler/CMake/runtime findings from the user's output.
+3. Add model-level multi-buffer transaction fault tests.
+4. Then cover server recreation and betterVRAMd worker recovery as separate
+   integration stages.
+
+No build, test, model load, inference or benchmark was run by the assistant.
