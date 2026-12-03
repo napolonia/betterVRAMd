@@ -1,4 +1,4 @@
-
+import math
 import re
 from dataclasses import asdict, dataclass
 
@@ -10,8 +10,12 @@ class ModelMemoryEstimate:
     mode: str
     gpu_layers: int
     total_layers: int
+    context_size: int
     estimated_ram_mb: float
     estimated_vram_mb: float
+    estimated_kv_ram_mb: float
+    estimated_kv_vram_mb: float
+    kv_cache_estimated: bool
     available_ram_mb: float
     available_vram_mb: float
     feasible: bool
@@ -19,72 +23,151 @@ class ModelMemoryEstimate:
 
 
 class ModelMemoryEstimator:
-    """Estimate model memory requirements without allocating resources."""
+    """Estimate model weights and KV-cache placement without allocating."""
 
     SAFETY_MARGIN = 1.15
+    KV_CACHE_TYPE_K_BYTES = 2  # llama.cpp backend is explicitly configured F16.
+    KV_CACHE_TYPE_V_BYTES = 2
 
-    LAYER_PATTERN = re.compile(r"(?:^|\.)blk\.(\d+)(?:\.|$)")
+    LAYER_PATTERN = re.compile(r"(?:^|\\.)blk\\.(\\d+)(?:\\.|$)")
+
+    def __init__(self, context_size: int = 2048):
+        if (
+            isinstance(context_size, bool)
+            or not isinstance(context_size, int)
+            or context_size <= 0
+        ):
+            raise ValueError("context_size must be a positive integer.")
+        self.context_size = context_size
 
     @staticmethod
-    def _get_layer_count(metadata: dict) -> int:
+    def _positive_int(value) -> int | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            result = int(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return result if result > 0 else None
+
+    @classmethod
+    def _get_layer_count(cls, metadata: dict) -> int:
         architecture = metadata.get("architecture")
-
-        if not architecture:
-            return 0
-
         model_metadata = metadata.get("metadata", {})
 
-        return int(
-            model_metadata.get(
-                f"{architecture}.block_count", 0
-            )
+        if not architecture or not isinstance(model_metadata, dict):
+            return 0
+
+        value = cls._positive_int(
+            model_metadata.get(f"{architecture}.block_count")
+        )
+        return value or 0
+
+    @classmethod
+    def _get_kv_dimensions(cls, metadata: dict) -> tuple[int, int] | None:
+        """Return K/V embedding widths per transformer layer.
+
+        Missing KV-head metadata falls back to the full attention-head count,
+        which is an upper bound for standard grouped-query attention.
+        """
+        architecture = metadata.get("architecture")
+        model_metadata = metadata.get("metadata", {})
+        if not architecture or not isinstance(model_metadata, dict):
+            return None
+
+        prefix = f"{architecture}."
+        head_count = cls._positive_int(
+            model_metadata.get(prefix + "attention.head_count")
+        )
+        embedding_length = cls._positive_int(
+            model_metadata.get(prefix + "embedding_length")
+        )
+        if head_count is None or embedding_length is None:
+            return None
+
+        kv_head_count = cls._positive_int(
+            model_metadata.get(prefix + "attention.head_count_kv")
+        ) or head_count
+        if kv_head_count > head_count:
+            return None
+
+        key_length = cls._positive_int(
+            model_metadata.get(prefix + "attention.key_length")
+        )
+        value_length = cls._positive_int(
+            model_metadata.get(prefix + "attention.value_length")
         )
 
-    #TODO: We need to account for kv and other memory related vars, since its a case by case.
+        default_head_length, remainder = divmod(embedding_length, head_count)
+        if remainder:
+            return None
+
+        key_length = key_length or default_head_length
+        value_length = value_length or default_head_length
+
+        return kv_head_count * key_length, kv_head_count * value_length
+
+    def _estimate_kv_cache(
+        self,
+        metadata: dict,
+        block_count: int,
+        gpu_layers: int,
+    ) -> tuple[int, int] | None:
+        dimensions = self._get_kv_dimensions(metadata)
+        if dimensions is None or block_count <= 0:
+            return None
+
+        key_width, value_width = dimensions
+        bytes_per_token_per_layer = (
+            key_width * self.KV_CACHE_TYPE_K_BYTES
+            + value_width * self.KV_CACHE_TYPE_V_BYTES
+        )
+        total_bytes = (
+            bytes_per_token_per_layer
+            * self.context_size
+            * block_count
+        )
+
+        # llama.cpp's -ngl count includes the output layer, which has no KV.
+        gpu_block_count = min(block_count, max(0, gpu_layers - 1))
+        gpu_bytes = (
+            bytes_per_token_per_layer
+            * self.context_size
+            * gpu_block_count
+        )
+        return total_bytes - gpu_bytes, gpu_bytes
+
     def estimate(
         self,
         metadata: dict,
         budget: ResourceBudget,
         gpu_layers: int = 0,
     ) -> ModelMemoryEstimate:
+        if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int):
+            raise TypeError("gpu_layers must be an integer.")
 
-        if (
-            isinstance(gpu_layers, bool)
-            or not isinstance(gpu_layers, int)
-        ):
-            raise TypeError(
-                "gpu_layers must be an integer."
-            )
-        
         warnings = []
-
         tensor_bytes = metadata.get("tensor_bytes")
-
-
         if (
-            not isinstance(tensor_bytes, (int, float))
+            isinstance(tensor_bytes, bool)
+            or not isinstance(tensor_bytes, (int, float))
+            or not math.isfinite(tensor_bytes)
             or tensor_bytes <= 0
         ):
-            raise ValueError(
-                "Valid tensor_bytes are required for estimation."
-            )
+            raise ValueError("Valid tensor_bytes are required for estimation.")
 
         block_count = self._get_layer_count(metadata)
-
         if block_count < 0:
             raise ValueError("Invalid transformer block count.")
 
         # llama.cpp counts the output layer in -ngl.
         total_layers = block_count + 1
-
         if gpu_layers < 0:
             raise ValueError("gpu_layers cannot be negative.")
-
         if gpu_layers > total_layers:
             raise ValueError(
-                f"Requested {gpu_layers} GPU layers, "
-                f"but llama.cpp supports at most {total_layers} "
-                "offload layers for this model."
+                f"Requested {gpu_layers} GPU layers, but llama.cpp supports "
+                f"at most {total_layers} offload layers for this model."
             )
 
         gpu_bytes = 0
@@ -92,11 +175,9 @@ class ModelMemoryEstimator:
 
         if gpu_layers > 0:
             tensors = metadata.get("tensors")
-
             if not isinstance(tensors, list) or not tensors:
                 raise ValueError(
-                    "Full tensor metadata is required for "
-                    "GPU-layer estimation."
+                    "Full tensor metadata is required for GPU-layer estimation."
                 )
 
             output_bytes = 0
@@ -108,49 +189,35 @@ class ModelMemoryEstimator:
                     name = str(tensor["name"])
                     size_bytes = int(tensor["size_bytes"])
                 except (KeyError, TypeError, ValueError):
-                    raise ValueError(
-                        "Invalid tensor metadata encountered."
-                    )
+                    raise ValueError("Invalid tensor metadata encountered.")
 
                 if size_bytes < 0:
-                    raise ValueError(
-                        f"Invalid tensor size: {name}"
-                    )
+                    raise ValueError(f"Invalid tensor size: {name}")
 
                 inspected_tensor_bytes += size_bytes
-
-                # llama.cpp output-layer tensors.
                 if name.startswith("output."):
                     output_bytes += size_bytes
                     continue
 
                 match = self.LAYER_PATTERN.search(name)
-
                 if match:
                     layer_index = int(match.group(1))
-
                     if layer_index >= block_count:
                         raise ValueError(
-                            f"Tensor {name} references an invalid "
-                            "transformer block."
+                            f"Tensor {name} references an invalid transformer block."
                         )
-
                     layer_bytes[layer_index] = (
-                        layer_bytes.get(layer_index, 0)
-                        + size_bytes
+                        layer_bytes.get(layer_index, 0) + size_bytes
                     )
 
             if inspected_tensor_bytes <= 0:
-                raise ValueError(
-                    "No measurable tensor data found."
-                )
+                raise ValueError("No measurable tensor data found.")
 
             if inspected_tensor_bytes != total_tensor_bytes:
                 warnings.append(
-                    "Tensor byte total differs from aggregate "
-                    "metadata. Using the inspected tensor total."
+                    "Tensor byte total differs from aggregate metadata. "
+                    "Using the inspected tensor total."
                 )
-
                 total_tensor_bytes = inspected_tensor_bytes
 
             if output_bytes <= 0:
@@ -159,53 +226,61 @@ class ModelMemoryEstimator:
                     "GPU estimation cannot safely proceed."
                 )
 
-            # -ngl 1 includes the output layer.
             gpu_bytes = output_bytes
-
-            # Additional -ngl values select transformer blocks
-            # starting from the final block.
             selected_block_count = gpu_layers - 1
-
             if selected_block_count > 0:
-                first_gpu_block = (
-                    block_count - selected_block_count
-                )
-
-                selected_blocks = range(
-                    first_gpu_block,
-                    block_count,
-                )
-
-                for block_index in selected_blocks:
+                first_gpu_block = block_count - selected_block_count
+                for block_index in range(first_gpu_block, block_count):
                     if block_index not in layer_bytes:
                         raise ValueError(
-                            f"Missing tensor information for "
-                            f"transformer block {block_index}."
+                            f"Missing tensor information for transformer block "
+                            f"{block_index}."
                         )
-
                     gpu_bytes += layer_bytes[block_index]
 
-            warnings.append(
-                "Non-layer tensors remain assigned to RAM. "
-                "Actual llama.cpp backend placement may differ."
-            )
-
-            warnings.append(
+            warnings.extend([
+                "Non-layer tensors remain assigned to RAM. Actual llama.cpp "
+                "backend placement may differ.",
                 "Output-layer identification uses GGUF tensor names. "
-                "Architecture-specific tensor placement may differ."
+                "Architecture-specific tensor placement may differ.",
+            ])
+
+        kv_estimate = self._estimate_kv_cache(
+            metadata=metadata,
+            block_count=block_count,
+            gpu_layers=gpu_layers,
+        )
+        kv_cache_estimated = kv_estimate is not None
+        if kv_estimate is None:
+            kv_ram_bytes = 0
+            kv_gpu_bytes = 0
+            warnings.append(
+                "KV-cache dimensions could not be derived safely from GGUF "
+                "metadata; this configuration is marked infeasible."
+            )
+        else:
+            kv_ram_bytes, kv_gpu_bytes = kv_estimate
+            warnings.append(
+                "KV-cache estimate conservatively assumes every transformer "
+                "block has K/V state; hybrid recurrent layers may use less."
             )
 
-        ram_bytes = max(
-            0,
-            total_tensor_bytes - gpu_bytes,
-        )
-
+        ram_weight_bytes = max(0, total_tensor_bytes - gpu_bytes)
         estimated_ram_mb = (
-            ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            (ram_weight_bytes + kv_ram_bytes)
+            * self.SAFETY_MARGIN
+            / (1024 ** 2)
         )
-
         estimated_vram_mb = (
-            gpu_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            (gpu_bytes + kv_gpu_bytes)
+            * self.SAFETY_MARGIN
+            / (1024 ** 2)
+        )
+        estimated_kv_ram_mb = (
+            kv_ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+        )
+        estimated_kv_vram_mb = (
+            kv_gpu_bytes * self.SAFETY_MARGIN / (1024 ** 2)
         )
 
         if gpu_layers == 0:
@@ -216,25 +291,24 @@ class ModelMemoryEstimator:
             mode = "hybrid"
 
         warnings.append(
-            "KV cache, computation buffers and inference runtime "
-            "overhead are not included."
+            "Computation buffers, graph/workspace allocations and other "
+            "inference runtime overhead are not included."
         )
 
         feasible = (
-            estimated_ram_mb <= budget.allocatable_ram_mb
+            kv_cache_estimated
+            and estimated_ram_mb <= budget.allocatable_ram_mb
             and (
                 gpu_layers == 0
                 or (
                     budget.gpu_allowed
-                    and estimated_vram_mb
-                    <= budget.allocatable_vram_mb
+                    and estimated_vram_mb <= budget.allocatable_vram_mb
                 )
             )
         )
 
         if estimated_ram_mb > budget.allocatable_ram_mb:
             warnings.append("Insufficient safe RAM budget.")
-
         if (
             gpu_layers > 0
             and (
@@ -248,8 +322,12 @@ class ModelMemoryEstimator:
             mode=mode,
             gpu_layers=gpu_layers,
             total_layers=total_layers,
+            context_size=self.context_size,
             estimated_ram_mb=round(estimated_ram_mb, 2),
             estimated_vram_mb=round(estimated_vram_mb, 2),
+            estimated_kv_ram_mb=round(estimated_kv_ram_mb, 2),
+            estimated_kv_vram_mb=round(estimated_kv_vram_mb, 2),
+            kv_cache_estimated=kv_cache_estimated,
             available_ram_mb=budget.allocatable_ram_mb,
             available_vram_mb=budget.allocatable_vram_mb,
             feasible=feasible,
@@ -257,7 +335,5 @@ class ModelMemoryEstimator:
         )
 
     @staticmethod
-    def to_dict(
-        estimate: ModelMemoryEstimate,
-    ) -> dict:
+    def to_dict(estimate: ModelMemoryEstimate) -> dict:
         return asdict(estimate)
