@@ -149,6 +149,21 @@ class LifecycleController:
                 gpu=gpu,
             )
 
+    def load_model(
+        self,
+        name: str,
+        budget: ResourceBudget,
+        gpu: str | float | None = None,
+    ) -> InferenceBackend:
+        """Load or wake a registered model without submitting inference."""
+        with self._lock:
+            self.registry.get(name)
+            return self.prepare_model_for_inference(
+                name=name,
+                budget=budget,
+                gpu=gpu,
+            )
+
     def _cache_model(self, name: str):
         """Create a temporary read-only mapping for inference."""
         with self._lock:
