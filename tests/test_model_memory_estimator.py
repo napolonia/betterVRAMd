@@ -319,7 +319,7 @@ def test_qwen35_full_attention_interval_fallback_models_recurrent_state():
         2,
     )
     assert estimate.estimated_recurrent_ram_mb == round(
-        20_992 * 1.15 / (1024 ** 2),
+        10_496 * 1.15 / (1024 ** 2),
         2,
     )
 
