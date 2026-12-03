@@ -246,105 +246,12 @@ manager-controlled SLEEP 2.0 / WAKE integration. It is statically
 reviewed but remains untested.
 
 NEXT ACTION:
-
-Implement native chat-template formatting and context-aware history
-trimming. The custom llama.cpp branch exposes /apply-template and
-/tokenize; betterVRAMd currently uses /completion with a plain-text
-prompt, so structured messages must be carried through the manager and
-scheduler and formatted inside backend execution after model wake.
-
-Then implement application-wide logging. Existing logging settings and
-paths are present in configuration, but no logger initialization or
-logger calls were found in the repository. Reuse those settings.
-
-Do not run builds, tests, inference, model loads or benchmarks without
-separate explicit approval.
-
-Outstanding CLI limitations:
-- Model-specific chat templates.
-- Context-window-aware conversation history trimming.
-- More structured command output.
-
-HTTP API SERVER
-
-Status: FUTURE - AFTER CORE IMPLEMENTATION AND VALIDATION
-
-Planned capabilities:
-
-- Application status endpoints.
-- Model management endpoints.
-- Resource monitoring endpoints.
-- Resource estimation endpoints.
-- Inference endpoints.
-- Queue management endpoints.
-- OpenAI-compatible API where practical.
-
-The API must use VRAMDManager for application coordination.
-
-It must not bypass LifecycleController or resource-management
-restrictions.
-
-[02] WEB INTERFACE
-
-Status: FUTURE - AFTER HTTP API IMPLEMENTATION
-
-Planned capabilities:
-
-- Interactive chat.
-- Model management.
-- RAM and VRAM monitoring.
-- Resource estimation.
-- Inference configuration.
-- Queue management.
-- Application configuration.
-- Application status.
-
-The Web Interface must communicate through the betterVRAMd HTTP API.
-
-Future: Agent Integration
-- Investigate llama.cpp's native agent and tool-calling capabilities.
-- Evaluate MCP integration and compatibility with the project's llama.cpp build.
-- Design a lightweight agent orchestration layer integrated with VRAMdManager.
-- Initial use case: execute approved tests and inspect results.
-- Add permissions, execution limits, logging, and human approval for sensitive actions.
-- Avoid reimplementing functionality already provided by llama.cpp.
-
-INFERENCE LIFECYCLE REQUIREMENT:
-
-Interfaces may maintain their own application sessions and conversation
-state between requests.
-
-They must not require persistent model residency between inference
-requests.
-
-Each inference request must follow the application-controlled
-load-infer-unload lifecycle.
-
-Conversation history and other application data may remain available
-independently of the inference backend's lifetime.
-
-[03] FINAL APPLICATION INTEGRATION
-
-Status: FUTURE
-
-- Integrate all interfaces.
-- Validate resource ownership.
-- Validate lifecycle coordination.
-- Validate API and frontend behaviour.
-- Prepare release documentation.
-
-
-DATE:
-    2026-12-02
-
-CHANGE:
-    Reconciled development and roadmap status after static review of
-    server context/slot recreation, strict VMM weight eligibility,
-    exact VRAM wake preflight and model-switch budget ordering.
-
-STATUS:
-    Documentation update only. Runtime/build/inference verification
-    remains deferred pending explicit approval.
+    Resume PROJECT_MEMORY completion before unrelated CLI enhancements:
+    1. End-to-end static review of llama.cpp server context resources.
+    2. Python worker/lifecycle failure-path and endpoint-contract review.
+    3. Reconcile PROJECT_MEMORY and project handover documents.
+    4. Prepare a controlled verification plan; do not execute tests,
+       builds, inference or model loads without explicit approval.
 
 ---------------------------------------------------------------------
 
@@ -382,3 +289,14 @@ STATUS:
     Static source/documentation review only.
     No builds, tests, inference, model loads, benchmarks or live
     HTTP requests were performed.
+
+
+PROJECT_MEMORY STATUS - 2026-12-03
+----------------------------------
+The Python sleep/wake orchestration is present in the current
+vmm-sleep-wake branch and the llama.cpp VMM/context implementation is
+substantially advanced. The project remains IN PROGRESS and untested.
+Older GAP 008 / GAP 011 entries in PROJECT_MEMORY_IMPLEMENTATION.txt
+are historical; a reconciliation entry now records the current source
+status and remaining work. Prioritize completing this work before
+resuming unrelated CLI chat-template or logging enhancements.
