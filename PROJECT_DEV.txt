@@ -1073,7 +1073,8 @@ Maintains model registration independently of model loading.
 DEVELOPMENT RESTRICTIONS
 
 [01] No inference execution during the current development phase.
-[02] No model loading during the current development phase.
+[02] Model/server startup is restricted to an explicitly approved
+     verification stage; registration alone must never load a model.
 [03] No unnecessary GPU workloads.
 [04] No integrated testing during this phase.
 [05] One logical change at a time.
