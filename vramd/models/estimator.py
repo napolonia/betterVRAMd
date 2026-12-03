@@ -119,7 +119,9 @@ class ModelMemoryEstimator:
             prefix + "attention.kv_lora_rank" in model_metadata
             or prefix + "attention.q_lora_rank" in model_metadata
             or prefix + "attention.key_length_mla" in model_metadata
+            or prefix + "attention.value_length_mla" in model_metadata
             or prefix + "attention.key_length_mla_swa" in model_metadata
+            or prefix + "attention.value_length_mla_swa" in model_metadata
         ):
             return None
 
