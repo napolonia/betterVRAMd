@@ -92,7 +92,10 @@ def handle_unload(args, manager=None) -> int:
     def operation(app):
         unloaded = app.unload_model(args.name)
         if unloaded is None:
-            print("No active model to unload.")
+            if args.name:
+                print(f"Model has no loaded resources: {args.name}")
+            else:
+                print("No active model to unload.")
         else:
             print(f"Model resources released: {unloaded}")
         return 0
