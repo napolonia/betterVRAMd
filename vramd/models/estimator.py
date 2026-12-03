@@ -232,6 +232,7 @@ class ModelMemoryEstimator:
             output_weight_bytes = 0
             output_aux_bytes = 0
             token_embedding_bytes = 0
+            unknown_non_layer_bytes = 0
             layer_bytes = {}
             inspected_tensor_bytes = 0
 
@@ -268,6 +269,8 @@ class ModelMemoryEstimator:
                     layer_bytes[layer_index] = (
                         layer_bytes.get(layer_index, 0) + size_bytes
                     )
+                else:
+                    unknown_non_layer_bytes += size_bytes
 
             if inspected_tensor_bytes <= 0:
                 raise ValueError("No measurable tensor data found.")
@@ -299,6 +302,17 @@ class ModelMemoryEstimator:
                     "llama.cpp tied token-embedding output duplicate on the "
                     "GPU while retaining the input embedding in RAM."
                 )
+
+            # Unknown non-layer tensors may be assigned to an output or
+            # device-specific buffer. Count them in both RAM and VRAM rather
+            # than assuming an optimistic placement.
+            gpu_bytes += unknown_non_layer_bytes
+            if unknown_non_layer_bytes:
+                warnings.append(
+                    "Unclassified non-layer tensors are conservatively counted "
+                    "in both RAM and VRAM when GPU offload is requested."
+                )
+
             selected_block_count = gpu_layers - 1
             if selected_block_count > 0:
                 first_gpu_block = block_count - selected_block_count
@@ -311,12 +325,10 @@ class ModelMemoryEstimator:
                     gpu_bytes += layer_bytes[block_index]
                     gpu_weight_bytes += layer_bytes[block_index]
 
-            warnings.extend([
-                "Non-layer tensors remain assigned to RAM. Actual llama.cpp "
-                "backend placement may differ.",
-                "Output-layer identification uses GGUF tensor names. "
-                "Architecture-specific tensor placement may differ.",
-            ])
+            warnings.append(
+                "Known output-layer prefixes are counted on the output device; "
+                "other architecture-specific placement may remain conservative."
+            )
 
         kv_estimate = self._estimate_kv_cache(
             metadata=metadata,
