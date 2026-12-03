@@ -1358,10 +1358,10 @@ recreation, prompt-cache reset, per-request sampler creation, lifecycle
 HTTP response contract, API-key handling and Python worker quarantine /
 full-unload recovery.
 
-The Python ModelMemoryEstimator now includes a conservative
-context-sized F16 KV-cache estimate split between RAM and VRAM. It remains
-approximate for initial model placement and excludes compute buffers,
-MoE/runtime overhead and multimodal projector memory. The custom llama.cpp
+The Python ModelMemoryEstimator now includes context-sized F16 attention
+KV cache and Qwen3.5 F32 recurrent R/S state split between RAM and VRAM.
+It remains approximate for initial model placement and excludes compute
+buffers, MoE/runtime overhead and multimodal projector memory. The custom llama.cpp
 retained-wake path captures actual context/KV, MoE cache, output-buffer and
 scheduler compute allocations for its wake preflight.
 
