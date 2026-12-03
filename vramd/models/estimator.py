@@ -451,11 +451,13 @@ class ModelMemoryEstimator:
         if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int):
             raise TypeError("gpu_layers must be an integer.")
 
+        if not isinstance(metadata, dict):
+            raise ValueError("Model metadata must be a dictionary.")
+
         warnings = []
         tensor_bytes = metadata.get("tensor_bytes")
         if (
-            not isinstance(metadata, dict)
-            or not self._is_finite_number(tensor_bytes)
+            not self._is_finite_number(tensor_bytes)
             or tensor_bytes <= 0
             or (
                 isinstance(tensor_bytes, float)
