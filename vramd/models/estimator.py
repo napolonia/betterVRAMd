@@ -224,6 +224,10 @@ class ModelMemoryEstimator:
             or not isinstance(tensor_bytes, (int, float))
             or not math.isfinite(tensor_bytes)
             or tensor_bytes <= 0
+            or (
+                isinstance(tensor_bytes, float)
+                and not tensor_bytes.is_integer()
+            )
         ):
             raise ValueError("Valid tensor_bytes are required for estimation.")
 
@@ -262,10 +266,23 @@ class ModelMemoryEstimator:
             for tensor in tensors:
                 try:
                     name = str(tensor["name"])
-                    size_bytes = int(tensor["size_bytes"])
+                    raw_size_bytes = tensor["size_bytes"]
                 except (KeyError, TypeError, ValueError):
                     raise ValueError("Invalid tensor metadata encountered.")
 
+                if (
+                    isinstance(raw_size_bytes, bool)
+                    or not isinstance(raw_size_bytes, (int, float))
+                    or not math.isfinite(raw_size_bytes)
+                    or raw_size_bytes < 0
+                    or (
+                        isinstance(raw_size_bytes, float)
+                        and not raw_size_bytes.is_integer()
+                    )
+                ):
+                    raise ValueError(f"Invalid tensor size: {name}")
+
+                size_bytes = int(raw_size_bytes)
                 if size_bytes < 0:
                     raise ValueError(f"Invalid tensor size: {name}")
 
