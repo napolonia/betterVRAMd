@@ -20,6 +20,7 @@ project_root = "~/projects/betterVRAMd"
 model_directory = "~/models-tmp"
 cache_directory = "~/.cache/vramd"
 log_directory = "~/.local/share/vramd/logs"
+registry_file = "~/.local/share/vramd/models.json"
 runtime_directory = "/tmp/vramd"
 config_directory = "~/projects/betterVRAMd/config"
 
