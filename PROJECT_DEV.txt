@@ -1980,3 +1980,51 @@ No source defect requiring a lifecycle change was identified in this pass.
 The persistent-session limitation remains one retained sleeping model at
 a time. Registry persistence, CLI and lifecycle tests remain unexecuted.
 No build, test, model load or inference was performed.
+
+
+
+
+INFERENCE HANG / CUDA VMM KERNEL ACCESS INVESTIGATION - 2026-12-03
+------------------------------------------------------------------
+
+The first inference after explicit `model load` stalled after the server
+accepted the `/completion` task. The manager then requested SLEEP 2.0 during
+Ctrl+C cleanup, but the server did not reach the sleep transition.
+
+Findings from source and logs:
+- The server received `/completion`, selected a slot and began processing
+  the task. No completion response was returned.
+- The server received `/internal/sleep` and cancelled the active task.
+  Its lifecycle operation waits for all in-flight tasks to drain, so the
+  absence of VMM prepare/unmap logs means SLEEP was waiting behind the
+  unfinished inference. SLEEP is downstream, not the initiating failure.
+- The process later became a zombie. Its CUDA event-handler thread was in
+  uninterruptible `dxgvmb_send_sync_msg`; the captured kernel stack showed
+  WSL `dxgkrnl` GPU adapter-context destruction during process exit.
+  This confirms a WSL GPU-driver teardown stall, but does not by itself
+  prove why generation stopped progressing.
+- betterVRAMd's llama-server launch builder and inference backend were
+  unchanged between the earlier reference revision and the current branch.
+  Explicit `model load` delegates to the existing shared prepare/wake path.
+- Chat performs `/apply-template` and `/tokenize` before `/completion`;
+  raw `run` submits directly to `/completion`. Both use the same final
+  endpoint. llama.cpp tokenizes raw completion strings with special-token
+  handling enabled, so a missing BOS is not established as the cause.
+- llama.cpp replaces the normal CUDA model-weight buffer type with its
+  VMM-specific buffer type. The VMM type explicitly enables VMM allocations;
+  it is not merely compiled but inactive.
+
+A diagnostic executable was added to the existing llama.cpp branch:
+`tests/test-cuda-vmm-kernel.cu` and its target in `tests/CMakeLists.txt`.
+It launches a small CUDA kernel that reads/writes a VMM allocation, verifies
+the result, then repeats after VMM sleep/wake at the same virtual address.
+It is deliberately not registered with CTest; build and run it explicitly
+only during an approved diagnostic stage because a broken WSL GPU driver may
+block CUDA synchronization.
+
+Current status:
+- No root cause for the initial inference stall has been proven.
+- The new kernel diagnostic is source-only; it has not been built or run.
+- No new betterVRAMd code change was made for this issue.
+- Do not repeat the model inference or trigger GPU teardown until the
+  low-level kernel diagnostic is reviewed and a controlled test is approved.
