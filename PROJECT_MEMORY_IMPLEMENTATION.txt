@@ -3029,3 +3029,19 @@ CUDA 12.6 FAULT-HARNESS COMPILE FIX - 2026-12-03:
 - This is a source fix based on the user's compiler output. It has not
   yet been rebuilt. User-local CUDA 12.6 compilation and both test runs
   remain pending; do not mark the fault harness as built or tested.
+
+
+USER-VERIFIED CUDA VMM TRANSACTION AND FAULT TESTS - 2026-12-03:
+- User successfully built both targets with CUDA 12.6:
+  cmake --build build-cuda --target test-model-vmm-transaction test-cuda-vmm-fault --parallel 4
+- User ran:
+  ctest --test-dir build-cuda -R '^(test-model-vmm-transaction|test-cuda-vmm-fault)$' --output-on-failure
+- Result: 2/2 passed. test-model-vmm-transaction passed in 0.00s;
+  test-cuda-vmm-fault passed in 0.75s; total 0.77s.
+- This verifies the shared multi-buffer transaction helper test suite and
+  isolated CUDA VMM failure-injection harness on the user's CUDA 12.6
+  environment. It does not establish full server sleep/wake or
+  betterVRAMd worker-recovery integration.
+- Next acceptance stage: full server/worker end-to-end testing using the
+  acceptance matrix documented above. Keep the scope on existing
+  branches; do not introduce new branches or speculative features.
