@@ -79,7 +79,7 @@ class LifecycleController:
                 }
                 if target not in cached_names:
                     if self._active_model is None and self._has_tracked_worker():
-                        self._unload_model(target)
+                        self.shutdown()
                     else:
                         return None
             self._unload_model(target)
