@@ -167,8 +167,9 @@ Runtime sleep/wake:
     No successful end-to-end custom sleep/wake test has been established.
 
 Build and inference testing:
-    No builds, tests, inference, model loads or benchmarks have been
-    run or authorized. Separate explicit approval is required.
+    The user performs all local builds and tests. The assistant must
+    not run builds, tests, inference, model loads or benchmarks.
+    Record user-reported results separately from static source review.
 
 Development workflow:
     Group related changes into a coherent task, review the combined
@@ -1302,15 +1303,23 @@ Verified so far:
     - Static source review of llama.cpp commit 41c7a1b.
     - Static source review of existing betterVRAMd lifecycle.
 
-Not verified:
+Not verified by the assistant's source review:
 
-    - Custom VMM model-buffer implementation.
+    - Custom VMM model-buffer implementation at runtime.
     - Full model-weight backup and restore.
     - VRAM release after custom sleep.
     - Same-address VMM restoration in the integrated model path.
     - Context/server wake integration.
     - Runtime fallback after backup or restore failure.
     - Performance improvement.
+
+Python unit-test coverage currently includes mocked lifecycle orchestration,
+worker state transitions, request sequencing and command construction.
+Additional endpoint-contract tests now cover the /internal/sleep and
+/internal/wake POST paths, expected response states, and bearer header
+construction. These tests have not been run by the assistant. Remaining
+coverage gaps include HTTP error/timeout cases, process-group cleanup
+failure paths, and real CUDA/VMM behaviour.
 
 Safety restrictions:
 
@@ -1325,30 +1334,29 @@ Safety restrictions:
 ======================================================================
 
 PRIORITY 1:
-    Complete static review of Python worker/lifecycle cleanup and
-    unexpected server-exit recovery paths.
+    Finish static review of Python worker/lifecycle cleanup and
+    unexpected server-exit recovery paths. The main state transitions
+    and cleanup paths have been inspected; remaining work is focused
+    test-gap coverage and documentation reconciliation.
 
 PRIORITY 2:
-    Verify the server endpoint response contract, API-key handling and
-    timeout/error behavior through static source review.
+    Complete static review of endpoint HTTP error, timeout and
+    authentication handling. The endpoint path and expected-state
+    contract are now covered by mocked unit tests.
 
 PRIORITY 3:
-    Complete KV-cache, context and scratch-memory estimation. The
-    current exact VRAM preflight covers VMM model weights only.
+    Reconcile stale gap records and implementation status with the
+    current source and PROJECT_MEMORY_ARCHITECTURE.txt.
 
 PRIORITY 4:
-    Reconcile any remaining implementation/roadmap documentation
-    inconsistencies with PROJECT_MEMORY_ARCHITECTURE.txt.
+    Complete KV-cache, context and scratch-memory estimation only
+    where it is required by the approved architecture. The current
+    exact VRAM preflight covers VMM model weights only.
 
-PRIORITY 5:
-    Obtain explicit approval before builds, tests, inference, model
-    loads, benchmarks or memory-intensive experiments.
-
-Restrictions:
-    - No builds or tests without explicit approval.
-    - No inference tests, model loads or benchmarks without explicit
-      approval.
-    - No memory-intensive experiments without approval.
+Workflow:
+    - The user performs local builds and tests.
+    - The assistant does not run builds, tests, inference, model loads
+      or benchmarks.
     - Do not change the approved architecture without explicit approval.
 
 11. DEVELOPMENT HISTORY
