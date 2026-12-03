@@ -1487,12 +1487,14 @@ A complete manager-level inference operation must coordinate:
 - Model resolution.
 - Resource measurement.
 - Resource budget calculation.
-- Model configuration selection.
-- Model loading.
+- Model configuration selection when a full load is required.
+- Initial model loading or same-model wake.
 - Backend readiness.
 - Inference execution.
 - Result or error recording.
-- Mandatory unloading.
+- Mandatory post-inference SLEEP 2.0 for eligible models.
+- Full unload on unsupported/failed sleep, model switching, explicit
+  unload or application shutdown.
 - Cleanup reporting.
 
 The complete lifecycle must be protected by appropriate cleanup
@@ -1507,34 +1509,36 @@ the request result and its lifecycle cleanup have been handled.
 QUEUED REQUEST EXECUTION
 
 VRAMDManager.execute_next() coordinates execution of one queued
-request.
-
-It must apply the same inference-scoped lifecycle as a direct
-inference request.
-
-It must not merely dispatch a request to an already resident model
-and leave the worker running.
+request and applies the same SLEEP 2.0 lifecycle as a direct request.
 
 The method:
 
 - Requires the manager to be running.
 - Retrieves the next request from InferenceScheduler.
 - Resolves and validates the requested model.
-- Checks that no other worker remains active.
-- Obtains current resource measurements.
-- Calculates ResourceBudget.
-- Selects a feasible configuration.
-- Loads the requested model through LifecycleController.
-- Obtains the active backend through LifecycleController.
-- Checks backend readiness.
-- Calls backend.generate() using the request parameters.
+- Fully shuts down a different or cleanup-required retained worker
+  before calculating the next model's resource budget.
+- Obtains current resource measurements and calculates ResourceBudget.
+- Prepares the model through LifecycleController: this starts and loads
+  a new worker when needed, or wakes the retained same-model worker.
+- Obtains the active backend through LifecycleController and checks
+  readiness.
+- Dispatches either a plain prompt or structured messages to the backend.
+- Requests SLEEP 2.0 after the inference attempt whenever model
+  preparation succeeded, including after a generation error.
+- Fully shuts down the worker if sleep fails or cleanup is uncertain.
 - Records successful results through InferenceScheduler.complete().
-- Records execution errors through InferenceScheduler.fail().
-- Stops the worker and performs lifecycle cleanup.
+- Records execution errors, including post-inference cleanup failures,
+  through InferenceScheduler.fail().
 - Returns the updated request state.
 
-The manager does not automatically keep a model loaded for later
-requests.
+After successful SLEEP 2.0, the worker/server and model object remain
+available in a sleeping state for a later same-model request. Physical
+VRAM backing for eligible model weights and context-dependent VRAM
+allocations are released; the model is not kept resident in VRAM.
+
+The manager therefore retains a sleeping model/server between eligible
+same-model requests, but does not retain idle model VRAM residency.
 
 A model mismatch must not bypass lifecycle management.
 
