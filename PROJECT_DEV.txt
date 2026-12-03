@@ -1324,3 +1324,31 @@ Conclusion:
 
 Review only. No builds, tests, inference, model loads, benchmarks or
 live HTTP requests were performed.
+
+
+===============================================================================
+SLEEP/WAKE STATIC REVIEW UPDATE - 2026-12-03
+===============================================================================
+
+LifecycleController now records the GPU placement policy used when the
+active worker is loaded. A same-model retained wake can use the
+VRAM-only preflight when the requested GPU policy matches the active
+policy. This prevents already-resident CPU-offloaded model weights from
+being incorrectly counted as a new RAM allocation while GPU weight
+backups are still in RAM.
+
+Static review also traced the server lifecycle queue, context/slot/batch
+recreation, prompt-cache reset, per-request sampler creation, lifecycle
+HTTP response contract, API-key handling and Python worker quarantine /
+full-unload recovery.
+
+The Python ModelMemoryEstimator remains approximate for initial model
+placement and explicitly excludes KV cache, compute buffers and runtime
+overhead. The custom llama.cpp retained-wake path captures actual
+context/KV, MoE cache, output-buffer and scheduler compute allocations
+for its wake preflight.
+
+STATUS:
+    Source edits and static review only.
+    No build, test, model load, inference, benchmark or live HTTP request
+    was performed. Runtime behavior remains unverified.
