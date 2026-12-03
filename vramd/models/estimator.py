@@ -115,11 +115,20 @@ class ModelMemoryEstimator:
             return None
 
         prefix = f"{architecture}."
+        unsupported_prefixes = (
+            prefix + "attention.indexer.",
+            prefix + "kda.",
+            prefix + "wkv.",
+            prefix + "posnet.",
+            prefix + "convnext.",
+        )
         if any(
-            key.startswith(prefix + "attention.indexer.")
+            key.startswith(unsupported)
             for key in model_metadata
+            for unsupported in unsupported_prefixes
         ):
-            # DSA/indexer caches are a separate allocation not modelled here.
+            # DSA/indexer, KDA, WKV and auxiliary encoder/cache layouts need
+            # architecture-specific allocation models.
             return None
 
         raw_nextn = model_metadata.get(prefix + "nextn_predict_layers", 0)
