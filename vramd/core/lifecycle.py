@@ -471,6 +471,35 @@ class LifecycleController:
                 gpu=gpu,
             )
 
+    def abort_model(self, name: str, reason: str) -> None:
+        """Quarantine and fully unload a worker after inference failure.
+
+        A failed request may leave llama-server processing or cancelling a
+        task. Never send SLEEP in this state: mark the worker unusable and
+        attempt process shutdown before releasing its model mapping.
+        """
+        with self._lock:
+            if self._active_model != name:
+                raise RuntimeError(
+                    f"Cannot abort '{name}': it is not the active model."
+                )
+            if self.worker is None:
+                raise RuntimeError("Active model has no associated worker.")
+
+            self.worker.quarantine(reason)
+            try:
+                self.shutdown()
+            except Exception as cleanup_error:
+                raise RuntimeError(
+                    "Inference failed; worker is quarantined and cleanup "
+                    f"remains required: {cleanup_error}"
+                ) from cleanup_error
+
+            logger.info(
+                "Worker for model %s unloaded after inference failure",
+                name,
+            )
+
     def sleep_model(self, name: str) -> bool:
         """Sleep the active model; fully unload it if sleep fails."""
         with self._lock:
