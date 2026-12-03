@@ -2822,3 +2822,71 @@ MODEL-TRANSACTION STATIC REVIEW AFTER HARNESS IMPLEMENTATION:
   not call llama_model::prepare_sleep, commit_sleep or wake. Multi-buffer
   model transaction fault coverage remains open; do not describe it as
   hardware- or runtime-verified.
+
+
+MULTI-BUFFER MODEL TRANSACTION HARNESS - SOURCE IMPLEMENTED - 2026-12-03
+===============================================================================
+
+STATUS:
+    Multi-buffer prepare/commit/rollback and partial-wake reconciliation are
+    now routed through a small private helper used by llama_model itself.
+    A hardware-independent fake-buffer test target exercises that same helper.
+    Source implementation and static inspection only; no build or test was run
+    by the assistant. User-local verification remains pending.
+
+LLAMA.CPP FILES:
+    src/llama-model-vmm.h
+    src/llama-model.cpp
+    tests/test-model-vmm-transaction.cpp
+    tests/CMakeLists.txt
+
+IMPLEMENTATION:
+- Extracted transaction orchestration into private header
+  llama_model_vmm_detail. Production llama_model::prepare_sleep,
+  commit_sleep, rollback_sleep and wake now call these shared helpers.
+- The helper operates on the same backend-buffer handles used by production;
+  the fake tests use pointers to mutable fake buffers so mutations are shared
+  rather than testing detached copies.
+- Prepare failure rolls back every collected buffer and reports rollback
+  failure separately.
+- Commit failure restores every collected buffer, including earlier buffers
+  already committed to sleep and later buffers still prepared.
+- Wake failure attempts to re-sleep buffers restored earlier in the same
+  attempt. It preflights replacement backup memory, then prepares and commits
+  the earlier buffers. If reconciliation fails, it attempts rollback and
+  disables retry if rollback cannot be completed.
+- The wake helper reports the reason for rollback-backup overflow, failed
+  backup preflight, or failed reconciliation so production can log the
+  appropriate severity.
+
+FAKE-BUFFER TEST CASES:
+- Later prepare failure rolls all buffers back to awake.
+- Later commit failure restores earlier committed buffers and clears
+  remaining prepared states.
+- Later wake failure re-sleeps earlier restored buffers.
+- Failed backup preflight leaves already-restored buffers awake and retryable
+  when the failed buffer retains its original backup.
+- Re-backup prepare failure clears prepared state and leaves earlier restored
+  buffers awake.
+- Re-backup commit failure reconciles any earlier partially re-slept buffer
+  back to awake.
+- Rollback failure is surfaced to the caller.
+- Rollback-backup size overflow is detected without attempting allocation.
+- Failed reconciliation disables retry.
+
+LIMITS:
+- These tests exercise the shared orchestration helper with fake buffer
+  operations; they do not call CUDA APIs, construct a real llama_model,
+  validate RAM/VRAM preflight, or recreate server context.
+- The existing CUDA VMM fault harness remains the hardware-backed low-level
+  failure suite. It still requires user-local build/run verification.
+- Server context recreation, worker quarantine and full-process recovery
+  remain separate integration stages.
+
+NEXT:
+1. User-local configure/build and execution of both VMM test targets when ready.
+2. Resolve compiler, CMake or runtime issues from the actual local output.
+3. Continue with server context-recreation and betterVRAMd worker recovery
+   integration review; do not claim end-to-end verification yet.
+
+No assistant-side build, test, model load, inference or benchmark was run.
