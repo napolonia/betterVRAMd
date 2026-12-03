@@ -3284,3 +3284,13 @@ The llama.cpp structured-message backend validates generation options
 before calling its template and tokenization utility endpoints. Invalid
 temperature, top_p, timeout or stop settings therefore fail locally before
 utility HTTP requests. See PROJECT_DEV.txt for implementation status.
+
+
+STATIC REVIEW STATUS - 2026-12-03
+---------------------------------
+The structured chat request path (validation, context trimming, utility
+response handling and manager dispatch) and application logging setup have
+received a final static review. Direct backend calls now validate generation
+options before template/tokenization requests. This does not constitute
+runtime verification. Testing/building/inference remain subject to explicit
+user approval; see PROJECT_DEV.txt.
