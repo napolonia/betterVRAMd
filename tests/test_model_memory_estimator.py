@@ -190,11 +190,16 @@ def test_jina_bert_token_embedding_norm_follows_first_layer_placement():
         key.replace("test.", "jina-bert-v2."): value
         for key, value in metadata["metadata"].items()
     }
+    # Use MB-scale synthetic weights so the two-decimal public estimate
+    # can distinguish tensor placement from the KV-cache contribution.
+    for tensor in metadata["tensors"]:
+        tensor["size_bytes"] *= 1_000_000
+    metadata["tensor_bytes"] *= 1_000_000
     metadata["tensors"].append({
         "name": "token_embd_norm.weight",
-        "size_bytes": 200,
+        "size_bytes": 200_000_000,
     })
-    metadata["tensor_bytes"] += 200
+    metadata["tensor_bytes"] += 200_000_000
 
     output_only = ModelMemoryEstimator(context_size=512).estimate(
         metadata,
@@ -208,15 +213,19 @@ def test_jina_bert_token_embedding_norm_follows_first_layer_placement():
     )
 
     # With only the output layer offloaded, block-0 norm stays in RAM.
-    assert output_only.estimated_vram_mb == round(600 * 1.15 / (1024 ** 2), 2)
+    assert output_only.estimated_vram_mb - output_only.estimated_kv_vram_mb == round(
+        600_000_000 * 1.15 / (1024 ** 2),
+        2,
+    )
     assert output_only.estimated_ram_mb == round(
-        (3700 + 4 * 512 * (128 + 128)) * 1.15 / (1024 ** 2),
+        (3_700_000_000 + 4 * 512 * (128 + 128)) * 1.15 / (1024 ** 2),
         2,
     )
 
-    # Once block 0 is offloaded, its token embedding norm follows it.
-    assert all_layers.estimated_vram_mb == round(
-        (600 + 1000 + 2000 + 200) * 1.15 / (1024 ** 2),
+    # Once all blocks are offloaded, block-0 norm follows its block.
+    assert all_layers.estimated_vram_mb - all_layers.estimated_kv_vram_mb == round(
+        (600_000_000 + 1000_000_000 + 2000_000_000 + 200_000_000)
+        * 1.15 / (1024 ** 2),
         2,
     )
 
