@@ -630,12 +630,24 @@ class VRAMdManager:
             finally:
                 if model_ready:
                     try:
-                        logger.info("Inference request %s finished; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
-                        slept = self.lifecycle.sleep_model(request.model_name)
-                        if slept:
-                            logger.info("SLEEP 2.0 completed for model %s after request %s", request.model_name, request.request_id)
+                        if execution_error is None:
+                            logger.info("Inference request %s finished; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
+                            slept = self.lifecycle.sleep_model(request.model_name)
+                            if slept:
+                                logger.info("SLEEP 2.0 completed for model %s after request %s", request.model_name, request.request_id)
+                            else:
+                                logger.warning("SLEEP 2.0 failed for model %s after request %s; lifecycle performed full-unload recovery", request.model_name, request.request_id)
                         else:
-                            logger.warning("SLEEP 2.0 failed for model %s after request %s; lifecycle performed full-unload recovery", request.model_name, request.request_id)
+                            logger.warning(
+                                "Inference request %s failed; skipping SLEEP 2.0 "
+                                "and unloading model %s",
+                                request.request_id,
+                                request.model_name,
+                            )
+                            self.lifecycle.abort_model(
+                                request.model_name,
+                                str(execution_error),
+                            )
                     except Exception as cleanup_error:
                         if execution_error is None:
                             execution_error = cleanup_error
