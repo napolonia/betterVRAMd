@@ -1,0 +1,97 @@
+"""Unit tests for conservative GGUF model and KV-cache memory estimates."""
+
+from vramd.core.budget import ResourceBudget
+from vramd.models.estimator import ModelMemoryEstimator
+
+
+def make_budget(ram_mb=100, vram_mb=100):
+    return ResourceBudget(
+        total_vram_mb=vram_mb,
+        used_vram_mb=0,
+        available_vram_mb=vram_mb,
+        allocatable_vram_mb=vram_mb,
+        total_ram_mb=ram_mb,
+        available_ram_mb=ram_mb,
+        allocatable_ram_mb=ram_mb,
+        gpu_allowed=vram_mb > 0,
+        warnings=[],
+    )
+
+
+def make_metadata():
+    return {
+        "architecture": "test",
+        "tensor_bytes": 4000,
+        "metadata": {
+            "test.block_count": 2,
+            "test.embedding_length": 8,
+            "test.attention.head_count": 2,
+            "test.attention.head_count_kv": 1,
+            "test.attention.key_length": 4,
+            "test.attention.value_length": 4,
+        },
+        "tensors": [
+            {"name": "blk.0.attn.weight", "size_bytes": 1000},
+            {"name": "blk.1.attn.weight", "size_bytes": 2000},
+            {"name": "output.weight", "size_bytes": 500},
+            {"name": "token_embd.weight", "size_bytes": 500},
+        ],
+    }
+
+
+def test_cpu_estimate_includes_full_f16_kv_cache():
+    estimate = ModelMemoryEstimator(context_size=100).estimate(
+        make_metadata(),
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    # 2 layers * 100 tokens * (4 K + 4 V elements) * 2 bytes.
+    expected_kv_mb = 3200 * 1.15 / (1024 ** 2)
+    expected_total_mb = (4000 + 3200) * 1.15 / (1024 ** 2)
+
+    assert estimate.kv_cache_estimated is True
+    assert estimate.context_size == 100
+    assert estimate.estimated_kv_ram_mb == round(expected_kv_mb, 2)
+    assert estimate.estimated_kv_vram_mb == 0
+    assert estimate.estimated_ram_mb == round(expected_total_mb, 2)
+
+
+def test_gpu_kv_cache_follows_offloaded_transformer_layers():
+    estimate = ModelMemoryEstimator(context_size=100).estimate(
+        make_metadata(),
+        make_budget(),
+        gpu_layers=2,  # output layer + final transformer block
+    )
+
+    # One of two transformer blocks is offloaded; output layer has no KV.
+    expected_kv_mb = 1600 * 1.15 / (1024 ** 2)
+    expected_ram_mb = (1500 + 1600) * 1.15 / (1024 ** 2)
+    expected_vram_mb = (2500 + 1600) * 1.15 / (1024 ** 2)
+
+    assert estimate.estimated_kv_ram_mb == round(expected_kv_mb, 2)
+    assert estimate.estimated_kv_vram_mb == round(expected_kv_mb, 2)
+    assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
+    assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
+
+
+def test_missing_kv_metadata_fails_closed():
+    metadata = make_metadata()
+    del metadata["metadata"]["test.attention.head_count"]
+
+    estimate = ModelMemoryEstimator(context_size=100).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.feasible is False
+    assert any("marked infeasible" in warning for warning in estimate.warnings)
+
+
+def test_invalid_context_size_is_rejected():
+    import pytest
+
+    with pytest.raises(ValueError, match="context_size"):
+        ModelMemoryEstimator(context_size=0)
