@@ -234,3 +234,55 @@ def test_unload_without_active_model_cleans_orphaned_worker():
 
     assert lifecycle.unload_model() is None
     lifecycle.shutdown.assert_called_once_with()
+
+
+def test_load_model_delegates_to_lifecycle_without_inference(manager):
+    manager._resolve_model = Mock(return_value="example")
+    manager.lifecycle.load_model = Mock()
+    budget = object()
+    manager.get_resource_budget.return_value = budget
+
+    result = manager.load_model("example")
+
+    assert result == "example"
+    manager.lifecycle.load_model.assert_called_once_with(
+        name="example",
+        budget=budget,
+        gpu="auto",
+    )
+    manager.lifecycle.backend.generate.assert_not_called()
+
+
+def test_run_uses_persisted_default_when_model_is_omitted(manager):
+    manager.model_registry.default_model = "example"
+    manager._execute_inference = Mock(return_value="result")
+
+    result = manager.run(prompt="hello")
+
+    assert result == "result"
+    manager._execute_inference.assert_called_once_with(
+        model_name="example",
+        prompt="hello",
+        messages=None,
+        max_tokens=512,
+        temperature=0.7,
+        top_p=0.95,
+        stop=None,
+        timeout=None,
+    )
+
+
+def test_run_without_model_or_default_fails_clearly(manager):
+    manager.model_registry.default_model = None
+
+    with pytest.raises(RuntimeError, match="No default model is selected"):
+        manager.run(prompt="hello")
+
+
+def test_set_default_model_delegates_to_registry(manager):
+    manager.model_registry.set_default.return_value = "example"
+
+    result = manager.set_default_model("example")
+
+    assert result == "example"
+    manager.model_registry.set_default.assert_called_once_with("example")
