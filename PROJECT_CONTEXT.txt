@@ -265,11 +265,14 @@ If the model is CPU-only, unsupported or sleep fails, betterVRAMd uses
 full worker unload/reload instead.
 
 The next request must wake the model before inference. Before restoring
-weights, llama.cpp checks exact VMM weight bytes plus captured GPU
-context/KV/compute bytes and the configured VRAM reserve. After weights
-are restored and their RAM backups are freed, llama.cpp checks captured
-host context/KV/compute and output-buffer bytes against currently
-available system RAM while preserving the configured RAM reserve.
+weights, llama.cpp checks that mapped GPU model weights plus captured
+GPU context/KV/compute allocations fit VRAMD_MAX_VRAM_MB, and that
+actual free VRAM can accommodate weights still to be restored plus
+context/compute while preserving VRAMD_MINIMUM_FREE_VRAM_MB. After
+weights are restored and their RAM backups are freed, llama.cpp checks
+captured host context/KV/compute and output-buffer bytes against both
+VRAMD_MAX_RAM_MB and currently available system RAM while preserving
+the configured RAM reserve.
 The server may report "awake" only after context recreation succeeds.
 A host-memory preflight failure after weight restore is retryable only
 while the VMM state remains valid. llama.cpp attempts one safe retry;
@@ -636,15 +639,20 @@ Dependency ownership and process ownership must remain explicit.
 
 06.5 INFERENCE REQUEST IS THE LIFECYCLE UNIT
 
-The inference request defines the lifetime of model residency.
+The inference request defines the lifetime of physical VRAM and
+context residency.
 
-Model residency does not extend to:
+Physical VRAM/context residency does not extend to:
 
 - Application lifetime.
 - CLI shell lifetime.
 - Chat session lifetime.
 - Queue lifetime.
 - Model registration lifetime.
+
+The eligible worker/server and llama_model may remain alive between
+requests while asleep, with physical VRAM backing and context resources
+released.
 
 Each inference request follows the complete physical-residency cycle:
 load or wake, infer, then request SLEEP 2.0. If sleep is unsupported
