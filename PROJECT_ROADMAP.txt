@@ -69,14 +69,14 @@ Current implementation restrictions:
      [INITIAL IMPLEMENTATION - REMAINING FUNCTIONALITY OUTSTANDING]
 
 [12] Implement interactive terminal mode.
-     [INITIAL IMPLEMENTATION - REVIEWED - INFERENCE INTERACTION INCOMPLETE]
+     [STRUCTURED CHAT IMPLEMENTED THROUGH MANAGER/BACKEND - STATIC REVIEW ONLY - UNTESTED]
 
 [13] Complete application entry point and startup/shutdown integration.
      [CENTRAL ENTRY POINT AND CLI LIFECYCLE INTEGRATION IMPLEMENTED -
       REVIEWED - UNTESTED]
 
 [14] Implement integrated error handling and logging.
-     [CLI ERROR HANDLING IMPLEMENTED - APPLICATION-WIDE LOGGING OUTSTANDING]
+     [CLI ERROR HANDLING AND APPLICATION-WIDE LOGGING IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
 
 [15] Review the complete architecture.
      [OUTSTANDING - AS REQUIRED]
@@ -93,7 +93,7 @@ Current implementation restrictions:
 
 [19] Resume and complete remaining CLI functionality after lifecycle
      alignment.
-     [PENDING]
+     [IN PROGRESS - STRUCTURED CHAT PATH IMPLEMENTED; OTHER CLI GAPS REMAIN]
 
 [20] Prepare controlled testing plan.
      [DEFERRED]
@@ -164,7 +164,7 @@ RESTRICTIONS:
 [02] Integrate native llama.cpp chat-template formatting and
      context-window-aware history trimming through manager/scheduler/
      backend request flow.
-     [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
+     [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED; MOCKED TESTS ADDED, NOT RUN]
 [03] Implement application-wide logging using existing configuration.
      [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
 [04] Reconcile documentation after each completed implementation task.
@@ -446,11 +446,12 @@ CURRENT STATUS:
   the user's separate explicit approval.
 
 NEXT ACTION:
-- Perform a final static review of structured-message validation,
-  context trimming, endpoint response handling and logging initialization.
-- Correct any source-level issues found and keep documentation aligned.
-- Then prepare the next controlled verification handoff. No local action
-  is required from the user until a coherent implementation is ready.
+- Review remaining CLI command functionality and reconcile its documented
+  status against the current source.
+- Continue the broader architecture review only where it can identify a
+  concrete implementation gap.
+- Keep the staged verification plan deferred until the user explicitly
+  approves each prohibited build/test/runtime stage.
 
 
 STATIC REVIEW FOLLOW-UP - 2026-12-03
@@ -491,3 +492,17 @@ special-token counts, context trimming, oversized latest exchanges, and
 pre-request validation. The tests mock all server calls and do not require
 model loading. They have not been run; execution remains subject to explicit
 user approval.
+
+
+ROADMAP RECONCILIATION - 2026-12-03
+-----------------------------------
+The native structured-chat path is now implemented through the interactive
+CLI, manager, scheduler and llama.cpp backend. Context trimming uses
+special-token-aware token counts. Mocked tests were added but not executed.
+Application-wide logging is implemented from existing configuration.
+Both areas remain statically reviewed and runtime-unverified.
+
+The previous handoff's proposed final static review of chat/context/logging
+is complete. Next development focus returns to the remaining CLI command
+gaps and concrete architecture issues; no testing/building/inference is
+authorized by this documentation update.
