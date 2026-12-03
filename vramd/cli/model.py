@@ -43,7 +43,8 @@ def register_commands(subparsers) -> None:
     )
     load.add_argument(
         "name",
-        help="Registered model name or GGUF file path.",
+        nargs="?",
+        help="Registered model name or GGUF file path; defaults to the selected model.",
     )
     load.set_defaults(handler=handle_load)
 
