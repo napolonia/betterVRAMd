@@ -780,10 +780,13 @@ are currently identified.
 
 04.1 MODEL MEMORY ESTIMATION
 - Output-layer identification requires validation.
-- When output.weight is absent, the estimator models llama.cpp's duplicated
+- Output-layer normalization tensors are included with the output device.
+  When output.weight is absent, the estimator models llama.cpp's duplicated
   token_embd output tensor on the output device while retaining the original
-  input embedding in RAM. This source-based correction has mocked coverage
-  but still requires runtime validation.
+  input embedding in RAM.
+- Unclassified non-layer tensors are counted in both RAM and VRAM for GPU
+  configurations, avoiding optimistic placement assumptions. These
+  source-based corrections have mocked coverage but require runtime validation.
 - Architecture-specific tensor placement requires further refinement.
 - A conservative context-sized F16 KV-cache estimate is now included in
   Python pre-load RAM/VRAM budgeting. It derives head dimensions from GGUF
