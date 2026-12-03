@@ -136,3 +136,28 @@ def test_mla_kv_layout_fails_closed():
 
     assert estimate.kv_cache_estimated is False
     assert estimate.feasible is False
+
+
+def test_tied_output_embedding_is_counted_as_gpu_duplicate():
+    metadata = make_metadata()
+    metadata["tensors"] = [
+        tensor for tensor in metadata["tensors"]
+        if not tensor["name"].startswith("output.")
+    ]
+    metadata["tensor_bytes"] = sum(
+        tensor["size_bytes"] for tensor in metadata["tensors"]
+    )
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=2,
+    )
+
+    # The input embedding remains in RAM; llama.cpp duplicates it for output.
+    expected_ram_mb = (1500 + 2_097_152) * 1.15 / (1024 ** 2)
+    expected_vram_mb = (2500 + 2_097_152) * 1.15 / (1024 ** 2)
+
+    assert estimate.estimated_ram_mb == round(expected_ram_mb, 2)
+    assert estimate.estimated_vram_mb == round(expected_vram_mb, 2)
+    assert any("tied token-embedding output duplicate" in warning for warning in estimate.warnings)
