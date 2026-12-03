@@ -297,3 +297,34 @@ def test_worker_stop_clears_state_only_after_process_group_exit(
     assert worker.backend is None
     assert worker.port is None
     assert worker.model_state == "unloaded"
+
+
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        ("http", "HTTP 503"),
+        ("timeout", "timed out"),
+    ],
+)
+def test_backend_lifecycle_reports_http_and_timeout_failures(failure, message):
+    import socket
+    from urllib.error import HTTPError
+    from unittest.mock import patch
+
+    from vramd.inference.base import BackendUnavailableError
+    from vramd.inference.llama_cpp import LlamaCppBackend
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.base_url = "http://127.0.0.1:8080"
+    backend.request_timeout = 5
+    backend.api_key = None
+
+    error = (
+        HTTPError(backend.base_url + "/internal/sleep", 503, "unavailable", None, None)
+        if failure == "http"
+        else socket.timeout("timed out")
+    )
+
+    with patch("vramd.inference.llama_cpp.urlopen", side_effect=error):
+        with pytest.raises(BackendUnavailableError, match=message):
+            backend.sleep_model()
