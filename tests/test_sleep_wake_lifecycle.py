@@ -152,3 +152,29 @@ def test_worker_wake_failure_quarantines_worker(worker):
 
     assert worker.model_state == "failed"
     assert worker.is_quarantined is True
+
+
+def test_server_command_disables_native_idle_sleep_timer(tmp_path):
+    from vramd.inference.llama_cpp import LlamaCppBackend
+
+    executable = tmp_path / "llama-server"
+    executable.write_text("#!/bin/sh\\n")
+    executable.chmod(0o755)
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"mock")
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.config = SimpleNamespace(
+        llama_server=str(executable),
+        context_size=2048,
+        threads=2,
+        server_max_parallel_requests=1,
+    )
+    backend.host = "127.0.0.1"
+    backend.port = 8080
+    backend.api_key_file = None
+
+    command = backend.build_command(model, gpu_layers=4, port=8080)
+
+    timer_index = command.index("--sleep-idle-seconds")
+    assert command[timer_index + 1] == "-1"
