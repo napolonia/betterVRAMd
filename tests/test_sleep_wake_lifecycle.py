@@ -190,7 +190,7 @@ def test_server_command_disables_native_idle_sleep_timer(tmp_path):
 def test_backend_lifecycle_endpoint_contract(
     method_name, endpoint, expected_state
 ):
-    from unittest.mock import patch
+    from unittest.mock import MagicMock, patch
 
     from vramd.inference.llama_cpp import LlamaCppBackend
 
@@ -204,9 +204,9 @@ def test_backend_lifecycle_endpoint_contract(
     response.read.return_value = (
         ('{"status":"' + expected_state + '"}').encode("utf-8")
     )
-    response_context = Mock()
-    response_context.__enter__ = Mock(return_value=response)
-    response_context.__exit__ = Mock(return_value=False)
+    response_context = MagicMock()
+    response_context.__enter__.return_value = response
+    response_context.__exit__.return_value = False
 
     with patch(
         "vramd.inference.llama_cpp.urlopen",
