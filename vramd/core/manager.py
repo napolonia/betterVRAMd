@@ -1,5 +1,6 @@
 
 """Central application manager for betterVRAMd."""
+import logging
 import threading
 from collections.abc import Mapping, Sequence
 from enum import Enum
@@ -9,6 +10,7 @@ from typing import Any, Protocol
 from vramd.core.budget import ResourceBudgetCalculator
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.lifecycle import LifecycleController
+from vramd.core.logging import configure_logging
 from vramd.core.scheduler import (
     InferenceRequest,
     InferenceScheduler,
@@ -22,6 +24,8 @@ from vramd.models.registry import ModelRegistry
 from vramd.models.selector import ModelLayerSelector
 from vramd.monitor.gpu import GPUMonitor
 from vramd.monitor.system import SystemMonitor
+
+logger = logging.getLogger(__name__)
 
 # Inference execution is coordinated by VRAMDManager.
 # InferenceScheduler manages request state and queue ordering.
@@ -50,6 +54,7 @@ class VRAMdManager:
 
     def __init__(self, config: VRAMdConfig | None = None):
         self.config = config or load_config()
+        configure_logging(self.config)
         self.state = ManagerState.STOPPED
         self._operation_lock = threading.RLock()
 
@@ -168,9 +173,11 @@ class VRAMdManager:
                     component.start()
 
                 self.state = ManagerState.RUNNING
+                logger.info("betterVRAMd manager started")
  
             except Exception as error:
                 self.last_error = str(error)
+                logger.exception("betterVRAMd manager startup failed")
                 self.state = ManagerState.FAILED
 
                 cleanup_errors = self._stop_started_components()
@@ -229,6 +236,7 @@ class VRAMdManager:
 
             self.state = ManagerState.STOPPED
             self.last_error = None
+            logger.info("betterVRAMd manager stopped")
 
     def _stop_started_components(self) -> list[str]:
         """Stop components in reverse startup order."""
@@ -551,6 +559,7 @@ class VRAMdManager:
             request = self.scheduler.next_request()
             if request is None:
                 return None
+            logger.debug("Executing inference request %s for model %s", request.request_id, request.model_name)
             execution_error: Exception | None = None
             result = None
             model_ready = False
@@ -602,6 +611,7 @@ class VRAMdManager:
                     )
             except Exception as exc:
                 execution_error = exc
+                logger.error("Inference request %s failed: %s", request.request_id, exc)
             finally:
                 if model_ready:
                     try:
@@ -617,6 +627,7 @@ class VRAMdManager:
                             )
             if execution_error is not None:
                 return self.scheduler.fail(request.request_id, str(execution_error))
+            logger.debug("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
 
         
