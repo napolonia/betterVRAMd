@@ -943,9 +943,9 @@ Current KV-cache estimate:
   and the configured parallel slot count; splits it by selected layers.
 - Splits attention KV bytes between RAM and VRAM according to the selected
   final transformer blocks, matching llama.cpp's per-layer KV placement.
-- MLA and DSA/indexer cache layouts, and recurrent layouts outside the
-  supported Qwen3.5 formula, fail closed rather than returning an optimistic
-  memory estimate.
+- MLA and DSA/indexer cache layouts, KDA/WKV state, PosNet/ConvNeXt
+  auxiliary layouts, and recurrent layouts outside the supported Qwen3.5
+  formula fail closed rather than returning an optimistic memory estimate.
 - Includes recognized output-layer tensors such as output_norm on the
   output device. Tied output embeddings are counted as a GPU duplicate while
   the original input embedding remains in RAM.
