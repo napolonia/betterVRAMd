@@ -41,6 +41,7 @@ class LifecycleController:
 
         self._active_model: str | None = None
         self._active_gpu_layers: int | None = None
+        self._active_gpu_policy: str | float | None = None
 
     @property
     def active_model(self) -> str | None:
@@ -245,6 +246,7 @@ class LifecycleController:
                     )
 
                 self._active_gpu_layers = selected_gpu_layers
+                self._active_gpu_policy = gpu
                 return backend
 
             except Exception as exc:
@@ -273,6 +275,7 @@ class LifecycleController:
 
                 self._active_model = None
                 self._active_gpu_layers = None
+                self._active_gpu_policy = None
 
                 # Only release a mapping created by this load attempt.
                 if cache_created:
@@ -339,7 +342,7 @@ class LifecycleController:
                     and not worker.is_quarantined
                     and worker.backend is not None
                     and worker.is_asleep
-                    and gpu == "auto"
+                    and self._active_gpu_policy == gpu
                     and self._active_gpu_layers is not None
                     and self._active_gpu_layers > 0
                     and self.layer_selector is not None
@@ -465,6 +468,7 @@ class LifecycleController:
 
                 self._active_model = None
                 self._active_gpu_layers = None
+                self._active_gpu_policy = None
 
             elif self.worker is not None and self.worker.is_running:
                 raise RuntimeError(
@@ -599,6 +603,7 @@ class LifecycleController:
 
             self._active_model = None
             self._active_gpu_layers = None
+            self._active_gpu_policy = None
 
             # Only reached after successful worker shutdown.
             self.cache.clear()
