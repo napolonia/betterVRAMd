@@ -47,6 +47,12 @@ def test_register_model_delegates_to_lifecycle(manager):
     assert result is registered
 
 
+def test_unload_model_delegates_to_lifecycle(manager):
+    manager.unload_model("example")
+
+    manager.lifecycle.unload_model.assert_called_once_with("example")
+
+
 def test_unregister_model_delegates_to_lifecycle(manager):
     manager.unregister_model("example")
 
