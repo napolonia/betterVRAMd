@@ -246,13 +246,10 @@ manager-controlled SLEEP 2.0 / WAKE integration. It is statically
 reviewed but remains untested.
 
 NEXT ACTION:
-    Continue PROJECT_MEMORY completion before unrelated CLI enhancements:
-    1. Finish low-level VMM rollback, mixed-buffer and cleanup review.
-    2. Finish the final Python process-exit and cleanup-path cross-check.
-    3. Reconcile PROJECT_MEMORY_ARCHITECTURE, IMPLEMENTATION, FUTURE,
-       PROJECT_DEV and PROJECT_ROADMAP.
-    4. Prepare controlled verification criteria; do not build, test,
-       load models or run inference without explicit approval.
+    PROJECT_MEMORY static review and documentation reconciliation are
+    complete. Prepare a staged controlled verification plan with
+    explicit pass/fail criteria. Do not build, test, load models, run
+    inference or benchmark until the user explicitly approves.
 
 ---------------------------------------------------------------------
 
@@ -344,3 +341,23 @@ apply to the full recreated footprint:
 Updated the VMM declaration, implementation, CUDA wrapper and
 non-CUDA stub. Static cross-reference review remains required; no
 build or runtime verification was performed.
+
+
+===============================================================================
+STATIC REVIEW COMPLETION - 2026-12-03
+===============================================================================
+
+Completed the static server-context, Python lifecycle/HTTP, VMM
+transaction/rollback, VMM cleanup/orphan retention and worker
+process-group cleanup reviews. Reconciled the architecture,
+implementation, future, context, development and roadmap documents.
+
+Two source corrections were made during review:
+1. Matching explicit GPU policies now use retained-placement wake
+   feasibility rather than re-counting resident CPU weights as new RAM.
+2. Retained wake enforces combined model-weight + context/compute VRAM
+   caps and the configured host context RAM cap.
+
+PROJECT_MEMORY is now at the controlled-verification planning stage.
+All runtime behavior remains unverified. No build, test, model load,
+inference, benchmark or live HTTP request has been performed.
