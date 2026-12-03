@@ -1729,3 +1729,54 @@ inference result. Manager tests now distinguish it from an exception raised
 when cleanup itself fails: recovered sleep failure preserves the completed
 inference result; failed cleanup marks the request failed. These tests remain
 unexecuted.
+
+
+MULTIMODAL SLEEP/WAKE SCOPE CLARIFICATION - 2026-12-03
+-------------------------------------------------------
+
+Multimodal inference is a required product capability. The exclusion of
+mmproj configurations applies only to the initial retained SLEEP 2.0
+implementation and its first verification pass; it is not a permanent
+product restriction.
+
+Static inspection of the custom llama.cpp branch confirms that MTMD
+currently has a separate resource lifecycle:
+- Vision/audio/generation projector weights are allocated by
+  mtmd_model_load() through the selected ordinary backend buffer type.
+  They are not currently allocated through the CUDA VMM weight-buffer
+  path used by the main llama_model.
+- MTMD owns shared backend schedulers and compute buffers, plus
+  modality-specific subcontexts.
+- Audio paths can allocate persistent per-stream encoder state and
+  per-sequence generation state in backend buffers.
+- Some generation projectors also load independent llama_model objects
+  from the mmproj file (Yue2 NAR, VoxCPM2 residual LM, TinyVoca
+  prosody/acoustic stacks). These are additional model-weight owners,
+  not just transient compute state.
+- The server currently rejects retained sleep when mmproj is configured.
+  That guard must remain until every retained GPU weight owner and every
+  context/stream-dependent allocation has a complete, transactional
+  sleep/wake lifecycle.
+
+Current safe behaviour:
+- Multimodal models remain loadable and usable for inference.
+- After inference, an mmproj worker is not reported as successfully
+  retained-asleep. betterVRAMd falls back to full worker shutdown and
+  normal reload for the next request.
+- This fallback is an intentional compatibility path, not a claim that
+  multimodal retained sleep is implemented.
+
+Future retained-sleep work must cover, as one coordinated transaction:
+1. VMM-backed allocation and buffer discovery for all projector weights.
+2. Every embedded llama_model owned by MTMD audio-generation variants.
+3. Teardown/recreation of MTMD schedulers, subcontexts and compute buffers.
+4. Explicit invalidation or teardown of per-stream/per-sequence audio
+   state before sleep, with safe reconstruction on wake.
+5. Combined RAM/VRAM preflight across the main model and all MTMD-owned
+   model/compute resources, plus rollback/quarantine on partial failure.
+
+Do not simply remove the server's mmproj eligibility guard or assume
+destroying the main llama_context releases MTMD allocations. Multimodal
+retained sleep remains unsupported until the complete MTMD lifecycle is
+implemented and verified. This is a static source review and documentation
+clarification only; no tests, builds, model loads or inference were run.
