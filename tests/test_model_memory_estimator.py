@@ -358,3 +358,23 @@ def test_dsa_indexer_cache_layout_fails_closed():
 
     assert estimate.kv_cache_estimated is False
     assert estimate.feasible is False
+
+
+def test_kda_wkv_and_auxiliary_encoder_layouts_fail_closed():
+    for key in (
+        "test.kda.head_dim",
+        "test.wkv.head_size",
+        "test.posnet.embedding_length",
+        "test.convnext.embedding_length",
+    ):
+        metadata = make_metadata()
+        metadata["metadata"][key] = 128
+
+        estimate = ModelMemoryEstimator(context_size=4096).estimate(
+            metadata,
+            make_budget(),
+            gpu_layers=0,
+        )
+
+        assert estimate.kv_cache_estimated is False
+        assert estimate.feasible is False
