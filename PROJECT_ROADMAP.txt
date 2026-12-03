@@ -873,3 +873,43 @@ current llama.cpp model loader's actual tensor placement rules,
 including output/auxiliary tensors, tied embeddings and architecture-
 specific prefixes. Do not run builds or tests; the user performs those
 locally when the implementation review is ready.
+
+===============================================================================
+LLAMA.CPP TENSOR-PLACEMENT ALIGNMENT REVIEW - 2026-12-03
+===============================================================================
+
+Compared ModelMemoryEstimator tensor classification with the current
+llama.cpp branch's llama_model::load_tensors() layer assignment and
+LLM_TENSOR_INFOS placement table.
+
+Confirmed:
+- The input token embedding remains CPU-resident.
+- The output layer is included in -ngl; repeating layers are offloaded
+  from the end of n_layer_all toward the beginning.
+- GGUF block_count corresponds to n_layer_all; nextn_predict_layers
+  identifies the auxiliary MTP tail, which is not part of the main
+  attention/recurrent cache layout.
+- output, output_norm, output_res_query and classification output tensors
+  are assigned to the output layer.
+- Unrecognized non-layer tensors are conservatively counted in both RAM
+  and VRAM, avoiding optimistic placement assumptions.
+
+Found and corrected one supported-architecture placement mismatch:
+- Jina BERT v2/v3 use token_embd_norm.weight and token_embd_norm.bias
+  as repeating-layer tensors on block 0.
+- The estimator previously treated the token_embd_norm prefix as an
+  output-layer tensor. With only the output layer offloaded, that could
+  undercount RAM and overcount VRAM.
+- The estimator now assigns this prefix to block 0 for jina-bert-v2 and
+  jina-bert-v3. The same prefix remains an output norm for LFM2, whose
+  architecture is already rejected as an unsupported hybrid layout.
+- Added a mocked regression test covering CPU placement with output-only
+  offload and GPU placement when block 0 is also offloaded.
+
+The placement change and tests are source-only and have NOT been executed.
+No builds or tests were run.
+
+NEXT:
+Continue checking architecture-specific tensor names which do not use
+blk.N prefixes, then prepare the consolidated local compile/test checklist.
+The user performs all builds and tests.
