@@ -166,6 +166,7 @@ RESTRICTIONS:
      backend request flow.
      [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
 [03] Implement application-wide logging using existing configuration.
+     [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
 [04] Reconcile documentation after each completed implementation task.
 [05] Implement the GUI interface in its planned development phase.
 [06] Prepare a controlled testing plan.
@@ -404,3 +405,21 @@ all template/tokenization requests inside the manager-controlled active
 inference window. No direct chat-completions inference route was introduced.
 
 No tests, builds, model loads, inference or live HTTP requests were run.
+
+
+APPLICATION LOGGING - 2026-12-03
+--------------------------------
+Implemented in source (static review only; untested):
+- Added vramd.core.logging.configure_logging() using the existing
+  logging_enabled, log_level, file_logging, console_logging,
+  log_directory, max_log_file_size_mb and log_backup_count settings.
+- File logging uses a rotating vramd.log file.
+- Logging handlers are tagged and replaced safely on reconfiguration to
+  avoid duplicate managed handlers.
+- Logging initialization is performed when VRAMDManager is constructed.
+- Existing WorkerProcess logging is now connected to the application
+  logger hierarchy; manager and lifecycle events have additional records.
+- Logging setup degrades to console or NullHandler if the configured log
+  directory cannot be created; it does not block inference startup.
+
+No tests or runtime verification were performed.
