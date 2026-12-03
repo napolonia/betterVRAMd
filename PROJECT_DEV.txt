@@ -1211,3 +1211,40 @@ See PROJECT_ROADMAP.txt.
 
 ===============================================================================
 END OF PROJECT DEVELOPMENT STATUS
+
+===============================================================================
+LATEST IMPLEMENTATION UPDATE - 2026-12-03
+===============================================================================
+
+CLI INFERENCE INTEGRATION
+
+Implemented:
+- Single-request CLI run now prints InferenceResult.text rather than the
+  dataclass representation.
+- Interactive CLI chat now uses VRAMDManager.run for each user turn.
+- Conversation history is retained by the CLI session and supplied as a
+  plain-text role-labelled transcript for each request.
+- /clear resets the in-session conversation history.
+- /exit and /quit end the chat session.
+- A per-response token limit is configurable for chat.
+
+Lifecycle:
+- Each chat turn is a separate manager inference request.
+- The manager retains responsibility for model preparation, inference,
+  post-inference SLEEP 2.0 and full-unload fallback.
+- Conversation history remains in application memory independently of
+  worker/model residency.
+
+Known limitations:
+- The current completion backend uses a generic plain-text transcript;
+  model-specific chat templates are not integrated.
+- Conversation history is not yet trimmed to the configured context
+  window. Long sessions may exceed the model context.
+- Changes have received source-level review only. No tests or runtime
+  execution were performed.
+
+Testing:
+- No builds, tests, inference, model loads or benchmarks were run.
+- Existing development testing restrictions remain in effect.
+
+===============================================================================
