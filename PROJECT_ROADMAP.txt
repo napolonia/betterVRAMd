@@ -423,3 +423,31 @@ Implemented in source (static review only; untested):
   directory cannot be created; it does not block inference startup.
 
 No tests or runtime verification were performed.
+
+
+LATEST SESSION HANDOFF - 2026-12-03
+----------------------------------
+Completed since the previous handoff:
+- Native llama.cpp chat-template formatting and token-aware context
+  trimming are implemented in the Python request path.
+- Interactive CLI chat now submits structured role/content messages.
+- Application-wide logging is initialized from the existing configuration;
+  rotating file and console handlers are supported, and manager/lifecycle
+  events join the existing worker logs.
+- PROJECT_CONTEXT.txt, PROJECT_DEV.txt and PROJECT_ROADMAP.txt have been
+  updated to record these source changes.
+
+CURRENT STATUS:
+- Source implementation only; all new behavior remains untested.
+- The user successfully built llama-server locally and verified its ELF
+  type and shared-library resolution. No runtime/model/inference test has
+  been performed.
+- Do not run builds, tests, model loads, inference or benchmarks without
+  the user's separate explicit approval.
+
+NEXT ACTION:
+- Perform a final static review of structured-message validation,
+  context trimming, endpoint response handling and logging initialization.
+- Correct any source-level issues found and keep documentation aligned.
+- Then prepare the next controlled verification handoff. No local action
+  is required from the user until a coherent implementation is ready.
