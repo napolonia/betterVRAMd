@@ -6,7 +6,7 @@ Project         : betterVRAMd
 Phase           : 1 - Core Infrastructure
 Status          : Implementation In Progress
 Testing         : Deferred
-Last Updated    : 2026-12-02
+Last Updated    : 2026-12-03
 Document Role   : Implementation Status and Technical Development Record
 
 ===============================================================================
@@ -1259,3 +1259,68 @@ CLI COMMAND SURFACE REVIEW - 2026-12-03
 - Command output remains intentionally simple; structured formatting
   is a later usability improvement.
 - Source review only; no command execution or tests performed.
+
+
+===============================================================================
+CHAT TEMPLATE AND LOGGING REVIEW - 2026-12-03
+===============================================================================
+
+LLAMA.CPP CHAT API CAPABILITIES
+
+Reviewed the custom llama.cpp branch:
+    napolonia/llama.cpp
+    bettervramd-vmm
+
+The server exposes:
+- POST /apply-template: formats role-labelled messages using the
+  model's configured chat template and returns a completion prompt.
+- POST /tokenize: tokenizes a supplied prompt and returns token IDs.
+- POST /v1/chat/completions and related input-token routes.
+
+The server README documents these routes, and server.cpp registers them.
+This is source/documentation evidence for the custom branch; no live
+server request was made.
+
+Current betterVRAMd integration:
+- LlamaCppBackend.generate() currently sends plain text to /completion.
+- InferenceBackend and InferenceRequest currently carry a string prompt.
+- VRAMDManager.execute_next() wakes/prepares the model before calling
+  backend.generate(), then sleeps the model in its cleanup path.
+
+Implementation direction:
+- Carry structured chat messages through the manager and scheduler.
+- Format those messages through /apply-template inside the backend
+  inference call, after manager lifecycle preparation has woken the model.
+- Keep process, wake/sleep and fallback ownership in the existing
+  manager/lifecycle/worker layers.
+- Use /tokenize on the formatted prompt to support context-window-aware
+  history trimming before /completion.
+- Preserve the system message, if present, and remove oldest complete
+  user/assistant exchanges first.
+- Do not use the server chat-completions route to bypass manager
+  lifecycle orchestration.
+
+This is a reviewed implementation plan, not implemented functionality.
+No changes to the current CLI chat prompt format have been made.
+
+APPLICATION LOGGING REVIEW
+
+Existing configuration already provides:
+- log_level and debug settings.
+- logging_enabled, file_logging and console_logging.
+- log_directory, max_log_file_size_mb and log_backup_count.
+- Default log directory: ~/.local/share/vramd/logs.
+
+Static code search found no logging.getLogger(), logging.basicConfig()
+or existing logger calls in the betterVRAMd repository.
+
+Conclusion:
+- Logging configuration exists but application-wide logging is not
+  initialized or integrated.
+- The next logging implementation should use these existing settings
+  and paths rather than introduce duplicate configuration.
+- CLI error reporting currently writes to stderr and optionally prints
+  tracebacks; it is not a substitute for application logging.
+
+Review only. No builds, tests, inference, model loads, benchmarks or
+live HTTP requests were performed.
