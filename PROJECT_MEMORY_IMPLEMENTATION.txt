@@ -967,8 +967,8 @@ EVIDENCE:
 
 DECISION:
     VMM-backed per-buffer allocation is the approved approach.
-    Implementation is in progress; build and runtime verification
-    remain outstanding.
+    Source implementation is present and statically reviewed; compile
+    and runtime verification remain outstanding.
 
 
 GAP 002
@@ -1002,9 +1002,8 @@ EVIDENCE:
     inspection.
 
 DECISION:
-    The buffer sleep/wake approach is approved.
-    Interface integration and failure behavior still require
-    verification.
+    The buffer sleep/wake approach is approved and integrated in
+    source. Compile and runtime verification remain outstanding.
 
 
 GAP 003
@@ -1039,8 +1038,8 @@ EVIDENCE:
 
 DECISION:
     Model-owned buffer traversal and WEIGHTS selection are approved.
-    The implementation exists in the working tree but is not yet
-    verified.
+    Source implementation is statically reviewed; runtime verification
+    remains outstanding.
 
 
 GAP 004
@@ -1075,9 +1074,9 @@ EVIDENCE:
     server source inspection.
 
 DECISION:
-    Separating context lifetime from model lifetime is approved.
-    The common_init_result portion is partially implemented.
-    Server-side lifecycle integration remains outstanding.
+    Separating context lifetime from model lifetime is approved and
+    implemented in the current source path. Runtime verification of
+    server-side lifecycle integration remains outstanding.
 
 
 GAP 005
@@ -1169,17 +1168,17 @@ GAP 011
 AREA: Persistent server and model lifecycle
 STATUS: [SUPERSEDED - IMPLEMENTED IN SOURCE - STATIC REVIEWED]
 
-REQUIRED:
+HISTORICAL REQUIREMENTS:
 - Keep llama-server alive between inference requests.
 - Retain llama_model and its VMM buffer objects while sleeping.
 - Preserve RAM backups and reserved virtual addresses.
 - Invoke custom SLEEP 2.0 and WAKE through a controlled server interface.
 - Reserve full model destruction for explicit unload or application shutdown.
-REMAINING:
-- Define the Python-to-server command contract.
-- Define server-side command handling and safe execution.
-- Integrate the persistent lifecycle into LifecycleController and VRAMdManager.
-- Define recovery when sleep or wake fails.
+
+CURRENT BEHAVIOR:
+    These requirements are implemented in the current source path.
+    See the current status reconciliation and server/Python lifecycle
+    reviews below. Runtime verification remains outstanding.
 
 GAP 009
 -------
