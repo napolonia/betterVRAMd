@@ -922,9 +922,25 @@ Restrictions:
 - Does not allocate RAM or VRAM.
 - Does not authorize model loading by itself.
 
+Current KV-cache estimate:
+
+- Uses the configured server context size.
+- Assumes F16 K and V cache elements; the worker command explicitly
+  selects F16 and enables KV offload.
+- Derives attention head dimensions and KV-head count from GGUF metadata.
+- Uses the full attention-head count when KV-head count is absent, which
+  is conservative for standard grouped-query attention.
+- Counts every transformer block as a KV-bearing layer; mixed recurrent
+  architectures may therefore be overestimated.
+- Splits KV bytes between RAM and VRAM according to the selected final
+  transformer blocks, matching llama.cpp's per-layer KV device placement.
+- Marks the configuration infeasible when required dimensions cannot be
+  derived safely.
+
 Known limitations and future improvements:
 
-[01] Include KV cache requirements based on context size.
+[01] Validate estimated KV bytes against actual llama.cpp allocations
+     across supported architectures and mixed-attention models.
 
 [02] Account for computation buffers.
 
