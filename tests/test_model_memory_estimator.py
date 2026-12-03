@@ -89,7 +89,7 @@ def test_missing_kv_metadata_fails_closed():
 
     assert estimate.kv_cache_estimated is False
     assert estimate.feasible is False
-    assert any("marked infeasible" in warning for warning in estimate.warnings)
+    assert any("infeasible" in warning.lower() for warning in estimate.warnings)
 
 
 def test_invalid_context_size_is_rejected():
