@@ -564,7 +564,7 @@ class VRAMdManager:
         return completed.result
 
     def execute_next(self) -> InferenceRequest | None:
-        """Execute one request, sleeping retained weights after completion."""
+        """Execute one request; sleep on success and unload on failure."""
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
