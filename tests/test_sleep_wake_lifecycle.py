@@ -408,3 +408,18 @@ def test_worker_start_captures_server_output_in_configured_log(
     assert popen_kwargs["stdout"].closed
     assert popen_kwargs["stderr"] == subprocess.STDOUT
     assert "llama-server launch" in log_path.read_text()
+
+
+def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
+    controller.prepare_model_for_inference = Mock(return_value="backend")
+    budget = object()
+
+    result = controller.load_model("example", budget, gpu="auto")
+
+    assert result == "backend"
+    controller.registry.get.assert_called_once_with("example")
+    controller.prepare_model_for_inference.assert_called_once_with(
+        name="example",
+        budget=budget,
+        gpu="auto",
+    )
