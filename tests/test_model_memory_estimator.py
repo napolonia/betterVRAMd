@@ -52,6 +52,7 @@ def test_cpu_estimate_includes_full_f16_kv_cache():
 
     assert estimate.kv_cache_estimated is True
     assert estimate.context_size == 4096
+    assert estimate.effective_context_size == 4096
     assert estimate.estimated_kv_ram_mb == round(expected_kv_mb, 2)
     assert estimate.estimated_kv_vram_mb == 0
     assert estimate.estimated_ram_mb == round(expected_total_mb, 2)
@@ -109,3 +110,15 @@ def test_kv_cache_budget_scales_with_total_context_size():
         half_context.estimated_kv_ram_mb * 2,
         2,
     )
+
+
+def test_context_padding_and_parallel_slot_partition_are_accounted_for():
+    padded = ModelMemoryEstimator(context_size=4097)
+    parallel = ModelMemoryEstimator(
+        context_size=4096,
+        parallel_requests=3,
+    )
+
+    assert padded.effective_context_size == 4352
+    # llama.cpp pads each non-unified slot to 256 tokens.
+    assert parallel.effective_context_size == 4608
