@@ -1,7 +1,7 @@
 
 """Central application manager for betterVRAMd."""
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from enum import Enum
 from pathlib import Path
 from typing import Any, Protocol
@@ -432,8 +432,9 @@ class VRAMdManager:
     def run(
         self,
         model: str,
-        prompt: str,
+        prompt: str | None = None,
         *,
+        messages: Sequence[Mapping[str, str]] | None = None,
         max_tokens: int | None = None,
         temperature: float = 0.7,
         top_p: float = 0.95,
@@ -448,7 +449,12 @@ class VRAMdManager:
                     "VRAMdManager must be running to execute inference."
                 )
 
-            if not isinstance(prompt, str) or not prompt.strip():
+            if (prompt is None) == (messages is None):
+                raise ValueError("Provide exactly one of prompt or messages.")
+
+            if prompt is not None and (
+                not isinstance(prompt, str) or not prompt.strip()
+            ):
                 raise ValueError("Prompt cannot be empty.")
 
             if max_tokens is None:
@@ -459,6 +465,7 @@ class VRAMdManager:
             return self._execute_inference(
                 model_name=model_name,
                 prompt=prompt,
+                messages=messages,
                 max_tokens=max_tokens,
                 temperature=temperature,
                 top_p=top_p,
@@ -470,8 +477,9 @@ class VRAMdManager:
     def _execute_inference(
         self,
         model_name: str,
-        prompt: str,
+        prompt: str | None = None,
         *,
+        messages: Sequence[Mapping[str, str]] | None = None,
         max_tokens: int = 512,
         temperature: float = 0.7,
         top_p: float = 0.95,
@@ -491,6 +499,7 @@ class VRAMdManager:
         request = self.submit_request(
             model_name=model_name,
             prompt=prompt,
+            messages=messages,
             max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
@@ -570,14 +579,27 @@ class VRAMdManager:
                     raise RuntimeError(
                         "The active inference backend is unavailable."
                     )
-                result = backend.generate(
-                    request.prompt,
-                    max_tokens=request.max_tokens,
-                    temperature=request.temperature,
-                    top_p=request.top_p,
-                    stop=request.stop,
-                    timeout=request.timeout,
-                )
+                generation_options = {
+                    "max_tokens": request.max_tokens,
+                    "temperature": request.temperature,
+                    "top_p": request.top_p,
+                    "stop": request.stop,
+                    "timeout": request.timeout,
+                }
+                if request.messages is not None:
+                    structured_messages = [
+                        {"role": role, "content": content}
+                        for role, content in request.messages
+                    ]
+                    result = backend.generate_messages(
+                        structured_messages,
+                        **generation_options,
+                    )
+                else:
+                    result = backend.generate(
+                        request.prompt,
+                        **generation_options,
+                    )
             except Exception as exc:
                 execution_error = exc
             finally:
@@ -640,7 +662,7 @@ class VRAMdManager:
     def submit_request(
         self,
         model_name: str,
-        prompt: str,
+        prompt: str | None = None,
         **kwargs: Any,
     ) -> InferenceRequest:
         """Submit an inference request through the scheduler."""
