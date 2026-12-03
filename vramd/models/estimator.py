@@ -32,6 +32,14 @@ class ModelMemoryEstimator:
     KV_CACHE_TYPE_V_BYTES = 2
 
     LAYER_PATTERN = re.compile(r"(?:^|\.)blk\.(\d+)(?:\.|$)")
+    OUTPUT_LAYER_PREFIXES = (
+        "output_norm.",
+        "output_res_query.",
+        "cls.",
+        "cls_out.",
+        "cls_norm.",
+        "token_embd_norm.",
+    )
 
     def __init__(
         self,
@@ -221,7 +229,8 @@ class ModelMemoryEstimator:
                     "Full tensor metadata is required for GPU-layer estimation."
                 )
 
-            output_bytes = 0
+            output_weight_bytes = 0
+            output_aux_bytes = 0
             token_embedding_bytes = 0
             layer_bytes = {}
             inspected_tensor_bytes = 0
@@ -238,7 +247,11 @@ class ModelMemoryEstimator:
 
                 inspected_tensor_bytes += size_bytes
                 if name.startswith("output."):
-                    output_bytes += size_bytes
+                    output_weight_bytes += size_bytes
+                    continue
+
+                if name.startswith(self.OUTPUT_LAYER_PREFIXES):
+                    output_aux_bytes += size_bytes
                     continue
 
                 if name.startswith("token_embd."):
@@ -266,24 +279,26 @@ class ModelMemoryEstimator:
                 )
                 total_tensor_bytes = inspected_tensor_bytes
 
-            tied_output_duplicate = output_bytes <= 0
+            tied_output_duplicate = output_weight_bytes <= 0
+            if tied_output_duplicate and token_embedding_bytes <= 0:
+                raise ValueError(
+                    "Neither output.weight nor token-embedding tensors "
+                    "could be identified. GPU estimation cannot safely proceed."
+                )
+
+            # Output norm and other recognized output tensors are placed with
+            # the output layer by llama.cpp.
+            gpu_weight_bytes = output_weight_bytes + output_aux_bytes
+            gpu_bytes = gpu_weight_bytes
             if tied_output_duplicate:
-                if token_embedding_bytes <= 0:
-                    raise ValueError(
-                        "Neither output-layer nor token-embedding tensors "
-                        "could be identified. GPU estimation cannot safely proceed."
-                    )
                 # llama.cpp duplicates token_embd as output when output.weight
-                # is absent, placing the duplicate on the output-layer device.
-                output_bytes = token_embedding_bytes
+                # is absent; the input embedding remains on the CPU.
+                gpu_bytes += token_embedding_bytes
                 warnings.append(
                     "No output.weight tensor was found; estimating the "
                     "llama.cpp tied token-embedding output duplicate on the "
                     "GPU while retaining the input embedding in RAM."
                 )
-
-            gpu_bytes = output_bytes
-            gpu_weight_bytes = 0 if tied_output_duplicate else output_bytes
             selected_block_count = gpu_layers - 1
             if selected_block_count > 0:
                 first_gpu_block = block_count - selected_block_count
