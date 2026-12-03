@@ -95,3 +95,20 @@ def test_invalid_context_size_is_rejected():
 
     with pytest.raises(ValueError, match="context_size"):
         ModelMemoryEstimator(context_size=0)
+
+
+def test_parallel_server_streams_scale_kv_cache_budget():
+    single = ModelMemoryEstimator(
+        context_size=100,
+        parallel_requests=1,
+    ).estimate(make_metadata(), make_budget(), gpu_layers=0)
+    parallel = ModelMemoryEstimator(
+        context_size=100,
+        parallel_requests=2,
+    ).estimate(make_metadata(), make_budget(), gpu_layers=0)
+
+    assert parallel.estimated_kv_ram_mb == round(
+        single.estimated_kv_ram_mb * 2,
+        2,
+    )
+    assert parallel.parallel_requests == 2
