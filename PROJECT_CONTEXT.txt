@@ -924,7 +924,8 @@ Restrictions:
 
 Current KV-cache estimate:
 
-- Uses the configured server context size.
+- Uses the configured server context size and configured server parallel
+  request count as a conservative stream multiplier.
 - Assumes F16 K and V cache elements; the worker command explicitly
   selects F16 and enables KV offload.
 - Derives attention head dimensions and KV-head count from GGUF metadata.
