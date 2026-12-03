@@ -37,6 +37,7 @@ class ModelRegistry:
             registry_file.expanduser() if registry_file is not None else None
         )
         self.models: dict[str, ModelInfo] = {}
+        self.default_model: str | None = None
         self._load()
 
     def _load(self) -> None:
@@ -90,7 +91,16 @@ class ModelRegistry:
                         else None
                     ),
                 )
+            default_model = payload.get("default_model")
+            if default_model is None and restored:
+                # Backward compatibility: older manifests had no default.
+                default_model = next(iter(restored))
+            if default_model is not None and default_model not in restored:
+                raise ValueError(
+                    f"default model is not registered: {default_model}"
+                )
             self.models = restored
+            self.default_model = default_model
         except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
             raise RuntimeError(
                 f"Could not load model registry '{self.registry_file}': {exc}"
@@ -108,6 +118,7 @@ class ModelRegistry:
         self.registry_file.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "version": self.MANIFEST_VERSION,
+            "default_model": self.default_model,
             "models": [
                 {
                     "name": model.name,
@@ -181,11 +192,15 @@ class ModelRegistry:
             registered_at=time.time(),
             mmproj_path=self._find_projector(model_path),
         )
+        previous_default = self.default_model
         self.models[name] = info
+        if self.default_model is None:
+            self.default_model = name
         try:
             self._save()
         except Exception:
             del self.models[name]
+            self.default_model = previous_default
             raise
         return info
 
@@ -193,11 +208,28 @@ class ModelRegistry:
         if name not in self.models:
             raise KeyError(f"Unknown model: {name}")
         removed = self.models.pop(name)
+        previous_default = self.default_model
+        if self.default_model == name:
+            self.default_model = None
         try:
             self._save()
         except Exception:
             self.models[name] = removed
+            self.default_model = previous_default
             raise
+
+    def set_default(self, name: str) -> str:
+        """Select and persist the registered model used by default."""
+        if name not in self.models:
+            raise KeyError(f"Unknown model: {name}")
+        previous_default = self.default_model
+        self.default_model = name
+        try:
+            self._save()
+        except Exception:
+            self.default_model = previous_default
+            raise
+        return name
 
     def get(self, name: str) -> ModelInfo:
         if name not in self.models:
