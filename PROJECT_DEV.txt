@@ -807,11 +807,12 @@ are currently identified.
 - Multimodal projector memory requires inclusion.
 
 04.2 GPU-LAYER SELECTION
-- GPU-layer selection requires validation against actual llama.cpp
-  loading behaviour.
+- GPU-layer selection remains unverified against actual llama.cpp loading.
 - Tensor placement assumptions require further validation.
-- Incomplete metadata handling requires review.
-- CPU-only fallback behaviour requires validation.
+- Automatic selection now skips GPU estimates that fail on incomplete tensor
+  metadata and falls back to CPU when the CPU estimate is feasible.
+- Explicit GPU policies fail rather than silently selecting CPU.
+- Mocked CPU-fallback coverage was added but remains unexecuted.
 
 04.3 LIFECYCLE AND MANAGER INTEGRATION
 
