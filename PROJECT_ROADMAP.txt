@@ -775,7 +775,9 @@ resident host model weights and the next lifecycle allocation: VMM backups
 when entering sleep, or context/KV/compute host buffers when waking. Wake
 availability preflight counts the pageable VMM backups as reclaimable only
 because successful restoration frees them, then rechecks available RAM after
-restore. The configured system reserve remains enforced.
+restore. A partial-wake rollback also preflights the newly required backup
+allocations before re-backing up already-restored buffers. The configured
+system reserve remains enforced.
 
 Source-only change; latest build and tests have not been run. Runtime sleep /
 wake verification remains pending explicit staged approval.

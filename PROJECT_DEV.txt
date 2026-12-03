@@ -1798,6 +1798,11 @@ model's backend memory breakdown and applies the combined cap:
   VMM backup allocations as reclaimable, because successful restoration
   frees them before context recreation. Available RAM is checked again after
   restoration with no reclaimable bytes.
+- If a partial wake fails, the host RAM needed to re-backup weights already
+  restored in that attempt is preflighted before rollback. Backups belonging
+  to buffers that remain asleep are not counted as new allocations. If this
+  cannot be done safely, the valid mixed state is retained for the bounded
+  retry/full-unload recovery path rather than attempting an unbudgeted copy.
 
 This complements the existing reserve check; it does not relax the configured
 RAM reserve or treat CPU-resident weights as reclaimable. The server still
