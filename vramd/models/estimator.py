@@ -537,24 +537,53 @@ class ModelMemoryEstimator:
             kv_ram_bytes = 0
             kv_gpu_bytes = 0
             warnings.append(
-                "KV-cache dimensions could not be derived safely from GGUF "
-                "metadata; this configuration is marked infeasible."
+                "KV-cache dimensions or layer layout could not be derived "
+                "safely from GGUF metadata; this configuration is infeasible."
             )
         else:
             kv_ram_bytes, kv_gpu_bytes = kv_estimate
             warnings.append(
-                "KV-cache estimate conservatively assumes every transformer "
-                "block has K/V state; hybrid recurrent layers may use less."
+                "KV-cache estimate uses the model's attention-layer layout "
+                "and the maximum regular/sliding-window dimensions."
             )
+
+        recurrent_estimate = self._estimate_recurrent_state(
+            metadata=metadata,
+            block_count=block_count,
+            gpu_layers=gpu_layers,
+        )
+        recurrent_state_estimated = recurrent_estimate is not None
+        if recurrent_estimate is None:
+            recurrent_ram_bytes = 0
+            recurrent_gpu_bytes = 0
+            warnings.append(
+                "Recurrent-state memory could not be derived safely; "
+                "this configuration is marked infeasible."
+            )
+        else:
+            recurrent_ram_bytes, recurrent_gpu_bytes = recurrent_estimate
+            if recurrent_ram_bytes or recurrent_gpu_bytes:
+                warnings.append(
+                    "Qwen3.5 recurrent-state memory is included using F32 "
+                    "R/S tensors and the configured parallel slot count."
+                )
 
         ram_weight_bytes = max(0, total_tensor_bytes - gpu_weight_bytes)
         estimated_ram_mb = (
-            (ram_weight_bytes + kv_ram_bytes)
+            (
+                ram_weight_bytes
+                + kv_ram_bytes
+                + recurrent_ram_bytes
+            )
             * self.SAFETY_MARGIN
             / (1024 ** 2)
         )
         estimated_vram_mb = (
-            (gpu_bytes + kv_gpu_bytes)
+            (
+                gpu_bytes
+                + kv_gpu_bytes
+                + recurrent_gpu_bytes
+            )
             * self.SAFETY_MARGIN
             / (1024 ** 2)
         )
@@ -563,6 +592,12 @@ class ModelMemoryEstimator:
         )
         estimated_kv_vram_mb = (
             kv_gpu_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+        )
+        estimated_recurrent_ram_mb = (
+            recurrent_ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+        )
+        estimated_recurrent_vram_mb = (
+            recurrent_gpu_bytes * self.SAFETY_MARGIN / (1024 ** 2)
         )
 
         if gpu_layers == 0:
@@ -579,6 +614,7 @@ class ModelMemoryEstimator:
 
         feasible = (
             kv_cache_estimated
+            and recurrent_state_estimated
             and estimated_ram_mb <= budget.allocatable_ram_mb
             and (
                 gpu_layers == 0
@@ -612,6 +648,9 @@ class ModelMemoryEstimator:
             estimated_kv_ram_mb=round(estimated_kv_ram_mb, 2),
             estimated_kv_vram_mb=round(estimated_kv_vram_mb, 2),
             kv_cache_estimated=kv_cache_estimated,
+            recurrent_state_estimated=recurrent_state_estimated,
+            estimated_recurrent_ram_mb=round(estimated_recurrent_ram_mb, 2),
+            estimated_recurrent_vram_mb=round(estimated_recurrent_vram_mb, 2),
             available_ram_mb=budget.allocatable_ram_mb,
             available_vram_mb=budget.allocatable_vram_mb,
             feasible=feasible,
