@@ -1,0 +1,126 @@
+"""Unit tests for native llama.cpp structured chat formatting.
+
+These tests mock server communication and never start llama-server or load a model.
+"""
+
+from types import SimpleNamespace
+from unittest.mock import Mock, call
+
+import pytest
+
+from vramd.inference.base import InferenceRequestError, InferenceResult
+from vramd.inference.llama_cpp import LlamaCppBackend
+
+
+@pytest.fixture
+def backend():
+    instance = LlamaCppBackend.__new__(LlamaCppBackend)
+    instance.config = SimpleNamespace(context_size=100)
+    instance.is_ready = Mock(return_value=True)
+    instance.generate = Mock(return_value=InferenceResult(text="answer"))
+    instance._post_json = Mock(
+        side_effect=[
+            {"prompt": "formatted prompt"},
+            {"tokens": [1, 2, 3]},
+        ]
+    )
+    return instance
+
+
+def test_generate_messages_uses_native_template_and_counts_special_tokens(backend):
+    messages = [
+        {"role": "system", "content": "Be concise."},
+        {"role": "user", "content": "Hello"},
+    ]
+
+    result = backend.generate_messages(messages, max_tokens=20)
+
+    assert result.text == "answer"
+    assert backend._post_json.call_args_list == [
+        call(
+            "/apply-template",
+            {"messages": messages},
+            None,
+        ),
+        call(
+            "/tokenize",
+            {
+                "content": "formatted prompt",
+                "add_special": True,
+                "parse_special": True,
+            },
+            None,
+        ),
+    ]
+    backend.generate.assert_called_once_with(
+        "formatted prompt",
+        max_tokens=20,
+        temperature=0.7,
+        top_p=0.95,
+        stop=None,
+        timeout=None,
+    )
+
+
+def test_generate_messages_trims_oldest_complete_exchange(backend):
+    messages = [
+        {"role": "system", "content": "System"},
+        {"role": "user", "content": "Old question"},
+        {"role": "assistant", "content": "Old answer"},
+        {"role": "user", "content": "Latest question"},
+    ]
+    formatted_messages = []
+
+    def post_json(endpoint, payload, timeout=None):
+        if endpoint == "/apply-template":
+            formatted_messages.append(payload["messages"])
+            return {"prompt": "formatted prompt"}
+        return {
+            "tokens": list(range(90 if len(formatted_messages[-1]) > 2 else 20))
+        }
+
+    backend._post_json.side_effect = post_json
+
+    backend.generate_messages(messages, max_tokens=20)
+
+    assert len(formatted_messages) == 2
+    assert formatted_messages[0] == messages
+    assert formatted_messages[1] == [
+        messages[0],
+        messages[3],
+    ]
+    backend.generate.assert_called_once()
+
+
+def test_generate_messages_fails_when_latest_exchange_cannot_fit(backend):
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": list(range(90))},
+    ]
+
+    with pytest.raises(InferenceRequestError, match="latest user message exceed"):
+        backend.generate_messages(
+            [{"role": "user", "content": "A very long question"}],
+            max_tokens=20,
+        )
+
+    backend.generate.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"temperature": float("nan")}, "temperature"),
+        ({"top_p": 0}, "top_p"),
+        ({"timeout": 0}, "timeout"),
+        ({"stop": "not-a-sequence"}, "stop"),
+    ],
+)
+def test_invalid_options_fail_before_server_utility_requests(backend, kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        backend.generate_messages(
+            [{"role": "user", "content": "Hello"}],
+            **kwargs,
+        )
+
+    backend._post_json.assert_not_called()
