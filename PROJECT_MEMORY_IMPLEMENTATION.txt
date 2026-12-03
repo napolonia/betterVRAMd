@@ -2992,3 +2992,24 @@ END-TO-END ACCEPTANCE MATRIX - PREPARED, NOT EXECUTED:
 Acceptance evidence must include worker PID/state, HTTP status/body, inference
 success after wake, and whether a fresh process was started. Do not infer
 success from the mocked Python tests or the model-free CUDA tests alone.
+
+
+
+CUDA VMM FAULT-HARNESS CMAKE AND SOURCE REVIEW - 2026-12-03:
+- Rechecked the isolated test target in ggml/src/ggml-cuda/CMakeLists.txt
+  and its CTest registration in tests/CMakeLists.txt.
+- The target is created only when CUDA is enabled, LLAMA_BUILD_TESTS is on,
+  and GGML_CUDA_NO_VMM is off. It compiles ggml-cuda-vmm.cu directly with
+  GGML_CUDA_VMM_TESTING, uses CUDA C++17, and links ggml-base, CUDA Runtime
+  and CUDA Driver. It does not link the production ggml-cuda target.
+- The production ggml-cuda target does not receive GGML_CUDA_VMM_TESTING.
+  The test target inherits the backend include directories and explicitly
+  includes the VMM source directory. CTest registers it only when the target
+  exists and treats return code 77 as a hardware-capability skip.
+- Static review of test-cuda-vmm-fault.cpp confirms coverage for capability
+  and VRAM preflight errors; allocation/map/access failures; backup, sync and
+  copy failures; restore failures and retry; handle-release failure; failed
+  compensating unmap; primary-context fallback; and orphan cleanup retries.
+- No concrete CMake wiring or source defect was identified in this pass.
+  This remains source-level review only; the user must configure, build and
+  run test-cuda-vmm-fault locally. Do not claim runtime verification.
