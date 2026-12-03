@@ -171,10 +171,7 @@ class ModelRegistry:
 
         name = model_path.stem
         if name in self.models:
-            existing = self.models[name]
-            if existing.path.expanduser().resolve() == model_path:
-                return existing
-            raise ValueError(f"Model name conflict: {name}")
+            raise ValueError(f"Model already registered: {name}")
 
         info = ModelInfo(
             name=name,
