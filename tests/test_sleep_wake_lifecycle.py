@@ -372,6 +372,10 @@ def test_worker_start_captures_server_output_in_configured_log(
         log_directory=tmp_path,
         logging_enabled=True,
         file_logging=True,
+        max_ram_mb=4096,
+        memory_reserve_mb=2048,
+        max_vram_mb=1800,
+        minimum_free_vram_mb=512,
     )
     backend = Mock()
     backend.build_command.return_value = ["llama-server"]
