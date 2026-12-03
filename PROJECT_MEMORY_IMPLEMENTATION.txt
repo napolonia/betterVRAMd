@@ -3236,3 +3236,38 @@ remains open. Next step is to build the diagnostic target without executing
 it, review the build result, and obtain explicit approval before running
 the kernel or attempting another model inference. Do not change driver
 versions or CUDA toolkit settings.
+
+
+CUDA VMM BUFFER INTEGRATION REVIEW - 2026-12-03
+----------------------------------------------
+
+A further static review traced the VMM pointer through the ggml CUDA backend:
+
+- The VMM allocator's returned virtual address is stored as the CUDA buffer's
+  ordinary `dev_ptr` and returned by the backend buffer's `get_base`.
+- Tensor initialization, memset, host-to-device upload and device-to-host
+  download use the existing CUDA backend paths (`cudaMemsetAsync`,
+  `cudaMemcpyAsync`, and stream synchronization). No CUDA-malloc-specific
+  pointer introspection was found in these buffer operations.
+- The model loader substitutes the VMM buffer type only for actual CUDA
+  weight buffers. The host-mapped `buffer_from_host_ptr` path is not selected
+  for the VMM type because it is not the device's default buffer type.
+- The opt-in kernel diagnostic therefore targets the remaining basic
+  uncertainty: whether a real CUDA kernel can dereference the VMM virtual
+  address before and after remapping.
+
+No source defect explaining the single-GPU first-inference hang was found.
+
+Separate multi-GPU limitation for later review:
+- The dedicated model-weight VMM mapping currently grants read/write access
+  only to its owning physical GPU.
+- The existing CUDA VMM pool explicitly adds peer-device access when P2P or
+  NCCL is enabled. The dedicated weight allocator does not currently mirror
+  that behavior.
+- This is not implicated by the user's single-GPU GTX 1050 setup and is not
+  part of the current inference-hang investigation. Do not claim multi-GPU
+  VMM peer-access support until it is addressed and tested.
+
+The next approved diagnostic sequence remains unchanged: build the
+`test-cuda-vmm-kernel` target only, review the build output, then obtain
+explicit approval before executing it.
