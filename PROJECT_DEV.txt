@@ -1871,3 +1871,32 @@ inference, model load or runtime endpoint request was performed. The next
 runtime diagnostic should use the first missing log boundary to identify
 whether manager dispatch, backend HTTP transmission, server route reception,
 or the CUDA VMM operation is not being reached.
+
+
+
+RETAINED SLEEP/WAKE APPLICATION-PATH REVIEW - 2026-12-03
+-------------------------------------------------------
+
+The real CLI entry path is:
+- `vramd chat` -> `handle_chat()` -> repeated `app.run()` calls.
+- `app.run()` -> `_execute_inference()` -> `execute_next()`.
+- `execute_next()` calls `prepare_model_for_inference()`, generates,
+  then calls `sleep_model()` in its finally block.
+- On the next request, `prepare_model_for_inference()` sees the retained
+  worker in sleeping state and calls `worker.wake_model()`.
+- Worker methods dispatch to the backend's `/internal/sleep` and
+  `/internal/wake` endpoints.
+
+Important CLI distinction:
+- `vramd chat` keeps one manager alive across prompts and is the correct
+  CLI path for observing retained sleep followed by retained wake.
+- `vramd run` handles one prompt and then `run_with_manager()` stops the
+  manager. It can show sleep, but shutdown follows immediately, so it cannot
+  demonstrate a subsequent retained wake.
+
+Added a manager-to-lifecycle-to-worker orchestration test that executes two
+requests against the same retained worker and asserts the sequence:
+SLEEP -> WAKE -> SLEEP, with the worker process retained. This complements
+the existing isolated manager, lifecycle, worker and HTTP contract tests.
+The new test has been committed but NOT run. User-local test execution remains
+pending. It is a mocked orchestration test, not an end-to-end CUDA/server test.
