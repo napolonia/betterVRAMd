@@ -676,11 +676,12 @@ class VRAMdManager:
     def list_models(self) -> list[dict]:
         """List registered models, residency states and default selection."""
 
-        default_model = self.get_default_model()
-        models = self.lifecycle.list_models()
-        for model_info in models:
-            model_info["is_default"] = model_info["name"] == default_model
-        return models
+        with self._operation_lock:
+            default_model = self.get_default_model()
+            models = self.lifecycle.list_models()
+            for model_info in models:
+                model_info["is_default"] = model_info["name"] == default_model
+            return models
 
     def get_model_info(self, name: str) -> dict:
         """Return registered model metadata."""
