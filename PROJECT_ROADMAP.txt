@@ -246,12 +246,13 @@ manager-controlled SLEEP 2.0 / WAKE integration. It is statically
 reviewed but remains untested.
 
 NEXT ACTION:
-    Resume PROJECT_MEMORY completion before unrelated CLI enhancements:
-    1. End-to-end static review of llama.cpp server context resources.
-    2. Python worker/lifecycle failure-path and endpoint-contract review.
-    3. Reconcile PROJECT_MEMORY and project handover documents.
-    4. Prepare a controlled verification plan; do not execute tests,
-       builds, inference or model loads without explicit approval.
+    Continue PROJECT_MEMORY completion before unrelated CLI enhancements:
+    1. Finish low-level VMM rollback, mixed-buffer and cleanup review.
+    2. Finish the final Python process-exit and cleanup-path cross-check.
+    3. Reconcile PROJECT_MEMORY_ARCHITECTURE, IMPLEMENTATION, FUTURE,
+       PROJECT_DEV and PROJECT_ROADMAP.
+    4. Prepare controlled verification criteria; do not build, test,
+       load models or run inference without explicit approval.
 
 ---------------------------------------------------------------------
 
@@ -300,3 +301,27 @@ Older GAP 008 / GAP 011 entries in PROJECT_MEMORY_IMPLEMENTATION.txt
 are historical; a reconciliation entry now records the current source
 status and remaining work. Prioritize completing this work before
 resuming unrelated CLI chat-template or logging enhancements.
+
+
+===============================================================================
+SLEEP/WAKE STATIC REVIEW UPDATE - 2026-12-03
+===============================================================================
+
+Completed a static pass over:
+- Server lifecycle queue gating and in-flight request draining.
+- Context, slot, batch, prompt-cache and per-request sampler recreation.
+- Unsupported server configurations and active audio/realtime safeguards.
+- Lifecycle endpoint response codes, response payloads and API-key path.
+- Python worker state transitions, quarantine and full-unload recovery.
+- Wake memory accounting for model weights, context/KV, MoE cache,
+  output buffer and scheduler compute allocations.
+
+Corrected the Python retained-wake path so matching explicit GPU policies
+receive the same retained-placement VRAM-only check as the auto policy.
+
+Remaining work is focused on low-level VMM partial-failure/cleanup review,
+final process-exit cross-check, documentation reconciliation and a
+controlled verification plan.
+
+No builds, tests, inference, model loads, benchmarks or live HTTP
+requests were performed.
