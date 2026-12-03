@@ -13,9 +13,15 @@ class NoFeasibleConfigurationError(RuntimeError):
     def __init__(self, cpu_estimate: ModelMemoryEstimate):
         self.cpu_estimate = cpu_estimate
 
+        if not cpu_estimate.kv_cache_estimated:
+            reason = (
+                "required KV-cache dimensions could not be estimated safely"
+            )
+        else:
+            reason = "even the CPU-only estimate exceeds the safe RAM budget"
+
         super().__init__(
-            "No feasible model configuration found. "
-            "Even CPU-only estimation exceeds the safe RAM budget."
+            f"No feasible model configuration found: {reason}."
         )
 
 
@@ -113,6 +119,11 @@ class ModelLayerSelector:
             )
 
             if not estimate.feasible:
+                if not estimate.kv_cache_estimated:
+                    raise RuntimeError(
+                        "Requested GPU configuration cannot be selected "
+                        "safely because KV-cache dimensions are unavailable."
+                    )
                 raise RuntimeError(
                     f"Requested GPU configuration "
                     f"({target_layers}/{total_layers} layers) "
