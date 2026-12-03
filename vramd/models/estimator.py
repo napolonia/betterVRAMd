@@ -43,6 +43,34 @@ class ModelMemoryEstimator:
         "cls_norm.",
         "token_embd_norm.",
     )
+    UNSUPPORTED_HYBRID_ARCHITECTURES = frozenset({
+        "jamba",
+        "falcon-h1",
+        "plamo2",
+        "granite-hybrid",
+        "lfm2",
+        "lfm2moe",
+        "lfm3",
+        "zaya1",
+        "nemotron-h",
+        "nemotron-h-moe",
+        "metis16",
+        "qwen3next",
+        "kimi-linear",
+        "bailingmoe3",
+        "kimi-k3",
+        "kimi-k31",
+        "raon1-mini",
+        "glm5-next",
+        "clover-moe",
+        "qwen4exp",
+        "deepseek4",
+        "deepseek41",
+        "minimax01",
+        "zonos3",
+        "inkling2",
+        "inkling2-loop",
+    })
 
     def __init__(
         self,
@@ -115,6 +143,12 @@ class ModelMemoryEstimator:
             return None
 
         prefix = f"{architecture}."
+        if architecture in cls.UNSUPPORTED_HYBRID_ARCHITECTURES:
+            # llama.cpp identifies these architectures as hybrid. Until their
+            # recurrent/state cache layouts have dedicated estimators, do not
+            # treat them as ordinary attention-only models.
+            return None
+
         unsupported_prefixes = (
             prefix + "attention.indexer.",
             prefix + "kda.",
