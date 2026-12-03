@@ -924,8 +924,9 @@ Restrictions:
 
 Current KV-cache estimate:
 
-- Uses the configured server context size and configured server parallel
-  request count as a conservative stream multiplier.
+- Uses the configured server context size as the total KV-cache capacity.
+  llama.cpp partitions this total across non-unified parallel streams;
+  parallel request count does not multiply total KV allocation.
 - Assumes F16 K and V cache elements; the worker command explicitly
   selects F16 and enables KV offload.
 - Derives attention head dimensions and KV-head count from GGUF metadata.
