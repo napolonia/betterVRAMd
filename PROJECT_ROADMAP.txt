@@ -66,7 +66,8 @@ Current implementation restrictions:
      [COMPLETED - SOURCE REVIEW COMPLETED]
 
 [11] Implement and complete CLI commands.
-     [INITIAL IMPLEMENTATION - REMAINING FUNCTIONALITY OUTSTANDING]
+     [CURRENT COMMAND SET IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED;
+      PRESENTATION REFINEMENTS MAY REMAIN]
 
 [12] Implement interactive terminal mode.
      [STRUCTURED CHAT IMPLEMENTED THROUGH MANAGER/BACKEND - STATIC REVIEW ONLY - UNTESTED]
@@ -93,7 +94,8 @@ Current implementation restrictions:
 
 [19] Resume and complete remaining CLI functionality after lifecycle
      alignment.
-     [IN PROGRESS - STRUCTURED CHAT PATH IMPLEMENTED; OTHER CLI GAPS REMAIN]
+     [CURRENT COMMAND SET IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED;
+      GUI AND OPTIONAL PRESENTATION REFINEMENTS REMAIN]
 
 [20] Prepare controlled testing plan.
      [DEFERRED]
@@ -448,12 +450,13 @@ CURRENT STATUS:
   the user's separate explicit approval.
 
 NEXT ACTION:
-- Review remaining CLI command functionality and reconcile its documented
-  status against the current source.
-- Continue the broader architecture review only where it can identify a
-  concrete implementation gap.
-- Keep the staged verification plan deferred until the user explicitly
-  approves each prohibited build/test/runtime stage.
+- Review the Python pre-load model memory estimator against the current
+  llama.cpp loading behavior, especially KV/context requirements and
+  architecture-dependent tensor placement.
+- Improve estimates only where metadata and backend behavior support a
+  conservative calculation; retain explicit uncertainty warnings.
+- Keep all builds, tests, model loads and inference deferred until the
+  user explicitly approves verification.
 
 
 STATIC REVIEW FOLLOW-UP - 2026-12-03
@@ -508,3 +511,21 @@ The previous handoff's proposed final static review of chat/context/logging
 is complete. Next development focus returns to the remaining CLI command
 gaps and concrete architecture issues; no testing/building/inference is
 authorized by this documentation update.
+
+
+CLI AND ARCHITECTURE REVIEW HANDOFF - 2026-12-03
+------------------------------------------------
+The current CLI command set has been cross-checked against VRAMDManager:
+all currently registered manager-aware handlers have matching interfaces.
+The prior documentation gaps for cache/config manager methods and inference
+chat integration were stale and have been corrected. GUI remains future work.
+
+PROJECT_CONTEXT.txt was also corrected where it still described per-request
+worker shutdown and non-retained models. The current approved behavior is
+retained sleeping worker/model objects with physical model VRAM backing and
+context-dependent allocations released after eligible inference requests.
+The obsolete Chrome-availability requirement was removed from the current
+development constraints.
+
+Next implementation review: conservative Python pre-load model memory
+estimation. No tests/builds/runtime verification were performed.
