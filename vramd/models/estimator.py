@@ -211,6 +211,7 @@ class ModelMemoryEstimator:
             )
 
         gpu_bytes = 0
+        gpu_weight_bytes = 0
         total_tensor_bytes = int(tensor_bytes)
 
         if gpu_layers > 0:
