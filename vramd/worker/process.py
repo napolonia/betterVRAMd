@@ -139,15 +139,48 @@ class WorkerProcess:
                 self.config.minimum_free_vram_mb
             )
 
-            self._process = subprocess.Popen(
-                command,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                close_fds=True,
-                start_new_session=True,
-                env=environment,
-            )
+            server_log = None
+            try:
+                if self.config.logging_enabled and self.config.file_logging:
+                    self.config.log_directory.mkdir(
+                        parents=True,
+                        exist_ok=True,
+                    )
+                    server_log_path = (
+                        self.config.log_directory / "llama-server.log"
+                    )
+                    server_log = server_log_path.open("ab", buffering=0)
+                    server_log.write(
+                        (
+                            "\\n===== llama-server launch "
+                            f"{time.strftime('%Y-%m-%d %H:%M:%S')} =====\\n"
+                        ).encode("utf-8")
+                    )
+                    logger.info(
+                        "Capturing llama-server output in %s",
+                        server_log_path,
+                    )
+
+                self._process = subprocess.Popen(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    stdout=(
+                        server_log
+                        if server_log is not None
+                        else subprocess.DEVNULL
+                    ),
+                    stderr=(
+                        subprocess.STDOUT
+                        if server_log is not None
+                        else subprocess.DEVNULL
+                    ),
+                    close_fds=True,
+                    start_new_session=True,
+                    env=environment,
+                )
+            finally:
+                if server_log is not None:
+                    server_log.close()
 
             self._backend = backend
 
