@@ -313,6 +313,12 @@ class WorkerProcess:
 
 
 
+    def quarantine(self, reason: str) -> None:
+        """Mark a worker unusable after an inference failure."""
+        self._model_state = "failed"
+        self._quarantined = True
+        logger.error("llama-server worker quarantined: %s", reason)
+
     def sleep_model(self) -> None:
         """Sleep eligible model weights without stopping llama-server."""
         if not self.is_running or self._backend is None:
