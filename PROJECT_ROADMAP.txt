@@ -245,16 +245,18 @@ reviewed but remains untested.
 
 NEXT ACTION:
 
-Continue review of remaining CLI/application integration and limitations.
-Initial single-request and interactive chat flows are implemented through
-VRAMDManager.run and have received source-level review only.
-Review context handling and remaining CLI command functionality.
+Review the remaining application integration, especially chat context
+management and application-wide logging/error reporting. CLI command
+handlers now map to implemented manager interfaces; initial run/chat
+flows are source-reviewed but untested.
 
 Do not run builds, tests, inference, model loads or benchmarks without
 separate explicit approval.
 
-Model-specific chat templates and context-window history trimming remain
-outstanding.
+Outstanding CLI limitations:
+- Model-specific chat templates.
+- Context-window-aware conversation history trimming.
+- More structured command output.
 
 HTTP API SERVER
 
