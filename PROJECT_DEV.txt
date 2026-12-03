@@ -782,11 +782,13 @@ are currently identified.
 - Output-layer identification requires validation.
 - Tied embeddings require further refinement.
 - Architecture-specific tensor placement requires further refinement.
-- KV cache requirements are not yet fully included in Python pre-load
-  estimates. The llama.cpp retained-wake path separately captures live
-  context/KV/compute VRAM and host-RAM usage before sleep, including the
-  context output buffer, for its wake preflight. This does not replace
-  complete Python pre-load estimation.
+- A conservative context-sized F16 KV-cache estimate is now included in
+  Python pre-load RAM/VRAM budgeting. It derives head dimensions from GGUF
+  metadata, assumes full attention-head count when KV-head count is absent,
+  and conservatively counts every transformer block as a KV layer.
+  Missing required dimensions fail closed (configuration infeasible).
+  Architecture-specific layer patterns and actual allocation sizes still
+  require validation against live llama.cpp reports.
 - Inference runtime overhead is not yet fully included in Python
   pre-load estimates.
 - Computation buffer requirements require further refinement in Python
@@ -833,11 +835,13 @@ Implemented:
 
 Outstanding:
 - Complete GPU memory reclamation verification.
-- Improve Python pre-load KV-cache/context/scratch-memory estimates.
-  llama.cpp's retained wake path preflights actual GPU context/KV/compute
-  bytes before weight restoration, then checks host context/KV/compute
-  and output-buffer bytes after VMM backups are freed. Actual context
-  recreation must still succeed before the server reports awake.
+- Validate the new Python context-sized KV-cache estimate against
+  supported GGUF architectures and llama.cpp allocation reports when
+  runtime verification is approved. The retained-wake path separately
+  preflights actual GPU context/KV/compute bytes before weight restoration,
+  then checks host context/KV/compute and output-buffer bytes after VMM
+  backups are freed. Actual context recreation must still succeed before
+  the server reports awake.
 - Complete multimodal memory estimation.
 - Complete broader architecture and lifecycle validation.
 
@@ -1530,3 +1534,29 @@ have corresponding manager interfaces. Earlier outstanding notes for
 cache/config manager interfaces and inference/chat integration were stale;
 those paths are now implemented in source. The GUI remains unimplemented.
 No CLI command or integration test was run as part of this review.
+
+
+KV-CACHE PRE-LOAD ESTIMATION - 2026-12-03
+-----------------------------------------
+Implemented on vmm-sleep-wake (static review only; untested):
+- ModelMemoryEstimator now includes configured-context F16 K/V cache bytes
+  in both RAM and VRAM estimates.
+- GGUF attention metadata supplies head counts and head dimensions. Missing
+  KV-head count falls back to full attention-head count; all transformer
+  blocks are counted as KV-bearing, intentionally overestimating mixed
+  recurrent architectures rather than assuming fewer cache layers.
+- GPU KV bytes follow the final transformer blocks selected by -ngl; the
+  output layer itself has no KV allocation.
+- Missing required KV dimensions make the estimate infeasible rather than
+  silently treating KV memory as zero.
+- VRAMDManager passes its configured context_size to the estimator.
+- Worker command explicitly enables KV offload and fixes K/V cache types
+  to F16 so the estimator's precision and placement assumptions are explicit.
+- Added mocked tests for CPU/GPU KV split, context-sized allocation and
+  fail-closed metadata handling. Tests have not been run.
+
+The estimate still excludes graph/workspace and other runtime allocations,
+multimodal projector memory and architecture-specific tensor placement
+refinements. llama.cpp's retained-wake live preflight remains authoritative
+for actual retained-wake allocations. No builds, tests or runtime operations
+were performed.
