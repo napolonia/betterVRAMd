@@ -33,6 +33,8 @@ def controller():
 
 
 def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
+    controller.shutdown = Mock()
+    controller._load_with_recovery = Mock()
     estimate = SimpleNamespace(estimated_vram_mb=500)
     controller.layer_selector.estimator.estimate.return_value = estimate
     budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
@@ -43,8 +45,6 @@ def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
 
     assert backend is controller.worker.backend
     controller.worker.wake_model.assert_called_once_with()
-    controller.shutdown = Mock()
-    controller._load_with_recovery = Mock()
     controller.shutdown.assert_not_called()
     controller._load_with_recovery.assert_not_called()
 
