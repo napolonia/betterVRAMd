@@ -24,11 +24,11 @@ def make_metadata():
         "tensor_bytes": 4000,
         "metadata": {
             "test.block_count": 2,
-            "test.embedding_length": 8,
-            "test.attention.head_count": 2,
-            "test.attention.head_count_kv": 1,
-            "test.attention.key_length": 4,
-            "test.attention.value_length": 4,
+            "test.embedding_length": 512,
+            "test.attention.head_count": 8,
+            "test.attention.head_count_kv": 2,
+            "test.attention.key_length": 64,
+            "test.attention.value_length": 64,
         },
         "tensors": [
             {"name": "blk.0.attn.weight", "size_bytes": 1000},
@@ -40,15 +40,15 @@ def make_metadata():
 
 
 def test_cpu_estimate_includes_full_f16_kv_cache():
-    estimate = ModelMemoryEstimator(context_size=100).estimate(
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
         make_metadata(),
         make_budget(),
         gpu_layers=0,
     )
 
-    # 2 layers * 100 tokens * (4 K + 4 V elements) * 2 bytes.
-    expected_kv_mb = 3200 * 1.15 / (1024 ** 2)
-    expected_total_mb = (4000 + 3200) * 1.15 / (1024 ** 2)
+    # 2 layers * 4096 tokens * (128 K + 128 V elements) * 2 bytes.
+    expected_kv_mb = 4_194_304 * 1.15 / (1024 ** 2)
+    expected_total_mb = (4000 + 4_194_304) * 1.15 / (1024 ** 2)
 
     assert estimate.kv_cache_estimated is True
     assert estimate.context_size == 100
@@ -58,16 +58,16 @@ def test_cpu_estimate_includes_full_f16_kv_cache():
 
 
 def test_gpu_kv_cache_follows_offloaded_transformer_layers():
-    estimate = ModelMemoryEstimator(context_size=100).estimate(
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
         make_metadata(),
         make_budget(),
         gpu_layers=2,  # output layer + final transformer block
     )
 
     # One of two transformer blocks is offloaded; output layer has no KV.
-    expected_kv_mb = 1600 * 1.15 / (1024 ** 2)
-    expected_ram_mb = (1500 + 1600) * 1.15 / (1024 ** 2)
-    expected_vram_mb = (2500 + 1600) * 1.15 / (1024 ** 2)
+    expected_kv_mb = 2_097_152 * 1.15 / (1024 ** 2)
+    expected_ram_mb = (1500 + 2_097_152) * 1.15 / (1024 ** 2)
+    expected_vram_mb = (2500 + 2_097_152) * 1.15 / (1024 ** 2)
 
     assert estimate.estimated_kv_ram_mb == round(expected_kv_mb, 2)
     assert estimate.estimated_kv_vram_mb == round(expected_kv_mb, 2)
@@ -99,11 +99,11 @@ def test_invalid_context_size_is_rejected():
 
 def test_parallel_server_streams_scale_kv_cache_budget():
     single = ModelMemoryEstimator(
-        context_size=100,
+        context_size=4096,
         parallel_requests=1,
     ).estimate(make_metadata(), make_budget(), gpu_layers=0)
     parallel = ModelMemoryEstimator(
-        context_size=100,
+        context_size=4096,
         parallel_requests=2,
     ).estimate(make_metadata(), make_budget(), gpu_layers=0)
 
