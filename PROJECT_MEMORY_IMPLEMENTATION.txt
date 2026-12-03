@@ -2264,3 +2264,28 @@ now received a static review. One retained-wake placement issue was
 corrected in source. Remaining low-level failure-path review,
 documentation reconciliation and all runtime verification are
 outstanding.
+
+
+COMBINED RESOURCE-BUDGET PREFLIGHT CORRECTION - 2026-12-03
+-----------------------------------------------------------
+Static review found that the original retained-wake preflight checked
+the configured VRAM maximum against model weights alone, even though
+the actual free-VRAM check also included context/compute allocations.
+The host context-allocation check likewise preserved the system RAM
+reserve but did not enforce VRAMD_MAX_RAM_MB.
+
+The custom llama.cpp branch has now been corrected:
+- VRAM preflight requires mapped model weights plus GPU context/compute
+  allocations to fit the configured VRAMD_MAX_VRAM_MB cap.
+- It separately checks the actual CUDA free-memory requirement for
+  weights that must be restored plus context/compute allocations, while
+  preserving VRAMD_MINIMUM_FREE_VRAM_MB.
+- Host context/KV/compute/output allocation preflight now enforces both
+  VRAMD_MAX_RAM_MB and the configured system RAM reserve.
+- VMM weight backup preflight continues to enforce VRAMD_MAX_RAM_MB and
+  the system RAM reserve before creating pageable backups.
+
+This aligns retained wake preflight with the documented resource
+planning limits. It is a static source correction only; no build,
+test, inference, model load or benchmark has been performed.
+
