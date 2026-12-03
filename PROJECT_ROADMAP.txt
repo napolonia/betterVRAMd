@@ -450,13 +450,12 @@ CURRENT STATUS:
   the user's separate explicit approval.
 
 NEXT ACTION:
-- Review the Python pre-load model memory estimator against the current
-  llama.cpp loading behavior, especially KV/context requirements and
-  architecture-dependent tensor placement.
-- Improve estimates only where metadata and backend behavior support a
-  conservative calculation; retain explicit uncertainty warnings.
-- Keep all builds, tests, model loads and inference deferred until the
-  user explicitly approves verification.
+- Continue static review of architecture-dependent tensor placement,
+  especially tied embeddings, output tensors and mixed-attention layers.
+- Check the new KV estimate against GGUF metadata conventions and the
+  custom llama.cpp model/KV allocation path; keep unsupported cases fail-closed.
+- Add mocked unit coverage for estimator edge cases. Do not execute tests,
+  builds, model loads or inference without the user's explicit approval.
 
 
 STATIC REVIEW FOLLOW-UP - 2026-12-03
@@ -529,3 +528,15 @@ development constraints.
 
 Next implementation review: conservative Python pre-load model memory
 estimation. No tests/builds/runtime verification were performed.
+
+
+KV ESTIMATOR IMPLEMENTATION UPDATE - 2026-12-03
+------------------------------------------------
+The first conservative pre-load KV-cache estimate is implemented. It uses
+configured context size, explicit F16 K/V cache settings, KV offload, GGUF
+attention dimensions, and per-layer CPU/GPU placement. Unknown dimensions
+fail closed. Mocked estimator tests were added but not executed.
+
+Next: static review of architecture-dependent weight placement and tied
+embeddings/output tensors; then add mocked coverage for those cases. All
+runtime verification remains prohibited without explicit user approval.
