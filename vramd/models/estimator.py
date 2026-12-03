@@ -28,7 +28,7 @@ class ModelMemoryEstimate:
 
 
 class ModelMemoryEstimator:
-    """Estimate model weights and KV-cache placement without allocating."""
+    """Estimate model weights, attention KV and supported recurrent state."""
 
     SAFETY_MARGIN = 1.15
     KV_CACHE_TYPE_K_BYTES = 2  # llama.cpp backend is explicitly configured F16.
@@ -134,6 +134,10 @@ class ModelMemoryEstimator:
             if nextn_layers is None:
                 return None
         if nextn_layers > block_count:
+            return None
+        if nextn_layers > 0 and architecture not in ("qwen35", "qwen35moe"):
+            # Main-context cache filters for other MTP architectures need
+            # architecture-specific handling before they can be estimated.
             return None
 
         trunk_layers = block_count - nextn_layers
