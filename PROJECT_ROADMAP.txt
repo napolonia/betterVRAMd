@@ -706,3 +706,12 @@ and waking state transitions, quarantine after backend failure, process
 retention, and the server command's explicit --sleep-idle-seconds -1 setting.
 The command test uses temporary placeholder files and does not start
 llama-server. All new tests remain unexecuted.
+
+SLEEP FAILURE TEST CONTRACT - 2026-12-03
+----------------------------------------
+Corrected the mocked manager lifecycle tests to match the implemented
+LifecycleController contract. If SLEEP fails but full worker shutdown
+succeeds, the completed inference result remains successful and the next
+request performs a full reload. If cleanup itself raises, the request is
+marked failed. This is a source/test consistency correction only; tests
+remain unexecuted.
