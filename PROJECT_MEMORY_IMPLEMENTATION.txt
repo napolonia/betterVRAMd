@@ -2337,3 +2337,88 @@ Older per-request full-unload statements in PROJECT_CONTEXT.txt were
 corrected where they contradicted the approved asleep-worker lifecycle.
 Historical entries remain only where explicitly labelled superseded.
 
+
+
+
+CONTROLLED VERIFICATION PLAN - PROPOSED, NOT EXECUTED
+------------------------------------------------------
+
+This plan is a safety-gated proposal. It does not authorize any build,
+test, model load, inference run, benchmark or live HTTP request.
+
+GLOBAL SAFETY CONDITIONS
+- Obtain explicit approval separately before the compile stage and
+  before the first runtime/model-load stage.
+- Keep Chrome available for communication; avoid concurrent VS Code,
+  WSL, compilation or inference workloads.
+- Use one worker and one model only. No parallel builds or workloads.
+- Do not use the previously known mmproj model for the first retained
+  sleep test; multimodal projector configurations are intentionally
+  ineligible for retained sleep.
+- Stop immediately if Windows responsiveness degrades, WSL reports
+  memory pressure/OOM, resource reserves cannot be maintained, or
+  process/VMM cleanup becomes uncertain. Do not automatically retry
+  after a system-stability stop.
+- No performance benchmark is part of the initial verification.
+
+GATE 1 - COMPILE ONLY
+1. Confirm the exact betterVRAMd and llama.cpp branch heads.
+2. Reuse the existing CUDA build directory; do not clean/reconfigure
+   or recreate the user's working environment.
+3. Build the custom llama.cpp changes only. Do not start a server,
+   load a model or run inference.
+4. If compilation fails, stop and resolve the compile issue before
+   requesting permission for runtime work.
+
+GATE 2 - LOW-RISK SERVER START
+1. After separate approval, select the smallest available text-only
+   GGUF without mmproj or other unsupported features.
+2. Use a conservative context size and GPU-layer count within the
+   configured 1800 MiB VRAM budget and 4096 MiB RAM budget.
+3. Capture baseline WSL available RAM, configured reserves, GPU free
+   VRAM and process state.
+4. Start one server and check readiness only. Stop if resource use
+   approaches configured limits or system responsiveness changes.
+
+GATE 3 - SINGLE INFERENCE AND SLEEP
+1. Submit one short prompt with a small output-token limit.
+2. Confirm inference completes.
+3. Confirm manager requests SLEEP 2.0 and server reports sleeping.
+4. Confirm the server PID and retained model object remain present.
+5. Confirm context/KV/compute allocations are released and eligible
+   GPU weight backing is released; check GPU memory and host RAM against
+   the expected backup and reserve behavior.
+6. Confirm the model remains registered and the worker state is asleep.
+
+GATE 4 - WAKE AND SECOND INFERENCE
+1. Submit one more short request for the same model.
+2. Confirm wake preflight runs before any weight restoration.
+3. Confirm the server reports awake only after VMM restoration and
+   context recreation complete.
+4. Confirm the same server PID is retained, GPU allocations return,
+   VMM RAM backups are released and the second inference completes.
+5. Confirm the manager requests sleep again after the response.
+
+GATE 5 - FULL UNLOAD AND FAILURE POLICY
+1. Confirm explicit unload/application shutdown stops the complete
+   process group before model mappings are released.
+2. If separately approved, exercise a conservative configured-budget
+   refusal (rather than allocating competing GPU memory) and verify
+   inference remains blocked and recovery follows full unload/reload.
+3. Verify unsupported CPU-only/mmproj configurations use full unload
+   rather than being reported as successfully sleeping.
+4. Do not inject low-level CUDA failures or run stress tests in the
+   initial pass.
+
+PASS CRITERIA
+- No inference runs while the server is sleeping or transitioning.
+- Server PID is retained only across a successful sleep/wake cycle.
+- Awake is reported only after both weights and context are restored.
+- VRAM/RAM limits and reserves are respected by preflight.
+- Failed or uncertain transitions quarantine the worker and lead to
+  full unload; no stale process/model state is reported as usable.
+- Full shutdown verifies process-group exit before releasing mappings.
+
+A successful compile does not prove runtime correctness. A successful
+single sleep/wake cycle does not prove all partial-failure paths; those
+remain separate follow-up work after the first safe pass.
