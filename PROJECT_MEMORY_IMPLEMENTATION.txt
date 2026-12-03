@@ -2246,24 +2246,24 @@ all memory margins remain runtime-unverified.
 
 REMAINING WORK BEFORE PROJECT_MEMORY CAN BE CALLED COMPLETE
 -----------------------------------------------------------
-1. Finish the low-level VMM partial-failure/cleanup review, including
-   CUDA handle/mapping cleanup and all mixed-buffer rollback cases.
-2. Finish the final cross-check of Python lifecycle cleanup and
-   unexpected process-exit handling against the complete source.
-3. Reconcile PROJECT_MEMORY_ARCHITECTURE, PROJECT_MEMORY_IMPLEMENTATION,
-   PROJECT_MEMORY_FUTURE, PROJECT_DEV and PROJECT_ROADMAP.
-4. Prepare the controlled verification plan and explicit pass/fail
-   criteria. No build, test, inference, model load or benchmark may run
-   until the user explicitly authorizes it.
+1. Prepare the controlled verification plan with explicit pass/fail
+   criteria and staged safety gates.
+2. Obtain explicit user approval before any build, test, inference,
+   model load, benchmark or live runtime verification.
+3. Execute the approved verification stages and update all status
+   documents with actual results. Do not mark runtime behavior verified
+   based on static review.
 
 OVERALL:
-    [IN PROGRESS - SOURCE IMPLEMENTATION ADVANCED - UNTESTED]
+    [STATIC REVIEW COMPLETED - SOURCE IMPLEMENTATION ADVANCED -
+     RUNTIME UNVERIFIED]
 
-Server resource recreation and the Python lifecycle/HTTP contracts have
-now received a static review. One retained-wake placement issue was
-corrected in source. Remaining low-level failure-path review,
-documentation reconciliation and all runtime verification are
-outstanding.
+The server resource recreation, Python lifecycle/HTTP contracts,
+low-level VMM rollback/cleanup paths and process-group teardown have
+received a static review. Retained-wake placement and combined resource
+budget corrections are committed. Documentation has been reconciled.
+PROJECT_MEMORY remains IN PROGRESS until controlled runtime verification
+is explicitly approved and completed.
 
 
 COMBINED RESOURCE-BUDGET PREFLIGHT CORRECTION - 2026-12-03
@@ -2288,4 +2288,52 @@ The custom llama.cpp branch has now been corrected:
 This aligns retained wake preflight with the documented resource
 planning limits. It is a static source correction only; no build,
 test, inference, model load or benchmark has been performed.
+
+
+
+LOW-LEVEL VMM AND PROCESS CLEANUP REVIEW - 2026-12-03
+-----------------------------------------------------
+STATUS:
+    [STATIC REVIEW COMPLETED - NOT RUNTIME VERIFIED]
+
+The low-level review traced:
+- Aggregate backup-size overflow checks and RAM/reserve preflight
+  before per-buffer backup allocation.
+- Per-buffer prepare/commit sleep phases and rollback of all buffers
+  when any prepare or commit step fails.
+- VMM restore mapping, access setup, copy/synchronization and physical
+  handle release. A failed restore retains enough state for safe retry
+  only when the buffer remains in a valid sleeping state.
+- Mixed-buffer wake reconciliation: already-restored buffers are put
+  back to sleep before a retry is classified safe.
+- Destruction of active and sleeping VMM buffers without using cudaFree
+  on VMM-reserved addresses.
+- Failed CUDA cleanup retains an orphan resource record; later VMM
+  buffer creation retries orphan cleanup and refuses new VMM allocation
+  while prior cleanup remains incomplete.
+- WorkerProcess sends SIGTERM, verifies the entire process group exits,
+  escalates to SIGKILL when configured, reaps the direct child and
+  preserves process references if complete cleanup cannot be verified.
+- Failed startup uses process-group cleanup; unexpected process exit
+  is reported as cleanup_required and resolved before the next request.
+
+No obvious state-loss path was found in the reviewed source. The orphan
+cleanup path intentionally retains resource records when CUDA teardown
+cannot be confirmed. These conclusions are static only.
+
+DOCUMENTATION RECONCILIATION
+----------------------------
+The active sleep/wake rules and combined RAM/VRAM cap behavior have
+been reconciled across:
+- PROJECT_MEMORY_ARCHITECTURE.txt
+- PROJECT_MEMORY_IMPLEMENTATION.txt
+- PROJECT_MEMORY_FUTURE.txt (the approved VRAM-capacity item is marked
+  promoted, not an unapproved future idea)
+- PROJECT_CONTEXT.txt
+- PROJECT_DEV.txt
+- PROJECT_ROADMAP.txt
+
+Older per-request full-unload statements in PROJECT_CONTEXT.txt were
+corrected where they contradicted the approved asleep-worker lifecycle.
+Historical entries remain only where explicitly labelled superseded.
 
