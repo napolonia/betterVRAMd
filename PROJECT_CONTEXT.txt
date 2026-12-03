@@ -1994,8 +1994,13 @@ verification conditions.
 
 13.2 INFERENCE CLEANUP
 
-Every inference request must attempt worker shutdown regardless
-of whether inference succeeds or fails.
+Every inference request must attempt manager-controlled SLEEP 2.0 when
+the model is eligible, regardless of whether inference succeeds or fails.
+
+Successful sleep releases context/KV/compute allocations and eligible
+model-weight physical VRAM backing while retaining the sleeping
+worker/server and model object. Full worker shutdown is required when
+sleep is unsupported, fails or cleanup is uncertain.
 
 Cleanup must not depend on:
 
@@ -2007,8 +2012,8 @@ Cleanup must not depend on:
 Inference resource cleanup has priority over unrelated component
 cleanup.
 
-A failure in one component must not prevent an attempt to stop
-the inference worker.
+A failure in one component must not prevent the required sleep attempt
+or the full-shutdown fallback when sleep cannot be confirmed.
 
 13.3 MEMORY CLEANUP
 
