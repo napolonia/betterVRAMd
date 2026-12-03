@@ -646,8 +646,10 @@ Model residency does not extend to:
 - Queue lifetime.
 - Model registration lifetime.
 
-Each inference request independently follows the complete
-load-infer-unload lifecycle.
+Each inference request follows the complete physical-residency cycle:
+load or wake, infer, then request SLEEP 2.0. If sleep is unsupported
+or fails, fully unload the worker/model. The worker and model objects
+may remain alive between requests only when the model is safely asleep.
 
 06.6 OS CACHE REUSE IS OPPORTUNISTIC
 
@@ -1142,14 +1144,12 @@ llama-server provides:
 - Sequential inference requests while the server remains active.
 - Health and readiness endpoints.
 
-betterVRAMd uses a temporary server lifecycle.
-
-Each betterVRAMd inference request receives its own server process
-and model-loading lifecycle.
-
-Although llama-server supports persistent model residency and
-multiple sequential requests, betterVRAMd does not use those
-capabilities to retain a loaded model between requests.
+betterVRAMd uses a manager-controlled persistent server process for
+eligible same-model requests. The server and llama_model may remain
+alive between requests while SLEEP 2.0 has released eligible physical
+VRAM backing and context-dependent allocations. A new process and full
+model load are required when sleep is unsupported, fails, the model
+changes, or the application shuts down.
 
 10.2 BACKEND-INDEPENDENT INTERFACE
 
@@ -2544,7 +2544,11 @@ llama-server
 Inference Result
         |
         v
-Worker Shutdown and Cleanup
+Manager requests SLEEP 2.0
+        |
+        +---- Success: retain asleep worker/model for same-model wake
+        |
+        +---- Failure/unsupported: full worker shutdown and cleanup
 
 The HTTP API and Web Interface remain separate application
 integration components. The Web Interface communicates through
@@ -2555,10 +2559,15 @@ The following restrictions apply to every interface:
 - Only one inference model may be active.
 - Only one inference worker may be active.
 - Resource evaluation precedes model loading.
-- Every inference request triggers backend cleanup.
+- Every inference request triggers a manager-controlled SLEEP 2.0
+  attempt when the model is eligible.
+- Full backend shutdown is required for unsupported/failed sleep,
+  model switching, explicit unload and application shutdown.
 - Inference requests must respect scheduler coordination.
 - Resource ownership remains within established components.
-- No interface may keep the backend resident between requests.
+- No interface may keep model-related physical VRAM backing or
+  context allocations resident between requests; retained sleeping
+  worker/model objects are allowed.
 
 16.8 IMPLEMENTATION STATUS
 
@@ -2930,7 +2939,8 @@ Model loading is an internal operation performed as part of
 an inference request.
 
 An administrative unload or cleanup operation may be provided
-for recovery, but it must not establish persistent model residency.
+for recovery, but it must not establish persistent awake or
+physical-VRAM-resident model state.
 
 Exact command syntax and additional options remain subject
 to implementation design.
