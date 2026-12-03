@@ -1,12 +1,12 @@
+"""Maintain persistent metadata for registered local GGUF models."""
 
-"""Maintain metadata for registered local GGUF models."""
-
+import json
+import os
+import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-#One important note: This uses filename-prefix matching. It supports your current naming convention,
-#  but we should later verify that the projector association is unambiguous.
 
 @dataclass
 class ModelInfo:
@@ -23,34 +23,146 @@ class ModelInfo:
 
 
 class ModelRegistry:
-    """Maintain metadata for registered local models."""
+    """Maintain model registrations independently of model residency."""
 
-    def __init__(self, model_directory: Path):
+    MANIFEST_VERSION = 1
+
+    def __init__(
+        self,
+        model_directory: Path,
+        registry_file: Path | None = None,
+    ):
         self.model_directory = model_directory.expanduser()
+        self.registry_file = (
+            registry_file.expanduser() if registry_file is not None else None
+        )
         self.models: dict[str, ModelInfo] = {}
+        self._load()
+
+    def _load(self) -> None:
+        """Restore registrations without opening or mapping model weights."""
+        if self.registry_file is None or not self.registry_file.exists():
+            return
+
+        try:
+            payload = json.loads(self.registry_file.read_text(encoding="utf-8"))
+            if (
+                not isinstance(payload, dict)
+                or payload.get("version") != self.MANIFEST_VERSION
+                or not isinstance(payload.get("models"), list)
+            ):
+                raise ValueError("unsupported registry manifest format")
+
+            restored: dict[str, ModelInfo] = {}
+            for entry in payload["models"]:
+                if not isinstance(entry, dict):
+                    raise ValueError("model registry entries must be objects")
+
+                name = entry["name"]
+                path = Path(entry["path"]).expanduser()
+                size_bytes = entry["size_bytes"]
+                model_format = entry["format"]
+                registered_at = entry["registered_at"]
+                mmproj_value = entry.get("mmproj_path")
+
+                if (
+                    not isinstance(name, str)
+                    or not name
+                    or not isinstance(size_bytes, int)
+                    or isinstance(size_bytes, bool)
+                    or size_bytes < 0
+                    or model_format != "gguf"
+                    or not isinstance(registered_at, (int, float))
+                ):
+                    raise ValueError("invalid model registry entry")
+                if name in restored:
+                    raise ValueError(f"duplicate registered model: {name}")
+
+                restored[name] = ModelInfo(
+                    name=name,
+                    path=path,
+                    size_bytes=size_bytes,
+                    format=model_format,
+                    registered_at=float(registered_at),
+                    mmproj_path=(
+                        Path(mmproj_value).expanduser()
+                        if mmproj_value is not None
+                        else None
+                    ),
+                )
+            self.models = restored
+        except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise RuntimeError(
+                f"Could not load model registry '{self.registry_file}': {exc}"
+            ) from exc
+        except ValueError as exc:
+            raise RuntimeError(
+                f"Invalid model registry '{self.registry_file}': {exc}"
+            ) from exc
+
+    def _save(self) -> None:
+        """Atomically persist registration metadata, never model contents."""
+        if self.registry_file is None:
+            return
+
+        self.registry_file.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "version": self.MANIFEST_VERSION,
+            "models": [
+                {
+                    "name": model.name,
+                    "path": str(model.path),
+                    "size_bytes": model.size_bytes,
+                    "format": model.format,
+                    "registered_at": model.registered_at,
+                    "mmproj_path": (
+                        str(model.mmproj_path)
+                        if model.mmproj_path is not None
+                        else None
+                    ),
+                }
+                for model in self.models.values()
+            ],
+        }
+
+        temporary_path = None
+        try:
+            descriptor, temporary_name = tempfile.mkstemp(
+                prefix=f".{self.registry_file.name}.",
+                suffix=".tmp",
+                dir=self.registry_file.parent,
+                text=True,
+            )
+            temporary_path = Path(temporary_name)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+                json.dump(payload, file, indent=2)
+                file.write("\n")
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temporary_path, self.registry_file)
+        except OSError as exc:
+            raise RuntimeError(
+                f"Could not save model registry '{self.registry_file}': {exc}"
+            ) from exc
+        finally:
+            if temporary_path is not None:
+                try:
+                    temporary_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def _find_projector(self, model_path: Path) -> Path | None:
         """Find a matching multimodal projector, if available."""
-
         prefix = f"mmproj-{model_path.stem}"
-
-        candidates = sorted(
-            model_path.parent.glob(f"{prefix}*.gguf")
-        )
-
+        candidates = sorted(model_path.parent.glob(f"{prefix}*.gguf"))
         return candidates[0].resolve() if candidates else None
 
     def register(self, path: str | Path) -> ModelInfo:
         model_path = Path(path).expanduser().resolve()
-
         if not model_path.is_file():
-            raise FileNotFoundError(
-                f"Model file not found: {model_path}"
-            )
-
+            raise FileNotFoundError(f"Model file not found: {model_path}")
         if model_path.suffix.lower() != ".gguf":
             raise ValueError("Only GGUF models are supported.")
-
         if model_path.name.lower().startswith("mmproj-"):
             raise ValueError(
                 "Multimodal projectors cannot be registered "
@@ -58,11 +170,11 @@ class ModelRegistry:
             )
 
         name = model_path.stem
-
         if name in self.models:
-            raise ValueError(f"Model already registered: {name}")
-
-        mmproj_path = self._find_projector(model_path)
+            existing = self.models[name]
+            if existing.path.expanduser().resolve() == model_path:
+                return existing
+            raise ValueError(f"Model name conflict: {name}")
 
         info = ModelInfo(
             name=name,
@@ -70,22 +182,29 @@ class ModelRegistry:
             size_bytes=model_path.stat().st_size,
             format="gguf",
             registered_at=time.time(),
-            mmproj_path=mmproj_path,
+            mmproj_path=self._find_projector(model_path),
         )
-
         self.models[name] = info
+        try:
+            self._save()
+        except Exception:
+            del self.models[name]
+            raise
         return info
 
     def unregister(self, name: str) -> None:
         if name not in self.models:
             raise KeyError(f"Unknown model: {name}")
-
-        del self.models[name]
+        removed = self.models.pop(name)
+        try:
+            self._save()
+        except Exception:
+            self.models[name] = removed
+            raise
 
     def get(self, name: str) -> ModelInfo:
         if name not in self.models:
             raise KeyError(f"Unknown model: {name}")
-
         return self.models[name]
 
     def list_models(self) -> list[dict]:
@@ -102,13 +221,10 @@ class ModelRegistry:
             for model in self.models.values()
         ]
 
-    
     def discover(self) -> list[Path]:
         """Find main GGUF files without registering them."""
-
         if not self.model_directory.exists():
             return []
-
         return sorted(
             path
             for path in self.model_directory.glob("*.gguf")
