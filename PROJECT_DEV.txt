@@ -1495,3 +1495,15 @@ identified in the reviewed paths.
 STATUS: IMPLEMENTED, STATICALLY REVIEWED, NOT RUNTIME VERIFIED.
 No tests, builds, model loads, inference, benchmarks or live HTTP requests
 were run. Next step is a user-approved, controlled verification plan.
+
+
+CONTEXT TOKEN-COUNT CORRECTION - 2026-12-03
+-------------------------------------------
+- Static comparison against llama.cpp server-context.cpp found that the
+  /completion path tokenizes prompts with special-token insertion enabled,
+  while /tokenize defaults add_special to false.
+- The structured-message preflight now explicitly sends add_special=true
+  and parse_special=true so its count includes the BOS/special tokens used
+  by the completion path. This avoids underestimating prompt context usage.
+- Source-level correction only; no tests, builds, live HTTP requests or
+  inference were performed.
