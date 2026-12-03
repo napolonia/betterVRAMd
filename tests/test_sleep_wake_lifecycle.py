@@ -1,0 +1,90 @@
+"""Mock-only tests for retained SLEEP 2.0 / WAKE orchestration."""
+
+from threading import RLock
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from vramd.core.lifecycle import LifecycleController
+
+
+@pytest.fixture
+def controller():
+    """Build a lifecycle controller shell without starting a worker."""
+    instance = LifecycleController.__new__(LifecycleController)
+    instance._lock = RLock()
+    instance.registry = Mock()
+    instance.registry.get.return_value = object()
+    instance.cache = Mock()
+    instance.metadata_inspector = Mock()
+    instance.layer_selector = Mock()
+    instance.config = SimpleNamespace(gpu_offload="auto")
+    instance.worker = Mock()
+    instance.worker.is_running = True
+    instance.worker.is_quarantined = False
+    instance.worker.backend = object()
+    instance.worker.is_asleep = True
+    instance._active_model = "example"
+    instance._active_gpu_layers = 4
+    instance._active_gpu_policy = "auto"
+    instance.inspect_model = Mock(return_value={"metadata": {}})
+    return instance
+
+
+def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
+    estimate = SimpleNamespace(estimated_vram_mb=500)
+    controller.layer_selector.estimator.estimate.return_value = estimate
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
+
+    backend = controller.prepare_model_for_inference(
+        "example", budget, gpu="auto"
+    )
+
+    assert backend is controller.worker.backend
+    controller.worker.wake_model.assert_called_once_with()
+    controller.shutdown = Mock()
+    controller._load_with_recovery = Mock()
+    controller.shutdown.assert_not_called()
+    controller._load_with_recovery.assert_not_called()
+
+
+def test_failed_retained_wake_falls_back_to_full_reload(controller):
+    estimate = SimpleNamespace(estimated_vram_mb=500)
+    controller.layer_selector.estimator.estimate.return_value = estimate
+    controller.worker.wake_model.side_effect = RuntimeError("wake failed")
+    controller.shutdown = Mock()
+    recovered_backend = object()
+    controller._load_with_recovery = Mock(return_value=recovered_backend)
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
+
+    backend = controller.prepare_model_for_inference(
+        "example", budget, gpu="auto"
+    )
+
+    assert backend is recovered_backend
+    controller.shutdown.assert_called_once_with()
+    controller._load_with_recovery.assert_called_once_with(
+        name="example", budget=budget, gpu="auto"
+    )
+
+
+def test_sleep_failure_shuts_down_retained_worker(controller):
+    controller.worker.sleep_model.side_effect = RuntimeError("sleep failed")
+    controller.shutdown = Mock()
+
+    result = controller.sleep_model("example")
+
+    assert result is False
+    controller.worker.sleep_model.assert_called_once_with()
+    controller.shutdown.assert_called_once_with()
+
+
+def test_sleep_success_retains_worker(controller):
+    controller.shutdown = Mock()
+
+    result = controller.sleep_model("example")
+
+    assert result is True
+    controller.worker.sleep_model.assert_called_once_with()
+    controller.shutdown.assert_not_called()
