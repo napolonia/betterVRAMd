@@ -11,6 +11,7 @@ class ModelMemoryEstimate:
     gpu_layers: int
     total_layers: int
     context_size: int
+    parallel_requests: int
     estimated_ram_mb: float
     estimated_vram_mb: float
     estimated_kv_ram_mb: float
@@ -31,14 +32,23 @@ class ModelMemoryEstimator:
 
     LAYER_PATTERN = re.compile(r"(?:^|\\.)blk\\.(\\d+)(?:\\.|$)")
 
-    def __init__(self, context_size: int = 2048):
-        if (
-            isinstance(context_size, bool)
-            or not isinstance(context_size, int)
-            or context_size <= 0
+    def __init__(
+        self,
+        context_size: int = 2048,
+        parallel_requests: int = 1,
+    ):
+        for name, value in (
+            ("context_size", context_size),
+            ("parallel_requests", parallel_requests),
         ):
-            raise ValueError("context_size must be a positive integer.")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value <= 0
+            ):
+                raise ValueError(f"{name} must be a positive integer.")
         self.context_size = context_size
+        self.parallel_requests = parallel_requests
 
     @staticmethod
     def _positive_int(value) -> int | None:
@@ -125,6 +135,7 @@ class ModelMemoryEstimator:
         total_bytes = (
             bytes_per_token_per_layer
             * self.context_size
+            * self.parallel_requests
             * block_count
         )
 
@@ -133,6 +144,7 @@ class ModelMemoryEstimator:
         gpu_bytes = (
             bytes_per_token_per_layer
             * self.context_size
+            * self.parallel_requests
             * gpu_block_count
         )
         return total_bytes - gpu_bytes, gpu_bytes
@@ -323,6 +335,7 @@ class ModelMemoryEstimator:
             gpu_layers=gpu_layers,
             total_layers=total_layers,
             context_size=self.context_size,
+            parallel_requests=self.parallel_requests,
             estimated_ram_mb=round(estimated_ram_mb, 2),
             estimated_vram_mb=round(estimated_vram_mb, 2),
             estimated_kv_ram_mb=round(estimated_kv_ram_mb, 2),
