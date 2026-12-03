@@ -117,6 +117,17 @@ class ModelMemoryEstimator:
             return None
         return result if result > 0 else None
 
+    @staticmethod
+    def _is_finite_number(value) -> bool:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        try:
+            return math.isfinite(value)
+        except OverflowError:
+            # Very large Python integers cannot be converted to float by
+            # math.isfinite; treat malformed byte counts as invalid.
+            return False
+
     @classmethod
     def _get_layer_count(cls, metadata: dict) -> int:
         architecture = metadata.get("architecture")
@@ -443,9 +454,8 @@ class ModelMemoryEstimator:
         warnings = []
         tensor_bytes = metadata.get("tensor_bytes")
         if (
-            isinstance(tensor_bytes, bool)
-            or not isinstance(tensor_bytes, (int, float))
-            or not math.isfinite(tensor_bytes)
+            not isinstance(metadata, dict)
+            or not self._is_finite_number(tensor_bytes)
             or tensor_bytes <= 0
             or (
                 isinstance(tensor_bytes, float)
@@ -494,9 +504,7 @@ class ModelMemoryEstimator:
                     raise ValueError("Invalid tensor metadata encountered.")
 
                 if (
-                    isinstance(raw_size_bytes, bool)
-                    or not isinstance(raw_size_bytes, (int, float))
-                    or not math.isfinite(raw_size_bytes)
+                    not self._is_finite_number(raw_size_bytes)
                     or raw_size_bytes < 0
                     or (
                         isinstance(raw_size_bytes, float)
