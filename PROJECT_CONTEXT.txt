@@ -363,19 +363,14 @@ identified. It should not be recreated or retained unnecessarily.
 
 03.5 DEVELOPMENT ENVIRONMENT
 
-Chrome must remain available during development because it is used
-to communicate with ChatGPT.
+The earlier requirement to keep Chrome open during development is no
+longer current. The user confirmed that a Windows NVIDIA driver update
+improved the prior Optimus/driver behavior and Chrome no longer needs to
+remain open for development.
 
-The target machine is sensitive to combined memory pressure from:
-
-- Chrome.
-- VS Code.
-- WSL2.
-- Inference workloads.
-
-Development procedures must prioritize system stability.
-
-Avoid unnecessary memory-intensive workloads.
+The target machine still has limited system resources. Development
+procedures must prioritize system stability and avoid unnecessary
+memory-intensive workloads.
 
 ===============================================================================
 
