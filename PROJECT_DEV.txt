@@ -1482,3 +1482,16 @@ STATIC REVIEW FOLLOW-UP - 2026-12-03
   utility HTTP side effects before the normal generation validation.
 - Static source review only. No tests, builds, model loads, inference or
   live HTTP requests were performed.
+
+
+STATIC REVIEW CLOSURE - 2026-12-03
+----------------------------------
+The planned static review of structured-message validation, context trimming,
+llama-server utility response handling, manager dispatch and logging setup
+is complete. One issue was corrected: generation options are now validated
+before template/tokenization requests. No additional source-level blocker was
+identified in the reviewed paths.
+
+STATUS: IMPLEMENTED, STATICALLY REVIEWED, NOT RUNTIME VERIFIED.
+No tests, builds, model loads, inference, benchmarks or live HTTP requests
+were run. Next step is a user-approved, controlled verification plan.
