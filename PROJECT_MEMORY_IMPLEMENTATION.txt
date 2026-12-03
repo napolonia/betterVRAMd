@@ -2944,3 +2944,15 @@ SERVER QUEUE TRANSITION REVIEW - 2026-12-03:
   caller waiting forever if the queue stops before the operation executes.
 - Static review found no new queue serialization defect. These queue semantics
   have not been exercised by a real concurrent sleep/wake run in this project.
+
+
+SUPPORTED-PLACEMENT FALLBACK CLARIFICATION:
+- llama_model_collect_vmm_weight_buffers requires at least one CUDA VMM
+  weight buffer on one physical CUDA device. CPU/host weight buffers may
+  remain resident, but a CPU-only model, CUDA weights not backed by VMM,
+  multiple physical CUDA devices, or another unsupported non-host weight
+  buffer refuses retained sleep.
+- This is fail-closed by design. The server returns sleep failure, and
+  betterVRAMd stops the worker and releases the cache mapping rather than
+  pretending the model entered retained sleep. It is not a retained-wake
+  retry case.
