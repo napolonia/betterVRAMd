@@ -165,7 +165,21 @@ class ModelRegistry:
     def _find_projector(self, model_path: Path) -> Path | None:
         """Find a matching multimodal projector, if available."""
         prefix = f"mmproj-{model_path.stem}"
-        candidates = sorted(model_path.parent.glob(f"{prefix}*.gguf"))
+        candidates = sorted(
+            candidate
+            for candidate in model_path.parent.glob(f"{prefix}*.gguf")
+            if (
+                candidate.stem == prefix
+                or candidate.stem.startswith(f"{prefix}-")
+                or candidate.stem.startswith(f"{prefix}_")
+            )
+        )
+        if len(candidates) > 1:
+            names = ", ".join(candidate.name for candidate in candidates)
+            raise ValueError(
+                "Multiple matching multimodal projectors were found: "
+                f"{names}. Specify one explicitly with --mmproj."
+            )
         return candidates[0].resolve() if candidates else None
 
     def register(

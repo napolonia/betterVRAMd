@@ -15,6 +15,11 @@ def register_commands(subparsers) -> None:
     )
     run.add_argument("prompt", help="Input prompt.")
     run.add_argument(
+        "--force",
+        action="store_true",
+        help="Attempt loading despite definite model/projector metadata mismatches; resource limits still apply.",
+    )
+    run.add_argument(
         "-n", "--predict",
         type=int,
         default=None,
@@ -32,6 +37,11 @@ def register_commands(subparsers) -> None:
         help="Registered model name or GGUF file path (defaults to the selected model).",
     )
     chat.add_argument(
+        "--force",
+        action="store_true",
+        help="Attempt loading despite definite model/projector metadata mismatches; resource limits still apply.",
+    )
+    chat.add_argument(
         "-n", "--predict",
         type=int,
         default=512,
@@ -46,6 +56,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             model=args.model,
             prompt=args.prompt,
             max_tokens=args.predict,
+            force=args.force,
         )
         print(result.text)
         return 0
@@ -84,6 +95,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     model=args.model,
                     messages=pending_messages,
                     max_tokens=args.predict,
+                    force=args.force,
                 )
             except Exception as exc:
                 report_error(exc, getattr(args, "debug", app.config.debug))

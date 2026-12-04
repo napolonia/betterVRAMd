@@ -783,4 +783,18 @@ Project : betterVRAMd Development Style: Incremental and Resource-Conscious Impl
 - Backend rejection after a forced attempt must be surfaced as a load failure;
   never claim compatibility from metadata or from the fact that an attempt ran.
 
+
+02.8 MMPROJ PREFLIGHT AND FORCE OVERRIDE
+
+- Compatibility preflight may reject definite model/projector metadata
+  contradictions. Unknown metadata remains unverified and must be reported.
+- `--force` is a per-load/per-inference override for compatibility rejection
+  only; it is not persisted.
+- The flag must not bypass file validation, combined RAM/VRAM estimates,
+  configured budgets, free-memory reserves, or lifecycle protections.
+- A forced llama.cpp load failure must be surfaced as a load failure with the
+  backend diagnostic. A successful process start alone is not proof of image
+  inference compatibility.
+- Do not claim tests passed until they have actually been run.
+
 =============================================================================== END OF PROJECT DEVELOPMENT WORKFLOW

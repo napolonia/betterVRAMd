@@ -1,5 +1,6 @@
 """Mock-only tests for retained SLEEP 2.0 / WAKE orchestration."""
 
+from pathlib import Path
 from threading import RLock
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -422,7 +423,83 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         name="example",
         budget=budget,
         gpu="auto",
+        force=False,
     )
+
+
+def test_definite_projector_mismatch_requires_force(controller):
+    controller.registry.get.return_value = SimpleNamespace(
+        mmproj_path=Path("/tmp/projector.gguf")
+    )
+    controller.inspect_model.return_value = {
+        "mmproj_compatibility": "definite_mismatch",
+        "mmproj_compatibility_reasons": ["projection dimensions differ"],
+    }
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
+
+    with pytest.raises(RuntimeError, match="Use --force"):
+        controller.prepare_model_for_inference("example", budget, gpu="auto")
+
+    controller.worker.wake_model.assert_not_called()
+    controller.layer_selector.estimator.estimate.assert_not_called()
+
+
+def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
+    controller.registry.get.return_value = SimpleNamespace(
+        mmproj_path=Path("/tmp/projector.gguf")
+    )
+    controller.inspect_model.return_value = {
+        "mmproj_compatibility": "definite_mismatch",
+        "mmproj_compatibility_reasons": ["projection dimensions differ"],
+    }
+    controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
+        estimated_vram_mb=999
+    )
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=False)
+    )
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
+
+    with pytest.raises(RuntimeError, match="not feasible"):
+        controller.prepare_model_for_inference(
+            "example", budget, gpu="auto", force=True
+        )
+
+    controller.select_model_configuration.assert_called_once_with(
+        name="example", budget=budget, gpu="auto"
+    )
+    controller.worker.wake_model.assert_not_called()
+
+
+def test_forced_backend_rejection_is_reported_as_projector_load_failure(
+    controller,
+):
+    controller._active_model = None
+    controller.worker.is_running = False
+    controller.worker.backend = None
+    controller.registry.get.return_value = SimpleNamespace(
+        mmproj_path=Path("/tmp/projector.gguf")
+    )
+    controller.inspect_model.return_value = {
+        "mmproj_compatibility": "definite_mismatch",
+        "mmproj_compatibility_reasons": ["projection dimensions differ"],
+    }
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True, gpu_layers=1)
+    )
+    controller.cache.list_cached.return_value = []
+    controller._has_tracked_worker = Mock(return_value=False)
+    controller._load_with_recovery = Mock(
+        side_effect=RuntimeError("llama-server rejected projector")
+    )
+
+    with pytest.raises(RuntimeError, match="llama.cpp could not load"):
+        controller.prepare_model_for_inference(
+            "example",
+            SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700),
+            gpu="auto",
+            force=True,
+        )
 
 
 def test_mmproj_http_409_refusal_quarantines_and_fully_unloads_worker(

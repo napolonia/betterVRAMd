@@ -356,6 +356,8 @@ class VRAMdManager:
         self,
         model: str | None = None,
         gpu: str | float | None = None,
+        *,
+        force: bool = False,
     ) -> str:
         """Load or wake a model without submitting an inference request."""
         with self._operation_lock:
@@ -379,6 +381,7 @@ class VRAMdManager:
                 name=model_name,
                 budget=budget,
                 gpu=gpu,
+                force=force,
             )
             return model_name
 
@@ -454,6 +457,7 @@ class VRAMdManager:
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        force: bool = False,
     ) -> InferenceResult:
         """Execute one inference request using the requested model."""
 
@@ -493,6 +497,7 @@ class VRAMdManager:
                 top_p=top_p,
                 stop=stop,
                 timeout=timeout,
+                force=force,
             )
 
 
@@ -507,6 +512,7 @@ class VRAMdManager:
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        force: bool = False,
     ) -> InferenceResult:
         """Submit and execute one synchronous inference request."""
 
@@ -527,6 +533,7 @@ class VRAMdManager:
             top_p=top_p,
             stop=stop,
             timeout=timeout,
+            force=force,
         )
 
         try:
@@ -595,6 +602,7 @@ class VRAMdManager:
                     name=request.model_name,
                     budget=budget,
                     gpu=self.config.gpu_offload,
+                    force=request.force,
                 )
                 model_ready = True
                 logger.info("Model %s is ready; beginning inference request %s", request.model_name, request.request_id)

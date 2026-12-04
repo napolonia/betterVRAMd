@@ -1569,3 +1569,56 @@ STATUS
 - Design agreed by user on 2026-12-04.
 - Not implemented. No projector registration, multimodal load, or image
   inference was performed as part of this design decision.
+
+2026-12-04 IMPLEMENTATION — MMPROJ PREFLIGHT AND FORCE OVERRIDE
+==================================================================
+
+IMPLEMENTED (REGRESSION TESTS ADDED AND EXECUTED)
+- Added metadata-only projector classification in `vramd.models.mmproj`:
+  definite structural mismatch, structurally compatible but unverified, or
+  unverified when available metadata cannot establish a relationship.
+- Current architecture-specific dimension rule is deliberately narrow: for
+  `qwen3vl_merger`, compare `clip.vision.projection_dim` with the model's
+  architecture-specific `embedding_length`. A mismatch is definite; a match
+  remains unverified for exact fine-tune provenance and runtime behaviour.
+- A declared `general.type` other than `mmproj` is a definite mismatch.
+  Missing/unknown metadata is reported as unverified, not guessed compatible.
+- `model inspect` now reports projector compatibility and its reasons.
+- Load preflight rejects definite mismatches by default. `--force` is available
+  on `model load`, `run`, and `chat` to attempt the backend load despite that
+  compatibility rejection. The override is per invocation and is not saved in
+  the registry.
+- Forced backend failures are reported explicitly as a failed llama.cpp
+  model/projector load attempt, preserving the underlying diagnostic.
+- Conservative sidecar discovery now rejects multiple candidates and asks the
+  user to specify one with `--mmproj`; it no longer silently picks the first.
+
+NON-OVERRIDABLE SAFETY
+- The force flag only affects compatibility-policy rejection. It does not
+  change model/projector file checks, combined RAM/VRAM estimation, GPU-layer
+  selection, configured memory limits, free-memory reserves, or lifecycle
+  protections. Resource selection still has to return a feasible estimate
+  before cache creation or worker startup.
+- The `force` intent is carried with queued inference requests so `run` and
+  `chat` use the same guarded load path as `model load`.
+- A currently awake worker is not reparsed on every inference request; a real
+  successful backend load already established that the pair loaded.
+
+VALIDATION STATUS
+- `git diff --check`: passed.
+- Python syntax compilation (`compileall`): passed.
+- New/updated regression tests cover compatibility classification, ambiguous
+  sidecar discovery, default mismatch refusal, force not bypassing an
+  infeasible VRAM configuration, force propagation, and backend rejection.
+- Focused lifecycle/registry/manager/mmproj tests: 70 passed.
+- Full Python suite: 108 passed.
+- No model/projector registration, multimodal load, or image inference was
+  performed. Runtime compatibility remains unverified.
+
+KNOWN LIMITATION / NEXT
+- Architecture-specific compatibility rules are intentionally incomplete.
+  Unknown combinations remain unverified and are logged; do not broaden the
+  mapping without evidence from llama.cpp metadata/loader behaviour.
+- Next: run the focused and full regression suites after approval, resolve any
+  failures, then review CLI diagnostics and the actual forced backend-rejection
+  message path. A real multimodal load/image test remains separately gated.

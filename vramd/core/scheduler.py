@@ -42,6 +42,7 @@ class InferenceRequest:
     top_p: float = 0.95
     stop: tuple[str, ...] | None = None
     timeout: float | None = None
+    force: bool = False
 
 
 class InferenceScheduler:
@@ -74,6 +75,7 @@ class InferenceScheduler:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         messages: Sequence[Mapping[str, str]] | None = None,
+        force: bool = False,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
         with self._lock:
@@ -188,6 +190,9 @@ class InferenceScheduler:
 
             request_id = next(self._request_ids)
 
+            if not isinstance(force, bool):
+                raise TypeError("force must be a boolean.")
+
             request = InferenceRequest(
                 request_id=request_id,
                 model_name=model_name,
@@ -199,6 +204,7 @@ class InferenceScheduler:
                 top_p=top_p,
                 stop=stop,
                 timeout=timeout,
+                force=force,
             )
 
             sequence = next(self._sequence)

@@ -73,7 +73,7 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
 
     assert returned is completed
     assert order.mock_calls == [
-        call.prepare(name="example", budget=manager.get_resource_budget.return_value, gpu="auto"),
+        call.prepare(name="example", budget=manager.get_resource_budget.return_value, gpu="auto", force=False),
         call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, stop=None, timeout=None),
         call.sleep("example"),
     ]
@@ -276,6 +276,7 @@ def test_load_model_delegates_to_lifecycle_without_inference(manager):
         name="example",
         budget=budget,
         gpu="auto",
+        force=False,
     )
     manager.lifecycle.backend.generate.assert_not_called()
 
@@ -293,6 +294,7 @@ def test_load_model_uses_default_when_name_is_omitted(manager):
         name="example",
         budget=budget,
         gpu="auto",
+        force=False,
     )
 
 
@@ -312,7 +314,18 @@ def test_run_uses_persisted_default_when_model_is_omitted(manager):
         top_p=0.95,
         stop=None,
         timeout=None,
+        force=False,
     )
+
+
+def test_run_passes_force_to_inference_execution(manager):
+    manager.model_registry.default_model = "example"
+    manager._execute_inference = Mock(return_value="result")
+
+    result = manager.run(prompt="hello", force=True)
+
+    assert result == "result"
+    assert manager._execute_inference.call_args.kwargs["force"] is True
 
 
 def test_run_without_model_or_default_fails_clearly(manager):
@@ -427,6 +440,7 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
         name="example",
         budget=manager.get_resource_budget.return_value,
         gpu="auto",
+        force=False,
     )
     assert manager.lifecycle.backend.generate.call_count == 2
     manager.lifecycle.sleep_model.assert_called_once_with("example")

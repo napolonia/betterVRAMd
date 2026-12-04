@@ -10,6 +10,7 @@ from vramd.inference.base import InferenceBackend
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimate
 from vramd.models.metadata import ModelMetadataInspector
+from vramd.models.mmproj import assess_projector_compatibility
 from vramd.models.registry import ModelInfo, ModelRegistry
 from vramd.models.selector import ModelLayerSelector
 from vramd.worker.process import WorkerProcess
@@ -124,10 +125,25 @@ class LifecycleController:
             self.registry.unregister(name)
 
     def inspect_model(self, name: str) -> dict:
-        """Inspect GGUF metadata without loading model weights."""
+        """Inspect model and optional projector metadata without loading weights."""
         with self._lock:
             model = self.registry.get(name)
-            return self.metadata_inspector.inspect(model.path)
+            metadata = self.metadata_inspector.inspect(model.path)
+            if model.mmproj_path is not None:
+                if not model.mmproj_path.is_file():
+                    raise FileNotFoundError(
+                        f"Configured multimodal projector not found: "
+                        f"{model.mmproj_path}"
+                    )
+                projector = self.metadata_inspector.inspect(model.mmproj_path)
+                compatibility = assess_projector_compatibility(
+                    metadata, projector
+                )
+                metadata["mmproj_compatibility"] = compatibility.status
+                metadata["mmproj_compatibility_reasons"] = list(
+                    compatibility.reasons
+                )
+            return metadata
 
     def select_model_configuration(
         self,
@@ -169,6 +185,8 @@ class LifecycleController:
         name: str,
         budget: ResourceBudget,
         gpu: str | float | None = None,
+        *,
+        force: bool = False,
     ) -> InferenceBackend:
         """Load or wake a registered model without submitting inference."""
         with self._lock:
@@ -177,6 +195,7 @@ class LifecycleController:
                 name=name,
                 budget=budget,
                 gpu=gpu,
+                force=force,
             )
 
     def _cache_model(self, name: str):
@@ -372,6 +391,8 @@ class LifecycleController:
         name: str,
         budget: ResourceBudget,
         gpu: str | float | None = None,
+        *,
+        force: bool = False,
     ) -> InferenceBackend:
         """Load or wake one model, recovering through a full reload if needed."""
         with self._lock:
@@ -379,7 +400,50 @@ class LifecycleController:
             if gpu is None and self.config is not None:
                 gpu = self.config.gpu_offload
 
-            self.registry.get(name)
+            registered_model = self.registry.get(name)
+            if not isinstance(force, bool):
+                raise TypeError("force must be a boolean.")
+            if (
+                self._active_model == name
+                and self.worker is not None
+                and self.worker.is_running
+                and not self.worker.is_quarantined
+                and self.worker.backend is not None
+                and not self.worker.is_asleep
+            ):
+                # This exact model/projector pair has already passed a real
+                # backend load; avoid reparsing GGUF metadata per request.
+                return self.worker.backend
+
+            if getattr(registered_model, "mmproj_path", None) is not None:
+                model_metadata = self.inspect_model(name)
+                compatibility = model_metadata.get("mmproj_compatibility")
+                if compatibility == "definite_mismatch":
+                    reasons = model_metadata.get(
+                        "mmproj_compatibility_reasons", []
+                    )
+                    detail = " ".join(reasons)
+                    if not force:
+                        raise RuntimeError(
+                            "Model/projector compatibility preflight failed: "
+                            f"{detail} Use --force to attempt the llama.cpp load "
+                            "anyway; VRAM/RAM safety checks will still apply."
+                        )
+                    logger.warning(
+                        "Forcing model/projector load despite a definite "
+                        "metadata mismatch for %s: %s",
+                        name,
+                        detail,
+                    )
+                elif compatibility in {
+                    "unverified", "structurally_compatible_unverified"
+                }:
+                    logger.warning(
+                        "Model/projector compatibility for %s is %s; metadata "
+                        "does not establish runtime compatibility.",
+                        name,
+                        compatibility,
+                    )
             if self._active_model == name:
                 worker = self.worker
                 if (
@@ -480,11 +544,20 @@ class LifecycleController:
                 or self.cache.list_cached()
             ):
                 self.shutdown()
-            return self._load_with_recovery(
-                name=name,
-                budget=budget,
-                gpu=gpu,
-            )
+            try:
+                return self._load_with_recovery(
+                    name=name,
+                    budget=budget,
+                    gpu=gpu,
+                )
+            except Exception as load_error:
+                if force and getattr(registered_model, "mmproj_path", None) is not None:
+                    raise RuntimeError(
+                        "The forced model/projector load attempt failed. "
+                        "llama.cpp could not load this combination: "
+                        f"{load_error}"
+                    ) from load_error
+                raise
 
     def abort_model(self, name: str, reason: str) -> None:
         """Quarantine and fully unload a worker after inference failure.

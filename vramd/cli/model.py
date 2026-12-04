@@ -51,6 +51,11 @@ def register_commands(subparsers) -> None:
         nargs="?",
         help="Registered model name or GGUF file path; defaults to the selected model.",
     )
+    load.add_argument(
+        "--force",
+        action="store_true",
+        help="Attempt the load despite definite model/projector metadata mismatches; resource limits still apply.",
+    )
     load.set_defaults(handler=handle_load)
 
     default = commands.add_parser(
@@ -119,7 +124,7 @@ def handle_inspect(args, manager=None) -> int:
 
 def handle_load(args, manager=None) -> int:
     def operation(app):
-        loaded = app.load_model(args.name)
+        loaded = app.load_model(args.name, force=args.force)
         print(f"Model loaded and ready: {loaded}")
         return 0
 

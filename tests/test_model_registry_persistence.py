@@ -242,3 +242,31 @@ def test_explicit_projector_registration_rejects_non_gguf(tmp_path: Path):
         registry.register(model_path, mmproj_path=projector_path)
 
     assert registry.models == {}
+
+
+def test_auto_projector_discovery_rejects_ambiguous_candidates(tmp_path: Path):
+    import pytest
+
+    model_path = tmp_path / "example.gguf"
+    model_path.write_bytes(b"model")
+    (tmp_path / "mmproj-example-a.gguf").write_bytes(b"projector a")
+    (tmp_path / "mmproj-example-b.gguf").write_bytes(b"projector b")
+
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    with pytest.raises(ValueError, match="Multiple matching multimodal projectors"):
+        registry.register(model_path)
+
+    assert registry.models == {}
+
+
+def test_auto_projector_discovery_requires_model_stem_boundary(tmp_path: Path):
+    model_path = tmp_path / "example-q4.gguf"
+    model_path.write_bytes(b"model")
+    near_match = tmp_path / "mmproj-example-q4ish-BF16.gguf"
+    near_match.write_bytes(b"unrelated projector")
+
+    registered = ModelRegistry(tmp_path, tmp_path / "models.json").register(
+        model_path
+    )
+
+    assert registered.mmproj_path is None
