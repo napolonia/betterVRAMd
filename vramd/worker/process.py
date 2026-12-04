@@ -13,6 +13,7 @@ from vramd.core.config import VRAMdConfig
 from vramd.inference.llama_cpp import LlamaCppBackend
 
 logger = logging.getLogger(__name__)
+PROC_ROOT = Path("/proc")
 
 
 class WorkerProcessError(RuntimeError):
@@ -287,6 +288,75 @@ class WorkerProcess:
             return True
 
 
+    @staticmethod
+    def _describe_process_group(pgid: int) -> str:
+        """Return best-effort Linux /proc diagnostics for a process group.
+
+        This is only called after shutdown has timed out. It deliberately
+        records process state and wait channel, not command-line arguments or
+        environment variables, which may contain secrets.
+        """
+        try:
+            proc_entries = list(PROC_ROOT.iterdir())
+        except OSError as exc:
+            return f"process-group diagnostics unavailable: {exc}"
+
+        members = []
+        for proc_dir in proc_entries:
+            if not proc_dir.name.isdigit():
+                continue
+
+            try:
+                stat = (proc_dir / "stat").read_text(encoding="utf-8")
+                comm_start = stat.find("(")
+                comm_end = stat.rfind(")")
+                if comm_start < 0 or comm_end <= comm_start:
+                    continue
+
+                fields = stat[comm_end + 1:].split()
+                # After the closing comm parenthesis: state, ppid, pgrp.
+                if len(fields) < 3 or int(fields[2]) != pgid:
+                    continue
+
+                try:
+                    wait_channel = (proc_dir / "wchan").read_text(
+                        encoding="utf-8"
+                    ).strip()
+                except OSError:
+                    wait_channel = "unavailable"
+
+                comm = stat[comm_start + 1:comm_end]
+                comm = "_".join(comm.split())[:32] or "unknown"
+                wait_channel = "_".join(wait_channel.split())[:80] or "unknown"
+                members.append(
+                    (int(proc_dir.name), comm, fields[0], wait_channel)
+                )
+            except (OSError, ValueError, IndexError):
+                # Processes can exit while /proc is being inspected.
+                continue
+
+        if not members:
+            return (
+                "no readable process-group members found in /proc "
+                "(the group may have exited or access may be restricted)"
+            )
+
+        members.sort()
+        rendered = [
+            f"pid={pid},comm={comm},state={state},wchan={wchan}"
+            for pid, comm, state, wchan in members[:12]
+        ]
+        if len(members) > 12:
+            rendered.append(f"...and {len(members) - 12} more")
+        return "process-group members: " + "; ".join(rendered)
+
+    @staticmethod
+    def _shutdown_failure_detail(process: subprocess.Popen) -> str:
+        return (
+            f"PID/PGID {process.pid}; "
+            f"{WorkerProcess._describe_process_group(process.pid)}"
+        )
+
     @classmethod
     def _wait_for_process_group_exit(
         cls,
@@ -390,9 +460,10 @@ class WorkerProcess:
             if not stopped:
                 if not self.config.force_termination:
                     raise WorkerShutdownError(
-                        "llama-server process group did not stop "
-                        "within the configured timeout. "
-                        "Process remains tracked."
+                        "llama-server process group did not stop within "
+                        f"{self.config.shutdown_timeout_seconds}s; "
+                        "process remains tracked. "
+                        f"{self._shutdown_failure_detail(process)}"
                     )
 
                 logger.warning(
@@ -409,8 +480,10 @@ class WorkerProcess:
 
                 if not stopped:
                     raise WorkerShutdownError(
-                        "Unable to terminate llama-server process group. "
-                        "Process remains tracked."
+                        "Unable to terminate llama-server process group "
+                        "within the forced-shutdown timeout; process remains "
+                        "tracked. "
+                        f"{self._shutdown_failure_detail(process)}"
                     )
 
             # Explicitly confirm collection of the direct child.
@@ -421,8 +494,9 @@ class WorkerProcess:
 
         except (subprocess.TimeoutExpired, OSError) as exc:
             raise WorkerShutdownError(
-                "Failed to completely stop llama-server. "
-                "Process remains tracked."
+                "Failed to completely stop llama-server; "
+                "process remains tracked. "
+                f"{self._shutdown_failure_detail(process)}"
             ) from exc
 
         logger.info("llama-server process group stopped.")
@@ -455,8 +529,9 @@ class WorkerProcess:
 
             if not stopped:
                 raise WorkerShutdownError(
-                    "Failed to terminate llama-server process group. "
-                    "Process remains tracked."
+                    "Failed to terminate llama-server process group during "
+                    "startup cleanup; process remains tracked. "
+                    f"{self._shutdown_failure_detail(process)}"
                 )
 
             process.wait(timeout=0)
@@ -468,8 +543,9 @@ class WorkerProcess:
             )
 
             raise WorkerShutdownError(
-                "Failed to clean up llama-server. "
-                "Process remains tracked."
+                "Failed to clean up llama-server during startup; "
+                "process remains tracked. "
+                f"{self._shutdown_failure_detail(process)}"
             ) from exc
 
         self._clear_state()

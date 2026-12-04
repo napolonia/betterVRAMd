@@ -3819,3 +3819,18 @@ VERIFICATION STATUS
   teardown was performed during this static review.
 - Next: obtain explicit approval for the focused worker/lifecycle test group
   and full Python suite. Keep CUDA/GPU reproduction separately gated.
+
+
+2026-12-04 SHUTDOWN TIMEOUT DIAGNOSTICS IMPLEMENTED
+==================================================
+- WorkerProcess now performs best-effort Linux /proc inspection only after a
+  shutdown timeout. The resulting error includes PID/PGID and readable
+  process-group member PID, comm, task state and wchan.
+- This allows a WSL driver wait such as state D / dxgvmb_send_sync_msg to be
+  captured at the failure boundary without a separate manual diagnostic.
+- Command-line arguments and environment variables are intentionally omitted.
+  Procfs access errors and process-exit races are non-fatal to the diagnostic.
+- Termination escalation, process tracking, lifecycle quarantine and
+  model-mapping release rules are unchanged.
+- Added mock-only tests for D-state/wchan reporting and missing procfs.
+  Tests have not been executed; no process was spawned or signalled.

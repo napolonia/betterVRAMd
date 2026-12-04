@@ -694,3 +694,53 @@ def test_worker_stop_retains_state_when_sigkill_cannot_clear_group(
     assert worker.port == 8080
     assert worker.model_state == "awake"
     process.wait.assert_not_called()
+
+
+def test_process_group_diagnostics_report_d_state_and_wait_channel(
+    tmp_path, monkeypatch
+):
+    from vramd.worker import process as worker_process_module
+    from vramd.worker.process import WorkerProcess
+
+    proc_root = tmp_path / "proc"
+    proc_root.mkdir()
+    member = proc_root / "4242"
+    member.mkdir()
+    # Linux /proc/PID/stat: state, ppid, pgrp follow the comm field.
+    (member / "stat").write_text(
+        "4242 (llama-server) D 1 4242 4242 0 0 0"
+    )
+    (member / "wchan").write_text("dxgvmb_send_sync_msg")
+
+    unrelated = proc_root / "4343"
+    unrelated.mkdir()
+    (unrelated / "stat").write_text(
+        "4343 (python) S 1 4343 4343 0 0 0"
+    )
+    (unrelated / "wchan").write_text("ep_poll")
+
+    monkeypatch.setattr(worker_process_module, "PROC_ROOT", proc_root)
+
+    detail = WorkerProcess._describe_process_group(4242)
+
+    assert "pid=4242" in detail
+    assert "comm=llama-server" in detail
+    assert "state=D" in detail
+    assert "wchan=dxgvmb_send_sync_msg" in detail
+    assert "4343" not in detail
+
+
+def test_process_group_diagnostics_handle_unavailable_procfs(
+    tmp_path, monkeypatch
+):
+    from vramd.worker import process as worker_process_module
+    from vramd.worker.process import WorkerProcess
+
+    missing_proc_root = tmp_path / "missing-proc"
+    monkeypatch.setattr(
+        worker_process_module, "PROC_ROOT", missing_proc_root
+    )
+
+    detail = WorkerProcess._describe_process_group(4242)
+
+    assert "diagnostics unavailable" in detail

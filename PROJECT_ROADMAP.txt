@@ -1696,3 +1696,22 @@ KNOWN LIMITATION / NEXT
   approval. Keep CUDA kernel diagnostic, GPU teardown reproduction and
   inference-failure injection separately gated.
 ===============================================================================
+
+
+===============================================================================
+2026-12-04 CONTINUATION — ACTIONABLE SHUTDOWN FAILURE DIAGNOSTICS
+===============================================================================
+
+- Implemented best-effort /proc process-group inspection on shutdown timeout
+  and failed-start cleanup timeout.
+- Shutdown errors now report PID/PGID and readable member PID, command name,
+  task state and kernel wait channel. This is intended to expose D-state
+  waits such as dxgvmb_send_sync_msg directly in the BetterVRAMd error.
+- The diagnostic excludes command-line arguments and environment variables,
+  tolerates /proc races/permission failures, and does not alter process
+  termination or resource-release semantics.
+- Added mock-only regression tests for D-state/wchan reporting and unavailable
+  procfs. They have not been executed.
+- No process spawn, signal, build, test, model load, inference or GPU operation
+  was performed.
+===============================================================================

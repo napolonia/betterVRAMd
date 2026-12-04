@@ -2707,3 +2707,20 @@ KNOWN LIMITATION / NEXT
 - Next: run the focused worker/lifecycle Python tests and full suite only
   after the user authorizes the verification stage. Keep CUDA/GPU shutdown
   reproduction separately gated.
+
+
+2026-12-04 CONTINUATION — SHUTDOWN TIMEOUT DIAGNOSTICS
+=====================================================
+- Added best-effort Linux /proc inspection only after a worker process-group
+  shutdown timeout or startup-cleanup timeout.
+- Failure messages now include the managed PID/PGID and readable process-group
+  members' PID, command name, task state and kernel wait channel. This makes
+  an uninterruptible D-state wait (for example, dxgvmb_send_sync_msg) visible
+  in the original BetterVRAMd shutdown error rather than requiring a separate
+  manual /proc investigation.
+- The diagnostic deliberately excludes command-line arguments and environment
+  variables. It tolerates disappearing processes, restricted /proc entries
+  and unavailable procfs; it does not change termination signals, timeouts,
+  process tracking, or mapping-release safety.
+- Added mock-only tests for D-state/wait-channel reporting and unavailable
+  procfs. Tests have not been executed. No process was started or signalled.
