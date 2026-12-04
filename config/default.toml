@@ -54,6 +54,8 @@ minimum_free_vram_mb = 512
 [memory]
 max_ram_mb = 4096
 reserve_mb = 2048
+# Keep this capacity unused for graph, workspace and other runtime allocations.
+runtime_overhead_reserve_mb = 512
 warm_cache_enabled = true
 allow_memory_locking = false
 cache_strategy = "mmap"

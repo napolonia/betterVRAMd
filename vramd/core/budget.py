@@ -36,14 +36,25 @@ class ResourceBudgetCalculator:
         # RAM budget
         available_ram = system["available_ram_mb"]
 
-        allocatable_ram = max(
+        allocatable_ram_before_runtime_reserve = max(
             0,
             min(
                 self.config.max_ram_mb,
                 available_ram - self.config.memory_reserve_mb,
             ),
         )
+        allocatable_ram = max(
+            0,
+            allocatable_ram_before_runtime_reserve
+            - self.config.runtime_overhead_reserve_mb,
+        )
 
+        if self.config.runtime_overhead_reserve_mb:
+            warnings.append(
+                "A runtime-overhead reserve of "
+                f"{self.config.runtime_overhead_reserve_mb} MiB is excluded "
+                "from the RAM allocation budget."
+            )
         if allocatable_ram == 0:
             warnings.append("Insufficient available system RAM.")
 
@@ -65,15 +76,28 @@ class ResourceBudgetCalculator:
         used_vram = gpu["used_vram_mb"]
         free_vram = gpu["free_vram_mb"]
 
-        allocatable_vram = 0
+        allocatable_vram_before_runtime_reserve = 0
 
         if self.config.gpu_enabled:
-            allocatable_vram = max(
+            allocatable_vram_before_runtime_reserve = max(
                 0,
                 min(
                     self.config.max_vram_mb,
                     free_vram - self.config.minimum_free_vram_mb,
                 ),
+            )
+
+        allocatable_vram = max(
+            0,
+            allocatable_vram_before_runtime_reserve
+            - self.config.runtime_overhead_reserve_mb,
+        )
+
+        if self.config.gpu_enabled and self.config.runtime_overhead_reserve_mb:
+            warnings.append(
+                "A runtime-overhead reserve of "
+                f"{self.config.runtime_overhead_reserve_mb} MiB is excluded "
+                "from the VRAM allocation budget."
             )
 
         gpu_allowed = allocatable_vram > 0

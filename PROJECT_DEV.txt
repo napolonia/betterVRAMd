@@ -2649,3 +2649,19 @@ KNOWN LIMITATION / NEXT
   attempted. Keep this limitation visible when deciding whether a candidate
   has sufficient headroom. The configured VRAM budget remains non-overridable
   by `--force`.
+
+2026-12-04 INITIAL-LOAD RUNTIME HEADROOM
+- Added `memory.runtime_overhead_reserve_mb` (default 512 MiB).
+- ResourceBudgetCalculator subtracts this reserve from both allocatable RAM
+  and allocatable VRAM, after applying `memory.reserve_mb`,
+  `gpu.minimum_free_vram_mb`, `memory.max_ram_mb`, and `gpu.max_vram_mb`.
+- This reserve is independent of the estimator's 15% safety margin on
+  accounted weights/cache/state. It is intended to leave explicit capacity
+  for graph/workspace and other runtime allocations that the static Python
+  estimator cannot predict exactly.
+- The custom llama.cpp retained-wake preflight remains authoritative for
+  live context/KV/compute allocations. The new reserve protects initial
+  placement; it does not replace the live wake checks.
+- `--force` only bypasses projector compatibility-policy rejection and
+  cannot bypass these budgets or reserves.
+- Added budget regression tests; validation is pending the planned test pass.

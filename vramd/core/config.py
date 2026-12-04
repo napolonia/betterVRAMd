@@ -44,6 +44,7 @@ class VRAMdConfig(BaseModel):
     # System memory
     max_ram_mb: int = Field(default=4096, ge=512)
     memory_reserve_mb: int = Field(default=2048, ge=512)
+    runtime_overhead_reserve_mb: int = Field(default=512, ge=0)
     warm_cache_enabled: bool = True
     allow_memory_locking: bool = False
     cache_strategy: str = "mmap"
@@ -166,6 +167,7 @@ TOML_MAPPING = {
     "memory": {
         "max_ram_mb": "max_ram_mb",
         "reserve_mb": "memory_reserve_mb",
+        "runtime_overhead_reserve_mb": "runtime_overhead_reserve_mb",
         "warm_cache_enabled": "warm_cache_enabled",
         "allow_memory_locking": "allow_memory_locking",
         "cache_strategy": "cache_strategy",

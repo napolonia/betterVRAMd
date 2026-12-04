@@ -3752,3 +3752,27 @@ KNOWN LIMITATION / NEXT
   attempted. Keep this limitation visible when deciding whether a candidate
   has sufficient headroom. The configured VRAM budget remains non-overridable
   by `--force`.
+
+2026-12-04 INITIAL-LOAD RUNTIME HEADROOM RESERVE
+================================================
+The Python estimator's 15% margin applies to accounted model weights,
+KV cache and supported recurrent state. It does not model exact graph,
+workspace or all backend runtime allocations. To avoid selecting a placement
+that consumes the entire configured budget before those allocations occur,
+ResourceBudgetCalculator now applies a distinct configurable reserve:
+
+- Config key: `memory.runtime_overhead_reserve_mb`.
+- Default: 512 MiB.
+- Applied independently to allocatable RAM and VRAM.
+- Deducted after the existing configured maximum and physical free-memory
+  reserve calculations; the reserve cannot produce a negative budget.
+- Reported in resource-budget warnings when nonzero.
+
+This is explicit conservative headroom, not a measured prediction of exact
+runtime allocation size. The user can tune it for the target backend/model.
+The llama.cpp retained-wake path continues to check captured live context,
+KV, output and scheduler compute allocations. The `--force` compatibility
+flag cannot override any resource budget or reserve.
+
+Regression tests for reserve subtraction and zero-floor behavior have been
+added but are pending the planned validation pass. No model was loaded.
