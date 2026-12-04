@@ -2619,3 +2619,17 @@ KNOWN LIMITATION / NEXT
 - Next: run the focused and full regression suites after approval, resolve any
   failures, then review CLI diagnostics and the actual forced backend-rejection
   message path. A real multimodal load/image test remains separately gated.
+
+2026-12-04 METADATA-ONLY CHECK — LOCAL QWEN3.5 PROJECTOR PAIR
+================================================================
+- Ran the new inspector directly against the previously reviewed local Q4_K_M
+  model and BF16 projector files; no registry mutation or backend process.
+- Model architecture: `qwen35`; model embedding width: 2560.
+- Projector declares `general.type=mmproj`, projector kind
+  `qwen3vl_merger`, output width 2560.
+- New preflight classifies the pair as
+  `structurally_compatible_unverified`, with matching dimensions and an
+  explicit warning that metadata cannot prove exact fine-tune provenance or
+  successful runtime image inference.
+- This confirms the new metadata rule handles the candidate pair as intended.
+  It is not a load test; the model remains unregistered/unloaded for this task.
