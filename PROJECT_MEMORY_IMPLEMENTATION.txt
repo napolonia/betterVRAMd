@@ -3619,3 +3619,53 @@ NEXT STEPS (CURRENT SCOPE):
   conservative same-folder discovery must reject ambiguity. Metadata checks
   detect structural contradictions but do not replace source provenance or
   runtime image-inference verification.
+
+2026-12-04 DESIGN DECISION — FORCED MMPROJ COMPATIBILITY ATTEMPT
+=================================================================
+
+USER-APPROVED BEHAVIOUR
+- Add an explicit `--force` override for users who want BetterVRAMd to attempt
+  a model + mmproj combination despite compatibility concerns. Final CLI
+  placement (registration versus load/run) must follow the existing command
+  lifecycle and avoid persisting an accidental global bypass.
+- Without `--force`, metadata preflight rejects definite structural
+  contradictions and reports unknown/unverified compatibility clearly.
+- With `--force`, bypass compatibility-policy rejection only; preserve the
+  association and attempt the actual llama.cpp load. llama.cpp remains the
+  final authority on whether the pair can be loaded.
+- If llama.cpp rejects the pair, capture its diagnostic and report plainly
+  that the model/projector combination could not be loaded. Do not describe a
+  failed attempt as runtime-compatible.
+
+NON-OVERRIDABLE RESOURCE SAFETY INVARIANT
+- `--force` MUST NOT bypass VRAM/RAM preflight, configured memory limits,
+  minimum-free-memory reserves, missing/unreadable file checks, or worker and
+  lifecycle safety protections.
+- Main-model and mmproj memory must be included together in placement and
+  budget estimates. Projector accounting must remain conservative; any
+  unaccounted/unknown resource requirement must fail closed rather than assume
+  spare VRAM.
+- If the combined estimate exceeds the configured budget or leaves less than
+  the required reserve, BetterVRAMd refuses before starting llama.cpp. No OOM
+  experiment is needed or acceptable to prove this behaviour.
+- The user-facing message must distinguish a compatibility refusal (which
+  `--force` may override) from a resource-budget refusal (which it cannot).
+
+IMPLEMENTATION PLAN
+1. Implement GGUF/projector metadata preflight and classify outcomes as
+   definite mismatch, structurally compatible but unverified, or verified
+   provenance/runtime match.
+2. Add the explicit force path at the appropriate CLI boundary, threading an
+   override only through compatibility validation. Keep resource preflight
+   independent and mandatory.
+3. Ensure a forced attempt reaches llama.cpp only after the ordinary combined
+   RAM/VRAM checks pass; preserve and surface backend load diagnostics.
+4. Add tests proving force bypasses compatibility rejection but cannot bypass
+   VRAM/RAM caps, reserves, missing files, or worker lifecycle safeguards.
+5. Test backend rejection handling with mocked llama.cpp errors. A live
+   multimodal load/image-inference test remains separately controlled.
+
+STATUS
+- Design agreed by user on 2026-12-04.
+- Not implemented. No projector registration, multimodal load, or image
+  inference was performed as part of this design decision.

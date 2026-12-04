@@ -762,7 +762,6 @@ Never overstate the maturity or reliability of the application.
 
 Project : betterVRAMd Development Style: Incremental and Resource-Conscious Implementation : Architecture First Testing : Controlled and Deferred Documentation : Plain-Text ASCII-Friendly Git Management : User Controlled
 
-=============================================================================== END OF PROJECT DEVELOPMENT WORKFLOW
 02.6 NVIDIA MANAGEMENT LIBRARY PYTHON DEPENDENCY
 
 - Install `nvidia-ml-py` in the project virtual environment.
@@ -771,3 +770,17 @@ Project : betterVRAMd Development Style: Incremental and Resource-Conscious Impl
 - Do not install the separate deprecated `pynvml` distribution.
 - The current repository has no tracked Python dependency manifest, so this
   requirement must be retained when environment setup is formalized.
+
+02.7 FORCED MMPROJ COMPATIBILITY OVERRIDE — SAFETY RULE
+
+- An explicit `--force` may bypass model/projector compatibility-policy
+  rejection and request a real llama.cpp load attempt.
+- It must never bypass file validity, RAM/VRAM estimation, configured memory
+  limits, minimum-free-memory reserves, or worker/lifecycle protections.
+- Main model and projector memory are budgeted together. If the combined
+  estimate exceeds the safe budget, refuse before starting the backend.
+- Report compatibility refusal separately from resource-budget refusal.
+- Backend rejection after a forced attempt must be surfaced as a load failure;
+  never claim compatibility from metadata or from the fact that an attempt ran.
+
+=============================================================================== END OF PROJECT DEVELOPMENT WORKFLOW
