@@ -517,3 +517,36 @@ def test_manager_retries_only_components_whose_stop_failed(manager):
     assert manager.state == ManagerState.STOPPED
     assert manager.last_error is None
     assert manager.lifecycle.shutdown.call_count == 2
+
+
+def test_manager_startup_rollback_retains_partially_started_component(manager):
+    """A component that fails during start still gets retryable cleanup."""
+    component = Mock()
+    component.start.side_effect = RuntimeError("partial initialization failed")
+    component.stop.side_effect = [
+        RuntimeError("partial component cleanup failed"),
+        None,
+    ]
+    manager.state = ManagerState.STOPPED
+    manager.components = {"partial": component}
+    manager._started_components = []
+    manager.last_error = None
+    manager.lifecycle.shutdown.return_value = None
+
+    with pytest.raises(RuntimeError, match="betterVRAMd startup failed"):
+        manager.start()
+
+    assert manager.state == ManagerState.FAILED
+    assert manager._started_components == ["partial"]
+    assert component.start.call_count == 1
+    assert component.stop.call_count == 1
+    assert "partial component cleanup failed" in manager.last_error
+    manager.lifecycle.shutdown.assert_called_once_with()
+
+    manager.stop()
+
+    assert manager.state == ManagerState.STOPPED
+    assert manager._started_components == []
+    assert component.start.call_count == 1
+    assert component.stop.call_count == 2
+    assert manager.lifecycle.shutdown.call_count == 2

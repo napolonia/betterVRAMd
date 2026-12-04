@@ -2809,3 +2809,18 @@ KNOWN LIMITATION / NEXT
 - The manager component retry and direct-child reap tests are also pending
   local execution. The previously validated full suite was 119 passed.
 - No production code change; existing fail-closed ordering was preserved.
+
+
+2026-12-04 CONTINUATION — PARTIAL MANAGER STARTUP ROLLBACK
+=========================================================
+- Added a mock-only test for a managed component that raises partway through
+  start(), then also fails its first stop() during manager rollback.
+- Verifies the partially initialized component remains in the manager's
+  retry list, lifecycle cleanup is attempted, and a later manager.stop()
+  retries the component and reaches STOPPED only after success.
+- Complements the existing component-stop retry test by exercising startup
+  rollback rather than ordinary shutdown.
+- The latest user-validated baseline remains 119 passed; the subsequent
+  added regression tests await local execution.
+- No production code change; existing rollback retention behaviour is now
+  covered at the manager boundary.
