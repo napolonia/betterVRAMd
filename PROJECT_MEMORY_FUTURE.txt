@@ -135,6 +135,7 @@ POSSIBLE COMPONENTS:
     CLI:
         Model management, configuration, automation, diagnostics,
         resource inspection, and administration.
+        Does llama.cpp needs to be run as server? or as just a pluged-backend program
 
     GUI:
         Model management.
