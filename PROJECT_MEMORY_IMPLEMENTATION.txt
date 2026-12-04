@@ -3906,3 +3906,17 @@ VERIFICATION STATUS
   regression tests are pending execution.
 - No production code change; this strengthens coverage of the existing
   fail-closed process ownership invariant.
+
+
+2026-12-04 CONTINUATION — UNLOAD / UNREGISTER FAILURE SAFETY
+===========================================================
+- Added two mock-only lifecycle regression tests for a worker-stop failure
+  during explicit model unload and model unregister.
+- Both verify the active-model identity remains tracked and the RAM mapping
+  is not released. The unregister case additionally verifies registry
+  identity is not deleted before worker cleanup succeeds.
+- These cover the user-facing unload/unregister paths in addition to the
+  lower-level shutdown/cache-clear test.
+- The manager component retry and direct-child reap tests are also pending
+  local execution. The previously validated full suite was 119 passed.
+- No production code change; existing fail-closed ordering was preserved.

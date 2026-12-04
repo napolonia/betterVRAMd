@@ -979,3 +979,32 @@ def test_worker_stop_retains_state_when_direct_child_cannot_be_reaped(
     assert worker.backend is not None
     assert worker.port == 8080
     assert worker.model_state == "awake"
+
+
+def test_unload_model_preserves_mapping_when_worker_stop_fails(controller):
+    """An unload cannot release the mapped model before worker exit."""
+    controller.worker.stop.side_effect = RuntimeError(
+        "process group remains tracked"
+    )
+
+    with pytest.raises(RuntimeError, match="process group remains tracked"):
+        controller.unload_model("example")
+
+    assert controller.active_model == "example"
+    assert controller._active_gpu_layers == 4
+    assert controller._active_gpu_policy == "auto"
+    controller.cache.unload.assert_not_called()
+
+
+def test_unregister_model_does_not_unregister_after_unload_failure(controller):
+    """Registry identity remains intact when active worker cleanup fails."""
+    controller.worker.stop.side_effect = RuntimeError(
+        "process group remains tracked"
+    )
+
+    with pytest.raises(RuntimeError, match="process group remains tracked"):
+        controller.unregister_model("example")
+
+    assert controller.active_model == "example"
+    controller.registry.unregister.assert_not_called()
+    controller.cache.unload.assert_not_called()
