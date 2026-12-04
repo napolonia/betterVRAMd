@@ -2766,3 +2766,17 @@ KNOWN LIMITATION / NEXT
 - Validation pending local execution; the previous user-reported full-suite
   baseline was 115 passed. The two failed-start cleanup tests from the
   immediately preceding commit are also pending execution.
+
+
+2026-12-04 CONTINUATION — MANAGED COMPONENT SHUTDOWN RETRY
+==========================================================
+- Added a mock-only manager regression test for partial component shutdown:
+  one component succeeds while another fails its first stop attempt.
+- Verifies the manager retains only the failed component for retry, does not
+  stop the already-stopped component a second time, retries lifecycle cleanup,
+  and reaches STOPPED only after all cleanup succeeds.
+- User-reported validation of the preceding commits: focused lifecycle and
+  manager tests 59 passed; full suite 119 passed. This newly added test is
+  pending execution.
+- No production code change was required; static review found the existing
+  failed-component retention logic behaved as intended.

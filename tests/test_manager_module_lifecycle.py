@@ -482,3 +482,38 @@ def test_manager_shutdown_can_be_retried_after_lifecycle_cleanup_failure(
     assert manager.state == ManagerState.STOPPED
     assert manager.last_error is None
     assert manager.lifecycle.shutdown.call_count == 2
+
+
+def test_manager_retries_only_components_whose_stop_failed(manager):
+    """Successful components stay stopped while failed ones remain retryable."""
+    first = Mock()
+    second = Mock()
+    second.stop.side_effect = [
+        RuntimeError("component shutdown is still pending"),
+        None,
+    ]
+    manager.components = {
+        "first": first,
+        "second": second,
+    }
+    manager._started_components = ["first", "second"]
+    manager.last_error = None
+    manager.lifecycle.shutdown.return_value = None
+
+    with pytest.raises(RuntimeError, match="Shutdown encountered errors"):
+        manager.stop()
+
+    assert first.stop.call_count == 1
+    assert second.stop.call_count == 1
+    assert manager._started_components == ["second"]
+    assert manager.state == ManagerState.FAILED
+    assert "second: component shutdown is still pending" in manager.last_error
+
+    manager.stop()
+
+    assert first.stop.call_count == 1
+    assert second.stop.call_count == 2
+    assert manager._started_components == []
+    assert manager.state == ManagerState.STOPPED
+    assert manager.last_error is None
+    assert manager.lifecycle.shutdown.call_count == 2
