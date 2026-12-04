@@ -1619,9 +1619,9 @@ KNOWN LIMITATION / NEXT
 - Architecture-specific compatibility rules are intentionally incomplete.
   Unknown combinations remain unverified and are logged; do not broaden the
   mapping without evidence from llama.cpp metadata/loader behaviour.
-- Next: run the focused and full regression suites after approval, resolve any
-  failures, then review CLI diagnostics and the actual forced backend-rejection
-  message path. A real multimodal load/image test remains separately gated.
+- Next: continue estimator headroom analysis for unmodelled graph/workspace
+  allocations. A real multimodal load/image test remains separately gated and
+  must not be inferred from metadata or estimator output alone.
 
 2026-12-04 METADATA-ONLY CHECK — LOCAL QWEN3.5 PROJECTOR PAIR
 ================================================================
@@ -1636,3 +1636,19 @@ KNOWN LIMITATION / NEXT
   successful runtime image inference.
 - This confirms the new metadata rule handles the candidate pair as intended.
   It is not a load test; the model remains unregistered/unloaded for this task.
+
+2026-12-04 EXACT-PAIR RESOURCE PREFLIGHT — NO MODEL LOAD
+=======================================================
+- Ran the real model + projector metadata through the live configured resource
+  budget and selector, without registering the pair or starting llama.cpp.
+- Current safe budget: 1800 MiB allocatable VRAM and 4096 MiB allocatable RAM.
+- Main GGUF: 2582.1 MiB; BF16 projector: 644.3 MiB.
+- Automatic placement selected 7/33 GPU layers: estimated 1798.3 MiB VRAM and
+  2603.2 MiB RAM. The estimate includes the projector and the estimator's
+  existing 15% margin on accounted weights/cache/state.
+- The estimator explicitly warns that computation buffers, graph/workspace
+  allocations and other runtime overhead are not included. The estimate is
+  therefore a preflight result, not runtime acceptance; no multimodal load was
+  attempted. Keep this limitation visible when deciding whether a candidate
+  has sufficient headroom. The configured VRAM budget remains non-overridable
+  by `--force`.
