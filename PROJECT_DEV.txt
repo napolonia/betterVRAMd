@@ -2439,3 +2439,80 @@ DESIGN FOLLOW-UP:
   projector/model metadata combinations are established from llama.cpp.
 
 No multimodal registration, model load, or live inference was performed.
+
+2026-12-04 CONTINUATION — NVML PYTHON PACKAGE CLEANUP
+=====================================================
+
+- Removed the deprecated `pynvml` distribution (13.0.1) from the existing
+  `.venv`; retained `nvidia-ml-py` (13.615.71), which provides the same
+  `pynvml` import module/API used by BetterVRAMd.
+- No application source changes were required. Imports remain `import pynvml`.
+- Verified the import resolves directly to `site-packages/pynvml.py`,
+  `nvmlInit` is callable, and the deprecated `pynvml` distribution is absent.
+- Full suite after cleanup: 97 passed, no warnings.
+- Live non-invasive GPU probe succeeded on the GTX 1050: 4096 MiB total,
+  89 MiB used, 4007 MiB free; utilization and process enumeration worked.
+- This repository currently has no tracked Python dependency manifest; the
+  existing environment is managed directly. Keep `nvidia-ml-py` installed
+  when recreating the environment. Do not install the deprecated `pynvml`
+  distribution; its import name is still `pynvml` because that is the module
+  exported by `nvidia-ml-py`.
+
+2026-12-04 CONTINUATION — LM STUDIO PROJECTOR DISCOVERY REVIEW
+==============================================================
+
+LM STUDIO BEHAVIOUR (PUBLIC EVIDENCE):
+- LM Studio's documented model layout preserves a Hugging Face repository's
+  directory structure under `~/.lmstudio/models/<publisher>/<model>/`.
+- LM Studio issue-tracker reports show the llama.cpp backend auto-picking up a
+  same-folder `mmproj-*.gguf` for a vision-capable GGUF. Another report records
+  that selecting a model repository in Studio downloads its matching mmproj
+  automatically. This appears to be sidecar discovery/association, not proof
+  that arbitrary projectors are compatible based only on tensor dimensions.
+- The LM Studio model-index cache has been reported to store a `visionAdapter`
+  association. This is useful evidence of an explicit indexed relationship,
+  though implementation details are not public API guarantees.
+- There are reported backend/version gaps: a LM Studio issue documents a
+  `qwen35moe` model whose projector was indexed but not loaded by that engine
+  version. Therefore, same-folder discovery is not sufficient evidence that
+  every architecture is supported by every bundled engine version.
+
+CURRENT QWEN3.5-4B CANDIDATE PAIR — PROVENANCE UPDATE:
+- The exact model and projector filenames found locally are both listed in
+  the same upstream Hugging Face repository:
+  `HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive`.
+- That repository's model card lists Q4_K_M main model and the BF16
+  `mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf` sidecar, and
+  explicitly says the projector is needed alongside the main GGUF for vision
+  input in llama.cpp, LM Studio, or compatible runtimes.
+- This is strong source-level provenance that the candidate projector belongs
+  to this exact fine-tuned model family, unlike the earlier metadata-only
+  inference. The GGUF structural metadata also matches the model's 2560
+  embedding/projection dimension and `qwen3vl_merger` projector type.
+- No registry mutation or multimodal runtime load was performed in this step.
+
+DESIGN IMPLICATION FOR BETTERVRAMD:
+- Prefer an explicit, persisted model -> projector association, just as the
+  reported LM Studio model index does, rather than relying on arbitrary
+  directory contents at every load.
+- For optional auto-discovery, use a conservative same-directory filename
+  relationship tied to the complete model identity; accept exactly one
+  unambiguous candidate and reject multiple candidates. Do not select the
+  first arbitrary `mmproj` file in a shared directory.
+- Validate GGUF `general.type=mmproj` and known model/projector architecture
+  and dimension constraints before registry mutation. These checks detect
+  malformed/wrong-format files and structural contradictions, but repository
+  provenance is stronger evidence of intended pairing and successful image
+  inference remains runtime verification.
+- Preserve an explicit override for projectors outside the model directory.
+
+Research references:
+- LM Studio import/model directory documentation:
+  https://lmstudio.ai/docs/app/advanced/import-model
+- LM Studio issue report describing same-folder sidecar auto-detection and
+  automatic projector download from a model repository:
+  https://github.com/unslothai/unsloth/issues/13074
+- LM Studio issue report documenting an engine-version architecture gap:
+  https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1919
+- Exact model repository and paired files:
+  https://huggingface.co/HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive

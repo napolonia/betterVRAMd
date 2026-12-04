@@ -763,3 +763,11 @@ Never overstate the maturity or reliability of the application.
 Project : betterVRAMd Development Style: Incremental and Resource-Conscious Implementation : Architecture First Testing : Controlled and Deferred Documentation : Plain-Text ASCII-Friendly Git Management : User Controlled
 
 =============================================================================== END OF PROJECT DEVELOPMENT WORKFLOW
+02.6 NVIDIA MANAGEMENT LIBRARY PYTHON DEPENDENCY
+
+- Install `nvidia-ml-py` in the project virtual environment.
+- Application imports remain `import pynvml`; that module is supplied by
+  `nvidia-ml-py`.
+- Do not install the separate deprecated `pynvml` distribution.
+- The current repository has no tracked Python dependency manifest, so this
+  requirement must be retained when environment setup is formalized.

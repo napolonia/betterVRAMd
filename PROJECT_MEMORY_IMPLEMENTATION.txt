@@ -3585,3 +3585,37 @@ NEXT STEPS (CURRENT SCOPE):
   mismatches from metadata-compatible-but-unverified associations. A
   successful multimodal load and image inference remain necessary for runtime
   verification.
+
+2026-12-04 UPDATE — NVML PACKAGE CLEANUP
+========================================
+- Removed deprecated PyPI distribution `pynvml` 13.0.1 from `.venv` and kept
+  `nvidia-ml-py` 13.615.71. The maintained distribution exports the `pynvml`
+  import module, so no BetterVRAMd source change was needed.
+- Import check passed; deprecated distribution absent.
+- Live GTX 1050 NVML probe passed (4096 MiB total, 89 MiB used, 4007 MiB
+  free; utilization and process enumeration successful).
+- Full test suite: 97 passed, no warnings.
+- There is no tracked Python dependency manifest at present. Future environment
+  setup must install `nvidia-ml-py`, not the deprecated `pynvml` distribution.
+
+2026-12-04 UPDATE — LM STUDIO MMPROJ BEHAVIOUR AND PAIR PROVENANCE
+==================================================================
+- LM Studio public evidence: models are organized under publisher/model
+  directories; issue reports show same-directory `mmproj` auto-discovery and
+  automatic projector download when selecting a model repository. Reports
+  mention a `visionAdapter` association in its model index.
+- This is not a guarantee of universal support. A reported LM Studio engine
+  version indexed a `qwen35moe` projector but did not load it, illustrating
+  backend architecture/version limitations.
+- Important provenance confirmation: the user's local Qwen3.5-4B Q4_K_M
+  model and BF16 mmproj are both listed in the same exact upstream repository,
+  `HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive`. Its model card
+  explicitly describes the mmproj as the vision encoder required alongside
+  the main GGUF and lists llama.cpp and LM Studio as compatible runtimes.
+- This is strong evidence that the files are an intended pair; their GGUF
+  metadata also has matching 2560 dimensions and Qwen3VL merger projector.
+  They remain unregistered/unloaded in this step pending a separate decision.
+- BetterVRAMd direction: persist explicit model->projector association;
+  conservative same-folder discovery must reject ambiguity. Metadata checks
+  detect structural contradictions but do not replace source provenance or
+  runtime image-inference verification.

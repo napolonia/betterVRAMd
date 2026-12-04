@@ -1494,3 +1494,28 @@ NEXT STEPS (CURRENT SCOPE):
   Reject malformed GGUFs, non-projector GGUFs and known architecture/dimension
   contradictions. Unknown/incomplete metadata must remain explicitly
   unverified; metadata alone cannot certify exact fine-tune compatibility.
+
+2026-12-04 UPDATE — NVML PYTHON PACKAGE
+=======================================
+- Removed deprecated `pynvml` distribution from the existing project venv;
+  retained `nvidia-ml-py` (13.615.71). Source imports remain `import pynvml`.
+- Verified module import and live GTX 1050 NVML probe; all telemetry queried
+  successfully. Full suite: 97 passed with no warnings.
+- No tracked Python dependency manifest currently exists; record `nvidia-ml-py`
+  as the required distribution when dependency setup is formalized.
+
+2026-12-04 UPDATE — LM STUDIO MMPROJ DISCOVERY
+==============================================
+- Public LM Studio evidence indicates same-folder `mmproj` sidecar discovery,
+  plus automatic retrieval of the projector when a repository model is
+  selected. Reports also describe an indexed `visionAdapter` association.
+- Do not treat this as proof of universal compatibility: an LM Studio issue
+  documents a backend-version gap for `qwen35moe` despite projector indexing.
+- The locally available Qwen3.5-4B main model and BF16 projector are both
+  listed in the exact same upstream repository
+  `HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive`; its model card says the
+  sidecar is required for vision and intended for use with llama.cpp/LM Studio.
+  This establishes strong pairing provenance. Still no registry mutation or
+  multimodal runtime test was performed.
+- BetterVRAMd should retain explicit persisted associations; optional
+  discovery should be conservative, same-directory and ambiguity-rejecting.
