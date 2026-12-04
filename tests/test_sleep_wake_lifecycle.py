@@ -789,3 +789,138 @@ def test_worker_stop_failure_includes_process_group_diagnostics(
     assert worker.process is process
     assert worker.backend is not None
     assert worker.port == 8080
+
+
+def _startup_failure_worker_config():
+    """Return the minimal worker configuration used by startup mocks."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        server_host="127.0.0.1",
+        server_dynamic_port=False,
+        server_port=8080,
+        logging_enabled=False,
+        file_logging=False,
+        log_directory=Path("."),
+        max_ram_mb=4096,
+        memory_reserve_mb=512,
+        max_vram_mb=1800,
+        minimum_free_vram_mb=512,
+        shutdown_timeout_seconds=0.1,
+    )
+
+
+def test_worker_start_clears_state_after_failed_readiness_cleanup(
+    tmp_path, monkeypatch
+):
+    """A failed startup leaves no mapping when its process group exits."""
+    from unittest.mock import Mock
+
+    from vramd.worker.process import WorkerProcess, WorkerStartupError
+
+    config = _startup_failure_worker_config()
+    backend = Mock()
+    backend.build_command.return_value = ["llama-server"]
+    process = Mock()
+    process.pid = 12345
+    process.poll.return_value = None
+    popen = Mock(return_value=process)
+
+    monkeypatch.setattr(
+        "vramd.worker.process.LlamaCppBackend",
+        lambda config, port: backend,
+    )
+    monkeypatch.setattr("vramd.worker.process.subprocess.Popen", popen)
+
+    def fail_readiness(self):
+        raise WorkerStartupError("readiness check failed")
+
+    monkeypatch.setattr(WorkerProcess, "_wait_until_ready", fail_readiness)
+    send_signal = Mock()
+    monkeypatch.setattr(
+        WorkerProcess, "_send_signal", staticmethod(send_signal)
+    )
+    wait_for_group = Mock(return_value=True)
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: wait_for_group(proc, timeout)),
+    )
+
+    worker = WorkerProcess(config)
+    with pytest.raises(WorkerStartupError, match="readiness check failed"):
+        worker.start(tmp_path / "model.gguf", gpu_layers=1)
+
+    send_signal.assert_called_once()
+    wait_for_group.assert_called_once_with(
+        process, config.shutdown_timeout_seconds
+    )
+    process.wait.assert_called_once_with(timeout=0)
+    assert worker.process is None
+    assert worker.backend is None
+    assert worker.port is None
+    assert worker.model_state == "unloaded"
+    assert worker.is_quarantined is False
+
+
+def test_worker_start_retains_quarantined_state_when_failed_cleanup_times_out(
+    tmp_path, monkeypatch
+):
+    """A startup cleanup timeout must retain every handle needed for recovery."""
+    from unittest.mock import Mock
+
+    from vramd.worker.process import WorkerProcess, WorkerStartupError
+
+    config = _startup_failure_worker_config()
+    backend = Mock()
+    backend.build_command.return_value = ["llama-server"]
+    process = Mock()
+    process.pid = 12345
+    process.poll.return_value = None
+
+    monkeypatch.setattr(
+        "vramd.worker.process.LlamaCppBackend",
+        lambda config, port: backend,
+    )
+    monkeypatch.setattr(
+        "vramd.worker.process.subprocess.Popen",
+        Mock(return_value=process),
+    )
+
+    def fail_readiness(self):
+        raise WorkerStartupError("readiness check failed")
+
+    monkeypatch.setattr(WorkerProcess, "_wait_until_ready", fail_readiness)
+    send_signal = Mock()
+    monkeypatch.setattr(
+        WorkerProcess, "_send_signal", staticmethod(send_signal)
+    )
+    wait_for_group = Mock(return_value=False)
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: wait_for_group(proc, timeout)),
+    )
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_shutdown_failure_detail",
+        staticmethod(lambda process: "PID/PGID 12345; mock process-group detail"),
+    )
+
+    worker = WorkerProcess(config)
+    with pytest.raises(
+        WorkerStartupError, match="startup failed and process cleanup also failed"
+    ):
+        worker.start(tmp_path / "model.gguf", gpu_layers=1)
+
+    send_signal.assert_called_once()
+    wait_for_group.assert_called_once_with(
+        process, config.shutdown_timeout_seconds
+    )
+    process.wait.assert_not_called()
+    assert worker.process is process
+    assert worker.backend is backend
+    assert worker.port == config.server_port
+    assert worker.model_state == "failed"
+    assert worker.is_quarantined is True

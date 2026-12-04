@@ -1725,3 +1725,19 @@ SHUTDOWN DIAGNOSTIC ERROR-PATH COVERAGE
   retention tests.
 - Validation is pending explicit approval; no tests or runtime operations
   were executed during this continuation.
+
+
+2026-12-04 CONTINUATION — FAILED-START CLEANUP REGRESSION COVERAGE
+==================================================================
+- Added two mock-only end-to-end WorkerProcess.start() failure-path tests.
+- The successful-cleanup case simulates a readiness failure followed by
+  confirmed process-group exit; it verifies the direct child is reaped and
+  process/backend/port/state references are cleared.
+- The failed-cleanup case simulates the same readiness failure while the
+  process group remains; it verifies WorkerStartupError reports the cleanup
+  failure and the process, backend and port remain tracked in quarantined
+  state for later recovery.
+- Popen, readiness, signalling and process-group waiting are mocked. These
+  tests do not spawn or signal a real process and do not touch the GPU.
+- Validation is pending local execution. Previous full-suite baseline:
+  115 passed.
