@@ -267,7 +267,7 @@ def test_worker_stop_keeps_state_when_process_group_does_not_exit(
         classmethod(lambda cls, proc, timeout: False),
     )
 
-    with pytest.raises(WorkerShutdownError, match="Process remains tracked"):
+    with pytest.raises(WorkerShutdownError, match="process remains tracked"):
         worker.stop()
 
     assert worker.process is process
@@ -682,7 +682,7 @@ def test_worker_stop_retains_state_when_sigkill_cannot_clear_group(
         classmethod(lambda cls, proc, timeout: next(wait_results)),
     )
 
-    with pytest.raises(WorkerShutdownError, match="Process remains tracked"):
+    with pytest.raises(WorkerShutdownError, match="process remains tracked"):
         worker.stop()
 
     assert send_signal.call_args_list == [
@@ -744,3 +744,48 @@ def test_process_group_diagnostics_handle_unavailable_procfs(
     detail = WorkerProcess._describe_process_group(4242)
 
     assert "diagnostics unavailable" in detail
+
+
+
+def test_worker_stop_failure_includes_process_group_diagnostics(
+    worker, monkeypatch
+):
+    from vramd.worker.process import WorkerProcess, WorkerShutdownError
+
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=False,
+    )
+    process = worker.process
+    monkeypatch.setattr(
+        WorkerProcess, "_send_signal", staticmethod(Mock())
+    )
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: False),
+    )
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_shutdown_failure_detail",
+        staticmethod(
+            lambda proc: (
+                f"PID/PGID {proc.pid}; process-group members: "
+                "pid=4242,comm=llama-server,state=D,"
+                "wchan=dxgvmb_send_sync_msg"
+            )
+        ),
+    )
+    process.pid = 4242
+
+    with pytest.raises(WorkerShutdownError) as error:
+        worker.stop()
+
+    message = str(error.value)
+    assert "PID/PGID 4242" in message
+    assert "comm=llama-server" in message
+    assert "state=D" in message
+    assert "wchan=dxgvmb_send_sync_msg" in message
+    assert worker.process is process
+    assert worker.backend is not None
+    assert worker.port == 8080

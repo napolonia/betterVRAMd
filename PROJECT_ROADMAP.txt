@@ -1715,3 +1715,13 @@ KNOWN LIMITATION / NEXT
 - No process spawn, signal, build, test, model load, inference or GPU operation
   was performed.
 ===============================================================================
+
+
+SHUTDOWN DIAGNOSTIC ERROR-PATH COVERAGE
+- Added a mock-only regression test for the complete WorkerProcess.stop()
+  timeout path, asserting that PID/PGID and process-group state/wchan
+  diagnostics reach WorkerShutdownError while worker tracking is preserved.
+- Corrected case-sensitive match expectations in two pre-existing shutdown
+  retention tests.
+- Validation is pending explicit approval; no tests or runtime operations
+  were executed during this continuation.

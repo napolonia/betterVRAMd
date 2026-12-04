@@ -2724,3 +2724,14 @@ KNOWN LIMITATION / NEXT
   process tracking, or mapping-release safety.
 - Added mock-only tests for D-state/wait-channel reporting and unavailable
   procfs. Tests have not been executed. No process was started or signalled.
+
+
+2026-12-04 CONTINUATION — SHUTDOWN DIAGNOSTIC ERROR-PATH COVERAGE
+=================================================================
+- Corrected case-sensitive exception-message expectations in the existing
+  shutdown-retention tests to match the actual lowercase wording.
+- Added a worker.stop() regression test proving that shutdown timeout
+  exceptions include PID/PGID and process-group state/wait-channel details.
+- The test also asserts that worker/backend/port tracking remains intact after
+  the failure. It uses mocks only and does not spawn or signal a process.
+- Tests have been authored but NOT executed.

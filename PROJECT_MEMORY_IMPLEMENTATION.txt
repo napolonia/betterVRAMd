@@ -3834,3 +3834,15 @@ VERIFICATION STATUS
   model-mapping release rules are unchanged.
 - Added mock-only tests for D-state/wchan reporting and missing procfs.
   Tests have not been executed; no process was spawned or signalled.
+
+
+2026-12-04 CONTINUATION — SHUTDOWN DIAGNOSTIC ERROR-PATH TEST
+============================================================
+- Added a mock-only test of WorkerProcess.stop() with a simulated process-group
+  timeout. It verifies the user-facing WorkerShutdownError contains PID/PGID,
+  command name, task state and wait channel, and that process/backend/port
+  references remain tracked.
+- Corrected case-sensitive expected-message matching in the existing shutdown
+  retention tests to match the production exception's lowercase wording.
+- Test execution remains pending explicit approval. No process was spawned or
+  signalled and no GPU operation was performed.
