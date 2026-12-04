@@ -2317,12 +2317,23 @@ ESTIMATOR CROSS-CHECKS
 - 4B Qwen3.5 text-only, 16/33 layers: estimated VRAM 1754.1 MiB; that
   placement loaded and completed inference/sleep/wake tests. No separate
   awake NVML measurement was recorded for this model.
-- 4B Qwen3.5 plus its 644.3 MiB mmproj, with the current 1800 MiB VRAM and
-  4096 MiB RAM budgets: automatic selection chose 7/33 GPU layers, estimating
-  1798.3 MiB VRAM and 2603.2 MiB RAM. This was an estimator-only check; the
-  multimodal model was not loaded. Runtime/graph overhead remains an explicit
-  estimator limitation, so this near-cap placement is not treated as runtime
-  acceptance.
+- Estimator-only scenario with the 4B Qwen3.5 text metadata augmented by
+  the 644.3 MiB projector file size, under 1800 MiB VRAM / 4096 MiB RAM
+  budgets: automatic selection chose 7/33 GPU layers, estimating 1798.3 MiB
+  VRAM and 2603.2 MiB RAM. This was a synthetic metadata check, not the
+  registered model's selected configuration, and the multimodal model was
+  not loaded. Runtime/graph overhead remains an explicit estimator
+  limitation, so this near-cap placement is not runtime acceptance.
+
+PROJECTOR ASSOCIATION CAVEAT
+- The registered 4B model currently has `mmproj_path: null`. Registry
+  auto-discovery requires the projector filename to begin with the complete
+  model stem. The available projector omits the model's `-Q4_K_M` suffix, so
+  it is not associated automatically.
+- GGUF metadata identifies both files as Qwen3.5 / 4B, but family/size alone
+  is not enough to silently pair a projector with a fine-tuned model. Do not
+  force this association for a runtime test. Explicit projector association
+  or a stricter, unambiguous matching rule remains to be implemented.
 
 TESTS
 - Added auxiliary-weight RAM/VRAM estimator tests, invalid-size fail-closed
@@ -2338,9 +2349,10 @@ REMAINING CURRENT-SCOPE VALIDATION
    manager and lifecycle contracts. Do not inject a live failure without a
    safe test design.
 2. Actual mmproj inference and HTTP 409/full-unload runtime behaviour remain
-   untested; source guard and mocked HTTP contract are verified. The current
-   4B+mmproj estimate is close to the configured VRAM cap, so do not load it
-   merely to force a test.
+   untested; source guard and mocked HTTP contract are verified. The available
+   projector is not associated with the registered 4B model because its file
+   name does not match the exact registry prefix. Add explicit/verified
+   association before attempting a runtime test; do not guess the pairing.
 3. Validate estimates against live allocations for additional model layouts
    and placements. The 3B comparison is close; 4B text-only has load evidence
    but no separate NVML peak measurement.
