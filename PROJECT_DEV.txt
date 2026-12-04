@@ -2665,3 +2665,45 @@ KNOWN LIMITATION / NEXT
 - `--force` only bypasses projector compatibility-policy rejection and
   cannot bypass these budgets or reserves.
 - Added budget regression tests; validation is pending the planned test pass.
+
+
+
+2026-12-04 CONTINUATION — RUNTIME HEADROOM REGRESSION VALIDATION
+================================================================
+- Added `memory.runtime_overhead_reserve_mb` with a 512 MiB default,
+  independently deducted from allocatable RAM and VRAM.
+- Regression coverage verifies reserve subtraction and zero-floor behaviour.
+- Focused validation and the full Python suite completed successfully:
+  **110 passed**.
+- `.venv/bin/python -m compileall -q vramd tests` passed.
+- Loaded configuration confirmed `runtime_overhead_reserve_mb=512`.
+- `git diff --check` passed.
+- No model was loaded and no inference was performed.
+- The previous exact Qwen3.5 model/projector preflight (7/33 GPU layers)
+  predates this reserve and must not be reused as the current placement.
+  Recalculate before any future candidate registration or load.
+
+2026-12-04 CONTINUATION — SHUTDOWN PATH STATIC REVIEW
+====================================================
+- Re-reviewed the current worker shutdown path, lifecycle shutdown and
+  abort/recovery path, manager shutdown propagation, and CLI finalization.
+- Confirmed the worker sends SIGTERM to its dedicated process group, waits
+  for both the group and direct child, optionally escalates to SIGKILL, and
+  only clears its tracked process/backend state after group exit and direct
+  child reaping.
+- Confirmed lifecycle shutdown retains the active model identity and cache
+  mapping when worker shutdown fails. Manager shutdown reports the error and
+  enters FAILED rather than claiming success.
+- No production source defect was established by this static review.
+- Added mock-only regression tests for SIGTERM -> SIGKILL escalation and for
+  retaining the worker reference when the group remains after SIGKILL.
+- These two new tests are authored but NOT executed. No build, process spawn,
+  model load, inference, CUDA operation or GPU teardown was performed.
+- The previously captured WSL D-state stack in dxgvmb_send_sync_msg remains
+  consistent with an uninterruptible WSL NVIDIA driver wait. SIGKILL cannot
+  synchronously remove a task while it remains in that kernel state. This is
+  an OS/driver limitation, not evidence that the worker should release its
+  model mapping early.
+- Next: run the focused worker/lifecycle Python tests and full suite only
+  after the user authorizes the verification stage. Keep CUDA/GPU shutdown
+  reproduction separately gated.

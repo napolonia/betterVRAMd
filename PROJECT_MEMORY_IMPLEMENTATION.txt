@@ -3776,3 +3776,46 @@ flag cannot override any resource budget or reserve.
 
 Regression tests for reserve subtraction and zero-floor behavior have been
 added but are pending the planned validation pass. No model was loaded.
+
+
+
+2026-12-04 SHUTDOWN INVESTIGATION CONTINUATION
+==============================================
+
+STATIC REVIEW
+- Rechecked the latest vmm-sleep-wake implementation of
+  WorkerProcess.stop(), _wait_for_process_group_exit(), LifecycleController
+  shutdown/abort_model, VRAMDManager.stop(), and CLI manager finalization.
+- SIGTERM and optional SIGKILL target the dedicated process group created by
+  start_new_session=True. The worker waits for the process group to disappear
+  and reaps the direct child before clearing its references.
+- Lifecycle and manager cleanup remain fail-closed: a process group that
+  cannot be stopped leaves the worker tracked/quarantined, preserves the
+  model mapping, and propagates a shutdown failure. No production code change
+  was justified by this static review.
+
+REGRESSION COVERAGE
+- Added mock-only coverage for successful SIGTERM -> SIGKILL escalation.
+- Added mock-only coverage for a process group that remains after SIGKILL;
+  worker/backend references must remain tracked and process.wait must not be
+  treated as successful.
+- These newly added tests are authored but not executed.
+
+ROOT-CAUSE QUALIFICATION
+- The earlier captured WSL task state D and kernel stack in
+  dxgvmb_send_sync_msg during dxgkrnl adapter-context destruction are
+  consistent with a task blocked in an uninterruptible WSL GPU-driver wait.
+- SIGKILL cannot force immediate completion while the task remains in that
+  kernel state. BetterVRAMd must continue to preserve its model mapping until
+  the worker process group has actually exited.
+- This supports a WSL driver teardown stall as the shutdown failure mechanism;
+  it does not prove that the same stall caused the original generation hang.
+
+VERIFICATION STATUS
+- The previous runtime-headroom change passed the full Python suite
+  (110 passed), compileall and git diff check.
+- The two new shutdown escalation tests have not been run.
+- No process spawn, build, CUDA diagnostic, model load, inference or GPU
+  teardown was performed during this static review.
+- Next: obtain explicit approval for the focused worker/lifecycle test group
+  and full Python suite. Keep CUDA/GPU reproduction separately gated.

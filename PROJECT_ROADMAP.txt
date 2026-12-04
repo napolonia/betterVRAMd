@@ -1669,3 +1669,30 @@ KNOWN LIMITATION / NEXT
 - `--force` does not bypass either resource budget or this reserve.
 - Regression tests have been authored but are intentionally pending the
   planned validation pass. No model was loaded.
+
+
+
+===============================================================================
+2026-12-04 CONTINUATION — SHUTDOWN REVIEW AND HEADROOM VALIDATION
+===============================================================================
+
+- Runtime headroom reserve implementation is committed on
+  `vmm-sleep-wake`; full Python suite: 110 passed, compileall and
+  `git diff --check` passed. No model load or inference was performed.
+- Reopened the shutdown investigation and statically reviewed
+  WorkerProcess.stop, process-group waiting, LifecycleController.shutdown /
+  abort_model, VRAMDManager.stop and CLI finalization.
+- No production shutdown defect was established. The current fail-closed
+  behaviour is intentional: if the process group remains after the configured
+  graceful/forced termination attempts, the worker stays tracked and its
+  model mapping is not released.
+- Added mock-only tests for SIGTERM -> SIGKILL escalation and for retaining
+  state when the process group remains after SIGKILL. These new tests have
+  not been executed.
+- The prior WSL kernel stack showing dxgvmb_send_sync_msg in D state is
+  consistent with an uninterruptible driver wait. Application-level signals
+  cannot guarantee immediate termination of such a task.
+- NEXT: focused worker/lifecycle tests and full Python suite after explicit
+  approval. Keep CUDA kernel diagnostic, GPU teardown reproduction and
+  inference-failure injection separately gated.
+===============================================================================

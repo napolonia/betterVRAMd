@@ -618,3 +618,79 @@ def test_model_configuration_fails_closed_when_registered_mmproj_is_missing(
         controller.select_model_configuration("vision-model", object())
 
     controller.layer_selector.select.assert_not_called()
+
+
+
+def test_worker_stop_escalates_to_sigkill_and_clears_after_group_exit(
+    worker, monkeypatch
+):
+    import signal
+    from unittest.mock import call
+
+    from vramd.worker.process import WorkerProcess
+
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=True,
+    )
+    process = worker.process
+    send_signal = Mock()
+    wait_results = iter((False, True))
+    monkeypatch.setattr(
+        WorkerProcess, "_send_signal", staticmethod(send_signal)
+    )
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: next(wait_results)),
+    )
+
+    worker.stop()
+
+    assert send_signal.call_args_list == [
+        call(process, signal.SIGTERM),
+        call(process, signal.SIGKILL),
+    ]
+    assert worker.process is None
+    assert worker.backend is None
+    assert worker.port is None
+    assert worker.model_state == "unloaded"
+    process.wait.assert_called_once_with(timeout=0)
+
+
+def test_worker_stop_retains_state_when_sigkill_cannot_clear_group(
+    worker, monkeypatch
+):
+    import signal
+    from unittest.mock import call
+
+    from vramd.worker.process import WorkerProcess, WorkerShutdownError
+
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=True,
+    )
+    process = worker.process
+    send_signal = Mock()
+    wait_results = iter((False, False))
+    monkeypatch.setattr(
+        WorkerProcess, "_send_signal", staticmethod(send_signal)
+    )
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: next(wait_results)),
+    )
+
+    with pytest.raises(WorkerShutdownError, match="Process remains tracked"):
+        worker.stop()
+
+    assert send_signal.call_args_list == [
+        call(process, signal.SIGTERM),
+        call(process, signal.SIGKILL),
+    ]
+    assert worker.process is process
+    assert worker.backend is not None
+    assert worker.port == 8080
+    assert worker.model_state == "awake"
+    process.wait.assert_not_called()
