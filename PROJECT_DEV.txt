@@ -2780,3 +2780,18 @@ KNOWN LIMITATION / NEXT
   pending execution.
 - No production code change was required; static review found the existing
   failed-component retention logic behaved as intended.
+
+
+2026-12-04 CONTINUATION — DIRECT-CHILD REAP FAILURE COVERAGE
+===========================================================
+- Added a mock-only worker shutdown test where the process-group wait reports
+  the group gone but the direct child's wait(timeout=0) still raises
+  subprocess.TimeoutExpired.
+- Verifies WorkerShutdownError is raised and process/backend/port/model state
+  remain tracked; group disappearance alone must not trigger reference
+  clearing when direct-child reaping is not confirmed.
+- The manager component retry test was also added in the preceding commit.
+  User validation of the prior branch state: 119 tests passed. These two newest
+  regression tests are pending execution.
+- No production code change; this strengthens coverage of the existing
+  fail-closed process ownership invariant.

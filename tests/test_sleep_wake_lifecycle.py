@@ -942,3 +942,40 @@ def test_lifecycle_shutdown_failure_preserves_active_mapping(controller):
     assert controller._active_gpu_layers == 4
     assert controller._active_gpu_policy == "auto"
     controller.cache.clear.assert_not_called()
+
+
+def test_worker_stop_retains_state_when_direct_child_cannot_be_reaped(
+    worker, monkeypatch
+):
+    """Group disappearance alone is insufficient without direct-child reap."""
+    import subprocess
+
+    from vramd.worker.process import WorkerProcess, WorkerShutdownError
+
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=False,
+    )
+    process = worker.process
+    process.wait.side_effect = subprocess.TimeoutExpired(
+        cmd="llama-server", timeout=0
+    )
+    monkeypatch.setattr(
+        WorkerProcess, "_send_signal", staticmethod(Mock())
+    )
+    monkeypatch.setattr(
+        WorkerProcess,
+        "_wait_for_process_group_exit",
+        classmethod(lambda cls, proc, timeout: True),
+    )
+
+    with pytest.raises(
+        WorkerShutdownError, match="Failed to completely stop llama-server"
+    ):
+        worker.stop()
+
+    process.wait.assert_called_once_with(timeout=0)
+    assert worker.process is process
+    assert worker.backend is not None
+    assert worker.port == 8080
+    assert worker.model_state == "awake"
