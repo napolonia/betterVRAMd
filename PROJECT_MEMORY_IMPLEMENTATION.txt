@@ -3570,3 +3570,18 @@ NEXT STEPS (CURRENT SCOPE):
    placement is near the configured VRAM cap and is not runtime acceptance.
 4. Continue remaining inference-failure fallback and estimator validation
    work without deliberate memory exhaustion or unsafe failure injection.
+
+2026-12-04 UPDATE — REGRESSION AND MMPROJ METADATA REVIEW
+========================================================
+- Focused registration/CLI/manager/lifecycle tests: 63 passed.
+- Full test suite: 97 passed. Only warning: installed `pynvml` package is
+  deprecated in favour of `nvidia-ml-py`.
+- Available Qwen3.5 4B model metadata reports `qwen35` and embedding length
+  2560. Its candidate projector reports `general.type=mmproj`, `clip`,
+  projector type `qwen3vl_merger`, and projection dimension 2560.
+- The matching family/dimension is encouraging but does not prove exact
+  fine-tune compatibility. The candidate remains unregistered and untested.
+- Next: metadata-only preflight before registry mutation, separating definite
+  mismatches from metadata-compatible-but-unverified associations. A
+  successful multimodal load and image inference remain necessary for runtime
+  verification.

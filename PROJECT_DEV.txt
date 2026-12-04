@@ -2397,3 +2397,45 @@ NEXT STEPS (CURRENT SCOPE):
    placement is near the configured VRAM cap and is not runtime acceptance.
 4. Continue remaining inference-failure fallback and estimator validation
    work without deliberate memory exhaustion or unsafe failure injection.
+
+2026-12-04 CONTINUATION — REGRESSION RESULTS AND PROJECTOR METADATA REVIEW
+============================================================================
+
+VALIDATION:
+- User approved the staged regression run.
+- Focused registration/CLI/manager/lifecycle selection: 63 passed.
+- Full Python test suite: 97 passed.
+- One non-failing FutureWarning notes that `pynvml` is deprecated in favour
+  of `nvidia-ml-py`; this is dependency maintenance, not a test failure.
+
+PROJECTOR COMPATIBILITY REVIEW (METADATA ONLY; NO REGISTRATION):
+- Inspected the available Qwen3.5 4B model and projector GGUF metadata using
+  llama.cpp's GGUF reader.
+- Main model: `general.architecture=qwen35`,
+  `qwen35.embedding_length=2560`.
+- Projector: `general.type=mmproj`, `general.architecture=clip`,
+  `clip.projector_type=qwen3vl_merger`,
+  `clip.vision.projection_dim=2560`.
+- Both files identify the Qwen3.5 4B family. The projection dimension matches
+  the model embedding length, which is useful structural compatibility
+  evidence.
+- This does not prove that the projector was produced for the exact
+  `Uncensored-HauhauCS-Aggressive` fine-tune. No association was registered,
+  and no multimodal model was loaded or tested.
+
+DESIGN FOLLOW-UP:
+- Current explicit registration validates file existence, extension and
+  distinct paths, but does not inspect whether the GGUF is actually a
+  projector or whether its metadata is compatible with the model.
+- Before adding an explicit projector to the registry, add a metadata-only
+  preflight: verify GGUF structure and `general.type=mmproj`; check known
+  architecture-specific projector/model dimension relationships; reject
+  definite contradictions before registry mutation.
+- Treat missing/unknown compatibility metadata as unverified rather than
+  claiming an exact fine-tune match. Keep metadata compatibility distinct
+  from runtime verification, which requires a successful multimodal load
+  and image inference.
+- Avoid a universal hard-coded architecture mapping until supported
+  projector/model metadata combinations are established from llama.cpp.
+
+No multimodal registration, model load, or live inference was performed.

@@ -1479,3 +1479,18 @@ NEXT STEPS (CURRENT SCOPE):
    placement is near the configured VRAM cap and is not runtime acceptance.
 4. Continue remaining inference-failure fallback and estimator validation
    work without deliberate memory exhaustion or unsafe failure injection.
+
+2026-12-04 UPDATE — TESTS AND PROJECTOR PREFLIGHT
+=================================================
+- Approved focused regression run: 63 passed.
+- Full suite: 97 passed; one non-failing `pynvml` deprecation warning.
+- The available Qwen3.5 4B model/projector pair has matching 2560-dimensional
+  model/projector projection metadata and identifies the same Qwen3.5 4B
+  family. This is structural evidence only; the projector's metadata does not
+  establish an exact match to the user's fine-tune.
+- No projector association was registered and no multimodal runtime test was
+  performed.
+- Follow-up: add metadata-only projector preflight before registry mutation.
+  Reject malformed GGUFs, non-projector GGUFs and known architecture/dimension
+  contradictions. Unknown/incomplete metadata must remain explicitly
+  unverified; metadata alone cannot certify exact fine-tune compatibility.
