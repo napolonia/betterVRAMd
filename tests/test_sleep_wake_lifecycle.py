@@ -423,3 +423,121 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         budget=budget,
         gpu="auto",
     )
+
+
+def test_mmproj_http_409_refusal_quarantines_and_fully_unloads_worker(
+    worker
+):
+    import io
+    from threading import RLock
+    from urllib.error import HTTPError
+    from unittest.mock import Mock, patch
+
+    from vramd.core.lifecycle import LifecycleController
+    from vramd.inference.llama_cpp import LlamaCppBackend
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.base_url = "http://127.0.0.1:8080"
+    backend.request_timeout = 5
+    backend.api_key = None
+    worker._backend = backend
+
+    lifecycle = LifecycleController.__new__(LifecycleController)
+    lifecycle._lock = RLock()
+    lifecycle._active_model = "vision-model"
+    lifecycle.worker = worker
+    lifecycle.shutdown = Mock()
+
+    refusal = HTTPError(
+        backend.base_url + "/internal/sleep",
+        409,
+        "Conflict",
+        None,
+        io.BytesIO(
+            b'{"error":{"code":409,"message":"model sleep is unavailable; unload the worker"}}'
+        ),
+    )
+    with patch("vramd.inference.llama_cpp.urlopen", side_effect=refusal):
+        assert lifecycle.sleep_model("vision-model") is False
+
+    assert worker.is_quarantined is True
+    assert worker.model_state == "failed"
+    lifecycle.shutdown.assert_called_once_with()
+
+
+def test_mmproj_cpu_only_worker_command_disables_projector_gpu_offload(tmp_path):
+    from vramd.inference.llama_cpp import LlamaCppBackend
+
+    executable = tmp_path / "llama-server"
+    executable.write_text("#!/bin/sh\n")
+    executable.chmod(0o755)
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"mock")
+    mmproj = tmp_path / "mmproj-model.gguf"
+    mmproj.write_bytes(b"mock projector")
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.config = SimpleNamespace(
+        llama_server=str(executable),
+        context_size=2048,
+        threads=2,
+        server_max_parallel_requests=1,
+    )
+    backend.host = "127.0.0.1"
+    backend.port = 8080
+    backend.api_key_file = None
+
+    cpu_command = backend.build_command(
+        model, gpu_layers=0, port=8080, mmproj_path=mmproj
+    )
+    gpu_command = backend.build_command(
+        model, gpu_layers=1, port=8080, mmproj_path=mmproj
+    )
+
+    assert "--no-mmproj-offload" in cpu_command
+    assert "--no-mmproj-offload" not in gpu_command
+
+
+def test_model_configuration_includes_mmproj_file_size_in_estimate(
+    controller, tmp_path
+):
+    projector = tmp_path / "mmproj-vision.gguf"
+    projector.write_bytes(b"projector weights")
+    controller.registry.get.return_value = SimpleNamespace(
+        mmproj_path=projector
+    )
+    controller.inspect_model.return_value = {
+        "architecture": "test",
+        "tensor_bytes": 100,
+        "metadata": {},
+        "tensors": [],
+    }
+    estimate = object()
+    controller.layer_selector.select.return_value = estimate
+    budget = object()
+
+    result = controller.select_model_configuration(
+        "vision-model", budget, gpu="auto"
+    )
+
+    assert result is estimate
+    passed_metadata = controller.layer_selector.select.call_args.kwargs[
+        "metadata"
+    ]
+    assert passed_metadata["auxiliary_weight_bytes"] == projector.stat().st_size
+    assert "auxiliary_weight_bytes" not in controller.inspect_model.return_value
+
+
+def test_model_configuration_fails_closed_when_registered_mmproj_is_missing(
+    controller, tmp_path
+):
+    missing_projector = tmp_path / "missing-mmproj.gguf"
+    controller.registry.get.return_value = SimpleNamespace(
+        mmproj_path=missing_projector
+    )
+    controller.inspect_model.return_value = {"metadata": {}}
+
+    with pytest.raises(FileNotFoundError, match="projector not found"):
+        controller.select_model_configuration("vision-model", object())
+
+    controller.layer_selector.select.assert_not_called()

@@ -177,6 +177,10 @@ class LlamaCppBackend(InferenceBackend):
                 "--mmproj",
                 str(mmproj),
             ])
+            if gpu_layers == 0:
+                # Keep projector placement consistent with the CPU-only
+                # estimate; llama-server otherwise GPU-offloads mmproj by default.
+                command.append("--no-mmproj-offload")
 
         if self.api_key_file is not None:
             command.extend([

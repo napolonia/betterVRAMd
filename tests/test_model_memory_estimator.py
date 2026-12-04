@@ -506,3 +506,44 @@ def test_unmodeled_llama_cpp_hybrid_architectures_fail_closed():
         assert estimate.kv_cache_estimated is False
         assert estimate.recurrent_state_estimated is False
         assert estimate.feasible is False
+
+
+def test_auxiliary_weights_are_budgeted_on_the_selected_device():
+    metadata = make_metadata()
+    metadata["auxiliary_weight_bytes"] = 1_000_000
+    estimator = ModelMemoryEstimator(context_size=512)
+
+    cpu = estimator.estimate(metadata, make_budget(), gpu_layers=0)
+    hybrid = estimator.estimate(metadata, make_budget(), gpu_layers=1)
+
+    expected_mb = round(1_000_000 * estimator.SAFETY_MARGIN / (1024 ** 2), 2)
+    assert cpu.estimated_ram_mb > 0
+    assert cpu.estimated_vram_mb == 0
+    base_cpu = estimator.estimate(
+        make_metadata(), make_budget(), gpu_layers=0
+    )
+    base_hybrid = estimator.estimate(
+        make_metadata(), make_budget(), gpu_layers=1
+    )
+    assert cpu.estimated_ram_mb == round(
+        base_cpu.estimated_ram_mb + expected_mb, 2
+    )
+    assert hybrid.estimated_vram_mb == round(
+        base_hybrid.estimated_vram_mb + expected_mb, 2
+    )
+    assert any(
+        "Auxiliary GGUF weights are included in the VRAM" in warning
+        for warning in hybrid.warnings
+    )
+
+
+def test_invalid_auxiliary_weight_size_fails_closed():
+    import pytest
+
+    metadata = make_metadata()
+    metadata["auxiliary_weight_bytes"] = -1
+
+    with pytest.raises(ValueError, match="auxiliary_weight_bytes"):
+        ModelMemoryEstimator(context_size=512).estimate(
+            metadata, make_budget(), gpu_layers=0
+        )

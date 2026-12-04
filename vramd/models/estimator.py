@@ -455,6 +455,18 @@ class ModelMemoryEstimator:
             raise ValueError("Model metadata must be a dictionary.")
 
         warnings = []
+        auxiliary_weight_bytes = metadata.get("auxiliary_weight_bytes", 0)
+        if (
+            not self._is_finite_number(auxiliary_weight_bytes)
+            or auxiliary_weight_bytes < 0
+            or (
+                isinstance(auxiliary_weight_bytes, float)
+                and not auxiliary_weight_bytes.is_integer()
+            )
+        ):
+            raise ValueError("Invalid auxiliary_weight_bytes for estimation.")
+        auxiliary_weight_bytes = int(auxiliary_weight_bytes)
+
         tensor_bytes = metadata.get("tensor_bytes")
         if (
             not self._is_finite_number(tensor_bytes)
@@ -653,7 +665,23 @@ class ModelMemoryEstimator:
                     "R/S tensors and the configured parallel slot count."
                 )
 
+        # Auxiliary GGUF weights (currently mmproj) are placed with the
+        # main model: GPU when GPU layers are requested, CPU otherwise.
+        # The file size is a conservative upper bound including GGUF metadata.
+        if auxiliary_weight_bytes:
+            if gpu_layers > 0:
+                gpu_bytes += auxiliary_weight_bytes
+                warnings.append(
+                    "Auxiliary GGUF weights are included in the VRAM estimate."
+                )
+            else:
+                warnings.append(
+                    "Auxiliary GGUF weights are included in the RAM estimate."
+                )
+
         ram_weight_bytes = max(0, total_tensor_bytes - gpu_weight_bytes)
+        if gpu_layers == 0:
+            ram_weight_bytes += auxiliary_weight_bytes
         estimated_ram_mb = (
             (
                 ram_weight_bytes

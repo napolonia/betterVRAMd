@@ -141,7 +141,18 @@ class LifecycleController:
                     "ModelLayerSelector has not been configured."
                 )
 
+            model = self.registry.get(name)
             metadata = self.inspect_model(name)
+            if model.mmproj_path is not None:
+                if not model.mmproj_path.is_file():
+                    raise FileNotFoundError(
+                        f"Configured multimodal projector not found: "
+                        f"{model.mmproj_path}"
+                    )
+                metadata = dict(metadata)
+                metadata["auxiliary_weight_bytes"] = (
+                    model.mmproj_path.stat().st_size
+                )
 
             return self.layer_selector.select(
                 metadata=metadata,

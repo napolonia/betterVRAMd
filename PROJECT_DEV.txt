@@ -2275,3 +2275,77 @@ REMAINING CURRENT-SCOPE VALIDATION
 Do not expand into exploratory future features while these current-scope
 verification gaps remain.
 ===============================================================================
+
+===============================================================================
+CURRENT-SCOPE FOLLOW-UP - FAILURE CONTRACTS AND MMPROJ BUDGETING - 2026-12-04
+===============================================================================
+
+FAILURE / RECOVERY CONTRACT REVIEW
+- Manager inference failure skips SLEEP 2.0 and calls lifecycle.abort_model.
+- abort_model quarantines the worker before attempting process shutdown.
+- Failed shutdown leaves the worker tracked/quarantined; mappings are not
+  released while the process may still be alive.
+- A subsequent request takes the fresh prepare/load path after cleanup. Added
+  a regression test covering failure followed by a fresh worker preparation.
+- Added a focused HTTP 409 test: a server sleep refusal quarantines the worker
+  and causes lifecycle full-unload recovery. No deliberate live inference
+  failure or memory exhaustion was injected.
+
+MMPROJ SLEEP REFUSAL AND RESOURCE ACCOUNTING
+- llama.cpp server source explicitly rejects retained sleep when an mmproj is
+  configured (`model_sleep_unavailable_reason`) and returns HTTP 409 from
+  `/internal/sleep`. The server quarantines its lifecycle state; the Python
+  worker then quarantines and the lifecycle stops the process before releasing
+  the model mapping.
+- Added a regression test for the HTTP 409 -> worker quarantine -> full-unload
+  path. This is mocked integration coverage; an actual multimodal inference
+  was not run in this pass.
+- Found a separate estimator gap: llama-server defaults to GPU-offloading the
+  projector, while betterVRAMd previously estimated only the main GGUF.
+- Model selection now includes the registered mmproj file size as conservative
+  auxiliary weight bytes. With GPU layers selected, the auxiliary size is
+  included in VRAM; with CPU-only placement, it is included in RAM and the
+  generated command explicitly uses `--no-mmproj-offload`. Missing registered
+  projector files fail closed before worker startup.
+- The projector file size (rather than only tensor payload bytes) is used as a
+  conservative upper bound, then receives the estimator's existing 15% margin.
+
+ESTIMATOR CROSS-CHECKS
+- 3B Qwen2.5-Coder, 29/37 layers: estimated VRAM 1761.2 MiB versus the prior
+  live NVML awake measurement of 1767 MiB. This is close agreement for the
+  tested placement.
+- 4B Qwen3.5 text-only, 16/33 layers: estimated VRAM 1754.1 MiB; that
+  placement loaded and completed inference/sleep/wake tests. No separate
+  awake NVML measurement was recorded for this model.
+- 4B Qwen3.5 plus its 644.3 MiB mmproj, with the current 1800 MiB VRAM and
+  4096 MiB RAM budgets: automatic selection chose 7/33 GPU layers, estimating
+  1798.3 MiB VRAM and 2603.2 MiB RAM. This was an estimator-only check; the
+  multimodal model was not loaded. Runtime/graph overhead remains an explicit
+  estimator limitation, so this near-cap placement is not treated as runtime
+  acceptance.
+
+TESTS
+- Added auxiliary-weight RAM/VRAM estimator tests, invalid-size fail-closed
+  coverage, missing-projector-path coverage, CPU-only projector-offload
+  command coverage, HTTP 409 fallback coverage, and failure-then-fresh-load
+  orchestration coverage.
+- Full Python suite: 91 passed, one existing pynvml deprecation warning.
+- `git diff --check`: passed.
+
+REMAINING CURRENT-SCOPE VALIDATION
+1. Runtime inference-failure quarantine/full-reload remains untested with a
+   deliberately failed live request; mocked path coverage now verifies the
+   manager and lifecycle contracts. Do not inject a live failure without a
+   safe test design.
+2. Actual mmproj inference and HTTP 409/full-unload runtime behaviour remain
+   untested; source guard and mocked HTTP contract are verified. The current
+   4B+mmproj estimate is close to the configured VRAM cap, so do not load it
+   merely to force a test.
+3. Validate estimates against live allocations for additional model layouts
+   and placements. The 3B comparison is close; 4B text-only has load evidence
+   but no separate NVML peak measurement.
+
+Multiple simultaneously resident models remain future work. Current scope is
+one active model, retained sleep/wake for eligible text-only models, and full
+unload/reload for unsupported configurations.
+===============================================================================

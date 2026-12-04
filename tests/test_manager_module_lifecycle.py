@@ -391,3 +391,45 @@ def test_abort_model_keeps_worker_quarantined_when_shutdown_fails():
 
     lifecycle.worker.quarantine.assert_called_once_with("request timed out")
     lifecycle.shutdown.assert_called_once_with()
+
+
+def test_request_after_inference_failure_starts_a_fresh_worker(manager):
+    manager.scheduler.next_request.side_effect = [
+        InferenceRequest(request_id=1, model_name="example", prompt="first"),
+        InferenceRequest(request_id=2, model_name="example", prompt="second"),
+    ]
+    manager.lifecycle.backend.generate.side_effect = [
+        RuntimeError("generation failed"),
+        "recovered response",
+    ]
+    failed = object()
+    completed = object()
+    manager.scheduler.fail.return_value = failed
+    manager.scheduler.complete.return_value = completed
+
+    def abort_and_clear_active_model(name, reason):
+        assert name == "example"
+        assert reason == "generation failed"
+        manager.lifecycle.active_model = None
+
+    manager.lifecycle.abort_model.side_effect = abort_and_clear_active_model
+
+    first = manager.execute_next()
+    assert first is failed
+    manager.lifecycle.sleep_model.assert_not_called()
+
+    second = manager.execute_next()
+
+    assert second is completed
+    manager.lifecycle.shutdown.assert_called_once_with()
+    assert manager.lifecycle.prepare_model_for_inference.call_count == 2
+    assert manager.lifecycle.prepare_model_for_inference.call_args == call(
+        name="example",
+        budget=manager.get_resource_budget.return_value,
+        gpu="auto",
+    )
+    assert manager.lifecycle.backend.generate.call_count == 2
+    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    manager.scheduler.complete.assert_called_once_with(
+        2, "recovered response"
+    )
