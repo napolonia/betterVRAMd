@@ -433,3 +433,13 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
     manager.scheduler.complete.assert_called_once_with(
         2, "recovered response"
     )
+
+
+def test_register_model_passes_explicit_projector_to_lifecycle(manager):
+    projector = "/models/mmproj-example.gguf"
+
+    manager.register_model("/models/example.gguf", mmproj_path=projector)
+
+    manager.lifecycle.register_model.assert_called_once_with(
+        "/models/example.gguf", mmproj_path=projector
+    )

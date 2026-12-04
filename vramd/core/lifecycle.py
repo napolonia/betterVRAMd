@@ -59,10 +59,14 @@ class LifecycleController:
         with self._lock:
             return self.worker.backend if self.worker else None
 
-    def register_model(self, path: str) -> ModelInfo:
-        """Register a model without loading its weights."""
+    def register_model(
+        self, path: str, *, mmproj_path: str | None = None
+    ) -> ModelInfo:
+        """Register a model and optional explicit projector without loading weights."""
         with self._lock:
-            return self.registry.register(path)
+            if mmproj_path is None:
+                return self.registry.register(path)
+            return self.registry.register(path, mmproj_path=mmproj_path)
 
     def unload_model(self, name: str | None = None) -> str | None:
         """Release a model's worker and mapping without unregistering it."""

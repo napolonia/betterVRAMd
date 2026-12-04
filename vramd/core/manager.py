@@ -665,11 +665,13 @@ class VRAMdManager:
         
     # Model management.
 
-    def register_model(self, path: str):
-        """Register a model without loading its weights."""
+    def register_model(self, path: str, *, mmproj_path: str | None = None):
+        """Register a model and optional explicit projector without loading weights."""
 
         with self._operation_lock:
-            return self.lifecycle.register_model(path)
+            if mmproj_path is None:
+                return self.lifecycle.register_model(path)
+            return self.lifecycle.register_model(path, mmproj_path=mmproj_path)
 
     def get_default_model(self) -> str | None:
         """Return the persisted default model name, if one is selected."""

@@ -3534,3 +3534,38 @@ Multiple simultaneously resident models remain future work. Current scope is
 one active model, retained sleep/wake for eligible text-only models, and full
 unload/reload for unsupported configurations.
 ===============================================================================
+
+
+2026-12-04 CONTINUATION — EXPLICIT PROJECTOR REGISTRATION
+=========================================================
+
+IMPLEMENTED IN SOURCE (NOT TEST-RUN):
+- `vramd model register <model.gguf> --mmproj <mmproj.gguf>` now accepts
+  an explicit projector association.
+- The option is forwarded through CLI, manager and lifecycle to the model
+  registry; existing registration calls without a projector remain
+  backward-compatible.
+- Explicit projector paths are resolved and validated before registration:
+  the file must exist, use the `.gguf` extension, have an `mmproj-` filename
+  prefix, and differ from the main model file. Invalid associations fail
+  before registry mutation.
+- The explicit path takes precedence over conservative filename-based
+  auto-discovery and is persisted in the existing registry manifest.
+- Added regression coverage for CLI parsing, manager forwarding, persistence
+  across registry reload, and invalid/missing projector paths.
+
+VALIDATION STATUS:
+- `git diff --check`: passed.
+- Tests were added but not executed in this continuation; the roadmap's
+  separate test-approval restriction remains in force.
+- No model/projector pairing was inferred and no multimodal model was loaded.
+
+NEXT STEPS (CURRENT SCOPE):
+1. Review the complete diff and test coverage for the explicit association.
+2. Obtain approval before running the new/full test suite, per the current
+   staged verification restriction.
+3. Only after the user confirms that the projector belongs to the fine-tuned
+   4B model, consider a controlled multimodal load; the synthetic estimator
+   placement is near the configured VRAM cap and is not runtime acceptance.
+4. Continue remaining inference-failure fallback and estimator validation
+   work without deliberate memory exhaustion or unsafe failure injection.

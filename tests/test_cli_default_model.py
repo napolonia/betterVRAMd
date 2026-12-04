@@ -27,3 +27,16 @@ def test_model_load_and_default_commands_parse():
     assert show_default.model_command == "default"
     assert show_default.name is None
     assert set_default.name == "example"
+
+
+def test_model_register_accepts_explicit_mmproj():
+    parser = create_parser()
+
+    register = parser.parse_args([
+        "model", "register", "/models/example.gguf",
+        "--mmproj", "/models/mmproj-example.gguf",
+    ])
+
+    assert register.model_command == "register"
+    assert register.path == "/models/example.gguf"
+    assert register.mmproj_path == "/models/mmproj-example.gguf"

@@ -168,7 +168,9 @@ class ModelRegistry:
         candidates = sorted(model_path.parent.glob(f"{prefix}*.gguf"))
         return candidates[0].resolve() if candidates else None
 
-    def register(self, path: str | Path) -> ModelInfo:
+    def register(
+        self, path: str | Path, *, mmproj_path: str | Path | None = None
+    ) -> ModelInfo:
         model_path = Path(path).expanduser().resolve()
         if not model_path.is_file():
             raise FileNotFoundError(f"Model file not found: {model_path}")
@@ -180,6 +182,22 @@ class ModelRegistry:
                 "as independent models."
             )
 
+        explicit_mmproj = None
+        if mmproj_path is not None:
+            explicit_mmproj = Path(mmproj_path).expanduser().resolve()
+            if not explicit_mmproj.is_file():
+                raise FileNotFoundError(
+                    f"Multimodal projector file not found: {explicit_mmproj}"
+                )
+            if explicit_mmproj.suffix.lower() != ".gguf":
+                raise ValueError("Multimodal projector must be a GGUF file.")
+            if not explicit_mmproj.name.lower().startswith("mmproj-"):
+                raise ValueError(
+                    "Explicit projector filename must start with 'mmproj-'."
+                )
+            if explicit_mmproj == model_path:
+                raise ValueError("Model and multimodal projector must be different files.")
+
         name = model_path.stem
         if name in self.models:
             raise ValueError(f"Model already registered: {name}")
@@ -190,7 +208,11 @@ class ModelRegistry:
             size_bytes=model_path.stat().st_size,
             format="gguf",
             registered_at=time.time(),
-            mmproj_path=self._find_projector(model_path),
+            mmproj_path=(
+                explicit_mmproj
+                if explicit_mmproj is not None
+                else self._find_projector(model_path)
+            ),
         )
         previous_default = self.default_model
         self.models[name] = info

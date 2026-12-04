@@ -15,6 +15,11 @@ def register_commands(subparsers) -> None:
         help="Register a GGUF model.",
     )
     register.add_argument("path")
+    register.add_argument(
+        "--mmproj",
+        dest="mmproj_path",
+        help="Explicit GGUF multimodal projector for this model.",
+    )
     register.set_defaults(handler=handle_register)
 
     listing = commands.add_parser(
@@ -80,7 +85,9 @@ def register_commands(subparsers) -> None:
 
 def handle_register(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.register_model(args.path)),
+        lambda app: _print_result(
+            app.register_model(args.path, mmproj_path=args.mmproj_path)
+        ),
         manager,
         debug=getattr(args, "debug", None),
     )
