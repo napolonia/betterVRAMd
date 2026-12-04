@@ -30,22 +30,19 @@ Implementation does not imply successful testing.
 Unless explicitly stated otherwise, module statuses describe implementation
 progress only.
 
-No integrated testing has been performed during the current development phase.
-The manager-controlled SLEEP 2.0 / WAKE Python integration and the
-llama.cpp context-aware VRAM/host-memory preflight with one bounded safe
-wake retry are source implemented and statically reviewed, but remain
-untested.
+Controlled integrated testing began on 2026-12-04 with explicit approval. Current verified scope and remaining gaps are recorded in the latest implementation update at the end of this file.
+The manager-controlled SLEEP 2.0 / WAKE Python integration has now passed selected single-GPU runtime tests on 2026-12-04. The llama.cpp context-aware VRAM/host-memory preflight and bounded safe wake retry have not yet received dedicated failure/pressure runtime validation.
 
 00.1 CURRENT DEVELOPMENT PHASE
 
 Phase : 1 - Core Infrastructure
 Implementation : In Progress
-Integrated Tests : Deferred
-Inference Tests : Prohibited During Current Development
+Integrated Tests : Partially Verified
+Inference Tests : Controlled / Explicit Approval Required
 
 00.2 DEVELOPMENT RESTRICTIONS
 
-[01] Do not run inference tests during current development.
+[01] Run only controlled inference tests explicitly approved by the user.
 [02] Do not unnecessarily load models.
 [03] Avoid unnecessary GPU workloads and allocations.
 [04] Preserve the existing working Python environment.
@@ -55,9 +52,9 @@ Inference Tests : Prohibited During Current Development
 improvement is identified.
 [08] Update this document when implementation status changes.
 [09] Review one logical change at a time.
-[10] Continue autonomously within the user's authorization to work on
-     the designated feature branches. Obtain approval before changing
-     the agreed architecture or running prohibited tests/builds/inference.
+[10] Continue within the user's authorization on the designated feature
+     branch. Obtain approval before changing the agreed architecture or
+     running additional runtime tests, builds or inference workloads.
 
 ===============================================================================
 IMPLEMENTED MODULES
@@ -773,7 +770,7 @@ integration still require validation.
 ===============================================================================
 KNOWN IMPLEMENTATION LIMITATIONS
 
-No integrated testing has been performed.
+Status note: the limitations below describe the pre-acceptance implementation baseline. Selected items have since received partial runtime validation; consult the latest 2026-12-04 status update at the end of this file.
 
 The following limitations and outstanding implementation concerns
 are currently identified.
@@ -943,28 +940,32 @@ Outstanding:
 ===============================================================================
 TESTING POLICY
 
-06.1 CURRENT TESTING STATUS
+06.1 CURRENT TESTING STATUS - 2026-12-04
 
-Integrated Testing : NOT PERFORMED
-Inference Testing : DEFERRED
-GPU Loading Tests : DEFERRED
-Resource Tests : DEFERRED
-Lifecycle Integration : DEFERRED
-Worker Integration : DEFERRED
+Python Unit Tests : 84 PASSED
+CUDA VMM Diagnostic : PASSED
+Single-GPU Runtime : PARTIALLY VERIFIED
+Chat Sleep/Wake : VERIFIED FOR TESTED MODELS
+Run CLI : VERIFIED (ONE-SHOT AND PERSISTENT SHELL)
+Model Switching : VERIFIED SEQUENTIALLY AFTER NVML FIX
+Explicit Model Unload : VERIFIED
+CPU-Only Fallback : VERIFIED (INFERENCE THEN FULL UNLOAD)
+Configured Budget Refusal : VERIFIED (SIMULATED CAP, NO ALLOCATION)
+Failure/Quarantine Recovery : NOT YET RUNTIME VERIFIED
+Resource Reclamation : MEASURED FOR QWEN2.5-CODER-3B
+Multimodal / Multi-GPU : OUTSIDE INITIAL SINGLE-GPU TEXT SCOPE
 
-Recent manager, lifecycle, scheduler, worker and model-layer
-changes have been reviewed and saved.
-
+The tests establish selected end-to-end behavior, not complete coverage of
+all architectures or failure paths. See the latest dated update below.
 
 06.2 CURRENT RESTRICTIONS
 
-During the current implementation phase:
-- Do not run inference.
-- Do not load models.
-- Do not perform unnecessary GPU allocations.
-- Avoid unnecessary GPU-intensive operations.
-Development should focus on implementation, architecture and non-invasive
-checks, as directed by PROJECT_ROADMAP.txt.
+- Do not run unapproved stress, memory-pressure or failure-injection tests.
+- Keep runtime testing single-worker and resource-conscious.
+- Do not expand into simultaneous multi-model residency or multi-GPU support;
+  these are outside the approved initial architecture.
+- Preserve the existing CUDA build and configuration.
+- Ask before tests that deliberately consume competing GPU or system memory.
 
 06.3 FINAL TESTING REQUIREMENTS
 
@@ -2108,4 +2109,169 @@ NEXT:
 Review the diff and prepare the focused local Python test command. Keep
 GPU/runtime verification gated until the user has recovered the host and
 explicitly approves it.
+===============================================================================
+
+
+===============================================================================
+CUDA VMM AND END-TO-END SLEEP/WAKE RUNTIME ACCEPTANCE - 2026-12-04
+===============================================================================
+
+Verified on HRamosPC / WSL, NVIDIA GeForce GTX 1050 (sm_61):
+
+1. Python verification:
+   - Focused lifecycle tests: 40 passed.
+   - Full Python suite: 82 passed, one existing pynvml deprecation warning.
+
+2. Low-level CUDA VMM diagnostic:
+   - Built build-cuda/bin/test-cuda-vmm-kernel successfully with CUDA 12.6
+     and CMAKE_CUDA_ARCHITECTURES=61.
+   - Executed successfully (exit code 0, 4.26 seconds).
+   - A real CUDA kernel read/wrote the VMM allocation before sleep and after
+     prepare_sleep -> commit_sleep -> wake.
+   - Verified the original virtual address was preserved and data results
+     were correct after remapping.
+
+3. BetterVRAMd end-to-end single-GPU test:
+   - Branch: vmm-sleep-wake; default model:
+     qwen2.5-coder-3b-instruct-q4_k_m.gguf.
+   - Config: context 2048, one parallel slot, 29/37 GPU layers, hybrid mode.
+   - Started one interactive betterVRAMd chat process and sent two prompts.
+   - Request 0 generated a response; manager requested SLEEP 2.0.
+   - Server logged pageable-RAM backups, committed CUDA VMM unmaps, and
+     confirmed model weights asleep while llama-server remained running.
+   - Request 1 caused WAKE on the retained worker. The same llama-server PID
+     was reused; server logged WAKE completed and inference context ready.
+   - Request 1 generated a context-dependent response, then SLEEP 2.0
+     succeeded again.
+   - /exit stopped the worker process group cleanly (exit code 0).
+   - Post-cleanup: no llama-server process; GPU returned to 89 MiB used /
+     4007 MiB free (baseline reading).
+
+RESULT:
+The first real single-GPU inference -> VMM SLEEP -> same-process VMM WAKE ->
+second inference -> SLEEP -> clean shutdown cycle passed. This is the first
+end-to-end runtime acceptance of the project's core retained sleep/wake path
+on the GTX 1050 under WSL.
+
+Qualification:
+- This validates one model, one GPU, text-only inference, context 2048 and
+  one successful sleep/wake cycle (with a second sleep).
+- It does not validate multi-GPU peer access, multimodal/mmproj retained sleep,
+  repeated stress cycles, or memory-pressure/failure fallback.
+- The backend briefly appeared in D state with folio_wait_bit_common during
+  initial model loading; it progressed to ready, generated successfully and
+  completed sleep. Do not treat that transient wait as a persistent failure.
+- No source code was changed by these runtime tests.
+
+NEXT:
+Record VRAM usage while weights are asleep and after wake during a further
+controlled run, then exercise a small number of repeated sleep/wake cycles.
+Keep multimodal and multi-GPU out of scope.
+===============================================================================
+
+
+FOLLOW-UP REPEATED-CYCLE AND VRAM MEASUREMENT - 2026-12-04
+---------------------------------------------------------
+A second controlled debug chat completed three consecutive inference
+requests with two successful same-process WAKE transitions and SLEEP 2.0
+after every request. Responses were returned for all three requests.
+The worker then exited cleanly; no llama-server remained and GPU usage
+returned to 89 MiB used / 4007 MiB free.
+
+A separate NVML sampler captured the memory transition during a run:
+- Baseline: 89 MiB used.
+- Model awake: peak 1767 MiB used.
+- Model asleep: 133 MiB used.
+- Wake restored usage to approximately 1765 MiB; the next sleep returned
+  usage to 133 MiB.
+This is approximately 1.6 GiB released while asleep and restored on wake.
+
+Qualification: an earlier run with an external NVML sampler and separate
+resource-status queries active saw two "Unknown Error" failures before the
+next prepare/wake step. A subsequent --debug run without concurrent external
+NVML polling completed three requests successfully. This correlation does
+not prove an NVML concurrency defect; keep it as an unresolved test artifact.
+For clean repeatability tests, avoid external NVML polling while the manager
+is running, or isolate that interaction in a dedicated test.
+
+
+===============================================================================
+LATEST RUNTIME AND MONITORING UPDATE - 2026-12-04
+===============================================================================
+
+CONTROLLED MODEL TESTS
+- Qwen2.5-Coder-3B Q4_K_M: existing chat acceptance and repeated sleep/wake
+  tests remain passed (context 2048, 29/37 GPU layers).
+- Qwen3.5-4B Q4_K_M text-only (no mmproj): loaded successfully with 16 GPU
+  layers under the configured 1800 MiB VRAM cap. Multiple inference requests
+  completed; each was followed by SLEEP 2.0, and later requests woke the same
+  retained server process. The model's verbose thinking output was truncated
+  by the deliberately small generation limit in this test, so this validates
+  load/lifecycle execution, not response quality.
+- Standalone `vramd run`: generated `OK`, completed SLEEP 2.0, stopped the
+  server process group and exited with code 0.
+- Persistent `vramd shell` with two `run` commands: the first request slept;
+  the second woke the same server process, generated a response and slept.
+- Explicit `model unload` stopped the server process group and released the
+  active model resources.
+- CPU-only 3B inference with GPU offload disabled returned `OK`. The server
+  correctly rejected retained SLEEP 2.0 with HTTP 409 because no eligible CUDA
+  VMM weight buffers existed; betterVRAMd then fully stopped the worker and
+  the command exited successfully.
+- Configured-budget refusal: after a successful 3B inference and SLEEP, the
+  runtime VRAM cap was temporarily reduced to 1 MiB with explicit `max` GPU
+  placement. The next request was refused before WAKE/inference; the server
+  remained asleep. Restoring the normal cap allowed the same retained process
+  to WAKE, infer successfully and SLEEP again. No competing memory was
+  allocated and no persistent configuration file was changed.
+- Sequential model switching: after the NVML correction below, loading the
+  4B model stopped the 3B server first, then started the 4B server. Explicit
+  unload stopped the 4B server; shell shutdown exited cleanly.
+
+NVML RESILIENCE CORRECTION
+An active-model switch attempt exposed `pynvml.NVMLError_Unknown` from
+`nvmlDeviceGetUtilizationRates`. This aborted resource-budget collection even
+though VRAM memory information was available. Idle direct NVML checks succeeded.
+
+`vramd/monitor/gpu.py` now treats utilization, temperature and power-state
+queries as optional telemetry. If those queries raise an NVML error, the
+snapshot retains required total/used/free VRAM values and reports the
+unavailable telemetry as `None`. Failure of the required memory-info query
+still propagates; the manager must not budget from stale memory values.
+
+Added `tests/test_gpu_monitor.py` for optional telemetry failure and required
+memory-query failure. Focused monitor tests: 2 passed. Full Python suite:
+84 passed, one existing pynvml deprecation warning. Sequential 3B -> 4B model
+switch and explicit unload passed after this correction.
+
+POST-TEST STATE
+- No llama-server or betterVRAMd worker remained after cleanup.
+- `nvidia-smi` reported 0 MiB used / 4007 MiB free after shutdown.
+- The 4B model was automatically added to the persistent registry; the
+  existing 3B model remains the selected default.
+- No llama.cpp source was changed in this session.
+
+SCOPE RECONCILIATION
+The approved initial architecture allows one active model/worker and
+explicitly excludes multiple simultaneously resident inference models.
+Multiple registered models and sequential switching are supported; keeping
+one model asleep while another runs is not an outstanding requirement and
+was not implemented or tested. Multi-GPU, multimodal projector retention,
+KV-cache preservation and GUI/native-Windows work remain outside the initial
+single-GPU text inference scope.
+
+REMAINING CURRENT-SCOPE VALIDATION
+- Dedicated runtime verification of inference-failure quarantine and
+  full-reload fallback. Configured-budget refusal and safe retry are passed.
+- Runtime verification that mmproj configurations fail closed and use
+  full unload rather than being reported as retained sleep.
+- Broader validation of Python pre-load memory estimates against live
+  allocations. The 3B and 4B hybrid placements are proven to load, but this
+  does not validate every architecture or full-GPU placement.
+- The earlier NVML error was observed live; optional telemetry is now
+  fail-soft and covered by unit tests. Further live failure injection is
+  unnecessary unless the error recurs.
+
+Do not expand into exploratory future features while these current-scope
+verification gaps remain.
 ===============================================================================

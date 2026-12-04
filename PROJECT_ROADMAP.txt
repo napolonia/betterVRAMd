@@ -1222,3 +1222,138 @@ The original inference hang remains unresolved. Chat success would make the
 raw-prompt /completion preparation path a stronger suspect, but would not
 by itself prove that tokenization or prompt formatting is the cause. Both
 modes ultimately use llama.cpp completion processing.
+
+
+===============================================================================
+FIRST END-TO-END CUDA VMM SLEEP/WAKE ACCEPTANCE PASSED - 2026-12-04
+===============================================================================
+
+Verification on GTX 1050 / WSL:
+- Focused Python lifecycle tests: 40 passed.
+- Full Python suite: 82 passed.
+- CUDA 12.6 / sm_61 diagnostic built and executed successfully. A real CUDA
+  kernel verified read/write access before and after VMM sleep/wake, including
+  preservation of the original virtual address.
+- betterVRAMd interactive chat using qwen2.5-coder-3b-instruct-q4_k_m.gguf
+  (context 2048, 29/37 GPU layers) completed two inference requests.
+- After request 0, SLEEP 2.0 completed: server logged pageable-RAM backups,
+  committed CUDA VMM unmaps, and retained the server process.
+- Before request 1, WAKE completed on the same retained llama-server PID;
+  second inference succeeded and SLEEP 2.0 completed again.
+- Exiting chat stopped the worker process group cleanly. No llama-server
+  remained; GPU usage returned to baseline (89 MiB used, 4007 MiB free).
+
+This establishes the first end-to-end single-GPU text inference -> sleep ->
+same-process wake -> inference -> sleep -> clean shutdown pass.
+
+Limits: one model, one GPU, context 2048, one successful wake, no multimodal
+or multi-GPU validation, and no repeated stress test. A brief D-state
+folio_wait_bit_common during model load cleared without intervention.
+
+NEXT:
+1. During another controlled run, capture pynvml VRAM use while asleep and
+   after wake to quantify model-weight release/restoration.
+2. Run a small repeated sleep/wake cycle test.
+3. Only after these pass, consider broader context/model coverage.
+Do not expand to multi-GPU or multimodal retained sleep yet.
+===============================================================================
+
+
+===============================================================================
+REPEATED WAKE AND VRAM RELEASE FOLLOW-UP - 2026-12-04
+===============================================================================
+
+Further controlled run completed three consecutive inference requests,
+including two successful same-process WAKE transitions. Every successful
+request was followed by SLEEP 2.0; chat exit stopped the worker cleanly.
+
+Concurrent NVML sampling measured:
+- Baseline: 89 MiB VRAM used.
+- Awake model: peak 1767 MiB.
+- Asleep model: 133 MiB.
+- Wake restored usage to about 1765 MiB; sleep returned it to 133 MiB.
+Approximately 1.6 GiB was released while asleep and restored on wake.
+
+An earlier run with external NVML sampling/resource-status queries active
+reported "Unknown Error" before two later prepare/wake attempts. A subsequent
+--debug run without concurrent external NVML polling passed three requests.
+This is a correlation only, not a proven cause; isolate concurrent NVML
+polling in a separate diagnostic rather than attributing it to the VMM path.
+
+The planned small repeated-cycle check is now passed. Remaining validation:
+- Confirm whether external NVML polling can interfere with manager requests.
+- Test sleep/wake under controlled memory pressure and failure recovery.
+- Broaden context/model coverage only after those targeted checks.
+===============================================================================
+
+
+===============================================================================
+CURRENT-SCOPE ACCEPTANCE AND AUDIT - 2026-12-04
+===============================================================================
+
+Completed since the previous runtime acceptance:
+1. Loaded the larger Qwen3.5-4B Q4_K_M model as text-only (no mmproj),
+   selected 16 GPU layers under the configured VRAM cap, and completed
+   repeated inference -> SLEEP -> same-process WAKE -> inference cycles.
+   Response quality was not assessed because the test used a small token cap
+   and the model emitted verbose thinking text.
+2. Tested standalone `vramd run`: generated output, completed SLEEP 2.0,
+   stopped its one-shot server and exited successfully.
+3. Tested two `run` commands inside persistent `vramd shell`: second request
+   woke the retained server and completed before sleeping again.
+4. Tested explicit model unload and sequential 3B -> 4B model switching.
+   The previous model process was stopped before the next server started.
+5. Found and corrected an NVML resilience issue: utilization/temperature/
+   power telemetry failures no longer prevent resource budgeting when the
+   required VRAM memory query succeeds. Missing optional metrics are `None`.
+   Required memory-info failures still propagate.
+6. Added focused NVML regression tests: 2 passed. Full Python suite: 84 passed,
+   one existing pynvml deprecation warning. `git diff --check` passed.
+7. Final cleanup: no worker/server remained; `nvidia-smi` reported 0 MiB used.
+
+SCOPE DECISION - MULTIPLE MODELS
+The requested behavior “keep model A asleep while model B runs” is explicitly
+outside the approved initial architecture, which permits one active model
+and excludes multiple simultaneously resident inference models. Do not
+implement or test multi-model sleeping in this phase. Sequential switching
+is in scope and has now passed after the NVML correction.
+
+CURRENT ACCEPTANCE STATUS
+- Single-GPU CUDA VMM sleep/wake and real inference: passed for tested hybrid
+  3B and 4B text models.
+- `chat`: passed, including repeated retained wake.
+- `run`: passed one-shot and in persistent shell with retained wake.
+- Sequential model switching and explicit unload: passed.
+- CPU-only inference fallback: passed; unsupported retained sleep returned
+  HTTP 409 and the worker was fully unloaded.
+- Configured-budget refusal: passed using a temporary 1 MiB cap; the asleep
+  server remained asleep with no inference, then recovered by WAKE/inference/
+  SLEEP after the normal cap was restored. No competing memory was allocated.
+- Python suite: 84 passed.
+- CUDA VMM kernel diagnostic: passed.
+- VRAM release measurement: confirmed for the 3B model (~1.6 GiB released
+  during sleep and restored on wake).
+
+REMAINING CURRENT-SCOPE WORK (NOT FUTURE FEATURES)
+1. Verify inference-failure quarantine and full-reload fallback. The
+   configured-budget refusal/recovery check is now passed without deliberately
+   exhausting host or GPU memory.
+2. Verify unsupported mmproj configurations fail closed and use full
+   unload rather than claiming retained sleep. CPU-only fallback is now passed.
+3. Reconcile pre-load estimator limitations against the two tested hybrid
+   models and identify any remaining safety-critical estimate gaps.
+4. Keep NVML optional-telemetry failure handling under observation; do not
+   run an artificial live failure injection unless the issue recurs.
+
+OUT OF SCOPE FOR THIS PHASE
+- Multiple simultaneously sleeping/resident models.
+- Multi-GPU retained sleep/wake.
+- Multimodal projector retained sleep, KV-cache preservation, GUI/native
+  Windows support, and other items recorded in PROJECT_MEMORY_FUTURE.txt.
+
+NEXT ACTION:
+Review the current-scope failure/fallback contracts and their existing
+mocked tests, then choose the lowest-risk remaining verification. Do not
+start memory-pressure, stress or failure-injection runtime tests without
+separate explicit approval. Do not create another branch or broaden scope.
+===============================================================================

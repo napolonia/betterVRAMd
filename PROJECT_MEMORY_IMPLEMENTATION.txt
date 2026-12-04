@@ -2264,33 +2264,35 @@ scheduler compute and output-buffer allocations by backend buffer type.
 It checks GPU restore/context headroom and host allocation headroom after
 the VMM weight backups have been restored.
 
-The betterVRAMd Python ModelMemoryEstimator remains an initial model
-placement estimator. Its documented estimate still excludes KV cache,
-compute buffers and runtime overhead. Therefore Python-side initial
-selection is approximate; the server's wake preflight is more precise
-for a previously initialized retained model. Startup/load behavior and
-all memory margins remain runtime-unverified.
+The betterVRAMd Python ModelMemoryEstimator remains a conservative initial
+placement estimator. It now includes a context-sized F16 KV-cache estimate
+and supported Qwen3.5 recurrent-state estimates, but does not fully model
+all runtime overhead or exact compute-buffer requirements. Python-side
+initial selection is therefore approximate; the server's wake preflight is
+more precise for a previously initialized retained model. Selected startup, loading,
+inference, sleep/wake, model-switching and cleanup paths have since received
+runtime verification; broader memory margins and failure paths remain open.
 
 REMAINING WORK BEFORE PROJECT_MEMORY CAN BE CALLED COMPLETE
 -----------------------------------------------------------
-1. Prepare the controlled verification plan with explicit pass/fail
-   criteria and staged safety gates.
-2. Obtain explicit user approval before any build, test, inference,
-   model load, benchmark or live runtime verification.
-3. Execute the approved verification stages and update all status
-   documents with actual results. Do not mark runtime behavior verified
-   based on static review.
+1. Verify configured-budget refusal and runtime failure/quarantine/full-
+   reload fallback without deliberately exhausting host or GPU memory.
+2. Verify unsupported mmproj configurations fail closed and use full unload.
+3. Validate pre-load estimates against additional supported model layouts;
+   full-GPU placement remains untested under the current 1800 MiB VRAM cap.
+4. Reconcile final status documentation after these current-scope checks.
 
 OVERALL:
-    [STATIC REVIEW COMPLETED - SOURCE IMPLEMENTATION ADVANCED -
-     RUNTIME UNVERIFIED]
+    [STATIC REVIEW COMPLETED - PARTIAL RUNTIME ACCEPTANCE -
+     CURRENT-SCOPE VERIFICATION IN PROGRESS]
 
-The server resource recreation, Python lifecycle/HTTP contracts,
-low-level VMM rollback/cleanup paths and process-group teardown have
-received a static review. Retained-wake placement and combined resource
-budget corrections are committed. Documentation has been reconciled.
-PROJECT_MEMORY remains IN PROGRESS until controlled runtime verification
-is explicitly approved and completed.
+The server resource recreation, Python lifecycle/HTTP contracts, low-level
+VMM rollback/cleanup paths and process-group teardown have received static
+review. The single-GPU text path, hybrid 3B/4B models, run/chat, CPU-only
+fallback, sequential model switching and explicit unload have selected
+runtime evidence. PROJECT_MEMORY remains IN PROGRESS until the remaining
+current-scope failure/fallback and mmproj checks are completed or explicitly
+resolved as outside the supported initial scope.
 
 
 COMBINED RESOURCE-BUDGET PREFLIGHT CORRECTION - 2026-12-03
@@ -3316,4 +3318,133 @@ NEXT:
 Review the diff and prepare the focused local Python test command. Keep
 GPU/runtime verification gated until the user has recovered the host and
 explicitly approves it.
+===============================================================================
+
+
+===============================================================================
+RUNTIME ACCEPTANCE UPDATE - 2026-12-04
+===============================================================================
+
+The previously unexecuted CUDA VMM kernel diagnostic was built and run on
+GTX 1050 (sm_61), CUDA 12.6. It passed: a CUDA kernel correctly read/wrote
+the VMM allocation before and after prepare_sleep, commit_sleep and wake,
+with the same virtual address restored.
+
+The full betterVRAMd runtime path then passed once with the registered
+Qwen2.5-Coder-3B Q4_K_M model, context 2048 and 29/37 GPU layers:
+- First chat request generated successfully, then SLEEP 2.0 completed.
+- llama-server logged RAM backup preparation and CUDA VMM unmap commit.
+- Second request woke the retained server process (same PID), completed
+  inference, and returned to SLEEP 2.0 successfully.
+- Chat exit stopped the worker process group; no server remained.
+- GPU returned to baseline 89 MiB used / 4007 MiB free.
+
+Python verification: 40 focused lifecycle tests passed; full suite 82 passed.
+
+This is single-GPU, text-only, one-model acceptance—not multi-GPU,
+multimodal, repeated stress, or memory-pressure validation. A transient
+folio_wait_bit_common D-state during initial model load cleared normally.
+No code changes were made during this test.
+
+Next: capture VRAM while the model is asleep and after wake, then perform a
+small repeated-cycle test. Keep broader scope gated.
+===============================================================================
+
+
+FOLLOW-UP RUNTIME MEASUREMENT - 2026-12-04
+===============================================================================
+A subsequent debug chat passed three consecutive requests with two successful
+same-process WAKE transitions; each inference returned successfully and was
+followed by SLEEP 2.0. Worker shutdown was clean.
+
+NVML sampling observed 89 MiB baseline, 1767 MiB peak while the model was
+awake, and 133 MiB while asleep. WAKE restored approximately 1765 MiB; SLEEP
+returned usage to 133 MiB. This confirms about 1.6 GiB of VRAM is released and
+restored for this model/configuration.
+
+One separate run with concurrent external NVML polling/resource-status
+queries had two "Unknown Error" failures before prepare/wake. A debug run
+without external polling passed three requests. Cause is unproven; investigate
+NVML polling concurrency separately. Do not treat it as a CUDA VMM failure.
+
+
+===============================================================================
+RUNTIME SCOPE EXPANSION AND NVML RESILIENCE - 2026-12-04
+===============================================================================
+
+LARGER MODEL
+Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf (2.71 GB file),
+text-only with no mmproj, loaded successfully at context 2048. The selector
+chose 16 GPU layers under the configured 1800 MiB VRAM budget. Multiple
+inference requests completed; each transitioned to SLEEP 2.0, and later
+requests woke the retained llama-server process. The model's verbose thinking
+output was truncated by the intentionally small generation limit, so this is
+load/lifecycle validation, not a response-quality assessment.
+
+RUN PATH
+- Standalone `vramd run` on the 3B model returned `OK`, completed SLEEP 2.0,
+  stopped the worker process group and exited with code 0.
+- Two `run` commands inside `vramd shell` reused one manager. The second run
+  woke the same retained server process, returned generated text and slept.
+- Explicit `model unload` stopped the server and released model resources.
+- Sequential `model load` from the 3B model to the 4B model stopped the first
+  server before starting the second. The 4B model then loaded successfully;
+  explicit unload and shell shutdown completed cleanly.
+
+NVML FAILURE AND CORRECTION
+A sequential model-switch attempt initially failed during resource-budget
+collection because `GPUMonitor.get_snapshot()` propagated
+`pynvml.NVMLError_Unknown` from `nvmlDeviceGetUtilizationRates`, even though
+`nvmlDeviceGetMemoryInfo` was available. This was observed while a model was
+loaded. Direct idle NVML checks succeeded after cleanup.
+
+Correction in `vramd/monitor/gpu.py`:
+- Total/used/free VRAM remain required and memory-info errors still propagate.
+- Utilization, temperature and power-state telemetry are optional. An NVML
+  error in one of these queries yields `None` for that metric instead of
+  aborting resource budgeting.
+- `GPUMemorySnapshot` types now permit `None` for optional telemetry.
+
+Added `tests/test_gpu_monitor.py`:
+- Optional telemetry failures preserve the required VRAM snapshot.
+- Required memory-info failure is still propagated.
+Focused tests: 2 passed. Full suite after the change: 84 passed, one existing
+pynvml deprecation warning. The sequential 3B -> 4B model-switch test passed
+after the correction.
+
+SCOPE DECISION
+The initial architecture explicitly allows one active model/worker and lists
+multiple simultaneously resident inference models as out of scope. Therefore
+keeping model A asleep while model B runs is not an implementation gap for
+this phase. Sequential switching is in scope and is now runtime verified.
+
+CURRENT RUNTIME EVIDENCE
+- Single-GPU CUDA VMM kernel read/write before and after sleep/wake: passed.
+- 3B hybrid text model: repeated chat inference/sleep/wake passed; about
+  1.6 GiB VRAM released while asleep and restored on wake.
+- 4B hybrid text model: loaded and completed repeated inference/sleep/wake.
+- Standalone `run` and persistent-shell `run` paths: passed.
+- Sequential model switching and explicit unload: passed.
+- CPU-only 3B inference returned `OK`; the server rejected retained sleep
+  with HTTP 409 because no CUDA VMM weight buffers were eligible, and
+  betterVRAMd performed the required full worker unload successfully.
+- Configured-budget refusal: after a successful inference/SLEEP, a temporary
+  1 MiB VRAM cap with explicit max-GPU policy refused the next request before
+  WAKE or inference. The retained server stayed asleep. Restoring the normal
+  cap allowed the same process to WAKE, infer and SLEEP successfully. No
+  competing memory was allocated and no persistent config was changed.
+- Final state: no llama-server remained; `nvidia-smi` reported 0 MiB used.
+- The 4B model is now registered in the user registry; the 3B model remains
+  the selected default.
+
+REMAINING CURRENT-SCOPE VALIDATION
+- Runtime inference-failure quarantine and full-reload fallback.
+  Configured-budget refusal and safe recovery after restoring the cap are passed.
+- Unsupported mmproj configurations must fail closed and use full unload
+  rather than being reported as retained sleep. CPU-only fallback is passed.
+- Broader pre-load estimator validation against live allocation sizes and
+  additional supported model layouts.
+
+Do not promote multi-model residency, multi-GPU or multimodal retained sleep
+into the current scope; those require a separate architecture decision.
 ===============================================================================

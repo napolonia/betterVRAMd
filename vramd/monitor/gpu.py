@@ -10,10 +10,10 @@ class GPUMemorySnapshot:
     total_vram_mb: float
     used_vram_mb: float
     free_vram_mb: float
-    gpu_utilization_percent: int
-    memory_utilization_percent: int
-    temperature_c: int
-    power_state: int
+    gpu_utilization_percent: int | None
+    memory_utilization_percent: int | None
+    temperature_c: int | None
+    power_state: int | None
 
 
 class GPUMonitor:
@@ -49,15 +49,33 @@ class GPUMonitor:
         if not self.initialized or self.handle is None:
             raise RuntimeError("GPU monitor is not initialized.")
 
+        # Memory totals are required for safe resource budgeting. Other
+        # telemetry is diagnostic only and must not block model loading when
+        # a driver/WSL NVML query is temporarily unavailable.
         memory = pynvml.nvmlDeviceGetMemoryInfo(self.handle)
-        utilization = pynvml.nvmlDeviceGetUtilizationRates(
-            self.handle
-        )
-        temperature = pynvml.nvmlDeviceGetTemperature(
-            self.handle,
-            pynvml.NVML_TEMPERATURE_GPU,
-        )
-        power_state = pynvml.nvmlDeviceGetPowerState(self.handle)
+
+        try:
+            utilization = pynvml.nvmlDeviceGetUtilizationRates(
+                self.handle
+            )
+            gpu_utilization = utilization.gpu
+            memory_utilization = utilization.memory
+        except pynvml.NVMLError:
+            gpu_utilization = None
+            memory_utilization = None
+
+        try:
+            temperature = pynvml.nvmlDeviceGetTemperature(
+                self.handle,
+                pynvml.NVML_TEMPERATURE_GPU,
+            )
+        except pynvml.NVMLError:
+            temperature = None
+
+        try:
+            power_state = pynvml.nvmlDeviceGetPowerState(self.handle)
+        except pynvml.NVMLError:
+            power_state = None
 
         name = pynvml.nvmlDeviceGetName(self.handle)
 
@@ -69,8 +87,8 @@ class GPUMonitor:
             total_vram_mb=self._to_mb(memory.total),
             used_vram_mb=self._to_mb(memory.used),
             free_vram_mb=self._to_mb(memory.free),
-            gpu_utilization_percent=utilization.gpu,
-            memory_utilization_percent=utilization.memory,
+            gpu_utilization_percent=gpu_utilization,
+            memory_utilization_percent=memory_utilization,
             temperature_c=temperature,
             power_state=power_state,
         )
