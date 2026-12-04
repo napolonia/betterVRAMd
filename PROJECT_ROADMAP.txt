@@ -1741,3 +1741,18 @@ SHUTDOWN DIAGNOSTIC ERROR-PATH COVERAGE
   tests do not spawn or signal a real process and do not touch the GPU.
 - Validation is pending local execution. Previous full-suite baseline:
   115 passed.
+
+
+2026-12-04 CONTINUATION — SHUTDOWN RETENTION AND RETRY COVERAGE
+==============================================================
+- Added a lifecycle regression test proving that a failed worker stop leaves
+  the active-model identity and GPU placement metadata intact and does not
+  clear the RAM cache.
+- Added a manager regression test proving that a failed lifecycle shutdown
+  leaves the manager in FAILED with the error visible, and that a later stop
+  call can retry cleanup and transition to STOPPED after success.
+- Both tests are mock-only. No subprocess, model, inference or GPU operation
+  is performed.
+- Validation pending local execution; the previous user-reported full-suite
+  baseline was 115 passed. The two failed-start cleanup tests from the
+  immediately preceding commit are also pending execution.

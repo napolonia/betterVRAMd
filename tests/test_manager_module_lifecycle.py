@@ -457,3 +457,28 @@ def test_register_model_passes_explicit_projector_to_lifecycle(manager):
     manager.lifecycle.register_model.assert_called_once_with(
         "/models/example.gguf", mmproj_path=projector
     )
+
+
+def test_manager_shutdown_can_be_retried_after_lifecycle_cleanup_failure(
+    manager,
+):
+    """A failed shutdown remains retryable instead of claiming STOPPED."""
+    manager._started_components = []
+    manager.components = {}
+    manager.last_error = None
+    manager.lifecycle.shutdown.side_effect = [
+        RuntimeError("worker process group remains tracked"),
+        None,
+    ]
+
+    with pytest.raises(RuntimeError, match="Shutdown encountered errors"):
+        manager.stop()
+
+    assert manager.state == ManagerState.FAILED
+    assert "worker process group remains tracked" in manager.last_error
+
+    manager.stop()
+
+    assert manager.state == ManagerState.STOPPED
+    assert manager.last_error is None
+    assert manager.lifecycle.shutdown.call_count == 2

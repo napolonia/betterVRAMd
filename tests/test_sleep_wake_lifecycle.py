@@ -924,3 +924,21 @@ def test_worker_start_retains_quarantined_state_when_failed_cleanup_times_out(
     assert worker.port == config.server_port
     assert worker.model_state == "failed"
     assert worker.is_quarantined is True
+
+
+def test_lifecycle_shutdown_failure_preserves_active_mapping(controller):
+    """A failed worker stop must not clear active identity or model mappings."""
+    controller.worker.process = Mock()
+    controller.worker.stop.side_effect = RuntimeError(
+        "process group remains tracked"
+    )
+    controller._active_gpu_layers = 4
+    controller._active_gpu_policy = "auto"
+
+    with pytest.raises(RuntimeError, match="process group remains tracked"):
+        controller.shutdown()
+
+    assert controller._active_model == "example"
+    assert controller._active_gpu_layers == 4
+    assert controller._active_gpu_policy == "auto"
+    controller.cache.clear.assert_not_called()
