@@ -191,10 +191,6 @@ class ModelRegistry:
                 )
             if explicit_mmproj.suffix.lower() != ".gguf":
                 raise ValueError("Multimodal projector must be a GGUF file.")
-            if not explicit_mmproj.name.lower().startswith("mmproj-"):
-                raise ValueError(
-                    "Explicit projector filename must start with 'mmproj-'."
-                )
             if explicit_mmproj == model_path:
                 raise ValueError("Model and multimodal projector must be different files.")
 

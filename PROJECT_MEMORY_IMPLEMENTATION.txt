@@ -3546,8 +3546,9 @@ IMPLEMENTED IN SOURCE (NOT TEST-RUN):
   registry; existing registration calls without a projector remain
   backward-compatible.
 - Explicit projector paths are resolved and validated before registration:
-  the file must exist, use the `.gguf` extension, have an `mmproj-` filename
-  prefix, and differ from the main model file. Invalid associations fail
+  the file must exist, use the `.gguf` extension, and differ from the main
+  model file. Explicit paths are not constrained by filename conventions.
+  Invalid associations fail
   before registry mutation.
 - The explicit path takes precedence over conservative filename-based
   auto-discovery and is persisted in the existing registry manifest.

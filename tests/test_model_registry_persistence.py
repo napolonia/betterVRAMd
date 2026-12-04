@@ -189,7 +189,7 @@ def test_legacy_manifest_without_default_uses_first_registration(tmp_path: Path)
 
 def test_explicit_projector_registration_persists_and_restores(tmp_path: Path):
     model_path = tmp_path / "example-q4.gguf"
-    projector_path = tmp_path / "mmproj-example-bf16.gguf"
+    projector_path = tmp_path / "qwen3-projector-bf16.gguf"
     manifest = tmp_path / "models.json"
     model_path.write_bytes(b"model")
     projector_path.write_bytes(b"projector")
@@ -216,17 +216,15 @@ def test_explicit_projector_registration_rejects_missing_file(tmp_path: Path):
     assert registry.models == {}
 
 
-def test_explicit_projector_registration_requires_mmproj_gguf(tmp_path: Path):
+def test_explicit_projector_registration_rejects_same_file(tmp_path: Path):
     import pytest
 
     model_path = tmp_path / "example.gguf"
-    wrong_path = tmp_path / "not-a-projector.gguf"
     model_path.write_bytes(b"model")
-    wrong_path.write_bytes(b"other gguf")
     registry = ModelRegistry(tmp_path, tmp_path / "models.json")
 
-    with pytest.raises(ValueError, match="must start with 'mmproj-'"):
-        registry.register(model_path, mmproj_path=wrong_path)
+    with pytest.raises(ValueError, match="must be different files"):
+        registry.register(model_path, mmproj_path=model_path)
 
     assert registry.models == {}
 
