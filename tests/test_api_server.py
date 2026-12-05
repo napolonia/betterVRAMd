@@ -25,6 +25,7 @@ class FakeManager:
             api_api_key_file=None,
         )
         self.run_calls = []
+        self.executed = threading.Event()
         self.default_model = "demo"
         self.status = {"state": "running", "active_model": None}
 
@@ -63,6 +64,13 @@ class FakeManager:
     def unregister_model(self, name):
         self.unregistered = name
 
+    def cancel_request(self, request_id):
+        self.cancelled = request_id
+
+    def execute_next(self):
+        self.executed.set()
+        return None
+
     def run(self, **kwargs):
         self.run_calls.append(kwargs)
         return InferenceResult(
@@ -76,7 +84,7 @@ class FakeManager:
 @pytest.fixture
 def api_server():
     manager = FakeManager()
-    api = BetterVRAMdAPI(manager, manager.config, port=0)
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     api.start()
     host, port = api.address
     yield manager, api, f"http://{host}:{port}"
@@ -270,3 +278,33 @@ def test_api_authentication_key_path_loads_from_toml(tmp_path):
     assert config.api_enabled is True
     assert config.api_authentication is True
     assert config.api_api_key_file == key_file
+
+def test_request_cancellation_route_accepts_empty_body(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/requests/42/cancel",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 200
+    assert payload == {"cancelled": 42}
+    assert manager.cancelled == 42
+
+
+def test_queue_worker_wakes_after_request_submission():
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    api.start()
+    try:
+        base = f"http://{api.address[0]}:{api.address[1]}"
+        status, _ = request_json(
+            base + "/v1/requests",
+            method="POST",
+            payload={"prompt": "queued prompt"},
+        )
+        assert status == 200
+        assert manager.executed.wait(timeout=2)
+    finally:
+        api.stop()
