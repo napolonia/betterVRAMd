@@ -180,6 +180,7 @@ def test_failed_model_admission_preserves_previous_worker_pointer():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
     alpha.running = True
+    alpha.process = object()
     alpha.backend = object()
     alpha.is_asleep = True
     controller.worker = alpha
