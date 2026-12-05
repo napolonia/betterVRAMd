@@ -260,8 +260,8 @@ def test_api_authentication_key_path_loads_from_toml(tmp_path):
     config_file = tmp_path / "config.toml"
     key_file = tmp_path / "api-key"
     config_file.write_text(
-        "[api]\\nenabled = true\\nauthentication = true\\n"
-        f'api_key_file = "{key_file}"\\n',
+        "[api]\nenabled = true\nauthentication = true\n"
+        f'api_key_file = "{key_file}"\n',
         encoding="utf-8",
     )
 
