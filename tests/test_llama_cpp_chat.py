@@ -378,6 +378,7 @@ def test_literal_or_unclosed_think_markers_in_answer_are_not_reclassified(backen
         [{"role": "user", "content": "Question"}],
         thinking=True,
         reasoning_channel=True,
+        on_event=lambda channel, text: None,
     )
 
     assert result.text == answer
