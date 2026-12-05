@@ -357,6 +357,51 @@
       const warnings = addText(panel, "ul", "", "estimate-warnings");
       for (const warning of estimate.warnings) addText(warnings, "li", warning);
     }
+
+    const llama = estimate.llama_cpp;
+    if (llama) {
+      addText(panel, "h4", "LLAMA.CPP NO-ALLOCATION ESTIMATE");
+      addText(
+        panel,
+        "p",
+        "Supplementary backend estimate. It does not load model weights or start inference; betterVRAMd's RAM/VRAM budgets and reserves remain authoritative.",
+        "estimate-note"
+      );
+      if (llama.available) {
+        const llamaGrid = addText(panel, "div", "", "estimate-grid");
+        const llamaValues = [
+          ["llama.cpp estimated RAM", mb(llama.estimated_ram_mb)],
+          ["llama.cpp estimated VRAM", mb(llama.estimated_vram_mb)],
+        ];
+        for (const [label, value] of llamaValues) {
+          const item = addText(llamaGrid, "div", "", "estimate-item");
+          addText(item, "small", label);
+          addText(item, "strong", value);
+        }
+        for (const device of llama.devices || []) {
+          const item = addText(llamaGrid, "div", "", "estimate-item");
+          addText(item, "small", device.device);
+          addText(
+            item,
+            "strong",
+            "Weights " + mb(device.model_mb) +
+            " · Context " + mb(device.context_mb) +
+            " · Compute " + mb(device.compute_mb)
+          );
+        }
+      } else {
+        addText(
+          panel,
+          "p",
+          llama.warnings?.[0] || "llama-fit-params estimate is unavailable.",
+          "estimate-warnings"
+        );
+      }
+      if (llama.warnings?.length) {
+        const warnings = addText(panel, "ul", "", "estimate-warnings");
+        for (const warning of llama.warnings) addText(warnings, "li", warning);
+      }
+    }
   }
 
   async function refresh(forceConfig = false) {
