@@ -29,11 +29,12 @@ This document is the current status source. A feature is not considered verified
 | Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
 | CLI multimodal image input | Source implemented | Repeated --image for run; /image for the next interactive chat turn. No audio/video input. |
 | HTTP API text streaming | Source implemented; latest feature tests pending | SSE completion/chat responses and cooperative cancellation. Disconnect cancellation is now scoped to the request ID owned by that stream, avoiding cancellation of an unrelated active request. |
-| Browser text streaming | Source implemented; browser validation pending | Incremental SSE parsing, non-streaming fallback, and cancel action. |
+| Browser text streaming and cancellation | Source implemented; browser validation pending | Incremental SSE parsing, non-streaming fallback, and cancel action. Queued/preparing/generating cancellation is implemented; active cancellation uses request-scoped worker control IPC and preserves the worker/model. Live CUDA cancellation and browser acceptance remain unverified. |
 | HTTP API image input | Source implemented; mock tests pending | Base64 JPEG/PNG/WebP data URLs only; non-streaming chat path. |
 | Browser image attachments | Source implemented; browser validation pending | Local files, previews/removal, image-only turns; image-bearing history is not restored after page reload. |
-| Request queue/history | Implemented and tested in earlier baseline | Pagination, priority, retry, cancellation, detailed status and bounded history. |
+| Request queue/history | Implemented and tested in earlier baseline | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
+| Model-provided thinking/final channel separation | Not implemented | Planned: preserve explicit reasoning-channel metadata through worker/API/UI and display it separately from the final answer. Models without a native channel remain answer-only. | 
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
@@ -112,4 +113,5 @@ The Commander checkout was safely synchronized on 2026-12-05:
 4. The supplementary MMProj estimate needs mock/build/estimate-only validation.
 5. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
 6. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead.
-7. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
+7. Model-provided thinking/final channel separation is not implemented; see Priority 6 in ROADMAP.md.
+8. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.

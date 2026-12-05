@@ -122,3 +122,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a manager callback that reports the exact submitted request ID to the caller.
 - SSE disconnect now cancels only the request ID owned by that stream, including the case where the client disconnects while waiting for the manager operation lock.
 - Added manager and API mock regression coverage. Tests were authored but not run; no model, build, or GPU activity occurred.
+
+
+## 2026-12-05 — Inference cancellation clarification and thinking-channel task
+
+- Confirmed active inference cancellation is already implemented: queued/preparing/generating requests can be cancelled from chat; active cancellation uses the worker's independent request-ID control channel and does not kill the worker or unload the model.
+- Confirmed SSE disconnect cancellation is request-scoped, so a stream disconnect cannot cancel another request.
+- Recorded remaining acceptance work: browser cancellation validation and live CUDA cancellation verification.
+- Added an approved roadmap task for explicit model-provided thinking/reasoning channel support, separate from final-answer output in chat. The task covers preserving channel metadata end-to-end, collapsible UI rendering, history persistence, API exposure policy, cancellation during thinking, and mock coverage.
+- The task explicitly does not imply access to hidden internal reasoning; only a channel explicitly emitted by the model/template may be displayed.

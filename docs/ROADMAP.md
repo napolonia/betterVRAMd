@@ -81,3 +81,19 @@ No model needs to be loaded for purely static UI validation. Keep live inference
 - Audio/video input and transcription: require separate transport, model-capability, and resource-accounting design.
 - Remote image URLs, tool/function calling, and full OpenAI API parity.
 - MTMD-native VMM backup/restore: current correctness strategy destroys and reloads MTMD on wake.
+
+
+## Priority 6 — Separate model-provided thinking from the final answer
+
+Add explicit support for models that emit a distinct reasoning/thinking channel, so users can distinguish a model's intermediate, model-provided thinking output from its user-facing answer.
+
+Requirements:
+1. Inspect the custom llama.cpp server's supported reasoning formats and streaming representation for the target model families; do not assume every model emits a thinking channel.
+2. Preserve channel/type metadata through worker IPC, manager callbacks, SSE events, and browser chat rather than flattening all generated text into one string.
+3. Render thinking separately from the final answer in chat, preferably in a collapsible section with clear labels and independent streaming updates.
+4. For models or templates without an explicit thinking channel, keep ordinary output unchanged and show no fabricated thinking section.
+5. Persist and restore thinking and final-answer segments separately in conversation history, while keeping API compatibility and a deliberate policy for whether reasoning content is exposed to API clients.
+6. Ensure cancellation applies to the whole inference request, including while thinking is being emitted, and that partial thinking/final content is handled consistently on cancellation or failure.
+7. Add mock/parser tests for thinking-only, answer-only, thinking-then-answer, chunk boundaries across channel transitions, malformed/unclosed markers, cancellation mid-thinking, and models without reasoning support.
+
+This feature means displaying only content explicitly emitted by the selected model/template as its reasoning channel. It does not expose hidden internal reasoning that the model/backend does not provide.
