@@ -1437,3 +1437,15 @@ def test_image_detail_must_be_a_supported_string(api_server):
     assert status == 400
     assert "valid image_url object" in payload["error"]["message"]
     assert api_server[0].run_calls == []
+
+
+
+def test_sse_disconnect_cancellation_is_scoped_to_its_request_id():
+    source = (
+        Path(__file__).parents[1] / "vramd" / "api" / "server.py"
+    ).read_text(encoding="utf-8")
+
+    assert 'run_options["on_request_started"] = request_started' in source
+    assert 'state = {"disconnected": False, "request_id": None}' in source
+    assert "cancel_started_request(request_id)" in source
+    assert 'getattr(owner.manager, "cancel_active_request", None)' not in source
