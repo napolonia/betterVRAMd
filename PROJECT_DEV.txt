@@ -3319,3 +3319,40 @@ Mock tests cover command arguments, output parsing, projector disclosure,
 missing executable, timeout and malformed output. They have been authored
 but not executed. No C++ build, model load, inference or GPU operation was run.
 ===============================================================================
+
+===============================================================================
+REQUEST PHASE AND FAILURE DIAGNOSTICS
+===============================================================================
+
+Status: IMPLEMENTED - MOCK TESTS AUTHORED - NOT EXECUTED
+
+InferenceRequest now exposes:
+- phase: queued, preparing, generating, cleaning_up or finished
+- phase_updated_at: timestamp of the most recent phase transition
+- failure_phase: phase in which a failed request encountered its primary error
+- cleanup_error: secondary worker/lifecycle cleanup error, separate from error
+
+The scheduler owns and serializes phase transitions. The manager updates the
+phase after model preparation and before generation, then enters cleaning_up
+when a model was prepared. Terminal completion, failure and cancellation
+always use phase=finished. Failure captures the previous phase before the
+terminal transition.
+
+The manager treats phase updates as best-effort diagnostics. A phase-reporting
+failure is logged and must not interrupt inference or lifecycle cleanup.
+
+The browser request history shows the active phase, failure phase and separate
+cleanup error. The HTTP API exposes these fields as part of the existing
+request snapshots; no new endpoint was needed.
+
+Synchronous and queued requests share the same scheduler and manager execution
+path. VRAMDManager.run() holds the manager operation lock through submission
+and execution, so the API queue worker cannot claim that request between
+submission and synchronous execution. Queued API work uses the same
+execute_next() method.
+
+Mock coverage added in tests/test_request_phases.py and extended in
+tests/test_manager_module_lifecycle.py. Tests have not been executed. No
+Python compile, JavaScript syntax check, build, model load, inference or GPU
+operation was run.
+===============================================================================
