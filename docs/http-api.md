@@ -184,6 +184,10 @@ If the worker is still alive after that wait, its thread reference is retained
 and a subsequent API start is rejected until that worker exits; this prevents a
 second queue consumer from being started against the same manager. A normal
 scheduler poll clears a previously recorded queue-worker infrastructure error,
-even when the queue is empty. Individual inference failures remain attached to
-their request records and are not treated as queue-worker failures.
+even when the queue is empty. After an unexpected execution exception, the
+worker waits up to one second for a new wakeup and then retries, so already
+queued work is not stranded if the original wakeup was consumed. A new
+submission wakes it sooner; the cooldown prevents a tight retry loop.
+Individual inference failures remain attached to their request records and
+are not treated as queue-worker failures.
 
