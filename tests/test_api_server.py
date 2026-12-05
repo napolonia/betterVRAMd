@@ -562,6 +562,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="queue-summary"' in html
         assert 'id="manager-error"' in html
         assert 'id="load-older-requests"' in html
+        assert 'src="/assets/request-history.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -571,6 +572,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert response.status == 200
         assert "chat/completions" in script
         assert "resource-budget" in script
+        assert "mergeRequestHistory(requestRows, newestRequests)" in script
         assert 'actionButton("Inspect", "inspect", name)' in script
         assert 'model.mmproj_path ? "Change projector" : "Set projector"' in script
         assert '"projector"' in script
@@ -601,6 +603,15 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         html_ids = set(re.findall(r'\bid="([^"]+)"', html))
         script_ids = set(re.findall(r'byId\("([^"]+)"\)', script))
         assert script_ids <= html_ids
+
+
+def test_request_history_helper_asset_is_served(api_server):
+    base = api_server[2]
+    with urllib.request.urlopen(base + "/assets/request-history.js", timeout=3) as response:
+        source = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "function mergeRequestHistory" in source
+        assert "module.exports = mergeRequestHistory" in source
 
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
