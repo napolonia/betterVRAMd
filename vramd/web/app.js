@@ -1191,6 +1191,9 @@
         area.scrollTop = area.scrollHeight;
       });
 
+      if (thinkingContent && streamedThinking) {
+        thinkingContent.parentElement.open = false;
+      }
       chatHistory = [
         ...context.messages,
         {role: "assistant", content: streamedAnswer, ...(streamedThinking ? {thinking: streamedThinking} : {})},
