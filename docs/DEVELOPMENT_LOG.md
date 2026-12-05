@@ -72,3 +72,19 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Remote betterVRAMd was at 43b9628 and remote llama.cpp at bbf374e. The local Commander checkouts were older (b14ebdd and 34bb3f0 respectively); betterVRAMd also had uncommitted source/config/documentation changes.
 - The older local trees were not pulled, reset, or overwritten. The remote branch and its implementation were used as the committed baseline; local changes remain a separate reconciliation item.
 - This new documentation set separates betterVRAMd architecture/status/workflow/roadmap/history from llama.cpp VMM architecture/status/history. FUTURE_IDEAS.md remains cross-project.
+
+
+## 2026-12-05 — User-reported full-GPU workflow and dashboard follow-up (local working tree)
+
+- The user reported successfully loading and using both tested models with full-GPU configuration and confirmed that chat inference worked.
+- The user also reported one response that appeared to contain only reasoning/thinking content, possibly after the context grew too large, and observed that the multimodal projector did not appear to load. These are user-reported observations, not independently verified acceptance results.
+- The local Commander working tree contains follow-up UI changes for Inspect/Estimate progress and inline errors, explicit projector visibility, model lifecycle action labels/confirmations, and worker launch logging of the model/mmproj paths.
+- The same local tree changes the API default to enabled. The committed remote TOML default remains disabled until this is explicitly reconciled.
+- These changes are still uncommitted on local HEAD b14ebdd and were not copied into the remote implementation or tested in this documentation pass.
+
+## 2026-12-05 — Architecture and configuration documentation recovery
+
+- Expanded the canonical architecture with the system component/data-flow view, memory-domain distinctions, startup/shutdown behavior, and the complete manager-initiated SLEEP 2.0 / WAKE contract.
+- Added a source-tree reference and a full configuration reference based on the committed TOML and Pydantic configuration model.
+- Updated the workflow so future code/config changes must update the owning canonical document.
+- Legacy-file archival remains deferred until the local uncommitted document changes are preserved and reconciled with the current remote branch.
