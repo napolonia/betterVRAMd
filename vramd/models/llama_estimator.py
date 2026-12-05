@@ -44,15 +44,24 @@ class LlamaCppMemoryEstimator:
     def _parse_rows(output: str) -> list[dict[str, Any]]:
         rows = []
         for line in output.splitlines():
-            match = _MEMORY_ROW.match(line.strip())
+            stripped = line.strip()
+            projector_match = _MM_PROJ_ROW.match(stripped)
+            if projector_match:
+                projector_row = projector_match.groupdict()
+                device = projector_row["device"].strip()
+                if device:
+                    rows.append({
+                        "device": device,
+                        "component": "mmproj",
+                        "total_mb": int(projector_row["total"]),
+                    })
+                continue
+
+            match = _MEMORY_ROW.match(stripped)
             if not match:
                 continue
             row = match.groupdict()
             device = row["device"].strip()
-            component = "model"
-            if device.lower().startswith("mmproj "):
-                component = "mmproj"
-                device = device[7:].strip()
             if not device:
                 continue
             model_mb = int(row["model"])
@@ -60,7 +69,7 @@ class LlamaCppMemoryEstimator:
             compute_mb = int(row["compute"])
             rows.append({
                 "device": device,
-                "component": component,
+                "component": "model",
                 "model_mb": model_mb,
                 "context_mb": context_mb,
                 "compute_mb": compute_mb,
