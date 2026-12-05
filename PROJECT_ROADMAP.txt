@@ -2213,3 +2213,36 @@ VALIDATION:
   coverage for the recovery control.
 - No tests, builds or runtime operations were performed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 IMPLEMENTATION — LLAMA.CPP NO-ALLOCATION MEMORY ESTIMATE
+===============================================================================
+
+- Confirmed the custom llama.cpp branch includes `llama-fit-params` and
+  `--fit-print on`. Its `common_fit_print` path uses
+  `no_alloc=true` / `LLAMA_LOAD_MODE_NONE` and reports model, context and
+  compute memory per backend device plus host memory.
+- Added an optional betterVRAMd integration that invokes the sibling
+  `llama-fit-params` executable as a separate estimate-only subprocess.
+  It mirrors the owned worker's context size, selected GPU-layer count,
+  F16 K/V cache, KV offload, non-unified KV and parallel-request settings.
+- The result is supplementary to the existing GGUF-aware estimator and is
+  displayed separately in the dashboard and model-estimate API response.
+- betterVRAMd's own budgets, minimum-free reserves and runtime-overhead
+  reserve remain authoritative. llama.cpp's fit utility assumes unlimited
+  host memory for fitting and must not be used as the RAM safety gate.
+- The llama.cpp breakdown does not include an associated multimodal projector;
+  betterVRAMd's own estimate continues to account for the projector separately.
+- Missing helper binaries, nonzero exits, timeouts and unparseable output
+  degrade gracefully without removing the primary betterVRAMd estimate.
+- Added mocked tests for parsing, argument construction, projector disclosure,
+  missing executable, timeout and malformed output. Tests have not been run.
+- No build, test, worker launch, model load, inference or GPU operation was run.
+- Note: the estimate initializes llama.cpp's backend and may create a small
+  driver/device context, but does not allocate model tensor weights.
+
+NEXT:
+Continue request lifecycle diagnostics and synchronous/queued execution
+consistency, then reconcile dashboard error/recovery presentation.
+===============================================================================
