@@ -161,3 +161,6 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .chat-progress[hidden] { display: none; }
 .chat-progress::before { content: ""; flex: 0 0 13px; width: 13px; height: 13px; border: 2px solid #405064; border-top-color: var(--accent); border-radius: 50%; animation: chat-progress-spin .8s linear infinite; }
 @keyframes chat-progress-spin { to { transform: rotate(360deg); } }
+
+.chat-context-note { margin: 8px 0 0; color: #d6bd87; font-size: 10px; line-height: 1.5; }
+.chat-context-note[hidden] { display: none; }
