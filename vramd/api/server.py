@@ -10,6 +10,7 @@ import logging
 import math
 import mimetypes
 import threading
+import time
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -200,6 +201,8 @@ class BetterVRAMdAPI:
         self._worker_enabled = queue_worker
         self._worker_stop = threading.Event()
         self._queue_wakeup = threading.Event()
+        self._worker_last_error: str | None = None
+        self._worker_last_error_at: float | None = None
         self._token = self._read_api_token()
 
     def _read_api_token(self) -> str | None:
@@ -373,7 +376,16 @@ class BetterVRAMdAPI:
                 if path == "/v1/models":
                     return {"data": owner.manager.list_models()}
                 if path == "/v1/queue":
-                    return owner.manager.get_queue_status()
+                    queue = owner.manager.get_queue_status()
+                    queue.update({
+                        "worker_enabled": owner._worker_enabled,
+                        "worker_running": bool(
+                            owner._worker_thread and owner._worker_thread.is_alive()
+                        ),
+                        "worker_error": owner._worker_last_error,
+                        "worker_error_at": owner._worker_last_error_at,
+                    })
+                    return queue
                 if path == "/v1/requests":
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
@@ -603,11 +615,16 @@ class BetterVRAMdAPI:
             while not self._worker_stop.is_set():
                 try:
                     request = self.manager.execute_next()
-                except Exception:
+                except Exception as exc:
+                    owner_error = str(exc).strip() or type(exc).__name__
+                    self._worker_last_error = owner_error
+                    self._worker_last_error_at = time.time()
                     logger.exception("Queued API inference execution failed")
                     break
                 if request is None:
                     break
+                self._worker_last_error = None
+                self._worker_last_error_at = None
                 if getattr(request, "status", None) == "failed":
                     logger.error(
                         "Queued API request %s failed: %s",
