@@ -364,7 +364,7 @@
       addText(
         panel,
         "p",
-        "Supplementary backend estimate. It does not load model weights or start inference; betterVRAMd's RAM/VRAM budgets and reserves remain authoritative.",
+        "Supplementary no-allocation backend estimate. It does not allocate model weights or start inference, though backend initialization may create a small driver context; betterVRAMd's RAM/VRAM budgets and reserves remain authoritative.",
         "estimate-note"
       );
       if (llama.available) {
