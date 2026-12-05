@@ -132,6 +132,7 @@
       addText(row.insertCell(), "span", model.is_default ? "Default" : "—", model.is_default ? "default-label" : "muted");
       const actions = addText(row.insertCell(), "div", "", "actions");
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
+      actions.appendChild(actionButton("Estimate", "estimate", name));
       actions.appendChild(actionButton("Load / wake", "load", name, "primary"));
       actions.appendChild(actionButton("Unload", "unload", name));
       actions.appendChild(actionButton("Remove", "remove", name, "danger"));
@@ -155,6 +156,37 @@
       if (request.status === "queued") {
         item.appendChild(actionButton("Cancel", "cancel", String(request.request_id), "danger"));
       }
+    }
+  }
+
+  function renderEstimate(name, estimate) {
+    const panel = byId("model-details");
+    panel.replaceChildren();
+    panel.hidden = false;
+    const heading = addText(panel, "div", "", "section-heading");
+    const title = addText(heading, "div", "");
+    addText(title, "p", "RESOURCE PREFLIGHT", "eyebrow");
+    addText(title, "h3", name);
+    const close = actionButton("Close", "close-estimate", "");
+    heading.appendChild(close);
+    const grid = addText(panel, "div", "", "estimate-grid");
+    const values = [
+      ["Placement", estimate.mode],
+      ["GPU layers", estimate.gpu_layers + " / " + estimate.total_layers],
+      ["Estimated RAM", mb(estimate.estimated_ram_mb)],
+      ["Estimated VRAM", mb(estimate.estimated_vram_mb)],
+      ["KV cache RAM", mb(estimate.estimated_kv_ram_mb)],
+      ["KV cache VRAM", mb(estimate.estimated_kv_vram_mb)],
+      ["Feasible", estimate.feasible ? "Yes" : "No"],
+    ];
+    for (const [label, value] of values) {
+      const item = addText(grid, "div", "", "estimate-item");
+      addText(item, "small", label);
+      addText(item, "strong", value == null ? "—" : value);
+    }
+    if (estimate.warnings?.length) {
+      const warnings = addText(panel, "ul", "", "estimate-warnings");
+      for (const warning of estimate.warnings) addText(warnings, "li", warning);
     }
   }
 
@@ -226,9 +258,16 @@
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const { action, name } = button.dataset;
+    if (action === "close-estimate") {
+      byId("model-details").hidden = true;
+      return;
+    }
     button.disabled = true;
     try {
-      if (action === "default") {
+      if (action === "estimate") {
+        const estimate = await api("/v1/models/" + encodeURIComponent(name) + "/estimate");
+        renderEstimate(name, estimate);
+      } else if (action === "default") {
         await api("/v1/models/default", { method: "POST", body: JSON.stringify({ name }) });
       } else if (action === "load") {
         await api("/v1/models/load", { method: "POST", body: JSON.stringify({ name }) });
