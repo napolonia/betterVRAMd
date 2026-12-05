@@ -360,8 +360,16 @@ def test_shutdown_failure_preserves_all_workers_and_ram_mappings():
     controller.cache.list_cached.return_value = [
         {"name": "alpha"}, {"name": "beta"}
     ]
-    alpha.stop = Mock(side_effect=RuntimeError("process group still alive"))
-    beta.stop = Mock()
+    def stop_alpha():
+        FakeWorker.stop(alpha)
+
+    def stop_beta():
+        FakeWorker.stop(beta)
+
+    alpha.stop = Mock(
+        side_effect=[RuntimeError("process group still alive"), stop_alpha]
+    )
+    beta.stop = Mock(side_effect=stop_beta)
 
     try:
         controller.shutdown()
@@ -376,8 +384,6 @@ def test_shutdown_failure_preserves_all_workers_and_ram_mappings():
     assert beta.process is not None
     controller.cache.clear.assert_not_called()
 
-    alpha.stop.side_effect = None
-    alpha.stop.return_value = None
     controller.shutdown()
 
     assert controller.worker_pool.models() == ()
