@@ -206,6 +206,7 @@ def test_failed_model_admission_preserves_previous_worker_pointer():
 
     assert controller.active_model == "alpha"
     assert controller.worker is alpha
+    assert controller.worker_pool.get("beta") is None
     assert controller.get_status()["model_state"] == "sleeping"
     assert controller.get_status()["worker_running"] is True
 
