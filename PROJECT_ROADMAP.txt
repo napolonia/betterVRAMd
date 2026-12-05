@@ -2171,3 +2171,29 @@ NEXT:
   Then prepare a consolidated static/mock verification pass for user approval;
   live inference and GPU validation remain separate.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API FOLLOW-UP — GENERATION OPTION VALIDATION
+===============================================================================
+
+IMPLEMENTED:
+- Added shared validation for generation options used by synchronous
+  completions and queued requests.
+- max_tokens must be a positive integer; temperature must be finite and
+  non-negative; top_p must be finite and within 0..1; timeout must be a
+  positive finite number; force must be boolean; stop must be a non-empty
+  string or list of non-empty strings.
+- Numeric validation handles booleans, NaN/infinity and integers too large to
+  convert safely to floating point. Invalid values return HTTP 400 before
+  reaching the manager.
+- Existing OpenAI-compatible max_completion_tokens remains accepted on the
+  synchronous completion endpoint.
+
+MOCK COVERAGE:
+- Added invalid sampling, timeout, force and stop option cases, including
+  NaN and overflowing integer values.
+
+VALIDATION:
+- No test execution, compilation, JavaScript check, build or runtime operation
+  was performed.
+===============================================================================
