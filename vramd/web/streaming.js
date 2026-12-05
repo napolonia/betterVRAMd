@@ -1,7 +1,7 @@
 "use strict";
 
 (function () {
-  async function consumeSSE(response, onToken) {
+  async function consumeSSE(response, onToken, onEvent) {
     if (!response || !response.ok) {
       let payload = {};
       try { payload = await response.json(); } catch {}
@@ -32,8 +32,15 @@
       }
       lastPayload = payload;
       const choice = payload?.choices?.[0];
+      const reasoning = choice?.delta?.reasoning_content;
+      if (typeof reasoning === "string" && reasoning && typeof onEvent === "function") {
+        onEvent("thinking", reasoning);
+      }
       const token = choice?.delta?.content ?? choice?.text;
-      if (typeof token === "string" && token) onToken(token);
+      if (typeof token === "string" && token) {
+        onToken(token);
+        if (typeof onEvent === "function") onEvent("content", token);
+      }
     }
 
     if (!response.body || typeof response.body.getReader !== "function") {
