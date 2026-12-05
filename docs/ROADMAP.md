@@ -85,15 +85,20 @@ No model needs to be loaded for purely static UI validation. Keep live inference
 
 ## Priority 6 — Separate model-provided thinking from the final answer
 
-Add explicit support for models that emit a distinct reasoning/thinking channel, so users can distinguish a model's intermediate, model-provided thinking output from its user-facing answer.
+Add explicit support for models that emit a distinct reasoning/thinking channel, so users can distinguish a model's intermediate, model-provided thinking output from its user-facing answer. Include a user-controlled Thinking toggle for models whose reasoning mode can be enabled or disabled.
 
 Requirements:
 1. Inspect the custom llama.cpp server's supported reasoning formats and streaming representation for the target model families; do not assume every model emits a thinking channel.
-2. Preserve channel/type metadata through worker IPC, manager callbacks, SSE events, and browser chat rather than flattening all generated text into one string.
-3. Render thinking separately from the final answer in chat, preferably in a collapsible section with clear labels and independent streaming updates.
-4. For models or templates without an explicit thinking channel, keep ordinary output unchanged and show no fabricated thinking section.
-5. Persist and restore thinking and final-answer segments separately in conversation history, while keeping API compatibility and a deliberate policy for whether reasoning content is exposed to API clients.
-6. Ensure cancellation applies to the whole inference request, including while thinking is being emitted, and that partial thinking/final content is handled consistently on cancellation or failure.
-7. Add mock/parser tests for thinking-only, answer-only, thinking-then-answer, chunk boundaries across channel transitions, malformed/unclosed markers, cancellation mid-thinking, and models without reasoning support.
+2. Detect and expose model/template capability to use a distinct thinking channel and, separately, whether that mode can be switched on/off per request.
+3. Provide a chat-level **Thinking** toggle for models that support switching modes. When enabled, request the model's supported thinking/reasoning mode; when disabled, request its ordinary non-thinking mode.
+4. The toggle must be capability-aware: hide or disable it when the selected model/template cannot switch modes. Do not present a UI-only hide/show control as though it changes model behavior.
+5. Define and document the default toggle state, persist the user's preference appropriately, and ensure the selected mode is actually passed through the API, manager, worker IPC, and llama.cpp request/template configuration.
+6. Preserve channel/type metadata through worker IPC, manager callbacks, SSE events, and browser chat rather than flattening all generated text into one string.
+7. Render thinking separately from the final answer in chat, preferably in a collapsible section with clear labels and independent streaming updates.
+8. With Thinking disabled, do not request or display a reasoning channel; retain ordinary output behavior. With Thinking enabled, display only reasoning explicitly emitted by the selected model/template.
+9. For models or templates without an explicit thinking channel, keep ordinary output unchanged and show no fabricated thinking section or non-functional toggle.
+10. Persist and restore thinking and final-answer segments separately in conversation history, while keeping API compatibility and a deliberate policy for whether reasoning content is exposed to API clients.
+11. Ensure cancellation applies to the whole inference request, including while thinking is being emitted, and that partial thinking/final content is handled consistently on cancellation or failure.
+12. Add mock/parser tests for thinking-only, answer-only, thinking-then-answer, chunk boundaries across channel transitions, malformed/unclosed markers, cancellation mid-thinking, no reasoning support, toggle enabled/disabled request mapping, unsupported-toggle behavior, and preference persistence.
 
 This feature means displaying only content explicitly emitted by the selected model/template as its reasoning channel. It does not expose hidden internal reasoning that the model/backend does not provide.
