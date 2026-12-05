@@ -238,11 +238,14 @@ def test_backend_routes_image_messages_through_native_chat_completion(tmp_path):
 
 def test_backend_rejects_image_file_changed_after_validation(tmp_path):
     image_path = tmp_path / "image.png"
-    image_path.write_bytes(base64.b64decode(
+    original = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
-    ))
+    )
+    image_path.write_bytes(original)
     image = load_image(image_path)
-    image_path.write_bytes(b"changed")
+    changed = bytearray(original)
+    changed[35] ^= 1
+    image_path.write_bytes(changed)
     backend, client = make_backend(context_size=128)
 
     with pytest.raises(InferenceRequestError, match="changed after it was validated"):
