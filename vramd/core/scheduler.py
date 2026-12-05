@@ -290,6 +290,7 @@ class InferenceScheduler:
         error: str,
         *,
         cleanup_error: str | None = None,
+        failure_phase: str | None = None,
     ) -> InferenceRequest:
         """Mark a running request as failed and preserve its failure stage."""
         with self._lock:
@@ -302,9 +303,13 @@ class InferenceScheduler:
                 not isinstance(cleanup_error, str) or not cleanup_error.strip()
             ):
                 raise ValueError("Cleanup error must be a non-empty string.")
+            if failure_phase is not None and failure_phase not in {
+                "preparing", "generating", "cleaning_up"
+            }:
+                raise ValueError("Failure phase is not a valid execution phase.")
 
             request.error = error
-            request.failure_phase = request.phase
+            request.failure_phase = failure_phase or request.phase
             request.cleanup_error = cleanup_error
             request.status = RequestStatus.FAILED
             request.phase = "finished"
