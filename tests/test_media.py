@@ -135,3 +135,8 @@ def test_normalize_message_content_requires_image_fingerprint():
             "mime_type": "image/png",
             "size_bytes": 68,
         }])
+
+
+def test_normalize_message_content_rejects_text_only_typed_parts():
+    with pytest.raises(ValueError, match="must include a supported local image"):
+        normalize_message_content([{"type": "text", "text": "plain text"}])
