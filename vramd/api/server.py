@@ -202,6 +202,7 @@ class BetterVRAMdAPI:
         self._worker_enabled = queue_worker
         self._worker_stop = threading.Event()
         self._queue_wakeup = threading.Event()
+        self._worker_state_lock = threading.Lock()
         self._worker_last_error: str | None = None
         self._worker_last_error_at: float | None = None
         self._request_condition = threading.Condition()
@@ -224,6 +225,11 @@ class BetterVRAMdAPI:
         if not token:
             raise ValueError("The configured API key file is empty.")
         return token
+
+    def _queue_worker_diagnostics(self) -> tuple[str | None, float | None]:
+        """Return one consistent snapshot of queue-worker error state."""
+        with self._worker_state_lock:
+            return self._worker_last_error, self._worker_last_error_at
 
     @property
     def address(self) -> tuple[str, int] | None:
@@ -412,13 +418,14 @@ class BetterVRAMdAPI:
                     return {"data": owner.manager.list_models()}
                 if path == "/v1/queue":
                     queue = owner.manager.get_queue_status()
+                    worker_error, worker_error_at = owner._queue_worker_diagnostics()
                     queue.update({
                         "worker_enabled": owner._worker_enabled,
                         "worker_running": bool(
                             owner._worker_thread and owner._worker_thread.is_alive()
                         ),
-                        "worker_error": owner._worker_last_error,
-                        "worker_error_at": owner._worker_last_error_at,
+                        "worker_error": worker_error,
+                        "worker_error_at": worker_error_at,
                     })
                     return queue
                 if path == "/v1/requests":
@@ -684,8 +691,9 @@ class BetterVRAMdAPI:
                         logger.debug("API queue worker stopped during manager execution")
                         break
                     owner_error = str(exc).strip() or type(exc).__name__
-                    self._worker_last_error = owner_error
-                    self._worker_last_error_at = time.time()
+                    with self._worker_state_lock:
+                        self._worker_last_error = owner_error
+                        self._worker_last_error_at = time.time()
                     logger.exception("Queued API inference execution failed")
                     # Do not strand already-submitted requests behind a lost
                     # wakeup. Retry after a short cooldown; a fresh submission
@@ -698,8 +706,9 @@ class BetterVRAMdAPI:
                     break
                 # A normal scheduler poll, including an empty queue, confirms
                 # that the worker loop has recovered from its last exception.
-                self._worker_last_error = None
-                self._worker_last_error_at = None
+                with self._worker_state_lock:
+                    self._worker_last_error = None
+                    self._worker_last_error_at = None
                 if request is None:
                     break
                 if getattr(request, "status", None) == "failed":

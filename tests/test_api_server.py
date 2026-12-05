@@ -929,3 +929,24 @@ def test_api_start_waits_for_an_in_progress_stop_then_restarts():
     assert api._thread is not None and api._thread.is_alive()
     assert api._worker_thread is not None and api._worker_thread.is_alive()
     api.stop()
+
+
+def test_queue_worker_diagnostics_are_read_as_one_locked_snapshot():
+    api = BetterVRAMdAPI(FakeManager(), port=0, queue_worker=False)
+    entered = threading.Event()
+    result = {}
+
+    def read_diagnostics():
+        result["value"] = api._queue_worker_diagnostics()
+        entered.set()
+
+    with api._worker_state_lock:
+        api._worker_last_error = "worker failed"
+        api._worker_last_error_at = 123.0
+        reader = threading.Thread(target=read_diagnostics)
+        reader.start()
+        assert not entered.wait(timeout=0.1)
+
+    reader.join(timeout=2)
+    assert not reader.is_alive()
+    assert result["value"] == ("worker failed", 123.0)

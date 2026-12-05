@@ -2603,3 +2603,15 @@ No build, model load, inference, worker process or GPU operation was run.
   would prevent cancelling queued work during a running inference.
 - Focused manager lifecycle tests: 34 passed. Full-suite verification pending.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API DIAGNOSTICS — ATOMIC QUEUE-WORKER ERROR SNAPSHOTS
+===============================================================================
+
+- Queue-worker error and timestamp are now updated and read under one dedicated
+  state lock. The /v1/queue response obtains both fields through one snapshot
+  accessor, preventing mismatched diagnostic pairs during concurrent recovery.
+- Added a mock concurrency test for the snapshot accessor and removed a
+  duplicate static asset mapping entry found during review.
+- Focused API/manager tests: 92 passed. Full-suite verification pending.
+===============================================================================

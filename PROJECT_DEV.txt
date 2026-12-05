@@ -3660,3 +3660,18 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - Full suite and static checks pending for this implementation slice.
 - No worker/model process, inference, build or GPU operation was started.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API DIAGNOSTICS — ATOMIC QUEUE-WORKER ERROR SNAPSHOTS
+===============================================================================
+
+- Queue-worker failure text and its timestamp were written/read independently,
+  allowing a concurrent /v1/queue request to observe a mismatched pair.
+- Added a dedicated state lock and one snapshot accessor. Failure recording,
+  successful-recovery clearing and API reads now share the same lock.
+- Removed a duplicate static asset dictionary entry found during the API
+  dispatch review.
+- Focused API/manager tests: 92 passed.
+- Full suite and static verification pending for this follow-up.
+- No worker/model process, inference, build or GPU operation was started.
+===============================================================================
