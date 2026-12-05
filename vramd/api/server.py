@@ -79,7 +79,7 @@ def _generation_options(
     top_p = payload.get("top_p", 0.95)
     if (
         not _is_finite_number(top_p)
-        or not 0 <= top_p <= 1
+        or not 0 < top_p <= 1
     ):
         raise ApiRequestError(400, "'top_p' must be a finite number between 0 and 1.")
 
