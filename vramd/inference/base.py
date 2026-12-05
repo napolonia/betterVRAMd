@@ -4,7 +4,7 @@
 import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 
 class InferenceBackendError(RuntimeError):
@@ -113,6 +113,7 @@ class InferenceBackend(ABC):
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
         """Generate from structured messages using a plain-text fallback.
 
@@ -131,6 +132,7 @@ class InferenceBackend(ABC):
             top_p=top_p,
             stop=stop,
             timeout=timeout,
+            on_token=on_token,
         )
 
     @abstractmethod
@@ -143,6 +145,7 @@ class InferenceBackend(ABC):
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
         """
         Generate a response using the currently available model.

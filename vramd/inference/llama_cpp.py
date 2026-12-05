@@ -5,10 +5,11 @@ backend sends inference and lifecycle commands over its inherited local IPC
 channel; it does not connect to an HTTP server or create subprocesses.
 """
 
+import json
 import logging
 import math
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from vramd.core.config import VRAMdConfig
@@ -141,6 +142,7 @@ class LlamaCppBackend(InferenceBackend):
         timeout: float | None = None,
         *,
         wait_for_channel: bool = True,
+        on_event: Callable[[str], None] | None = None,
     ) -> dict:
         if self.ipc_client is None:
             raise BackendUnavailableError("Worker IPC channel is not configured.")
@@ -149,11 +151,19 @@ class LlamaCppBackend(InferenceBackend):
             request_options = {"timeout": request_timeout}
             if not wait_for_channel:
                 request_options["wait_for_channel"] = False
-            result = self.ipc_client.request(
-                command,
-                payload or {},
-                **request_options,
-            )
+            if on_event is None:
+                result = self.ipc_client.request(
+                    command,
+                    payload or {},
+                    **request_options,
+                )
+            else:
+                result = self.ipc_client.request_stream(
+                    command,
+                    payload or {},
+                    on_chunk=on_event,
+                    **request_options,
+                )
         except WorkerIPCTimeout as exc:
             raise InferenceTimeoutError(
                 f"llama.cpp worker command timed out: {command}"
@@ -250,8 +260,9 @@ class LlamaCppBackend(InferenceBackend):
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Format structured messages and trim whole old turns to fit context."""
+        """Format structured messages and trim whole old turns to fit context.""
         if (
             isinstance(messages, (str, bytes))
             or not isinstance(messages, Sequence)
@@ -370,6 +381,7 @@ class LlamaCppBackend(InferenceBackend):
                     top_p=top_p,
                     stop=stop,
                     timeout=timeout,
+                    on_token=on_token,
                 )
             if len(turns) <= 1:
                 raise InferenceRequestError(
@@ -388,8 +400,9 @@ class LlamaCppBackend(InferenceBackend):
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Submit one non-streaming completion request over worker IPC."""
+        """Submit one completion request, optionally streaming text deltas.""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt cannot be empty.")
         if (
@@ -433,12 +446,62 @@ class LlamaCppBackend(InferenceBackend):
             "n_predict": max_tokens,
             "temperature": temperature,
             "top_p": top_p,
-            "stream": False,
+            "stream": on_token is not None,
         }
         if stop:
             payload["stop"] = list(stop)
 
-        data = self._request("completion", payload, timeout)
+        stream_state = {"buffer": "", "final": None}
+
+        def consume_sse(raw_chunk: str) -> None:
+            stream_state["buffer"] += raw_chunk
+            while "\\n\\n" in stream_state["buffer"]:
+                event, stream_state["buffer"] = stream_state["buffer"].split("\\n\\n", 1)
+                data_lines = [
+                    line[5:].lstrip()
+                    for line in event.splitlines()
+                    if line.startswith("data:")
+                ]
+                if not data_lines:
+                    continue
+                encoded = "\\n".join(data_lines)
+                if encoded == "[DONE]":
+                    continue
+                try:
+                    event_data = json.loads(encoded)
+                except json.JSONDecodeError as exc:
+                    raise InferenceRequestError(
+                        "llama.cpp worker emitted an invalid streaming event."
+                    ) from exc
+                if not isinstance(event_data, dict):
+                    raise InferenceRequestError(
+                        "llama.cpp worker emitted a non-object streaming event."
+                    )
+                if "error" in event_data:
+                    error = event_data["error"]
+                    message = error.get("message", "Streaming completion failed.") if isinstance(error, dict) else str(error)
+                    raise InferenceRequestError(message)
+                if event_data.get("stop") is True:
+                    stream_state["final"] = event_data
+                    continue
+                delta = event_data.get("content")
+                if isinstance(delta, str) and delta and on_token is not None:
+                    on_token(delta)
+
+        if on_token is None:
+            data = self._request("completion", payload, timeout)
+        else:
+            self._request(
+                "completion",
+                payload,
+                timeout,
+                on_event=consume_sse,
+            )
+            data = stream_state["final"]
+            if not isinstance(data, dict):
+                raise InferenceRequestError(
+                    "llama.cpp worker ended the stream without a final completion event."
+                )
         if not isinstance(data.get("content"), str):
             raise InferenceRequestError(
                 "llama.cpp worker returned an unexpected completion response."

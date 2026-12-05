@@ -2,6 +2,7 @@
 """Central application manager for betterVRAMd."""
 import logging
 import threading
+from collections.abc import Callable
 from collections.abc import Mapping, Sequence
 from enum import Enum
 from pathlib import Path
@@ -497,8 +498,9 @@ class VRAMdManager:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         force: bool = False,
+        on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Execute one inference request using the requested model."""
+        """Execute one inference request using the requested model.""
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
@@ -537,6 +539,7 @@ class VRAMdManager:
                 stop=stop,
                 timeout=timeout,
                 force=force,
+                on_token=on_token,
             )
 
 
@@ -552,8 +555,9 @@ class VRAMdManager:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         force: bool = False,
+        on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Submit and execute one synchronous inference request."""
+        """Submit and execute one synchronous inference request.""
 
         queue_status = self.get_queue_status()
 
@@ -576,7 +580,11 @@ class VRAMdManager:
         )
 
         try:
-            completed = self.execute_next()
+            completed = (
+                self.execute_next(on_token=on_token)
+                if on_token is not None
+                else self.execute_next()
+            )
         except Exception:
             self.scheduler.cancel_if_queued(request.request_id)
             raise
@@ -620,8 +628,12 @@ class VRAMdManager:
                 request_id,
             )
 
-    def execute_next(self) -> InferenceRequest | None:
-        """Execute one request; sleep on success and unload on failure."""
+    def execute_next(
+        self,
+        *,
+        on_token: Callable[[str], None] | None = None,
+    ) -> InferenceRequest | None:
+        """Execute one request; optionally deliver text deltas during generation.""
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
@@ -682,6 +694,8 @@ class VRAMdManager:
                     "stop": request.stop,
                     "timeout": request.timeout,
                 }
+                if on_token is not None:
+                    generation_options["on_token"] = on_token
                 if request.messages is not None:
                     structured_messages = [
                         {"role": role, "content": content}

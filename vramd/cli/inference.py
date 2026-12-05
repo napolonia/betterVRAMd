@@ -52,13 +52,14 @@ def register_commands(subparsers) -> None:
 
 def handle_run(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
-        result = app.run(
+        app.run(
             model=args.model,
             prompt=args.prompt,
             max_tokens=args.predict,
             force=args.force,
+            on_token=lambda token: print(token, end="", flush=True),
         )
-        print(result.text)
+        print()
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
@@ -90,19 +91,22 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
             pending_messages = [*history, {"role": "user", "content": message}]
 
+            print("Assistant> ", end="", flush=True)
             try:
                 result = app.run(
                     model=args.model,
                     messages=pending_messages,
                     max_tokens=args.predict,
                     force=args.force,
+                    on_token=lambda token: print(token, end="", flush=True),
                 )
+                print()
             except Exception as exc:
+                print()
                 report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
 
             response = result.text
-            print(f"Assistant> {response}")
             history.extend((
                 {"role": "user", "content": message},
                 {"role": "assistant", "content": response},
