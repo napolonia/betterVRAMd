@@ -139,8 +139,12 @@ class FakeManager:
         on_request_started = kwargs.get("on_request_started")
         if callable(on_request_started):
             on_request_started(7)
+        on_event = kwargs.get("on_event")
         on_token = kwargs.get("on_token")
-        if callable(on_token):
+        if callable(on_event):
+            on_event("content", "mock ")
+            on_event("content", "answer")
+        elif callable(on_token):
             on_token("mock ")
             on_token("answer")
         return InferenceResult(
@@ -267,6 +271,33 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
         {"role": "user", "content": "Hello"},
     ]
     assert manager.run_calls[0]["max_tokens"] == 24
+    assert manager.run_calls[0]["thinking"] is None
+
+
+def test_chat_completion_returns_model_emitted_reasoning_separately(api_server):
+    manager, _, base = api_server
+    manager.run = lambda **kwargs: InferenceResult(
+        text="Final answer",
+        reasoning_text="Explicit model-emitted reasoning",
+        finish_reason="stop",
+    )
+
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{"role": "user", "content": "Question"}],
+            "thinking": True,
+        },
+    )
+
+    assert status == 200
+    assert payload["choices"][0]["message"] == {
+        "role": "assistant",
+        "content": "Final answer",
+        "reasoning_content": "Explicit model-emitted reasoning",
+    }
+    assert manager.run_calls == []
 
 
 @pytest.mark.parametrize(
@@ -1465,7 +1496,7 @@ def test_sse_disconnect_cancellation_is_scoped_to_its_request_id(api_server):
         # report the request ID to the SSE handler.
         assert release.wait(timeout=3)
         kwargs["on_request_started"](7)
-        kwargs["on_token"]("late token")
+        kwargs["on_event"]("content", "late token")
         return InferenceResult(
             text="late token",
             prompt_tokens=1,
