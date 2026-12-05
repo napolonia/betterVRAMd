@@ -4358,3 +4358,50 @@ Remaining validation:
 - Keep concurrent inference disabled until aggregate VRAM admission and
   independent CUDA-context behavior are designed and validated.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 CPU-ONLY FALLBACK AND RESOURCE-PRESSURE HARDENING
+===============================================================================
+
+Additional live and synthetic admission tests were completed on Commander.
+
+CPU-only fallback:
+- With a synthetic GPU-unavailable budget and sufficient RAM budget, the
+  3B Q4 model was admitted with 0 GPU layers and loaded successfully.
+- Even with 0 GPU layers, the server process consumed approximately 140 MiB
+  of additional VRAM for its CUDA context/runtime. GPU layer count must not be
+  treated as total process VRAM usage.
+- The VMM worker refused SLEEP 2.0 for this placement because its weights were
+  not exclusively backed by CUDA VMM on one physical device.
+- Lifecycle now recognizes zero-GPU-layer placements and unloads those workers
+  on model switches and post-inference cleanup instead of issuing an
+  unsupported VMM sleep request. The unrelated retained model remains intact.
+
+Synthetic pressure rejection:
+- With both GPU admission disabled and an intentionally insufficient RAM
+  budget, the 4B model was rejected before cache mapping or process startup.
+- The previously retained 0.5B worker remained asleep and reported as
+  sleeping, then successfully woke again after the normal budget was restored.
+- The test also exposed and fixed a compatibility-pointer issue: failed
+  preflight no longer changes LifecycleController.worker away from the
+  currently active/sleeping model. Per-model pool ownership remains intact.
+
+Verification on Commander:
+- Full Python suite: 294 passed.
+- Focused lifecycle/manager tests: 45 passed.
+- Node request-history suite: 5 passed.
+- Python compileall, JavaScript syntax checks and git diff --check passed.
+- No llama-server processes remained after the tests; GPU memory returned to
+  the idle baseline.
+- The pressure budgets were synthetic inputs. No artificial physical GPU/RAM
+  exhaustion, stress benchmark, concurrent inference or destructive
+  worker-failure injection was performed.
+
+Remaining:
+- Validate admission against real external VRAM/RAM pressure without forcing
+  allocations that could destabilize the desktop.
+- Keep CPU-only models on the full-unload fallback path until the worker
+  protocol has a CPU-weight sleep implementation.
+- Continue retained-worker API/dashboard visibility and per-model diagnostics.
+===============================================================================
