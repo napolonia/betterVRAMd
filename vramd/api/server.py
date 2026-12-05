@@ -606,15 +606,41 @@ class BetterVRAMdAPI:
             name="bettervramd-api",
             daemon=True,
         )
-        self._thread.start()
-        if self._worker_enabled:
-            self._worker_stop.clear()
-            self._worker_thread = threading.Thread(
-                target=self._run_queue_worker,
-                name="bettervramd-api-queue",
-                daemon=True,
-            )
-            self._worker_thread.start()
+        worker_thread = None
+        try:
+            self._thread.start()
+            if self._worker_enabled:
+                self._worker_stop.clear()
+                worker_thread = threading.Thread(
+                    target=self._run_queue_worker,
+                    name="bettervramd-api-queue",
+                    daemon=True,
+                )
+                self._worker_thread = worker_thread
+                worker_thread.start()
+        except Exception:
+            # Startup is transactional: do not leave a bound HTTP socket or
+            # half-started queue consumer behind when either thread fails.
+            self._worker_stop.set()
+            self._queue_wakeup.set()
+            if worker_thread is not None and worker_thread.is_alive():
+                worker_thread.join(timeout=5)
+            server_thread = self._thread
+            server = self._server
+            if server_thread is not None and server_thread.is_alive():
+                try:
+                    server.shutdown()
+                except Exception:
+                    logger.exception("Unable to stop partially started API server")
+            if server is not None:
+                server.server_close()
+            if server_thread is not None and server_thread.is_alive():
+                server_thread.join(timeout=5)
+            self._server = None
+            self._thread = None
+            if worker_thread is None or not worker_thread.is_alive():
+                self._worker_thread = None
+            raise
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
     def _run_queue_worker(self) -> None:
