@@ -2329,3 +2329,20 @@ mock/static verification pass for explicit approval.
   recurrent layouts fail closed and mark the configuration infeasible.
 - Tests have been authored but not executed. No runtime/model/GPU operation ran.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API QUEUE WORKER — SHUTDOWN OWNERSHIP HARDENING
+===============================================================================
+
+- API shutdown now retains the queue-worker thread reference if its bounded
+  five-second join expires. A subsequent API start is rejected while that
+  worker remains alive, preventing duplicate queue consumers.
+- Once the prior worker exits, a later start clears the stale reference and
+  creates one fresh queue worker.
+- A successful scheduler poll clears a retained worker error even when the
+  queue is empty; unexpected exceptions remain visible until recovery.
+- Added mock tests for timed-out worker shutdown/restart protection and
+  successful empty-poll error recovery. Tests have not been executed.
+- No build, test execution, model load, inference or GPU operation was run.
+===============================================================================
+
