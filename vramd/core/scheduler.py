@@ -48,6 +48,7 @@ class InferenceRequest:
     top_p: float = 0.95
     stop: tuple[str, ...] | None = None
     timeout: float | None = None
+    thinking: bool | None = None
     force: bool = False
 
 
@@ -81,6 +82,7 @@ class InferenceScheduler:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         messages: Sequence[Mapping[str, Any]] | None = None,
+        thinking: bool | None = None,
         force: bool = False,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
@@ -93,6 +95,10 @@ class InferenceScheduler:
 
             if (prompt is None) == (messages is None):
                 raise ValueError("Provide exactly one of prompt or messages.")
+            if thinking is not None and type(thinking) is not bool:
+                raise TypeError("thinking must be a boolean or None.")
+            if thinking is not None and messages is None:
+                raise ValueError("thinking mode is supported only for chat messages.")
 
             normalized_messages = None
             if prompt is not None:
@@ -211,6 +217,7 @@ class InferenceScheduler:
                 top_p=top_p,
                 stop=stop,
                 timeout=timeout,
+                thinking=thinking,
                 force=force,
             )
 
