@@ -409,6 +409,9 @@ class VRAMdManager:
             if gpu is None:
                 gpu = self.config.gpu_offload
 
+            # Release the previous worker's GPU weights before measuring the
+            # budget used to admit this model.
+            self.lifecycle.sleep_active_model_for_switch(model_name)
             budget = self.get_resource_budget()
             self.lifecycle.load_model(
                 name=model_name,
@@ -643,6 +646,9 @@ class VRAMdManager:
                 ):
                     self.lifecycle.unload_model(request.model_name)
 
+                # Switching models must release the current worker's GPU
+                # weights before collecting the next admission budget.
+                self.lifecycle.sleep_active_model_for_switch(request.model_name)
                 budget = self.get_resource_budget()
                 self.lifecycle.prepare_model_for_inference(
                     name=request.model_name,
