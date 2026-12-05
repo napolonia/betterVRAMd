@@ -97,6 +97,10 @@ class FakeManager:
         self.projector_update = (name, path)
         return SimpleNamespace(name=name, mmproj_path=Path(path) if path else None)
 
+    def unload_model(self, name=None):
+        self.unloaded = name
+        return name
+
     def unregister_model(self, name):
         self.unregistered = name
 
@@ -336,6 +340,20 @@ def test_request_submission_uses_manager_scheduler(api_server):
     assert payload["data"]["prompt"] == "queued prompt"
 
 
+def test_model_unload_without_name_recovers_orphan_worker(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/unload",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 200
+    assert payload == {"unloaded_model": None}
+    assert manager.unloaded is None
+
+
 def test_model_unregistration_uses_manager(api_server):
     manager, api, base = api_server
 
@@ -443,7 +461,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'method: "PATCH"' in script
         assert 'function renderQueue(queue)' in script
         assert 'function renderConfig(config, status, queue' in script
+        assert 'id="recover-worker"' in html
         assert 'id="chat-status"' in html
+        assert 'recoverButton.hidden = !(status.worker_tracked && !status.active_model)' in script
         assert 'id="chat-context-note"' in html
         assert 'function prepareChatContext(messages)' in script
         assert 'oversizedLatest: selected.length === 1 && usedChars > maxChars' in script
