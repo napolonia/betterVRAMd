@@ -37,6 +37,8 @@ class ImageInput:
             raise TypeError("ImageInput.path must be a Path.")
         if not isinstance(self.data, bytes) or not self.data:
             raise TypeError("ImageInput.data must be non-empty bytes.")
+        if len(self.data) > DEFAULT_MAX_IMAGE_BYTES:
+            raise ImageInputError("ImageInput exceeds the per-image byte limit.")
         detected = _detect_image_mime(self.data)
         if self.mime_type != detected:
             raise ImageInputError("ImageInput MIME type does not match its image data.")
@@ -64,7 +66,7 @@ def _detect_image_mime(data: bytes) -> str:
     for signature, mime_type in _IMAGE_SIGNATURES:
         if data.startswith(signature):
             if mime_type == "image/png":
-                if len(data) < 33 or data[12:16] != b"IHDR":
+                if len(data) < 45 or data[12:16] != b"IHDR" or data[-12:-8] != b"IEND":
                     raise ImageInputError("PNG image is truncated or has no IHDR header.")
             elif len(data) < 4 or not data.endswith(b"\xff\xd9"):
                 raise ImageInputError("JPEG image is truncated or has no end marker.")
@@ -164,6 +166,8 @@ def validate_image_inputs(
         raise ImageInputError(f"At most {max_images} images are allowed per request.")
     if any(not isinstance(image, ImageInput) for image in normalized):
         raise TypeError("Every image must be an ImageInput.")
+    if any(image.size_bytes > DEFAULT_MAX_IMAGE_BYTES for image in normalized):
+        raise ImageInputError("An image exceeds the per-image byte limit.")
     total = sum(image.size_bytes for image in normalized)
     if total > max_total_bytes:
         raise ImageInputError(
