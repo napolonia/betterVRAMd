@@ -3463,14 +3463,18 @@ only when source inspection demonstrates a concrete compatibility reason):
 
 2. Structured message contract
    - Message content remains a string for text-only turns.
-   - Multimodal user content is an ordered sequence of typed parts:
+   - Scheduler/manager content uses ordered typed parts:
        {"type": "text", "text": "..."}
-       {"type": "image_url", "image_url": {"url": "data:<mime>;base64,..."}}
+       {"type": "image_file", "path": "...", "mime_type": "...",
+        "size_bytes": N}
+   - The scheduler stores only the path and validation metadata, never image
+     bytes. The backend reopens and revalidates the file immediately before
+     dispatch, then creates the native image_url data URI payload.
    - Preserve role ordering and text/image order. Do not flatten images into
      template text or pass data URLs through /apply-template.
    - Widen scheduler/manager/backend message annotations and validation to
      represent this content without weakening role or content validation.
-   - Keep image bytes out of request history/status/API response payloads.
+   - Keep image bytes/data URLs out of request history/status/API responses.
 
 3. Backend and IPC
    - LlamaCppBackend.generate_messages(...): retain the existing
