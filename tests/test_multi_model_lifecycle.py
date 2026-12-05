@@ -347,6 +347,44 @@ def test_unloading_one_model_preserves_other_retained_worker():
     controller.cache.unload.assert_called_once_with("alpha")
 
 
+def test_shutdown_failure_preserves_all_workers_and_ram_mappings():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    alpha.running = True
+    alpha.process = object()
+    beta.running = True
+    beta.process = object()
+    controller._active_model = "beta"
+    controller.worker = beta
+    controller.cache.list_cached.return_value = [
+        {"name": "alpha"}, {"name": "beta"}
+    ]
+    alpha.stop = Mock(side_effect=RuntimeError("process group still alive"))
+    beta.stop = Mock()
+
+    try:
+        controller.shutdown()
+    except RuntimeError as exc:
+        assert "Worker pool shutdown failed" in str(exc)
+    else:
+        raise AssertionError("shutdown unexpectedly discarded failed worker")
+
+    assert controller.worker_pool.get("alpha") is alpha
+    assert controller.worker_pool.get("beta") is beta
+    assert alpha.process is not None
+    assert beta.process is not None
+    controller.cache.clear.assert_not_called()
+
+    alpha.stop.side_effect = None
+    alpha.stop.return_value = None
+    controller.shutdown()
+
+    assert controller.worker_pool.models() == ()
+    controller.cache.clear.assert_called_once_with()
+    assert controller.active_model is None
+
+
 def test_ram_cache_can_retain_multiple_model_mappings(tmp_path: Path):
     cache = RAMCacheManager()
     alpha_path = tmp_path / "alpha.gguf"
