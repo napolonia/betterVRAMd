@@ -176,6 +176,39 @@ def test_post_inference_cpu_only_cleanup_unloads_without_vmm_sleep():
     controller._unload_model.assert_called_once_with("alpha")
 
 
+def test_failed_model_admission_preserves_previous_worker_pointer():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    alpha.running = True
+    alpha.backend = object()
+    alpha.is_asleep = True
+    controller.worker = alpha
+    controller._active_model = "alpha"
+    controller.select_model_configuration = Mock(
+        side_effect=RuntimeError("no feasible resource configuration")
+    )
+
+    try:
+        controller.prepare_model_for_inference(
+            "beta",
+            SimpleNamespace(
+                gpu_allowed=False,
+                allocatable_vram_mb=0,
+                allocatable_ram_mb=128,
+            ),
+            gpu="auto",
+        )
+    except RuntimeError as exc:
+        assert "no feasible resource configuration" in str(exc)
+    else:
+        raise AssertionError("infeasible model admission unexpectedly succeeded")
+
+    assert controller.active_model == "alpha"
+    assert controller.worker is alpha
+    assert controller.get_status()["model_state"] == "sleeping"
+    assert controller.get_status()["worker_running"] is True
+
+
 def test_unloading_one_model_preserves_other_retained_worker():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
