@@ -56,6 +56,12 @@ class FakeManager:
     def get_default_model(self):
         return self.default_model
 
+    def submit_request(self, **kwargs):
+        return {"request_id": 7, **kwargs}
+
+    def unregister_model(self, name):
+        self.unregistered = name
+
     def run(self, **kwargs):
         self.run_calls.append(kwargs)
         return InferenceResult(
@@ -206,3 +212,45 @@ def test_authentication_requires_a_configured_key_file():
 
     with pytest.raises(ValueError, match="api_api_key_file"):
         BetterVRAMdAPI(manager, manager.config)
+
+def test_request_submission_uses_manager_scheduler(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/requests",
+        method="POST",
+        payload={"prompt": "queued prompt"},
+    )
+
+    assert status == 200
+    assert payload["data"]["request_id"] == 7
+    assert payload["data"]["model_name"] == "demo"
+    assert payload["data"]["prompt"] == "queued prompt"
+
+
+def test_model_unregistration_uses_manager(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/demo",
+        method="DELETE",
+    )
+
+    assert status == 200
+    assert payload == {"unregistered_model": "demo"}
+    assert manager.unregistered == "demo"
+
+
+def test_streaming_is_rejected_explicitly(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{"role": "user", "content": "Hello"}],
+            "stream": True,
+        },
+    )
+
+    assert status == 400
+    assert "not implemented" in payload["error"]["message"]
+    assert api_server[0].run_calls == []
