@@ -1,6 +1,7 @@
 """Mock-only lifecycle tests for editing model projector associations."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -51,3 +52,26 @@ def test_projector_change_is_rejected_while_model_mapping_is_cached(tmp_path: Pa
 
     with pytest.raises(RuntimeError, match="Unload the active worker"):
         controller.set_model_projector("example", str(projector_path))
+
+def test_projector_change_is_rejected_when_orphan_worker_is_tracked(tmp_path: Path):
+    controller, cache, projector_path = make_controller(tmp_path)
+    controller.worker = SimpleNamespace(process=object())
+
+    with pytest.raises(RuntimeError, match="Unload the active worker"):
+        controller.set_model_projector("example", str(projector_path))
+
+
+def test_status_exposes_a_tracked_but_stopped_worker(tmp_path: Path):
+    controller, cache, projector_path = make_controller(tmp_path)
+    controller.worker = SimpleNamespace(
+        process=object(),
+        is_running=False,
+        is_quarantined=False,
+        model_state="unloaded",
+    )
+
+    status = controller.get_status()
+
+    assert status["worker_running"] is False
+    assert status["worker_tracked"] is True
+    assert status["model_state"] == "cleanup_required"
