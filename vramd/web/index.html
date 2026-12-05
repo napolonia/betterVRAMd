@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>betterVRAMd</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="betterVRAMd home">
+      <span class="brand-mark">V</span>
+      <span><strong>betterVRAMd</strong><small>Local model control plane</small></span>
+    </a>
+    <div class="connection">
+      <span id="connection-dot" class="dot"></span>
+      <span id="connection-label">Connecting…</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">MANAGEMENT CONSOLE</p>
+        <h1>Model operations, <span>without the guesswork.</span></h1>
+        <p class="muted">Inspect resources, manage registered models and send requests through the BetterVRAMd manager.</p>
+      </div>
+      <form id="auth-form" class="auth-panel">
+        <label for="api-token">API bearer token <span>(if enabled)</span></label>
+        <div class="inline-field">
+          <input id="api-token" type="password" autocomplete="off" placeholder="Enter token">
+          <button class="button secondary" type="submit">Apply</button>
+        </div>
+        <small>Kept in this page's memory only; it is not saved.</small>
+      </form>
+    </section>
+
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <section class="metrics" aria-label="Application overview">
+      <article class="metric-card">
+        <div class="metric-heading"><span>APPLICATION</span><span class="metric-icon">◈</span></div>
+        <strong id="app-state" class="metric-value">—</strong>
+        <small id="app-version" class="muted">Waiting for API</small>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>ACTIVE MODEL</span><span class="metric-icon">▤</span></div>
+        <strong id="active-model" class="metric-value truncate">None</strong>
+        <small id="model-state" class="muted">No model active</small>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>QUEUE</span><span class="metric-icon">⇄</span></div>
+        <strong id="queue-count" class="metric-value">0</strong>
+        <small id="queue-detail" class="muted">0 running · 0 queued</small>
+      </article>
+    </section>
+
+    <section class="resource-grid">
+      <article class="panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">SYSTEM MEMORY</p><h2>RAM</h2></div>
+          <span id="ram-percent" class="pill">—</span>
+        </div>
+        <div class="meter"><span id="ram-meter"></span></div>
+        <div class="resource-values"><strong id="ram-used">—</strong><span id="ram-total">—</span></div>
+        <p class="muted compact" id="ram-available">Available —</p>
+      </article>
+      <article class="panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">GPU MEMORY</p><h2>VRAM</h2></div>
+          <span id="vram-percent" class="pill">—</span>
+        </div>
+        <div class="meter"><span id="vram-meter"></span></div>
+        <div class="resource-values"><strong id="vram-used">—</strong><span id="vram-total">—</span></div>
+        <p class="muted compact" id="gpu-name">GPU telemetry unavailable</p>
+      </article>
+    </section>
+
+    <section class="panel models-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">MODEL REGISTRY</p><h2>Models</h2></div>
+        <button id="refresh-button" class="button secondary" type="button">Refresh</button>
+      </div>
+      <form id="register-form" class="register-form">
+        <label>GGUF model path<input id="model-path" required placeholder="/path/to/model.gguf"></label>
+        <label>Multimodal projector <span class="muted">(optional)</span><input id="mmproj-path" placeholder="/path/to/mmproj.gguf"></label>
+        <button class="button primary" type="submit">Register model</button>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>MODEL</th><th>STATE</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
+          <tbody id="models-body"><tr><td colspan="4" class="empty">Loading models…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="workspace-grid">
+      <article class="panel chat-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">INFERENCE</p><h2>Chat</h2></div>
+          <button id="clear-chat" class="button quiet" type="button">Clear</button>
+        </div>
+        <label class="model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
+        <div id="chat-messages" class="chat-messages" aria-live="polite">
+          <div class="chat-empty">Select a model, then send a message to begin.</div>
+        </div>
+        <form id="chat-form" class="chat-form">
+          <textarea id="chat-input" rows="2" required placeholder="Ask your model something…"></textarea>
+          <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
+        </form>
+        <p class="muted compact">Requests use the manager's normal resource checks and SLEEP 2.0 lifecycle. Streaming is not enabled yet.</p>
+      </article>
+
+      <article class="panel queue-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">SCHEDULER</p><h2>Request queue</h2></div>
+          <span id="queue-pill" class="pill">0 requests</span>
+        </div>
+        <div id="requests-list" class="requests-list">
+          <p class="empty">No requests yet.</p>
+        </div>
+      </article>
+    </section>
+
+    <footer><span>betterVRAMd · Local-first model management</span><span id="last-updated">Not refreshed yet</span></footer>
+  </main>
+</body>
+</html>
