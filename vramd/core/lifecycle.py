@@ -520,6 +520,13 @@ class LifecycleController:
                                 name,
                             )
 
+            if wake_failed and getattr(self, "worker_pool", None) is None:
+                # Compatibility path for legacy single-worker controller shells.
+                self.shutdown()
+                return self._load_with_recovery(
+                    name=name, budget=budget, gpu=gpu
+                )
+
             estimate = self.select_model_configuration(
                 name=name, budget=budget, gpu=gpu
             )
