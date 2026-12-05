@@ -114,3 +114,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - Expanded the betterVRAMd llama-fit-params estimator mocks to cover unavailable helper/model inputs, subprocess timeout, process-start failure, nonzero helper exit, and the bounded estimate-only invocation arguments.
 - The tests are authored but deliberately unrun. No llama-fit-params build, estimate invocation, model load, or GPU activity occurred.
+
+
+## 2026-12-05 — Request-scoped SSE disconnect cancellation
+
+- Static call-path review found that an SSE disconnect used the manager's global active-request cancellation hook. A client disconnecting before its own inference began could therefore cancel an unrelated request that currently owned the worker.
+- Added a manager callback that reports the exact submitted request ID to the caller.
+- SSE disconnect now cancels only the request ID owned by that stream, including the case where the client disconnects while waiting for the manager operation lock.
+- Added manager and API mock regression coverage. Tests were authored but not run; no model, build, or GPU activity occurred.

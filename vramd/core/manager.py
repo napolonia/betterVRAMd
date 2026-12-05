@@ -499,6 +499,7 @@ class VRAMdManager:
         timeout: float | None = None,
         force: bool = False,
         on_token: Callable[[str], None] | None = None,
+        on_request_started: Callable[[int], None] | None = None,
     ) -> InferenceResult:
         """Execute one inference request using the requested model."""
         if on_token is not None and not callable(on_token):
@@ -544,6 +545,8 @@ class VRAMdManager:
             }
             if on_token is not None:
                 execution_options["on_token"] = on_token
+            if on_request_started is not None:
+                execution_options["on_request_started"] = on_request_started
             return self._execute_inference(**execution_options)
 
 
@@ -560,6 +563,7 @@ class VRAMdManager:
         timeout: float | None = None,
         force: bool = False,
         on_token: Callable[[str], None] | None = None,
+        on_request_started: Callable[[int], None] | None = None,
     ) -> InferenceResult:
         """Submit and execute one synchronous inference request."""
 
@@ -582,6 +586,14 @@ class VRAMdManager:
             timeout=timeout,
             force=force,
         )
+        if on_request_started is not None:
+            try:
+                on_request_started(request.request_id)
+            except Exception:
+                logger.exception(
+                    "Could not notify the caller that inference request %s started",
+                    request.request_id,
+                )
 
         try:
             completed = (

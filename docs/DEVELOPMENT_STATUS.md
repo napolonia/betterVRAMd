@@ -28,7 +28,7 @@ This document is the current status source. A feature is not considered verified
 | SLEEP 2.0 / WAKE orchestration | Runtime-verified for text model path | Manager-controlled worker transitions, quarantine, and full-unload recovery. |
 | Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
 | CLI multimodal image input | Source implemented | Repeated --image for run; /image for the next interactive chat turn. No audio/video input. |
-| HTTP API text streaming | Source implemented; latest feature tests pending | SSE completion/chat responses and cooperative cancellation. |
+| HTTP API text streaming | Source implemented; latest feature tests pending | SSE completion/chat responses and cooperative cancellation. Disconnect cancellation is now scoped to the request ID owned by that stream, avoiding cancellation of an unrelated active request. |
 | Browser text streaming | Source implemented; browser validation pending | Incremental SSE parsing, non-streaming fallback, and cancel action. |
 | HTTP API image input | Source implemented; mock tests pending | Base64 JPEG/PNG/WebP data URLs only; non-streaming chat path. |
 | Browser image attachments | Source implemented; browser validation pending | Local files, previews/removal, image-only turns; image-bearing history is not restored after page reload. |
@@ -58,6 +58,7 @@ This document is the current status source. A feature is not considered verified
 - Last recorded full Python suite: **336 passed** at the documented verification baseline before the later SSE/image-input implementation slice.
 - The same baseline recorded 5 passing Node request-history tests, Python compileall, dashboard JavaScript syntax checks, and git diff checks.
 - SSE API tests, SSE parser tests, image API tests, and latest browser attachment behavior were added after that baseline. Their execution is not recorded; do not treat them as passed.
+- The manager now reports the submitted request ID to the SSE caller, allowing disconnect cancellation to target only that request. Focused manager/API regression tests were authored but remain unrun.
 - The later image-input implementation recorded mock tests authored but not run. Browser validation was also not performed.
 
 ### Private IPC and text inference

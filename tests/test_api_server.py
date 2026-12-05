@@ -136,6 +136,9 @@ class FakeManager:
 
     def run(self, **kwargs):
         self.run_calls.append(kwargs)
+        on_request_started = kwargs.get("on_request_started")
+        if callable(on_request_started):
+            on_request_started(7)
         on_token = kwargs.get("on_token")
         if callable(on_token):
             on_token("mock ")
@@ -504,6 +507,7 @@ def test_streaming_completion_emits_sse_chunks(
     assert all(chunk["id"] == chunks[0]["id"] for chunk in chunks)
     assert chunks[0]["model"] == "demo"
     assert api_server[0].run_calls[0].get("on_token") is not None
+    assert callable(api_server[0].run_calls[0].get("on_request_started"))
 
     streamed = [
         chunk["choices"][0][choice_field]

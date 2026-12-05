@@ -517,21 +517,33 @@ class BetterVRAMdAPI:
                 self.send_header("Referrer-Policy", "no-referrer")
                 self.end_headers()
 
-                state = {"disconnected": False}
+                state = {"disconnected": False, "request_id": None}
+
+                def cancel_started_request(request_id: int) -> None:
+                    cancel_request = getattr(owner.manager, "cancel_request", None)
+                    if not callable(cancel_request):
+                        return
+                    try:
+                        cancel_request(request_id)
+                    except Exception:
+                        logger.debug(
+                            "Could not cancel inference request %s after SSE client disconnect",
+                            request_id,
+                            exc_info=True,
+                        )
+
+                def request_started(request_id: int) -> None:
+                    state["request_id"] = request_id
+                    if state["disconnected"]:
+                        cancel_started_request(request_id)
 
                 def disconnect() -> None:
                     if state["disconnected"]:
                         return
                     state["disconnected"] = True
-                    cancel_active = getattr(owner.manager, "cancel_active_request", None)
-                    if callable(cancel_active):
-                        try:
-                            cancel_active()
-                        except Exception:
-                            logger.debug(
-                                "Could not cancel inference after SSE client disconnect",
-                                exc_info=True,
-                            )
+                    request_id = state["request_id"]
+                    if request_id is not None:
+                        cancel_started_request(request_id)
 
                 def write_data(data: Any) -> bool:
                     if state["disconnected"]:
@@ -604,6 +616,7 @@ class BetterVRAMdAPI:
                     run_options = dict(options)
                     run_options["model"] = model
                     run_options["on_token"] = emit_token
+                    run_options["on_request_started"] = request_started
                     if is_chat:
                         run_options["messages"] = messages
                     else:

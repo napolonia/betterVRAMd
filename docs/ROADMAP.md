@@ -15,14 +15,14 @@ This is the active work list. Historical work belongs in DEVELOPMENT_LOG.md; spe
 The current betterVRAMd branch contains:
 
 - Text SSE streaming for the HTTP API and browser chat.
-- Cooperative cancellation through the worker's independent IPC control channel.
+- Cooperative cancellation through the worker's independent IPC control channel; SSE disconnect cancellation is scoped to the originating request ID.
 - Bounded API image input and local browser image attachments.
 - Image-bearing conversations use non-streaming inference; text-only conversations use SSE.
 
 The implementation and mock tests exist, but the latest feature slice has no recorded test pass or browser validation.
 
 Next:
-1. Run the focused API, media, manager, worker IPC, and browser parser tests when testing is authorized.
+1. Run the focused API, media, manager, worker IPC, and browser parser tests when testing is authorized, including the new request-scoped disconnect-cancellation regression.
 2. Run the full Python suite and Node mock tests.
 3. Validate browser text streaming, cancellation, image attachment validation, image-only turns, and mixed text/image ordering.
 4. Keep model/GPU image inference as a separate approval-gated test.

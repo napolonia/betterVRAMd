@@ -10,7 +10,7 @@ from unittest.mock import Mock, call
 import pytest
 
 from vramd.core.manager import ManagerState, VRAMdManager
-from vramd.inference.base import InferenceCancelledError
+from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 
 
@@ -973,3 +973,63 @@ def test_cancel_active_request_ignores_request_that_entered_cleanup(manager):
 
     assert manager.cancel_active_request() is False
     manager.cancel_request.assert_called_once_with(42)
+
+
+
+def test_execute_inference_notifies_caller_of_its_request_id(manager):
+    result = InferenceResult(
+        text="mock answer",
+        prompt_tokens=2,
+        completion_tokens=2,
+        finish_reason="stop",
+    )
+    request = SimpleNamespace(request_id=91)
+    completed = SimpleNamespace(
+        request_id=91,
+        status=RequestStatus.COMPLETED,
+        result=result,
+    )
+    manager.get_queue_status = Mock(return_value={"queued": 0, "running": 0})
+    manager.submit_request = Mock(return_value=request)
+    manager.execute_next = Mock(return_value=completed)
+    on_request_started = Mock()
+
+    returned = manager._execute_inference(
+        "example",
+        prompt="hello",
+        on_request_started=on_request_started,
+    )
+
+    assert returned is result
+    on_request_started.assert_called_once_with(91)
+    manager.execute_next.assert_called_once_with()
+
+
+def test_request_started_callback_failure_does_not_interrupt_inference(manager):
+    result = InferenceResult(
+        text="mock answer",
+        prompt_tokens=2,
+        completion_tokens=2,
+        finish_reason="stop",
+    )
+    request = SimpleNamespace(request_id=92)
+    completed = SimpleNamespace(
+        request_id=92,
+        status=RequestStatus.COMPLETED,
+        result=result,
+    )
+    manager.get_queue_status = Mock(return_value={"queued": 0, "running": 0})
+    manager.submit_request = Mock(return_value=request)
+    manager.execute_next = Mock(return_value=completed)
+
+    def fail_callback(_request_id):
+        raise RuntimeError("callback failed")
+
+    returned = manager._execute_inference(
+        "example",
+        prompt="hello",
+        on_request_started=fail_callback,
+    )
+
+    assert returned is result
+    manager.execute_next.assert_called_once_with()
