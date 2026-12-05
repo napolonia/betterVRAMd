@@ -30,9 +30,13 @@ def main() -> int:
     except KeyboardInterrupt:
         return 0
     finally:
-        if api is not None:
-            api.stop()
-        manager.stop()
+        try:
+            if api is not None:
+                api.stop()
+        finally:
+            # API teardown must never prevent the manager from releasing its
+            # worker, model mappings and monitor resources.
+            manager.stop()
 
 
 if __name__ == "__main__":
