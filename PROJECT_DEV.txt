@@ -3275,3 +3275,47 @@ Keep real model/runtime/inference testing deferred.
 - Added mock API and static UI assertions. No tests or runtime verification
   were run.
 ===============================================================================
+
+
+===============================================================================
+MODULE: vramd/models/llama_estimator.py
+===============================================================================
+
+Status: IMPLEMENTED - MOCK TESTS AUTHORED - NOT EXECUTED
+
+Purpose:
+Supplement the native GGUF-aware betterVRAMd estimate with llama.cpp's own
+no-allocation model/context memory breakdown.
+
+Implementation:
+- Invokes the custom build's sibling `llama-fit-params` utility with
+  `--fit-print on`.
+- Uses the same selected GPU-layer count, configured context size, F16 K/V
+  cache, KV offload, non-unified KV and parallel-request setting as the
+  owned worker.
+- Parses per-device and Host model/context/compute memory rows.
+- Reports the supplementary estimate separately from the betterVRAMd
+  feasibility estimate in the API and browser dashboard.
+- Supports an optional `llama_fit_params` path override; otherwise derives
+  the executable beside the configured `llama_server`.
+
+Semantics and limitations:
+- llama.cpp's implementation sets `no_alloc=true` and
+  `LLAMA_LOAD_MODE_NONE`; it reads model metadata and constructs the
+  measurement context without allocating model tensor weights.
+- Backend initialization can still create a small driver/device context.
+- The fit utility assumes unlimited host memory for fitting. Its result is
+  informational and is never used to bypass betterVRAMd RAM/VRAM budgets,
+  physical free-memory checks, configured reserves or runtime preflight.
+- The helper's current breakdown does not include an associated multimodal
+  projector. The primary betterVRAMd estimate continues to account for the
+  projector file separately.
+- It does not predict every later CUDA graph, workspace or execution-path
+  allocation. Live telemetry and runtime allocation checks remain authoritative.
+- Failure or absence of the optional helper leaves the primary estimate
+  available and adds a diagnostic warning.
+
+Mock tests cover command arguments, output parsing, projector disclosure,
+missing executable, timeout and malformed output. They have been authored
+but not executed. No C++ build, model load, inference or GPU operation was run.
+===============================================================================
