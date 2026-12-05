@@ -33,6 +33,7 @@ def test_load_image_detects_png_from_content_not_filename(tmp_path):
         "path": str(path),
         "mime_type": "image/png",
         "size_bytes": len(PNG_1X1),
+        "sha256": image.sha256,
     }
 
 
@@ -96,6 +97,7 @@ def test_normalize_message_content_preserves_text_and_image_order():
             "path": "/tmp/image.png",
             "mime_type": "image/png",
             "size_bytes": 68,
+            "sha256": "0" * 64,
         },
         {"type": "text", "text": "focus on the background"},
     ])
