@@ -2690,3 +2690,27 @@ inference. Live worker/model/GPU validation remains separately gated.
   history tests: 3 passed. JS syntax, Python compileall and git diff --check
   passed.
 ===============================================================================
+
+===============================================================================
+LATEST SESSION HANDOFF — API TRANSPORT/FRAMING HARDENING — 2026-12-05
+===============================================================================
+
+Branch: vmm-sleep-wake
+Head: 1bdebab8107c29b9fc1d86d5364273a96b623377 (pushed)
+
+API transport/parser hardening completed:
+- 10-second default per-client socket deadline; body timeout returns 408.
+- Duplicate/invalid Content-Length rejected; Transfer-Encoding unsupported.
+- Broken pipe/reset/timeout treated as client transport failures, without
+  retrying a response; active-request accounting always released.
+- Raw-socket regressions cover stalled-body shutdown, framing ambiguity and
+  client disconnect during a blocked handler.
+
+Verification: 63 API tests, 249 Python tests, 3 Node tests; JS syntax,
+Python compileall and git diff --check all passed. Working tree clean after
+push. No model/worker/GPU runtime operation performed.
+
+Next: continue API boundary audit, then manager/lifecycle synchronization
+review. Maintain mock-first verification and keep real worker/model/GPU tests
+separately gated.
+===============================================================================

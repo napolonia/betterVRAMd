@@ -3795,3 +3795,40 @@ Keep live worker/model/GPU validation separately gated.
   Python compileall and git diff --check passed.
 - No inference worker, model process, build or GPU operation was started.
 ===============================================================================
+
+===============================================================================
+LATEST SESSION HANDOFF — API TRANSPORT/FRAMING HARDENING — 2026-12-05
+===============================================================================
+
+LATEST PUSHED BRANCH STATE:
+- Repository: napolonia/betterVRAMd
+- Branch: vmm-sleep-wake
+- Head: 1bdebab8107c29b9fc1d86d5364273a96b623377
+- Working tree was clean after the push.
+
+IMPLEMENTATION COMPLETED IN THIS CONTINUATION:
+- Per-client socket deadline (10 seconds default) bounds header/body reads and
+  response writes. Request body read timeouts return HTTP 408.
+- Duplicate Content-Length and invalid/non-decimal Content-Length values are
+  rejected; Transfer-Encoding is explicitly unsupported (HTTP 501).
+- Client disconnect/reset/broken-pipe/socket-timeout failures are handled as
+  transport failures, without trying a second response. Active-handler
+  accounting still drains through the dispatch finally block.
+- Raw-socket tests cover stalled request bodies overlapping shutdown,
+  duplicate Content-Length, unsupported chunked transfer, and disconnects
+  while a manager handler is blocked.
+
+VERIFICATION:
+- API focused tests: **63 passed**.
+- Full Python suite: **249 passed**.
+- Node request-history tests: **3 passed**.
+- Dashboard/helper JS syntax, Python compileall and git diff --check passed.
+- No llama.cpp build, worker launch, model load, inference or GPU operation.
+
+NEXT:
+Continue the API boundary audit for HTTP parser/handler edge cases, then return
+through manager/lifecycle interactions. Keep changes evidence-backed and
+mock-tested. Preserve bounded client handling, request admission/drain
+accounting, manager-outer/lifecycle-inner ownership, and scheduler-owned
+cancellation locks. Keep live worker/model/GPU validation separately gated.
+===============================================================================
