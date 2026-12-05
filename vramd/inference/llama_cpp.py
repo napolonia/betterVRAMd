@@ -271,6 +271,8 @@ class LlamaCppBackend(InferenceBackend):
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
         """Format structured messages and trim whole old turns to fit context."""
+        if on_token is not None and not callable(on_token):
+            raise TypeError("on_token must be callable.")
         if (
             isinstance(messages, (str, bytes))
             or not isinstance(messages, Sequence)
