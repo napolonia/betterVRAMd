@@ -3166,3 +3166,51 @@ Remaining:
   protocol has a CPU-weight sleep implementation.
 - Continue retained-worker API/dashboard visibility and per-model diagnostics.
 ===============================================================================
+
+
+===============================================================================
+LATEST SESSION HANDOFF — ADMISSION FAILURE AND CPU-ONLY LIFECYCLE — 2026-12-05
+===============================================================================
+
+Implementation head: babca18744969aee904de0a53f76fd48300ef2e7
+Branch: vmm-sleep-wake
+
+Further lifecycle hardening:
+- Worker creation is now deferred until model metadata/resource admission and
+  cache mapping succeed. A rejected new model no longer leaves an empty
+  WorkerPool entry behind.
+- The compatibility worker pointer is committed only when a model is actually
+  becoming active. A failed preflight preserves the previous retained worker
+  as the status/backend target.
+- CPU-only placements (zero GPU layers) are explicitly unloaded on model
+  switches and post-inference cleanup instead of attempting CUDA VMM SLEEP.
+  The custom worker refuses SLEEP 2.0 when weights are not exclusively backed
+  by VMM on one physical CUDA device; model-local unload is the safe fallback.
+
+Additional live validation:
+- Repeated 0.5B GPU and 3B partial-GPU load/sleep/wake/switch tests passed
+  after the worker-creation refactor.
+- A synthetic GPU-unavailable budget admitted the 3B model CPU-only (0 GPU
+  layers). Its worker loaded successfully, then was fully unloaded on switch;
+  the retained 0.5B worker woke normally.
+- A synthetic low-RAM/low-VRAM budget rejected the 4B model before creating a
+  worker-pool entry, cache mapping or process. The 0.5B worker remained
+  sleeping, its compatibility pointer/status stayed correct, and it woke
+  successfully after restoring the real budget.
+- The 4B model plus BF16 projector remained infeasible under the configured
+  safe RAM budget even at a 512-token context. No safety reserve was relaxed
+  and no load was attempted.
+- Final worker cleanup left no llama-server process and returned GPU memory
+  to the 89 MiB idle baseline.
+
+Final verification:
+- Full Python suite: 294 passed.
+- Focused lifecycle/manager tests: 45 passed.
+- Node request-history suite: 5 passed.
+- Python compileall, JavaScript syntax checks and git diff --check passed.
+- Commander checkout clean and synchronized with origin/vmm-sleep-wake.
+
+Physical VRAM/RAM exhaustion, stress benchmarking, concurrent inference and
+destructive worker-failure injection remain untested. Continue with controlled
+resource-admission edge cases and dashboard/API retained-worker visibility.
+===============================================================================
