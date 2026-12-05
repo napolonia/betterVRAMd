@@ -102,6 +102,11 @@ preflight, inference and post-inference SLEEP 2.0 remain manager-controlled.
 The synchronous completion endpoints call `VRAMDManager.run()` directly and
 return the completed result.
 
+The status response distinguishes `worker_running` from `worker_tracked`.
+A tracked worker can remain after it has stopped; in that state the application
+must complete cleanup before reusing or editing resources. The dashboard offers
+an explicit recovery action when such a worker has no active model identity.
+
 The completion endpoints accept `model`, `max_tokens`, `temperature`,
 `top_p`, `stop`, `timeout` and `force`. Sampling options and timeouts are
 validated at the API boundary (`max_tokens` must be a positive integer,
