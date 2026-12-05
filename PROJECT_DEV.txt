@@ -4517,3 +4517,42 @@ The current GPU monitor reports aggregate device usage, which includes
 CUDA contexts/runtime overhead and unrelated processes; attributing that
 number to individual retained workers would be misleading.
 ===============================================================================
+
+
+===============================================================================
+RETAINED-WORKER PRESSURE AND RECOVERY REGRESSIONS — 2026-12-05
+===============================================================================
+
+Added mock regressions for the next multi-model reliability cases:
+
+1. Resource-pressure rejection while reusing a sleeping retained worker:
+   - An infeasible RAM/VRAM admission does not stop the sleeping worker.
+   - Its retained worker-pool entry and RAM mapping remain intact.
+   - The failed request cannot accidentally discard reusable state.
+
+2. Unexpected worker exit:
+   - A retained worker whose process is no longer alive is not reused.
+   - Its tracked process state is cleaned through the normal worker stop path.
+   - Only that model's cache mapping is released.
+   - A fresh worker is created for the next successful load.
+
+3. Partial worker-pool shutdown failure:
+   - Shutdown continues attempting to stop healthy peer workers.
+   - A failed worker remains tracked for recovery.
+   - No model mappings are cleared while any worker shutdown has failed.
+   - A later successful shutdown retry removes the worker entries and clears
+     mappings only after every process has stopped.
+
+Verification on Commander:
+- Full Python suite: 300 passed.
+- Focused multi-model lifecycle suite: 14 passed.
+- Node request-history suite: 5 passed.
+- Python compileall passed.
+- JavaScript syntax checks passed.
+- git diff --check passed.
+- Test checkout clean and synchronized with origin/vmm-sleep-wake.
+
+These are deterministic mock lifecycle tests, not physical memory-pressure or
+forced process-kill tests. Actual constrained-memory testing remains a separate
+hardware validation task; no risky RAM/VRAM exhaustion was induced.
+===============================================================================
