@@ -1125,3 +1125,57 @@ def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
     assert args == (52,)
     assert kwargs["result"].text == "partial answer"
     assert kwargs["result"].reasoning_text == "partial thought"
+
+
+
+def test_known_unsupported_thinking_mode_is_rejected_before_model_load(manager):
+    request = InferenceRequest(
+        request_id=61,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.fail.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": False,
+    }
+
+    manager.execute_next()
+
+    manager.lifecycle.prepare_model_for_inference.assert_not_called()
+    manager.lifecycle.abort_model.assert_not_called()
+    assert manager.scheduler.fail.call_args.kwargs["failure_phase"] == "preparing"
+
+
+def test_newly_discovered_unsupported_toggle_sleeps_healthy_worker(manager):
+    request = InferenceRequest(
+        request_id=62,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.fail.return_value = object()
+    manager.model_registry.get.side_effect = [
+        SimpleNamespace(chat_capabilities=None),
+        SimpleNamespace(chat_capabilities={
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": False,
+        }),
+    ]
+    manager.lifecycle.backend.get_chat_capabilities.return_value = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": False,
+    }
+
+    manager.execute_next()
+
+    manager.lifecycle.prepare_model_for_inference.assert_called_once()
+    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    manager.lifecycle.abort_model.assert_not_called()
+    manager.lifecycle.backend.generate_messages.assert_not_called()
+    assert manager.scheduler.fail.call_args.kwargs["failure_phase"] == "preparing"
