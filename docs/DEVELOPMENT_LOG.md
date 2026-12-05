@@ -171,3 +171,23 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - With a synthetic SSE response, verified incremental token display, Cancel visibility, partial output retention, cancellation notice, and control restoration. This did not contact the inference worker.
 - Re-ran the focused suite: 170 passed. Re-ran the full Python suite: 367 passed. Node streaming parser tests, all 5 request-history tests, JavaScript syntax checks, and Python compileall passed.
 - Live model inference, active worker cancellation, and GPU image inference remain untested.
+
+## 2026-12-05 — Priority 6 reasoning channels and Thinking toggle implementation
+
+### llama.cpp
+
+- Added chat-template capability fields that distinguish an explicit reasoning channel from a per-request toggle that changes the actual rendered prompt.
+- Capability probing fails closed and is cached at chat-template initialization; /props exposes both fields.
+- Added private worker IPC command props, allowing betterVRAMd to read cached capabilities while the worker is sleeping without waking model weights.
+- Added chat-template tests for switchable thinking, fixed-mode reasoning, and templates with no reasoning channel.
+
+### betterVRAMd
+
+- Added validated, persistent per-model chat capability metadata and exposed it through the model listing API.
+- Manager refreshes capabilities after a worker becomes ready and refuses explicit Thinking requests when the selected template cannot switch modes.
+- Added optional thinking request state through scheduler, manager, retry, and backend. Explicit modes use llama.cpp's native chat-completion route and chat_template_kwargs.enable_thinking; the same setting is applied during context token counting.
+- Added a separate reasoning-channel capability path for templates that emit reasoning but cannot toggle it. Such models use native chat parsing but do not expose a non-functional toggle.
+- Preserved reasoning and final-answer deltas independently through manager callbacks and HTTP SSE. The browser has a per-model preference, defaults to Thinking off, and renders only explicit reasoning_content in a collapsible section.
+- Non-streaming API responses expose message.reasoning_content; streaming responses use delta.reasoning_content. Request results retain reasoning_text, including partial output on cancellation/failure, and browser request history can restore interrupted conversations.
+- Added mock coverage for capability parsing/persistence, request validation and propagation, reasoning-only/answer-only output, SSE chunk boundaries, malformed events, literal/unclosed think markers, channel separation, cancellation partials, API exposure, browser control wiring, and interrupted history restoration.
+- All new Priority 6 tests are authored but deliberately unrun. No local Commander, build, model, inference, or GPU validation was performed for this slice.
