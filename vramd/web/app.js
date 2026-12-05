@@ -3,6 +3,7 @@
 
   let bearerToken = "";
   let chatHistory = [];
+  let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
   let requestRows = [];
@@ -578,10 +579,11 @@
     const pending = [...chatHistory, { role: "user", content: message }];
     const context = prepareChatContext(pending);
     chatHistory = context.messages;
+    chatOmittedMessageCount += context.omitted;
     const contextNote = byId("chat-context-note");
     const contextWarnings = [];
-    if (context.omitted > 0) {
-      contextWarnings.push(context.omitted + " earlier message(s) are shown above but omitted from the model request to keep the prompt within an approximate context budget (" + chatContextSize + " tokens).");
+    if (chatOmittedMessageCount > 0) {
+      contextWarnings.push(chatOmittedMessageCount + " earlier message(s) are shown above but omitted from the model request to keep the prompt within an approximate context budget (" + chatContextSize + " tokens).");
     }
     if (context.oversizedLatest) {
       contextWarnings.push("The newest message alone exceeds the approximate prompt budget; it is sent intact and may exceed the model context.");
@@ -634,6 +636,7 @@
 
   byId("clear-chat").addEventListener("click", () => {
     chatHistory = [];
+    chatOmittedMessageCount = 0;
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     byId("chat-messages").replaceChildren();
