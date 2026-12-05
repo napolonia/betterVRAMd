@@ -1,0 +1,91 @@
+# betterVRAMd HTTP API
+
+The HTTP API is a separate application-facing service. It delegates model,
+resource, scheduler and inference operations to one `VRAMDManager`; it does
+not create or control llama-server processes directly.
+
+## Enable and start
+
+In `config/default.toml`:
+
+```toml
+[api]
+enabled = true
+host = "127.0.0.1"
+port = 8765
+authentication = false
+# api_key_file = "~/.config/vramd/api-key"
+```
+
+Start the service from the project environment:
+
+```bash
+.venv/bin/python -m vramd.api
+```
+
+The service creates and starts the manager, starts the HTTP listener, and
+stops both on shutdown. It is currently launched as a standalone service;
+it is not automatically started by the normal CLI entry point.
+
+Keep the listener on loopback unless access is protected by an appropriately
+configured TLS reverse proxy and network controls. The built-in server does
+not provide TLS. For bearer-token authentication, set `authentication = true`
+and configure `api_key_file` with a file containing a non-empty token. Send
+the token as `Authorization: Bearer <token>`. The key file path is not exposed
+by the configuration endpoint.
+
+## Endpoints
+
+All responses use JSON. Errors have the form
+`{"error":{"message":"..."}}`. Request bodies are limited to 1 MiB.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Liveness |
+| GET | `/v1/status` | Application and lifecycle status |
+| GET | `/v1/resources` | Current RAM and GPU measurements |
+| GET | `/v1/resource-budget` | Current calculated resource budget |
+| GET | `/v1/models` | Registered models |
+| GET | `/v1/models/{name}` | Registered model metadata |
+| POST | `/v1/models` | Register a model; JSON: `{"path":"...","mmproj_path":"..." }` |
+| DELETE | `/v1/models/{name}` | Unregister a model |
+| POST | `/v1/models/default` | Set default model; JSON: `{"name":"..." }` |
+| POST | `/v1/models/load` | Load/wake a model; optional `name`, `gpu`, `force` |
+| POST | `/v1/models/unload` | Unload the active model; optional `name` |
+| GET | `/v1/queue` | Queue counts and scheduler status |
+| GET | `/v1/requests` | Request snapshots |
+| POST | `/v1/requests` | Enqueue a request using `model` plus exactly one of `prompt` or `messages` |
+| POST | `/v1/requests/{id}/cancel` | Cancel a queued request |
+| POST | `/v1/completions` | Synchronous plain-prompt completion |
+| POST | `/v1/chat/completions` | Synchronous structured chat completion |
+| GET | `/v1/config` | Active configuration, with API/backend key-file paths redacted |
+
+The request queue is serviced by a background thread that calls
+`VRAMDManager.execute_next()`. Queue ordering, model preparation, resource
+preflight, inference and post-inference SLEEP 2.0 remain manager-controlled.
+The synchronous completion endpoints call `VRAMDManager.run()` directly and
+return the completed result.
+
+The completion endpoints accept `model`, `max_tokens`, `temperature`,
+`top_p`, `stop`, `timeout` and `force`. Chat completion accepts a
+`messages` array; plain completion accepts a `prompt`. Streaming
+(`stream: true`) is explicitly rejected until streaming lifecycle semantics
+are implemented.
+
+## OpenAI compatibility scope
+
+The initial `/v1/chat/completions` and `/v1/completions` routes provide
+synchronous request/response shapes for basic clients. This is not yet a
+complete OpenAI API implementation: streaming, tool/function calls, logprobs,
+multiple choices, embeddings, model-list compatibility and full error/schema
+parity are not implemented.
+
+## Operational boundaries
+
+- The API service must be the only BetterVRAMd manager controlling the
+  configured model/worker at a time. Running multiple independent service or
+  CLI instances against the same GPU/model runtime is not coordinated.
+- Model load/unload, registration, default selection, queueing and inference
+  all go through manager methods.
+- The API never talks directly to llama-server for managed operations.
+- No model is loaded merely by starting the API service.
