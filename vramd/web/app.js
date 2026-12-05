@@ -289,7 +289,7 @@
         ? [...request.messages].reverse().find((message) => Array.isArray(message) && message[0] === "user")?.[1]
         : "");
       if (input) addText(detailBody, "p", "Input: " + String(input).slice(0, 320));
-      addText(detailBody, "p", "Options: " + number(request.max_tokens) + " max tokens · temperature " + number(request.temperature) + " · top-p " + number(request.top_p));
+      addText(detailBody, "p", "Options: " + number(request.max_tokens) + " max tokens · temperature " + number(request.temperature) + " · top-p " + number(request.top_p) + " · priority " + number(request.priority));
       if (request.result?.text) addText(detailBody, "p", "Output: " + String(request.result.text).slice(0, 420));
       if (request.error) addText(detailBody, "p", "Error: " + request.error, "request-error");
       if (request.cleanup_error) addText(detailBody, "p", "Cleanup error: " + request.cleanup_error, "request-error");
@@ -316,6 +316,7 @@
       byId("config-startup-timeout").value = config.worker_startup_timeout_seconds ?? 60;
       byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
     }
+    byId("chat-priority-wrap").hidden = !config.priority_enabled;
     const workerState = status.model_state || "unloaded";
     const locked = Boolean(
       status.state !== "running" || status.worker_running || status.active_model
@@ -518,6 +519,7 @@
     byId("chat-max-tokens").value = request.max_tokens ?? 512;
     byId("chat-temperature").value = request.temperature ?? 0.7;
     byId("chat-top-p").value = request.top_p ?? 0.95;
+    byId("chat-priority").value = String(request.priority ?? 0);
 
     const area = byId("chat-messages");
     area.replaceChildren();
@@ -811,6 +813,7 @@
           max_tokens: maxTokens,
           temperature,
           top_p: topP,
+          priority: Number(byId("chat-priority").value),
         }),
       });
       const requestId = submitted.data?.request_id;

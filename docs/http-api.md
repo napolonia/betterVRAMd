@@ -68,7 +68,7 @@ All responses use JSON. Errors have the form
 | POST | `/v1/models/unload` | Unload the active model; optional `name` |
 | GET | `/v1/queue` | Queue counts and scheduler status |
 | GET | `/v1/requests?limit=50&offset=0` | Newest-first request snapshots with pagination (`limit` 1–200) |
-| POST | `/v1/requests` | Enqueue a request using `model` plus exactly one of `prompt` or `messages` |
+| POST | `/v1/requests` | Enqueue a request using `model` plus exactly one of `prompt` or `messages`; optional integer `priority` |
 | POST | `/v1/requests/{id}/cancel` | Cancel a queued request |
 | POST | `/v1/requests/{id}/retry` | Re-enqueue a completed, failed or cancelled request with its original input and generation options |
 | POST | `/v1/completions` | Synchronous plain-prompt completion |
@@ -91,6 +91,12 @@ to clear the association. The model must be unloaded, its mapping released, and
 no worker process may remain tracked. The registry manifest is updated
 transactionally. A projector path is passed to the owned llama.cpp worker on
 model startup; this does not add image/audio input support to browser chat.
+
+Queued requests accept an optional integer `priority`. Higher values are
+scheduled first when scheduler priority support is enabled; equal priorities
+retain FIFO ordering. When priority support is disabled, submitted priorities
+are normalized to zero by the scheduler. The browser exposes Normal, High and
+Low choices only when `priority_enabled` is active.
 
 Retrying a terminal request creates a new queue entry and leaves the original
 history record unchanged. The new entry reuses the original model, prompt or

@@ -4056,3 +4056,18 @@ User-approved roadmap item:
 - Do not use the current llama.cpp abort callback as a cross-device solution:
   the checked API documentation describes CPU-only support.
 ===============================================================================
+
+===============================================================================
+2026-12-05 BROWSER QUEUE PRIORITY — IMPLEMENTED
+===============================================================================
+
+- POST /v1/requests now accepts an optional integer priority and passes it to
+  the scheduler. Non-integer values and booleans are rejected at the API edge.
+- Browser chat exposes Normal/High/Low only when priority_enabled is active.
+  The chosen priority is sent with the queued request, shown in request
+  details, and restored when continuing a previous conversation.
+- Scheduler remains authoritative: when priority support is disabled it
+  normalizes priority to zero; enabled scheduling retains existing ordering
+  semantics (higher priority first, FIFO within a priority).
+- Added API validation and browser integration assertions.
+===============================================================================

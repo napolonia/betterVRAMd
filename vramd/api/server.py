@@ -528,10 +528,14 @@ class BetterVRAMdAPI:
                     elif not isinstance(prompt, str) or not prompt.strip():
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
                     options = _generation_options(payload)
+                    priority = payload.get("priority", 0)
+                    if isinstance(priority, bool) or not isinstance(priority, int):
+                        raise ApiRequestError(400, "'priority' must be an integer.")
                     request = owner.manager.submit_request(
                         model_name=model_name,
                         prompt=prompt,
                         messages=messages,
+                        priority=priority,
                         **options,
                     )
                     owner._queue_wakeup.set()

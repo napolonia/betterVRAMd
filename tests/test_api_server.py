@@ -384,6 +384,28 @@ def test_request_submission_uses_manager_scheduler(api_server):
     assert payload["data"]["request_id"] == 7
     assert payload["data"]["model_name"] == "demo"
     assert payload["data"]["prompt"] == "queued prompt"
+    assert payload["data"]["priority"] == 0
+
+
+def test_request_submission_accepts_integer_priority(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/requests",
+        method="POST",
+        payload={"prompt": "urgent prompt", "priority": 3},
+    )
+    assert status == 200
+    assert payload["data"]["priority"] == 3
+
+
+@pytest.mark.parametrize("priority", [True, 1.5, "high"])
+def test_request_submission_rejects_non_integer_priority(api_server, priority):
+    status, payload = request_json(
+        api_server[2] + "/v1/requests",
+        method="POST",
+        payload={"prompt": "invalid priority", "priority": priority},
+    )
+    assert status == 400
+    assert "'priority' must be an integer" in payload["error"]["message"]
 
 
 def test_model_unload_without_name_recovers_orphan_worker(api_server):
@@ -688,6 +710,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "queue.worker_running" in script
         assert 'id="chat-max-tokens"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "top_p: topP" in script
+        assert 'priority: Number(byId("chat-priority").value)' in script
+        assert 'id="chat-priority-wrap"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
+        assert 'hidden = !config.priority_enabled' in script
         assert 'id="chat-cancel"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "resource-budget" in script
         assert "mergeRequestHistory(requestRows, newestRequests)" in script

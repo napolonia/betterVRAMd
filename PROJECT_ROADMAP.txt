@@ -2911,3 +2911,14 @@ model. Required investigation and implementation:
 Do not use llama.cpp's current abort callback as the implementation: in the
 checked llama.cpp revision its API documentation describes CPU-only support,
 which is not a valid general CUDA cancellation contract.
+
+===============================================================================
+2026-12-05 BROWSER QUEUE PRIORITY — IMPLEMENTED
+===============================================================================
+
+The browser chat can now assign Normal, High or Low queue priority when
+scheduler priority support is enabled. Priority passes through POST
+/v1/requests, is retained in request history and is restored when continuing
+a conversation. The scheduler remains authoritative and ignores nonzero
+priorities when priority scheduling is disabled.
+===============================================================================
