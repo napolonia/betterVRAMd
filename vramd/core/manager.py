@@ -727,16 +727,19 @@ class VRAMdManager:
                         "The active inference backend is unavailable."
                     )
                 self._refresh_chat_capabilities(request.model_name, backend)
-                if request.thinking is not None:
-                    model_info = self.model_registry.get(request.model_name)
-                    capabilities = getattr(model_info, "chat_capabilities", None)
-                    if (
-                        not isinstance(capabilities, dict)
-                        or capabilities.get("supports_thinking_toggle") is not True
-                    ):
-                        raise RuntimeError(
-                            "This model or chat template cannot switch thinking mode per request."
-                        )
+                model_info = self.model_registry.get(request.model_name)
+                capabilities = getattr(model_info, "chat_capabilities", None)
+                if request.thinking is not None and (
+                    not isinstance(capabilities, dict)
+                    or capabilities.get("supports_thinking_toggle") is not True
+                ):
+                    raise RuntimeError(
+                        "This model or chat template cannot switch thinking mode per request."
+                    )
+                reasoning_channel = (
+                    isinstance(capabilities, dict)
+                    and capabilities.get("supports_reasoning_channel") is True
+                )
                 cancel_callback = getattr(backend, "cancel_active", None)
                 with self._active_cancel_lock:
                     self._active_cancel_request_id = request.request_id
@@ -754,6 +757,7 @@ class VRAMdManager:
                     generation_options["on_token"] = on_token
                 if request.messages is not None:
                     generation_options["thinking"] = request.thinking
+                    generation_options["reasoning_channel"] = reasoning_channel
                     if on_event is not None:
                         generation_options["on_event"] = on_event
                     structured_messages = [
