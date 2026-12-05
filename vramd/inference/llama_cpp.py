@@ -259,6 +259,21 @@ class LlamaCppBackend(InferenceBackend):
             )
         return self._request(command, payload, timeout)
 
+    def get_chat_capabilities(self) -> dict[str, bool] | None:
+        """Read cached chat-template capabilities without waking a sleeping worker."""
+        props = self._request("props", {})
+        capabilities = props.get("chat_template_caps")
+        if not isinstance(capabilities, Mapping):
+            return None
+        reasoning = capabilities.get("supports_reasoning_channel")
+        toggle = capabilities.get("supports_thinking_toggle")
+        if type(reasoning) is not bool or type(toggle) is not bool:
+            return None
+        return {
+            "supports_reasoning_channel": reasoning,
+            "supports_thinking_toggle": toggle,
+        }
+
     def generate_messages(
         self,
         messages: Sequence[Mapping[str, object]],
