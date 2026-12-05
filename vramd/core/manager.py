@@ -776,7 +776,7 @@ class VRAMdManager:
                     generation_options["reasoning_channel"] = reasoning_channel
                     if on_token is not None:
                         generation_options["on_token"] = on_token
-                    elif on_event is not None:
+                    elif on_event is None:
                         generation_options["on_token"] = emit_partial_token
                     if on_event is not None:
                         generation_options["on_event"] = emit_partial_event
@@ -855,19 +855,15 @@ class VRAMdManager:
                     )
                 return self.scheduler.mark_cancelled(request.request_id)
             if execution_error is not None:
+                failure_options = {"failure_phase": failure_phase}
+                if partial_result is not None:
+                    failure_options["result"] = partial_result
                 if cleanup_error is not None:
-                    return self.scheduler.fail(
-                        request.request_id,
-                        str(execution_error),
-                        cleanup_error=str(cleanup_error),
-                        failure_phase=failure_phase,
-                        result=partial_result,
-                    )
+                    failure_options["cleanup_error"] = str(cleanup_error)
                 return self.scheduler.fail(
                     request.request_id,
                     str(execution_error),
-                    failure_phase=failure_phase,
-                    result=partial_result,
+                    **failure_options,
                 )
             logger.info("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
