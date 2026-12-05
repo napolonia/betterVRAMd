@@ -753,7 +753,6 @@ class LifecycleController:
                 item["name"]: item
                 for item in self.cache.list_cached()
             }
-            pool = getattr(self, "worker_pool", None)
             models = []
             for model in self.registry.models.values():
                 name = model.name
