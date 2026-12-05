@@ -3216,3 +3216,32 @@ Keep real model/runtime/inference testing deferred.
 - No tests, JavaScript syntax check, Python compilation, model load, inference
   or GPU operation was run in this implementation slice.
 ===============================================================================
+
+===============================================================================
+2026-12-05 IMPLEMENTATION — CHAT CONTEXT BOUNDS AND API VALIDATION
+===============================================================================
+
+- Browser chat uses the current configured context_size to build a bounded
+  recent-message window (max 24 messages and approximately 1.5 characters per
+  context token). This is a conservative heuristic, not tokenizer-accurate.
+- Full transcript remains visible in the page; a persistent note identifies
+  messages omitted from model context. An oversized newest message is preserved
+  intact and explicitly warned about rather than silently truncated.
+- Submitted user messages are retained in local model context even when the
+  inference request fails, keeping the visible and submitted conversation
+  consistent. Clear resets history and omission tracking.
+- Added strict API validation for text-only chat message objects and roles
+  system/developer/user/assistant. Unsupported roles, extra message fields,
+  non-string content and multimodal payloads are rejected before manager calls.
+  Synchronous and queued chat endpoints share this validation.
+- Lifecycle status exposes worker_tracked separately from worker_running.
+  Manager status carries the field; the dashboard identifies a retained stopped
+  worker as cleanup-required and locks projector editing until cleanup.
+- Dashboard model-table actions are globally serialized to avoid overlapping
+  load/switch/unload/remove/projector operations. A post-action refresh runs
+  after success, cancellation or failure, and notices are restored after it.
+- Added mock tests for message schema validation, orphan-worker state and
+  manager propagation, projector safety, and static dashboard behavior.
+- No tests, Python compile, JavaScript syntax check, build, worker launch,
+  inference, model load or GPU operation was performed in this slice.
+===============================================================================
