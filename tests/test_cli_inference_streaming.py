@@ -1,8 +1,9 @@
 import base64
+import argparse
 from argparse import Namespace
 from types import SimpleNamespace
 
-from vramd.cli.inference import handle_chat, handle_run
+from vramd.cli.inference import handle_chat, handle_run, register_commands
 
 
 class StreamingApp:
@@ -117,3 +118,19 @@ def test_cli_chat_clear_discards_pending_images(tmp_path, monkeypatch, capsys):
     assert handle_chat(args, app) == 0
     capsys.readouterr()
     assert app.calls[0]["messages"] == [{"role": "user", "content": "plain text"}]
+
+
+def test_cli_parser_accepts_repeated_image_options():
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers()
+    register_commands(subparsers)
+
+    args = parser.parse_args([
+        "run",
+        "--image", "first.png",
+        "--image", "second.webp",
+        "Describe these",
+    ])
+
+    assert args.image == ["first.png", "second.webp"]
+    assert args.prompt == "Describe these"
