@@ -5298,3 +5298,9 @@ Projector placement parity requirement:
   than a GPU. When GPU layers are selected, preserve the worker's default
   projector offload behavior. This keeps the supplementary breakdown aligned
   with the actual worker placement policy.
+
+Parser integrity requirement:
+- A successful llama_cpp result must contain at least one main-model row as
+  well as any requested projector rows. Projector-only output is incomplete
+  and must be reported unavailable rather than presented as a complete model
+  estimate.
