@@ -3425,7 +3425,7 @@ NEXT APPLICATION FUNCTIONALITY:
 
 
 ===============================================================================
-MULTIMODAL IMAGE INPUT — IMPLEMENTATION CONTRACT (PLANNED)
+MULTIMODAL IMAGE INPUT — IMPLEMENTATION CONTRACT AND STATUS
 ===============================================================================
 
 Scope of the first slice:
