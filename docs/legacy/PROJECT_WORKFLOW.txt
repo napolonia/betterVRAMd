@@ -1,0 +1,807 @@
+> **LEGACY — superseded by docs/WORKFLOW.md. Do not maintain a parallel workflow here. The canonical workflow covers both betterVRAMd and the custom llama.cpp fork.**
+
+---
+
+=============================================================================== betterVRAMd PROJECT DEVELOPMENT WORKFLOW
+
+Document      : PROJECT_WORKFLOW.txt
+Project       : betterVRAMd 
+Last Updated  : 2026-12-02 
+Document Role : Development Procedures and Collaboration Rules
+
+===============================================================================
+
+PURPOSE
+
+This document defines how betterVRAMd development is conducted.
+
+It establishes consistent procedures for:
+
+ - Code implementation.
+ - Code review and modification.
+ - Architecture preservation.
+ - Testing.
+ - Resource management.
+ - Documentation maintenance.
+ - Git operations.
+ - Development handovers.
+ - Collaboration between development sessions.
+
+
+The objective is to maintain controlled, incremental development without introducing unnecessary complexity or resource consumption.
+
+===============================================================================
+
+DEVELOPMENT APPROACH
+01.1 GENERAL PRINCIPLES
+ [01] Implement the architecture before starting integrated testing.
+
+ [02] Work on one logical development task at a time.
+
+ [03] Keep implementation incremental and controlled.
+
+ [04] Avoid unnecessary experiments and temporary implementations.
+
+ [05] Preserve existing working code.
+
+ [06] Prefer small, reviewable changes over unnecessary rewrites.
+
+ [07] Avoid introducing dependencies without a clear requirement.
+
+ [08] Prioritize implementation over lengthy explanations.
+
+ [09] Update documentation after significant implementation
+      or architectural changes.
+
+ [10] Never assume implementation or testing has occurred
+      without confirmation or supporting evidence.
+
+01.2 DEVELOPMENT PRIORITIES
+
+Development priorities, in order:
+
+ 1. System stability.
+ 2. Architectural correctness.
+ 3. Resource safety.
+ 4. Implementation completeness.
+ 5. Maintainability.
+ 6. Controlled testing.
+ 7. Performance optimization.
+
+
+Inference speed is not the primary development objective.
+
+01.3 DEVELOPMENT SEQUENCE
+
+The general development sequence is:
+
+ REVIEW
+    |
+    v
+ PLAN
+    |
+    v
+ IMPLEMENT
+    |
+    v
+ REVIEW CHANGES
+    |
+    v
+ UPDATE DOCUMENTATION
+    |
+    v
+ ONE TASK COMMIT AND PUSH
+    |
+    v
+ CONTINUE TO NEXT TASK
+
+
+Testing is conducted according to the project's testing policy.
+
+===============================================================================
+
+CODING RULES
+02.1 CREATING FILES
+
+When creating a new source file:
+
+ - Provide the complete file contents.
+ - Specify the exact destination path.
+ - Include required imports and dependencies.
+ - Follow the established project architecture.
+ - Avoid unrelated functionality.
+
+02.2 EDITING EXISTING FILES
+
+When modifying an existing file:
+
+ - Check its current contents first.
+ - Identify the exact changes required.
+ - Prefer specific additions, removals or replacements.
+ - Provide complete file replacement only when explicitly
+   agreed or when it is clearly safer.
+
+ - Specify the exact file path.
+ - Preserve existing working functionality.
+ - Avoid repeating unchanged code.
+
+02.3 IMPLEMENTATION INTEGRITY
+ - Never assume a file's contents without checking.
+ - Never assume code was saved.
+ - Never assume code was implemented without confirmation.
+ - Never silently remove existing functionality.
+ - Never introduce unrelated architectural changes.
+ - Avoid unnecessary dependencies.
+ - Keep explanations concise and technical.
+
+02.4 PYTHON ENVIRONMENT
+
+Project environment:
+
+ ~/projects/betterVRAMd/.venv
+
+
+Rules:
+
+ - Preserve the existing virtual environment.
+ - Never recreate it unnecessarily.
+ - Avoid unnecessary package installations.
+ - Preserve compatibility with the configured Python environment.
+ - Use the existing custom llama.cpp installation.
+
+02.5 IMPLEMENTATION REVIEW
+
+Before considering a change complete:
+
+ - Review the modified code.
+ - Check imports and dependencies.
+ - Check component ownership.
+ - Check error handling.
+ - Check resource cleanup.
+ - Check compatibility with existing modules.
+ - Identify remaining limitations.
+
+
+Do not describe reviewed code as tested unless testing has actually been performed.
+
+===============================================================================
+
+SOURCE OF TRUTH
+03.1 PRIORITY OF INFORMATION
+
+The authoritative information sources are:
+
+ 1. Explicit current user instructions and approved architecture.
+ 2. Current working-branch source and project documentation on GitHub.
+ 3. Confirmed implementation changes and commit history.
+ 4. Current user-supplied local file contents when provided.
+ 5. Previous development conversations.
+
+
+User-supplied current file contents take precedence.
+
+03.2 GITHUB REPOSITORY
+
+Repository:
+
+ https://github.com/napolonia/betterVRAMd
+
+
+The authorized GitHub working branch is the shared continuity point
+for implementation across development sessions.
+
+IMPORTANT:
+
+ - Check the current branch head and source before making changes.
+ - Use the authorized feature branch; never modify main directly.
+ - Keep code, implementation status and handover documentation on GitHub.
+ - The user may pull locally when testing is needed or implementation
+   is complete.
+ - If the user supplies newer local contents, reconcile them before
+   overwriting anything.
+
+03.3 LOCAL CHANGE CONFIRMATION
+
+A change being discussed or provided does not mean it has been saved locally.
+
+Likewise:
+
+ - Saved does not mean committed.
+ - Committed does not mean pushed.
+ - Pushed does not mean tested.
+
+
+Verify the remote branch before reporting a commit or push; do not infer success from a local operation.
+
+03.4 HANDLING DISCREPANCIES
+
+When repository contents differ from user-supplied contents:
+
+ - Treat the supplied local contents as authoritative.
+ - Identify the discrepancy.
+ - Avoid overwriting newer local changes.
+ - Request clarification only when necessary.
+
+
+===============================================================================
+
+COLLABORATION PROCEDURE
+04.1 ONE LOGICAL TASK AT A TIME
+
+Work on one coherent implementation task at a time. Related changes
+across backend, worker, lifecycle, manager and documentation may be
+grouped when they implement one end-to-end feature.
+
+Do not combine unrelated implementation changes.
+
+Review the complete task diff before committing.
+
+04.2 IMPLEMENTATION HANDOVER
+
+Direct GitHub work is authorized on the designated feature branches:
+
+ - betterVRAMd: vmm-sleep-wake
+ - llama.cpp: bettervramd-vmm
+
+For each coherent task:
+
+ [01] Check the latest working-branch head and current source.
+
+ [02] Implement related changes directly on the feature branch.
+
+ [03] Review the combined diff and perform permitted static checks.
+
+ [04] Update implementation and handover documentation.
+
+ [05] Create one meaningful commit for the completed task in each
+      repository that changed.
+
+ [06] Push the commit to the working branch.
+
+ [07] Report the exact branch and commit.
+
+Do not pause for approval for ordinary in-scope edits. Ask before
+changing the approved architecture or running builds, tests, inference,
+model loads or benchmarks.
+
+Never modify main/master directly. Do not rewrite shared or user-pulled
+branch history.
+
+Do not ask the user to act as an intermediary for ordinary code edits.
+The user will pull locally when testing is needed or implementation
+is complete.
+
+04.3 COMMUNICATION
+ - Keep responses concise and technical.
+ - Avoid unnecessary explanations.
+ - Do not repeat completed implementation details.
+ - Do not request information already supplied.
+ - Ask only for missing information that is necessary.
+ - Prioritize actionable instructions and actual code.
+
+04.4 DOCUMENTATION RENEWAL
+
+Documentation renewal follows a separate controlled procedure.
+
+ - Work on one documentation file at a time.
+ - Preserve the information and established decisions.
+ - Improve organization and readability.
+ - Use plain-text ASCII-friendly formatting.
+ - Avoid HTML and unnecessary document-style formatting.
+ - Present documentation directly in the conversation.
+ - Do not generate downloadable files unless explicitly requested.
+
+
+IMPORTANT:
+
+ Minimize unnecessary output and avoid producing multiple
+ large documents in a single response.
+
+
+This is particularly important for maintaining browser stability.
+
+===============================================================================
+
+SYSTEM RESOURCE CONSTRAINTS
+05.1 DEVELOPMENT HARDWARE
+
+Platform:
+
+ Windows 10 / Linux WSL2
+
+
+GPU:
+
+ NVIDIA GeForce GTX 1050
+ 4 GB dedicated VRAM
+ CUDA architecture: sm_61
+
+
+System RAM:
+
+ 16 GB physical memory
+
+
+Backend:
+
+ Custom CUDA-enabled llama.cpp build.
+
+
+Development applications may include:
+
+ - Chrome (not required to remain open during development).
+ - VS Code.
+ - WSL2.
+ - Other Windows applications.
+
+05.2 RESOURCE SAFETY
+
+Development must account for limited system resources.
+
+Rules:
+
+ [01] Avoid unnecessary background processes.
+
+ [02] Avoid loading large GGUF models during development.
+
+ [03] Avoid unnecessary RAM and VRAM consumption.
+
+ [04] Avoid unnecessary GPU-intensive operations.
+
+ [05] Never run inference during the current implementation
+      phase.
+
+ [06] Do not perform expensive operations without justification.
+
+ [07] Avoid actions that could freeze or destabilize Windows.
+
+ [08] Do not require Chrome to remain open; the user confirmed this
+      constraint is obsolete after the Windows NVIDIA driver update.
+
+05.3 INFERENCE RESTRICTION
+
+Inference testing is deferred until architecture implementation is complete.
+
+Previous inference workloads have caused Windows system freezes.
+
+System stability takes priority over development speed.
+
+No inference execution is permitted during the current implementation phase.
+
+===============================================================================
+
+TESTING POLICY
+06.1 TESTING STRATEGY
+
+Testing is deferred until architecture implementation is sufficiently complete.
+
+Do not run tests after every module.
+
+Do not execute inference during implementation.
+
+The application should be assembled before controlled integrated testing begins.
+
+06.2 TEST CATEGORIES
+
+Testing must distinguish between:
+
+ UNIT TESTING
+
+      Validates individual modules independently.
+
+ INTEGRATION TESTING
+
+      Validates interactions between application components.
+
+ RESOURCE-MANAGEMENT TESTING
+
+      Validates RAM and VRAM budgeting, allocation decisions
+      and cleanup behaviour.
+
+ GPU MONITORING TESTING
+
+      Validates passive GPU resource measurements.
+
+ INFERENCE TESTING
+
+      Validates model loading, inference execution, unloading
+      and GPU memory reclamation.
+
+06.3 FINAL TESTING PROCEDURE
+
+When architecture implementation is complete:
+
+ [01] Review the complete application.
+
+ [02] Identify remaining implementation limitations.
+
+ [03] Perform appropriate unit tests.
+
+ [04] Perform integration tests.
+
+ [05] Validate resource-management behaviour.
+
+ [06] Validate GPU monitoring.
+
+ [07] Begin controlled inference testing.
+
+ [08] Start with smaller models.
+
+ [09] Monitor system RAM and VRAM.
+
+ [10] Verify model unloading and GPU memory reclamation.
+
+06.4 TESTING INTEGRITY
+ - Never describe untested code as verified.
+ - Never describe partially tested functionality as fully tested.
+ - Record testing scope and results.
+ - Record failures and corrective actions.
+ - Distinguish expected behaviour from observed behaviour.
+
+
+Testing must remain controlled and resource-conscious.
+
+===============================================================================
+
+ARCHITECTURAL RULES
+07.1 DOCUMENTED ARCHITECTURE
+
+Respect the architectural decisions established in:
+
+ PROJECT_CONTEXT.txt
+
+
+Track implementation progress in:
+
+ PROJECT_DEV.txt
+
+
+Development procedures are maintained in:
+
+ PROJECT_WORKFLOW.txt
+
+
+Do not casually change established architectural decisions.
+Newly approved architectural decisions must be reflected in
+PROJECT_CONTEXT.txt and respected by all implementation work.
+If documentation conflicts, resolve the conflict before proceeding.
+
+07.2 COMPONENT RESPONSIBILITIES
+
+CORE:
+
+ - Application coordination.
+ - Resource budgeting.
+ - Scheduling.
+ - Lifecycle decisions.
+
+
+MODEL LAYER:
+
+ - Model registration.
+ - GGUF metadata inspection.
+ - Memory estimation.
+ - GPU-layer selection.
+ - RAM cache management.
+
+
+INFERENCE BACKEND:
+
+ - Backend interface.
+ - Worker launch argument construction.
+ - Private worker IPC communication (implemented in source; verification pending).
+ - Inference request and lifecycle command handling.
+
+
+WORKER:
+
+ - Subprocess creation.
+ - Process monitoring.
+ - Process termination.
+
+
+LIFECYCLE CONTROLLER:
+
+ - Model loading coordination.
+ - Model unloading coordination.
+ - Model lifecycle state.
+
+
+MONITORING:
+
+ - Passive system measurements.
+ - Passive GPU measurements.
+
+07.3 OWNERSHIP RESTRICTIONS
+ - Do not duplicate responsibilities between modules.
+ - Prefer dependency injection where appropriate.
+ - Preserve established component ownership.
+ - Do not allow monitoring components to make allocation decisions.
+ - Do not allow inference backends to own worker processes.
+ - Internal worker communication should use the approved private IPC target;
+   do not introduce new llama-server HTTP dependencies. The optional
+   betterVRAMd application HTTP API is separate and remains manager-backed.
+ - Do not allow the scheduler to bypass lifecycle decisions.
+ - LifecycleController coordinates model load, sleep, wake, unload and
+   failure recovery.
+ - The scheduler must not independently load, unload or switch models.
+ - Manager execution paths must enforce post-inference SLEEP 2.0.
+ - No interface may bypass lifecycle-controlled sleep/wake decisions.
+
+07.4 MODEL LIFECYCLE
+
+ - Model registration must remain separate from model loading.
+ - Registration must not load model weights.
+ - Application startup must not automatically load models.
+ - Application startup must not automatically warm model pages.
+ - Only one inference model may be active at a time.
+ - Only one inference worker/server may be active at a time.
+ - The llama-server process and llama_model may remain alive while
+   eligible GPU weight buffers are asleep.
+ - Each completed inference request is followed by manager-controlled
+   SLEEP 2.0.
+ - The next request wakes the retained model before inference.
+ - Model switching requires full unloading of the previous model.
+ - Explicit unload and application shutdown require full teardown.
+ - Failed or uncertain sleep/wake transitions require quarantine and
+   full unload/reload recovery.
+ - Model registration persists independently of runtime residency.
+
+MEMORY MANAGEMENT:
+
+ - Permanent model files remain on SSD/HDD.
+ - System RAM may be used through mmap and the Linux OS file page cache.
+ - OS page-cache retention is opportunistic and controlled by Linux.
+ - The application must not treat mapped pages as guaranteed
+   physically resident RAM.
+ - Closing an mmap mapping does not necessarily evict page-cache pages.
+ - CPU-offloaded model weights remain in system RAM.
+ - Eligible GPU-resident model WEIGHTS are copied to ordinary pageable
+   RAM during SLEEP 2.0; this is explicit VMM backup, not OS page cache.
+ - Physical VRAM backing is released while reserved GPU virtual
+   addresses and model buffer objects are retained.
+ - WAKE restores the weights before recreating the inference context.
+ - KV cache and other context-dependent resources are recreated.
+ - Ordinary OS page-cache contents are not deliberately discarded.
+
+07.5 RESOURCE MANAGEMENT
+ - Resource budgeting must precede loading decisions.
+ - Memory estimates are not guarantees of available capacity.
+ - Account for KV cache and runtime overhead.
+ - Respect configured RAM and VRAM limits.
+ - Avoid indiscriminate memory locking.
+ - Verify GPU memory reclamation where possible.
+
+07.6 LLAMA.CPP COMPATIBILITY
+
+Preserve compatibility with the configured custom llama.cpp build.
+
+Installation:
+
+ ~/llama.cpp/build-cuda/
+
+
+GGUF tooling:
+
+ ~/llama.cpp/gguf-py/
+
+
+Do not casually replace the configured backend or tooling with unrelated installations.
+
+===============================================================================
+
+DOCUMENTATION AND GIT MANAGEMENT
+08.1 DOCUMENT RESPONSIBILITIES
+
+PROJECT_CONTEXT.txt
+
+ Stable project identity, environment, architecture,
+ design principles, component responsibilities and
+ architectural decisions.
+
+
+PROJECT_DEV.txt
+
+ Current implementation status, completed work,
+ incomplete modules, known limitations, testing status
+ and next development tasks.
+
+
+PROJECT_WORKFLOW.txt
+
+ Development procedures, coding rules, testing procedures,
+ documentation maintenance and collaboration rules.
+
+08.2 DOCUMENTATION MAINTENANCE
+
+After significant implementation or architectural changes:
+
+ [01] Update the relevant documentation.
+
+ [02] Review consistency across all three documents.
+
+ [03] Confirm that implementation status is accurate.
+
+ [04] Save documentation alongside the relevant code changes.
+
+ARCHITECTURAL CONSISTENCY:
+
+ - PROJECT_CONTEXT.txt defines the stable architectural intent.
+ - PROJECT_DEV.txt records actual implementation status and deviations.
+ - PROJECT_ROADMAP.txt defines development priorities and handover.
+ - PROJECT_WORKFLOW.txt defines development procedures.
+
+Documentation must distinguish intended architecture from implemented
+behaviour.
+
+In particular:
+
+ - Model registration does not imply model loading.
+ - An mmap mapping does not guarantee physical RAM residency.
+ - OS page-cache retention is not application-owned model residency.
+ - Model unloading must be distinguished from page-cache eviction.
+ - Reviewed implementation must not be described as tested.
+
+08.3 GIT OPERATIONS
+
+The user has authorized direct work on the designated feature branch.
+
+Rules:
+
+ - Never modify main directly.
+ - Group related changes into a coherent task.
+ - Review the combined diff and permitted static checks before committing.
+ - Create one meaningful commit per completed task, not one commit per
+   minor edit.
+ - Push completed task commits to the authorized working branch.
+ - Use separate commits only for independent milestones or safer
+   recovery/review.
+ - Never overwrite user-supplied newer local changes.
+ - Do not force-push or rewrite shared history.
+ - A one-time squash is permitted only before the user's first pull,
+   when the branch is exclusively assistant-managed and the user has
+   explicitly requested task consolidation. Preserve the final tree.
+ - Once the user or another collaborator has pulled/shared the branch,
+   preserve history; do not rewrite it.
+ - Report the exact branch and commit after pushing.
+
+===============================================================================
+
+COMMUNICATION PREFERENCES
+
+Development communication should be:
+
+ - Concise.
+ - Technical.
+ - Direct.
+ - Incremental.
+ - Focused on implementation.
+
+
+Preferred working style:
+
+ [01] One task at a time.
+
+ [02] One file at a time when practical.
+
+ [03] Provide exact file paths.
+
+ [04] Provide actionable code changes.
+
+ [05] Avoid unnecessary architectural repetition.
+
+ [06] Avoid lengthy explanations.
+
+ [07] Do not repeat completed work.
+
+ [08] Do not ask questions whose answers are already documented.
+
+ [09] Wait for confirmation before moving to the next task.
+
+ [10] Prioritize useful technical context over conversation history.
+
+
+===============================================================================
+
+NEW CHAT CONTINUITY
+
+At the beginning of a new development session:
+
+ [01] Read PROJECT_CONTEXT.txt.
+
+ [02] Read PROJECT_DEV.txt.
+
+ [03] Read PROJECT_WORKFLOW.txt.
+
+ [04] Treat GitHub as potentially cached.
+
+ [05] Check current local file contents when necessary.
+
+ [06] Identify the latest confirmed implementation status.
+
+ [07] Identify the next unfinished development task.
+
+ [08] Respect all established architectural and resource
+      restrictions.
+
+ [09] Continue without repeating completed work.
+
+ [10] Update documentation when implementation status changes.
+
+10.1 MISSING INFORMATION
+
+If information is missing:
+
+ - Request only the specific file or detail required.
+ - Do not request all project files unnecessarily.
+ - Do not assume missing implementation details.
+ - Do not reconstruct local changes from outdated repository
+   contents.
+
+10.2 HANDOVER PRIORITY
+
+The latest confirmed local implementation and user-approved development decisions take precedence over previous conversation history.
+
+===============================================================================
+
+DEVELOPMENT COMPLETION PRINCIPLES
+
+A development task is not automatically complete because its initial implementation exists.
+
+Before marking a task complete, establish:
+
+ - The intended functionality has been implemented.
+ - Architectural responsibilities are preserved.
+ - Required integration points are addressed.
+ - Known limitations are documented.
+ - The implementation status is accurately recorded.
+
+
+Testing status must remain separate from implementation status.
+
+A module may be implemented but not yet tested.
+
+A module may be reviewed but not integration-tested.
+
+Never overstate the maturity or reliability of the application.
+
+=============================================================================== PROJECT IDENTIFICATION
+
+Project : betterVRAMd Development Style: Incremental and Resource-Conscious Implementation : Architecture First Testing : Controlled and Deferred Documentation : Plain-Text ASCII-Friendly Git Management : User Controlled
+
+02.6 NVIDIA MANAGEMENT LIBRARY PYTHON DEPENDENCY
+
+- Install `nvidia-ml-py` in the project virtual environment.
+- Application imports remain `import pynvml`; that module is supplied by
+  `nvidia-ml-py`.
+- Do not install the separate deprecated `pynvml` distribution.
+- The current repository has no tracked Python dependency manifest, so this
+  requirement must be retained when environment setup is formalized.
+
+02.7 FORCED MMPROJ COMPATIBILITY OVERRIDE — SAFETY RULE
+
+- An explicit `--force` may bypass model/projector compatibility-policy
+  rejection and request a real llama.cpp load attempt.
+- It must never bypass file validity, RAM/VRAM estimation, configured memory
+  limits, minimum-free-memory reserves, or worker/lifecycle protections.
+- Main model and projector memory are budgeted together. If the combined
+  estimate exceeds the safe budget, refuse before starting the backend.
+- Report compatibility refusal separately from resource-budget refusal.
+- Backend rejection after a forced attempt must be surfaced as a load failure;
+  never claim compatibility from metadata or from the fact that an attempt ran.
+
+
+02.8 MMPROJ PREFLIGHT AND FORCE OVERRIDE
+
+- Compatibility preflight may reject definite model/projector metadata
+  contradictions. Unknown metadata remains unverified and must be reported.
+- `--force` is a per-load/per-inference override for compatibility rejection
+  only; it is not persisted.
+- The flag must not bypass file validation, combined RAM/VRAM estimates,
+  configured budgets, free-memory reserves, or lifecycle protections.
+- A forced llama.cpp load failure must be surfaced as a load failure with the
+  backend diagnostic. A successful process start alone is not proof of image
+  inference compatibility.
+- Do not claim tests passed until they have actually been run.
+
+=============================================================================== END OF PROJECT DEVELOPMENT WORKFLOW
