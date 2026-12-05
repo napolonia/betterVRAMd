@@ -50,7 +50,14 @@ class FakeManager:
         return {"max_ram_mb": 4096, "max_vram_mb": 1800}
 
     def list_models(self):
-        return [{"name": "demo", "is_default": True}]
+        return [{
+            "name": "demo",
+            "is_default": True,
+            "chat_capabilities": {
+                "supports_reasoning_channel": True,
+                "supports_thinking_toggle": True,
+            },
+        }]
 
     def get_queue_status(self):
         return {"queued": 0, "running": 0}
@@ -203,7 +210,9 @@ def test_resource_model_queue_and_config_endpoints(api_server):
 
     assert request_json(base + "/v1/resources")[0] == 200
     assert request_json(base + "/v1/resource-budget")[1]["max_vram_mb"] == 1800
-    assert request_json(base + "/v1/models")[1]["data"][0]["name"] == "demo"
+    model_list = request_json(base + "/v1/models")[1]["data"]
+    assert model_list[0]["name"] == "demo"
+    assert model_list[0]["chat_capabilities"]["supports_thinking_toggle"] is True
     assert request_json(base + "/v1/models/demo")[1]["name"] == "demo"
     estimate = request_json(base + "/v1/models/demo/estimate")[1]
     assert estimate["estimated_vram_mb"] == 1500
