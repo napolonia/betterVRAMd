@@ -380,6 +380,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'method: "PATCH"' in script
         assert 'function renderQueue(queue)' in script
         assert 'function renderConfig(config, status, queue' in script
+        assert 'id="chat-status"' in html
+        assert 'chatStatus.textContent = "Processing request.' in script
+        assert 'aria-busy", "true"' in script
         html_ids = set(re.findall(r'\bid="([^"]+)"', html))
         script_ids = set(re.findall(r'byId\("([^"]+)"\)', script))
         assert script_ids <= html_ids
