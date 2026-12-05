@@ -3552,3 +3552,28 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - No build, llama-server process, model load, inference or CUDA/GPU operation
   was performed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 MANAGER LIFECYCLE — RESOURCE AND STATUS READ SERIALIZATION
+===============================================================================
+
+- Extended the manager operation lock to public status/configuration reads and
+  model metadata lookup, so these snapshots cannot race manager shutdown,
+  model unregister or session configuration updates.
+- Resource monitoring and the complete resource-budget calculation now remain
+  under the same lock as component shutdown. This prevents NVML shutdown or
+  other monitor teardown from racing an in-progress resource read, and avoids
+  returning a budget calculated after the manager has begun stopping.
+- Added threaded mock tests proving resource snapshots and budget calculations
+  hold the operation lock until the read completes and manager shutdown follows.
+- Focused manager/API tests: **88 passed**.
+- Full Python test suite: **239 passed** in 29.96 seconds.
+- Python compileall and git diff --check passed.
+- Node request-history tests: **3 passed**; dashboard/helper syntax checks
+  passed.
+- Verification ran against commit
+  fd045571f05e4cabe3912b64b3a330ecd8d998e0.
+- No build, llama-server process, model load, inference or CUDA/GPU operation
+  was performed.
+===============================================================================
