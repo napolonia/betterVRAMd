@@ -118,6 +118,7 @@ class InferenceBackend(ABC):
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         thinking: bool | None = None,
+        reasoning_channel: bool = False,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
@@ -127,6 +128,8 @@ class InferenceBackend(ABC):
         """
         if thinking is not None:
             raise InferenceRequestError("This backend does not support a per-request thinking mode.")
+        if reasoning_channel:
+            raise InferenceRequestError("This backend does not support separate reasoning channels.")
         if not messages:
             raise ValueError("messages cannot be empty.")
         if any(not isinstance(message.get("content"), str) for message in messages):
