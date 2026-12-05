@@ -264,17 +264,17 @@ class LifecycleController:
             if gpu is None:
                 gpu = self.config.gpu_offload
             
-            worker = self._worker_for(name)
-            if worker is None:
+            worker = self._worker_for(name, create=False)
+            if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
 
-            if worker.is_running:
+            if worker is not None and worker.is_running:
                 raise RuntimeError(
                     f"Worker for model '{name}' is already running."
                 )
 
             # Clear only this model's stale, terminated worker.
-            if worker.process is not None:
+            if worker is not None and worker.process is not None:
                 worker.stop()
                 if worker.process is not None:
                     raise RuntimeError(
@@ -310,8 +310,12 @@ class LifecycleController:
                 self._cache_model(name)
                 cache_created = True
 
-            # Commit the compatibility pointer and active identity only after
-            # resource admission and cache mapping have succeeded.
+            # Create/attach the worker only after resource admission and cache
+            # mapping have succeeded. A rejected preflight leaves no empty
+            # WorkerPool entry behind.
+            worker = self._worker_for(name)
+            if worker is None:
+                raise RuntimeError("WorkerProcess requires a configuration.")
             self.worker = worker
             self._active_model = name
 
@@ -450,30 +454,31 @@ class LifecycleController:
             if not isinstance(force, bool):
                 raise TypeError("force must be a boolean.")
 
-            worker = self._worker_for(name)
-            if worker is None:
+            worker = self._worker_for(name, create=False)
+            if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
 
             # The manager normally performs this before taking its resource
             # snapshot. Keep the guard here for direct lifecycle callers.
             self.sleep_active_model_for_switch(name)
 
-            # Do not change self.worker until this model has passed admission
-            # and is actually becoming active. A rejected preflight must leave
-            # the previous sleeping worker as the compatibility target.
+            # Do not create or select a new worker until metadata and resource
+            # admission have succeeded. A rejected preflight must leave no
+            # empty WorkerPool entry behind.
             # A quarantined or dead retained worker cannot be reused.
-            if worker.is_quarantined or (
-                worker.process is not None
-                and not worker.is_running
-                and (
-                    getattr(self, "worker_pool", None) is not None
-                    or self._has_tracked_worker()
+            if worker is not None and (
+                worker.is_quarantined
+                or (
+                    worker.process is not None
+                    and not worker.is_running
+                    and (
+                        getattr(self, "worker_pool", None) is not None
+                        or self._has_tracked_worker()
+                    )
                 )
             ):
                 self._unload_model(name)
-                worker = self._worker_for(name)
-                if worker is None:
-                    raise RuntimeError("Could not create a replacement model worker.")
+                worker = None
 
             if getattr(registered_model, "mmproj_path", None) is not None:
                 model_metadata = self.inspect_model(name)
@@ -507,7 +512,12 @@ class LifecycleController:
             retained_policy = getattr(self, "_model_gpu_policy", {}).get(
                 name, self._active_gpu_policy
             )
-            if worker.is_running and not worker.is_quarantined and worker.backend is not None:
+            if (
+                worker is not None
+                and worker.is_running
+                and not worker.is_quarantined
+                and worker.backend is not None
+            ):
                 if not worker.is_asleep:
                     self.worker = worker
                     self._active_model = name
@@ -566,15 +576,12 @@ class LifecycleController:
             # Only discard a retained process after the replacement placement
             # has passed resource admission. If it is already sleeping, this
             # does not release any other model's resources.
-            if worker.is_running and worker.is_asleep:
+            if worker is not None and worker.is_running and worker.is_asleep:
                 if wake_failed and getattr(self, "worker_pool", None) is None:
                     self.shutdown()
                 else:
                     self._unload_model(name)
-                worker = self._worker_for(name)
-                if worker is None:
-                    raise RuntimeError("Could not create a replacement model worker.")
-                self.worker = worker
+                worker = None
 
             try:
                 backend = self._load_with_recovery(
