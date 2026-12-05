@@ -1,6 +1,11 @@
 import argparse
+import shlex
 
 from vramd.cli.execution import report_error, run_with_manager
+from vramd.inference.media import (
+    load_image,
+    validate_image_inputs,
+)
 
 
 def register_commands(subparsers) -> None:
@@ -12,6 +17,13 @@ def register_commands(subparsers) -> None:
         "-m", "--model",
         default=None,
         help="Registered model name or GGUF file path (defaults to the selected model).",
+    )
+    run.add_argument(
+        "--image",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Attach a local JPEG, PNG or WebP image (may be repeated).",
     )
     run.add_argument("prompt", help="Input prompt.")
     run.add_argument(
@@ -52,13 +64,26 @@ def register_commands(subparsers) -> None:
 
 def handle_run(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
-        app.run(
-            model=args.model,
-            prompt=args.prompt,
-            max_tokens=args.predict,
-            force=args.force,
-            on_token=lambda token: print(token, end="", flush=True),
-        )
+        image_paths = getattr(args, "image", None) or []
+        if image_paths:
+            images = validate_image_inputs([load_image(path) for path in image_paths])
+            content = [{"type": "text", "text": args.prompt}]
+            content.extend(image.to_message_part() for image in images)
+            app.run(
+                model=args.model,
+                messages=[{"role": "user", "content": content}],
+                max_tokens=args.predict,
+                force=args.force,
+                on_token=lambda token: print(token, end="", flush=True),
+            )
+        else:
+            app.run(
+                model=args.model,
+                prompt=args.prompt,
+                max_tokens=args.predict,
+                force=args.force,
+                on_token=lambda token: print(token, end="", flush=True),
+            )
         print()
         return 0
 
@@ -67,9 +92,10 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
 
 def handle_chat(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
-        history: list[dict[str, str]] = []
+        history: list[dict[str, object]] = []
+        pending_images = []
 
-        print("Interactive chat. Use /clear to reset context or /exit to quit.")
+        print("Interactive chat. Use /image PATH to attach an image to the next turn, /clear to reset, or /exit to quit.")
 
         while True:
             try:
@@ -86,10 +112,28 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 break
             if command == "/clear":
                 history.clear()
-                print("Conversation context cleared.")
+                pending_images.clear()
+                print("Conversation context and pending images cleared.")
+                continue
+            if command.startswith("/image"):
+                try:
+                    parsed = shlex.split(message)
+                    if len(parsed) != 2 or parsed[0].lower() != "/image":
+                        raise ValueError("Usage: /image PATH")
+                    candidate = load_image(parsed[1])
+                    pending_images[:] = list(validate_image_inputs([*pending_images, candidate]))
+                    print("Attached image: " + str(candidate.path))
+                except Exception as exc:
+                    report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
 
-            pending_messages = [*history, {"role": "user", "content": message}]
+            user_content: object = message
+            if pending_images:
+                parts = [{"type": "text", "text": message}]
+                parts.extend(image.to_message_part() for image in pending_images)
+                user_content = parts
+                pending_images.clear()
+            pending_messages = [*history, {"role": "user", "content": user_content}]
 
             print("Assistant> ", end="", flush=True)
             try:
@@ -108,7 +152,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
             response = result.text
             history.extend((
-                {"role": "user", "content": message},
+                {"role": "user", "content": user_content},
                 {"role": "assistant", "content": response},
             ))
 
