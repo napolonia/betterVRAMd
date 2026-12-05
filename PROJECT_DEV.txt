@@ -3105,3 +3105,33 @@ Keep real model/runtime/inference testing deferred.
   remain unexecuted under the current verification restriction.
 - `git diff --check` passed; no build, test, model load, inference or GPU
   operation was run.
+
+
+2026-12-05 VERIFICATION — PRIVATE WORKER IPC END-TO-END
+=======================================================
+- Corrected the C++ IPC dispatcher to use the project's `common_json` API
+  (`parse_no_throw`, `dump_safe`, and supported numeric accessors) rather than
+  nlohmann-only methods. The custom CUDA `llama-server` target then built
+  successfully with CUDA 12.6 and `CMAKE_CUDA_ARCHITECTURES=61`.
+- Fixed two lifecycle test fixtures to retain the backend reference before
+  `WorkerProcess.stop()` clears it and to provide shutdown timeout settings.
+- Full Python suite: **161 passed**.
+- `.venv/bin/python -m compileall -q vramd tests`: passed.
+- `node --check vramd/web/app.js`: passed.
+- `git diff --check`: passed.
+- Downloaded the official Qwen2.5-0.5B-Instruct Q4_K_M GGUF (469 MiB) into
+  `~/models-tmp` for controlled runtime verification.
+- Ran betterVRAMd's actual `VRAMDManager` with the custom worker, 512-token
+  context and two GPU layers. Structured chat exercised `apply_template`,
+  `tokenize` and `completion` over private IPC. The first request returned
+  `IPC_OK`; manager-controlled SLEEP 2.0 succeeded while retaining worker PID
+  19726. A second request woke the same PID and completed successfully, then
+  SLEEP 2.0 succeeded again.
+- Worker log confirmed CUDA VMM weight backup and VMM unmap operations during
+  both sleeps, and successful model/context reconstruction on WAKE.
+- `manager.stop()` completed graceful worker shutdown and process-group reaping.
+  No worker process remained, and `nvidia-smi` reported 0 MiB GPU memory used.
+- The worker ran with `VRAMD_CONTROL_FD`; its launch command had no HTTP host or
+  port and no worker TCP listener was configured. The optional application API
+  was not started.
+- No benchmark or stress test was run.

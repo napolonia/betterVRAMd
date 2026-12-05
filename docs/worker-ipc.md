@@ -1,8 +1,8 @@
 # Private llama.cpp worker IPC protocol
 
-**Status:** Protocol v1 source integration implemented in Python and the
-custom llama.cpp worker. Build, mock-test execution and runtime acceptance are
-pending.
+**Status:** Protocol v1 is implemented and verified on WSL with the custom
+CUDA llama.cpp worker. The full Python suite, CUDA build and a small-model
+end-to-end inference/SLEEP/WAKE/shutdown smoke test passed.
 
 ## Purpose and boundaries
 
@@ -104,11 +104,16 @@ multiple outstanding requests and concurrent inference are not supported.
 
 ## Implementation status
 
-- Python framed client and mock-only protocol tests: source implemented; tests
-  not executed.
-- WorkerProcess socketpair creation and inherited-FD setup: source implemented.
-- Custom llama.cpp worker IPC mode and C++ dispatcher: source implemented.
-- LlamaCppBackend no longer uses internal HTTP; standalone llama-server HTTP
-  mode remains available outside betterVRAMd's private worker mode.
-- End-to-end startup/inference/sleep/wake acceptance: deferred; no live model,
-  inference or GPU workload is authorized by this protocol work.
+- Python framed client and mock protocol tests: implemented; full suite passed
+  (161 tests).
+- WorkerProcess socketpair creation and inherited-FD setup: built and exercised.
+- Custom llama.cpp worker IPC mode and C++ dispatcher: CUDA build passed for
+  compute capability 6.1.
+- LlamaCppBackend uses private IPC; standalone llama-server HTTP mode remains
+  available outside betterVRAMd's private worker mode.
+- End-to-end smoke test passed with Qwen2.5-0.5B-Instruct Q4_K_M: structured
+  chat template, tokenization, completion, SLEEP 2.0, same-process WAKE,
+  completion after wake, second SLEEP and graceful process-group shutdown.
+- Worker log confirmed pageable-RAM backups for CUDA VMM weights and VMM unmap
+  operations during both sleep transitions. GPU memory returned to 0 MiB after
+  worker shutdown.

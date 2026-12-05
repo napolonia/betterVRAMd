@@ -3385,3 +3385,16 @@ UNEXECUTED pending explicit user approval. See PROJECT_DEV.txt.
   whose cache/state layouts are not modeled. Qwen3.5 and Qwen3.5-MoE remain
   the only currently supported hybrid layouts; other hybrid architectures
   fail closed rather than being treated as attention-only.
+
+
+LATEST HANDOFF — PRIVATE WORKER IPC VERIFICATION (2026-12-05)
+-------------------------------------------------------------
+The HTTP-to-private-IPC worker migration is now built and runtime verified.
+The custom CUDA llama-server target compiled for SM 6.1; the full Python suite
+passed (161 tests); compileall and dashboard JavaScript syntax checks passed.
+A Qwen2.5-0.5B-Instruct Q4_K_M smoke test through VRAMDManager exercised
+structured chat formatting, tokenization, completion, SLEEP 2.0, same-process
+WAKE, a second completion, another SLEEP 2.0 and graceful shutdown. Worker logs
+confirmed CUDA VMM backup/unmap and context recreation. The worker did not use
+HTTP; the optional betterVRAMd application API remains a separate feature.
+See docs/worker-ipc.md and the latest PROJECT_DEV.txt entry for evidence.

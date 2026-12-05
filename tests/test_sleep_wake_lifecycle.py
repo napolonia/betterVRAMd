@@ -99,7 +99,10 @@ def worker():
     from vramd.worker.process import WorkerProcess
 
     instance = WorkerProcess.__new__(WorkerProcess)
-    instance.config = None
+    instance.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=False,
+    )
     instance._process = Mock()
     instance._process.poll.return_value = None
     instance._backend = Mock()
@@ -270,6 +273,7 @@ def test_worker_stop_keeps_state_when_process_group_does_not_exit(
         force_termination=False,
     )
     process = worker.process
+    backend = worker.backend
     monkeypatch.setattr(WorkerProcess, "_send_signal", staticmethod(Mock()))
     monkeypatch.setattr(
         WorkerProcess,
@@ -296,6 +300,7 @@ def test_worker_stop_clears_state_only_after_process_group_exit(
         force_termination=False,
     )
     process = worker.process
+    backend = worker.backend
     monkeypatch.setattr(WorkerProcess, "_send_signal", staticmethod(Mock()))
     monkeypatch.setattr(
         WorkerProcess,
@@ -305,8 +310,8 @@ def test_worker_stop_clears_state_only_after_process_group_exit(
 
     worker.stop()
 
-    worker.backend.shutdown.assert_called_once_with()
-    worker.backend.close.assert_called()
+    backend.shutdown.assert_called_once_with()
+    backend.close.assert_called()
     process.wait.assert_called_once_with(timeout=0)
     assert worker.process is None
     assert worker.backend is None
@@ -950,14 +955,19 @@ def test_unregister_model_does_not_unregister_after_unload_failure(controller):
 def test_worker_stop_closes_busy_ipc_channel_without_waiting(worker):
     from vramd.inference.base import BackendUnavailableError
 
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=False,
+    )
     worker.backend.is_ready.return_value = True
-    worker.backend.shutdown.side_effect = BackendUnavailableError(
+    backend = worker.backend
+    backend.shutdown.side_effect = BackendUnavailableError(
         "Worker IPC channel is busy with another operation."
     )
     worker._wait_for_process_group_exit = Mock(return_value=True)
 
     worker.stop()
 
-    worker.backend.shutdown.assert_called_once_with()
-    worker.backend.close.assert_called()
+    backend.shutdown.assert_called_once_with()
+    backend.close.assert_called()
     assert worker.process is None

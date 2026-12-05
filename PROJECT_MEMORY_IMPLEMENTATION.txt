@@ -3960,3 +3960,20 @@ VERIFICATION STATUS
   operation or real worker subprocess was started by this verification.
 - Current verified branch head: c478aa7
   (Fix unregister safety test cache setup).
+
+
+2026-12-05 VERIFICATION — PRIVATE WORKER IPC
+============================================
+- The C++ dispatcher was corrected to use the llama.cpp `common_json` wrapper
+  API. CUDA `llama-server` build passed with CUDA 12.6 and SM 6.1.
+- Two lifecycle test fixtures were corrected following the first test run.
+  Full Python suite: 161 passed; compileall, dashboard JS syntax and
+  `git diff --check` passed.
+- A 469 MiB Qwen2.5-0.5B-Instruct Q4_K_M model was used for controlled runtime
+  verification through the actual VRAMDManager and private IPC worker.
+- Structured chat formatting, tokenization and completion succeeded. SLEEP 2.0
+  succeeded; a second request woke the same worker PID (19726), completed, and
+  returned to sleep. The worker log confirmed CUDA VMM backup/unmap operations
+  and successful context reconstruction.
+- Graceful manager shutdown reaped the worker process group; no worker remained
+  and GPU memory returned to 0 MiB. No benchmark or stress test was run.

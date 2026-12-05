@@ -273,12 +273,12 @@ pushed on their designated feature branches. Build, mock-test execution and
 runtime acceptance remain pending under the current verification restrictions.
 
 NEXT ACTION:
-    Complete a static review of the private IPC integration and reconcile any
-    source issues. Do not build or run tests until the current verification
-    restriction is lifted or the user explicitly authorizes it. After that,
-    continue dashboard configuration inspection/editing and richer queue/request
-    details, keeping all actions on the API/manager path. Defer live model,
-    inference and GPU verification until separately authorized.
+    The private IPC implementation has passed build, mock-test and controlled
+    small-model runtime verification. Commit the `common_json` compatibility
+    correction and the lifecycle fixture updates, push both designated feature
+    branches, then continue dashboard configuration inspection/editing and
+    richer queue/request details through the API/manager path. Larger-model,
+    multimodal and stress/benchmark verification remain separate future work.
 
 ---------------------------------------------------------------------
 
@@ -1995,9 +1995,20 @@ STATUS
   completion, sleep, wake and shutdown. Obsolete worker HTTP host/port/API-key
   configuration has been removed; worker timeout/concurrency settings are
   worker-scoped.
-- Mock-only IPC tests and updated lifecycle tests have been authored but not
-  executed. Channel close can interrupt an in-flight request; graceful worker
-  shutdown does not wait behind the single-flight request lock.
-- C++ build and runtime acceptance are pending.
-- No model load, inference, benchmark or GPU operation was performed.
+- Full Python suite: 161 passed. Python compileall, dashboard JavaScript
+  syntax check and git diff --check passed.
+- Custom llama.cpp `llama-server` target built successfully with CUDA enabled
+  for compute capability 6.1. Initial build errors from using nlohmann-only
+  APIs against `common_json` were corrected; the final build passed.
+- End-to-end manager smoke test passed with Qwen2.5-0.5B-Instruct Q4_K_M
+  (0.5B parameters, 469 MiB GGUF) using two GPU layers and a 512-token context.
+  Structured chat exercised template formatting and tokenization over IPC,
+  followed by completion. A second request woke the retained worker and
+  completed without changing its PID. Both post-inference SLEEP 2.0 operations
+  succeeded; graceful shutdown reaped the worker process group.
+- Worker logs explicitly confirmed pageable-RAM backups for CUDA VMM weights,
+  VMM unmap operations, and successful context reconstruction on WAKE. GPU
+  memory returned to 0 MiB after shutdown.
+- No HTTP listener was configured in the worker command; private IPC mode was
+  used throughout. Standalone llama-server HTTP mode remains intact.
 ===============================================================================
