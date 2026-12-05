@@ -2429,3 +2429,35 @@ mock/static verification pass for explicit approval.
 - No build, worker launch beyond mock API tests, model load, inference or GPU
   operation was run.
 ===============================================================================
+
+
+===============================================================================
+LATEST SESSION HANDOFF — 2026-12-05
+===============================================================================
+
+COMPLETED:
+- Stable dashboard request-history pagination and merge behavior.
+- Transactional API startup rollback for partial thread-start failures.
+- API shutdown request-admission barrier and active-handler draining before
+  queue-worker shutdown. This prevents requests already in an HTTP handler
+  from being submitted after the queue consumer has exited.
+- Mock regression coverage for API startup rollback and shutdown draining.
+
+VERIFICATION:
+- Full Python suite: 236 passed.
+- Node request-history tests: 3 passed.
+- Dashboard/helper JavaScript syntax checks, Python compileall and
+  git diff --check passed.
+- Verified source commit:
+  6f09dd98c99fa7ac7d525e0c737f6fe37c1b350b.
+- No build, llama-server process, model load, inference or GPU operation.
+
+CURRENT POSITION:
+Continue the manager shutdown/restart and API lifecycle ownership review.
+The API now waits for active HTTP handlers before stopping its queue worker.
+Check manager component shutdown, lifecycle cleanup retries and restart
+eligibility for any remaining concrete state inconsistency. Do not expand
+the architecture or implement exploratory future ideas without approval.
+
+The latest handoff supersedes older NEXT ACTION notes above where they conflict.
+===============================================================================
