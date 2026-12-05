@@ -484,6 +484,39 @@ def test_queue_worker_retains_unexpected_execution_error(api_server):
     assert not worker.is_alive()
 
 
+def test_queue_worker_retries_after_unexpected_error_without_new_submission():
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    attempts = 0
+    recovered = threading.Event()
+
+    def fail_once_then_poll():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("temporary scheduler failure")
+        api._worker_stop.set()
+        recovered.set()
+        return None
+
+    manager.execute_next = fail_once_then_poll
+    api._queue_wakeup.set()
+    worker = threading.Thread(target=api._run_queue_worker, daemon=True)
+    worker.start()
+    try:
+        assert recovered.wait(timeout=3)
+        worker.join(timeout=2)
+    finally:
+        api._worker_stop.set()
+        api._queue_wakeup.set()
+        worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert attempts == 2
+    assert api._worker_last_error is None
+    assert api._worker_last_error_at is None
+
+
 def test_static_web_assets_are_served_with_security_headers(api_server):
     import urllib.request
 
