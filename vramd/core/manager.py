@@ -776,9 +776,7 @@ class VRAMdManager:
                     generation_options["reasoning_channel"] = reasoning_channel
                     if on_token is not None:
                         generation_options["on_token"] = on_token
-                    elif on_event is None:
-                        generation_options["on_token"] = emit_partial_token
-                    if on_event is not None:
+                    if on_event is not None or on_token is not None:
                         generation_options["on_event"] = emit_partial_event
                     structured_messages = [
                         {"role": role, "content": content}
