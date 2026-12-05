@@ -2246,3 +2246,40 @@ NEXT:
 Continue request lifecycle diagnostics and synchronous/queued execution
 consistency, then reconcile dashboard error/recovery presentation.
 ===============================================================================
+
+===============================================================================
+2026-12-05 IMPLEMENTATION — REQUEST PHASE AND CLEANUP DIAGNOSTICS
+===============================================================================
+
+IMPLEMENTED:
+- Request snapshots now distinguish queue status from execution phase.
+  Phases are queued, preparing, generating, cleaning_up and finished.
+- The manager advances phases as model preparation, generation and lifecycle
+  cleanup progress. Phase timestamps are included in API request snapshots.
+- Failed requests retain failure_phase, identifying whether failure occurred
+  during preparation, generation or cleanup.
+- A secondary cleanup_error field preserves worker/lifecycle cleanup failures
+  separately from the primary error while retaining the combined readable
+  error string for existing clients.
+- Both explicit cancellation and cancellation-if-still-queued now finalize
+  their phase and timestamps consistently.
+- Dashboard request cards show the current phase or the failure phase and
+  expose separate cleanup diagnostics in expanded request details.
+- Diagnostic phase updates are best-effort and cannot interrupt generation or
+  cleanup if scheduler telemetry itself raises.
+- Synchronous run() and queued API execution use the same scheduler and
+  execute_next() path. The manager operation lock serializes the synchronous
+  call against the API queue worker, preventing the background worker from
+  claiming a synchronous request.
+- Added mock tests for phase transitions, terminal states, failure phase,
+  cleanup error retention and manager phase reporting. Tests are not executed.
+
+VALIDATION:
+- Changes committed to vmm-sleep-wake.
+- No tests, compile checks, JavaScript execution, build, worker launch, model
+  load, inference or GPU operation was run.
+
+NEXT:
+Continue API/dashboard recovery diagnostics, then consolidate mock/static
+verification for explicit approval.
+===============================================================================
