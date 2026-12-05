@@ -4652,3 +4652,109 @@ Next:
   with explicitly supported input types and bounded media transport. Keep
   browser upload and multimodal retained sleep as separate later work.
 ===============================================================================
+
+
+
+===============================================================================
+PLANNED FUNCTION CONTRACT — LOCAL IMAGE INPUT (2026-12-05)
+===============================================================================
+
+This section documents the intended public/internal function behaviour before
+implementation. It is a design contract, not an implementation claim.
+
+vramd/inference/media.py
+------------------------
+ImageInput
+    Immutable value representing one validated local image. It carries the
+    detected MIME type, bounded image bytes (or an equivalently safe immutable
+    representation), and an optional source path for error messages only.
+
+load_image(path: str | Path, *, max_bytes: int = 8 * 1024 * 1024) -> ImageInput
+    Opens a local regular file safely, checks size before an unbounded read can
+    occur, reads no more than the configured limit, detects JPEG/PNG/WebP from
+    content signatures, and rejects unsupported, malformed, empty, oversized
+    or unreadable inputs. Filename suffix alone is never trusted for MIME.
+
+image_to_data_url(image: ImageInput) -> str
+    Encodes the validated bytes as a data URL with the detected MIME type.
+    It must not accept arbitrary raw paths or unvalidated caller MIME strings.
+
+validate_image_inputs(images, *, max_images=4,
+                       max_total_bytes=16 * 1024 * 1024)
+    Enforces per-request count and aggregate decoded-byte limits and returns
+    an immutable normalized collection.
+
+Structured message content
+--------------------------
+Text-only content remains a non-empty string. Multimodal user content is an
+ordered sequence of typed parts. The initial supported parts are:
+- text: {"type": "text", "text": "..."}
+- image: {"type": "image_url", "image_url": {"url": "data URI"}}
+
+Scheduler snapshots and manager/backend interfaces must preserve the order and
+type of these parts. Validation remains strict for role, part type, text and
+image data. Image bytes/data URLs must not be copied into request history,
+status responses, logs or API diagnostics.
+
+Backend routing
+---------------
+LlamaCppBackend.generate_messages(...):
+- Text-only messages continue using /apply-template, /tokenize and /completion.
+- Image-bearing messages use a new private IPC "chat_completion" command.
+- The backend submits OpenAI-compatible messages to the native
+  POST /v1/chat/completions handler. It must not flatten image content or send
+  image data URLs through /apply-template.
+- The initial image implementation is non-streaming. A later streaming
+  extension must be explicit and separately tested.
+- The backend rejects image requests when worker metadata does not advertise
+  image input. It never silently drops images or falls back to text-only.
+
+llama.cpp private IPC
+---------------------
+server_ipc_context::dispatch:
+- Recognizes "chat_completion".
+- Dispatches to server_routes.post_chat_completions with path
+  /v1/chat/completions.
+- Preserves request ID, error mapping, cancellation stop callback and final
+  response framing.
+- Does not change the existing "completion" or "apply_template" behaviour.
+
+CLI contract
+------------
+run:
+    vramd run --image PATH [--image PATH ...] PROMPT
+
+chat:
+    /image PATH
+    Queues one validated image for the next user message only.
+    Pending images are consumed once. /clear clears history and pending images.
+
+Text-only CLI commands and existing API/dashboard behaviour remain unchanged.
+The first implementation does not add browser upload, public HTTP media
+transport, audio/video, remote URLs, image preprocessing, image persistence or
+multimodal retained SLEEP 2.0.
+
+Safety/compatibility invariants
+-------------------------------
+- JPEG, PNG and WebP only in the first slice.
+- 8 MiB maximum per image; 4 images and 16 MiB decoded bytes per request.
+- Existing private IPC frame limit remains 32 MiB; encoded request size must
+  be checked against it before dispatch.
+- Local file reads only. No URL fetches or arbitrary filesystem expansion.
+- Preserve current model/projector compatibility and resource admission.
+- Preserve all MTMD SLEEP 2.0 rejection guards.
+- Image inference does not change the single-awake-worker policy.
+
+Required test coverage
+----------------------
+- Media validation, MIME sniffing, bounded reads and all limits.
+- Message part validation/order and scheduler snapshot/retry behaviour.
+- Text-only routing regression.
+- Native chat-completion route and IPC command mapping.
+- Missing image capability and remote error propagation.
+- CLI --image and /image semantics, including pending-image consumption.
+- Existing Python suite, compileall, CUDA server build and diff checks.
+
+No image inference, multimodal model load, benchmark or GPU acceptance test is
+implied by this planned function contract.
+===============================================================================
