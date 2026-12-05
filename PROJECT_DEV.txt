@@ -5,8 +5,8 @@ Document        : PROJECT_DEV.txt
 Project         : betterVRAMd
 Phase           : 1 - Core Infrastructure
 Status          : Implementation In Progress
-Testing         : Deferred
-Last Updated    : 2026-12-04
+Testing         : Mock/unit tests and Python compilation verified; live runtime deferred
+Last Updated    : 2026-12-05
 Document Role   : Implementation Status and Technical Development Record
 
 ===============================================================================
@@ -52,9 +52,10 @@ Inference Tests : Controlled / Explicit Approval Required
 improvement is identified.
 [08] Update this document when implementation status changes.
 [09] Review one logical change at a time.
-[10] Continue within the user's authorization on the designated feature
-     branch. Obtain approval before changing the agreed architecture or
-     running additional runtime tests, builds or inference workloads.
+[10] Continue broad in-scope implementation on the designated feature
+     branch. The user has authorized mock/unit tests and Python compilation
+     through WSL Commander. Real model loads, inference, benchmarks and GPU
+     workloads remain separately gated.
 
 ===============================================================================
 IMPLEMENTED MODULES
@@ -2844,3 +2845,66 @@ KNOWN LIMITATION / NEXT
   operation or real worker subprocess was started by this verification.
 - Current verified branch head: c478aa7
   (Fix unregister safety test cache setup).
+
+
+===============================================================================
+2026-12-05 — INITIAL HTTP API IMPLEMENTATION
+===============================================================================
+
+MODULE: vramd/api/server.py
+
+Status : IMPLEMENTED — MOCK TESTED
+
+Purpose:
+Expose application functionality through a separate HTTP service while
+preserving VRAMDManager as the sole coordinator for resource and worker
+lifecycle operations.
+
+Implemented:
+- Threaded HTTP listener with bounded JSON request bodies and JSON errors.
+- Health, status, resource snapshot, resource budget, model listing/detail,
+  queue status, request listing and configuration endpoints.
+- Configuration output redacts API and llama-server key-file paths.
+- Model registration, default selection, load/wake, unload and unregister
+  operations delegate to VRAMDManager.
+- Synchronous plain-prompt and structured-chat completion endpoints
+  delegate to VRAMDManager.run().
+- Queued request submission and cancellation delegate to manager scheduler
+  methods. A background queue consumer dispatches through
+  VRAMDManager.execute_next().
+- Optional bearer-token authentication reads a non-empty token from a
+  configured file and compares supplied credentials in constant time.
+- Standalone service entry point: python -m vramd.api.
+- API host/port/authentication/key-file configuration is available through
+  VRAMDConfig and config/default.toml.
+
+SECURITY / COMPATIBILITY LIMITATIONS:
+- The built-in HTTP server does not provide TLS. Keep it bound to loopback
+  unless a TLS reverse proxy and suitable network controls are used.
+- API authentication is optional; when enabled, a key file is mandatory.
+- The standalone API process owns its manager. Multiple independent
+  BetterVRAMd processes are not coordinated; do not run multiple instances
+  against the same model/GPU runtime.
+- The OpenAI-style completion endpoints are initial synchronous compatibility
+  routes, not full API parity. Streaming, tools/function calls, embeddings,
+  logprobs, multiple choices and full schema/error parity are not implemented.
+- Starting the API does not load a model. The first inference request still
+  uses the normal manager resource and lifecycle path.
+
+TESTS:
+- tests/test_api_server.py contains mock-only local HTTP tests for status,
+  resource/model/queue/config routes, completion request delegation,
+  validation errors, bearer authentication, key-file TOML loading,
+  queued request submission, cancellation and queue-worker dispatch.
+- Focused API tests: 16 passed.
+- Full Python suite: 140 passed.
+- .venv/bin/python -m compileall -q vramd tests: passed.
+- git diff --check: passed.
+- Verification ran through WSL Desktop Commander.
+- No model load, inference/generation, real worker process or GPU operation
+  was performed.
+
+NEXT:
+Implement the browser interface as a client of this HTTP API. Expand API
+capabilities in response to concrete frontend needs, preserving manager
+coordination and adding mock tests alongside each feature.
