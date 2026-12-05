@@ -3991,3 +3991,26 @@ VERIFICATION STATUS
 - Fixed optional path validation for null API key paths.
 - Focused tests: 26 passed. Full Python suite: 169 passed. JavaScript syntax,
   Python compileall and HTML/JS ID-reference checks passed.
+
+
+===============================================================================
+2026-12-05 API LIFECYCLE SHUTDOWN FOLLOW-UP
+===============================================================================
+
+The API lifecycle now rejects new dispatches once shutdown begins, stops the
+HTTP listener, waits for active request handlers to finish, and only then
+signals the queue worker. This preserves queue-consumer availability while
+already-admitted handlers complete.
+
+Mock verification on betterVRAMd branch vmm-sleep-wake:
+- Full Python suite: 236 passed.
+- Node request-history tests: 3 passed.
+- JavaScript syntax checks, Python compileall and git diff --check passed.
+- Verified source commit:
+  6f09dd98c99fa7ac7d525e0c737f6fe37c1b350b.
+
+No llama-server process, model load, inference, build or CUDA/GPU operation
+was performed. Current user authorization permits mock/unit tests and Python
+compilation on the temporary test clone; real worker/model/runtime operations
+remain separately gated.
+===============================================================================
