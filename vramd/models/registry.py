@@ -16,6 +16,7 @@ class ModelInfo:
     format: str
     registered_at: float
     mmproj_path: Path | None = None
+    chat_capabilities: dict[str, bool] | None = None
 
     @property
     def size_mb(self) -> float:
@@ -65,6 +66,22 @@ class ModelRegistry:
                 model_format = entry["format"]
                 registered_at = entry["registered_at"]
                 mmproj_value = entry.get("mmproj_path")
+                chat_capabilities = entry.get("chat_capabilities")
+                if chat_capabilities is not None:
+                    allowed_capabilities = {
+                        "supports_reasoning_channel",
+                        "supports_thinking_toggle",
+                    }
+                    if (
+                        not isinstance(chat_capabilities, dict)
+                        or set(chat_capabilities) - allowed_capabilities
+                        or any(type(value) is not bool for value in chat_capabilities.values())
+                    ):
+                        raise ValueError("invalid model chat capabilities")
+                    chat_capabilities = {
+                        key: chat_capabilities.get(key, False)
+                        for key in allowed_capabilities
+                    }
 
                 if (
                     not isinstance(name, str)
@@ -90,6 +107,7 @@ class ModelRegistry:
                         if mmproj_value is not None
                         else None
                     ),
+                    chat_capabilities=chat_capabilities,
                 )
             default_model = payload.get("default_model")
             if "default_model" not in payload and restored:
@@ -131,6 +149,7 @@ class ModelRegistry:
                         if model.mmproj_path is not None
                         else None
                     ),
+                    "chat_capabilities": model.chat_capabilities,
                 }
                 for model in self.models.values()
             ],
@@ -275,6 +294,33 @@ class ModelRegistry:
             self._save()
         except Exception:
             model.mmproj_path = previous
+            raise
+        return model
+
+    def set_chat_capabilities(
+        self, name: str, capabilities: dict[str, bool]
+    ) -> ModelInfo:
+        """Persist validated chat-template capabilities discovered from the worker."""
+        model = self.get(name)
+        allowed = {
+            "supports_reasoning_channel",
+            "supports_thinking_toggle",
+        }
+        if (
+            not isinstance(capabilities, dict)
+            or set(capabilities) != allowed
+            or any(type(value) is not bool for value in capabilities.values())
+        ):
+            raise ValueError("chat capabilities must contain two boolean capability fields")
+        normalized = dict(capabilities)
+        previous = model.chat_capabilities
+        if previous == normalized:
+            return model
+        model.chat_capabilities = normalized
+        try:
+            self._save()
+        except Exception:
+            model.chat_capabilities = previous
             raise
         return model
 
