@@ -414,3 +414,30 @@ def test_backend_rejects_thinking_toggle_without_reasoning_channel(backend):
         )
 
     backend._post_json.assert_not_called()
+
+
+
+def test_backend_reads_reasoning_capabilities_from_sleep_safe_props(backend):
+    backend._request = Mock(return_value={
+        "is_sleeping": True,
+        "chat_template_caps": {
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": False,
+        },
+    })
+
+    assert backend.get_chat_capabilities() == {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": False,
+    }
+    backend._request.assert_called_once_with("props", {})
+
+
+def test_backend_ignores_incomplete_chat_capability_metadata(backend):
+    backend._request = Mock(return_value={
+        "chat_template_caps": {
+            "supports_reasoning_channel": True,
+        },
+    })
+
+    assert backend.get_chat_capabilities() is None
