@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from vramd.core.manager import VRAMdManager
+from vramd.inference.base import InferenceResult
 from vramd.core.scheduler import InferenceScheduler, RequestStatus
 
 
@@ -236,3 +237,18 @@ def test_scheduler_preserves_path_only_multimodal_parts_in_isolated_snapshots(sc
     assert "data" not in running.messages[0][1][1]
     completed = scheduler.complete(running.request_id, {"text": "ok"})
     assert completed.messages[0][1][1]["path"] == "/tmp/image.png"
+
+
+
+def test_cancelled_request_snapshot_retains_partial_result(scheduler):
+    request = scheduler.submit(
+        model_name="example",
+        messages=[{"role": "user", "content": "Question"}],
+    )
+    scheduler.next_request()
+    partial = InferenceResult(text="partial answer", reasoning_text="partial thought")
+    cancelled = scheduler.mark_cancelled(request.request_id, result=partial)
+
+    assert cancelled.status == RequestStatus.CANCELLED
+    assert cancelled.result.text == "partial answer"
+    assert cancelled.result.reasoning_text == "partial thought"
