@@ -4,7 +4,7 @@
   let bearerToken = "";
   let chatHistory = [];
   let modelCapabilitiesByName = new Map();
-  let thinkingPreferences = loadThinkingPreferences();
+  let thinkingPreferences = {};
   let activeChatAbortController = null;
   let pendingImages = [];
   let imageReadInProgress = false;
@@ -38,6 +38,8 @@
       // Chat remains usable when browser storage is unavailable.
     }
   }
+
+  thinkingPreferences = loadThinkingPreferences();
 
   const CHAT_CONTEXT_MESSAGE_LIMIT = 24;
   const MAX_CHAT_IMAGES = 4;
