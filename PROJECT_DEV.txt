@@ -4656,11 +4656,12 @@ Next:
 
 
 ===============================================================================
-PLANNED FUNCTION CONTRACT — LOCAL IMAGE INPUT (2026-12-05)
+LOCAL IMAGE INPUT — FUNCTION CONTRACT AND IMPLEMENTATION STATUS (2026-12-05)
 ===============================================================================
 
-This section documents the intended public/internal function behaviour before
-implementation. It is a design contract, not an implementation claim.
+This section defines the intended public/internal function behaviour and
+records the implementation against that contract. The source is implemented;
+verification status is recorded in the handoff section below.
 
 vramd/inference/media.py
 ------------------------
@@ -4695,9 +4696,9 @@ representation for multimodal user content is an ordered sequence of parts:
 The descriptor contains no image bytes. The backend reopens the local file,
 revalidates its signature, MIME type, size and SHA-256 digest, then creates the
 standard OpenAI-compatible image_url data URI only in the outgoing
-chat-completions payload. Scheduler snapshots preserve order and use deep copies of nested
-parts. Image bytes and data URLs are never stored in scheduler history,
-status responses, logs or API diagnostics.
+chat-completions payload. Scheduler snapshots preserve order and use deep copies of nested parts.
+Image bytes and data URLs are never stored in scheduler history, status
+responses, logs or API diagnostics.
 
 Backend routing
 ---------------
@@ -4749,8 +4750,8 @@ Safety/compatibility invariants
 -------------------------------
 - JPEG, PNG and WebP only in the first slice.
 - 8 MiB maximum per image; 4 images and 16 MiB decoded bytes per request.
-- Existing private IPC frame limit remains 32 MiB; encoded request size must
-  be checked against it before dispatch.
+- Existing private IPC frame limit remains 32 MiB; WorkerIPCClient enforces
+  the serialized frame limit before dispatch.
 - Local file reads only. No URL fetches or arbitrary filesystem expansion.
 - Preserve current model/projector compatibility and resource admission.
 - Preserve all MTMD SLEEP 2.0 rejection guards.
