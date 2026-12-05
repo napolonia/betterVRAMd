@@ -121,7 +121,7 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Static call-path review found that an SSE disconnect used the manager's global active-request cancellation hook. A client disconnecting before its own inference began could therefore cancel an unrelated request that currently owned the worker.
 - Added a manager callback that reports the exact submitted request ID to the caller.
 - SSE disconnect now cancels only the request ID owned by that stream, including the case where the client disconnects while waiting for the manager operation lock.
-- Added manager and API mock regression coverage. Tests were authored but not run; no model, build, or GPU activity occurred.
+- Added manager regression coverage and replaced the API's source-text guard with an end-to-end mock socket test: disconnecting an SSE client during generation must cancel only the request ID reported to that stream, never the manager's global active request. Tests were authored but not run; no model, build, or GPU activity occurred.
 
 
 ## 2026-12-05 — Inference cancellation clarification and thinking-channel task
