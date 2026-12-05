@@ -60,7 +60,7 @@ are limited to 24 MiB to accommodate bounded base64 image requests.
 | GET | `/v1/status` | Application and lifecycle status |
 | GET | `/v1/resources` | Current RAM and GPU measurements |
 | GET | `/v1/resource-budget` | Current calculated resource budget |
-| GET | `/v1/models` | Registered models |
+| GET | `/v1/models` | Registered models, including cached chat-template reasoning/toggle capabilities |
 | GET | `/v1/models/{name}` | Registered model metadata |
 | GET | `/v1/models/{name}/inspect` | Read model metadata inspection |
 | GET | `/v1/models/{name}/estimate` | Resource-aware memory estimate; does not load the model |
@@ -213,8 +213,9 @@ Chat completion also accepts the betterVRAMd-specific optional boolean field
 `thinking`. It is valid only when the selected model's chat template advertises
 a genuine per-request thinking toggle; unsupported requests are rejected rather
 than silently ignored. When omitted, the template's default mode is used.
-The browser's Thinking control is shown only when both an explicit reasoning
-channel and a real mode toggle are supported. Its per-model preference defaults
+The model listing exposes chat_capabilities.supports_reasoning_channel and
+chat_capabilities.supports_thinking_toggle. The browser's Thinking control is
+shown only when both an explicit reasoning channel and a real mode toggle are supported. Its per-model preference defaults
 to off and is saved in browser storage. A model that emits a reasoning channel
 but cannot switch modes still has that channel separated, without a toggle.
 
