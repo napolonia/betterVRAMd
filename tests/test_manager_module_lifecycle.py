@@ -603,3 +603,67 @@ def test_manager_status_propagates_tracked_worker_state(manager):
     assert status["model_state"] == "cleanup_required"
 
 
+
+
+def test_component_registration_is_serialized_with_manager_startup():
+    from threading import Event, Thread
+
+    manager = VRAMDManager.__new__(VRAMDManager)
+    manager._operation_lock = RLock()
+    manager.state = ManagerState.STOPPED
+    manager.components = {}
+    manager._started_components = []
+    manager.last_error = None
+    manager.lifecycle = Mock()
+
+    inspected_start = Event()
+    allow_registration = Event()
+    start_finished = Event()
+    component_started = Event()
+
+    class BlockingComponent:
+        def __init__(self):
+            self._start_reads = 0
+
+        @property
+        def start(self):
+            self._start_reads += 1
+            if self._start_reads == 1:
+                inspected_start.set()
+                assert allow_registration.wait(timeout=3)
+            return component_started.set
+
+        def stop(self):
+            return None
+
+    component = BlockingComponent()
+    registration_thread = Thread(
+        target=manager.register_component,
+        args=("blocking", component),
+    )
+    registration_thread.start()
+    assert inspected_start.wait(timeout=2)
+
+    def start_manager():
+        try:
+            manager.start()
+        finally:
+            start_finished.set()
+
+    startup_thread = Thread(target=start_manager)
+    startup_thread.start()
+    try:
+        # Startup must wait for the in-progress registration transaction.
+        assert not start_finished.wait(timeout=0.1)
+    finally:
+        allow_registration.set()
+
+    registration_thread.join(timeout=2)
+    startup_thread.join(timeout=2)
+
+    assert not registration_thread.is_alive()
+    assert not startup_thread.is_alive()
+    assert manager.state == ManagerState.RUNNING
+    assert manager.components == {"blocking": component}
+    assert manager._started_components == ["blocking"]
+    assert component_started.is_set()
