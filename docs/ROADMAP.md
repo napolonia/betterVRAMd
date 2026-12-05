@@ -105,7 +105,7 @@ The implementation now covers the full source path for explicit model-emitted re
 - A reasoning-capable but non-switchable template still has its explicit reasoning channel separated, but the UI does not show a toggle.
 - HTTP streaming uses separate delta.reasoning_content and delta.content events. Non-streaming chat responses expose message.reasoning_content.
 - Browser chat has a per-model saved preference, defaults to Thinking off, and displays only explicitly emitted reasoning in a collapsible section.
-- Request results preserve reasoning and final text separately. Partial output is retained on cancellation/failure and can be restored from request history.
+- Request results preserve reasoning and final text separately. Partial output is retained on cancellation/failure and can be restored from request history. Unsupported toggle requests are rejected before loading when capability metadata is known; if discovered after worker startup, the healthy worker is safely returned to sleep.
 
 ### Authored validation coverage — not yet executed
 
