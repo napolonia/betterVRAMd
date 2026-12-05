@@ -723,6 +723,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="ram-budget"' in html
         assert 'id="vram-budget"' in html
         assert 'id="config-form"' in html
+        assert 'id="config-retained-workers"' in html
         assert 'id="queue-summary"' in html
         assert 'id="manager-error"' in html
         assert 'id="load-older-requests"' in html
@@ -764,6 +765,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert '"/inspect"' in script
         assert '"/v1/config"' in script
         assert 'method: "PATCH"' in script
+        assert 'config.max_retained_sleeping_workers ?? 2' in script
+        assert 'max_retained_sleeping_workers: Number(byId("config-retained-workers").value)' in script
         assert 'function renderQueue(queue)' in script
         assert 'queue.worker_error' in script
         assert 'status.last_error' in script
