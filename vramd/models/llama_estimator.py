@@ -173,6 +173,12 @@ class LlamaCppMemoryEstimator:
                 "llama-fit-params returned no parseable memory breakdown.",
                 projector_included=projector_included,
             )
+        if not any(row["component"] == "model" for row in rows):
+            return self._unavailable(
+                "llama-fit-params returned projector rows without a main-model "
+                "memory breakdown.",
+                projector_included=projector_included,
+            )
 
         host_rows = [
             row for row in rows if row["device"].strip().lower() == "host"
