@@ -2357,7 +2357,21 @@ mock/static verification pass for explicit approval.
   retries. A new submission wakes it sooner; the cooldown prevents a hot loop.
   Shutdown interrupts the retry wait.
 - Added a mock regression test proving recovery without a second submission.
-- Full Python test suite executed on commit
+- Full Python test suite initially executed on commit
   c5e1e87825088bb3cb535389723f7272785baa38: **231 passed**.
+- No build, compile check, model load, inference or GPU operation was run.
+===============================================================================
+
+===============================================================================
+2026-12-05 API QUEUE WORKER — SHUTDOWN RACE FOLLOW-UP
+===============================================================================
+
+- A worker can already be waiting for the manager operation lock when manager
+  shutdown begins. Its subsequent not-running exception is an expected stop
+  race, not a queue-worker infrastructure failure; the worker now suppresses
+  that diagnostic when shutdown has been signalled.
+- Added a mock regression test for this shutdown race.
+- Full Python test suite executed on commit
+  889c9364f9d8333dc6249f369bfff76daf7e19c7: **232 passed**.
 - No build, compile check, model load, inference or GPU operation was run.
 ===============================================================================
