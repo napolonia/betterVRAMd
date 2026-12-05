@@ -5304,3 +5304,31 @@ Parser integrity requirement:
   well as any requested projector rows. Projector-only output is incomplete
   and must be reported unavailable rather than presented as a complete model
   estimate.
+
+
+===============================================================================
+2026-12-05 HTTP API — OPENAI-STYLE SSE COMPLETION STREAMING
+===============================================================================
+
+Implemented on betterVRAMd branch vmm-sleep-wake:
+- POST /v1/chat/completions and POST /v1/completions now accept stream=true.
+- Responses use HTTP/1.1 chunked transfer encoding with text/event-stream;
+  token deltas are flushed as SSE data events and terminate with [DONE].
+- Chat streams emit the assistant role delta, content deltas and a final
+  finish-reason chunk. Plain completion streams emit text deltas and the
+  final finish-reason chunk.
+- Errors after response headers are sent are represented as SSE error events;
+  validation failures before stream start retain normal JSON API errors.
+- Client disconnects trigger best-effort cooperative cancellation through
+  VRAMDManager.cancel_active_request() and the worker's independent IPC
+  cancellation channel. The inference manager retains ownership of worker
+  cleanup and SLEEP 2.0.
+- Streaming remains text-only. Browser consumption, multimodal streaming,
+  tool calls and broader OpenAI compatibility remain out of scope for this
+  implementation slice.
+- Added mock API and manager tests for SSE framing, token deltas, finish
+  reasons, post-header error events, stream validation and disconnect
+  cancellation delegation.
+- Tests and runtime/build verification have not been run in this session.
+
+===============================================================================

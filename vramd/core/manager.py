@@ -940,6 +940,20 @@ class VRAMdManager:
             )
         return "requested"
 
+    def cancel_active_request(self) -> bool:
+        """Cooperatively cancel the current generation, if one is active."""
+        with self._active_cancel_lock:
+            request_id = self._active_cancel_request_id
+        if request_id is None:
+            return False
+        try:
+            return self.cancel_request(request_id) == "requested"
+        except RuntimeError:
+            # The request may have entered cleanup between the snapshot and
+            # cancellation. In that case there is no active generation left
+            # to interrupt and lifecycle cleanup must proceed normally.
+            return False
+
     # Cache operations.
 
     def get_cache_status(self) -> dict:

@@ -136,6 +136,10 @@ class FakeManager:
 
     def run(self, **kwargs):
         self.run_calls.append(kwargs)
+        on_token = kwargs.get("on_token")
+        if callable(on_token):
+            on_token("mock ")
+            on_token("answer")
         return InferenceResult(
             text="mock answer",
             prompt_tokens=4,
@@ -456,18 +460,106 @@ def test_model_unregistration_uses_manager(api_server):
     assert manager.unregistered == "demo"
 
 
-def test_streaming_is_rejected_explicitly(api_server):
+@pytest.mark.parametrize(
+    ("path", "payload", "expected_object", "choice_field"),
+    [
+        (
+            "/v1/chat/completions",
+            {"messages": [{"role": "user", "content": "Hello"}], "stream": True},
+            "chat.completion.chunk",
+            "delta",
+        ),
+        (
+            "/v1/completions",
+            {"prompt": "Hello", "stream": True},
+            "text_completion",
+            "text",
+        ),
+    ],
+)
+def test_streaming_completion_emits_sse_chunks(
+    api_server, path, payload, expected_object, choice_field
+):
+    request = urllib.request.Request(
+        api_server[2] + path,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers.get_content_type() == "text/event-stream"
+        assert response.headers.get("Transfer-Encoding") == "chunked"
+
+    data_lines = [
+        line[6:]
+        for line in body.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert data_lines[-1] == "[DONE]"
+    chunks = [json.loads(line) for line in data_lines[:-1]]
+    assert chunks
+    assert all(chunk["object"] == expected_object for chunk in chunks)
+    assert all(chunk["id"] == chunks[0]["id"] for chunk in chunks)
+    assert chunks[0]["model"] == "demo"
+    assert api_server[0].run_calls[0].get("on_token") is not None
+
+    streamed = [
+        chunk["choices"][0][choice_field]
+        for chunk in chunks[1:-1]
+    ]
+    if choice_field == "delta":
+        assert streamed == [{"content": "mock "}, {"content": "answer"}]
+        assert chunks[0]["choices"][0]["delta"] == {"role": "assistant"}
+        assert chunks[-1]["choices"][0]["delta"] == {}
+    else:
+        assert streamed == ["mock ", "answer"]
+        assert chunks[-1]["choices"][0]["text"] == ""
+    assert chunks[-1]["choices"][0]["finish_reason"] == "stop"
+
+
+def test_streaming_completion_reports_generation_errors_as_sse(api_server):
+    manager, _, base_url = api_server
+
+    def fail_run(**kwargs):
+        manager.run_calls.append(kwargs)
+        raise RuntimeError("mock generation failure")
+
+    manager.run = fail_run
+    request = urllib.request.Request(
+        base_url + "/v1/chat/completions",
+        data=json.dumps({
+            "messages": [{"role": "user", "content": "Hello"}],
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+
+    data_lines = [
+        line[6:]
+        for line in body.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert data_lines[-1] == "[DONE]"
+    error = json.loads(data_lines[-2])
+    assert error["error"]["message"] == "mock generation failure"
+
+
+def test_stream_flag_must_be_boolean(api_server):
     status, payload = request_json(
         api_server[2] + "/v1/chat/completions",
         method="POST",
         payload={
             "messages": [{"role": "user", "content": "Hello"}],
-            "stream": True,
+            "stream": "true",
         },
     )
-
     assert status == 400
-    assert "not implemented" in payload["error"]["message"]
+    assert "'stream' must be a boolean" in payload["error"]["message"]
     assert api_server[0].run_calls == []
 
 def test_api_authentication_key_path_loads_from_toml(tmp_path):

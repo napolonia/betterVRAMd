@@ -259,6 +259,7 @@ class BetterVRAMdAPI:
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "betterVRAMdAPI/0.1"
+            protocol_version = "HTTP/1.1"
 
             def setup(self) -> None:
                 super().setup()
@@ -309,6 +310,183 @@ class BetterVRAMdAPI:
                 )
                 self.end_headers()
                 self.wfile.write(body)
+
+            def _write_stream_frame(self, frame: bytes) -> bool:
+                """Write one HTTP chunk without buffering the SSE stream."""
+                try:
+                    self.wfile.write(f"{len(frame):X}\r\n".encode("ascii"))
+                    self.wfile.write(frame)
+                    self.wfile.write(b"\r\n")
+                    self.wfile.flush()
+                    return True
+                except OSError:
+                    return False
+
+            def _stream_completion(self, path: str, payload: dict[str, Any]) -> None:
+                """Stream OpenAI-compatible completion deltas as chunked SSE."""
+                stream = payload.get("stream", False)
+                if not isinstance(stream, bool):
+                    raise ApiRequestError(400, "'stream' must be a boolean.")
+                if not stream:
+                    raise ApiRequestError(400, "The SSE response path requires 'stream': true.")
+
+                model = payload.get("model")
+                if model is not None and (
+                    not isinstance(model, str) or not model.strip()
+                ):
+                    raise ApiRequestError(400, "'model' must be a non-empty string when supplied.")
+                options = _generation_options(
+                    payload, accept_max_completion_tokens=True
+                )
+                is_chat = path == "/v1/chat/completions"
+                if is_chat:
+                    messages = _validate_chat_messages(payload.get("messages"))
+                    prompt = None
+                else:
+                    prompt = payload.get("prompt")
+                    if not isinstance(prompt, str) or not prompt.strip():
+                        raise ApiRequestError(400, "'prompt' must be a non-empty string.")
+                    messages = None
+
+                response_model = model or owner.manager.get_default_model()
+                response_id = f"bettervramd-{time.time_ns()}"
+                created = int(time.time())
+
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Cache-Control", "no-cache, no-transform")
+                self.send_header("Connection", "keep-alive")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+
+                state = {"disconnected": False}
+
+                def disconnect() -> None:
+                    if state["disconnected"]:
+                        return
+                    state["disconnected"] = True
+                    cancel_active = getattr(owner.manager, "cancel_active_request", None)
+                    if callable(cancel_active):
+                        try:
+                            cancel_active()
+                        except Exception:
+                            logger.debug(
+                                "Could not cancel inference after SSE client disconnect",
+                                exc_info=True,
+                            )
+
+                def write_data(data: Any) -> bool:
+                    if state["disconnected"]:
+                        return False
+                    try:
+                        encoded = json.dumps(
+                            data,
+                            ensure_ascii=False,
+                            allow_nan=False,
+                            separators=(",", ":"),
+                        ).encode("utf-8")
+                        if self._write_stream_frame(b"data: " + encoded + b"\n\n"):
+                            return True
+                    except Exception:
+                        logger.exception("Could not encode an SSE response event")
+                    disconnect()
+                    return False
+
+                def write_done() -> None:
+                    if not state["disconnected"] and not self._write_stream_frame(
+                        b"data: [DONE]\n\n"
+                    ):
+                        disconnect()
+
+                if is_chat:
+                    first_choice = {
+                        "index": 0,
+                        "delta": {"role": "assistant"},
+                        "finish_reason": None,
+                    }
+                else:
+                    first_choice = {
+                        "index": 0,
+                        "text": "",
+                        "finish_reason": None,
+                    }
+                if not write_data({
+                    "id": response_id,
+                    "object": "chat.completion.chunk" if is_chat else "text_completion",
+                    "created": created,
+                    "model": response_model,
+                    "choices": [first_choice],
+                }):
+                    return
+
+                def emit_token(token: str) -> None:
+                    if not isinstance(token, str) or not token or state["disconnected"]:
+                        return
+                    if is_chat:
+                        choice = {
+                            "index": 0,
+                            "delta": {"content": token},
+                            "finish_reason": None,
+                        }
+                    else:
+                        choice = {
+                            "index": 0,
+                            "text": token,
+                            "finish_reason": None,
+                        }
+                    write_data({
+                        "id": response_id,
+                        "object": "chat.completion.chunk" if is_chat else "text_completion",
+                        "created": created,
+                        "model": response_model,
+                        "choices": [choice],
+                    })
+
+                try:
+                    run_options = dict(options)
+                    run_options["model"] = model
+                    run_options["on_token"] = emit_token
+                    if is_chat:
+                        run_options["messages"] = messages
+                    else:
+                        run_options["prompt"] = prompt
+                    result = owner.manager.run(**run_options)
+                    if not state["disconnected"]:
+                        if is_chat:
+                            final_choice = {
+                                "index": 0,
+                                "delta": {},
+                                "finish_reason": result.finish_reason or "stop",
+                            }
+                        else:
+                            final_choice = {
+                                "index": 0,
+                                "text": "",
+                                "finish_reason": result.finish_reason or "stop",
+                            }
+                        write_data({
+                            "id": response_id,
+                            "object": "chat.completion.chunk" if is_chat else "text_completion",
+                            "created": created,
+                            "model": response_model,
+                            "choices": [final_choice],
+                        })
+                        write_done()
+                except Exception as exc:
+                    logger.exception("Streaming API inference failed")
+                    if not state["disconnected"]:
+                        write_data({"error": {"message": str(exc)}})
+                        write_done()
+                finally:
+                    if not state["disconnected"]:
+                        try:
+                            self.wfile.write(b"0\r\n\r\n")
+                            self.wfile.flush()
+                        except OSError:
+                            disconnect()
 
             def _serve_static(self, path: str) -> None:
                 assets = {
@@ -415,7 +593,14 @@ class BetterVRAMdAPI:
                     if method == "GET":
                         result = self._get(path, parsed.query)
                     elif method == "POST":
-                        result = self._post(path, self._body())
+                        payload = self._body()
+                        if (
+                            path in {"/v1/chat/completions", "/v1/completions"}
+                            and payload.get("stream") is True
+                        ):
+                            self._stream_completion(path, payload)
+                            return
+                        result = self._post(path, payload)
                     elif method == "DELETE":
                         result = self._delete(path)
                     elif method == "PATCH":
@@ -590,8 +775,11 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _completion(self, path: str, payload: dict[str, Any]) -> Any:
-                if payload.get("stream", False):
-                    raise ApiRequestError(400, "Streaming responses are not implemented yet.")
+                stream = payload.get("stream", False)
+                if not isinstance(stream, bool):
+                    raise ApiRequestError(400, "'stream' must be a boolean.")
+                if stream:
+                    raise ApiRequestError(400, "Streaming requests must use the SSE response path.")
                 model = payload.get("model")
                 options = _generation_options(
                     payload, accept_max_completion_tokens=True

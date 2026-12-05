@@ -47,8 +47,10 @@ kept in page memory only and is not written to browser storage.
 
 ## Endpoints
 
-All responses use JSON. Errors have the form
-`{"error":{"message":"..."}}`. Request bodies are limited to 1 MiB.
+Non-streaming responses use JSON. Streaming completion requests use
+Server-Sent Events (SSE) over HTTP/1.1 chunked transfer encoding. JSON errors
+before a stream starts retain the normal API error envelope. Request bodies
+are limited to 1 MiB.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -176,23 +178,35 @@ must complete cleanup before reusing or editing resources. The dashboard offers
 an explicit recovery action when such a worker has no active model identity.
 
 The completion endpoints accept `model`, `max_tokens`, `temperature`,
-`top_p`, `stop`, `timeout` and `force`. Sampling options and timeouts are
-validated at the API boundary (`max_tokens` must be a positive integer,
-`temperature` non-negative, `top_p` between 0 and 1, and `timeout` positive).
-Chat completion accepts a
-`messages` array containing text-only objects with `role` and string `content`;
-supported roles are `system`, `developer`, `user` and `assistant`. Tool calls,
-extra message fields and multimodal content are rejected explicitly. Plain
-completion accepts a `prompt`. Streaming (`stream: true`) is explicitly
-rejected until streaming lifecycle semantics are implemented.
+`top_p`, `stop`, `timeout`, `force` and the boolean `stream` flag. Sampling
+options and timeouts are validated at the API boundary (`max_tokens` must be
+a positive integer, `temperature` non-negative, `top_p` between 0 and 1,
+and `timeout` positive). Chat completion accepts a `messages` array containing
+text-only objects with `role` and string `content`; supported roles are
+`system`, `developer`, `user` and `assistant`. Tool calls, extra message
+fields and multimodal content are rejected explicitly. Plain completion
+accepts a `prompt`.
+
+When `stream: true`, both completion endpoints return
+`text/event-stream` and emit OpenAI-style `data: {json}\n\n` events followed
+by `data: [DONE]`. Chat streams begin with an assistant-role delta, then
+content deltas, and finish with the backend finish reason. Plain completion
+streams emit text deltas and a final finish-reason chunk. The HTTP response
+uses chunked transfer encoding so token events are flushed as they arrive.
+If generation fails after headers have been sent, the stream receives an
+error event followed by the terminal marker. If the client disconnects during
+generation, betterVRAMd requests cooperative worker cancellation through the
+separate IPC control channel; normal manager cleanup and SLEEP 2.0 handling
+remain in force. Streaming is currently text-only; tool calls and multimodal
+media streaming are not part of this API slice.
 
 ## OpenAI compatibility scope
 
-The initial `/v1/chat/completions` and `/v1/completions` routes provide
-synchronous request/response shapes for basic clients. This is not yet a
-complete OpenAI API implementation: streaming, tool/function calls, logprobs,
-multiple choices, embeddings, model-list compatibility and full error/schema
-parity are not implemented.
+The `/v1/chat/completions` and `/v1/completions` routes provide synchronous
+request/response shapes when `stream` is false and SSE token streams when
+`stream` is true. This is not yet a complete OpenAI API implementation:
+tool/function calls, logprobs, multiple choices, embeddings, model-list
+compatibility and full error/schema parity are not implemented.
 
 ## Operational boundaries
 

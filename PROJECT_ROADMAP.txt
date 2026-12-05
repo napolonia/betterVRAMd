@@ -3890,3 +3890,26 @@ Placement parity review finding:
 Parser integrity follow-up:
 - Require at least one main-model row before returning a successful combined
   llama_cpp estimate; projector-only output is incomplete and fails closed.
+
+
+===============================================================================
+2026-12-05 SOURCE IMPLEMENTATION — HTTP API SSE COMPLETIONS
+===============================================================================
+
+Implemented on betterVRAMd branch vmm-sleep-wake:
+- OpenAI-style SSE token streaming for /v1/chat/completions and
+  /v1/completions using the existing manager/backend streaming callbacks.
+- Chunked HTTP response framing, terminal [DONE] marker and finish reasons.
+- Post-header error events and cooperative cancellation when an SSE client
+  disconnects. The worker's separate cancellation channel is used; the
+  inference IPC stream is never closed to interrupt generation.
+- Mock API and manager regression tests authored; not executed.
+- HTTP API documentation updated. No model, worker, build, test or GPU
+  operation was run.
+
+NEXT SOURCE-ONLY FOLLOW-UP:
+- Add streaming consumption to browser chat using fetch() and incremental
+  SSE parsing, preserving the existing non-streaming path for unsupported
+  environments and keeping request-history persistence/restore coherent.
+- Continue to defer tests and all runtime/GPU verification until requested.
+===============================================================================

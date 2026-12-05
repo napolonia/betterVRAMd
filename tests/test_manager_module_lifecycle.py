@@ -949,3 +949,27 @@ def test_cancelled_generation_runs_sleep_cleanup_without_aborting_worker(manager
     manager.lifecycle.sleep_model.assert_called_once_with("example")
     manager.lifecycle.abort_model.assert_not_called()
     manager.scheduler.mark_cancelled.assert_called_once_with(7)
+
+
+def test_cancel_active_request_delegates_to_current_request(manager):
+    manager._active_cancel_request_id = 42
+    manager.cancel_request = Mock(return_value="requested")
+
+    assert manager.cancel_active_request() is True
+    manager.cancel_request.assert_called_once_with(42)
+
+
+def test_cancel_active_request_returns_false_when_no_request_is_active(manager):
+    manager._active_cancel_request_id = None
+    manager.cancel_request = Mock()
+
+    assert manager.cancel_active_request() is False
+    manager.cancel_request.assert_not_called()
+
+
+def test_cancel_active_request_ignores_request_that_entered_cleanup(manager):
+    manager._active_cancel_request_id = 42
+    manager.cancel_request = Mock(side_effect=RuntimeError("already cleaning up"))
+
+    assert manager.cancel_active_request() is False
+    manager.cancel_request.assert_called_once_with(42)
