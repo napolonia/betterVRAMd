@@ -154,10 +154,10 @@ def test_backend_streams_text_deltas_and_returns_final_completion_metadata():
     def stream_response(command, payload, *, timeout, on_chunk):
         assert command == "completion"
         assert payload["stream"] is True
-        on_chunk('data: {"content":"Hello","stop":false}\\n')
-        on_chunk('\\ndata: {"content":"Hello!","stop":true,"tokens_evaluated":3,'
+        on_chunk('data: {"content":"Hello","stop":false}\n')
+        on_chunk('\ndata: {"content":"Hello!","stop":true,"tokens_evaluated":3,'
                  '"tokens_predicted":2,"stop_type":"eos",'
-                 '"timings":{"prompt_ms":4,"predicted_ms":6}}\\n\\n')
+                 '"timings":{"prompt_ms":4,"predicted_ms":6}}\n\n')
         return {"streamed": True}
 
     client.request_stream.side_effect = stream_response
@@ -180,7 +180,7 @@ def test_backend_rejects_stream_without_final_completion_event():
     backend, client = make_backend()
 
     def stream_response(command, payload, *, timeout, on_chunk):
-        on_chunk('data: {"content":"partial","stop":false}\\n\\n')
+        on_chunk('data: {"content":"partial","stop":false}\n\n')
         return {"streamed": True}
 
     client.request_stream.side_effect = stream_response
