@@ -484,6 +484,37 @@ def test_queue_worker_retains_unexpected_execution_error(api_server):
     assert not worker.is_alive()
 
 
+def test_queue_worker_does_not_report_execution_error_after_shutdown():
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocked_execution():
+        entered.set()
+        assert release.wait(timeout=2)
+        raise RuntimeError("manager is stopping")
+
+    manager.execute_next = blocked_execution
+    api._queue_wakeup.set()
+    worker = threading.Thread(target=api._run_queue_worker, daemon=True)
+    worker.start()
+    try:
+        assert entered.wait(timeout=2)
+        api._worker_stop.set()
+        release.set()
+        worker.join(timeout=2)
+    finally:
+        api._worker_stop.set()
+        api._queue_wakeup.set()
+        release.set()
+        worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert api._worker_last_error is None
+    assert api._worker_last_error_at is None
+
+
 def test_queue_worker_retries_after_unexpected_error_without_new_submission():
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
