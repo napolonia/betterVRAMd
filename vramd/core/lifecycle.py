@@ -59,9 +59,12 @@ class LifecycleController:
         if pool is None:
             return getattr(self, "worker", None)
         worker = pool.get(name)
+        current = getattr(self, "worker", None)
+        if worker is None and name == getattr(self, "_active_model", None) and current is not None:
+            pool.add(name, current)
+            worker = current
         if worker is None and create:
             # Reuse the original eagerly-created worker for the first model.
-            current = getattr(self, "worker", None)
             if current is not None and not pool.models():
                 pool.add(name, current)
                 worker = current
@@ -101,7 +104,8 @@ class LifecycleController:
             }
             worker = self._worker_for(name, create=False)
             if (
-                name in cached_names
+                name == self._active_model
+                or name in cached_names
                 or (worker is not None and worker.process is not None)
                 or (worker is not None and worker.is_running)
             ):
@@ -432,7 +436,12 @@ class LifecycleController:
 
             # A quarantined or dead retained worker cannot be reused.
             if worker.is_quarantined or (
-                worker.process is not None and not worker.is_running
+                worker.process is not None
+                and not worker.is_running
+                and (
+                    getattr(self, "worker_pool", None) is not None
+                    or self._has_tracked_worker()
+                )
             ):
                 self._unload_model(name)
                 worker = self._worker_for(name)
@@ -469,12 +478,20 @@ class LifecycleController:
             if worker.is_running and not worker.is_quarantined and worker.backend is not None:
                 if not worker.is_asleep:
                     self._active_model = name
-                    self._active_gpu_layers = self._model_gpu_layers.get(name)
-                    self._active_gpu_policy = self._model_gpu_policy.get(name)
+                    self._active_gpu_layers = getattr(self, "_model_gpu_layers", {}).get(
+                        name, self._active_gpu_layers
+                    )
+                    self._active_gpu_policy = getattr(self, "_model_gpu_policy", {}).get(
+                        name, self._active_gpu_policy
+                    )
                     return worker.backend
 
-                retained_layers = self._model_gpu_layers.get(name)
-                retained_policy = self._model_gpu_policy.get(name)
+                retained_layers = getattr(self, "_model_gpu_layers", {}).get(
+                    name, self._active_gpu_layers
+                )
+                retained_policy = getattr(self, "_model_gpu_policy", {}).get(
+                    name, self._active_gpu_policy
+                )
                 if (
                     retained_policy == gpu
                     and retained_layers is not None
@@ -549,7 +566,10 @@ class LifecycleController:
                 raise RuntimeError(f"Model '{name}' has no associated worker.")
             worker.quarantine(reason)
             try:
-                self._unload_model(name)
+                if not hasattr(self, "registry") or getattr(self, "worker_pool", None) is None:
+                    self.shutdown()
+                else:
+                    self._unload_model(name)
             except Exception as cleanup_error:
                 raise RuntimeError(
                     "Inference failed; worker is quarantined and cleanup "
@@ -579,7 +599,10 @@ class LifecycleController:
                     name,
                 )
                 try:
-                    self._unload_model(name)
+                    if not hasattr(self, "registry") or getattr(self, "worker_pool", None) is None:
+                        self.shutdown()
+                    else:
+                        self._unload_model(name)
                 except Exception as cleanup_error:
                     raise RuntimeError(
                         "Model sleep failed and full worker unload "
@@ -605,8 +628,8 @@ class LifecycleController:
                 self._active_gpu_layers = None
                 self._active_gpu_policy = None
                 self.worker = None
-            self._model_gpu_layers.pop(name, None)
-            self._model_gpu_policy.pop(name, None)
+            getattr(self, "_model_gpu_layers", {}).pop(name, None)
+            getattr(self, "_model_gpu_policy", {}).pop(name, None)
 
             cached_names = {
                 item["name"]
@@ -708,8 +731,8 @@ class LifecycleController:
             self._active_model = None
             self._active_gpu_layers = None
             self._active_gpu_policy = None
-            self._model_gpu_layers.clear()
-            self._model_gpu_policy.clear()
+            getattr(self, "_model_gpu_layers", {}).clear()
+            getattr(self, "_model_gpu_policy", {}).clear()
             self.worker = None
 
             # Only reached after every worker has stopped successfully.
