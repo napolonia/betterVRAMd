@@ -159,3 +159,15 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Fixed a null CPU backend-device key in MTMD estimate output and enabled the worker-matching `--no-kv-unified` argument for fit-params.
 - Verified that zero GPU layers moves MMProj to Host, while main-model CUDA compute memory remains in the estimate. Missing projector rows remain unknown, not zero.
 - All 13 estimator mock tests passed. No server, model weights, or inference were started.
+
+
+## 2026-12-05 — Browser smoke testing and SSE asset route fix
+
+- Started the standalone API service with the user's existing local `api.enabled = true` preference and exercised the dashboard in headless Chrome 158; no model was loaded.
+- The first browser load exposed that `/assets/streaming.js` was present in the static asset map but missing from the GET allowlist. Added the route and a regression test that checks the HTML reference and served helper content; pushed as `b0fe081`.
+- Repeated the browser load: the page reported API connected, both registered models rendered, and style.css, request-history.js, streaming.js, and app.js all returned HTTP 200.
+- Verified Inspect and Estimate progress labels and populated result panels against the real API; the supplementary estimate completed without model weight allocation.
+- Verified local image selection, preview and removal. With synthetic fetch responses, confirmed mixed text/image ordering and image-only messages use the non-streaming path.
+- With a synthetic SSE response, verified incremental token display, Cancel visibility, partial output retention, cancellation notice, and control restoration. This did not contact the inference worker.
+- Re-ran the focused suite: 170 passed. Re-ran the full Python suite: 367 passed. Node streaming parser tests, all 5 request-history tests, JavaScript syntax checks, and Python compileall passed.
+- Live model inference, active worker cancellation, and GPU image inference remain untested.

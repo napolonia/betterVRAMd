@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-05  
-**betterVRAMd source baseline reviewed:** c82736d (branch vmm-sleep-wake)
+**betterVRAMd source baseline reviewed:** b0fe081 (branch vmm-sleep-wake)
 **llama.cpp source baseline reviewed:** 1c6ef85 (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -21,7 +21,7 @@ This document is the current status source. A feature is not considered verified
 | --- | --- | --- |
 | Model registry and default model | Implemented | Persistent manifest; registration is independent of load; optional projector association is persisted. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
-| Dashboard Inspect/Estimate feedback | Implemented; mock-tested | In-button progress, inline errors, and result-panel scrolling; static regression test passes. Browser interaction remains unverified. |
+| Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
 | Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Runtime overhead remains incomplete. |
 | llama.cpp supplementary estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built from the current custom fork and completed Qwen3.5 + mmproj no-allocation estimates. The Python estimator reports main-model and projector totals separately; all 13 estimator tests pass. Zero GPU layers moves projector weights to Host, although the main-model compute estimate still includes CUDA compute memory. |
 | Lifecycle and worker pool | Implemented | One awake model at a time; configurable retained sleeping workers; LRU eviction only for confirmed sleeping workers. |
@@ -29,9 +29,9 @@ This document is the current status source. A feature is not considered verified
 | Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
 | CLI multimodal image input | Source implemented | Repeated --image for run; /image for the next interactive chat turn. No audio/video input. |
 | HTTP API text streaming | Mock-tested | SSE completion/chat responses and cooperative cancellation; request-scoped disconnect regression covers disconnect before request-ID registration. Focused API/media/manager/worker tests and full Python suite pass. |
-| Browser text streaming and cancellation | Parser mock-tested; browser validation pending | Incremental SSE parsing, non-streaming fallback, and cancel action. Node parser/history tests pass. Queued/preparing/generating cancellation is implemented; active cancellation uses request-scoped worker control IPC and preserves the worker/model. Live CUDA cancellation and browser acceptance remain unverified. |
+| Browser text streaming and cancellation | Browser UI-tested with synthetic SSE | Headless Chrome received synthetic SSE chunks, displayed partial output, exposed Cancel, and preserved partial text with a cancelled state after abort. Live backend streaming and worker cancellation remain unverified. |
 | HTTP API image input | Mock-tested | Base64 JPEG/PNG/WebP data URLs only; non-streaming chat path. Focused media/API tests pass. |
-| Browser image attachments | Source implemented; browser validation pending | Local files, previews/removal, image-only turns; image-bearing history is not restored after page reload. |
+| Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live image inference remains unverified; image-bearing history is not restored after page reload. |
 | Request queue/history | Implemented and tested in earlier baseline | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
 | Model-provided thinking/final channel separation and Thinking toggle | Not implemented | Planned: preserve explicit reasoning-channel metadata through worker/API/UI, display it separately from the final answer, and provide a capability-aware per-request Thinking toggle only where the model/template can genuinely switch modes. | 
@@ -56,12 +56,13 @@ This document is the current status source. A feature is not considered verified
 
 ### betterVRAMd Python and browser tooling
 
-- Latest full Python suite: **366 passed** on 2026-12-05, including the SSE/image-input implementation slice.
-- Focused API/media/manager/worker IPC/CLI streaming/dashboard suite: **169 passed**.
-- Node streaming parser mock tests passed; all **5** Node request-history tests passed.
-- Python compileall and Node syntax checks for app.js, streaming.js, and request-history.js passed.
-- The end-to-end mock socket regression now verifies that an SSE disconnect before request-ID registration cancels only the request subsequently reported to that stream; the global cancellation path is guarded against.
-- These are mock/source validation results. Browser interaction, live CUDA cancellation, image inference, and model/GPU behavior were not exercised.
+- Latest full Python suite: **367 passed** on 2026-12-05.
+- Focused API/media/manager/worker IPC/CLI streaming/dashboard suite: **170 passed**.
+- Node streaming parser mock tests passed; all **5** Node request-history tests passed. Python compileall and Node syntax checks for app.js, streaming.js, and request-history.js passed.
+- The end-to-end mock socket regression verifies that an SSE disconnect before request-ID registration cancels only the request subsequently reported to that stream; the global cancellation path is guarded against.
+- Headless Chrome 158 loaded the dashboard with API connected, both registered models visible, and all four CSS/JavaScript assets returning HTTP 200. This exposed and verified the fix for the missing `/assets/streaming.js` GET allowlist entry.
+- Browser smoke checks verified Inspect/Estimate progress and result panels; image selection, preview/removal, mixed and image-only payload ordering; and synthetic SSE token streaming/cancellation. The chat transport was stubbed for streaming and image submission, so these checks do not imply live model inference.
+- No model weights were loaded and no inference or live worker cancellation was performed.
 
 ### Private IPC and text inference
 
@@ -110,14 +111,14 @@ Not accepted:
 The Commander checkout was safely fast-forwarded on 2026-12-05:
 
 - The branch was first synchronized from `b14ebdd` to `e29911b`, preserving all eight pre-sync local modifications in the named stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`.
-- It was subsequently fast-forwarded from `9d59f89` to the current branch head `c82736d2c33074c633098305b3172da571856537`; no reset, clean, merge, or rebase was used.
+- It was subsequently fast-forwarded from `9d59f89` to `c82736d`, then advanced with the tested SSE/API commits to current head `b0fe081ef3211ad68ece47daf1038bf7f981347e`; no reset, clean, merge, or rebase was used.
 - The local `config/default.toml` preference `api.enabled = true` remains an uncommitted local-only override; the committed default remains `false`.
 - The original stash and patch backup remain untouched.
 
 ## Current limitations
 
 1. Multimodal image inference after WAKE is not hardware-accepted.
-2. Browser attachment and streaming behavior still needs browser validation.
+2. Live backend streaming, active worker cancellation, and image inference remain unverified; browser UI paths were exercised with synthetic transport.
 3. The supplementary MMProj estimate is build- and estimate-verified; the no-allocation output does not replace runtime accounting.
 4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
 5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead.

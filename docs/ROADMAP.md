@@ -19,20 +19,20 @@ The current betterVRAMd branch contains:
 - Bounded API image input and local browser image attachments.
 - Image-bearing conversations use non-streaming inference; text-only conversations use SSE.
 
-The latest implementation slice has passed its focused and full mock-test suites. The request-scoped SSE disconnect regression exercises the race where the client disconnects before the manager reports the request ID. Browser acceptance and live model/GPU behavior remain separate.
+The latest implementation slice has passed its focused and full mock-test suites and a headless-browser UI smoke test. The request-scoped SSE disconnect regression exercises the race where the client disconnects before the manager reports the request ID. Live model/GPU behavior remains separate.
 
 Completed validation:
-1. Focused API, media, manager, worker IPC, CLI streaming, and dashboard tests: 169 passed.
-2. Full Python suite: 366 passed.
+1. Focused API, media, manager, worker IPC, CLI streaming, and dashboard tests: 170 passed.
+2. Full Python suite: 367 passed.
 3. Node SSE parser tests and all 5 request-history tests passed; Python compileall and browser JavaScript syntax checks passed.
+4. Headless Chrome verified asset delivery, Inspect/Estimate result panels, image preview/removal, mixed and image-only request payloads, and synthetic SSE streaming/cancellation. The streaming helper asset allowlist defect found during this check was fixed in `b0fe081`.
 
 Remaining:
-1. Validate browser text streaming, cancellation, image attachment validation, image-only turns, and mixed text/image ordering.
-2. Keep model/GPU image inference and live CUDA cancellation as separate approval-gated tests.
+1. Keep live backend streaming, worker cancellation, model inference, and GPU image inference as separate approval-gated acceptance tests.
 
 ## Completed — supplementary MMProj estimate validation
 
-- Safely fast-forwarded the custom llama.cpp checkout to `02a63f3`, built `llama-fit-params` with CUDA 12.6 / SM 6.1, and pushed the CPU-placement fix as `1c6ef85`.
+- Safely fast-forwarded the custom llama.cpp checkout to `02a63f3`, built `llama-fit-params` with CUDA 12.6 / SM 6.1, and pushed the CPU-placement fix as `1c6ef85` (validation docs at `32d2944`).
 - The fit-params tool now accepts `--no-kv-unified`, matching the managed worker's context arguments. CPU-backed MTMD memory entries (including null CPU compute-device keys) are normalized and aggregated as Host rather than dereferencing a null device.
 - Estimate-only Qwen3.5 + BF16 mmproj invocations succeeded at 8 GPU layers and zero GPU layers. The Python estimator consumed both outputs.
 - Zero GPU layers reports projector memory as Host (867 MiB) and projector VRAM as 0 MiB. Main-model model weights are Host-resident, but the estimate still includes 1,002 MiB CUDA compute memory; zero GPU layers must not be interpreted as zero total VRAM use.
@@ -65,17 +65,22 @@ Do not call multimodal SLEEP/WAKE hardware-accepted until post-WAKE image infere
 
 ## Priority 5 — Browser and dashboard acceptance
 
-Validate the latest dashboard changes in the user's browser, including:
+Completed browser smoke checks using headless Chrome 158 and the running API service, without loading model weights:
 
-- Inspect and Estimate progress/error feedback.
-- Projector association visibility and editing.
-- Load, wake, switch, recover, and unload confirmations/state labels.
-- Inspect/Estimate in-button progress, inline errors, and result-panel scrolling are implemented; validate them in the browser.
-- Projector path visibility and worker launch logging of model/mmproj paths are implemented; validate the displayed paths and logs.
-- Request history pagination and queue diagnostics.
-- Text streaming cancellation and local image attachment controls.
+- Dashboard connected successfully; both registered models and runtime/resource panels rendered.
+- Inspect and Estimate actions showed progress labels and populated the model-details panel. The Estimate action completed the initial resource estimate and supplementary llama-fit-params no-allocation estimate.
+- Local image selection produced a preview; removal cleared the attachment state.
+- Synthetic chat transport verified mixed text-plus-image ordering and image-only payloads both use the non-streaming request path.
+- Synthetic SSE transport verified incremental text rendering, visible cancellation control, partial output preservation, and restoration of controls after cancellation.
+- All dashboard CSS/JavaScript assets returned HTTP 200. This uncovered a missing `/assets/streaming.js` entry in the public static GET allowlist; the route and regression test were added in commit `b0fe081`.
 
-No model needs to be loaded for purely static UI validation. Keep live inference checks separate.
+Remaining:
+
+- Validate projector association editing and its persisted state against a real mmproj association.
+- Validate load, wake, switch, recover, and unload confirmations/state labels, plus request-history pagination and queue diagnostics.
+- Live backend streaming, actual worker cancellation, and image inference remain separate model/runtime acceptance tests.
+
+No model was loaded for the browser checks. The synthetic transport checks exercise browser behavior, not actual inference completion.
 
 ## Deferred
 
