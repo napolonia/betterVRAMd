@@ -2677,3 +2677,16 @@ inference. Live worker/model/GPU validation remains separately gated.
   history tests: 3 passed. JS syntax, Python compileall and git diff --check
   passed.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API TRANSPORT FAILURE HANDLING — CLIENT DISCONNECTS
+===============================================================================
+
+- Broken-pipe, reset and timeout exceptions from client transport are now
+  handled as disconnects rather than triggering a second error response.
+  Active request accounting remains protected by the dispatch finally block.
+- Added a raw-socket disconnect-during-handler regression.
+- API focused tests: 63 passed; full Python suite: 249 passed; Node request
+  history tests: 3 passed. JS syntax, Python compileall and git diff --check
+  passed.
+===============================================================================

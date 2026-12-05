@@ -3773,3 +3773,25 @@ Keep live worker/model/GPU validation separately gated.
   Python compileall and git diff --check passed.
 - No inference worker, model process, build or GPU operation was started.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API TRANSPORT FAILURE HANDLING — CLIENT DISCONNECTS
+===============================================================================
+
+- A client can disconnect while a manager operation is still running. When
+  response transmission then fails, the handler previously risked treating
+  the socket exception as an application error and attempting a second 500
+  response on the already-broken connection.
+- Active dispatch now treats broken-pipe, connection-reset and socket-timeout
+  exceptions as transport failures, logs them at debug level, and still
+  releases active-request accounting in the existing finally block. Shutdown
+  rejection writes use the same bounded handling.
+- Added a raw-socket regression that disconnects while a mocked manager
+  handler is blocked, then releases the handler and verifies active accounting
+  returns to zero.
+- API focused tests: **63 passed**.
+- Full Python suite: **249 passed**.
+- Node request-history tests: **3 passed**; dashboard/helper JavaScript syntax,
+  Python compileall and git diff --check passed.
+- No inference worker, model process, build or GPU operation was started.
+===============================================================================

@@ -382,12 +382,20 @@ class BetterVRAMdAPI:
                     # Never hold the admission condition while writing to a
                     # client socket; a slow/disconnected client must not block
                     # shutdown from observing or draining request state.
-                    self._send(503, {
-                        "error": {"message": "The API is shutting down."}
-                    })
+                    try:
+                        self._send(503, {
+                            "error": {"message": "The API is shutting down."}
+                        })
+                    except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                        logger.debug("API client disconnected during shutdown rejection")
                     return
                 try:
                     self._dispatch_active(method)
+                except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                    # Client disconnects are transport failures, not API
+                    # application failures. Do not attempt a second response
+                    # or let a handler thread emit an unhandled traceback.
+                    logger.debug("API client disconnected before response completed")
                 finally:
                     with owner._request_condition:
                         owner._active_requests -= 1

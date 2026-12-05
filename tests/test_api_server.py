@@ -1037,3 +1037,34 @@ def test_api_rejects_ambiguous_or_unsupported_request_framing(
         assert api._request_condition.wait_for(
             lambda: api._active_requests == 0, timeout=2
         )
+
+
+def test_client_disconnect_during_handler_does_not_leak_active_request(api_server):
+    manager, api, _ = api_server
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocked_status():
+        entered.set()
+        assert release.wait(timeout=3)
+        return manager.status
+
+    manager.get_status = blocked_status
+    host, port = api.address
+    client = socket.create_connection((host, port), timeout=2)
+    client.sendall(
+        b"GET /v1/status HTTP/1.1\r\n"
+        b"Host: localhost\r\n"
+        b"Connection: close\r\n\r\n"
+    )
+    try:
+        assert entered.wait(timeout=2)
+        client.close()
+        release.set()
+        with api._request_condition:
+            assert api._request_condition.wait_for(
+                lambda: api._active_requests == 0, timeout=2
+            )
+    finally:
+        release.set()
+        client.close()
