@@ -38,7 +38,7 @@ def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_out
     assert "supports_thinking_toggle" in app
     assert "betterVRAMd.chatThinkingPreferences.v1" in app
     assert 'onEvent("thinking", reasoning)' in app
-    assert 'className = "chat-thinking"' in app
+    assert 'addText(node, "details", "", "chat-thinking")' in app
     assert "reasoning_content" in streaming
     assert "request.result.reasoning_text" in history
     assert ".chat-thinking-content" in styles
