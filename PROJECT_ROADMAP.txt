@@ -3731,3 +3731,13 @@ Next actions:
 4. Test repeated cycles and insufficient projector-load VRAM; confirm
    quarantine and full-unload recovery.
 ===============================================================================
+
+
+Follow-up hardening and verification — 2026-12-05:
+- Slot cleanup now skips slots whose per-slot llama context was never
+  initialized, protecting destroy/recovery after partial load_model() failure.
+- Rebuilt CUDA llama-server and test-server-component at SM 6.1; build and
+  component test passed.
+- Full betterVRAMd Python suite: 336 passed.
+- This remains compile/mock verification only; live multimodal GPU
+  acceptance is still pending.
