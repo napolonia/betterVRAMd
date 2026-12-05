@@ -64,7 +64,7 @@ def _validate_chat_messages(messages: Any) -> list[dict[str, str]]:
             )
         role = message.get("role")
         content = message.get("content")
-        if role not in supported_roles:
+        if not isinstance(role, str) or role not in supported_roles:
             raise ApiRequestError(
                 400,
                 f"Message {index} has an unsupported role. Use system, "
