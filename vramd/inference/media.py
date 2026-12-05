@@ -31,6 +31,15 @@ class ImageInput:
     mime_type: str
     data: bytes = field(repr=False)
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.path, Path):
+            raise TypeError("ImageInput.path must be a Path.")
+        if not isinstance(self.data, bytes) or not self.data:
+            raise TypeError("ImageInput.data must be non-empty bytes.")
+        detected = _detect_image_mime(self.data)
+        if self.mime_type != detected:
+            raise ImageInputError("ImageInput MIME type does not match its image data.")
+
     @property
     def size_bytes(self) -> int:
         return len(self.data)
