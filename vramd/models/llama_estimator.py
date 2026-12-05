@@ -88,11 +88,13 @@ class LlamaCppMemoryEstimator:
         mmproj_path: str | Path | None = None,
         parallel_requests: int = 1,
     ) -> dict[str, Any]:
-        """Measure llama.cpp model/context buffers with no tensor allocation.
+        """Measure main-model and optional MTMD projector memory without weights allocation.
 
         The helper initializes llama.cpp's backend and reads model metadata,
         but uses llama.cpp's no-allocation model path. It does not start the
-        inference worker or load model weights into RAM/VRAM.
+        inference worker or load model/projector tensor weights into RAM/VRAM.
+        MTMD reports the projector and its compute buffers as aggregate
+        per-device totals.
         """
         projector_included = mmproj_path is None
         executable = self._executable()
