@@ -475,23 +475,20 @@ class LifecycleController:
                         name, compatibility,
                     )
 
+            wake_failed = False
+            retained_layers = getattr(self, "_model_gpu_layers", {}).get(
+                name, self._active_gpu_layers
+            )
+            retained_policy = getattr(self, "_model_gpu_policy", {}).get(
+                name, self._active_gpu_policy
+            )
             if worker.is_running and not worker.is_quarantined and worker.backend is not None:
                 if not worker.is_asleep:
                     self._active_model = name
-                    self._active_gpu_layers = getattr(self, "_model_gpu_layers", {}).get(
-                        name, self._active_gpu_layers
-                    )
-                    self._active_gpu_policy = getattr(self, "_model_gpu_policy", {}).get(
-                        name, self._active_gpu_policy
-                    )
+                    self._active_gpu_layers = retained_layers
+                    self._active_gpu_policy = retained_policy
                     return worker.backend
 
-                retained_layers = getattr(self, "_model_gpu_layers", {}).get(
-                    name, self._active_gpu_layers
-                )
-                retained_policy = getattr(self, "_model_gpu_policy", {}).get(
-                    name, self._active_gpu_policy
-                )
                 if (
                     retained_policy == gpu
                     and retained_layers is not None
@@ -517,16 +514,11 @@ class LifecycleController:
                             self._active_gpu_policy = retained_policy
                             return worker.backend
                         except Exception:
+                            wake_failed = True
                             logger.exception(
                                 "Wake failed for model %s; replacing only its worker",
                                 name,
                             )
-                # A changed placement or failed wake requires a fresh worker.
-                self._unload_model(name)
-                worker = self._worker_for(name)
-                if worker is None:
-                    raise RuntimeError("Could not create a replacement model worker.")
-                self.worker = worker
 
             estimate = self.select_model_configuration(
                 name=name, budget=budget, gpu=gpu
@@ -536,6 +528,19 @@ class LifecycleController:
                     "Selected model configuration is not feasible "
                     "under the current resource budget."
                 )
+
+            # Only discard a retained process after the replacement placement
+            # has passed resource admission. If it is already sleeping, this
+            # does not release any other model's resources.
+            if worker.is_running and worker.is_asleep:
+                if wake_failed and getattr(self, "worker_pool", None) is None:
+                    self.shutdown()
+                else:
+                    self._unload_model(name)
+                worker = self._worker_for(name)
+                if worker is None:
+                    raise RuntimeError("Could not create a replacement model worker.")
+                self.worker = worker
 
             try:
                 backend = self._load_with_recovery(
