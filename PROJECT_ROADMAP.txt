@@ -266,10 +266,11 @@ The initial manager-backed HTTP API is implemented in vramd/api:
 - Mock-only HTTP tests; no model load or inference was performed.
 
 NEXT ACTION:
-    Continue implementation toward the browser interface, beginning with
-    a usable frontend that consumes the HTTP API. Expand API coverage as
-    frontend needs emerge. Keep mock tests and Python compilation in the
-    normal development loop. Defer real model/runtime/inference testing.
+    The first browser dashboard is now served by the HTTP API at "/".
+    Continue improving the frontend: model estimates, configuration
+    inspection/editing, richer queue/request details and usability. Keep
+    all actions on the API/manager path and add mock/static tests. Defer
+    real model/runtime/inference testing.
 
 ---------------------------------------------------------------------
 
@@ -1879,3 +1880,31 @@ NEXT:
 - Build the browser interface against the API.
 - Continue mock-based API/frontend integration tests.
 - Keep live model/runtime verification deferred.
+
+
+===============================================================================
+2026-12-05 IMPLEMENTATION UPDATE — INITIAL BROWSER DASHBOARD
+===============================================================================
+
+Added a same-origin browser dashboard under vramd/web:
+- Application and active-model status cards.
+- RAM/VRAM usage and manager-calculated safe allocation budgets.
+- Model registration, default selection, load/wake, unload and unregister.
+- Structured chat using the manager-backed chat completion route.
+- Queue/request inspection and cancellation of queued requests.
+- Periodic status/resource refresh.
+- Optional bearer-token entry held only in page memory.
+- Static assets are served from the API origin with a restrictive
+  same-origin Content Security Policy and nosniff/referrer headers.
+- Browser assets do not use external scripts, fonts or services.
+
+Validation:
+- HTTP/API focused tests: 18 passed.
+- Full Python suite: 142 passed.
+- JavaScript syntax check (node --check): passed.
+- Python compileall and git diff --check: passed.
+- No model load, inference, real worker process or GPU operation.
+
+NEXT:
+Continue browser functionality and improve the management workflow before
+moving into runtime verification.
