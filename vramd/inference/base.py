@@ -37,10 +37,13 @@ class InferenceResult:
     completion_tokens: int | None = None
     total_duration_seconds: float | None = None
     finish_reason: str | None = None
+    reasoning_text: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
             raise TypeError("Result text must be a string.")
+        if not isinstance(self.reasoning_text, str):
+            raise TypeError("Result reasoning_text must be a string.")
 
         for field_name in (
             "prompt_tokens",
@@ -114,12 +117,16 @@ class InferenceBackend(ABC):
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        thinking: bool | None = None,
         on_token: Callable[[str], None] | None = None,
+        on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
         """Generate from structured messages using a plain-text fallback.
 
         Backends with native chat-template support should override this.
         """
+        if thinking is not None:
+            raise InferenceRequestError("This backend does not support a per-request thinking mode.")
         if not messages:
             raise ValueError("messages cannot be empty.")
         if any(not isinstance(message.get("content"), str) for message in messages):
@@ -137,6 +144,8 @@ class InferenceBackend(ABC):
         }
         if on_token is not None:
             options["on_token"] = on_token
+        if on_event is not None and on_token is None:
+            options["on_token"] = lambda text: on_event("content", text)
         return self.generate(transcript, **options)
 
     @abstractmethod
