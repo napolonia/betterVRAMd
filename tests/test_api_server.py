@@ -1318,3 +1318,96 @@ def test_client_disconnect_during_handler_does_not_leak_active_request(api_serve
     finally:
         release.set()
         client.close()
+
+
+PNG_1X1_BASE64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+)
+
+
+def test_non_streaming_chat_accepts_bounded_image_data_url(api_server):
+    manager, _, base = api_server
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Describe this image."},
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": "data:image/png;base64," + PNG_1X1_BASE64,
+                            "detail": "auto",
+                        },
+                    },
+                    {"type": "text", "text": "Keep it brief."},
+                ],
+            }],
+        },
+    )
+
+    assert status == 200
+    parts = manager.run_calls[0]["messages"][0]["content"]
+    assert [part["type"] for part in parts] == ["text", "image_file", "text"]
+    image = parts[1]
+    assert image["mime_type"] == "image/png"
+    assert image["size_bytes"] == 68
+    assert len(image["sha256"]) == 64
+    assert not Path(image["path"]).exists()
+    assert "base64" not in repr(manager.run_calls[0]["messages"])
+
+
+@pytest.mark.parametrize(
+    ("url", "error_fragment"),
+    [
+        ("https://example.com/image.png", "remote image URLs are disabled"),
+        ("data:image/png;base64,%%%not-base64%%%", "invalid base64"),
+        (
+            "data:image/jpeg;base64," + PNG_1X1_BASE64,
+            "declares image/jpeg but contains image/png",
+        ),
+    ],
+)
+def test_non_streaming_chat_rejects_unsafe_image_data_urls(
+    api_server, url, error_fragment
+):
+    status, payload = request_json(
+        api_server[2] + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{
+                "role": "user",
+                "content": [{
+                    "type": "image_url",
+                    "image_url": {"url": url},
+                }],
+            }],
+        },
+    )
+    assert status == 400
+    assert error_fragment in payload["error"]["message"]
+    assert api_server[0].run_calls == []
+
+
+def test_streaming_chat_rejects_image_input_until_image_streaming_is_supported(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "stream": True,
+            "messages": [{
+                "role": "user",
+                "content": [{
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "data:image/png;base64," + PNG_1X1_BASE64,
+                    },
+                }],
+            }],
+        },
+    )
+    assert status == 400
+    assert "streaming image input is not implemented" in payload["error"]["message"]
+    assert api_server[0].run_calls == []

@@ -51,7 +51,7 @@ kept in page memory only and is not written to browser storage.
 Non-streaming responses use JSON. Streaming completion requests use
 Server-Sent Events (SSE) over HTTP/1.1 chunked transfer encoding. JSON errors
 before a stream starts retain the normal API error envelope. Request bodies
-are limited to 1 MiB.
+are limited to 24 MiB to accommodate bounded base64 image requests.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -193,11 +193,12 @@ The completion endpoints accept `model`, `max_tokens`, `temperature`,
 `top_p`, `stop`, `timeout`, `force` and the boolean `stream` flag. Sampling
 options and timeouts are validated at the API boundary (`max_tokens` must be
 a positive integer, `temperature` non-negative, `top_p` between 0 and 1,
-and `timeout` positive). Chat completion accepts a `messages` array containing
-text-only objects with `role` and string `content`; supported roles are
-`system`, `developer`, `user` and `assistant`. Tool calls, extra message
-fields and multimodal content are rejected explicitly. Plain completion
-accepts a `prompt`.
+and `timeout` positive). Chat completion accepts a `messages` array with supported roles
+`system`, `developer`, `user` and `assistant`. Message content may be a
+plain text string or an ordered list of `text` and `image_url` parts. Image
+parts accept only base64 data URLs for JPEG, PNG or WebP; remote image URLs,
+tool calls and extra message fields are rejected. Image input is available on
+non-streaming chat completions only. Plain completion accepts a `prompt`.
 
 When `stream: true`, both completion endpoints return
 `text/event-stream` and emit OpenAI-style `data: {json}\n\n` events followed
@@ -209,8 +210,16 @@ If generation fails after headers have been sent, the stream receives an
 error event followed by the terminal marker. If the client disconnects during
 generation, betterVRAMd requests cooperative worker cancellation through the
 separate IPC control channel; normal manager cleanup and SLEEP 2.0 handling
-remain in force. Streaming is currently text-only; tool calls and multimodal
-media streaming are not part of this API slice.
+remain in force. Streaming is currently text-only; tool calls and multimodal media streaming
+are not part of this API slice. Non-streaming image input is bounded to 8 MiB
+per image, four images and 16 MiB total decoded image bytes per request.
+The API validates base64 strictly, detects the actual format from file
+signatures and rejects MIME mismatches. Image bytes are staged in private
+temporary files for the synchronous manager call; request history retains only
+temporary path, MIME, size and SHA-256 metadata, never image bytes or data URLs.
+Temporary image files are removed when the call completes. Image-bearing
+history is not restorable through the text-only browser history restore flow.
+The browser chat does not yet expose file attachment controls.
 
 ## OpenAI compatibility scope
 

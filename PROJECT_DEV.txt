@@ -5358,3 +5358,31 @@ Implemented on betterVRAMd branch vmm-sleep-wake:
 - Tests and browser/runtime validation have not been run.
 
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 HTTP API — BOUNDED NON-STREAMING IMAGE INPUT
+===============================================================================
+
+Implemented on betterVRAMd branch vmm-sleep-wake:
+- Non-streaming POST /v1/chat/completions accepts ordered text and image_url
+  content parts. Image URLs must be base64 data URLs for JPEG, PNG or WebP;
+  remote URL fetching is explicitly rejected.
+- The API accepts at most four images, 8 MiB decoded per image and 16 MiB
+  decoded total per request. The JSON body limit is now 24 MiB to accommodate
+  base64 expansion while remaining bounded.
+- Base64 is strictly decoded; the file bytes are revalidated by the existing
+  media loader against actual JPEG/PNG/WebP signatures and the declared MIME.
+- Decoded images are staged in a private temporary directory with restrictive
+  file permissions. The manager/scheduler receives only path, MIME, byte size
+  and SHA-256 metadata; raw bytes and data URLs are not stored in request
+  history or diagnostics. Temporary files are removed after synchronous
+  inference returns.
+- Image input is deliberately rejected on stream=true routes. The existing
+  browser chat remains text-only until file attachment controls are added.
+- Added mock API coverage for valid image data URLs, path-only request content,
+  temporary-file cleanup, remote URL rejection, invalid base64, MIME mismatch
+  and the streaming-image guard.
+- Tests and runtime/model verification have not been run.
+
+===============================================================================

@@ -3934,11 +3934,32 @@ Implemented:
 - Tests and browser validation intentionally deferred.
 
 NEXT FUNCTIONAL AREA:
-- Design and implement bounded image input for the HTTP API and browser chat,
-  reusing the existing multimodal message normalization and projector-aware
-  worker path. Decide on a safe transport (data URL versus multipart upload),
-  enforce encoded/decoded size limits and MIME validation, and ensure image
-  payloads never enter request-history logs or project configuration files.
+- Add browser file attachment controls that send validated base64 data URLs
+  through the non-streaming chat endpoint. Preserve ordered text/image parts,
+  preview attachments safely, enforce the existing count/size limits before
+  upload, and keep image bytes out of persisted chat/request history.
 - Keep audio input separate until its transport, model capability checks and
   resource accounting are defined.
+===============================================================================
+
+
+===============================================================================
+2026-12-05 SOURCE IMPLEMENTATION — HTTP API IMAGE DATA URL INPUT
+===============================================================================
+
+Implemented:
+- Non-streaming /v1/chat/completions accepts base64 data URL image parts in
+  ordered user-message content, alongside text parts.
+- JPEG, PNG and WebP are supported by content signature; remote URLs and
+  mismatched MIME declarations are rejected.
+- Request limits: 8 MiB per image, four images, 16 MiB total decoded bytes,
+  and 24 MiB maximum JSON request body.
+- Image data is decoded strictly and staged in private temporary files.
+  Scheduler history receives only the validated path/MIME/size/SHA-256
+  representation already supported by the multimodal backend.
+- Temporary files are removed after synchronous inference. Raw image bytes
+  and data URLs are not retained in request history or diagnostics.
+- Streaming image input remains explicitly unsupported. Browser file upload
+  remains the next implementation step.
+- Mock API regression tests authored; not executed. No model or GPU work run.
 ===============================================================================

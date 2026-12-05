@@ -5,10 +5,13 @@ to VRAMDManager so resource budgeting and worker lifecycle remain centralized.
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import math
 import mimetypes
+import os
+import tempfile
 import threading
 import time
 from dataclasses import asdict, is_dataclass
@@ -20,9 +23,16 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import VRAMdManager
+from vramd.inference.media import (
+    DEFAULT_MAX_IMAGE_BYTES,
+    DEFAULT_MAX_IMAGES,
+    DEFAULT_MAX_TOTAL_IMAGE_BYTES,
+    ImageInputError,
+    load_image,
+)
 
 logger = logging.getLogger(__name__)
-_MAX_BODY_BYTES = 1024 * 1024
+_MAX_BODY_BYTES = 24 * 1024 * 1024
 
 
 def _query_integer(
@@ -113,21 +123,108 @@ def _generation_options(
     }
 
 
-def _validate_chat_messages(messages: Any) -> list[dict[str, str]]:
-    """Validate the currently supported text-only chat message shape."""
+def _validate_chat_messages(
+    messages: Any,
+    *,
+    image_directory: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Validate text messages and optional bounded base64 image data URLs.
+
+    Image bytes are written to private temporary files. Only path, MIME, size
+    and SHA-256 metadata enter the manager/scheduler request representation.
+    """
     if not isinstance(messages, list) or not messages:
         raise ApiRequestError(400, "'messages' must be a non-empty list.")
 
     supported_roles = {"system", "developer", "user", "assistant"}
-    normalized: list[dict[str, str]] = []
+    normalized: list[dict[str, Any]] = []
+    image_state = {"count": 0, "total_bytes": 0}
+    allowed_image_headers = {
+        "data:image/jpeg;base64": "image/jpeg",
+        "data:image/png;base64": "image/png",
+        "data:image/webp;base64": "image/webp",
+    }
+    max_encoded_image_bytes = ((DEFAULT_MAX_IMAGE_BYTES + 2) // 3) * 4
+
+    def decode_image(url: Any, message_index: int) -> dict[str, object]:
+        if image_directory is None:
+            raise ApiRequestError(
+                400,
+                "Image input is supported only on non-streaming chat completions; "
+                "streaming image input is not implemented.",
+            )
+        if not isinstance(url, str):
+            raise ApiRequestError(400, "Image URL must be a base64 data URL.")
+        header, separator, encoded = url.partition(",")
+        declared_mime = allowed_image_headers.get(header)
+        if not separator or declared_mime is None:
+            raise ApiRequestError(
+                400,
+                "Only base64 JPEG, PNG or WebP data URLs are supported; "
+                "remote image URLs are disabled.",
+            )
+        if not encoded or len(encoded) > max_encoded_image_bytes:
+            raise ApiRequestError(
+                400,
+                f"An image exceeds the {DEFAULT_MAX_IMAGE_BYTES}-byte per-image limit.",
+            )
+        if image_state["count"] >= DEFAULT_MAX_IMAGES:
+            raise ApiRequestError(
+                400, f"At most {DEFAULT_MAX_IMAGES} images are allowed per request."
+            )
+        try:
+            image_bytes = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise ApiRequestError(400, "Image data URL contains invalid base64.") from exc
+        if not image_bytes or len(image_bytes) > DEFAULT_MAX_IMAGE_BYTES:
+            raise ApiRequestError(
+                400,
+                f"An image must contain between 1 and {DEFAULT_MAX_IMAGE_BYTES} decoded bytes.",
+            )
+        total_bytes = image_state["total_bytes"] + len(image_bytes)
+        if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
+            raise ApiRequestError(
+                400,
+                f"Combined image data exceeds the {DEFAULT_MAX_TOTAL_IMAGE_BYTES}-byte request limit.",
+            )
+
+        image_path = image_directory / f"image-{image_state['count'] + 1}.upload"
+        try:
+            descriptor = os.open(
+                image_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+            with os.fdopen(descriptor, "wb") as image_file:
+                image_file.write(image_bytes)
+            image = load_image(image_path)
+        except ImageInputError as exc:
+            raise ApiRequestError(
+                400, f"Image in message {message_index} is invalid: {exc}"
+            ) from exc
+        except OSError as exc:
+            raise ApiRequestError(
+                400, f"Unable to stage image in message {message_index}."
+            ) from exc
+        if image.mime_type != declared_mime:
+            raise ApiRequestError(
+                400,
+                f"Image in message {message_index} declares {declared_mime} "
+                f"but contains {image.mime_type} data.",
+            )
+
+        image_state["count"] += 1
+        image_state["total_bytes"] = total_bytes
+        return image.to_message_part()
+
     for index, message in enumerate(messages):
         if not isinstance(message, dict):
             raise ApiRequestError(400, f"Message {index} must be an object.")
         if set(message) != {"role", "content"}:
             raise ApiRequestError(
                 400,
-                "Only text messages with 'role' and 'content' are supported; "
-                "tool calls and multimodal content are not implemented.",
+                "Messages must contain only 'role' and 'content'; tool calls "
+                "and extra message fields are not implemented.",
             )
         role = message.get("role")
         content = message.get("content")
@@ -137,13 +234,66 @@ def _validate_chat_messages(messages: Any) -> list[dict[str, str]]:
                 f"Message {index} has an unsupported role. Use system, "
                 "developer, user or assistant.",
             )
-        if not isinstance(content, str):
+        if isinstance(content, str):
+            normalized.append({"role": role, "content": content})
+            continue
+        if not isinstance(content, list) or not content:
             raise ApiRequestError(
                 400,
-                f"Message {index} content must be a plain text string; "
-                "multimodal content is not implemented.",
+                f"Message {index} content must be text or a non-empty list of "
+                "text and image_url parts.",
             )
-        normalized.append({"role": role, "content": content})
+
+        normalized_parts: list[dict[str, object]] = []
+        text_parts: list[str] = []
+        has_image = False
+        for part in content:
+            if not isinstance(part, dict):
+                raise ApiRequestError(
+                    400, f"Message {index} content parts must be objects."
+                )
+            part_type = part.get("type")
+            if part_type == "text":
+                if set(part) != {"type", "text"}:
+                    raise ApiRequestError(
+                        400, "Text parts must contain only 'type' and 'text'."
+                    )
+                text = part.get("text")
+                if not isinstance(text, str) or not text.strip():
+                    raise ApiRequestError(400, "Text parts must contain non-empty text.")
+                normalized_parts.append({"type": "text", "text": text})
+                text_parts.append(text)
+            elif part_type == "image_url":
+                if set(part) != {"type", "image_url"}:
+                    raise ApiRequestError(
+                        400, "Image parts must contain only 'type' and 'image_url'."
+                    )
+                if role != "user":
+                    raise ApiRequestError(400, "Images are supported only in user messages.")
+                image_url = part.get("image_url")
+                if (
+                    not isinstance(image_url, dict)
+                    or set(image_url) - {"url", "detail"}
+                    or image_url.get("detail", "auto") not in {"auto", "low", "high"}
+                ):
+                    raise ApiRequestError(400, "Image parts require a valid image_url object.")
+                normalized_parts.append(
+                    decode_image(image_url.get("url"), index)
+                )
+                has_image = True
+            else:
+                raise ApiRequestError(
+                    400,
+                    "Unsupported content part. Use 'text' or a base64 'image_url'.",
+                )
+
+        if has_image:
+            normalized.append({"role": role, "content": normalized_parts})
+        else:
+            text_content = "".join(text_parts)
+            if not text_content.strip():
+                raise ApiRequestError(400, f"Message {index} content cannot be empty.")
+            normalized.append({"role": role, "content": text_content})
     return normalized
 
 
@@ -786,12 +936,21 @@ class BetterVRAMdAPI:
                     payload, accept_max_completion_tokens=True
                 )
                 if path == "/v1/chat/completions":
-                    messages = _validate_chat_messages(payload.get("messages"))
-                    result = owner.manager.run(
-                        model=model,
-                        messages=messages,
-                        **options,
-                    )
+                    # The temporary directory is private and short-lived. The
+                    # scheduler retains only image path/fingerprint metadata;
+                    # the backend reopens and validates each image before IPC.
+                    with tempfile.TemporaryDirectory(
+                        prefix="bettervramd-api-images-"
+                    ) as image_directory:
+                        messages = _validate_chat_messages(
+                            payload.get("messages"),
+                            image_directory=Path(image_directory),
+                        )
+                        result = owner.manager.run(
+                            model=model,
+                            messages=messages,
+                            **options,
+                        )
                 else:
                     prompt = payload.get("prompt")
                     if not isinstance(prompt, str) or not prompt.strip():
