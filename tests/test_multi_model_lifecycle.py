@@ -18,6 +18,7 @@ class FakeWorker:
         self.is_quarantined = False
         self.is_asleep = False
         self.sleep_calls = 0
+        self.wake_calls = 0
         self.stop_calls = 0
 
     @property
@@ -31,6 +32,10 @@ class FakeWorker:
     def sleep_model(self):
         self.sleep_calls += 1
         self.is_asleep = True
+
+    def wake_model(self):
+        self.wake_calls += 1
+        self.is_asleep = False
 
     def stop(self):
         self.stop_calls += 1
@@ -149,3 +154,33 @@ def test_ram_cache_can_retain_multiple_model_mappings(tmp_path: Path):
     cache.unload("alpha")
     assert cache.get("beta") is beta
     cache.clear()
+
+
+def test_switching_back_wakes_retained_model_after_sleeping_current_one():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    alpha.running = True
+    alpha.backend = object()
+    alpha.is_asleep = True
+    beta.running = True
+    beta.backend = object()
+    beta.is_asleep = False
+    controller._active_model = "beta"
+    controller._model_gpu_layers["alpha"] = 4
+    controller._model_gpu_policy["alpha"] = "auto"
+    controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
+        estimated_vram_mb=100
+    )
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=512)
+
+    result = controller.prepare_model_for_inference(
+        "alpha", budget, gpu="auto"
+    )
+
+    assert result is alpha.backend
+    assert beta.sleep_calls == 1
+    assert beta.is_asleep is True
+    assert alpha.wake_calls == 1
+    assert alpha.is_asleep is False
+    assert controller.active_model == "alpha"
