@@ -389,6 +389,23 @@ class VRAMdManager:
 
             return self.memory_estimator.to_dict(estimate)
 
+    def _refresh_chat_capabilities(self, model_name: str, backend) -> None:
+        """Cache template capabilities after a worker is already awake."""
+        getter = getattr(backend, "get_chat_capabilities", None)
+        if not callable(getter):
+            return
+        try:
+            capabilities = getter()
+            if capabilities is not None:
+                self.model_registry.set_chat_capabilities(model_name, capabilities)
+        except Exception:
+            # Capability discovery is advisory and must never fail model loading
+            # or inference. Missing metadata simply keeps the toggle unavailable.
+            logger.exception(
+                "Could not refresh chat-template capabilities for model %s",
+                model_name,
+            )
+
     def load_model(
         self,
         model: str | None = None,
@@ -417,12 +434,13 @@ class VRAMdManager:
             # budget used to admit this model.
             self.lifecycle.sleep_active_model_for_switch(model_name)
             budget = self.get_resource_budget()
-            self.lifecycle.load_model(
+            backend = self.lifecycle.load_model(
                 name=model_name,
                 budget=budget,
                 gpu=gpu,
                 force=force,
             )
+            self._refresh_chat_capabilities(model_name, backend)
             return model_name
 
         
@@ -697,6 +715,7 @@ class VRAMdManager:
                     raise RuntimeError(
                         "The active inference backend is unavailable."
                     )
+                self._refresh_chat_capabilities(request.model_name, backend)
                 cancel_callback = getattr(backend, "cancel_active", None)
                 with self._active_cancel_lock:
                     self._active_cancel_request_id = request.request_id
