@@ -1,3 +1,4 @@
+import base64
 from argparse import Namespace
 from types import SimpleNamespace
 
@@ -51,3 +52,68 @@ def test_cli_chat_prints_incremental_output_and_keeps_final_transcript(
     output = capsys.readouterr().out
     assert "Assistant> hello world\n" in output
     assert app.calls[0]["messages"] == [{"role": "user", "content": "Hi"}]
+
+
+def test_cli_run_attaches_local_images_without_changing_text_only_arguments(tmp_path, capsys):
+    image_path = tmp_path / "input.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    app = StreamingApp()
+    args = Namespace(
+        model=None,
+        prompt="What is shown?",
+        predict=16,
+        force=False,
+        image=[str(image_path)],
+        debug=False,
+    )
+
+    assert handle_run(args, app) == 0
+    assert capsys.readouterr().out == "hello world\n"
+    assert app.calls[0]["messages"][0]["content"][0] == {
+        "type": "text",
+        "text": "What is shown?",
+    }
+    assert app.calls[0]["messages"][0]["content"][1]["type"] == "image_file"
+    assert "prompt" not in app.calls[0]
+
+
+def test_cli_chat_image_is_consumed_by_next_turn_and_kept_in_history(
+    tmp_path, monkeypatch, capsys
+):
+    image_path = tmp_path / "input.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    app = StreamingApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter([f'/image "{image_path}"', "Describe it", "Next question", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    capsys.readouterr()
+    assert len(app.calls) == 2
+    first_user = app.calls[0]["messages"][-1]["content"]
+    assert first_user[0] == {"type": "text", "text": "Describe it"}
+    assert first_user[1]["type"] == "image_file"
+    assert app.calls[1]["messages"][-1] == {
+        "role": "user",
+        "content": "Next question",
+    }
+    assert app.calls[1]["messages"][0]["content"] == first_user
+
+
+def test_cli_chat_clear_discards_pending_images(tmp_path, monkeypatch, capsys):
+    image_path = tmp_path / "input.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    app = StreamingApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter([f"/image {image_path}", "/clear", "plain text", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    capsys.readouterr()
+    assert app.calls[0]["messages"] == [{"role": "user", "content": "plain text"}]
