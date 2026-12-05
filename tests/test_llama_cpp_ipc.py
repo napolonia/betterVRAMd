@@ -1,4 +1,5 @@
 """Mock-only tests for LlamaCppBackend's private worker IPC integration."""
+import base64
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -12,6 +13,7 @@ from vramd.inference.base import (
     InferenceTimeoutError,
 )
 from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.inference.media import load_image
 from vramd.worker.ipc import WorkerIPCRemoteError, WorkerIPCTimeout
 
 
@@ -186,3 +188,85 @@ def test_backend_rejects_stream_without_final_completion_event():
     client.request_stream.side_effect = stream_response
     with pytest.raises(InferenceRequestError, match="without a final completion"):
         backend.generate("hello", on_token=lambda token: None)
+
+
+def test_backend_routes_image_messages_through_native_chat_completion(tmp_path):
+    image_path = tmp_path / "image.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    image = load_image(image_path)
+    backend, client = make_backend(context_size=128)
+    client.request.return_value = {
+        "choices": [{
+            "message": {"content": "A small image."},
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 23, "completion_tokens": 4},
+    }
+    tokens = []
+
+    result = backend.generate_messages(
+        [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Describe this."},
+                image.to_message_part(),
+            ],
+        }],
+        max_tokens=8,
+        on_token=tokens.append,
+    )
+
+    assert result.text == "A small image."
+    assert result.prompt_tokens == 23
+    assert result.completion_tokens == 4
+    assert result.finish_reason == "stop"
+    assert tokens == ["A small image."]
+    client.request.assert_called_once()
+    command, payload = client.request.call_args.args[:2]
+    assert command == "chat_completion"
+    assert payload["stream"] is False
+    assert payload["messages"][0]["content"][0] == {
+        "type": "text",
+        "text": "Describe this.",
+    }
+    image_part = payload["messages"][0]["content"][1]
+    assert image_part["type"] == "image_url"
+    assert image_part["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_backend_rejects_image_file_changed_after_validation(tmp_path):
+    image_path = tmp_path / "image.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    image = load_image(image_path)
+    image_path.write_bytes(b"changed")
+    backend, client = make_backend(context_size=128)
+
+    with pytest.raises(InferenceRequestError, match="changed after it was validated"):
+        backend.generate_messages([{
+            "role": "user",
+            "content": [image.to_message_part()],
+        }], max_tokens=8)
+
+    client.request.assert_not_called()
+
+
+def test_backend_rejects_more_than_four_images_before_ipc(tmp_path):
+    image_path = tmp_path / "image.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    image = load_image(image_path)
+    backend, client = make_backend(context_size=128)
+    content = [image.to_message_part() for _ in range(5)]
+
+    with pytest.raises(InferenceRequestError, match="At most 4 images"):
+        backend.generate_messages(
+            [{"role": "user", "content": content}],
+            max_tokens=8,
+        )
+
+    client.request.assert_not_called()
