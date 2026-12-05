@@ -388,6 +388,7 @@ def test_run_uses_persisted_default_when_model_is_omitted(manager):
         stop=None,
         timeout=None,
         force=False,
+        thinking=None,
     )
 
 
