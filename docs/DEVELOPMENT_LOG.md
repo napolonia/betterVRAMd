@@ -1,0 +1,74 @@
+# Development log
+
+This is a concise milestone history, not a copy of every exploratory note. Exact current status belongs in DEVELOPMENT_STATUS.md; active work belongs in ROADMAP.md.
+
+## 2026-11-30 — Architecture and feasibility
+
+- Established the separation between persistent model registration, temporary model placement, inference, and OS-managed file/page cache.
+- Approved a custom CUDA VMM approach to preserve eligible GPU model weights in pageable system RAM while releasing physical VRAM backing.
+- Verified CUDA VMM capability on the GTX 1050 environment and inspected the upstream llama.cpp allocator/model/context lifecycle.
+
+## 2026-12-02 — Initial VMM and lifecycle implementation
+
+- Added a separate per-buffer CUDA VMM allocator for persistent model-weight buffers.
+- Added sleep backup, unmap, restore, rollback, and model-level collection of eligible weight buffers.
+- Added context destruction/recreation support and began integrating the retained-model server lifecycle.
+- Established fail-closed behavior for partial allocation, mapping, rollback, and cleanup failures.
+
+## 2026-12-03 — Resource accounting and recovery
+
+- Expanded retained-wake admission to include model weights plus context/compute resources, configured VRAM/RAM caps, and reserves.
+- Added aggregate pageable-RAM backup preflight and host-memory availability checks.
+- Added bounded retry classification and full-unload recovery when state is uncertain.
+- Added process-shutdown diagnostics and regression coverage for failed cleanup, process-group retention, and manager retry behavior.
+- Recorded controlled text-model sleep/wake evidence and continued improving model/projector metadata and memory estimates.
+
+## 2026-12-04 — Projector metadata and lifecycle safety
+
+- Added explicit projector registration/association and metadata compatibility assessment.
+- Added a per-load compatibility force override that cannot bypass resource safety.
+- Added extensive shutdown, failed-start, unregister, and manager rollback regression coverage.
+- Verified the focused lifecycle/manager suite and recorded a full Python suite baseline of 124 tests at that point.
+
+## 2026-12-05 — Private worker IPC
+
+- Replaced managed worker HTTP control with a private inherited-descriptor AF_UNIX protocol.
+- Added a versioned, length-prefixed JSON command channel and an independent request-ID cancellation channel.
+- Added the C++ server IPC dispatcher and worker startup readiness event.
+- Built the custom CUDA llama-server and recorded a Qwen2.5-0.5B text inference/SLEEP/WAKE/shutdown smoke test.
+- The text model remained in the same worker across sleep/wake; graceful shutdown reaped the process group and released GPU memory.
+
+## 2026-12-05 — Configuration, queue, and dashboard
+
+- Added allowlisted session-only runtime configuration updates.
+- Added queue-worker health diagnostics, request details, cancellation, retry, and newest-first request-history pagination.
+- The recorded full Python suite reached 336 passing tests before the later SSE/image-input feature slice; earlier milestones recorded 161, 169, and 175 passes.
+- Added model inspection/resource estimate views, projector association visibility, and clearer load/wake/switch/unload actions.
+
+## 2026-12-05 — Unified multimodal SLEEP/WAKE
+
+- Implemented ordered MTMD teardown before main-model sleep and MTMD reconstruction after main-model wake.
+- Projector/MTMD weights are released on sleep and reloaded from the original mmproj file on wake; they are not yet custom-VMM-backed.
+- The custom CUDA server built and test-server-component passed at the recorded verification commit.
+- A Qwen3.5 4B + BF16 mmproj hardware run observed SLEEP VRAM reclamation and WAKE allocation restoration, but image inference did not complete successfully after WAKE. The WSL GPU-PV/DXG interface then became unhealthy. This remains partial evidence, not acceptance.
+
+## 2026-12-05 — CUDA pool isolation and supplementary MMProj estimate
+
+- Added GGML_CUDA_NO_POOL_VMM to select the legacy temporary CUDA pool without disabling custom model-weight VMM.
+- The production CUDA allocator and custom VMM translation units compiled with the option; the VMM fault test linked but could not execute due to uninterruptible DXG I/O. A complete server relink and hardware validation remain pending.
+- Added estimate-only MMProj per-device output to llama-fit-params and Python parsing of aggregate projector totals. Focused tests and the current estimate-only invocation remain pending.
+
+## 2026-12-05 — Text streaming and image input
+
+- Added OpenAI-style SSE for text completion/chat routes, browser incremental rendering, and cooperative cancellation.
+- Added bounded base64 JPEG/PNG/WebP image input to non-streaming chat API and browser file attachments.
+- Image bytes are staged in private temporary files and excluded from scheduler history; browser data URLs remain in page memory only.
+- Image-bearing chat remains non-streaming. Audio/video, remote image URLs, image streaming, and image-history restoration remain unsupported.
+- Mock tests and browser/runtime validation for this final feature slice were authored/deferred; do not claim them passed.
+
+## Documentation recovery — 2026-12-05
+
+- Compared the current GitHub branch heads with the Commander checkouts.
+- Remote betterVRAMd was at 43b9628 and remote llama.cpp at bbf374e. The local Commander checkouts were older (b14ebdd and 34bb3f0 respectively); betterVRAMd also had uncommitted source/config/documentation changes.
+- The older local trees were not pulled, reset, or overwritten. The remote branch and its implementation were used as the committed baseline; local changes remain a separate reconciliation item.
+- This new documentation set separates betterVRAMd architecture/status/workflow/roadmap/history from llama.cpp VMM architecture/status/history. FUTURE_IDEAS.md remains cross-project.
