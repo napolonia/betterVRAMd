@@ -500,7 +500,7 @@ class VRAMdManager:
         force: bool = False,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Execute one inference request using the requested model.""
+        """Execute one inference request using the requested model."""
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
@@ -557,7 +557,7 @@ class VRAMdManager:
         force: bool = False,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Submit and execute one synchronous inference request.""
+        """Submit and execute one synchronous inference request."""
 
         queue_status = self.get_queue_status()
 
@@ -633,7 +633,7 @@ class VRAMdManager:
         *,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceRequest | None:
-        """Execute one request; optionally deliver text deltas during generation.""
+        """Execute one request; optionally deliver text deltas during generation."""
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
