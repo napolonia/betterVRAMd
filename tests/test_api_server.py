@@ -543,7 +543,8 @@ def test_streaming_completion_emits_sse_chunks(
     assert all(chunk["object"] == expected_object for chunk in chunks)
     assert all(chunk["id"] == chunks[0]["id"] for chunk in chunks)
     assert chunks[0]["model"] == "demo"
-    assert api_server[0].run_calls[0].get("on_token") is not None
+    callback_name = "on_event" if path == "/v1/chat/completions" else "on_token"
+    assert callable(api_server[0].run_calls[0].get(callback_name))
     assert callable(api_server[0].run_calls[0].get("on_request_started"))
 
     streamed = [
