@@ -3802,3 +3802,14 @@ CUDA pool VMM isolation implementation status:
   in CUDA compiler ABI detection by the already-unhealthy WSL DXG interface.
 - Do not claim this is a fix until the alternate build and a recovered-WSL
   hardware SLEEP/WAKE test both pass.
+
+
+GGML_CUDA_NO_POOL_VMM follow-up:
+- With NO_POOL_VMM=ON and NO_VMM=OFF, both production CUDA translation units
+  ggml-cuda.cu (pool selector) and ggml-cuda-vmm.cu (custom weight VMM)
+  compiled successfully as targeted objects.
+- test-cuda-vmm-fault compiled and linked, but its execution blocked in the
+  unhealthy WSL DXG interface. It is not a passing test.
+- Full llama-server relink with the option remains pending; build-cuda cache
+  is configured NO_POOL_VMM=ON / NO_VMM=OFF.
+- Do not run further CUDA tests until WSL GPU-PV has been recovered.
