@@ -267,7 +267,6 @@ class LifecycleController:
             worker = self._worker_for(name)
             if worker is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
-            self.worker = worker
 
             if worker.is_running:
                 raise RuntimeError(
@@ -311,7 +310,9 @@ class LifecycleController:
                 self._cache_model(name)
                 cache_created = True
 
-            # Reserve the active-model identity before starting the worker.
+            # Commit the compatibility pointer and active identity only after
+            # resource admission and cache mapping have succeeded.
+            self.worker = worker
             self._active_model = name
 
             try:
@@ -457,6 +458,9 @@ class LifecycleController:
             # snapshot. Keep the guard here for direct lifecycle callers.
             self.sleep_active_model_for_switch(name)
 
+            # Do not change self.worker until this model has passed admission
+            # and is actually becoming active. A rejected preflight must leave
+            # the previous sleeping worker as the compatibility target.
             # A quarantined or dead retained worker cannot be reused.
             if worker.is_quarantined or (
                 worker.process is not None
@@ -470,8 +474,6 @@ class LifecycleController:
                 worker = self._worker_for(name)
                 if worker is None:
                     raise RuntimeError("Could not create a replacement model worker.")
-
-            self.worker = worker
 
             if getattr(registered_model, "mmproj_path", None) is not None:
                 model_metadata = self.inspect_model(name)
@@ -507,6 +509,7 @@ class LifecycleController:
             )
             if worker.is_running and not worker.is_quarantined and worker.backend is not None:
                 if not worker.is_asleep:
+                    self.worker = worker
                     self._active_model = name
                     self._active_gpu_layers = retained_layers
                     self._active_gpu_policy = retained_policy
@@ -532,6 +535,7 @@ class LifecycleController:
                             logger.info("Requesting WAKE for retained model %s", name)
                             worker.wake_model()
                             logger.info("WAKE completed for retained model %s", name)
+                            self.worker = worker
                             self._active_model = name
                             self._active_gpu_layers = retained_layers
                             self._active_gpu_policy = retained_policy
