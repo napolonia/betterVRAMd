@@ -2924,6 +2924,9 @@ Implemented:
 - System RAM and GPU VRAM usage indicators.
 - Safe allocatable RAM/VRAM budgets from the manager resource-budget API.
 - Model registration and default/load/wake/unload/unregister controls.
+- Per-model metadata inspection and resource-aware memory estimate routes.
+- Dashboard Estimate action displays placement, layer count, estimated RAM,
+  VRAM and KV-cache usage, feasibility and warnings without loading the model.
 - Structured chat using /v1/chat/completions.
 - Request queue listing and queued-request cancellation.
 - Periodic status, resource, model and queue refresh.
@@ -2951,3 +2954,17 @@ VALIDATION:
 NEXT:
 Continue browser management functionality and test it through the mocked API.
 Keep real model/runtime/inference testing deferred.
+
+
+2026-12-05 — MODEL PREFLIGHT DASHBOARD FOLLOW-UP
+================================================
+- Added GET /v1/models/{name}/inspect and
+  GET /v1/models/{name}/estimate. Both delegate to manager inspection and
+  estimation; the estimate route does not load model weights.
+- Added per-model Estimate action to the browser dashboard. It presents
+  placement, GPU layers, estimated RAM/VRAM, KV cache, feasibility and
+  estimator warnings.
+- Added mock API assertions for inspection and estimation responses.
+- Focused API tests: 18 passed.
+- node --check vramd/web/app.js: passed.
+- No model load, inference or GPU operation.
