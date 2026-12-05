@@ -1,3 +1,5 @@
+import pytest
+
 """Unit tests for conservative GGUF model and KV-cache memory estimates."""
 
 from vramd.core.budget import ResourceBudget
@@ -109,6 +111,121 @@ def test_malformed_metadata_and_oversized_byte_counts_fail_cleanly():
     metadata["tensors"][0]["size_bytes"] = 10 ** 1000
     with pytest.raises(ValueError, match="Invalid tensor size"):
         estimator.estimate(metadata, make_budget(), gpu_layers=1)
+
+
+@pytest.mark.parametrize("block_count", [True, 0, -1, 1.5, "invalid"])
+def test_invalid_transformer_block_counts_fail_closed(block_count):
+    metadata = make_metadata()
+    metadata["metadata"]["test.block_count"] = block_count
+
+    estimate = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.feasible is False
+
+
+def test_extreme_transformer_block_count_is_rejected_before_layout_expansion():
+    metadata = make_metadata()
+    metadata["metadata"]["test.block_count"] = 10 ** 1000
+
+    with pytest.raises(ValueError, match="safety limit"):
+        ModelMemoryEstimator(context_size=512).estimate(
+            metadata,
+            make_budget(),
+            gpu_layers=0,
+        )
+
+
+def test_non_mapping_gguf_metadata_fails_closed():
+    metadata = make_metadata()
+    metadata["metadata"] = []
+
+    estimate = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.recurrent_state_estimated is False
+    assert estimate.feasible is False
+
+
+def test_malformed_recurrent_layer_mask_fails_closed():
+    metadata = make_metadata()
+    metadata["architecture"] = "qwen35"
+    metadata["metadata"] = {
+        key.replace("test.", "qwen35."): value
+        for key, value in metadata["metadata"].items()
+    }
+    metadata["metadata"]["qwen35.attention.recurrent_layers"] = [True]
+    metadata["metadata"]["qwen35.ssm.conv_kernel"] = 4
+    metadata["metadata"]["qwen35.ssm.inner_size"] = 128
+    metadata["metadata"]["qwen35.ssm.state_size"] = 16
+    metadata["metadata"]["qwen35.ssm.group_count"] = 2
+
+    estimate = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.recurrent_state_estimated is False
+    assert estimate.feasible is False
+
+
+def test_kv_head_count_greater_than_attention_head_count_fails_closed():
+    metadata = make_metadata()
+    metadata["metadata"]["test.attention.head_count_kv"] = 16
+
+    estimate = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is False
+    assert estimate.feasible is False
+
+
+def test_gpu_estimate_rejects_missing_tensor_fields_and_out_of_range_blocks():
+    metadata = make_metadata()
+    del metadata["tensors"][0]["size_bytes"]
+
+    with pytest.raises(ValueError, match="Invalid tensor metadata"):
+        ModelMemoryEstimator(context_size=512).estimate(
+            metadata,
+            make_budget(),
+            gpu_layers=1,
+        )
+
+    metadata = make_metadata()
+    metadata["tensors"][0]["name"] = "blk.2.attn.weight"
+
+    with pytest.raises(ValueError, match="invalid transformer block"):
+        ModelMemoryEstimator(context_size=512).estimate(
+            metadata,
+            make_budget(),
+            gpu_layers=1,
+        )
+
+
+def test_tensor_total_mismatch_uses_inspected_tensor_sum_with_warning():
+    metadata = make_metadata()
+    metadata["tensor_bytes"] = 9999
+
+    estimate = ModelMemoryEstimator(context_size=512).estimate(
+        metadata,
+        make_budget(),
+        gpu_layers=1,
+    )
+
+    assert any("differs from aggregate metadata" in warning for warning in estimate.warnings)
 
 
 def test_invalid_context_size_is_rejected():
