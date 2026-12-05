@@ -171,8 +171,11 @@ def test_missing_projector_rows_are_unknown_not_zero(
     assert result["projector_included"] is False
     assert result["projector_estimated_vram_mb"] is None
     assert result["projector_estimated_ram_mb"] is None
-    assert any("conservative projector file-size allowance" in warning
-               for warning in result["warnings"])
+    assert any(
+        "conservative projector file-size allowance" in warning
+        for warning in result["warnings"]
+    )
+
 
 def test_cpu_only_estimate_disables_projector_gpu_offload(
     tmp_path, monkeypatch
@@ -187,8 +190,8 @@ def test_cpu_only_estimate_disables_projector_gpu_offload(
         return SimpleNamespace(
             returncode=0,
             stdout=(
-                "Host 200 20 30\\n"
-                "MMProj Host 80\\n"
+                "Host 200 20 30\n"
+                "MMProj Host 80\n"
             ),
             stderr="",
         )
