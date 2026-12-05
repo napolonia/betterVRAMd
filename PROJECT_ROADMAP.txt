@@ -3214,3 +3214,42 @@ Physical VRAM/RAM exhaustion, stress benchmarking, concurrent inference and
 destructive worker-failure injection remain untested. Continue with controlled
 resource-admission edge cases and dashboard/API retained-worker visibility.
 ===============================================================================
+
+
+===============================================================================
+MULTI-MODEL API AND DASHBOARD DIAGNOSTICS — 2026-12-05
+===============================================================================
+
+The retained worker set is now exposed through the manager status API and the
+model registry API.
+
+Per-model fields now include:
+- Lifecycle state and whether this model is the active selection.
+- Whether a worker object is retained, whether its process is alive/tracked,
+  its PID when available, and quarantine status.
+- Whether the model GGUF has a RAM mapping, mapped file size, and warmed flag.
+- Selected GPU layer count and configured GPU placement policy when known.
+
+The manager /v1/status response now includes retained_models and the
+per-model workers map. /v1/models includes the richer per-model diagnostics.
+
+Dashboard changes:
+- Model registry table distinguishes residency, worker process and placement.
+- Shows PID, cache mapping size/warmed status, GPU layer count, CPU-only
+  placement and policy where known.
+- Sleeping retained models now have an explicit Unload model action.
+- Active overview shows retained worker count and awake count.
+- Clarifies that GPU memory readings are device-wide. Per-worker VRAM
+  allocation is not attributed because current telemetry cannot reliably
+  distinguish each model's VMM weights from process/runtime overhead.
+
+Verification on Commander:
+- Focused lifecycle, manager and API tests: 127 passed.
+- JavaScript syntax check and git diff --check passed.
+- No live model or GPU process was started for this dashboard/API work.
+
+Next:
+- Complete full-suite verification and browser-level dashboard validation.
+- Continue controlled multi-model memory-pressure tests; do not infer per-model
+  VRAM from aggregate device telemetry.
+===============================================================================
