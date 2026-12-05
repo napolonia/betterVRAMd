@@ -447,9 +447,7 @@
       renderBudget(budget);
       renderModels(models.data || [], status);
       const newestRequests = requests.data || [];
-      const newestIds = new Set(newestRequests.map((item) => item.request_id));
-      const previouslyLoadedOlder = requestRows.filter((item) => !newestIds.has(item.request_id));
-      requestRows = newestRequests.concat(previouslyLoadedOlder);
+      requestRows = window.mergeRequestHistory(requestRows, newestRequests);
       requestOffset = requestRows.length;
       requestTotal = requests.pagination?.total ?? requestRows.length;
       renderRequests(requestRows);
