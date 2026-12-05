@@ -3599,3 +3599,24 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - No build, llama-server process, model load, inference or CUDA/GPU operation
   was performed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 API ENTRYPOINT — GUARANTEED MANAGER CLEANUP
+===============================================================================
+
+- Found that an exception from BetterVRAMdAPI.stop() in the standalone API
+  entrypoint's finally block prevented manager.stop() from running.
+- Wrapped API shutdown in an inner try/finally so manager shutdown is always
+  attempted, even if HTTP/queue-worker teardown raises.
+- Added a mock entrypoint test simulating KeyboardInterrupt followed by API
+  shutdown failure; it verifies manager.stop() is still called and the API
+  shutdown exception remains visible when manager cleanup succeeds.
+- Focused API/manager tests: **89 passed**.
+- Full Python test suite: **240 passed** in 29.32 seconds.
+- Python compileall and git diff --check passed.
+- Verification ran against commit
+  9891b910b8bfe8762731290e2a07631476665bd2.
+- No build, llama-server process, model load, inference or CUDA/GPU operation
+  was performed.
+===============================================================================
