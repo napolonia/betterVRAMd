@@ -64,7 +64,6 @@ class BetterVRAMdAPI:
         *,
         host: str | None = None,
         port: int | None = None,
-        *,
         queue_worker: bool = True,
     ):
         self.manager = manager
