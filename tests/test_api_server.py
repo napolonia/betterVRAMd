@@ -1448,9 +1448,11 @@ def test_sse_disconnect_cancellation_is_scoped_to_its_request_id(api_server):
 
     def blocked_run(**kwargs):
         manager.run_calls.append(kwargs)
-        kwargs["on_request_started"](7)
         entered.set()
+        # Simulate the manager waiting for its operation lock before it can
+        # report the request ID to the SSE handler.
         assert release.wait(timeout=3)
+        kwargs["on_request_started"](7)
         kwargs["on_token"]("late token")
         return InferenceResult(
             text="late token",
