@@ -3488,3 +3488,22 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - Verification used commit 4a9d02a301c4dbfdd1f2274b79a766811952dc64.
 - No build, worker launch, model load, inference or GPU operation was run.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API STARTUP — TRANSACTIONAL ROLLBACK AND VERIFICATION
+===============================================================================
+
+- API startup now rolls back if either the HTTP serving thread or queue-worker
+  thread fails to start. It signals any started worker, shuts down and closes
+  the HTTP server when appropriate, joins started threads, clears partial
+  server state and re-raises the original exception.
+- Added parameterized mock tests for failure of each thread-start stage and
+  verified that the same API object can start successfully after rollback.
+- Full Python test suite: **235 passed** in 27.15 seconds.
+- Node request-history tests: **3 passed**; dashboard/helper syntax checks
+  passed.
+- Verification ran against commit
+  ff80eac8a3bd3abeb227b083406c42736e07a029.
+- No build, worker launch beyond mock API tests, model load, inference or GPU
+  operation was run.
+===============================================================================
