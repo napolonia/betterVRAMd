@@ -2,6 +2,19 @@
 
 This is the active work list. Historical work belongs in DEVELOPMENT_LOG.md; speculative ideas belong in FUTURE_IDEAS.md.
 
+## Priority 0 — Reconcile the local checkout and finish legacy migration
+
+The Commander checkout is on local HEAD b14ebdd and contains uncommitted documentation, configuration, lifecycle, worker, and dashboard changes. The reviewed GitHub source baseline is 43b9628.
+
+Next:
+1. Preserve and inspect all local diffs; do not reset or overwrite them.
+2. Reconcile the local dashboard/projector/logging changes and the local API-enabled default with the remote branch, explicitly deciding whether the API default should remain opt-in.
+3. Reconcile the local additions to PROJECT_DEV, PROJECT_ROADMAP, and PROJECT_MEMORY_FUTURE into DEVELOPMENT_LOG, ROADMAP, FUTURE_IDEAS, and DEVELOPMENT_STATUS.
+4. Only after that reconciliation, move every root-level PROJECT_*.txt file intact into docs/legacy/ and remove the root-level copies.
+5. Update README and docs/README.md to identify docs/legacy as historical archive only.
+
+Do not archive dirty local files before their unique changes have been preserved.
+
 ## Priority 1 — Reconcile and validate the latest application feature slice
 
 The current betterVRAMd branch contains:
@@ -60,6 +73,8 @@ Validate the latest dashboard changes in the user's browser, including:
 - Inspect and Estimate progress/error feedback.
 - Projector association visibility and editing.
 - Load, wake, switch, recover, and unload confirmations/state labels.
+- Inspect/Estimate in-button progress, inline errors, and result-panel scrolling.
+- Projector path visibility and worker launch logging of model/mmproj paths.
 - Request history pagination and queue diagnostics.
 - Text streaming cancellation and local image attachment controls.
 
