@@ -131,3 +131,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Recorded remaining acceptance work: browser cancellation validation and live CUDA cancellation verification.
 - Added an approved roadmap task for explicit model-provided thinking/reasoning channel support, separate from final-answer output in chat. The task covers preserving channel metadata end-to-end, collapsible UI rendering, history persistence, API exposure policy, cancellation during thinking, and mock coverage.
 - The task explicitly does not imply access to hidden internal reasoning; only a channel explicitly emitted by the model/template may be displayed.
+
+
+## 2026-12-05 — Thinking mode user control addendum
+
+- Expanded Priority 6 to include a user-controlled Thinking toggle for models/templates that genuinely support switching reasoning mode on and off.
+- The toggle must be capability-aware and pass the selected mode through the full request path; it must not merely hide or reveal reasoning text in the browser.
+- Added requirements for capability detection, default/persisted preference, enabled/disabled request mapping, unsupported-model behavior, and corresponding mock tests.
+- Thinking output remains limited to an explicit model/template reasoning channel; hidden internal reasoning is not exposed.
