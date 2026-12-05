@@ -31,6 +31,7 @@ class VRAMdConfig(BaseModel):
     llama_cpp_directory: Path = Path.home() / "llama.cpp"
     llama_cli: Path = Path.home() / "llama.cpp/build-cuda/bin/llama-cli"
     llama_server: Path = Path.home() / "llama.cpp/build-cuda/bin/llama-server"
+    llama_fit_params: Path | None = None
 
     # GPU
     gpu_enabled: bool = True
@@ -99,7 +100,7 @@ class VRAMdConfig(BaseModel):
     @field_validator(
         "project_root", "model_directory", "cache_directory",
         "log_directory", "registry_file", "runtime_directory", "config_directory",
-        "llama_cpp_directory", "llama_cli", "llama_server", "api_api_key_file",
+        "llama_cpp_directory", "llama_cli", "llama_server", "llama_fit_params", "api_api_key_file",
         mode="before",
     )
     @classmethod
@@ -152,6 +153,7 @@ TOML_MAPPING = {
         "llama_cpp_directory": "llama_cpp_directory",
         "llama_cli": "llama_cli",
         "llama_server": "llama_server",
+        "llama_fit_params": "llama_fit_params",
     },
     "gpu": {
         "enabled": "gpu_enabled",
