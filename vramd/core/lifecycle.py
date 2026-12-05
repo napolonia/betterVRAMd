@@ -739,6 +739,11 @@ class LifecycleController:
                 self.worker.process is not None or self._active_model is not None
             ):
                 self.worker.stop()
+            elif self._active_model is not None:
+                raise RuntimeError(
+                    "Active model has no associated worker. "
+                    "Cannot safely release its resources."
+                )
 
             self._active_model = None
             self._active_gpu_layers = None
@@ -793,6 +798,16 @@ class LifecycleController:
                     else False
                 ),
                 "worker_tracked": self._has_tracked_worker(),
+                "retained_models": (
+                    len(self.worker_pool.models())
+                    if getattr(self, "worker_pool", None) is not None
+                    else int(self.worker is not None)
+                ),
+                "workers": (
+                    self.worker_pool.status()
+                    if getattr(self, "worker_pool", None) is not None
+                    else {}
+                ),
                 "model_state": model_state,
             }
 
