@@ -14,7 +14,11 @@ function buildConversationFromRequest(request) {
   }
   if (!messages.some((item) => item.role === "user")
     || typeof request.result?.text !== "string") return null;
-  messages.push({ role: "assistant", content: request.result.text });
+  const assistant = { role: "assistant", content: request.result.text };
+  if (typeof request.result.reasoning_text === "string" && request.result.reasoning_text) {
+    assistant.thinking = request.result.reasoning_text;
+  }
+  messages.push(assistant);
   return messages;
 }
 
