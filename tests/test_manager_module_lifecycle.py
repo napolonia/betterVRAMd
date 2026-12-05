@@ -667,3 +667,63 @@ def test_component_registration_is_serialized_with_manager_startup():
     assert manager.components == {"blocking": component}
     assert manager._started_components == ["blocking"]
     assert component_started.is_set()
+
+
+def test_resource_snapshot_is_serialized_with_manager_shutdown():
+    from threading import Event, Thread
+
+    manager = VRAMdManager.__new__(VRAMdManager)
+    manager._operation_lock = RLock()
+    manager.state = ManagerState.RUNNING
+    manager.system_monitor = Mock()
+    manager.gpu_monitor = None
+    manager.components = {}
+    manager._started_components = []
+    manager.lifecycle = Mock()
+    manager.last_error = None
+
+    monitor_entered = Event()
+    release_monitor = Event()
+    stop_started = Event()
+    stop_finished = Event()
+    result = {}
+
+    def read_system_status():
+        monitor_entered.set()
+        assert release_monitor.wait(timeout=3)
+        return {"available_ram_mb": 1024}
+
+    manager.system_monitor.get_status.side_effect = read_system_status
+
+    def read_resources():
+        result["status"] = manager.get_resource_status()
+
+    def stop_manager():
+        stop_started.set()
+        manager.stop()
+        stop_finished.set()
+
+    reader = Thread(target=read_resources)
+    reader.start()
+    assert monitor_entered.wait(timeout=2)
+
+    stopper = Thread(target=stop_manager)
+    stopper.start()
+    assert stop_started.wait(timeout=2)
+    try:
+        # stop() cannot tear down manager-owned components while the resource
+        # snapshot is using them under the same operation lock.
+        assert not stop_finished.wait(timeout=0.1)
+    finally:
+        release_monitor.set()
+
+    reader.join(timeout=2)
+    stopper.join(timeout=2)
+
+    assert not reader.is_alive()
+    assert not stopper.is_alive()
+    assert result["status"] == {
+        "system": {"available_ram_mb": 1024},
+        "gpu": None,
+    }
+    assert manager.state == ManagerState.STOPPED
