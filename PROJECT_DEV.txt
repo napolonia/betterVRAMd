@@ -3260,3 +3260,18 @@ Keep real model/runtime/inference testing deferred.
 - Added mock API cases for invalid values and numeric edge cases.
 - No tests or compile/runtime verification were run for this change.
 ===============================================================================
+
+===============================================================================
+2026-12-05 RECOVERY UX — ORPHANED WORKER CONTROL
+===============================================================================
+
+- Added a dashboard action visible when worker_tracked is true but no active
+  model is recorded. This covers the orphaned/stopped worker case where no
+  individual model row can reliably represent the retained process.
+- It calls POST /v1/models/unload with an empty body, invoking the existing
+  manager cleanup path without unregistering model registrations.
+- The action is serialized with model-table operations, asks for confirmation,
+  restores its button state and displays cleanup result feedback.
+- Added mock API and static UI assertions. No tests or runtime verification
+  were run.
+===============================================================================
