@@ -2836,3 +2836,19 @@ Next implementation:
   the worker, so do not implement active cancellation by closing the channel.
   A separate control path or backend-supported abort mechanism is required.
 ===============================================================================
+
+===============================================================================
+2026-12-05 REQUEST HISTORY RETRY — IMPLEMENTED
+===============================================================================
+
+- Request history now offers Retry for completed, failed and cancelled
+  requests. Retrying creates a new scheduler-owned request rather than
+  mutating the original record.
+- Original model, prompt/chat transcript, priority and generation options are
+  preserved. Nonterminal requests cannot be retried.
+- Added POST /v1/requests/{id}/retry and queue-worker wakeup; dashboard exposes
+  the action in terminal history rows.
+- Active inference cancellation remains deliberately unimplemented. llama.cpp
+  exposes an abort callback, but its API currently documents CPU-only support;
+  it is not a safe cross-device cancellation mechanism for the CUDA worker.
+===============================================================================

@@ -568,12 +568,19 @@ class BetterVRAMdAPI:
                     return self._completion(path, payload)
                 if path.startswith("/v1/requests/") and path.endswith("/cancel"):
                     raw_id = path[len("/v1/requests/"):-len("/cancel")].strip("/")
-                    try:
-                        request_id = int(raw_id)
-                    except ValueError as exc:
-                        raise ApiRequestError(400, "Invalid request ID.") from exc
+                    if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
+                        raise ApiRequestError(400, "Invalid request ID.")
+                    request_id = int(raw_id, 10)
                     owner.manager.cancel_request(request_id)
                     return {"cancelled": request_id}
+                if path.startswith("/v1/requests/") and path.endswith("/retry"):
+                    raw_id = path[len("/v1/requests/"):-len("/retry")].strip("/")
+                    if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
+                        raise ApiRequestError(400, "Invalid request ID.")
+                    request_id = int(raw_id, 10)
+                    request = owner.manager.retry_request(request_id)
+                    owner._queue_wakeup.set()
+                    return {"data": request}
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _completion(self, path: str, payload: dict[str, Any]) -> Any:

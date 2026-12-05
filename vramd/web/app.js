@@ -275,6 +275,8 @@
       }
       if (request.status === "queued") {
         header.appendChild(actionButton("Cancel", "cancel", String(request.request_id), "danger"));
+      } else if (["completed", "failed", "cancelled"].includes(request.status)) {
+        header.appendChild(actionButton("Retry", "retry", String(request.request_id), "secondary"));
       }
 
       const details = addText(item, "details", "", "request-details");
@@ -679,14 +681,20 @@
   });
 
   byId("requests-list").addEventListener("click", async (event) => {
-    const button = event.target.closest("button[data-action='cancel']");
+    const button = event.target.closest("button[data-action]");
     if (!button) return;
+    const action = button.dataset.action;
+    if (!["cancel", "retry"].includes(action)) return;
     button.disabled = true;
     try {
-      await api("/v1/requests/" + encodeURIComponent(button.dataset.name) + "/cancel", {
+      const requestId = encodeURIComponent(button.dataset.name);
+      const result = await api("/v1/requests/" + requestId + "/" + action, {
         method: "POST",
       });
       await refresh();
+      if (action === "retry") {
+        notice("Request #" + button.dataset.name + " re-enqueued as #" + result.data.request_id + ".");
+      }
     } catch (error) { notice(error.message); }
     finally { button.disabled = false; }
   });

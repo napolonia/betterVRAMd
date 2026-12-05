@@ -832,6 +832,33 @@ class VRAMdManager:
 
         return self.scheduler.list_requests()
 
+    def retry_request(self, request_id: int) -> InferenceRequest:
+        """Re-enqueue a terminal request with its original input and options."""
+
+        request = self.scheduler.get_request(request_id)
+        if request.status.value not in {"completed", "failed", "cancelled"}:
+            raise RuntimeError(
+                "Only completed, failed, or cancelled requests can be retried."
+            )
+
+        messages = (
+            [{"role": role, "content": content} for role, content in request.messages]
+            if request.messages is not None
+            else None
+        )
+        return self.submit_request(
+            model_name=request.model_name,
+            prompt=request.prompt,
+            messages=messages,
+            priority=request.priority,
+            max_tokens=request.max_tokens,
+            temperature=request.temperature,
+            top_p=request.top_p,
+            stop=request.stop,
+            timeout=request.timeout,
+            force=request.force,
+        )
+
     def cancel_request(self, request_id: int) -> None:
         """Cancel a queued inference request."""
 

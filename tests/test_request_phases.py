@@ -1,9 +1,11 @@
 """Request execution phase and terminal-state diagnostics."""
 
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
+from vramd.core.manager import VRAMdManager
 from vramd.core.scheduler import InferenceScheduler, RequestStatus
 
 
@@ -86,3 +88,58 @@ def test_scheduler_rejects_phase_updates_for_unknown_or_terminal_phase(scheduler
 
     with pytest.raises(RuntimeError, match="not running"):
         scheduler.set_phase(submitted.request_id, "generating")
+
+
+def test_manager_retry_reuses_original_chat_input_and_generation_options(scheduler):
+    scheduler.priority_enabled = True
+    submitted = scheduler.submit(
+        "demo",
+        messages=[
+            {"role": "system", "content": "Be concise"},
+            {"role": "user", "content": "hello"},
+        ],
+        priority=3,
+        max_tokens=96,
+        temperature=0.25,
+        top_p=0.8,
+        stop=["END"],
+        timeout=45,
+        force=True,
+    )
+    running = scheduler.next_request()
+    scheduler.complete(running.request_id, {"text": "first answer"})
+
+    manager = object.__new__(VRAMdManager)
+    manager.scheduler = scheduler
+    manager.submit_request = Mock(return_value=SimpleNamespace(request_id=99))
+
+    retried = manager.retry_request(submitted.request_id)
+
+    assert retried.request_id == 99
+    manager.submit_request.assert_called_once_with(
+        model_name="demo",
+        prompt=None,
+        messages=[
+            {"role": "system", "content": "Be concise"},
+            {"role": "user", "content": "hello"},
+        ],
+        priority=3,
+        max_tokens=96,
+        temperature=0.25,
+        top_p=0.8,
+        stop=("END",),
+        timeout=45,
+        force=True,
+    )
+
+
+def test_manager_retry_rejects_nonterminal_requests(scheduler):
+    submitted = scheduler.submit("demo", prompt="hello")
+    manager = object.__new__(VRAMdManager)
+    manager.scheduler = scheduler
+    manager.submit_request = Mock()
+
+    with pytest.raises(RuntimeError, match="Only completed, failed, or cancelled"):
+        manager.retry_request(submitted.request_id)
+
+    manager.submit_request.assert_not_called()

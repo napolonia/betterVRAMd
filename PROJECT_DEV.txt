@@ -3980,3 +3980,21 @@ Next implementation:
   the worker, so do not implement active cancellation by closing the channel.
   A separate control path or backend-supported abort mechanism is required.
 ===============================================================================
+
+===============================================================================
+2026-12-05 REQUEST HISTORY RETRY — IMPLEMENTED
+===============================================================================
+
+- Added VRAMdManager.retry_request() to clone a terminal request into a new
+  scheduler submission. It preserves model, prompt or structured messages,
+  priority, max_tokens, temperature, top_p, stop sequences, timeout and force.
+- Retry is restricted to completed, failed and cancelled requests. Queued and
+  running requests are rejected; the original history record is unchanged.
+- Added POST /v1/requests/{id}/retry. The API validates the ID, delegates
+  cloning to the manager and wakes the queue worker after successful enqueue.
+- Added a Retry action to terminal request-history rows. The UI reports the
+  new request ID and refreshes history.
+- Updated HTTP API documentation.
+- Mock tests cover option/input preservation, nonterminal rejection, API
+  routing, malformed IDs and queue-worker wakeup.
+===============================================================================

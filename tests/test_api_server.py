@@ -116,6 +116,10 @@ class FakeManager:
     def cancel_request(self, request_id):
         self.cancelled = request_id
 
+    def retry_request(self, request_id):
+        self.retried = request_id
+        return {"request_id": 88, "model_name": "demo", "status": "queued"}
+
     def execute_next(self):
         self.executed.set()
         return None
@@ -484,6 +488,35 @@ def test_request_cancellation_route_accepts_empty_body(api_server):
     assert manager.cancelled == 42
 
 
+def test_request_retry_route_requeues_existing_request(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/requests/42/retry",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 200
+    assert payload["data"]["request_id"] == 88
+    assert manager.retried == 42
+    assert api._queue_wakeup.is_set()
+
+
+@pytest.mark.parametrize("request_path", [
+    "/v1/requests/nope/retry", "/v1/requests/-1/retry",
+    "/v1/requests/+1/retry",
+])
+def test_request_retry_route_rejects_invalid_ids(api_server, request_path):
+    status, payload = request_json(
+        api_server[2] + request_path,
+        method="POST",
+        payload={},
+    )
+    assert status == 400
+    assert "request ID" in payload["error"]["message"]
+
+
 @pytest.mark.parametrize(
     "failed_thread_name",
     ["bettervramd-api", "bettervramd-api-queue"],
@@ -647,6 +680,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'api("/v1/requests/"' in script
         assert "waitForRequest" in script
         assert 'api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel"' in script
+        assert 'actionButton("Retry", "retry", String(request.request_id)' in script
+        assert '"/" + action' in script
         assert "queue.worker_running" in script
         assert 'id="chat-max-tokens"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "top_p: topP" in script
