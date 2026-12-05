@@ -193,3 +193,11 @@ stop race rather than a worker-health failure.
 Individual inference failures remain attached to their request records and
 are not treated as queue-worker failures.
 
+### Dashboard request history
+
+The dashboard refreshes the newest request page while preserving any older
+pages the user has already loaded. Request records are merged by request ID,
+newer server snapshots replace stale copies, and the combined list is sorted
+newest-first. This prevents newly submitted requests from shifting the page
+boundary and causing previously loaded records to disappear or be duplicated.
+
