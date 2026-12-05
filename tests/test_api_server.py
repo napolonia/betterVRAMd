@@ -15,6 +15,7 @@ import pytest
 from vramd.api.server import BetterVRAMdAPI
 from vramd.core.config import load_config
 from vramd.inference.base import InferenceResult
+from vramd.core.scheduler import InferenceRequest, RequestStatus
 
 
 class FakeManager:
@@ -168,6 +169,31 @@ def test_resource_model_queue_and_config_endpoints(api_server):
     config = request_json(base + "/v1/config")[1]
     assert "api_api_key_file" not in config
     assert "server_api_key_file" not in config
+
+
+def test_request_history_exposes_execution_phase_and_cleanup_diagnostics(api_server):
+    manager, _, base = api_server
+    manager.requests = [
+        InferenceRequest(
+            request_id=12,
+            model_name="demo",
+            prompt="hello",
+            status=RequestStatus.FAILED,
+            phase="finished",
+            failure_phase="generating",
+            error="generation failed; cleanup also failed",
+            cleanup_error="worker shutdown incomplete",
+        )
+    ]
+
+    status, payload = request_json(base + "/v1/requests")
+
+    assert status == 200
+    request = payload["data"][0]
+    assert request["status"] == "failed"
+    assert request["phase"] == "finished"
+    assert request["failure_phase"] == "generating"
+    assert request["cleanup_error"] == "worker shutdown incomplete"
 
 
 def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
