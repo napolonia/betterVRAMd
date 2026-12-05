@@ -334,3 +334,65 @@ def test_projector_association_rejects_missing_or_invalid_files(tmp_path: Path):
     with pytest.raises(ValueError, match="must be different files"):
         registry.set_projector("example", model_path)
     assert registry.get("example").mmproj_path is None
+
+
+
+def test_chat_capabilities_persist_and_restore(tmp_path: Path):
+    model_path = tmp_path / "reasoning.gguf"
+    model_path.write_bytes(b"placeholder")
+    manifest = tmp_path / "models.json"
+    registry = ModelRegistry(tmp_path, manifest)
+    registry.register(model_path)
+
+    capabilities = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+    registry.set_chat_capabilities("reasoning", capabilities)
+
+    restored = ModelRegistry(tmp_path, manifest)
+    assert restored.get("reasoning").chat_capabilities == capabilities
+    assert restored.list_models()[0]["chat_capabilities"] == capabilities
+
+
+def test_chat_capability_update_rolls_back_when_manifest_save_fails(
+    tmp_path: Path, monkeypatch
+):
+    model_path = tmp_path / "reasoning.gguf"
+    model_path.write_bytes(b"placeholder")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(model_path)
+    previous = {
+        "supports_reasoning_channel": False,
+        "supports_thinking_toggle": False,
+    }
+    registry.set_chat_capabilities("reasoning", previous)
+
+    def fail_save():
+        raise RuntimeError("manifest write failed")
+
+    monkeypatch.setattr(registry, "_save", fail_save)
+    updated = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+    import pytest
+    with pytest.raises(RuntimeError, match="manifest write failed"):
+        registry.set_chat_capabilities("reasoning", updated)
+
+    assert registry.get("reasoning").chat_capabilities == previous
+
+
+def test_chat_capability_update_rejects_non_boolean_or_unknown_fields(tmp_path: Path):
+    import pytest
+
+    model_path = tmp_path / "reasoning.gguf"
+    model_path.write_bytes(b"placeholder")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(model_path)
+
+    with pytest.raises(ValueError, match="two boolean capability fields"):
+        registry.set_chat_capabilities("reasoning", {
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": 1,
+        })
