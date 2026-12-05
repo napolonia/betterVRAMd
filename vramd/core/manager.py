@@ -618,6 +618,7 @@ class VRAMdManager:
             logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
             execution_error: Exception | None = None
             cleanup_error: Exception | None = None
+            failure_phase: str | None = None
             result = None
             model_ready = False
             try:
@@ -671,6 +672,7 @@ class VRAMdManager:
                     )
             except Exception as exc:
                 execution_error = exc
+                failure_phase = "generating" if model_ready else "preparing"
                 logger.error("Inference request %s failed: %s", request.request_id, exc)
             finally:
                 if model_ready:
@@ -698,6 +700,7 @@ class VRAMdManager:
                         cleanup_error = cleanup_exception
                         if execution_error is None:
                             execution_error = cleanup_exception
+                            failure_phase = "cleaning_up"
                         else:
                             execution_error = RuntimeError(
                                 f"{execution_error}; "
@@ -710,8 +713,13 @@ class VRAMdManager:
                         request.request_id,
                         str(execution_error),
                         cleanup_error=str(cleanup_error),
+                        failure_phase=failure_phase,
                     )
-                return self.scheduler.fail(request.request_id, str(execution_error))
+                return self.scheduler.fail(
+                    request.request_id,
+                    str(execution_error),
+                    failure_phase=failure_phase,
+                )
             logger.info("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
 
