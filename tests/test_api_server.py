@@ -260,6 +260,31 @@ def test_invalid_completion_payload_returns_bad_request(api_server, path, payloa
     assert api_server[0].run_calls == []
 
 
+@pytest.mark.parametrize(
+    ("option", "value", "error_fragment"),
+    [
+        ("max_tokens", 0, "positive integer"),
+        ("max_tokens", True, "positive integer"),
+        ("temperature", float("nan"), "finite non-negative"),
+        ("temperature", -0.1, "finite non-negative"),
+        ("top_p", 1.1, "between 0 and 1"),
+        ("timeout", 0, "positive finite"),
+        ("force", "yes", "boolean"),
+        ("stop", [""], "non-empty strings"),
+    ],
+)
+def test_completion_rejects_invalid_generation_options(api_server, option, value, error_fragment):
+    status, payload = request_json(
+        api_server[2] + "/v1/chat/completions",
+        method="POST",
+        payload={"messages": [{"role": "user", "content": "Hello"}], option: value},
+    )
+
+    assert status == 400
+    assert error_fragment in payload["error"]["message"]
+    assert api_server[0].run_calls == []
+
+
 def test_unknown_endpoint_returns_not_found(api_server):
     status, payload = request_json(api_server[2] + "/not-a-route")
 
