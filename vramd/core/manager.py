@@ -491,7 +491,7 @@ class VRAMdManager:
         model: str | None = None,
         prompt: str | None = None,
         *,
-        messages: Sequence[Mapping[str, str]] | None = None,
+        messages: Sequence[Mapping[str, Any]] | None = None,
         max_tokens: int | None = None,
         temperature: float = 0.7,
         top_p: float = 0.95,
