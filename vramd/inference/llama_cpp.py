@@ -450,11 +450,15 @@ class LlamaCppBackend(InferenceBackend):
                     if part["type"] == "text":
                         converted_parts.append({"type": "text", "text": part["text"]})
                         continue
+                    if len(image_inputs) >= 4:
+                        raise ImageInputError("At most 4 images are allowed per request.")
                     image = load_image(str(part["path"]))
                     if image.mime_type != part["mime_type"] or image.size_bytes != part["size_bytes"]:
                         raise ImageInputError(
                             f"Image '{part['path']}' changed after it was validated; attach it again."
                         )
+                    if sum(item.size_bytes for item in image_inputs) + image.size_bytes > 16 * 1024 * 1024:
+                        raise ImageInputError("Combined image size exceeds the 16 MiB request limit.")
                     image_inputs.append(image)
                     converted_parts.append({
                         "type": "image_url",
