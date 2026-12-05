@@ -276,11 +276,15 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
 
 def test_chat_completion_returns_model_emitted_reasoning_separately(api_server):
     manager, _, base = api_server
-    manager.run = lambda **kwargs: InferenceResult(
-        text="Final answer",
-        reasoning_text="Explicit model-emitted reasoning",
-        finish_reason="stop",
-    )
+    def run(**kwargs):
+        manager.run_calls.append(kwargs)
+        return InferenceResult(
+            text="Final answer",
+            reasoning_text="Explicit model-emitted reasoning",
+            finish_reason="stop",
+        )
+
+    manager.run = run
 
     status, payload = request_json(
         base + "/v1/chat/completions",
@@ -297,7 +301,7 @@ def test_chat_completion_returns_model_emitted_reasoning_separately(api_server):
         "content": "Final answer",
         "reasoning_content": "Explicit model-emitted reasoning",
     }
-    assert manager.run_calls == []
+    assert manager.run_calls[0]["thinking"] is True
 
 
 @pytest.mark.parametrize(
