@@ -2,18 +2,20 @@
 
 This is the active work list. Historical work belongs in DEVELOPMENT_LOG.md; speculative ideas belong in FUTURE_IDEAS.md.
 
-## Priority 0 — Reconcile the local checkout and finish legacy migration
+## Priority 0 — Reconcile the local Commander checkout with the archived remote docs
 
-The Commander checkout is on local HEAD b14ebdd and contains uncommitted documentation, configuration, lifecycle, worker, and dashboard changes. The reviewed GitHub source baseline is 43b9628.
+The remote documentation migration is complete: all seven former root-level `PROJECT_*.txt` documents are preserved under `docs/legacy/`, and the root-level copies have been removed. Their stable content and the local-only documentation additions were reconciled into the canonical documents.
+
+The Commander checkout remains on local HEAD `b14ebdd` with uncommitted changes in three legacy documents plus configuration, lifecycle, worker, and dashboard source. The reviewed remote source baseline is `43b9628`; the remote branch now also contains the documentation commits.
 
 Next:
-1. Preserve and inspect all local diffs; do not reset or overwrite them.
-2. Reconcile the local dashboard/projector/logging changes and the local API-enabled default with the remote branch, explicitly deciding whether the API default should remain opt-in.
-3. Reconcile the local additions to PROJECT_DEV, PROJECT_ROADMAP, and PROJECT_MEMORY_FUTURE into DEVELOPMENT_LOG, ROADMAP, FUTURE_IDEAS, and DEVELOPMENT_STATUS.
-4. Only after that reconciliation, move every root-level PROJECT_*.txt file intact into docs/legacy/ and remove the root-level copies.
-5. Update README and docs/README.md to identify docs/legacy as historical archive only.
+1. Preserve the local working tree and inspect every local diff before synchronizing. Do not reset, clean, or discard anything.
+2. The unique additions from the local legacy documents are already represented in canonical docs, but keep the local files until their changes are safely reconciled with the remote deletion/archive commits.
+3. Reconcile the local dashboard/projector/logging changes with the newer remote source; explicitly decide whether the local `api.enabled = true` change should be retained or the committed opt-in default should remain.
+4. Synchronize the local branch with the remote history using a safe merge/rebase procedure that accounts for modified files deleted remotely. Confirm all eight local modified files are preserved.
+5. Only after the local tree is synchronized, remove any stale root-level copies locally and confirm the archive files exist under `docs/legacy/`.
 
-Do not archive dirty local files before their unique changes have been preserved.
+No test/build/model/GPU work is required for this documentation and synchronization task. Do not run tests unless the user authorizes them.
 
 ## Priority 1 — Reconcile and validate the latest application feature slice
 
