@@ -1,8 +1,8 @@
 # Development status
 
 **Snapshot:** 2026-12-05  
-**betterVRAMd source baseline reviewed:** 43b9628 (branch vmm-sleep-wake)
-**llama.cpp source baseline reviewed:** bbf374e (branch bettervramd-vmm)
+**betterVRAMd source baseline reviewed:** b30aa9e (branch vmm-sleep-wake)
+**llama.cpp source baseline reviewed:** 02a63f3 (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -20,7 +20,8 @@ This document is the current status source. A feature is not considered verified
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
 | Model registry and default model | Implemented | Persistent manifest; registration is independent of load; optional projector association is persisted. |
-| Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. |
+| Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
+| Dashboard Inspect/Estimate feedback | Implemented; static regression test authored | In-button progress, inline errors, and result-panel scrolling; test and browser validation remain unrun. |
 | Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Runtime overhead remains incomplete. |
 | llama.cpp supplementary estimate | Source implemented; mock coverage authored, execution pending | llama-fit-params estimate-only path reports main-model rows and aggregate MMProj totals. Parser, CPU-only placement, missing projector rows, and projector/main-model separation have focused mock coverage; current build/invocation remain pending. |
 | Lifecycle and worker pool | Implemented | One awake model at a time; configurable retained sleeping workers; LRU eviction only for confirmed sleeping workers. |
@@ -98,7 +99,7 @@ The Commander checkout was safely synchronized on 2026-12-05:
 - Local branch `vmm-sleep-wake` was fast-forwarded from `b14ebddeb0c72a64d2badd6f92868af4f79d1760` to the then-current GitHub head `e29911be7f3c8677b16946c568d8d573755004fe`; no merge or rebase was needed.
 - Before synchronization, all eight modified local files were saved in Git stash `Preserve local changes before docs migration sync (2026-12-05)` and in `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`. Neither backup was deleted.
 - The three modified legacy documents were reconciled into canonical docs and archived under `docs/legacy/`; their stale root-level copies were removed by the fast-forward.
-- The current committed source already contains the newer lifecycle/projector visibility and state-aware dashboard controls. The local worker startup logging improvement has been ported to the current source; Inspect/Estimate progress and inline error feedback are being added as a focused follow-up.
+- The current committed source already contains the newer lifecycle/projector visibility and state-aware dashboard controls. Worker startup logging now includes model/mmproj paths, and Inspect/Estimate progress labels, inline error panels, and result-panel scrolling were added in commits 34466a6 and b30aa9e. A static regression test was authored but not run.
 - The local `api.enabled = true` preference is retained separately as a local-only configuration override; the committed default remains opt-in (`false`).
 - No tests, builds, model loads, inference, or GPU operations were run during synchronization.
 
