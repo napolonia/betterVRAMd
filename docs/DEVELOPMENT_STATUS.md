@@ -91,6 +91,17 @@ Not accepted:
 - The VRAM samples were not tightly bracketed around the SLEEP boundary; treat them as indicative hardware evidence, not a precise allocation delta.
 - Image inference after WAKE, repeated cycles, and insufficient-VRAM recovery remain unverified.
 
+## Local checkout reconciliation
+
+The Commander checkout was inspected read-only on 2026-12-05:
+
+- Local branch: `vmm-sleep-wake`, HEAD `b14ebddeb0c72a64d2badd6f92868af4f79d1760`.
+- Reviewed GitHub source baseline: `43b9628ffa296a298295cb500b05de9cc9fb57dc`.
+- Local working tree has uncommitted changes in `PROJECT_DEV.txt`, `PROJECT_ROADMAP.txt`, `PROJECT_MEMORY_FUTURE.txt`, `config/default.toml`, `vramd/core/lifecycle.py`, `vramd/web/app.js`, `vramd/web/index.html`, and `vramd/worker/process.py`.
+- Local-only changes include dashboard Inspect/Estimate feedback, model/projector visibility and lifecycle-action clarity, model/mmproj launch logging, and `api.enabled = true` in the local TOML.
+- These local changes are not represented by the reviewed GitHub source baseline. They were not overwritten, reset, committed, or tested during this documentation pass.
+- The three locally modified legacy documents must be reconciled before they are moved to `docs/legacy/`. Preserve the exact local additions, including user-reported runtime feedback and future-idea notes.
+
 ## Current limitations
 
 1. Multimodal image inference after WAKE is not hardware-accepted.
