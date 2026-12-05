@@ -4171,3 +4171,40 @@ Latest verification:
 - JavaScript syntax checks, Python compileall and git diff --check passed.
 - CUDA llama-server target built successfully with CUDA architecture 61.
 - No model load, inference, or live GPU cancellation test was performed.
+
+
+===============================================================================
+2026-12-05 IMPLEMENTATION — MULTI-MODEL RESIDENCY FOUNDATION
+===============================================================================
+
+The user approved expanding the architecture beyond the previous one-retained-
+model limitation. The target is multiple independent llama.cpp workers, each
+owning one model and its own sleep/wake lifecycle. Manager owns orchestration
+and aggregate resource planning. Inference remains serialized across workers
+by default; concurrent GPU inference is a separate later capability.
+
+Implemented first foundation slice:
+- Added vramd/worker/pool.py with WorkerPool, keyed by stable model name.
+- WorkerPool lazily creates and reuses one WorkerProcess per model.
+- Worker removal is guarded: a process reference or running process prevents
+  removal unless explicitly overridden by a caller.
+- Pool snapshots and diagnostics expose per-worker process/lifecycle state.
+- Coordinated shutdown attempts every retained worker and preserves ownership
+  of failed workers for subsequent recovery.
+- Added a pool-wide execution context to enforce serialized inference as the
+  safe default once lifecycle/manager routing is integrated.
+- Added mock-only tests for creation/reuse, duplicate registration, guarded
+  removal, shutdown behavior, diagnostics and execution context.
+
+Important status:
+- This is a foundation abstraction, not yet integrated into
+  LifecycleController or request dispatch. Multi-model residency is NOT yet
+  operational.
+- Existing lifecycle remains single-worker until the next integration stage.
+- No model, worker process, CUDA device or live inference was started.
+
+Verification:
+- WorkerPool tests: 8 passed.
+- Python compileall passed.
+- git diff --check passed.
+===============================================================================

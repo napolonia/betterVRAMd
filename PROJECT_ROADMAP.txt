@@ -2967,3 +2967,46 @@ single-flight inference channel, loaded worker/model and SLEEP 2.0 cleanup.
 - CUDA llama-server target compiled successfully for architecture 61.
   Live model/inference cancellation and worker reuse remain gated and untested.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 APPROVED SCOPE EXPANSION — MULTI-MODEL RESIDENCY
+===============================================================================
+
+The earlier single-retained-model restriction was an explicit initial-scope
+decision. The user has now approved a new implementation phase to retain more
+than one model worker at a time.
+
+Target behavior:
+- Keep multiple registered models loaded in independent llama.cpp worker
+  processes. A model may be awake or sleeping independently of other models.
+- Manager remains the orchestration and resource-planning authority.
+- Scheduler dispatches each request to the worker owned by its model.
+- The initial execution policy is serialized across workers. Concurrent GPU
+  inference is not enabled by merely allowing multiple resident workers.
+- Resource planning must account for aggregate VRAM across every awake worker,
+  including VMM allocations shared at the physical-device level.
+- Per-model cache mappings and worker processes are released only after that
+  specific worker has stopped successfully.
+- Shutdown coordinates all retained workers and preserves failed worker
+  references for recovery.
+
+Implementation sequence:
+1. Add a WorkerPool abstraction keyed by stable model name, with guarded
+   ownership, safe removal, per-worker diagnostics, coordinated shutdown, and
+   a pool-wide serialized execution gate.
+2. Adapt LifecycleController to own per-model worker and cache state while
+   preserving the existing single-model API during migration.
+3. Add aggregate resident-model resource accounting and safe wake admission.
+4. Route manager/scheduler requests to the matching worker, retaining
+   serialized inference by default.
+5. Add mock lifecycle, scheduling, recovery and aggregate-budget tests before
+   any live model/GPU acceptance work.
+
+The first foundation slice is implemented in vramd/worker/pool.py with mock
+coverage in tests/test_worker_pool.py. It is intentionally not yet wired into
+model loading; subsequent steps must integrate it before claiming multi-model
+residency is available. The historical single-model scope decisions above
+remain accurate for the earlier phase and are superseded only by this approved
+new phase.
+===============================================================================
