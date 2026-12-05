@@ -191,3 +191,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Non-streaming API responses expose message.reasoning_content; streaming responses use delta.reasoning_content. Request results retain reasoning_text, including partial output on cancellation/failure, and browser request history can restore interrupted conversations.
 - Added mock coverage for capability parsing/persistence, request validation and propagation, reasoning-only/answer-only output, SSE chunk boundaries, malformed events, literal/unclosed think markers, channel separation, cancellation partials, API exposure, browser control wiring, and interrupted history restoration.
 - All new Priority 6 tests are authored but deliberately unrun. No local Commander, build, model, inference, or GPU validation was performed for this slice.
+
+## 2026-12-05 — Reasoning channel safety and interrupted output retention
+
+- Kept reasoning-channel capability distinct from switchability: a fixed-mode template still uses native chat parsing to separate explicit reasoning, while the Thinking control remains hidden.
+- Added strict backend validation so a per-request mode cannot be requested without explicit reasoning-channel support. The manager rejects known unsupported models before loading; if capability is first discovered after worker startup, it sleeps the healthy worker rather than unnecessarily unloading it.
+- Captured partial answer and reasoning deltas during streaming. Scheduler cancellation and failure snapshots now retain partial InferenceResult values, and browser request history can restore cancelled/failed conversations with interruption labels.
+- Added regression coverage for unsupported toggle rejection, safe sleep, reasoning-only/answer-only output, split SSE chunks, malformed SSE, literal/unclosed think markers, partial cancellation/failure results, and history restoration. These tests are authored but not executed.
