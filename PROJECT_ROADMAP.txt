@@ -3317,3 +3317,32 @@ These are deterministic mock lifecycle tests, not physical memory-pressure or
 forced process-kill tests. Actual constrained-memory testing remains a separate
 hardware validation task; no risky RAM/VRAM exhaustion was induced.
 ===============================================================================
+
+
+===============================================================================
+BOUNDED SLEEPING-WORKER RETENTION — IMPLEMENTED (MOCK COVERAGE PENDING)
+===============================================================================
+
+Added a configurable cap for sleeping retained model workers:
+- `max_retained_sleeping_workers` defaults to 2 and accepts zero or greater.
+- When a model enters SLEEP 2.0, lifecycle enforces the cap using least-
+  recently-used eviction among workers confirmed to be running and asleep.
+- Awake workers, quarantined workers and workers in ambiguous states are not
+  eviction candidates.
+- A zero limit disables sleeping-worker retention while preserving the active
+  worker until its normal sleep transition.
+- Eviction uses the existing model-local unload path. The process must stop
+  successfully before its RAM mapping is released.
+- A failed stop propagates; the worker and mapping remain tracked for recovery.
+- Status now reports the sleeping retained-worker count and configured limit.
+
+The cap is deliberately count-based rather than pretending mapped GGUF size is
+resident RAM usage. mmap size is virtual mapping size; Linux page cache and
+reclaimable file-backed pages make it an unreliable physical-memory pressure
+metric. Dynamic pressure-based byte accounting remains future work until a
+reliable per-process measurement and policy are available.
+
+Mock regressions cover LRU order, awake-worker protection, failed-stop
+preservation, and no eviction while within the cap. No physical RAM/VRAM
+pressure was induced in this implementation slice.
+===============================================================================
