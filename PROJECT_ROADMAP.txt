@@ -3862,3 +3862,8 @@ Current session restriction (2026-12-05):
 - GitHub-only source implementation, mock-test authoring and documentation
   work may continue. Do not claim unrun tests or builds passed.
 ===============================================================================
+
+MMProj output-format refinement:
+- mtmd_get_memory_usage() exposes one aggregate byte total per backend device,
+  including projector weights and MTMD compute buffers. Emit a distinct
+  "MMProj <device> <total_mb>" row; do not imply a model/context/compute split.
