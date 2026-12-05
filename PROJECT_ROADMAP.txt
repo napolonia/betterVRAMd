@@ -3466,7 +3466,7 @@ only when source inspection demonstrates a concrete compatibility reason):
    - Scheduler/manager content uses ordered typed parts:
        {"type": "text", "text": "..."}
        {"type": "image_file", "path": "...", "mime_type": "...",
-        "size_bytes": N}
+        "size_bytes": N, "sha256": "<64 lowercase hex characters>"}
    - The scheduler stores only the path and validation metadata, never image
      bytes. The backend reopens and revalidates the file immediately before
      dispatch, then creates the native image_url data URI payload.
@@ -3487,8 +3487,9 @@ only when source inspection demonstrates a concrete compatibility reason):
      Preserve request IDs, single-flight ownership, cancellation and normal
      final response framing. Add streaming for this route only as a separate
      later change after non-streaming route tests pass.
-   - Reject a multimodal request if the active server metadata says image input
-     is unavailable. Do not fall back to text-only completion.
+   - Let llama.cpp's native chat handler enforce its image/projector capability
+     check and propagate its explicit unsupported-media error. Do not fall
+     back to text-only completion.
 
 4. CLI
    - vramd run --image PATH [--image PATH ...] PROMPT supports one or more
