@@ -333,7 +333,7 @@ class LifecycleController:
 
                 # Clean up a tracked process if startup failed.
                 if (
-                    self._has_tracked_worker()
+                    worker.process is not None
                     and not worker.is_running
                 ):
                     try:
@@ -346,9 +346,9 @@ class LifecycleController:
 
                 # Preserve model identity and cache if the worker
                 # process remains tracked.
-                if self._has_tracked_worker():
+                if worker.process is not None:
                     raise RuntimeError(
-                        f"Model '{name}' startup failed and the worker "
+                        f"Model '{name}' startup failed and its worker "
                         "process remains tracked. The model mapping "
                         "has been retained for safe cleanup."
                     ) from exc
@@ -401,45 +401,51 @@ class LifecycleController:
         *,
         force: bool = False,
     ) -> InferenceBackend:
-        """Load or wake one model, recovering through a full reload if needed."""
+        """Load or wake a model while retaining other models asleep."""
         with self._lock:
             logger.info("Preparing model %s for inference", name)
             if gpu is None and self.config is not None:
                 gpu = self.config.gpu_offload
 
             registered_model = self.registry.get(name)
+            if not isinstance(force, bool):
+                raise TypeError("force must be a boolean.")
+
             worker = self._worker_for(name)
             if worker is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
-            self.worker = worker
 
-            # Only one worker may hold awake GPU weights at a time. Retained
-            # workers for other models stay asleep with their CPU mappings.
+            # Enforce a single awake worker. Other model processes and CPU
+            # mappings remain retained in their sleeping state.
             if self._active_model is not None and self._active_model != name:
-                previous = self._worker_for(self._active_model, create=False)
+                previous_name = self._active_model
+                previous = self._worker_for(previous_name, create=False)
                 if previous is not None and previous.is_running and not previous.is_asleep:
-                    previous.sleep_model()
-            if not isinstance(force, bool):
-                raise TypeError("force must be a boolean.")
-            if (
-                self._active_model == name
-                and self.worker is not None
-                and worker.is_running
-                and not worker.is_quarantined
-                and worker.backend is not None
-                and not worker.is_asleep
+                    try:
+                        previous.sleep_model()
+                    except Exception:
+                        logger.exception(
+                            "Could not sleep previous model %s; unloading only that worker",
+                            previous_name,
+                        )
+                        self._unload_model(previous_name)
+
+            # A quarantined or dead retained worker cannot be reused.
+            if worker.is_quarantined or (
+                worker.process is not None and not worker.is_running
             ):
-                # This exact model/projector pair has already passed a real
-                # backend load; avoid reparsing GGUF metadata per request.
-                return worker.backend
+                self._unload_model(name)
+                worker = self._worker_for(name)
+                if worker is None:
+                    raise RuntimeError("Could not create a replacement model worker.")
+
+            self.worker = worker
 
             if getattr(registered_model, "mmproj_path", None) is not None:
                 model_metadata = self.inspect_model(name)
                 compatibility = model_metadata.get("mmproj_compatibility")
                 if compatibility == "definite_mismatch":
-                    reasons = model_metadata.get(
-                        "mmproj_compatibility_reasons", []
-                    )
+                    reasons = model_metadata.get("mmproj_compatibility_reasons", [])
                     detail = " ".join(reasons)
                     if not force:
                         raise RuntimeError(
@@ -449,9 +455,7 @@ class LifecycleController:
                         )
                     logger.warning(
                         "Forcing model/projector load despite a definite "
-                        "metadata mismatch for %s: %s",
-                        name,
-                        detail,
+                        "metadata mismatch for %s: %s", name, detail,
                     )
                 elif compatibility in {
                     "unverified", "structurally_compatible_unverified"
@@ -459,41 +463,28 @@ class LifecycleController:
                     logger.warning(
                         "Model/projector compatibility for %s is %s; metadata "
                         "does not establish runtime compatibility.",
-                        name,
-                        compatibility,
+                        name, compatibility,
                     )
-            if self._active_model == name:
-                worker = self.worker
-                if (
-                    worker is not None
-                    and worker.is_running
-                    and not worker.is_quarantined
-                    and worker.backend is not None
-                    and not worker.is_asleep
-                ):
+
+            if worker.is_running and not worker.is_quarantined and worker.backend is not None:
+                if not worker.is_asleep:
                     self._active_model = name
-                    self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
-                    self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
+                    self._active_gpu_layers = self._model_gpu_layers.get(name)
+                    self._active_gpu_policy = self._model_gpu_policy.get(name)
                     return worker.backend
 
-                # The retained model's CPU weights are already resident.
-                # For wake, re-check the current GPU placement only rather
-                # than counting those CPU weights as a fresh RAM allocation.
+                retained_layers = self._model_gpu_layers.get(name)
+                retained_policy = self._model_gpu_policy.get(name)
                 if (
-                    worker is not None
-                    and worker.is_running
-                    and not worker.is_quarantined
-                    and worker.backend is not None
-                    and worker.is_asleep
-                    and self._model_gpu_policy.get(name, self._active_gpu_policy) == gpu
-                    and self._model_gpu_layers.get(name, self._active_gpu_layers) is not None
-                    and self._model_gpu_layers.get(name, self._active_gpu_layers) > 0
+                    retained_policy == gpu
+                    and retained_layers is not None
+                    and retained_layers > 0
                     and self.layer_selector is not None
                 ):
                     current_estimate = self.layer_selector.estimator.estimate(
                         metadata=self.inspect_model(name),
                         budget=budget,
-                        gpu_layers=self._model_gpu_layers.get(name, self._active_gpu_layers),
+                        gpu_layers=retained_layers,
                     )
                     if (
                         budget.gpu_allowed
@@ -504,30 +495,24 @@ class LifecycleController:
                             logger.info("Requesting WAKE for retained model %s", name)
                             worker.wake_model()
                             logger.info("WAKE completed for retained model %s", name)
-                        except Exception as wake_error:
-                            try:
-                                self.shutdown()
-                            except Exception as cleanup_error:
-                                raise RuntimeError(
-                                    "Model wake failed and full worker "
-                                    "unload also failed: "
-                                    f"{cleanup_error}"
-                                ) from wake_error
-                            return self._load_with_recovery(
-                                name=name, budget=budget, gpu=gpu
+                            self._active_model = name
+                            self._active_gpu_layers = retained_layers
+                            self._active_gpu_policy = retained_policy
+                            return worker.backend
+                        except Exception:
+                            logger.exception(
+                                "Wake failed for model %s; replacing only its worker",
+                                name,
                             )
-                        self._active_model = name
-                        self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
-                        self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
-                        self._active_model = name
-                    self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
-                    self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
-                    return worker.backend
+                # A changed placement or failed wake requires a fresh worker.
+                self._unload_model(name)
+                worker = self._worker_for(name)
+                if worker is None:
+                    raise RuntimeError("Could not create a replacement model worker.")
+                self.worker = worker
 
             estimate = self.select_model_configuration(
-                name=name,
-                budget=budget,
-                gpu=gpu,
+                name=name, budget=budget, gpu=gpu
             )
             if not estimate.feasible:
                 raise RuntimeError(
@@ -535,48 +520,13 @@ class LifecycleController:
                     "under the current resource budget."
                 )
 
-            if self._active_model == name:
-                worker = self.worker
-                if (
-                    worker is not None
-                    and worker.is_running
-                    and not worker.is_quarantined
-                    and worker.backend is not None
-                ):
-                    if estimate.gpu_layers == self._active_gpu_layers:
-                        if worker.is_asleep:
-                            try:
-                                logger.info("Requesting WAKE for retained model %s", name)
-                                worker.wake_model()
-                                logger.info("WAKE completed for retained model %s", name)
-                            except Exception as wake_error:
-                                try:
-                                    self.shutdown()
-                                except Exception as cleanup_error:
-                                    raise RuntimeError(
-                                        "Model wake failed and full worker "
-                                        "unload also failed: "
-                                        f"{cleanup_error}"
-                                    ) from wake_error
-                                return self._load_with_recovery(
-                                    name=name, budget=budget, gpu=gpu
-                                )
-                        self._active_model = name
-                        self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
-                        self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
-                        self._active_model = name
-                    self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
-                    self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
-                    return worker.backend
-                    self._unload_model(name)
-                else:
-                    self.shutdown()
             try:
-                return self._load_with_recovery(
-                    name=name,
-                    budget=budget,
-                    gpu=gpu,
+                backend = self._load_with_recovery(
+                    name=name, budget=budget, gpu=gpu
                 )
+                self.worker = self._worker_for(name, create=False)
+                self._active_model = name
+                return backend
             except Exception as load_error:
                 if force and getattr(registered_model, "mmproj_path", None) is not None:
                     raise RuntimeError(
@@ -829,9 +779,9 @@ class LifecycleController:
                     "Unload the model first."
                 )
 
-            if self.worker is not None and self.worker.process is not None:
+            if self._has_tracked_worker():
                 raise RuntimeError(
-                    "Cannot clear cache while a worker process "
+                    "Cannot clear cache while any model worker process "
                     "is still tracked."
                 )
 
