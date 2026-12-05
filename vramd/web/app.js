@@ -402,7 +402,7 @@
       byId("config-startup-timeout").value = config.worker_startup_timeout_seconds ?? 60;
       byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
     }
-    byId("chat-priority-wrap").hidden = !config.priority_enabled;
+    byId("chat-priority-wrap").hidden = true;
     const workerState = status.model_state || "unloaded";
     const locked = Boolean(
       status.state !== "running" || status.worker_running || status.active_model

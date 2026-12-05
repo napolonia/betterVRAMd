@@ -101,8 +101,9 @@ model startup; this does not add image/audio input support to browser chat.
 Queued requests accept an optional integer `priority`. Higher values are
 scheduled first when scheduler priority support is enabled; equal priorities
 retain FIFO ordering. When priority support is disabled, submitted priorities
-are normalized to zero by the scheduler. The browser exposes Normal, High and
-Low choices only when `priority_enabled` is active.
+are normalized to zero by the scheduler. Queue priority applies to requests
+submitted through the asynchronous request API; synchronous browser chat
+streaming does not use a queue priority.
 
 Retrying a terminal request creates a new queue entry and leaves the original
 history record unchanged. The new entry reuses the original model, prompt or
