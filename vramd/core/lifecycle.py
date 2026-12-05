@@ -749,14 +749,22 @@ class LifecycleController:
     def list_models(self) -> list[dict]:
         """List registered models and their current states."""
         with self._lock:
-            cached_names = {
-                item["name"]
+            cached_by_name = {
+                item["name"]: item
                 for item in self.cache.list_cached()
             }
-
-            return [
-                {
-                    "name": model.name,
+            pool = getattr(self, "worker_pool", None)
+            models = []
+            for model in self.registry.models.values():
+                name = model.name
+                cached = cached_by_name.get(name)
+                worker = self._worker_for(name, create=False)
+                process = worker.process if worker is not None else None
+                gpu_layers = getattr(self, "_model_gpu_layers", {}).get(name)
+                gpu_policy = getattr(self, "_model_gpu_policy", {}).get(name)
+                state = self.get_model_state(name)
+                models.append({
+                    "name": name,
                     "path": str(model.path),
                     "mmproj_path": (
                         str(model.mmproj_path)
@@ -765,10 +773,28 @@ class LifecycleController:
                     ),
                     "size_bytes": model.size_bytes,
                     "size_mb": model.size_mb,
-                    "state": self.get_model_state(model.name),
-                }
-                for model in self.registry.models.values()
-            ]
+                    "state": state,
+                    "active": name == self._active_model,
+                    "worker_retained": worker is not None,
+                    "worker_running": bool(
+                        worker is not None and worker.is_running
+                    ),
+                    "worker_tracked": process is not None,
+                    "worker_pid": getattr(process, "pid", None),
+                    "worker_quarantined": bool(
+                        worker is not None and worker.is_quarantined
+                    ),
+                    "cached": cached is not None,
+                    "cache_size_bytes": (
+                        cached.get("size_bytes") if cached is not None else None
+                    ),
+                    "cache_warmed": (
+                        bool(cached.get("warmed")) if cached is not None else False
+                    ),
+                    "gpu_layers": gpu_layers,
+                    "gpu_policy": gpu_policy,
+                })
+            return models
 
 
     def shutdown(self) -> None:
