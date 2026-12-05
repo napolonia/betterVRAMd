@@ -69,3 +69,33 @@ async function testHTTPErrorUsesAPIErrorEnvelope() {
   process.stderr.write(String(error.stack || error) + "\n");
   process.exitCode = 1;
 });
+
+
+
+test("consumeSSE preserves separate reasoning and answer deltas", async () => {
+  const events = [];
+  const tokens = [];
+  const body = [
+    'data: {"choices":[{"delta":{"role":"assistant"}}]}',
+    'data: {"choices":[{"delta":{"reasoning_content":"think "}}]}',
+    'data: {"choices":[{"delta":{"reasoning_content":"through"}}]}',
+    'data: {"choices":[{"delta":{"content":"answer"}}]}',
+    'data: [DONE]',
+    '',
+  ].join("\n\n");
+  const response = new Response(body, {
+    status: 200,
+    headers: {"Content-Type": "text/event-stream"},
+  });
+
+  await consumeSSE(response, token => tokens.push(token), (channel, text) => {
+    events.push({channel, text});
+  });
+
+  assert.deepEqual(tokens, ["answer"]);
+  assert.deepEqual(events, [
+    {channel: "thinking", text: "think "},
+    {channel: "thinking", text: "through"},
+    {channel: "content", text: "answer"},
+  ]);
+});
