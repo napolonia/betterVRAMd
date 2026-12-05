@@ -458,7 +458,11 @@ class LlamaCppBackend(InferenceBackend):
                         raise ImageInputError(
                             f"Image '{part['path']}' changed after it was validated; attach it again."
                         ) from exc
-                    if image.mime_type != part["mime_type"] or image.size_bytes != part["size_bytes"]:
+                    if (
+                        image.mime_type != part["mime_type"]
+                        or image.size_bytes != part["size_bytes"]
+                        or image.sha256 != part["sha256"]
+                    ):
                         raise ImageInputError(
                             f"Image '{part['path']}' changed after it was validated; attach it again."
                         )
