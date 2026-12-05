@@ -608,7 +608,7 @@ def test_manager_status_propagates_tracked_worker_state(manager):
 def test_component_registration_is_serialized_with_manager_startup():
     from threading import Event, Thread
 
-    manager = VRAMDManager.__new__(VRAMDManager)
+    manager = VRAMdManager.__new__(VRAMdManager)
     manager._operation_lock = RLock()
     manager.state = ManagerState.STOPPED
     manager.components = {}
