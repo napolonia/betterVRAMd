@@ -5261,3 +5261,11 @@ Validation plan:
 - Run a controlled estimate-only Qwen3.5 + mmproj invocation after Commander
   access and WSL GPU-PV recovery are available; no model inference is needed.
 ===============================================================================
+
+MMProj row-format clarification:
+- mtmd_get_memory_usage() reports an aggregate per-backend projector footprint
+  (projector model weights plus MTMD compute buffers); it does not expose the
+  same model/context/compute split as common_fit_print().
+- Therefore projector rows must use the distinct format
+  "MMProj <device> <total_mb>". Do not place the aggregate in the main-model
+  model_mb/context_mb/compute_mb columns or imply that MTMD exposes that split.
