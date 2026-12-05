@@ -573,8 +573,6 @@
         for (const warning of llama.warnings) addText(warnings, "li", warning);
       }
     }
-  }
-
     panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
