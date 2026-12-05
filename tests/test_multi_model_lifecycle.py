@@ -442,3 +442,85 @@ def test_switching_back_wakes_retained_model_after_sleeping_current_one():
     assert alpha.wake_calls == 1
     assert alpha.is_asleep is False
     assert controller.active_model == "alpha"
+
+
+
+def test_retention_limit_evicts_least_recently_used_sleeping_worker():
+    controller, _ = make_controller()
+    controller.config.max_retained_sleeping_workers = 1
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    for worker in (alpha, beta):
+        worker.running = True
+        worker.process = object()
+        worker.backend = object()
+        worker.is_asleep = True
+    controller._model_last_used = {"alpha": 10.0, "beta": 20.0}
+
+    evicted = controller._enforce_retained_worker_limit()
+
+    assert evicted == ["alpha"]
+    assert controller.worker_pool.get("alpha") is None
+    assert controller.worker_pool.get("beta") is beta
+    assert beta.running is True
+    assert beta.is_asleep is True
+
+
+def test_retention_limit_never_evicts_an_awake_worker():
+    controller, _ = make_controller()
+    controller.config.max_retained_sleeping_workers = 0
+    sleeping = controller._worker_for("sleeping")
+    awake = controller._worker_for("awake")
+    sleeping.running = True
+    sleeping.process = object()
+    sleeping.backend = object()
+    sleeping.is_asleep = True
+    awake.running = True
+    awake.process = object()
+    awake.backend = object()
+    awake.is_asleep = False
+
+    evicted = controller._enforce_retained_worker_limit()
+
+    assert evicted == ["sleeping"]
+    assert controller.worker_pool.get("sleeping") is None
+    assert controller.worker_pool.get("awake") is awake
+    assert awake.running is True
+    assert awake.is_asleep is False
+
+
+def test_retention_limit_stop_failure_preserves_worker_for_recovery():
+    controller, _ = make_controller()
+    controller.config.max_retained_sleeping_workers = 0
+    worker = controller._worker_for("alpha")
+    worker.running = True
+    worker.process = object()
+    worker.backend = object()
+    worker.is_asleep = True
+    worker.stop = Mock(side_effect=RuntimeError("stop failed"))
+
+    try:
+        controller._enforce_retained_worker_limit()
+    except RuntimeError as exc:
+        assert "stop failed" in str(exc)
+    else:
+        raise AssertionError("retention eviction unexpectedly ignored stop failure")
+
+    assert controller.worker_pool.get("alpha") is worker
+    assert worker.process is not None
+    assert worker.stop.call_count == 1
+
+
+def test_retention_limit_does_not_evict_when_sleeping_count_is_within_cap():
+    controller, _ = make_controller()
+    controller.config.max_retained_sleeping_workers = 2
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    for worker in (alpha, beta):
+        worker.running = True
+        worker.process = object()
+        worker.backend = object()
+        worker.is_asleep = True
+
+    assert controller._enforce_retained_worker_limit() == []
+    assert controller.worker_pool.models() == ("alpha", "beta")
