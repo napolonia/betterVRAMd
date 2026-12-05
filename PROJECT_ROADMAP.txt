@@ -3253,3 +3253,28 @@ Next:
 - Continue controlled multi-model memory-pressure tests; do not infer per-model
   VRAM from aggregate device telemetry.
 ===============================================================================
+
+
+===============================================================================
+DASHBOARD DIAGNOSTICS VERIFICATION HANDOFF — 2026-12-05
+===============================================================================
+
+Final verification after the retained-worker API/dashboard slice:
+- Full Python suite: 297 passed.
+- Focused lifecycle, manager and API suite: 127 passed.
+- Node request-history suite: 5 passed.
+- Python compileall passed.
+- JavaScript syntax checks passed for app.js and request-history.js.
+- git diff --check passed.
+- Commander test checkout clean and synchronized with origin/vmm-sleep-wake.
+- No llama-server process remained; GPU telemetry returned to 0 MiB used.
+
+The dashboard was validated through static JavaScript checks and API/lifecycle
+tests. A full interactive browser rendering/click-through session was not
+performed in this verification pass.
+
+Per-worker VRAM allocation remains intentionally absent from the diagnostics.
+The current GPU monitor reports aggregate device usage, which includes
+CUDA contexts/runtime overhead and unrelated processes; attributing that
+number to individual retained workers would be misleading.
+===============================================================================
