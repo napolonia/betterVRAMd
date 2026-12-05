@@ -266,6 +266,7 @@ def test_invalid_completion_payload_returns_bad_request(api_server, path, payloa
         ("max_tokens", 0, "positive integer"),
         ("max_tokens", True, "positive integer"),
         ("temperature", float("nan"), "finite non-negative"),
+        ("temperature", 10 ** 1000, "finite non-negative"),
         ("temperature", -0.1, "finite non-negative"),
         ("top_p", 1.1, "between 0 and 1"),
         ("timeout", 0, "positive finite"),
