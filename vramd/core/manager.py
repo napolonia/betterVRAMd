@@ -694,6 +694,15 @@ class VRAMdManager:
                 return self.lifecycle.register_model(path)
             return self.lifecycle.register_model(path, mmproj_path=mmproj_path)
 
+    def set_model_projector(self, name: str, path: str | None):
+        """Update a model's projector association through lifecycle safety checks."""
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "Changing a projector association requires a running manager."
+                )
+            return self.lifecycle.set_model_projector(name, path)
+
     def get_default_model(self) -> str | None:
         """Return the persisted default model name, if one is selected."""
         with self._operation_lock:
