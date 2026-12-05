@@ -281,43 +281,45 @@ class VRAMdManager:
         return errors
 
     def get_status(self) -> dict[str, Any]:
-        """Return a snapshot of manager state."""
-        lifecycle_status = self.lifecycle.get_status()
+        with self._operation_lock:
+            """Return a snapshot of manager state."""
+            lifecycle_status = self.lifecycle.get_status()
 
-        return {
-            "application": self.config.app_name,
-            "version": self.config.version,
-            "state": self.state.value,
-            "registered_components": list(self.components.keys()),
-            "active_components": list(self._started_components),
-            "registered_models": len(self.model_registry.models),
-            "default_model": self.model_registry.default_model,
-            "cached_models": lifecycle_status["cached_models"],
-            "active_model": lifecycle_status["active_model"],
-            "worker_running": lifecycle_status["worker_running"],
-            "worker_tracked": lifecycle_status.get("worker_tracked", False),
-            "model_state": lifecycle_status["model_state"],
-            "scheduler": self.scheduler.get_status(),
-            "last_error": self.last_error,
-        }
+            return {
+                "application": self.config.app_name,
+                "version": self.config.version,
+                "state": self.state.value,
+                "registered_components": list(self.components.keys()),
+                "active_components": list(self._started_components),
+                "registered_models": len(self.model_registry.models),
+                "default_model": self.model_registry.default_model,
+                "cached_models": lifecycle_status["cached_models"],
+                "active_model": lifecycle_status["active_model"],
+                "worker_running": lifecycle_status["worker_running"],
+                "worker_tracked": lifecycle_status.get("worker_tracked", False),
+                "model_state": lifecycle_status["model_state"],
+                "scheduler": self.scheduler.get_status(),
+                "last_error": self.last_error,
+            }
 
     def get_resource_status(self) -> dict:
-        """Collect passive system and GPU measurements."""
+        with self._operation_lock:
+            """Collect passive system and GPU measurements."""
 
-        if self.state != ManagerState.RUNNING:
-            raise RuntimeError(
-                "Resource monitoring requires a running manager."
-            )
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "Resource monitoring requires a running manager."
+                )
 
-        status = {
-            "system": self.system_monitor.get_status(),
-            "gpu": None,
-        }
+            status = {
+                "system": self.system_monitor.get_status(),
+                "gpu": None,
+            }
 
-        if self.gpu_monitor is not None:
-            status["gpu"] = self.gpu_monitor.get_status()
+            if self.gpu_monitor is not None:
+                status["gpu"] = self.gpu_monitor.get_status()
 
-        return status
+            return status
 
     def get_resource_budget(self):
         """Calculate safe resource limits from current measurements."""
@@ -769,17 +771,18 @@ class VRAMdManager:
             return models
 
     def get_model_info(self, name: str) -> dict:
-        """Return registered model metadata."""
-        from dataclasses import asdict
+        with self._operation_lock:
+            """Return registered model metadata."""
+            from dataclasses import asdict
 
-        info = asdict(self.model_registry.get(name))
-        info["path"] = str(info["path"])
-        info["mmproj_path"] = (
-            str(info["mmproj_path"])
-            if info["mmproj_path"] is not None
-            else None
-        )
-        return info
+            info = asdict(self.model_registry.get(name))
+            info["path"] = str(info["path"])
+            info["mmproj_path"] = (
+                str(info["mmproj_path"])
+                if info["mmproj_path"] is not None
+                else None
+            )
+            return info
 
     def inspect_model(self, name: str) -> dict:
         """Inspect model metadata without loading its weights."""
@@ -843,8 +846,9 @@ class VRAMdManager:
     # Configuration operations.
 
     def get_config(self) -> dict:
-        """Return the active application configuration."""
-        return self.config.model_dump(mode="json")
+        with self._operation_lock:
+            """Return the active application configuration."""
+            return self.config.model_dump(mode="json")
 
     def update_config(self, updates: Mapping[str, Any]) -> dict:
         """Apply a validated, session-only update to safe runtime settings.
@@ -903,18 +907,19 @@ class VRAMdManager:
             return self.get_config()
 
     def validate_config(self) -> dict:
-        """Validate the active application configuration."""
-        try:
-            VRAMdConfig.model_validate(
-                self.config.model_dump()
-            )
-        except Exception as exc:
-            return {
-                "valid": False,
-                "error": str(exc),
-            }
+        with self._operation_lock:
+            """Validate the active application configuration."""
+            try:
+                VRAMdConfig.model_validate(
+                    self.config.model_dump()
+                )
+            except Exception as exc:
+                return {
+                    "valid": False,
+                    "error": str(exc),
+                }
 
-        return {
-            "valid": True,
-            "error": None,
-        }
+            return {
+                "valid": True,
+                "error": None,
+            }
