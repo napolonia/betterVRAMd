@@ -3780,3 +3780,14 @@ New investigation task before further GPU acceptance:
 
 The overall multimodal milestone remains in progress and is not hardware
 accepted yet.
+
+
+New mitigation investigation contract:
+- Add optional GGML_CUDA_NO_POOL_VMM=ON to disable only the generic 32 GiB
+  temporary CUDA allocator VMM pool, retaining the custom VMM-backed model
+  weight buffers and SLEEP/WAKE API.
+- Keep the option OFF by default; preserve existing behavior for ordinary
+  Linux/native CUDA builds.
+- Keep GGML_CUDA_NO_VMM as the broad all-VMM opt-out; do not conflate the two.
+- Validate both build variants and test the custom weight VMM path after WSL
+  GPU-PV recovery. This is a compatibility experiment, not yet a proven fix.
