@@ -141,3 +141,48 @@ def test_backend_sends_active_cancel_through_control_channel():
 
     assert backend.cancel_active() is True
     client.cancel_active.assert_called_once_with()
+
+
+
+def test_backend_streams_text_deltas_and_returns_final_completion_metadata():
+    backend, client = make_backend(context_size=128)
+    client.request.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+
+    def stream_response(command, payload, *, timeout, on_chunk):
+        assert command == "completion"
+        assert payload["stream"] is True
+        on_chunk('data: {"content":"Hello","stop":false}\\n')
+        on_chunk('\\ndata: {"content":"Hello!","stop":true,"tokens_evaluated":3,'
+                 '"tokens_predicted":2,"stop_type":"eos",'
+                 '"timings":{"prompt_ms":4,"predicted_ms":6}}\\n\\n')
+        return {"streamed": True}
+
+    client.request_stream.side_effect = stream_response
+    tokens = []
+    result = backend.generate_messages(
+        [{"role": "user", "content": "hello"}],
+        max_tokens=8,
+        on_token=tokens.append,
+    )
+
+    assert tokens == ["Hello"]
+    assert result.text == "Hello!"
+    assert result.prompt_tokens == 3
+    assert result.completion_tokens == 2
+    assert result.total_duration_seconds == 0.01
+    assert result.finish_reason == "eos"
+
+
+def test_backend_rejects_stream_without_final_completion_event():
+    backend, client = make_backend()
+
+    def stream_response(command, payload, *, timeout, on_chunk):
+        on_chunk('data: {"content":"partial","stop":false}\\n\\n')
+        return {"streamed": True}
+
+    client.request_stream.side_effect = stream_response
+    with pytest.raises(InferenceRequestError, match="without a final completion"):
+        backend.generate("hello", on_token=lambda token: None)
