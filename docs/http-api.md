@@ -103,7 +103,10 @@ The synchronous completion endpoints call `VRAMDManager.run()` directly and
 return the completed result.
 
 The completion endpoints accept `model`, `max_tokens`, `temperature`,
-`top_p`, `stop`, `timeout` and `force`. Chat completion accepts a
+`top_p`, `stop`, `timeout` and `force`. Sampling options and timeouts are
+validated at the API boundary (`max_tokens` must be a positive integer,
+`temperature` non-negative, `top_p` between 0 and 1, and `timeout` positive).
+Chat completion accepts a
 `messages` array containing text-only objects with `role` and string `content`;
 supported roles are `system`, `developer`, `user` and `assistant`. Tool calls,
 extra message fields and multimodal content are rejected explicitly. Plain
