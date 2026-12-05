@@ -4770,3 +4770,72 @@ Required test coverage
 No image inference, multimodal model load, benchmark or GPU acceptance test is
 implied by this planned function contract.
 ===============================================================================
+
+
+
+===============================================================================
+LOCAL IMAGE INPUT — IMPLEMENTED SOURCE AND MOCK VERIFICATION — 2026-12-05
+===============================================================================
+
+Implementation:
+- Added vramd/inference/media.py with ImageInput, load_image(),
+  image_to_data_url(), validate_image_inputs(), and typed message-content
+  normalization.
+- Local JPEG, PNG and WebP inputs are identified from file signatures. Reads
+  are bounded to 8 MiB per file, use regular-file checks and O_NOFOLLOW where
+  available, reject empty/truncated/unsupported inputs, and compute SHA-256.
+- Internal message parts retain only local path, detected MIME, byte size and
+  SHA-256. Image bytes and data URLs are not retained in scheduler request
+  history or diagnostics.
+- The backend reopens and revalidates each file immediately before dispatch.
+  A same-size file replacement is detected by its SHA-256 digest.
+- The scheduler accepts validated typed user content, preserves order and
+  deep-copies nested content in request snapshots. System/developer/assistant
+  messages remain text-only.
+- Text-only conversations continue through /apply-template, /tokenize and
+  /completion. Image-bearing conversations use the new private IPC command
+  chat_completion, mapped to llama.cpp's native POST /v1/chat/completions.
+- llama.cpp's native chat handler enforces image/projector capability. An
+  unsupported image request returns an error; the backend never drops the
+  image or falls back to text-only completion.
+- WorkerIPCClient cancellation now accepts both completion and
+  chat_completion commands. The C++ dispatcher marks both as cancellable.
+- CLI run supports repeated --image PATH options. Interactive chat supports
+  /image PATH for the next turn; pending images are consumed once and /clear
+  resets both history and pending images.
+- Limits apply to the complete chat context: 4 images and 16 MiB decoded
+  image data per request. Encoded data remains below the 32 MiB IPC frame cap.
+- Image chat is non-streaming in this first slice. The optional CLI callback
+  receives the completed text after the native response returns.
+- Image-bearing conversations use native server context handling. The
+  text-only tokenizer cannot estimate image embedding cost, so no guessed
+  multimodal context-trimming calculation is applied.
+- Existing MTMD retained SLEEP 2.0 guards and single-awake-worker lifecycle
+  policy were not relaxed. No multimodal retained-sleep support was added.
+
+Verification on Commander:
+- Focused media/backend/CLI/scheduler/IPC suite: 61 passed.
+- Full Python suite: 335 passed.
+- Node request-history suite: 5 passed.
+- Python compileall passed.
+- Dashboard JavaScript syntax checks passed; no dashboard source changed.
+- git diff --check passed and the betterVRAMd test checkout is clean.
+- Custom CUDA llama-server target compiled successfully with
+  CMAKE_CUDA_ARCHITECTURES=61; llama.cpp checkout is clean.
+- No image inference, multimodal model load, or GPU runtime acceptance test
+  was performed.
+
+Branch heads:
+- betterVRAMd vmm-sleep-wake: a278300e8c035f70591aca6bf35852d0ae3113a6
+- llama.cpp bettervramd-vmm: c4f6529f77b6ed0bfbde36919e197cd6aa9cb189
+
+Known limitations / next validation:
+- The source and mock tests do not establish that the user's particular
+  multimodal model/projector pair successfully decodes an image.
+- A separately controlled image inference smoke test is still required.
+- The image route is not token-streamed.
+- Image-bearing context overflow is reported by the native server; there is
+  not yet a multimodal image-token estimator.
+- Browser upload, public HTTP media upload, audio/video, remote image URLs,
+  preprocessing, persistence and multimodal retained sleep remain deferred.
+===============================================================================
