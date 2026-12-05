@@ -75,6 +75,7 @@ def test_estimate_passes_mmproj_and_reports_combined_and_projector_totals(
     command = captured["command"]
     assert command[0] == str(executable)
     assert command[command.index("--mmproj") + 1] == str(mmproj.resolve())
+    assert "--no-mmproj-offload" not in command
     assert result["available"] is True
     assert result["projector_included"] is True
     assert result["estimated_vram_mb"] == 215
@@ -172,3 +173,38 @@ def test_missing_projector_rows_are_unknown_not_zero(
     assert result["projector_estimated_ram_mb"] is None
     assert any("conservative projector file-size allowance" in warning
                for warning in result["warnings"])
+
+def test_cpu_only_estimate_disables_projector_gpu_offload(
+    tmp_path, monkeypatch
+):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    mmproj = write_input(tmp_path / "mmproj.gguf")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        return SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "Host 200 20 30\\n"
+                "MMProj Host 80\\n"
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fake_run,
+    )
+    result = estimator.estimate(
+        model,
+        context_size=2048,
+        gpu_layers=0,
+        mmproj_path=mmproj,
+    )
+
+    assert "--no-mmproj-offload" in captured["command"]
+    assert result["projector_included"] is True
+    assert result["projector_estimated_ram_mb"] == 80
+    assert result["projector_estimated_vram_mb"] == 0
