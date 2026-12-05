@@ -3679,3 +3679,55 @@ Explicitly out of scope:
 Do not remove the mmproj sleep guard until the ordered teardown and wake
 reconstruction paths are implemented and covered by tests.
 ===============================================================================
+
+
+===============================================================================
+UNIFIED MULTIMODAL RETAINED SLEEP/WAKE — INITIAL IMPLEMENTATION STATUS
+===============================================================================
+
+Implemented in llama.cpp server-context.cpp:
+- Slot-local multimodal state is cleared/destroyed before MTMD teardown.
+- MTMD context is released before the main model/context it references.
+- Retained SLEEP now tears down projector weights, MTMD auxiliary model
+  instances, backend scheduler and compute buffers before the main model's
+  existing CUDA VMM sleep transaction.
+- The previous blanket mmproj sleep rejection was removed. Other unrelated
+  eligibility restrictions remain unchanged.
+- WAKE uses the existing retained main-model restoration path and then
+  reconstructs MTMD from the original projector file. Capabilities and server
+  slots are initialized before the queue is marked awake.
+- Failures during main-model restore, context recreation or MTMD initialization
+  keep the worker quarantined; application worker logic already falls back to
+  full unload/reload on a failed transition.
+
+Verification:
+- CUDA llama-server build succeeded with CMAKE_CUDA_ARCHITECTURES=61.
+- test-server-component built and passed.
+- betterVRAMd sleep/wake, multi-model and projector lifecycle mock suites:
+  63 passed.
+- git diff --check passed; Commander working trees clean.
+
+Not yet verified:
+- Live multimodal load/inference/sleep/wake.
+- Actual projector VRAM release and reconstruction.
+- Image inference after wake and repeated cycles.
+- Insufficient-VRAM failure during projector reload.
+- No model was loaded and no image inference or GPU acceptance test was run.
+
+Implementation trade-off:
+The first version destroys the entire MTMD context on SLEEP and reloads the
+projector from its source file on WAKE. It does not retain projector weights
+in pageable RAM or make MTMD allocations VMM-backed. This is intentional:
+main-model VMM enumeration does not cover MTMD-owned model objects or
+architecture-specific auxiliary llama_model instances. A future MTMD-native
+VMM optimization is optional; unified lifecycle correctness comes first.
+
+Next actions:
+1. Add focused lifecycle test coverage for slot -> MTMD -> main-context
+   teardown and main-context -> MTMD -> awake restoration ordering.
+2. Run controlled Qwen3.5 + mmproj image inference, SLEEP, WAKE and
+   post-WAKE image inference.
+3. Measure aggregate VRAM before sleep, after sleep and after wake.
+4. Test repeated cycles and insufficient projector-load VRAM; confirm
+   quarantine and full-unload recovery.
+===============================================================================
