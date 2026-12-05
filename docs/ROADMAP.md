@@ -29,7 +29,7 @@ Next:
 
 ## Priority 2 — Complete the supplementary MMProj estimate validation
 
-The llama-fit-params estimate-only output and Python parser are implemented on both branches. The main-model breakdown and aggregate MMProj per-device totals must remain distinct.
+The llama-fit-params estimate-only output and Python parser are implemented on both branches. The main-model breakdown and aggregate MMProj per-device totals must remain distinct. Python mock coverage now includes normal parsing, CPU-only placement, unknown/missing projector rows, unavailable inputs/helper, timeout, process-start failure, nonzero exit, and the estimate-only argument contract. These tests are authored but not executed.
 
 Next:
 1. Run the authored Python mock tests.

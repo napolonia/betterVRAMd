@@ -108,3 +108,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a static dashboard regression test. It is authored but unrun; browser validation remains pending.
 - The local API-enabled setting remains a local-only override; the committed default remains disabled.
 - No tests, builds, model loads, inference, or GPU operations were run.
+
+
+## 2026-12-05 — Supplementary estimator failure-path coverage
+
+- Expanded the betterVRAMd llama-fit-params estimator mocks to cover unavailable helper/model inputs, subprocess timeout, process-start failure, nonzero helper exit, and the bounded estimate-only invocation arguments.
+- The tests are authored but deliberately unrun. No llama-fit-params build, estimate invocation, model load, or GPU activity occurred.

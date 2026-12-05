@@ -1,3 +1,4 @@
+import subprocess
 from types import SimpleNamespace
 
 from vramd.models.llama_estimator import LlamaCppMemoryEstimator
@@ -241,3 +242,150 @@ def test_projector_only_rows_are_not_a_complete_estimate(
         "without a main-model memory breakdown" in warning
         for warning in result["warnings"]
     )
+
+
+
+def test_missing_helper_executable_returns_unavailable_without_running_it(
+    tmp_path, monkeypatch
+):
+    missing = tmp_path / "missing-fit-params"
+    estimator = LlamaCppMemoryEstimator(SimpleNamespace(
+        llama_fit_params=missing,
+        llama_server=tmp_path / "llama-server",
+        threads=8,
+    ))
+    model = write_input(tmp_path / "model.gguf")
+
+    def unexpected_run(*args, **kwargs):
+        raise AssertionError("an unavailable helper must not be launched")
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        unexpected_run,
+    )
+    result = estimator.estimate(model, context_size=2048, gpu_layers=8)
+
+    assert result["available"] is False
+    assert result["projector_included"] is True
+    assert "executable is unavailable" in result["warnings"][0]
+
+
+def test_missing_model_returns_unavailable_without_running_helper(
+    tmp_path, monkeypatch
+):
+    estimator, _ = make_estimator(tmp_path)
+
+    def unexpected_run(*args, **kwargs):
+        raise AssertionError("a missing model must not be passed to the helper")
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        unexpected_run,
+    )
+    result = estimator.estimate(
+        tmp_path / "missing-model.gguf",
+        context_size=2048,
+        gpu_layers=8,
+    )
+
+    assert result["available"] is False
+    assert "Model file is unavailable" in result["warnings"][0]
+
+
+def test_helper_timeout_returns_unavailable(tmp_path, monkeypatch):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+
+    def timeout(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, timeout=kwargs["timeout"])
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        timeout,
+    )
+    result = estimator.estimate(model, context_size=2048, gpu_layers=8)
+
+    assert result["available"] is False
+    assert "exceeded its 60-second timeout" in result["warnings"][0]
+
+
+def test_helper_start_error_returns_unavailable(tmp_path, monkeypatch):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+
+    def fail_to_start(*args, **kwargs):
+        raise OSError("spawn failed")
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fail_to_start,
+    )
+    result = estimator.estimate(model, context_size=2048, gpu_layers=8)
+
+    assert result["available"] is False
+    assert "Could not start llama-fit-params: spawn failed" in result["warnings"][0]
+
+
+def test_nonzero_helper_exit_returns_unavailable_with_diagnostic(
+    tmp_path, monkeypatch
+):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=2,
+            stdout="",
+            stderr="unsupported estimate option",
+        ),
+    )
+
+    result = estimator.estimate(model, context_size=2048, gpu_layers=8)
+
+    assert result["available"] is False
+    assert "llama-fit-params failed" in result["warnings"][0]
+    assert "unsupported estimate option" in result["warnings"][0]
+
+
+def test_helper_uses_estimate_only_arguments_and_bounded_subprocess_options(
+    tmp_path, monkeypatch
+):
+    estimator, executable = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return SimpleNamespace(
+            returncode=0,
+            stdout="CUDA0 100 20 30\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fake_run,
+    )
+    result = estimator.estimate(
+        model,
+        context_size=4096,
+        gpu_layers=12,
+        parallel_requests=2,
+    )
+
+    command = captured["command"]
+    assert command[0] == str(executable)
+    assert command[command.index("--fit-print") + 1] == "on"
+    assert command[command.index("--ctx-size") + 1] == "4096"
+    assert command[command.index("--n-gpu-layers") + 1] == "12"
+    assert command[command.index("--parallel") + 1] == "2"
+    assert command[command.index("--cache-type-k") + 1] == "f16"
+    assert command[command.index("--cache-type-v") + 1] == "f16"
+    assert captured["kwargs"] == {
+        "capture_output": True,
+        "text": True,
+        "timeout": 60,
+        "check": False,
+    }
+    assert result["available"] is True
