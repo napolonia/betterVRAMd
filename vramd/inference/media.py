@@ -155,3 +155,64 @@ def validate_image_inputs(
             f"Combined image size is {total} bytes; limit is {max_total_bytes} bytes."
         )
     return normalized
+
+
+def normalize_message_content(content: object) -> str | tuple[dict[str, object], ...]:
+    """Validate text or the private path-only multimodal message representation."""
+    from collections.abc import Mapping
+
+    if isinstance(content, str):
+        if not content.strip():
+            raise ValueError("Message content cannot be empty.")
+        return content
+    if isinstance(content, (str, bytes)) or not isinstance(content, Sequence) or not content:
+        raise ValueError("Message content must be non-empty text or typed content parts.")
+
+    normalized: list[dict[str, object]] = []
+    for part in content:
+        if not isinstance(part, Mapping):
+            raise TypeError("Every message content part must be a mapping.")
+        part_type = part.get("type")
+        if part_type == "text":
+            text = part.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("Text content parts must contain non-empty text.")
+            normalized.append({"type": "text", "text": text})
+        elif part_type == "image_file":
+            path = part.get("path")
+            mime_type = part.get("mime_type")
+            size_bytes = part.get("size_bytes")
+            if not isinstance(path, str) or not path.strip():
+                raise ValueError("Image content parts require a non-empty local path.")
+            if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+                raise ValueError("Image content part has an unsupported MIME type.")
+            if (
+                isinstance(size_bytes, bool)
+                or not isinstance(size_bytes, int)
+                or not 1 <= size_bytes <= DEFAULT_MAX_IMAGE_BYTES
+            ):
+                raise ValueError("Image content part has an invalid byte size.")
+            normalized.append({
+                "type": "image_file",
+                "path": path,
+                "mime_type": mime_type,
+                "size_bytes": size_bytes,
+            })
+        else:
+            raise ValueError(f"Unsupported message content part type: {part_type!r}.")
+    if not any(part["type"] == "text" and str(part.get("text", "")).strip() for part in normalized) and not any(
+        part["type"] == "image_file" for part in normalized
+    ):
+        raise ValueError("Message content cannot be empty.")
+    return tuple(normalized)
+
+
+def message_contains_images(content: str | Sequence[Mapping[str, object]]) -> bool:
+    """Return whether normalized message content contains local image parts."""
+    return (
+        not isinstance(content, str)
+        and any(
+            isinstance(part, Mapping) and part.get("type") == "image_file"
+            for part in content
+        )
+    )
