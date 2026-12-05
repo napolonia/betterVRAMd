@@ -503,9 +503,9 @@ class LlamaCppBackend(InferenceBackend):
 
         def consume_sse(raw_chunk: str) -> None:
             state["buffer"] += raw_chunk
-            state["buffer"] = state["buffer"].replace("\\r\\n", "\\n")
-            while "\\n\\n" in state["buffer"]:
-                event, state["buffer"] = state["buffer"].split("\\n\\n", 1)
+            state["buffer"] = state["buffer"].replace("\r\n", "\n")
+            while "\n\n" in state["buffer"]:
+                event, state["buffer"] = state["buffer"].split("\n\n", 1)
                 data_lines = [
                     line[5:].lstrip()
                     for line in event.splitlines()
