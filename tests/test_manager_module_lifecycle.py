@@ -40,6 +40,33 @@ def manager():
     return instance
 
 
+def test_manager_status_exposes_retained_worker_diagnostics(manager):
+    manager.config.app_name = "betterVRAMd"
+    manager.config.version = "test"
+    manager.components = {}
+    manager._started_components = []
+    manager.model_registry.models = {"alpha": object(), "beta": object()}
+    manager.lifecycle.get_status.return_value = {
+        "cached_models": 2,
+        "active_model": "alpha",
+        "worker_running": True,
+        "worker_tracked": True,
+        "model_state": "running",
+        "retained_models": 2,
+        "workers": {
+            "alpha": {"state": "awake", "running": True, "sleeping": False},
+            "beta": {"state": "sleeping", "running": True, "sleeping": True},
+        },
+    }
+    manager.scheduler.get_status.return_value = {"queued": 0, "running": 1}
+
+    status = manager.get_status()
+
+    assert status["retained_models"] == 2
+    assert status["workers"]["alpha"]["state"] == "awake"
+    assert status["workers"]["beta"]["state"] == "sleeping"
+
+
 def test_register_model_delegates_to_lifecycle(manager):
     registered = object()
     manager.lifecycle.register_model.return_value = registered
