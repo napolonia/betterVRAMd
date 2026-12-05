@@ -292,7 +292,8 @@ def test_worker_ipc_close_interrupts_an_in_flight_request():
         thread.join(timeout=1)
 
 
-def test_worker_ipc_cancel_active_uses_independent_channel_and_request_id():
+@pytest.mark.parametrize("command", ["completion", "chat_completion"])
+def test_worker_ipc_cancel_active_uses_independent_channel_and_request_id(command):
     client_socket, worker_socket = socket.socketpair()
     control_client, control_worker = socket.socketpair()
     client = WorkerIPCClient(client_socket, control_channel=control_client)
@@ -302,7 +303,7 @@ def test_worker_ipc_cancel_active_uses_independent_channel_and_request_id():
         try:
             send_frame(worker_socket, ready_message())
             request = receive_frame(worker_socket)
-            assert request["command"] == "completion"
+            assert request["command"] == command
             control_worker.settimeout(1)
             request_id = struct.unpack("!Q", receive_exact(control_worker, 8))[0]
             assert request_id == request["id"]
@@ -325,7 +326,7 @@ def test_worker_ipc_cancel_active_uses_independent_channel_and_request_id():
         result = []
         request_thread = threading.Thread(
             target=lambda: _capture_remote_error(
-                client, result
+                client, result, command
             )
         )
         request_thread.start()
@@ -346,9 +347,9 @@ def test_worker_ipc_cancel_active_uses_independent_channel_and_request_id():
     assert not errors
 
 
-def _capture_remote_error(client, result):
+def _capture_remote_error(client, result, command="completion"):
     try:
-        client.request("completion", {"prompt": "hello"}, timeout=2)
+        client.request(command, {"prompt": "hello"}, timeout=2)
     except WorkerIPCRemoteError as exc:
         result.append(exc.code)
 
