@@ -4071,3 +4071,37 @@ User-approved roadmap item:
   semantics (higher priority first, FIFO within a priority).
 - Added API validation and browser integration assertions.
 ===============================================================================
+
+LATEST IMPLEMENTATION HANDOFF — 2026-12-05
+
+Repository: napolonia/betterVRAMd
+Branch: vmm-sleep-wake
+Latest feature commit: d2cebd0 (browser queue priority, pushed)
+Other commits in this continuation:
+- 5d36300 — restore chat conversations from request history
+- 9c23222 — track CUDA-safe active inference cancellation as planned work
+
+Implemented:
+- Completed chat request restoration from request history, including original
+  transcript, answer, model (when registered) and generation options.
+- Queue priority is accepted by POST /v1/requests and exposed in browser chat
+  as Normal/High/Low only when priority_enabled is enabled. Priority is shown
+  in request details and restored with the conversation.
+- Retry from prior commit creates a new request preserving original settings.
+- Added user-approved roadmap item for CUDA-safe active inference cancellation.
+
+Verification after latest feature:
+- Full Python suite: 266 passed.
+- API suite: 78 passed.
+- Node request-history tests: 5 passed.
+- JS syntax checks, Python compileall and git diff --check passed.
+- No worker/model launch, real inference, llama.cpp build or GPU operation.
+- Working tree clean; all commits pushed to origin/vmm-sleep-wake.
+
+Next:
+Continue user-facing asynchronous inference workflow. Planned high-priority
+work is cooperative active-inference cancellation through a dedicated worker
+control path or CUDA-capable backend mechanism, without killing the worker or
+discarding its loaded model. Keep cancellation state independent of the
+manager/lifecycle lock and preserve SLEEP 2.0 cleanup. Do not use the current
+CPU-only llama.cpp abort callback as a CUDA solution.

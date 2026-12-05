@@ -2922,3 +2922,25 @@ scheduler priority support is enabled. Priority passes through POST
 a conversation. The scheduler remains authoritative and ignores nonzero
 priorities when priority scheduling is disabled.
 ===============================================================================
+
+LATEST IMPLEMENTATION HANDOFF — 2026-12-05
+
+Repository: napolonia/betterVRAMd
+Branch: vmm-sleep-wake
+Latest commit: d2cebd0 (pushed)
+
+- Request history supports Retry for terminal requests.
+- Completed structured chat can be restored into the browser chat and
+  continued with its previous transcript/model/generation settings.
+- Browser chat exposes Normal/High/Low priority when scheduler priority
+  support is enabled.
+- CUDA-safe active inference cancellation is explicitly tracked as planned
+  high-priority work (commit 9c23222).
+
+Verification: full Python suite 266 passed; API suite 78 passed; Node request
+history tests 5 passed; JS syntax, Python compileall and git diff --check
+passed. No worker/model/GPU runtime operations were performed.
+
+Next: implement cooperative active inference cancellation using a separate
+worker control path or a CUDA-capable backend mechanism, preserving the
+single-flight inference channel, loaded worker/model and SLEEP 2.0 cleanup.
