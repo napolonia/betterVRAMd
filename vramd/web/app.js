@@ -3,6 +3,8 @@
 
   let bearerToken = "";
   let chatHistory = [];
+  let modelCapabilitiesByName = new Map();
+  let thinkingPreferences = loadThinkingPreferences();
   let activeChatAbortController = null;
   let pendingImages = [];
   let imageReadInProgress = false;
@@ -18,6 +20,24 @@
   let chatContextSize = 2048;
   let requestPageLoading = false;
   const requestPageSize = 50;
+  const THINKING_PREFERENCES_KEY = "betterVRAMd.chatThinkingPreferences.v1";
+
+  function loadThinkingPreferences() {
+    try {
+      const value = JSON.parse(window.localStorage.getItem(THINKING_PREFERENCES_KEY) || "{}");
+      return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveThinkingPreferences() {
+    try {
+      window.localStorage.setItem(THINKING_PREFERENCES_KEY, JSON.stringify(thinkingPreferences));
+    } catch {
+      // Chat remains usable when browser storage is unavailable.
+    }
+  }
 
   const CHAT_CONTEXT_MESSAGE_LIMIT = 24;
   const MAX_CHAT_IMAGES = 4;
@@ -106,7 +126,7 @@
     return payload;
   }
 
-  async function streamChatCompletion(payload, signal, onToken) {
+  async function streamChatCompletion(payload, signal, onToken, onEvent) {
     const hasImages = payload.messages.some((message) =>
       Array.isArray(message.content)
       && message.content.some((part) => part?.type === "image_url")
@@ -124,6 +144,10 @@
       const answer = result?.choices?.[0]?.message?.content;
       if (typeof answer !== "string") {
         throw new Error("The API returned an invalid chat completion.");
+      }
+      const reasoning = result?.choices?.[0]?.message?.reasoning_content;
+      if (typeof reasoning === "string" && reasoning && typeof onEvent === "function") {
+        onEvent("thinking", reasoning);
       }
       if (answer) onToken(answer);
       return answer;
@@ -146,7 +170,7 @@
       try { errorPayload = text ? JSON.parse(text) : {}; } catch {}
       throw new Error(errorPayload?.error?.message || ("HTTP " + response.status));
     }
-    return window.betterVRAMdConsumeSSE(response, onToken);
+    return window.betterVRAMdConsumeSSE(response, onToken, onEvent);
   }
 
   function setConnection(online, label) {
@@ -245,6 +269,11 @@
     const body = byId("models-body");
     const picker = byId("chat-model");
     body.replaceChildren();
+    modelCapabilitiesByName = new Map(models.map((model) => [
+      model.name,
+      model.chat_capabilities && typeof model.chat_capabilities === "object"
+        ? model.chat_capabilities : null,
+    ]));
     const previous = picker.value;
     picker.replaceChildren(new Option("Use default model", ""));
     if (!models.length) {
@@ -253,6 +282,7 @@
       cell.colSpan = 6;
       cell.className = "empty";
       cell.textContent = "No models registered yet.";
+      updateThinkingControl();
       return;
     }
     for (const model of models) {
@@ -341,6 +371,34 @@
       }
     }
     if (models.some((item) => item.name === previous)) picker.value = previous;
+    updateThinkingControl(models);
+  }
+
+  function updateThinkingControl(models = null) {
+    const picker = byId("chat-model");
+    const records = models || Array.from(modelCapabilitiesByName, ([name, chat_capabilities]) => ({
+      name, chat_capabilities,
+    }));
+    const selectedName = picker.value || (
+      records.find((item) => item.is_default)?.name
+      || latestStatus.default_model
+      || ""
+    );
+    const capabilities = modelCapabilitiesByName.get(selectedName);
+    const supported = capabilities?.supports_reasoning_channel === true
+      && capabilities?.supports_thinking_toggle === true;
+    const wrap = byId("chat-thinking-wrap");
+    const toggle = byId("chat-thinking");
+    wrap.hidden = !supported;
+    toggle.disabled = !supported;
+    if (supported) {
+      toggle.checked = typeof thinkingPreferences[selectedName] === "boolean"
+        ? thinkingPreferences[selectedName] : false;
+      wrap.title = "This model's chat template supports switching thinking mode per request.";
+    } else {
+      toggle.checked = false;
+      wrap.title = "";
+    }
   }
 
   function formatTimestamp(value) {
@@ -642,19 +700,27 @@
 
     const area = byId("chat-messages");
     area.replaceChildren();
-    for (const message of messages) appendMessage(message.role, message.content);
+    for (const message of messages) appendMessage(message.role, message.content, message.thinking);
+    updateThinkingControl();
     byId("chat-input").focus();
     notice(modelAvailable
       ? "Restored conversation from request #" + request.request_id + ". Add a message to continue."
       : "Restored request #" + request.request_id + ", but its original model is no longer registered. Select a model before continuing.");
   }
 
-  function appendMessage(role, content) {
+  function appendMessage(role, content, thinking = "") {
     const area = byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
     addText(node, "span", role === "user" ? "YOU" : String(role).toUpperCase(), "role");
+    let thinkingNode = null;
+    if (role === "assistant") {
+      const details = addText(node, "details", "", "chat-thinking");
+      details.hidden = !thinking;
+      addText(details, "summary", "Thinking");
+      thinkingNode = addText(details, "div", thinking, "chat-thinking-content");
+    }
     const contentNode = addText(node, "div", "", "message-content");
     if (Array.isArray(content)) {
       for (const part of content) {
@@ -677,7 +743,7 @@
       contentNode.textContent = content == null ? "" : String(content);
     }
     area.scrollTop = area.scrollHeight;
-    return contentNode;
+    return {contentNode, thinkingNode};
   }
 
   function readImageAsDataUrl(file) {
@@ -976,6 +1042,14 @@
     finally { button.disabled = false; }
   });
 
+  byId("chat-model").addEventListener("change", updateThinkingControl);
+  byId("chat-thinking").addEventListener("change", () => {
+    const selectedName = byId("chat-model").value || latestStatus.default_model;
+    if (!selectedName) return;
+    thinkingPreferences[selectedName] = byId("chat-thinking").checked;
+    saveThinkingPreferences();
+  });
+
   byId("chat-cancel").addEventListener("click", () => {
     if (!activeChatAbortController) return;
     const button = byId("chat-cancel");
@@ -1021,8 +1095,11 @@
     contextNote.hidden = contextWarnings.length === 0;
     contextNote.textContent = contextWarnings.join(" ");
     appendMessage("user", userContent);
-    const assistantContent = appendMessage("assistant", "");
+    const assistantNodes = appendMessage("assistant", "");
+    const assistantContent = assistantNodes.contentNode;
+    const thinkingContent = assistantNodes.thinkingNode;
     let streamedAnswer = "";
+    let streamedThinking = "";
     input.value = "";
     const sendButton = byId("send-button");
     const modelPicker = byId("chat-model");
@@ -1077,9 +1154,21 @@
       cancelButton.textContent = "Cancel generation";
       chatStatus.textContent = hasImages ? "Processing image input…" : "Generating…";
 
+      const selectedModel = model || Array.from(modelCapabilitiesByName.keys()).find((name) =>
+        latestStatus.default_model === name
+      );
+      const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
+      const thinkingEnabled = selectedCapabilities?.supports_reasoning_channel === true
+        && selectedCapabilities?.supports_thinking_toggle === true
+        ? byId("chat-thinking").checked : undefined;
+      const requestMessages = context.messages.map((item) => ({
+        role: item.role,
+        content: item.content,
+      }));
       await streamChatCompletion({
         ...(model ? { model } : {}),
-        messages: context.messages,
+        messages: requestMessages,
+        ...(thinkingEnabled !== undefined ? { thinking: thinkingEnabled } : {}),
         max_tokens: maxTokens,
         temperature,
         top_p: topP,
@@ -1088,9 +1177,22 @@
         assistantContent.textContent = streamedAnswer;
         const area = byId("chat-messages");
         area.scrollTop = area.scrollHeight;
+      }, (channel, token) => {
+        if (channel !== "thinking") return;
+        streamedThinking += token;
+        if (thinkingContent) {
+          thinkingContent.textContent = streamedThinking;
+          thinkingContent.parentElement.hidden = !streamedThinking;
+          thinkingContent.parentElement.open = true;
+        }
+        const area = byId("chat-messages");
+        area.scrollTop = area.scrollHeight;
       });
 
-      chatHistory = [...context.messages, { role: "assistant", content: streamedAnswer }];
+      chatHistory = [
+        ...context.messages,
+        {role: "assistant", content: streamedAnswer, ...(streamedThinking ? {thinking: streamedThinking} : {})},
+      ];
       pendingImages = [];
       imageInput.value = "";
       renderPendingImages();
@@ -1107,11 +1209,19 @@
         assistantContent.textContent = streamedAnswer
           ? streamedAnswer + "\n\n[Generation cancelled]"
           : "Generation cancelled.";
+        if (thinkingContent && streamedThinking) {
+          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
+          thinkingContent.parentElement.hidden = false;
+        }
         notice("Generation cancelled. Worker cleanup continues under manager control.");
       } else {
         assistantContent.textContent = streamedAnswer
           ? streamedAnswer + "\n\n[Generation interrupted: " + error.message + "]"
           : "Request failed: " + error.message;
+        if (thinkingContent && streamedThinking) {
+          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
+          thinkingContent.parentElement.hidden = false;
+        }
         notice(error.message);
       }
     } finally {
