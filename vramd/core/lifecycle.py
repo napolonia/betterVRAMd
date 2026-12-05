@@ -397,6 +397,30 @@ class LifecycleController:
                     ) from load_error
             raise
 
+    def sleep_active_model_for_switch(self, name: str) -> None:
+        """Sleep the active model before the manager takes a fresh resource snapshot.
+
+        Keeping this transition in the lifecycle controller ensures the previous
+        worker has released its GPU weights before a new model is admitted.
+        """
+        with self._lock:
+            if self._active_model is None or self._active_model == name:
+                return
+
+            previous_name = self._active_model
+            previous = self._worker_for(previous_name, create=False)
+            if previous is None or not previous.is_running or previous.is_asleep:
+                return
+
+            try:
+                previous.sleep_model()
+            except Exception:
+                logger.exception(
+                    "Could not sleep previous model %s; unloading only that worker",
+                    previous_name,
+                )
+                self._unload_model(previous_name)
+
     def prepare_model_for_inference(
         self,
         name: str,
@@ -419,20 +443,9 @@ class LifecycleController:
             if worker is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
 
-            # Enforce a single awake worker. Other model processes and CPU
-            # mappings remain retained in their sleeping state.
-            if self._active_model is not None and self._active_model != name:
-                previous_name = self._active_model
-                previous = self._worker_for(previous_name, create=False)
-                if previous is not None and previous.is_running and not previous.is_asleep:
-                    try:
-                        previous.sleep_model()
-                    except Exception:
-                        logger.exception(
-                            "Could not sleep previous model %s; unloading only that worker",
-                            previous_name,
-                        )
-                        self._unload_model(previous_name)
+            # The manager normally performs this before taking its resource
+            # snapshot. Keep the guard here for direct lifecycle callers.
+            self.sleep_active_model_for_switch(name)
 
             # A quarantined or dead retained worker cannot be reused.
             if worker.is_quarantined or (
