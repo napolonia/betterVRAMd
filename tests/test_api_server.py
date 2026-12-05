@@ -317,6 +317,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         html = response.read().decode("utf-8")
         assert response.status == 200
         assert "betterVRAMd" in html
+        assert 'id="ram-budget"' in html
+        assert 'id="vram-budget"' in html
+        assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
 
@@ -324,6 +327,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         script = response.read().decode("utf-8")
         assert response.status == 200
         assert "chat/completions" in script
+        assert "resource-budget" in script
 
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
