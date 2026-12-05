@@ -158,7 +158,7 @@ override). That utility uses llama.cpp's no-allocation model/context path and
 reports per-device model, context and compute memory plus host memory. When a
 multimodal projector is associated, it also reports aggregate MTMD projector
 and compute-buffer memory per backend device. These rows are tagged with
-`component: "mmproj"`; the response exposes
+`component: "mmproj"`; the nested `llama_cpp` object exposes
 `projector_estimated_ram_mb`, `projector_estimated_vram_mb` and
 `projector_included`. MTMD provides aggregate projector totals, not a
 model/context/compute split. The helper does not start the owned inference
