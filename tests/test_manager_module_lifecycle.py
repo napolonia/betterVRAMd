@@ -1090,4 +1090,5 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
         stop=None,
         timeout=None,
         thinking=True,
+        reasoning_channel=True,
     )
