@@ -3886,3 +3886,7 @@ Placement parity review finding:
   --no-mmproj-offload in that case; otherwise the supplementary RAM/VRAM split
   would disagree with the actual worker. This parity adjustment is included
   in the source implementation and has a focused mock test authored.
+
+Parser integrity follow-up:
+- Require at least one main-model row before returning a successful combined
+  llama_cpp estimate; projector-only output is incomplete and fails closed.
