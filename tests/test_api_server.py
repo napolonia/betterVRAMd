@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from vramd.api.server import BetterVRAMdAPI
+from vramd.core.config import load_config
 from vramd.inference.base import InferenceResult
 
 
@@ -254,3 +255,18 @@ def test_streaming_is_rejected_explicitly(api_server):
     assert status == 400
     assert "not implemented" in payload["error"]["message"]
     assert api_server[0].run_calls == []
+
+def test_api_authentication_key_path_loads_from_toml(tmp_path):
+    config_file = tmp_path / "config.toml"
+    key_file = tmp_path / "api-key"
+    config_file.write_text(
+        "[api]\\nenabled = true\\nauthentication = true\\n"
+        f'api_key_file = "{key_file}"\\n',
+        encoding="utf-8",
+    )
+
+    config = load_config(config_file)
+
+    assert config.api_enabled is True
+    assert config.api_authentication is True
+    assert config.api_api_key_file == key_file
