@@ -467,7 +467,9 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
     second = manager.execute_next()
 
     assert second is completed
-    manager.lifecycle.shutdown.assert_called_once_with()
+    # Recovery is scoped to the failed model worker; other retained workers
+    # must not be torn down by a model-local inference failure.
+    manager.lifecycle.shutdown.assert_not_called()
     assert manager.lifecycle.prepare_model_for_inference.call_count == 2
     assert manager.lifecycle.prepare_model_for_inference.call_args == call(
         name="example",
