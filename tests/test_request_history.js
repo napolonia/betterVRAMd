@@ -100,3 +100,44 @@ test("buildConversationFromRequest restores model-emitted reasoning separately",
     },
   ]);
 });
+
+
+
+test("buildConversationFromRequest restores partial reasoning after cancellation", () => {
+  const request = {
+    status: "cancelled",
+    messages: [["user", "Solve this"]],
+    result: {text: "partial answer", reasoning_text: "partial thought"},
+  };
+
+  assert.deepEqual(buildConversationFromRequest(request), [
+    {role: "user", content: "Solve this"},
+    {
+      role: "assistant",
+      content: "partial answer",
+      thinking: "partial thought",
+      interruption: "cancelled",
+    },
+  ]);
+});
+
+
+test("buildConversationFromRequest restores partial answer after failure", () => {
+  const request = {
+    status: "failed",
+    messages: [["user", "Question"]],
+    result: {text: "partial answer", reasoning_text: ""},
+  };
+
+  assert.deepEqual(buildConversationFromRequest(request), [
+    {
+      role: "user",
+      content: "Question",
+    },
+    {
+      role: "assistant",
+      content: "partial answer",
+      interruption: "failed",
+    },
+  ]);
+});
