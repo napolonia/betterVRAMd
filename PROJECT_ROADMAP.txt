@@ -3592,3 +3592,90 @@ Known limitations / next validation:
 - Browser upload, public HTTP media upload, audio/video, remote image URLs,
   preprocessing, persistence and multimodal retained sleep remain deferred.
 ===============================================================================
+
+
+===============================================================================
+NEXT PRIMARY MILESTONE — UNIFIED MULTIMODAL RETAINED SLEEP/WAKE — 2026-12-05
+===============================================================================
+
+Goal:
+A multimodal model is one lifecycle unit. Its language-model weights and
+MTMD projector/vision/audio resources must sleep and wake together. The
+worker must not report sleeping/awake until every component has reached the
+corresponding safe state.
+
+Source investigation:
+- llama.cpp server_context_impl owns the main model through common_init_result
+  and separately owns mtmd_context.
+- mtmd_context owns projector model objects, backend scheduler/compute buffers,
+  modality subcontexts and, for some audio models, additional llama_model
+  objects.
+- server slots own multimodal batches, TTS contexts, audio streams and
+  realtime state that can reference mtmd_context.
+- Main model weights are VMM-managed; current MTMD allocations use ordinary
+  backend buffer types.
+- Existing load_model() already has a retained-resume path that restores the
+  main model/context and initializes MTMD from the original mmproj path.
+
+Chosen implementation:
+1. Drain to idle and reject any active slot/audio/realtime state.
+2. Clear and destroy slot-local multimodal state.
+3. Destroy mtmd_context, releasing projector weights, auxiliary models,
+   backend scheduler and compute buffers.
+4. Release the main llama_context.
+5. Run the existing VMM prepare/commit transaction for main model weights.
+6. Mark the complete logical model asleep only after all steps succeed.
+7. On wake, restore main-model weights and context, then reload/reinitialize
+   mtmd_context from the original mmproj configuration.
+8. Mark the complete model awake only after projector initialization,
+   capability discovery and server slot reconstruction all succeed.
+
+This first strategy reloads the projector from its source file on wake; it
+does not yet use VMM backups for projector weights. This avoids pretending
+that MTMD-owned model objects are covered by the main llama_model VMM
+enumeration. A future optimization may add MTMD-native VMM ownership, but it
+is not required for unified lifecycle correctness.
+
+Function contracts are recorded in PROJECT_DEV.txt:
+- release_multimodal_context(): idempotent, ordered MTMD teardown after slots
+  are quiesced; nulls the pointer and clears derived capabilities/state.
+- destroy(): always releases MTMD before the main model owner.
+- sleep_model_at_idle(): coordinates slot teardown, MTMD destruction, context
+  release and VMM transaction; any incomplete step quarantines the worker.
+- load_model(): existing MTMD initialization is the WAKE reconstruction step
+  and must complete before the worker becomes available.
+
+Implementation order:
+A. Add deterministic C++ lifecycle tests/hooks or a narrow test seam for
+   MTMD release/recreate ordering and failure behavior.
+B. Implement the teardown helper and correct global destruction ordering.
+C. Integrate MTMD teardown into retained SLEEP while preserving every other
+   unsupported configuration guard.
+D. Verify WAKE reconstructs MTMD before the lifecycle is marked awake.
+E. Add application-level regressions for sleep/wake errors and manager
+   quarantine/reload behavior.
+F. Run mock/unit suites and compile the custom CUDA llama-server target.
+G. Separately perform controlled Qwen3.5 + mmproj image inference, sleep,
+   wake and post-wake image inference, measuring aggregate VRAM before/after.
+
+Acceptance criteria:
+- Text model: load -> infer -> sleep -> wake -> infer.
+- Multimodal: load model+mmproj -> image infer -> sleep -> confirm projector
+  allocations are released -> wake -> confirm projector is reconstructed ->
+  image infer again.
+- Repeated multimodal sleep/wake cycles.
+- Insufficient VRAM on wake must fail closed and quarantine; no partial model
+  is advertised as awake.
+- Main model + mmproj estimates and configured reserve policy remain intact.
+- --force never bypasses safety.
+- No browser/dashboard redesign in this milestone.
+
+Explicitly out of scope:
+- MTMD projector VMM backup/restore optimization.
+- Multiple awake workers, multi-GPU and external orchestration.
+- Audio/video input expansion, public media upload and browser upload.
+- UI redesign.
+
+Do not remove the mmproj sleep guard until the ordered teardown and wake
+reconstruction paths are implemented and covered by tests.
+===============================================================================
