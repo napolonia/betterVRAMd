@@ -115,6 +115,37 @@ def test_switching_models_sleeps_previous_worker_before_loading_next():
     )
 
 
+def test_switch_preflight_sleeps_previous_worker_before_budget_snapshot():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    alpha.running = True
+    alpha.backend = object()
+    controller._active_model = "alpha"
+
+    controller.sleep_active_model_for_switch("beta")
+
+    assert alpha.sleep_calls == 1
+    assert alpha.is_asleep is True
+    assert alpha.running is True
+    assert controller.active_model == "alpha"
+
+
+def test_switch_preflight_unloads_only_previous_worker_when_sleep_fails():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    alpha.running = True
+    alpha.backend = object()
+    alpha.sleep_model = Mock(side_effect=RuntimeError("sleep failed"))
+    controller._active_model = "alpha"
+    controller._unload_model = Mock()
+
+    controller.sleep_active_model_for_switch("beta")
+
+    controller._unload_model.assert_called_once_with("alpha")
+    assert beta.stop_calls == 0
+
+
 def test_unloading_one_model_preserves_other_retained_worker():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
