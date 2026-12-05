@@ -977,3 +977,13 @@ Do not run further CUDA acceptance tests until the Windows-host WSL GPU-PV
 interface has been recovered. Next run should capture llama-server file logs
 and validate ordinary text/image inference before testing another sleep cycle.
 ===============================================================================
+
+
+CUDA allocator compatibility follow-up:
+- llama.cpp now has GGML_CUDA_NO_POOL_VMM, an opt-in switch that selects
+  the legacy temporary CUDA pool while retaining custom VMM-backed model
+  weights. GGML_CUDA_NO_VMM remains the broad all-VMM opt-out.
+- Under NO_POOL_VMM=ON / NO_VMM=OFF, both production CUDA source objects
+  (ggml-cuda.cu and ggml-cuda-vmm.cu) compiled successfully. The VMM fault
+  test built but could not execute because the WSL DXG interface was blocked.
+- Full server relink and all runtime tests remain pending WSL GPU-PV recovery.
