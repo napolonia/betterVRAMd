@@ -2197,3 +2197,19 @@ VALIDATION:
 - No test execution, compilation, JavaScript check, build or runtime operation
   was performed.
 ===============================================================================
+
+===============================================================================
+2026-12-05 RECOVERY UX — ORPHANED WORKER CONTROL
+===============================================================================
+
+- Added an explicit dashboard recovery control when status reports a tracked
+  worker process but no active model identity.
+- The action confirms that it will stop the retained process and release
+  remaining mappings without unregistering models, then calls the existing
+  manager-backed unload endpoint with no model name.
+- The button is serialized with other model actions and reports success or
+  cleanup errors after refreshing state.
+- Added API mock coverage for the no-name unload path and static dashboard
+  coverage for the recovery control.
+- No tests, builds or runtime operations were performed.
+===============================================================================
