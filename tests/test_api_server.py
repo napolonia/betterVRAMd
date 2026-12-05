@@ -30,7 +30,15 @@ class FakeManager:
         self.run_calls = []
         self.executed = threading.Event()
         self.default_model = "demo"
-        self.status = {"state": "running", "active_model": None}
+        self.status = {
+            "state": "running",
+            "active_model": None,
+            "retained_models": 2,
+            "workers": {
+                "demo": {"state": "sleeping", "running": True, "sleeping": True},
+                "other": {"state": "awake", "running": True, "sleeping": False},
+            },
+        }
 
     def get_status(self):
         return self.status
@@ -165,6 +173,17 @@ def test_health_and_status_endpoints(api_server):
 
     assert request_json(base + "/health") == (200, {"status": "ok"})
     assert request_json(base + "/v1/status") == (200, manager.status)
+
+
+def test_status_endpoint_exposes_retained_workers(api_server):
+    manager, _, base = api_server
+
+    status, payload = request_json(base + "/v1/status")
+
+    assert status == 200
+    assert payload["retained_models"] == 2
+    assert payload["workers"]["demo"]["state"] == "sleeping"
+    assert payload["workers"]["other"]["state"] == "awake"
 
 
 def test_resource_model_queue_and_config_endpoints(api_server):
