@@ -2346,3 +2346,18 @@ mock/static verification pass for explicit approval.
 - No build, test execution, model load, inference or GPU operation was run.
 ===============================================================================
 
+===============================================================================
+2026-12-05 API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
+===============================================================================
+
+- Found and fixed a liveness edge case: an unexpected execute_next()
+  exception could consume the queue wakeup while additional requests remained
+  queued, leaving them idle until another submission arrived.
+- The worker now waits up to one second after an unexpected exception, then
+  retries. A new submission wakes it sooner; the cooldown prevents a hot loop.
+  Shutdown interrupts the retry wait.
+- Added a mock regression test proving recovery without a second submission.
+- Full Python test suite executed on commit
+  c5e1e87825088bb3cb535389723f7272785baa38: **231 passed**.
+- No build, compile check, model load, inference or GPU operation was run.
+===============================================================================
