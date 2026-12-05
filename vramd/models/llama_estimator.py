@@ -156,8 +156,10 @@ class LlamaCppMemoryEstimator:
             )
         warnings.append(
             "This is a no-allocation estimate, not measured runtime usage. "
-            "It excludes allocations made later by execution paths and "
-            "does not replace betterVRAMd RAM/VRAM limits or reserves."
+            "Backend initialization may create a small driver/device context; "
+            "model tensor weights are not allocated. Later execution-path "
+            "allocations are not included, and betterVRAMd RAM/VRAM limits "
+            "and reserves remain authoritative."
         )
 
         return {
