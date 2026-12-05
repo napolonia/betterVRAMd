@@ -524,3 +524,53 @@ def test_retention_limit_does_not_evict_when_sleeping_count_is_within_cap():
 
     assert controller._enforce_retained_worker_limit() == []
     assert controller.worker_pool.models() == ("alpha", "beta")
+
+
+
+def test_switch_enforces_sleeping_worker_limit_after_sleep_transition():
+    controller, _ = make_controller()
+    controller.config.max_retained_sleeping_workers = 0
+    alpha = controller._worker_for("alpha")
+    alpha.running = True
+    alpha.process = object()
+    alpha.backend = object()
+    controller._active_model = "alpha"
+    controller._model_gpu_layers["alpha"] = 4
+    controller._model_last_used = {"alpha": 1.0}
+
+    controller.sleep_active_model_for_switch("beta")
+
+    assert alpha.sleep_calls == 1
+    assert alpha.stop_calls == 1
+    assert controller.worker_pool.get("alpha") is None
+    assert controller.active_model is None
+
+
+def test_eviction_failure_does_not_unload_the_worker_just_slept():
+    controller, _ = make_controller()
+    controller.config.max_retained_sleeping_workers = 0
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    for worker in (alpha, beta):
+        worker.running = True
+        worker.process = object()
+        worker.backend = object()
+        worker.is_asleep = False
+    beta.is_asleep = True
+    beta.stop = Mock(side_effect=RuntimeError("older worker stop failed"))
+    controller._active_model = "alpha"
+    controller._model_gpu_layers["alpha"] = 4
+    controller._model_last_used = {"alpha": 2.0, "beta": 1.0}
+
+    try:
+        controller.sleep_active_model_for_switch("next")
+    except RuntimeError as exc:
+        assert "older worker stop failed" in str(exc)
+    else:
+        raise AssertionError("failed LRU eviction was ignored")
+
+    assert alpha.is_asleep is True
+    assert alpha.running is True
+    assert controller.worker_pool.get("alpha") is alpha
+    assert controller.worker_pool.get("beta") is beta
+    assert beta.process is not None
