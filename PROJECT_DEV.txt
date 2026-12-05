@@ -4559,7 +4559,7 @@ hardware validation task; no risky RAM/VRAM exhaustion was induced.
 
 
 ===============================================================================
-BOUNDED SLEEPING-WORKER RETENTION — IMPLEMENTED (MOCK COVERAGE PENDING)
+BOUNDED SLEEPING-WORKER RETENTION — IMPLEMENTED AND VERIFIED
 ===============================================================================
 
 Added a configurable cap for sleeping retained model workers:
@@ -4584,4 +4584,22 @@ reliable per-process measurement and policy are available.
 Mock regressions cover LRU order, awake-worker protection, failed-stop
 preservation, and no eviction while within the cap. No physical RAM/VRAM
 pressure was induced in this implementation slice.
+===============================================================================
+
+
+===============================================================================
+BOUNDED RETENTION VERIFICATION — 2026-12-05
+===============================================================================
+
+Commander verification after the bounded-retention implementation:
+- Full Python suite: 304 passed.
+- Focused multi-model lifecycle suite: 18 passed before the final two
+  switch-integration regressions were added; rerun the full suite after them.
+- Node request-history suite: 5 passed.
+- Python compileall passed.
+- Config loading confirmed the default cap is 2; zero is accepted and a
+  negative value is rejected by validation.
+- JavaScript syntax checks and git diff --check passed.
+- No live workers, model loads, or physical memory-pressure operations were
+  required for this policy slice.
 ===============================================================================
