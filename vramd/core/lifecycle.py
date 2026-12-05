@@ -423,7 +423,9 @@ class LifecycleController:
         pool = getattr(self, "worker_pool", None)
         if pool is None:
             return []
-        limit = getattr(self.config, "max_retained_sleeping_workers", 2)
+        limit = getattr(
+            getattr(self, "config", None), "max_retained_sleeping_workers", 2
+        )
         if limit is None:
             return []
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
@@ -931,7 +933,7 @@ class LifecycleController:
                     if worker.is_running and worker.is_asleep
                 ) if getattr(self, "worker_pool", None) is not None else 0,
                 "retained_sleeping_worker_limit": getattr(
-                    self.config, "max_retained_sleeping_workers", 2
+                    getattr(self, "config", None), "max_retained_sleeping_workers", 2
                 ),
                 "workers": (
                     self.worker_pool.status()
