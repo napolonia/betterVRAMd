@@ -3507,3 +3507,25 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - No build, worker launch beyond mock API tests, model load, inference or GPU
   operation was run.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 API LIFECYCLE — ACTIVE REQUEST DRAIN ON SHUTDOWN
+===============================================================================
+
+- API shutdown now closes request admission before stopping the queue consumer.
+  New requests reaching dispatch after shutdown begins receive HTTP 503.
+- The API stops accepting HTTP connections, waits for handlers already inside
+  dispatch to finish, and only then signals the queue worker. This prevents an
+  in-flight handler from submitting work after the only queue consumer exits.
+- Added a threaded mock API regression test that blocks an active status
+  handler, begins shutdown, verifies the queue worker remains available, then
+  releases the handler and verifies clean shutdown.
+- Full Python test suite: **236 passed** in 31.28 seconds.
+- Node request-history tests: **3 passed**. Dashboard/helper JavaScript syntax
+  checks, Python compileall and git diff --check passed.
+- Verification ran against commit
+  6f09dd98c99fa7ac7d525e0c737f6fe37c1b350b.
+- No build, llama-server process, model load, inference or CUDA/GPU operation
+  was performed.
+===============================================================================
