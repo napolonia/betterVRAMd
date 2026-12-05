@@ -2461,3 +2461,34 @@ the architecture or implement exploratory future ideas without approval.
 
 The latest handoff supersedes older NEXT ACTION notes above where they conflict.
 ===============================================================================
+
+
+===============================================================================
+LATEST SESSION HANDOFF — MANAGER/API LIFECYCLE — 2026-12-05
+===============================================================================
+
+COMPLETED:
+- API shutdown now rejects new requests, stops accepting HTTP connections,
+  waits for active handlers, and then stops the queue worker.
+- Manager component registration is serialized with start()/stop() by the
+  manager operation lock. A concurrent startup can no longer miss a component
+  inserted after the manager has transitioned to RUNNING.
+- Added mock threaded regression coverage for both lifecycle boundaries.
+
+VERIFICATION:
+- Focused manager/API tests: 86 passed.
+- Full Python suite: 237 passed.
+- Python compileall and git diff --check passed.
+- Verified source commit:
+  99397c0cee8662ac0cc718145f74eb0c8699a878.
+- No build, llama-server process, model load, inference or CUDA/GPU operation.
+
+CURRENT POSITION:
+Continue the manager shutdown/restart review, concentrating on whether public
+manager operations that inspect resource monitors or model metadata are
+serialized consistently with stop(). Only make evidence-backed corrections.
+The API shutdown barrier now ensures its own active handlers finish before
+the queue worker and manager are stopped.
+
+This handoff supersedes older NEXT ACTION notes above where they conflict.
+===============================================================================
