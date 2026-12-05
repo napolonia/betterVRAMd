@@ -283,11 +283,17 @@ class LlamaCppBackend(InferenceBackend):
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
+        thinking: bool | None = None,
         on_token: Callable[[str], None] | None = None,
+        on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
         """Format structured messages and trim whole old turns to fit context."""
         if on_token is not None and not callable(on_token):
             raise TypeError("on_token must be callable.")
+        if on_event is not None and not callable(on_event):
+            raise TypeError("on_event must be callable.")
+        if thinking is not None and type(thinking) is not bool:
+            raise TypeError("thinking must be a boolean or None.")
         if (
             isinstance(messages, (str, bytes))
             or not isinstance(messages, Sequence)
@@ -322,7 +328,9 @@ class LlamaCppBackend(InferenceBackend):
                 top_p=top_p,
                 stop=stop,
                 timeout=timeout,
+                thinking=thinking,
                 on_token=on_token,
+                on_event=on_event,
             )
 
         if any(not isinstance(item["content"], str) for item in normalized):
@@ -385,9 +393,14 @@ class LlamaCppBackend(InferenceBackend):
             active_messages = system_messages + [
                 item for turn in turns for item in turn
             ]
+            template_payload = {"messages": active_messages}
+            if thinking is not None:
+                template_payload["chat_template_kwargs"] = {
+                    "enable_thinking": thinking,
+                }
             template_data = self._post_json(
                 "/apply-template",
-                {"messages": active_messages},
+                template_payload,
                 timeout,
             )
             prompt = template_data.get("prompt")
@@ -414,6 +427,18 @@ class LlamaCppBackend(InferenceBackend):
                 )
 
             if len(tokens) + max_tokens <= self.config.context_size:
+                if thinking is not None:
+                    return self._generate_chat_completion(
+                        active_messages,
+                        thinking=thinking,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        top_p=top_p,
+                        stop=stop,
+                        timeout=timeout,
+                        on_token=on_token,
+                        on_event=on_event,
+                    )
                 generation_options = {
                     "max_tokens": max_tokens,
                     "temperature": temperature,
@@ -423,6 +448,10 @@ class LlamaCppBackend(InferenceBackend):
                 }
                 if on_token is not None:
                     generation_options["on_token"] = on_token
+                elif on_event is not None:
+                    generation_options["on_token"] = (
+                        lambda text: on_event("content", text)
+                    )
                 return self.generate(prompt, **generation_options)
             if len(turns) <= 1:
                 raise InferenceRequestError(
@@ -431,6 +460,154 @@ class LlamaCppBackend(InferenceBackend):
                     "were removed."
                 )
             turns.pop(0)
+
+    def _generate_chat_completion(
+        self,
+        messages: Sequence[Mapping[str, object]],
+        *,
+        thinking: bool,
+        max_tokens: int,
+        temperature: float,
+        top_p: float,
+        stop: Sequence[str] | None,
+        timeout: float | None,
+        on_token: Callable[[str], None] | None,
+        on_event: Callable[[str, str], None] | None,
+    ) -> InferenceResult:
+        """Use llama.cpp's native chat parser when an explicit thinking mode is selected."""
+        payload = {
+            "messages": list(messages),
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "top_p": top_p,
+            "chat_template_kwargs": {"enable_thinking": thinking},
+            "stream": on_token is not None or on_event is not None,
+        }
+        if stop:
+            payload["stop"] = list(stop)
+
+        state = {
+            "buffer": "",
+            "text": "",
+            "reasoning_text": "",
+            "finish_reason": None,
+        }
+
+        def emit(channel: str, value: str) -> None:
+            if not value:
+                return
+            if channel == "content" and on_token is not None:
+                on_token(value)
+            if on_event is not None:
+                on_event(channel, value)
+
+        def consume_sse(raw_chunk: str) -> None:
+            state["buffer"] += raw_chunk
+            state["buffer"] = state["buffer"].replace("\\r\\n", "\\n")
+            while "\\n\\n" in state["buffer"]:
+                event, state["buffer"] = state["buffer"].split("\\n\\n", 1)
+                data_lines = [
+                    line[5:].lstrip()
+                    for line in event.splitlines()
+                    if line.startswith("data:")
+                ]
+                if not data_lines:
+                    continue
+                encoded = "\\n".join(data_lines)
+                if encoded == "[DONE]":
+                    continue
+                try:
+                    event_data = json.loads(encoded)
+                except json.JSONDecodeError as exc:
+                    raise InferenceRequestError(
+                        "llama.cpp emitted an invalid chat streaming event."
+                    ) from exc
+                if not isinstance(event_data, dict):
+                    raise InferenceRequestError(
+                        "llama.cpp emitted a non-object chat streaming event."
+                    )
+                if "error" in event_data:
+                    error = event_data["error"]
+                    message = (
+                        error.get("message", "Chat streaming failed.")
+                        if isinstance(error, dict) else str(error)
+                    )
+                    raise InferenceRequestError(message)
+                choices = event_data.get("choices")
+                if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                    continue
+                choice = choices[0]
+                delta = choice.get("delta")
+                if isinstance(delta, dict):
+                    reasoning = delta.get("reasoning_content")
+                    if thinking and isinstance(reasoning, str) and reasoning:
+                        state["reasoning_text"] += reasoning
+                        emit("thinking", reasoning)
+                    content = delta.get("content")
+                    if isinstance(content, str) and content:
+                        state["text"] += content
+                        emit("content", content)
+                finish_reason = choice.get("finish_reason")
+                if isinstance(finish_reason, str):
+                    state["finish_reason"] = finish_reason
+
+        if payload["stream"]:
+            self._request(
+                "chat_completion",
+                payload,
+                timeout,
+                on_event=consume_sse,
+            )
+            text = state["text"]
+            reasoning_text = state["reasoning_text"]
+            finish_reason = state["finish_reason"]
+            prompt_tokens = None
+            completion_tokens = None
+        else:
+            data = self._request("chat_completion", payload, timeout)
+            choices = data.get("choices")
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                raise InferenceRequestError(
+                    "llama.cpp returned an invalid chat-completion response."
+                )
+            choice = choices[0]
+            message = choice.get("message")
+            if not isinstance(message, dict):
+                raise InferenceRequestError(
+                    "llama.cpp chat-completion response did not contain a message."
+                )
+            text = message.get("content")
+            if not isinstance(text, str):
+                raise InferenceRequestError(
+                    "llama.cpp chat-completion response did not contain text content."
+                )
+            reasoning_text = message.get("reasoning_content", "")
+            if not thinking or not isinstance(reasoning_text, str):
+                reasoning_text = ""
+            if reasoning_text:
+                emit("thinking", reasoning_text)
+            if text:
+                emit("content", text)
+            finish_reason = choice.get("finish_reason")
+            if not isinstance(finish_reason, str):
+                finish_reason = None
+            usage = data.get("usage")
+            if not isinstance(usage, dict):
+                usage = {}
+            prompt_tokens = usage.get("prompt_tokens")
+            completion_tokens = usage.get("completion_tokens")
+            if isinstance(prompt_tokens, bool) or not isinstance(prompt_tokens, int):
+                prompt_tokens = None
+            if isinstance(completion_tokens, bool) or not isinstance(completion_tokens, int):
+                completion_tokens = None
+
+        return InferenceResult(
+            text=text,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            finish_reason=finish_reason,
+            reasoning_text=reasoning_text,
+        )
 
     def _generate_multimodal_messages(
         self,
@@ -441,7 +618,9 @@ class LlamaCppBackend(InferenceBackend):
         top_p: float,
         stop: Sequence[str] | None,
         timeout: float | None,
+        thinking: bool | None,
         on_token: Callable[[str], None] | None,
+        on_event: Callable[[str, str], None] | None,
     ) -> InferenceResult:
         """Submit image-bearing messages through llama.cpp's native chat route."""
         if not self.is_ready():
@@ -505,6 +684,8 @@ class LlamaCppBackend(InferenceBackend):
             "top_p": top_p,
             "stream": False,
         }
+        if thinking is not None:
+            payload["chat_template_kwargs"] = {"enable_thinking": thinking}
         if stop:
             payload["stop"] = list(stop)
 
@@ -517,12 +698,22 @@ class LlamaCppBackend(InferenceBackend):
         choice = choices[0]
         message = choice.get("message")
         text = message.get("content") if isinstance(message, dict) else None
+        reasoning_text = (
+            message.get("reasoning_content", "")
+            if isinstance(message, dict) and thinking is True else ""
+        )
+        if not isinstance(reasoning_text, str):
+            reasoning_text = ""
         if not isinstance(text, str):
             raise InferenceRequestError(
                 "llama.cpp chat-completion response did not contain text content."
             )
+        if reasoning_text and on_event is not None:
+            on_event("thinking", reasoning_text)
         if on_token is not None and text:
             on_token(text)
+        if on_event is not None and text:
+            on_event("content", text)
 
         usage = data.get("usage")
         if not isinstance(usage, dict):
@@ -541,6 +732,7 @@ class LlamaCppBackend(InferenceBackend):
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             finish_reason=finish_reason,
+            reasoning_text=reasoning_text,
         )
 
     def generate(
