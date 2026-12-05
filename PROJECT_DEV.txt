@@ -3382,3 +3382,8 @@ Mock API and static dashboard assertions were added. Tests have not been run.
 No compile, JavaScript syntax, build, model load, inference or GPU operation
 was performed.
 ===============================================================================
+
+Failure-phase attribution was refined so a secondary cleanup exception does
+not overwrite the phase of the original preparation/generation failure. A
+cleanup-only failure is attributed to cleaning_up. Added a mock thread test
+for queue-worker exception retention. These tests remain unexecuted.
