@@ -462,6 +462,8 @@ class BetterVRAMdAPI:
                     name = unquote(path[len("/v1/models/"):-len("/projector")])
                     if not name or "/" in name:
                         raise ApiRequestError(400, "Invalid model name.")
+                    if "path" not in payload:
+                        raise ApiRequestError(400, "A 'path' field is required; use null to clear the association.")
                     projector_path = payload.get("path")
                     if projector_path is not None and (
                         not isinstance(projector_path, str) or not projector_path.strip()
