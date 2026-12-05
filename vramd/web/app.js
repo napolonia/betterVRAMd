@@ -227,6 +227,17 @@
       addText(item, "strong", number(value));
       addText(item, "small", label);
     }
+    if (queue.worker_enabled !== undefined) {
+      const item = addText(summary, "div", "", "queue-stat");
+      const workerState = !queue.worker_enabled
+        ? "Disabled"
+        : queue.worker_running ? "Online" : "Stopped";
+      addText(item, "strong", workerState);
+      addText(item, "small", "API queue worker");
+    }
+    if (queue.worker_error) {
+      addText(summary, "p", "Queue worker error: " + queue.worker_error, "request-error");
+    }
   }
 
   function renderRequests(requests) {
