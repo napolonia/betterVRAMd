@@ -7,7 +7,7 @@ import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 DEFAULT_MAX_IMAGE_BYTES = 8 * 1024 * 1024
 DEFAULT_MAX_IMAGES = 4
@@ -159,8 +159,6 @@ def validate_image_inputs(
 
 def normalize_message_content(content: object) -> str | tuple[dict[str, object], ...]:
     """Validate text or the private path-only multimodal message representation."""
-    from collections.abc import Mapping
-
     if isinstance(content, str):
         if not content.strip():
             raise ValueError("Message content cannot be empty.")
