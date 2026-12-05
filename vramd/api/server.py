@@ -47,6 +47,15 @@ def _query_integer(
     return value
 
 
+def _is_finite_number(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 def _generation_options(
     payload: dict[str, Any], *, accept_max_completion_tokens: bool = False
 ) -> dict[str, Any]:
@@ -61,27 +70,21 @@ def _generation_options(
 
     temperature = payload.get("temperature", 0.7)
     if (
-        isinstance(temperature, bool)
-        or not isinstance(temperature, (int, float))
-        or not math.isfinite(temperature)
+        not _is_finite_number(temperature)
         or temperature < 0
     ):
         raise ApiRequestError(400, "'temperature' must be a finite non-negative number.")
 
     top_p = payload.get("top_p", 0.95)
     if (
-        isinstance(top_p, bool)
-        or not isinstance(top_p, (int, float))
-        or not math.isfinite(top_p)
+        not _is_finite_number(top_p)
         or not 0 <= top_p <= 1
     ):
         raise ApiRequestError(400, "'top_p' must be a finite number between 0 and 1.")
 
     timeout = payload.get("timeout")
     if timeout is not None and (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, (int, float))
-        or not math.isfinite(timeout)
+        not _is_finite_number(timeout)
         or timeout <= 0
     ):
         raise ApiRequestError(400, "'timeout' must be a positive finite number.")
