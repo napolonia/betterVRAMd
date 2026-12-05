@@ -594,6 +594,17 @@ class VRAMdManager:
 
         return completed.result
 
+    def _set_request_phase(self, request_id: int, phase: str) -> None:
+        """Record diagnostics without allowing telemetry to interrupt inference."""
+        try:
+            self.scheduler.set_phase(request_id, phase)
+        except Exception:
+            logger.exception(
+                "Could not update phase %s for inference request %s",
+                phase,
+                request_id,
+            )
+
     def execute_next(self) -> InferenceRequest | None:
         """Execute one request; sleep on success and unload on failure."""
         with self._operation_lock:
@@ -630,7 +641,7 @@ class VRAMdManager:
                     force=request.force,
                 )
                 model_ready = True
-                self.scheduler.set_phase(request.request_id, "generating")
+                self._set_request_phase(request.request_id, "generating")
                 logger.info("Model %s is ready; beginning inference request %s", request.model_name, request.request_id)
                 backend = self.lifecycle.backend
                 if backend is None or not backend.is_ready():
@@ -663,7 +674,7 @@ class VRAMdManager:
                 logger.error("Inference request %s failed: %s", request.request_id, exc)
             finally:
                 if model_ready:
-                    self.scheduler.set_phase(request.request_id, "cleaning_up")
+                    self._set_request_phase(request.request_id, "cleaning_up")
                     try:
                         if execution_error is None:
                             logger.info("Inference request %s finished; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
