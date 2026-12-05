@@ -341,7 +341,9 @@ class BetterVRAMdAPI:
             def _dispatch(self, method: str) -> None:
                 parsed = urlsplit(self.path)
                 path = parsed.path.rstrip("/") or "/"
-                if method == "GET" and path in {"/", "/assets/app.js", "/assets/style.css"}:
+                if method == "GET" and path in {
+                    "/", "/assets/app.js", "/assets/request-history.js", "/assets/style.css"
+                }:
                     self._serve_static(path)
                     return
                 if not self._authorized():
