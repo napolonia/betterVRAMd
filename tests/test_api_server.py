@@ -55,6 +55,20 @@ class FakeManager:
             raise KeyError(name)
         return {"name": name, "path": "/models/demo.gguf"}
 
+    def estimate_model_memory(self, name):
+        return {
+            "mode": "hybrid",
+            "gpu_layers": 8,
+            "total_layers": 32,
+            "estimated_ram_mb": 2048,
+            "estimated_vram_mb": 1500,
+            "feasible": True,
+            "warnings": [],
+        }
+
+    def inspect_model(self, name):
+        return {"name": name, "architecture": "mock"}
+
     def get_default_model(self):
         return self.default_model
 
@@ -120,6 +134,9 @@ def test_resource_model_queue_and_config_endpoints(api_server):
     assert request_json(base + "/v1/resource-budget")[1]["max_vram_mb"] == 1800
     assert request_json(base + "/v1/models")[1]["data"][0]["name"] == "demo"
     assert request_json(base + "/v1/models/demo")[1]["name"] == "demo"
+    estimate = request_json(base + "/v1/models/demo/estimate")[1]
+    assert estimate["estimated_vram_mb"] == 1500
+    assert request_json(base + "/v1/models/demo/inspect")[1]["architecture"] == "mock"
     assert request_json(base + "/v1/queue")[1]["queued"] == 0
     assert request_json(base + "/v1/requests")[1]["data"] == []
     config = request_json(base + "/v1/config")[1]
