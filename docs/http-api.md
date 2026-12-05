@@ -111,6 +111,15 @@ requested limit/offset, total retained requests and a `has_more` flag. The
 dashboard loads older pages on demand rather than rendering the entire history
 on every refresh.
 
+The queue endpoint also reports API queue-worker health through
+`worker_enabled`, `worker_running`, `worker_error` and
+`worker_error_at`. An unexpected exception in the background execution loop
+is logged and exposed here instead of being visible only in server logs. A
+subsequent successfully returned request clears the prior worker error.
+The dashboard shows whether the API queue worker is online, disabled or
+stopped, and displays any retained worker error. Manager-level startup or
+shutdown errors are surfaced separately from the request history.
+
 The request queue is serviced by a background thread that calls
 `VRAMDManager.execute_next()`. Queue ordering, model preparation, resource
 preflight, inference and post-inference SLEEP 2.0 remain manager-controlled.
