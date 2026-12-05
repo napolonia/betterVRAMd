@@ -361,6 +361,7 @@
       byId("config-max-ram").value = config.max_ram_mb ?? 4096;
       byId("config-memory-reserve").value = config.memory_reserve_mb ?? 2048;
       byId("config-runtime-reserve").value = config.runtime_overhead_reserve_mb ?? 512;
+      byId("config-retained-workers").value = config.max_retained_sleeping_workers ?? 2;
       byId("config-startup-timeout").value = config.worker_startup_timeout_seconds ?? 60;
       byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
     }
@@ -644,6 +645,7 @@
       max_ram_mb: Number(byId("config-max-ram").value),
       memory_reserve_mb: Number(byId("config-memory-reserve").value),
       runtime_overhead_reserve_mb: Number(byId("config-runtime-reserve").value),
+      max_retained_sleeping_workers: Number(byId("config-retained-workers").value),
       worker_startup_timeout_seconds: Number(byId("config-startup-timeout").value),
       worker_request_timeout_seconds: Number(byId("config-request-timeout").value),
     };

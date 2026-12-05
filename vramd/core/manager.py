@@ -37,6 +37,7 @@ _RUNTIME_EDITABLE_CONFIG_FIELDS = frozenset({
     "max_ram_mb",
     "memory_reserve_mb",
     "runtime_overhead_reserve_mb",
+    "max_retained_sleeping_workers",
     "worker_startup_timeout_seconds",
     "worker_request_timeout_seconds",
 })

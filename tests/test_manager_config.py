@@ -38,6 +38,19 @@ def test_runtime_config_update_validates_and_propagates_shared_settings(manager)
     assert manager.budget_calculator.config is manager.config
 
 
+def test_runtime_config_update_controls_sleeping_worker_retention(manager):
+    updated = manager.update_config({"max_retained_sleeping_workers": 0})
+
+    assert updated["max_retained_sleeping_workers"] == 0
+    assert manager.config.max_retained_sleeping_workers == 0
+    assert manager.lifecycle.config.max_retained_sleeping_workers == 0
+
+    with pytest.raises(ValueError):
+        manager.update_config({"max_retained_sleeping_workers": -1})
+
+    assert manager.config.max_retained_sleeping_workers == 0
+
+
 def test_runtime_config_update_rejects_unknown_settings(manager):
     with pytest.raises(ValueError, match="not editable"):
         manager.update_config({"api_port": 9000})

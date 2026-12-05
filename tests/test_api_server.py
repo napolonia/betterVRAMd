@@ -72,7 +72,8 @@ class FakeManager:
         allowed = {
             "gpu_offload", "context_size", "threads", "max_vram_mb",
             "minimum_free_vram_mb", "max_ram_mb", "memory_reserve_mb",
-            "runtime_overhead_reserve_mb", "worker_startup_timeout_seconds",
+            "runtime_overhead_reserve_mb", "max_retained_sleeping_workers",
+            "worker_startup_timeout_seconds",
             "worker_request_timeout_seconds",
         }
         unknown = set(updates) - allowed
@@ -816,7 +817,11 @@ def test_runtime_config_patch_delegates_to_manager(api_server):
     status, payload = request_json(
         base + "/v1/config",
         method="PATCH",
-        payload={"context_size": 4096, "gpu_offload": "auto"},
+        payload={
+            "context_size": 4096,
+            "gpu_offload": "auto",
+            "max_retained_sleeping_workers": 0,
+        },
     )
 
     assert status == 200
@@ -824,7 +829,11 @@ def test_runtime_config_patch_delegates_to_manager(api_server):
         "data": {"context_size": 4096},
         "scope": "runtime_session",
     }
-    assert manager.updated_config == {"context_size": 4096, "gpu_offload": "auto"}
+    assert manager.updated_config == {
+        "context_size": 4096,
+        "gpu_offload": "auto",
+        "max_retained_sleeping_workers": 0,
+    }
 
 
 def test_runtime_config_patch_rejects_unknown_settings(api_server):

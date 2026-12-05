@@ -78,8 +78,11 @@ All responses use JSON. Errors have the form
 
 Configuration PATCH accepts only `gpu_offload`, `context_size`, `threads`,
 `max_vram_mb`, `minimum_free_vram_mb`, `max_ram_mb`, `memory_reserve_mb`,
-`runtime_overhead_reserve_mb`, `worker_startup_timeout_seconds` and
-`worker_request_timeout_seconds`. Values are validated through `VRAMdConfig`.
+`runtime_overhead_reserve_mb`, `max_retained_sleeping_workers`,
+`worker_startup_timeout_seconds` and `worker_request_timeout_seconds`. Values
+are validated through `VRAMdConfig`. The retention limit defaults to two,
+accepts zero to disable sleeping-worker retention, and evicts only confirmed
+sleeping workers after a successful model-local unload.
 Updates are session-only and are not written to `config/default.toml`; worker
 settings can only be changed after the active model, worker and RAM cache have
 been fully unloaded and the request queue is idle. Paths, credentials, API
