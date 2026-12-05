@@ -32,6 +32,7 @@
     return {
       messages: selected,
       omitted: messages.length - selected.length,
+      oversizedLatest: selected.length === 1 && usedChars > maxChars,
       maxChars,
     };
   }
@@ -578,10 +579,15 @@
     const context = prepareChatContext(pending);
     chatHistory = context.messages;
     const contextNote = byId("chat-context-note");
-    contextNote.hidden = context.omitted === 0;
-    contextNote.textContent = context.omitted > 0
-      ? context.omitted + " earlier message(s) are shown above but omitted from the model request to keep the prompt within an approximate context budget (" + chatContextSize + " tokens)."
-      : "";
+    const contextWarnings = [];
+    if (context.omitted > 0) {
+      contextWarnings.push(context.omitted + " earlier message(s) are shown above but omitted from the model request to keep the prompt within an approximate context budget (" + chatContextSize + " tokens).");
+    }
+    if (context.oversizedLatest) {
+      contextWarnings.push("The newest message alone exceeds the approximate prompt budget; it is sent intact and may exceed the model context.");
+    }
+    contextNote.hidden = contextWarnings.length === 0;
+    contextNote.textContent = contextWarnings.join(" ");
     appendMessage("user", message);
     input.value = "";
     const sendButton = byId("send-button");
