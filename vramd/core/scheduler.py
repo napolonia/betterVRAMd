@@ -32,6 +32,10 @@ class InferenceRequest:
     messages: tuple[tuple[str, str], ...] | None = None
     priority: int = 0
     status: RequestStatus = RequestStatus.QUEUED
+    phase: str = "queued"
+    phase_updated_at: float = field(default_factory=time.time)
+    failure_phase: str | None = None
+    cleanup_error: str | None = None
     created_at: float = field(default_factory=time.time)
     started_at: float | None = None
     finished_at: float | None = None
@@ -240,11 +244,25 @@ class InferenceScheduler:
                     continue
 
                 request.status = RequestStatus.RUNNING
+                request.phase = "preparing"
                 request.started_at = time.time()
+                request.phase_updated_at = request.started_at
 
                 return replace(request)
 
             return None
+
+    def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
+        """Update the diagnostic phase of a running request."""
+        allowed = {"preparing", "generating", "cleaning_up"}
+        if phase not in allowed:
+            raise ValueError(f"Unsupported request phase: {phase!r}.")
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            self._require_running(request)
+            request.phase = phase
+            request.phase_updated_at = time.time()
+            return replace(request)
 
     def complete(
         self, request_id: int, result: Any = None
@@ -256,7 +274,9 @@ class InferenceScheduler:
 
             request.result = result
             request.status = RequestStatus.COMPLETED
-            request.finished_at = time.time()
+            request.phase = "finished"
+            request.phase_updated_at = time.time()
+            request.finished_at = request.phase_updated_at
 
             completed_request = copy.copy(request)
             self._prune_history()
@@ -264,8 +284,14 @@ class InferenceScheduler:
             return completed_request
 
 
-    def fail(self, request_id: int, error: str) -> InferenceRequest:
-        """Mark a running request as failed and return its snapshot."""
+    def fail(
+        self,
+        request_id: int,
+        error: str,
+        *,
+        cleanup_error: str | None = None,
+    ) -> InferenceRequest:
+        """Mark a running request as failed and preserve its failure stage."""
         with self._lock:
             request = self._get_request_unlocked(request_id)
             self._require_running(request)
@@ -274,8 +300,12 @@ class InferenceScheduler:
                 raise ValueError("Error message cannot be empty.")
 
             request.error = error
+            request.failure_phase = request.phase
+            request.cleanup_error = cleanup_error
             request.status = RequestStatus.FAILED
-            request.finished_at = time.time()
+            request.phase = "finished"
+            request.phase_updated_at = time.time()
+            request.finished_at = request.phase_updated_at
 
             failed_request = copy.copy(request)
             self._prune_history()
@@ -293,7 +323,9 @@ class InferenceScheduler:
                 )
 
             request.status = RequestStatus.CANCELLED
-            request.finished_at = time.time()
+            request.phase = "finished"
+            request.phase_updated_at = time.time()
+            request.finished_at = request.phase_updated_at
             
             self._prune_history()
 
