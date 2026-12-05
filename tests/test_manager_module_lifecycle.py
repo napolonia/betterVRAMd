@@ -45,6 +45,7 @@ def test_manager_status_exposes_retained_worker_diagnostics(manager):
     manager.config.version = "test"
     manager.components = {}
     manager._started_components = []
+    manager.last_error = None
     manager.model_registry.models = {"alpha": object(), "beta": object()}
     manager.lifecycle.get_status.return_value = {
         "cached_models": 2,
