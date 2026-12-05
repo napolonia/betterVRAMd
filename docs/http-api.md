@@ -187,7 +187,9 @@ scheduler poll clears a previously recorded queue-worker infrastructure error,
 even when the queue is empty. After an unexpected execution exception, the
 worker waits up to one second for a new wakeup and then retries, so already
 queued work is not stranded if the original wakeup was consumed. A new
-submission wakes it sooner; the cooldown prevents a tight retry loop.
+submission wakes it sooner; the cooldown prevents a tight retry loop. An
+exception raised after shutdown has been signalled is treated as an expected
+stop race rather than a worker-health failure.
 Individual inference failures remain attached to their request records and
 are not treated as queue-worker failures.
 
