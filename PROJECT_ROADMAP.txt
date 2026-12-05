@@ -3395,8 +3395,8 @@ Implementation:
   inference policy.
 
 Verification on Commander:
-- Focused IPC/backend/manager tests: 69 passed.
-- Full Python suite: 311 passed.
+- Focused IPC/backend/manager/CLI tests: 71 passed.
+- Full Python suite: 313 passed.
 - Node request-history tests: 5 passed.
 - Python compileall passed.
 - Dashboard JavaScript syntax checks passed; no dashboard source was changed.

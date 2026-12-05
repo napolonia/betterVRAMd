@@ -4633,8 +4633,8 @@ C++:
   request/response behavior.
 
 Commander verification:
-- Focused IPC/backend/manager tests: 69 passed.
-- Full Python suite: 311 passed.
+- Focused IPC/backend/manager/CLI tests: 71 passed.
+- Full Python suite: 313 passed.
 - Node request-history tests: 5 passed.
 - Python compileall, dashboard JS syntax checks and git diff --check passed.
 - Custom CUDA llama-server target compiled successfully for SM 6.1.
