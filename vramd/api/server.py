@@ -627,6 +627,14 @@ class BetterVRAMdAPI:
                     self._worker_last_error = owner_error
                     self._worker_last_error_at = time.time()
                     logger.exception("Queued API inference execution failed")
+                    # Do not strand already-submitted requests behind a lost
+                    # wakeup. Retry after a short cooldown; a fresh submission
+                    # can also wake the worker sooner. The delay prevents a
+                    # persistent infrastructure fault from creating a hot loop.
+                    if not self._worker_stop.is_set():
+                        self._queue_wakeup.wait(timeout=1.0)
+                        if not self._worker_stop.is_set():
+                            self._queue_wakeup.set()
                     break
                 # A normal scheduler poll, including an empty queue, confirms
                 # that the worker loop has recovered from its last exception.
