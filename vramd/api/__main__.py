@@ -1,10 +1,11 @@
 """Run the standalone betterVRAMd HTTP API service."""
 
 import logging
+import threading
 
+from vramd.api.server import BetterVRAMdAPI
 from vramd.core.config import load_config
 from vramd.main import create_application
-from vramd.api.server import BetterVRAMdAPI
 
 
 def main() -> int:
@@ -19,17 +20,18 @@ def main() -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     manager = create_application(config)
-    api = BetterVRAMdAPI(manager, config)
+    api = None
     try:
+        api = BetterVRAMdAPI(manager, config)
         api.start()
         host, port = api.address
         print(f"betterVRAMd API listening on http://{host}:{port}")
-        import threading
         threading.Event().wait()
     except KeyboardInterrupt:
         return 0
     finally:
-        api.stop()
+        if api is not None:
+            api.stop()
         manager.stop()
 
 
