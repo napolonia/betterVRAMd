@@ -3010,3 +3010,53 @@ residency is available. The historical single-model scope decisions above
 remain accurate for the earlier phase and are superseded only by this approved
 new phase.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 MULTI-MODEL RESIDENCY — FIRST OPERATIONAL SLICE
+===============================================================================
+
+The approved multi-model phase has progressed beyond the WorkerPool
+foundation. LifecycleController now routes each model through its own retained
+WorkerProcess and allows multiple model mappings/processes to remain resident.
+
+Current supported policy:
+- Model A can remain sleeping while model B is loaded and used.
+- Returning to A wakes A's retained worker when the prior GPU placement fits.
+- Switching always sleeps the currently awake worker before waking/loading
+  another model. There is only one awake inference worker at a time.
+- Model-specific unload, inference-failure recovery, and unregister do not
+  tear down unrelated retained model workers.
+- Shutdown coordinates all retained workers and clears mappings only after
+  every worker has stopped successfully.
+- Runtime worker configuration cannot be changed while any retained worker is
+  still tracked.
+
+Resource safety:
+- The next model's wake/load is admitted against a fresh free-VRAM budget
+  after the previous model has slept.
+- SLEEP 2.0 must finish before the next model can become awake. If sleep fails,
+  only that model is unloaded; if safe cleanup cannot complete, switching is
+  blocked.
+- Concurrent GPU inference and simultaneous awake model placement remain
+  disabled. This avoids treating separate CUDA processes as independent VRAM
+  pools and prevents unbudgeted aggregate VMM residency.
+- Retained CPU-side weight mappings consume host memory; the OS resource
+  monitor's current available-RAM measurement is used for each subsequent
+  model admission.
+
+The initial WorkerPool foundation commit is followed by lifecycle and manager
+integration. Mock tests cover independent worker ownership, switching, wake,
+model-local unload, and multiple RAM mappings. No live CUDA/model acceptance
+has been performed.
+
+Next:
+1. Add API/dashboard presentation of the retained worker set and per-model
+   resident state.
+2. Extend resource diagnostics to report per-model mapped bytes and sleeping
+   versus awake state alongside live GPU free-memory telemetry.
+3. Validate two-model sleep/switch/wake on the real CUDA VMM worker only in a
+   separately gated acceptance run.
+4. Keep concurrent inference out of scope until explicit aggregate VRAM
+   admission, scheduling and CUDA context behavior are designed and tested.
+===============================================================================
