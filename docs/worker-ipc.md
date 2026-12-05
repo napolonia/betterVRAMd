@@ -76,6 +76,7 @@ The version must be the integer 1, not a boolean or string. Response IDs must ma
 | --- | --- |
 | apply_template | Apply the model chat template. |
 | tokenize | Tokenize the supplied prompt/content. |
+| props | Return cached model and chat-template properties, including reasoning-channel and thinking-toggle capabilities; safe while the worker sleeps. |
 | completion | Plain completion; supports stream=true. |
 | chat_completion | Structured chat completion; supports stream=true for text-only content. |
 | sleep | Request manager-controlled SLEEP 2.0 in the worker. |
