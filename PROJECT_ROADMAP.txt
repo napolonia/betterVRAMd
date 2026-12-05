@@ -3791,3 +3791,14 @@ New mitigation investigation contract:
 - Keep GGML_CUDA_NO_VMM as the broad all-VMM opt-out; do not conflate the two.
 - Validate both build variants and test the custom weight VMM path after WSL
   GPU-PV recovery. This is a compatibility experiment, not yet a proven fix.
+
+
+CUDA pool VMM isolation implementation status:
+- GGML_CUDA_NO_POOL_VMM has been added in llama.cpp as an opt-in switch that
+  selects the legacy cudaMalloc temporary allocator pool while preserving
+  custom VMM-backed model weights.
+- The broad GGML_CUDA_NO_VMM switch remains unchanged.
+- Build verification is pending: the alternate CUDA configure became blocked
+  in CUDA compiler ABI detection by the already-unhealthy WSL DXG interface.
+- Do not claim this is a fix until the alternate build and a recovered-WSL
+  hardware SLEEP/WAKE test both pass.
