@@ -301,6 +301,7 @@ class InferenceScheduler:
         *,
         cleanup_error: str | None = None,
         failure_phase: str | None = None,
+        result: Any = None,
     ) -> InferenceRequest:
         """Mark a running request as failed and preserve its failure stage."""
         with self._lock:
@@ -319,6 +320,8 @@ class InferenceScheduler:
                 raise ValueError("Failure phase is not a valid execution phase.")
 
             request.error = error
+            if result is not None:
+                request.result = result
             request.failure_phase = failure_phase or request.phase
             request.cleanup_error = cleanup_error
             request.status = RequestStatus.FAILED
@@ -341,6 +344,8 @@ class InferenceScheduler:
                     "Only queued requests can be cancelled."
                 )
 
+            if result is not None:
+                request.result = result
             request.status = RequestStatus.CANCELLED
             request.phase = "finished"
             request.phase_updated_at = time.time()
@@ -376,8 +381,10 @@ class InferenceScheduler:
             request = self._get_request_unlocked(request_id)
             return request.status == RequestStatus.RUNNING and request.cancellation_requested
 
-    def mark_cancelled(self, request_id: int) -> InferenceRequest:
-        """Mark a cooperatively stopped running request cancelled after cleanup."""
+    def mark_cancelled(
+        self, request_id: int, result: Any = None
+    ) -> InferenceRequest:
+        """Mark a cooperatively stopped request cancelled and retain partial output.""
         with self._lock:
             request = self._get_request_unlocked(request_id)
             self._require_running(request)
