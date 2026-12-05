@@ -3199,3 +3199,20 @@ Keep real model/runtime/inference testing deferred.
 - No Python compile, JavaScript syntax check, build, worker launch, model load,
   inference or GPU operation was performed during this implementation slice.
 ===============================================================================
+
+===============================================================================
+2026-12-05 DASHBOARD — SYNCHRONOUS CHAT PROCESSING INDICATOR
+===============================================================================
+
+- Added an accessible live status message and animated indicator while a
+  synchronous chat completion is pending.
+- The Send control reports "Generating…" and the chat input, model selector
+  and Clear control are disabled to prevent accidental overlapping actions.
+- The chat area exposes aria-busy during processing. All controls and status
+  state are restored in a finally block on success or error.
+- The status text explains that first model load/wake may take time and that
+  partial streaming output is not available.
+- Added static assertions for the status element and busy-state behavior.
+- No tests, JavaScript syntax check, Python compilation, model load, inference
+  or GPU operation was run in this implementation slice.
+===============================================================================
