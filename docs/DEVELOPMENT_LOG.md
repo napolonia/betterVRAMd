@@ -43,6 +43,7 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added allowlisted session-only runtime configuration updates.
 - Added queue-worker health diagnostics, request details, cancellation, retry, and newest-first request-history pagination.
 - The recorded full Python suite reached 336 passing tests before the later SSE/image-input feature slice; earlier milestones recorded 161, 169, and 175 passes.
+- The request-history pagination milestone recorded 26 focused API tests passing and 175 total Python tests passing, plus Node syntax, Python compileall, and dashboard ID checks.
 - Added model inspection/resource estimate views, projector association visibility, and clearer load/wake/switch/unload actions.
 
 ## 2026-12-05 — Unified multimodal SLEEP/WAKE
