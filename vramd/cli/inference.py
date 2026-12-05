@@ -4,6 +4,7 @@ import shlex
 from vramd.cli.execution import report_error, run_with_manager
 from vramd.inference.media import (
     DEFAULT_MAX_IMAGES,
+    DEFAULT_MAX_TOTAL_IMAGE_BYTES,
     ImageInputError,
     load_image,
     validate_image_inputs,
@@ -130,6 +131,24 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     if len(parsed) != 2 or parsed[0].lower() != "/image":
                         raise ValueError("Usage: /image PATH")
                     candidate = load_image(parsed[1])
+                    pending_parts = [image.to_message_part() for image in pending_images]
+                    history_parts = [
+                        part
+                        for item in history
+                        if isinstance(item.get("content"), (list, tuple))
+                        for part in item["content"]
+                        if isinstance(part, dict) and part.get("type") == "image_file"
+                    ]
+                    all_parts = [*history_parts, *pending_parts, candidate.to_message_part()]
+                    if len(all_parts) > DEFAULT_MAX_IMAGES:
+                        raise ImageInputError(
+                            f"At most {DEFAULT_MAX_IMAGES} images are allowed in the conversation context."
+                        )
+                    total_bytes = sum(int(part["size_bytes"]) for part in all_parts)
+                    if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
+                        raise ImageInputError(
+                            "Combined image size in the conversation exceeds the 16 MiB request limit."
+                        )
                     pending_images[:] = list(validate_image_inputs([*pending_images, candidate]))
                     print("Attached image: " + str(candidate.path))
                 except Exception as exc:
