@@ -3245,3 +3245,18 @@ Keep real model/runtime/inference testing deferred.
 - No tests, Python compile, JavaScript syntax check, build, worker launch,
   inference, model load or GPU operation was performed in this slice.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API — GENERATION OPTION VALIDATION
+===============================================================================
+
+- Synchronous completions and queued requests now share a single validation
+  path for max_tokens, temperature, top_p, stop, timeout and force.
+- Invalid option types/ranges are rejected with HTTP 400 before manager
+  submission. NaN, infinity and integers that overflow float conversion are
+  rejected safely.
+- Synchronous completions continue to accept max_completion_tokens as an
+  alias when max_tokens is absent.
+- Added mock API cases for invalid values and numeric edge cases.
+- No tests or compile/runtime verification were run for this change.
+===============================================================================
