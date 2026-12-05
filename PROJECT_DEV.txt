@@ -5027,3 +5027,17 @@ Next:
 - Exercise insufficient VRAM during projector reconstruction and confirm
   quarantine/full-unload recovery.
 ===============================================================================
+
+
+Follow-up teardown hardening — 2026-12-05:
+- clear_slots() now checks each slot's own ctx_tgt pointer before calling
+  prompt_clear(), reset callbacks and reset(). load_model() can fail part-way
+  through slot initialization; a not-yet-initialized slot must not be sent
+  through context-dependent cleanup merely because the server has a global
+  context. This keeps full destroy/recovery safe after partial initialization.
+- Rebuilt llama-server and test-server-component after this change using
+  CUDA architecture 61; both linked successfully and test-server-component
+  passed (exit code 0).
+- Full betterVRAMd Python suite passed: 336 passed in 47.16s.
+- Commander builds/tests were run against llama.cpp commit
+  c1657049d379774d5f6129ca66a8cbe616530250.
