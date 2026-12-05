@@ -142,32 +142,33 @@ class VRAMdManager:
     ) -> None:
         """Register a component before manager startup."""
 
-        if self.state != ManagerState.STOPPED:
-            raise RuntimeError(
-                "Components can only be registered while stopped."
-            )
+        with self._operation_lock:
+            if self.state != ManagerState.STOPPED:
+                raise RuntimeError(
+                    "Components can only be registered while stopped."
+                )
 
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError(
-                "Component name cannot be empty."
-            )
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError(
+                    "Component name cannot be empty."
+                )
 
-        if name in self.components:
-            raise ValueError(
-                f"Component already registered: {name}"
-            )
+            if name in self.components:
+                raise ValueError(
+                    f"Component already registered: {name}"
+                )
 
-        if not callable(getattr(component, "start", None)):
-            raise TypeError(
-                "Managed component must implement start()."
-            )
+            if not callable(getattr(component, "start", None)):
+                raise TypeError(
+                    "Managed component must implement start()."
+                )
 
-        if not callable(getattr(component, "stop", None)):
-            raise TypeError(
-                "Managed component must implement stop()."
-            )
+            if not callable(getattr(component, "stop", None)):
+                raise TypeError(
+                    "Managed component must implement stop()."
+                )
 
-        self.components[name] = component
+            self.components[name] = component
 
     def start(self) -> None:
         """Start registered application components."""
