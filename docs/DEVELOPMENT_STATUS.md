@@ -1,8 +1,8 @@
 # Development status
 
 **Snapshot:** 2026-12-05  
-**betterVRAMd branch:** vmm-sleep-wake, remote HEAD 43b9628  
-**llama.cpp branch:** bettervramd-vmm, remote HEAD bbf374e
+**betterVRAMd source baseline reviewed:** 43b9628 (branch vmm-sleep-wake)
+**llama.cpp source baseline reviewed:** bbf374e (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
