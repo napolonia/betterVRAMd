@@ -3832,7 +3832,7 @@ Clarification to the live test sequence:
 NEXT SOURCE-ONLY TASK — LLAMA.CPP MMProj ESTIMATE-ONLY BREAKDOWN
 ===============================================================================
 
-Status: FUNCTION CONTRACT DOCUMENTED; IMPLEMENTATION NEXT
+Status: SOURCE IMPLEMENTED ON BOTH BRANCHES; MOCK/BUILD VALIDATION PENDING
 
 Implement supplementary projector memory reporting in llama-fit-params:
 - Expose the existing --mmproj settings to LLAMA_EXAMPLE_FIT_PARAMS.
@@ -3867,3 +3867,15 @@ MMProj output-format refinement:
 - mtmd_get_memory_usage() exposes one aggregate byte total per backend device,
   including projector weights and MTMD compute buffers. Emit a distinct
   "MMProj <device> <total_mb>" row; do not imply a model/context/compute split.
+
+Implementation status:
+- Added MMProj estimate rows to llama-fit-params estimate-only output and
+  linked the tool to MTMD.
+- Added --mmproj parsing for LLAMA_EXAMPLE_FIT_PARAMS; normal fit mode rejects
+  a supplied projector rather than silently ignoring its memory.
+- betterVRAMd parses aggregate projector rows and exposes projector RAM/VRAM
+  subtotals separately from the combined llama.cpp estimate.
+- Added focused Python mock tests. They are authored but unrun.
+- Commander is unavailable after the PC restart/WSL graphics freeze. No
+  Commander, build, CUDA, or GPU operation is authorized until the user says
+  it is available again.
