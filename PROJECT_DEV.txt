@@ -3912,3 +3912,22 @@ scheduler ownership of request state and cancellation locks; preserve the
 manager/lifecycle lock boundary. Real model/worker/GPU validation remains
 separately gated.
 ===============================================================================
+
+===============================================================================
+2026-12-05 CHAT QUEUE CONTROLS — CANCEL QUEUED REQUESTS
+===============================================================================
+
+- Added a chat-level "Cancel queued request" control tied to the active
+  scheduler request ID. It calls the existing POST /v1/requests/{id}/cancel
+  endpoint; the scheduler remains the authority for whether cancellation wins.
+- The control is visible only while the request is queued and disappears after
+  dequeue. If the worker wins the race and starts inference before the cancel
+  reaches the scheduler, the UI reports the API error and does not imply that
+  active inference was interrupted.
+- Chat now checks both worker_enabled and worker_running before enqueueing.
+  When the worker is unavailable it surfaces the recorded worker error rather
+  than leaving a request waiting indefinitely.
+- API/browser regression assertions updated. API suite: 69 passed.
+- Active inference interruption is still not implemented; cancellation remains
+  queue-only. No model/worker/GPU runtime operation was run.
+===============================================================================

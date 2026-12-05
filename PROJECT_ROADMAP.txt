@@ -2777,3 +2777,18 @@ scheduler ownership of request state and cancellation locks; preserve the
 manager/lifecycle lock boundary. Real model/worker/GPU validation remains
 separately gated.
 ===============================================================================
+
+===============================================================================
+2026-12-05 CHAT QUEUE CONTROLS — IMPLEMENTED
+===============================================================================
+
+The chat panel can cancel its current request while that request remains
+queued. Once dequeued, the cancel control disappears because active inference
+is not interruptible through the current scheduler API. Chat also refuses
+submission when the queue worker is enabled in configuration but not actually
+running, and surfaces the worker diagnostic error.
+
+Next functional step: implement cooperative cancellation for active inference
+through worker/backend lifecycle checkpoints, without taking the manager lock
+in a way that blocks queued cancellation or lifecycle shutdown.
+===============================================================================

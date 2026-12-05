@@ -166,3 +166,7 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 
 .chat-context-note { margin: 8px 0 0; color: #d6bd87; font-size: 10px; line-height: 1.5; }
 .chat-context-note[hidden] { display: none; }
+
+.chat-progress-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chat-progress-row [hidden] { display: none; }
+.compact-button { padding: 6px 10px; font-size: 10px; }

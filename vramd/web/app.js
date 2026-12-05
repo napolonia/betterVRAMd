@@ -3,6 +3,7 @@
 
   let bearerToken = "";
   let chatHistory = [];
+  let activeChatRequestId = null;
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
@@ -468,10 +469,17 @@
     }
   }
 
-  async function waitForRequest(requestId, statusNode) {
+  async function waitForRequest(requestId, statusNode, cancelButton) {
     const deadline = Date.now() + 15 * 60 * 1000;
     while (Date.now() < deadline) {
       const request = await api("/v1/requests/" + encodeURIComponent(requestId));
+      if (request.status === "queued") {
+        cancelButton.hidden = false;
+        cancelButton.disabled = false;
+        cancelButton.textContent = "Cancel queued request";
+      } else {
+        cancelButton.hidden = true;
+      }
       if (request.status === "completed") {
         if (typeof request.result?.text !== "string") {
           throw new Error("The completed request did not contain a text result.");
@@ -683,6 +691,24 @@
     finally { button.disabled = false; }
   });
 
+  byId("chat-cancel").addEventListener("click", async () => {
+    if (!Number.isInteger(activeChatRequestId)) return;
+    const button = byId("chat-cancel");
+    button.disabled = true;
+    button.textContent = "Cancelling…";
+    try {
+      await api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel", {
+        method: "POST",
+      });
+      byId("chat-status").textContent = "Cancelling queued request…";
+    } catch (error) {
+      // The worker may have dequeued the request between the last poll and
+      // this click. Running requests are not force-interrupted by this API.
+      button.hidden = true;
+      notice(error.message);
+    }
+  });
+
   byId("chat-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const input = byId("chat-input");
@@ -719,8 +745,9 @@
     byId("chat-messages").setAttribute("aria-busy", "true");
     try {
       const queue = await api("/v1/queue");
-      if (!queue.worker_enabled) {
-        throw new Error("The API queue worker is disabled; queued chat requests cannot be processed.");
+      if (!queue.worker_enabled || !queue.worker_running) {
+        const detail = queue.worker_error ? " Worker error: " + queue.worker_error : "";
+        throw new Error("The API queue worker is not running; chat requests cannot be processed right now." + detail);
       }
       const submitted = await api("/v1/requests", {
         method: "POST",
@@ -732,7 +759,12 @@
       });
       const requestId = submitted.data?.request_id;
       if (!Number.isInteger(requestId)) throw new Error("The API did not return a valid inference request ID.");
-      const answer = await waitForRequest(requestId, chatStatus);
+      activeChatRequestId = requestId;
+      const cancelButton = byId("chat-cancel");
+      cancelButton.hidden = true;
+      cancelButton.disabled = false;
+      cancelButton.textContent = "Cancel queued request";
+      const answer = await waitForRequest(requestId, chatStatus, cancelButton);
       appendMessage("assistant", answer);
       chatHistory = [...context.messages, { role: "assistant", content: answer }];
       await refresh();
@@ -747,6 +779,10 @@
       clearButton.disabled = false;
       chatStatus.hidden = true;
       chatStatus.textContent = "";
+      activeChatRequestId = null;
+      byId("chat-cancel").hidden = true;
+      byId("chat-cancel").disabled = false;
+      byId("chat-cancel").textContent = "Cancel queued request";
       byId("chat-messages").removeAttribute("aria-busy");
       input.focus();
     }

@@ -168,7 +168,10 @@
         <div id="chat-messages" class="chat-messages" aria-live="polite">
           <div class="chat-empty">Select a model, then send a message to begin.</div>
         </div>
-        <p id="chat-status" class="chat-progress" role="status" aria-live="polite" hidden></p>
+        <div class="chat-progress-row">
+          <p id="chat-status" class="chat-progress" role="status" aria-live="polite" hidden></p>
+          <button id="chat-cancel" class="button danger compact-button" type="button" hidden>Cancel queued request</button>
+        </div>
         <p id="chat-context-note" class="chat-context-note" role="note" hidden></p>
         <form id="chat-form" class="chat-form">
           <textarea id="chat-input" rows="2" required placeholder="Ask your model something…"></textarea>

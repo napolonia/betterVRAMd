@@ -645,6 +645,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'api("/v1/requests"' in script
         assert 'api("/v1/requests/"' in script
         assert "waitForRequest" in script
+        assert 'api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel"' in script
+        assert "queue.worker_running" in script
+        assert 'id="chat-cancel"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "resource-budget" in script
         assert "mergeRequestHistory(requestRows, newestRequests)" in script
         assert 'actionButton("Inspect", "inspect", name)' in script
