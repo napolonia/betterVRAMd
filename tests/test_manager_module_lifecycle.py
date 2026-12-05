@@ -1062,3 +1062,32 @@ def test_manager_ignores_unavailable_worker_chat_capabilities(manager):
     manager._refresh_chat_capabilities("example", backend)
 
     manager.model_registry.set_chat_capabilities.assert_not_called()
+
+
+
+def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
+    request = InferenceRequest(
+        request_id=41,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.complete.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+
+    manager.execute_next()
+
+    manager.lifecycle.backend.generate_messages.assert_called_once_with(
+        [{"role": "user", "content": "Question"}],
+        max_tokens=512,
+        temperature=0.7,
+        top_p=0.95,
+        stop=None,
+        timeout=None,
+        thinking=True,
+    )
