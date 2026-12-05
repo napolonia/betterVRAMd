@@ -262,7 +262,7 @@ class LlamaCppBackend(InferenceBackend):
         timeout: float | None = None,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Format structured messages and trim whole old turns to fit context.""
+        """Format structured messages and trim whole old turns to fit context."""
         if (
             isinstance(messages, (str, bytes))
             or not isinstance(messages, Sequence)
@@ -402,7 +402,7 @@ class LlamaCppBackend(InferenceBackend):
         timeout: float | None = None,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Submit one completion request, optionally streaming text deltas.""
+        """Submit one completion request, optionally streaming text deltas."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt cannot be empty.")
         if (
