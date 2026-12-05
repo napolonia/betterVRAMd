@@ -843,6 +843,7 @@ class LifecycleController:
                     if self.worker is not None
                     else False
                 ),
+                "worker_tracked": self._has_tracked_worker(),
                 "model_state": model_state,
             }
 
