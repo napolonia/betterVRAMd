@@ -5289,3 +5289,11 @@ Implementation update:
   rows. Tests have not been run because Commander is unavailable.
 - C++ compilation and an estimate-only Qwen3.5 + mmproj invocation remain
   pending Commander recovery. No build or test pass is claimed.
+
+Projector placement parity requirement:
+- The estimate-only command must mirror LlamaCppBackend.build_command(): when
+  the selected main-model GPU layer count is zero, pass
+  --no-mmproj-offload so MTMD projector memory is attributed to host RAM rather
+  than a GPU. When GPU layers are selected, preserve the worker's default
+  projector offload behavior. This keeps the supplementary breakdown aligned
+  with the actual worker placement policy.
