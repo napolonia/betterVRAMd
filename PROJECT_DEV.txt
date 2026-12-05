@@ -4829,7 +4829,7 @@ Implementation:
 
 Verification on Commander:
 - Focused media/backend/CLI/scheduler/IPC suite: 61 passed.
-- Full Python suite: 335 passed.
+- Full Python suite: 336 passed.
 - Node request-history suite: 5 passed.
 - Python compileall passed.
 - Dashboard JavaScript syntax checks passed; no dashboard source changed.
@@ -4840,7 +4840,7 @@ Verification on Commander:
   was performed.
 
 Branch heads:
-- betterVRAMd vmm-sleep-wake: a278300e8c035f70591aca6bf35852d0ae3113a6
+- betterVRAMd vmm-sleep-wake implementation source: e5ecf19caf288acc55cddcdf40c03c64ae0d02dc
 - llama.cpp bettervramd-vmm: c4f6529f77b6ed0bfbde36919e197cd6aa9cb189
 
 Known limitations / next validation:
