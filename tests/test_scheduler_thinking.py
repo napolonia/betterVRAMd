@@ -28,10 +28,8 @@ def test_scheduler_preserves_explicit_thinking_mode(scheduler):
     assert request.thinking is True
 
 
-@pytest.mark.parametrize("value", ["yes", 1, 0, None])
+@pytest.mark.parametrize("value", ["yes", 1, 0])
 def test_scheduler_rejects_non_boolean_thinking_values(scheduler, value):
-    if value is None:
-        pytest.skip("None means use the model's default template behavior.")
     with pytest.raises(TypeError, match="thinking must be a boolean"):
         scheduler.submit(
             model_name="reasoning",
