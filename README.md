@@ -43,4 +43,4 @@ The custom memory/VMM implementation has its own documentation in the separate [
 - The custom llama.cpp fork owns CUDA VMM buffers, server/context lifecycle, MTMD lifecycle, and the native private IPC dispatcher.
 - The shared future-ideas document is maintained here and labels the project(s) affected by each idea.
 
-The older root-level PROJECT_*.txt files are legacy working documents. The documents linked above are the canonical maintained references; legacy files are retained during migration and must not be treated as a competing current status source.
+The former root-level PROJECT_*.txt documents are preserved under [docs/legacy/](docs/legacy/README.md) for historical reference only. The maintained documentation linked above is the sole source of truth.
