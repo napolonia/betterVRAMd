@@ -194,10 +194,18 @@
         </div>
         <p id="chat-context-note" class="chat-context-note" role="note" hidden></p>
         <form id="chat-form" class="chat-form">
-          <textarea id="chat-input" rows="2" required placeholder="Ask your model something…"></textarea>
+          <div class="chat-input-column">
+            <textarea id="chat-input" rows="2" placeholder="Ask your model something…"></textarea>
+            <div class="chat-attachment-tools">
+              <label class="button secondary compact-button" for="chat-image-input">Attach images</label>
+              <input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+              <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
+            </div>
+            <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
+          </div>
           <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
         </form>
-        <p class="muted compact">Responses stream as they are generated through the manager's normal resource checks and SLEEP 2.0 lifecycle. Chat currently accepts text only; image/audio input is not wired into the browser yet. Streaming falls back to a normal response when the browser lacks streaming support.</p>
+        <p class="muted compact">Text-only turns stream as they are generated. Image turns use the bounded multimodal path and return when complete. JPEG, PNG and WebP are supported; audio input is not implemented. Multimodal retained SLEEP 2.0 remains subject to the existing safety restrictions.</p>
       </article>
 
       <article class="panel queue-panel">

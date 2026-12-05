@@ -4,6 +4,7 @@
   let bearerToken = "";
   let chatHistory = [];
   let activeChatAbortController = null;
+  let pendingImages = [];
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
@@ -17,24 +18,59 @@
   const requestPageSize = 50;
 
   const CHAT_CONTEXT_MESSAGE_LIMIT = 24;
+  const MAX_CHAT_IMAGES = 4;
+  const MAX_CHAT_IMAGE_BYTES = 8 * 1024 * 1024;
+  const MAX_CHAT_TOTAL_IMAGE_BYTES = 16 * 1024 * 1024;
+
+  function dataUrlByteLength(value) {
+    if (typeof value !== "string") return 0;
+    const comma = value.indexOf(",");
+    if (comma < 0) return 0;
+    const encoded = value.slice(comma + 1);
+    const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+    return Math.max(0, Math.floor(encoded.length * 3 / 4) - padding);
+  }
+
   function prepareChatContext(messages) {
     // Character budgeting is deliberately conservative; it is not a tokenizer.
-    // Keep the newest turns and reserve room for the model's completion.
+    // Image bytes are accounted separately and never treated as prompt text.
     const maxChars = Math.max(1024, Math.floor(chatContextSize * 1.5));
     const selected = [];
     let usedChars = 0;
+    let imageCount = 0;
+    let imageBytes = 0;
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const item = messages[index];
-      const itemChars = String(item.content || "").length + String(item.role || "").length + 8;
+      const parts = Array.isArray(item.content) ? item.content : [];
+      const images = parts.filter((part) => part?.type === "image_url");
+      const nextImageBytes = images.reduce(
+        (total, part) => total + dataUrlByteLength(part.image_url?.url), 0
+      );
+      const itemContentChars = Array.isArray(item.content)
+        ? parts.reduce((total, part) => total + (
+          part?.type === "text" ? String(part.text || "").length : 256
+        ), 0)
+        : String(item.content || "").length;
+      const itemChars = itemContentChars + String(item.role || "").length + 8;
       if (selected.length >= CHAT_CONTEXT_MESSAGE_LIMIT) break;
-      if (selected.length > 0 && usedChars + itemChars > maxChars) break;
+      if (selected.length > 0 && (
+        usedChars + itemChars > maxChars
+        || imageCount + images.length > MAX_CHAT_IMAGES
+        || imageBytes + nextImageBytes > MAX_CHAT_TOTAL_IMAGE_BYTES
+      )) break;
       selected.unshift(item);
       usedChars += itemChars;
+      imageCount += images.length;
+      imageBytes += nextImageBytes;
     }
     return {
       messages: selected,
       omitted: messages.length - selected.length,
-      oversizedLatest: selected.length === 1 && usedChars > maxChars,
+      oversizedLatest: selected.length === 1 && (
+        usedChars > maxChars
+        || imageCount > MAX_CHAT_IMAGES
+        || imageBytes > MAX_CHAT_TOTAL_IMAGE_BYTES
+      ),
       maxChars,
     };
   }
@@ -69,13 +105,19 @@
   }
 
   async function streamChatCompletion(payload, signal, onToken) {
-    const canStream = typeof ReadableStream !== "undefined"
+    const hasImages = payload.messages.some((message) =>
+      Array.isArray(message.content)
+      && message.content.some((part) => part?.type === "image_url")
+    );
+    const canStream = !hasImages
+      && typeof ReadableStream !== "undefined"
       && typeof AbortController !== "undefined"
       && typeof window.betterVRAMdConsumeSSE === "function";
     if (!canStream) {
       const result = await api("/v1/chat/completions", {
         method: "POST",
         body: JSON.stringify({ ...payload, stream: false }),
+        signal,
       });
       const answer = result?.choices?.[0]?.message?.content;
       if (typeof answer !== "string") {
@@ -568,6 +610,9 @@
 
     chatHistory = messages;
     chatOmittedMessageCount = 0;
+    pendingImages = [];
+    byId("chat-image-input").value = "";
+    renderPendingImages();
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     const modelPicker = byId("chat-model");
@@ -594,10 +639,114 @@
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
     addText(node, "span", role === "user" ? "YOU" : String(role).toUpperCase(), "role");
-    const contentNode = addText(node, "div", content);
+    const contentNode = addText(node, "div", "", "message-content");
+    if (Array.isArray(content)) {
+      for (const part of content) {
+        if (part?.type === "text") {
+          addText(contentNode, "span", part.text, "chat-message-text-part");
+        } else if (
+          part?.type === "image_url"
+          && typeof part.image_url?.url === "string"
+          && part.image_url.url.startsWith("data:image/")
+        ) {
+          const image = document.createElement("img");
+          image.src = part.image_url.url;
+          image.alt = "Attached image";
+          image.loading = "lazy";
+          image.className = "chat-image-preview";
+          contentNode.appendChild(image);
+        }
+      }
+    } else {
+      contentNode.textContent = content == null ? "" : String(content);
+    }
     area.scrollTop = area.scrollHeight;
     return contentNode;
   }
+
+  function readImageAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("The selected image could not be read."));
+      };
+      reader.onerror = () => reject(new Error("Could not read " + file.name + "."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderPendingImages() {
+    const preview = byId("chat-attachments-preview");
+    preview.replaceChildren();
+    for (const [index, item] of pendingImages.entries()) {
+      const card = addText(preview, "div", "", "chat-attachment-preview");
+      const image = document.createElement("img");
+      image.src = item.dataUrl;
+      image.alt = "Pending attachment: " + item.name;
+      image.loading = "lazy";
+      card.appendChild(image);
+      addText(card, "span", item.name + " · " + Math.ceil(item.size / 1024) + " KB", "chat-attachment-name");
+      const remove = addText(card, "button", "Remove", "button quiet small");
+      remove.type = "button";
+      remove.dataset.removeImage = String(index);
+    }
+    const total = pendingImages.reduce((sum, item) => sum + item.size, 0);
+    byId("chat-image-note").textContent = pendingImages.length
+      ? pendingImages.length + " image(s) attached · " + (total / (1024 * 1024)).toFixed(2) + " / 16 MiB"
+      : "JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total";
+  }
+
+  byId("chat-image-input").addEventListener("change", async (event) => {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    const input = event.target;
+    input.disabled = true;
+    const next = pendingImages.slice();
+    let total = next.reduce((sum, item) => sum + item.size, 0);
+    const supportedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    try {
+      for (const file of files) {
+        if (next.length >= MAX_CHAT_IMAGES) {
+          throw new Error("A maximum of " + MAX_CHAT_IMAGES + " images can be attached.");
+        }
+        if (!file.size || file.size > MAX_CHAT_IMAGE_BYTES) {
+          throw new Error(file.name + " must be between 1 byte and 8 MiB.");
+        }
+        if (file.type && !supportedTypes.has(file.type.toLowerCase())) {
+          throw new Error(file.name + " is not JPEG, PNG or WebP.");
+        }
+        if (total + file.size > MAX_CHAT_TOTAL_IMAGE_BYTES) {
+          throw new Error("Combined attached images cannot exceed 16 MiB.");
+        }
+        const dataUrl = await readImageAsDataUrl(file);
+        if (!/^data:image\/(jpeg|png|webp);base64,/.test(dataUrl)) {
+          throw new Error(file.name + " did not produce a supported image data URL.");
+        }
+        next.push({
+          name: file.name,
+          size: file.size,
+          mimeType: file.type || "application/octet-stream",
+          dataUrl,
+        });
+        total += file.size;
+      }
+      pendingImages = next;
+      renderPendingImages();
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      input.value = "";
+      input.disabled = false;
+    }
+  });
+
+  byId("chat-attachments-preview").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-remove-image]");
+    if (!button) return;
+    pendingImages.splice(Number(button.dataset.removeImage), 1);
+    renderPendingImages();
+  });
 
   byId("auth-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -808,11 +957,20 @@
     event.preventDefault();
     const input = byId("chat-input");
     const message = input.value.trim();
-    if (!message) return;
+    if (!message && pendingImages.length === 0) return;
     const model = byId("chat-model").value;
+    const userContent = pendingImages.length
+      ? [
+        ...(message ? [{ type: "text", text: message }] : []),
+        ...pendingImages.map((item) => ({
+          type: "image_url",
+          image_url: { url: item.dataUrl },
+        })),
+      ]
+      : message;
     const previousHistory = chatHistory;
     const previousOmitted = chatOmittedMessageCount;
-    const pending = [...chatHistory, { role: "user", content: message }];
+    const pending = [...chatHistory, { role: "user", content: userContent }];
     const context = prepareChatContext(pending);
     chatHistory = context.messages;
     chatOmittedMessageCount += context.omitted;
@@ -826,7 +984,7 @@
     }
     contextNote.hidden = contextWarnings.length === 0;
     contextNote.textContent = contextWarnings.join(" ");
-    appendMessage("user", message);
+    appendMessage("user", userContent);
     const assistantContent = appendMessage("assistant", "");
     let streamedAnswer = "";
     input.value = "";
@@ -834,12 +992,17 @@
     const modelPicker = byId("chat-model");
     const clearButton = byId("clear-chat");
     const cancelButton = byId("chat-cancel");
+    const imageInput = byId("chat-image-input");
     const chatStatus = byId("chat-status");
     sendButton.disabled = true;
     sendButton.textContent = "Generating…";
     input.disabled = true;
     modelPicker.disabled = true;
     clearButton.disabled = true;
+    imageInput.disabled = true;
+    byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
+      button.disabled = true;
+    });
     cancelButton.hidden = true;
     cancelButton.disabled = false;
     chatStatus.hidden = false;
@@ -863,7 +1026,12 @@
         throw new Error("Top-p must be greater than 0 and no greater than 1.");
       }
 
-      const canAbortStream = typeof ReadableStream !== "undefined"
+      const hasImages = context.messages.some((item) =>
+        Array.isArray(item.content)
+        && item.content.some((part) => part?.type === "image_url")
+      );
+      const canAbortStream = !hasImages
+        && typeof ReadableStream !== "undefined"
         && typeof AbortController !== "undefined"
         && typeof window.betterVRAMdConsumeSSE === "function";
       const controller = canAbortStream ? new AbortController() : null;
@@ -886,6 +1054,9 @@
       });
 
       chatHistory = [...context.messages, { role: "assistant", content: streamedAnswer }];
+      pendingImages = [];
+      imageInput.value = "";
+      renderPendingImages();
       try {
         await refresh();
       } catch (refreshError) {
@@ -912,6 +1083,10 @@
       input.disabled = false;
       modelPicker.disabled = false;
       clearButton.disabled = false;
+      imageInput.disabled = false;
+      byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
+        button.disabled = false;
+      });
       chatStatus.hidden = true;
       chatStatus.textContent = "";
       activeChatAbortController = null;
@@ -926,6 +1101,9 @@
   byId("clear-chat").addEventListener("click", () => {
     chatHistory = [];
     chatOmittedMessageCount = 0;
+    pendingImages = [];
+    byId("chat-image-input").value = "";
+    renderPendingImages();
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     byId("chat-messages").replaceChildren();

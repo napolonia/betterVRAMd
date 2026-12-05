@@ -90,8 +90,16 @@ td .muted { display: block; font-weight: 400; font-size: 10px; margin-top: 3px; 
 .chat-message.system, .chat-message.developer { background: #20202b; border: 1px solid #39394a; }
 .chat-message .role { display: block; color: var(--accent); font-size: 9px; font-weight: 800; letter-spacing: .1em; margin-bottom: 5px; }
 .chat-form { display: flex; align-items: stretch; gap: 8px; margin-top: 10px; }
-.chat-form textarea { resize: vertical; min-height: 43px; max-height: 150px; }
-.chat-form button { min-width: 86px; }
+.chat-input-column { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 8px; }
+.chat-form textarea { resize: vertical; min-height: 43px; max-height: 150px; width: 100%; }
+.chat-form > button { min-width: 86px; }
+.chat-attachment-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chat-attachments-preview { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-attachment-preview { display: flex; align-items: center; gap: 7px; padding: 6px; border: 1px solid #354354; border-radius: 9px; background: #141d28; }
+.chat-attachment-preview img, .chat-image-preview { max-width: 128px; max-height: 104px; object-fit: contain; border-radius: 6px; }
+.chat-attachment-name { max-width: 150px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.chat-message .message-content { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.chat-message-text-part { white-space: pre-wrap; overflow-wrap: anywhere; }
 .requests-list { display: grid; gap: 8px; max-height: 510px; overflow-y: auto; }
 .request-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px; border: 1px solid #293645; border-radius: 10px; background: #0d131b; }
 .request-item strong { display: block; font-size: 11px; }

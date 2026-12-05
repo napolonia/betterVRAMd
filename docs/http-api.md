@@ -96,7 +96,8 @@ Projector association updates are also session-independent registry metadata:
 to clear the association. The model must be unloaded, its mapping released, and
 no worker process may remain tracked. The registry manifest is updated
 transactionally. A projector path is passed to the owned llama.cpp worker on
-model startup; this does not add image/audio input support to browser chat.
+model startup; browser image attachments use the multimodal path described
+below, while audio input remains unsupported.
 
 Queued requests accept an optional integer `priority`. Higher values are
 scheduled first when scheduler priority support is enabled; equal priorities
@@ -219,7 +220,11 @@ temporary files for the synchronous manager call; request history retains only
 temporary path, MIME, size and SHA-256 metadata, never image bytes or data URLs.
 Temporary image files are removed when the call completes. Image-bearing
 history is not restorable through the text-only browser history restore flow.
-The browser chat does not yet expose file attachment controls.
+The browser chat now exposes local JPEG, PNG and WebP attachments, enforces the
+same count/size limits before upload, and previews files in the current page.
+Image turns use the non-streaming chat route; text-only turns continue to
+stream. Attachment bytes remain in page memory only and are not written to
+browser storage or request history. Audio input remains unsupported.
 
 ## OpenAI compatibility scope
 

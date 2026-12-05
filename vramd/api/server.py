@@ -271,10 +271,15 @@ def _validate_chat_messages(
                 if role != "user":
                     raise ApiRequestError(400, "Images are supported only in user messages.")
                 image_url = part.get("image_url")
+                detail = (
+                    image_url.get("detail", "auto")
+                    if isinstance(image_url, dict) else None
+                )
                 if (
                     not isinstance(image_url, dict)
                     or set(image_url) - {"url", "detail"}
-                    or image_url.get("detail", "auto") not in {"auto", "low", "high"}
+                    or not isinstance(detail, str)
+                    or detail not in {"auto", "low", "high"}
                 ):
                     raise ApiRequestError(400, "Image parts require a valid image_url object.")
                 normalized_parts.append(

@@ -3934,12 +3934,12 @@ Implemented:
 - Tests and browser validation intentionally deferred.
 
 NEXT FUNCTIONAL AREA:
-- Add browser file attachment controls that send validated base64 data URLs
-  through the non-streaming chat endpoint. Preserve ordered text/image parts,
-  preview attachments safely, enforce the existing count/size limits before
-  upload, and keep image bytes out of persisted chat/request history.
-- Keep audio input separate until its transport, model capability checks and
-  resource accounting are defined.
+- Consider image-bearing SSE only after the non-streaming API/browser image
+  path has been tested and its worker cancellation, projector capability and
+  lifecycle behavior are confirmed. Keep the existing text-only streaming
+  path unchanged until that verification is complete.
+- Audio input/transcription and video remain deferred until their transport,
+  model capability checks and resource accounting are designed.
 ===============================================================================
 
 
@@ -3962,4 +3962,26 @@ Implemented:
 - Streaming image input remains explicitly unsupported. Browser file upload
   remains the next implementation step.
 - Mock API regression tests authored; not executed. No model or GPU work run.
+===============================================================================
+
+
+===============================================================================
+2026-12-05 SOURCE IMPLEMENTATION — BROWSER MULTIMODAL IMAGE INPUT
+===============================================================================
+
+Implemented:
+- Browser chat now accepts local JPEG, PNG and WebP attachments, with up to
+  four images, 8 MiB per image and 16 MiB total.
+- Attachments are previewed and removable before submission; image-only user
+  turns are allowed.
+- Ordered text/image content is sent through the non-streaming chat endpoint.
+  Text-only turns continue to stream through SSE.
+- Conversation context budgeting counts image payloads separately and caps
+  retained image context to the same API limits.
+- Image data URLs remain in browser page memory only. API temp-file handling
+  and metadata-only scheduler history prevent image bytes entering request
+  history or diagnostics.
+- Image-bearing request restoration after reload remains intentionally
+  unsupported because payload bytes are not retained.
+- Browser/API tests and runtime validation were not run.
 ===============================================================================

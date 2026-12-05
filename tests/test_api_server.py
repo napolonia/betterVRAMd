@@ -1411,3 +1411,25 @@ def test_streaming_chat_rejects_image_input_until_image_streaming_is_supported(a
     assert status == 400
     assert "streaming image input is not implemented" in payload["error"]["message"]
     assert api_server[0].run_calls == []
+
+
+def test_image_detail_must_be_a_supported_string(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{
+                "role": "user",
+                "content": [{
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "data:image/png;base64," + PNG_1X1_BASE64,
+                        "detail": ["auto"],
+                    },
+                }],
+            }],
+        },
+    )
+    assert status == 400
+    assert "valid image_url object" in payload["error"]["message"]
+    assert api_server[0].run_calls == []

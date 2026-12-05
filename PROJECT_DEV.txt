@@ -5386,3 +5386,30 @@ Implemented on betterVRAMd branch vmm-sleep-wake:
 - Tests and runtime/model verification have not been run.
 
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 BROWSER CHAT — LOCAL IMAGE ATTACHMENTS
+===============================================================================
+
+Implemented on betterVRAMd branch vmm-sleep-wake:
+- Added a multi-file attachment control for JPEG, PNG and WebP. Browser-side
+  validation enforces four images maximum, 8 MiB per image and 16 MiB total.
+  The API independently validates the actual image signatures and limits.
+- Pending attachments are previewed in the chat composer and can be removed
+  before sending. Image-only turns are supported.
+- Text and image parts retain their order. The browser uses the non-streaming
+  chat endpoint for any conversation context containing images; text-only
+  turns continue to use incremental SSE streaming.
+- The current page retains data URLs only in in-memory chat state. The API
+  converts them to temporary private files and stores only path/MIME/size/
+  SHA-256 metadata in the scheduler. No browser storage or request-history
+  image payload persistence was added.
+- Image turns cannot be restored after a page reload because request history
+  intentionally does not retain image bytes. Audio input remains unsupported.
+- Queue priority is hidden for browser chat because synchronous streaming and
+  image completion paths do not enqueue with scheduler priority.
+- Added mock API validation coverage for malformed image detail metadata.
+- Tests and browser validation have not been run.
+
+===============================================================================
