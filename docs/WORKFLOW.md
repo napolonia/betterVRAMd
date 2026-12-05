@@ -6,7 +6,7 @@ This is the required workflow for work in both betterVRAMd and the custom llama.
 
 At the start of a session:
 
-1. Read this file, ARCHITECTURE.md, DEVELOPMENT_STATUS.md, and ROADMAP.md.
+1. Read this file, ARCHITECTURE.md, CONFIGURATION.md, PROJECT_STRUCTURE.md, DEVELOPMENT_STATUS.md, and ROADMAP.md.
 2. Check the live GitHub head of each working branch. Do not assume the local origin-tracking ref is current.
 3. Inspect the local branch, status, uncommitted diff, and recent commits when Commander is available.
 4. Identify which changes are committed remotely and which exist only in the local working tree.
@@ -101,6 +101,8 @@ Update the canonical document that owns the information:
 | Change | Update |
 | --- | --- |
 | Stable responsibility or lifecycle contract | ARCHITECTURE.md in the owning repository |
+| Configuration key/default/override change | CONFIGURATION.md and config/default.toml |
+| Source file/package added, removed, or reorganized | PROJECT_STRUCTURE.md |
 | Feature maturity or validation evidence | DEVELOPMENT_STATUS.md |
 | Significant implementation/test milestone | Append to DEVELOPMENT_LOG.md |
 | Next task or changed priority | ROADMAP.md |
@@ -130,3 +132,6 @@ Never claim a test passed unless there is a recorded successful execution.
 - Report exact branch and commit SHA for each repository changed.
 - State what changed, what was verified, what remains unverified, and whether the user needs to run anything.
 - Before ending a session, update status and roadmap so the next session can continue without reconstructing the conversation.
+- Treat documentation maintenance as a completion requirement, not an optional follow-up. A code/config change is not a finished task until its owning canonical document is reconciled or the reason for deferral is recorded.
+- Keep architecture stable and descriptive; keep verification evidence in DEVELOPMENT_STATUS.md; keep dated milestones in DEVELOPMENT_LOG.md; keep only active next work in ROADMAP.md; keep unapproved concepts in FUTURE_IDEAS.md.
+- When migrating old documents, preserve their full historical contents under docs/legacy/ after unique facts and any local uncommitted edits have been reconciled. Never delete or overwrite a dirty local document merely because the remote copy has been migrated.
