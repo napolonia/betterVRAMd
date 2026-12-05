@@ -1,4 +1,3 @@
-from pathlib import Path
 from types import SimpleNamespace
 
 from vramd.models.llama_estimator import LlamaCppMemoryEstimator
@@ -50,7 +49,6 @@ def test_estimate_passes_mmproj_and_reports_combined_and_projector_totals(
 
     def fake_run(command, **kwargs):
         captured["command"] = command
-        captured["kwargs"] = kwargs
         return SimpleNamespace(
             returncode=0,
             stdout=(
