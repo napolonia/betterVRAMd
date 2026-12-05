@@ -287,6 +287,7 @@ class BetterVRAMdAPI:
                 assets = {
                     "/": "index.html",
                     "/assets/app.js": "app.js",
+                    "/assets/request-history.js": "request-history.js",
                     "/assets/style.css": "style.css",
                 }
                 filename = assets.get(path)
