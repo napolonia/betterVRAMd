@@ -111,3 +111,14 @@ def test_backend_rejects_missing_ipc_channel():
 
     with pytest.raises(BackendUnavailableError, match="not ready"):
         backend.generate("hello")
+
+
+def test_backend_shutdown_uses_nonblocking_channel_acquisition():
+    backend, client = make_backend()
+    client.request.return_value = {"status": "stopping"}
+
+    backend.shutdown()
+
+    client.request.assert_called_once_with(
+        "shutdown", {}, timeout=17, wait_for_channel=False
+    )

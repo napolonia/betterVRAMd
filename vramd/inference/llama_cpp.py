@@ -138,15 +138,20 @@ class LlamaCppBackend(InferenceBackend):
         command: str,
         payload: Mapping | None = None,
         timeout: float | None = None,
+        *,
+        wait_for_channel: bool = True,
     ) -> dict:
         if self.ipc_client is None:
             raise BackendUnavailableError("Worker IPC channel is not configured.")
         request_timeout = self.request_timeout if timeout is None else timeout
         try:
+            request_options = {"timeout": request_timeout}
+            if not wait_for_channel:
+                request_options["wait_for_channel"] = False
             result = self.ipc_client.request(
                 command,
                 payload or {},
-                timeout=request_timeout,
+                **request_options,
             )
         except WorkerIPCTimeout as exc:
             raise InferenceTimeoutError(
@@ -173,7 +178,10 @@ class LlamaCppBackend(InferenceBackend):
 
     def shutdown(self) -> None:
         """Ask the worker to terminate its task loop cleanly."""
-        result = self._request("shutdown", {})
+        # Do not wait behind an in-flight inference during application shutdown.
+        # A busy channel is closed by WorkerProcess, which makes the worker
+        # abort the active request and enter its normal teardown path.
+        result = self._request("shutdown", {}, wait_for_channel=False)
         if result.get("status") != "stopping":
             raise BackendUnavailableError(
                 "llama.cpp worker returned an unexpected shutdown response."

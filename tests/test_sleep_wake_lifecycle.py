@@ -945,3 +945,19 @@ def test_unregister_model_does_not_unregister_after_unload_failure(controller):
     assert controller.active_model == "example"
     controller.registry.unregister.assert_not_called()
     controller.cache.unload.assert_not_called()
+
+
+def test_worker_stop_closes_busy_ipc_channel_without_waiting(worker):
+    from vramd.inference.base import BackendUnavailableError
+
+    worker.backend.is_ready.return_value = True
+    worker.backend.shutdown.side_effect = BackendUnavailableError(
+        "Worker IPC channel is busy with another operation."
+    )
+    worker._wait_for_process_group_exit = Mock(return_value=True)
+
+    worker.stop()
+
+    worker.backend.shutdown.assert_called_once_with()
+    worker.backend.close.assert_called()
+    assert worker.process is None

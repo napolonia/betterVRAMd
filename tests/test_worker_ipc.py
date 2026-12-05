@@ -229,3 +229,61 @@ def test_worker_ipc_rejects_non_finite_timeout():
         client.wait_ready(timeout=float("inf"))
     client.close()
     worker_socket.close()
+
+
+def test_worker_ipc_shutdown_can_reject_a_busy_single_flight_channel():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    client._ready = True
+    client._lock.acquire()
+    try:
+        with pytest.raises(WorkerIPCUnavailable, match="busy"):
+            client.request(
+                "shutdown",
+                timeout=1,
+                wait_for_channel=False,
+            )
+    finally:
+        client._lock.release()
+        client.close()
+        worker_socket.close()
+
+
+def test_worker_ipc_close_interrupts_an_in_flight_request():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    request_errors = []
+
+    def worker():
+        send_frame(worker_socket, ready_message())
+        receive_frame(worker_socket)
+        # Wait until the client closes its end instead of replying.
+        try:
+            worker_socket.recv(1)
+        except OSError:
+            pass
+        worker_socket.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    try:
+        client.wait_ready(timeout=1)
+
+        def make_request():
+            try:
+                client.request("completion", {"prompt": "test"}, timeout=5)
+            except Exception as exc:
+                request_errors.append(exc)
+
+        request_thread = threading.Thread(target=make_request)
+        request_thread.start()
+        assert client.is_busy
+        client.close()
+        request_thread.join(timeout=1)
+        assert not request_thread.is_alive()
+        assert request_errors
+        assert isinstance(request_errors[0], WorkerIPCUnavailable)
+    finally:
+        client.close()
+        worker_socket.close()
+        thread.join(timeout=1)

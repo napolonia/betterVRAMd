@@ -83,10 +83,18 @@ class WorkerIPCClient:
     def is_closed(self) -> bool:
         return self._closed
 
+    @property
+    def is_busy(self) -> bool:
+        """Return whether another thread currently owns the single-flight channel."""
+        return self._lock.locked()
+
     def wait_ready(self, timeout: float) -> dict[str, Any]:
         """Read and validate the worker's one-time startup-ready event."""
         deadline = self._make_deadline(timeout)
-        with self._lock:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not self._lock.acquire(timeout=remaining):
+            raise WorkerIPCTimeout("Timed out waiting for the worker IPC channel.")
+        try:
             if self._closed:
                 raise WorkerIPCUnavailable("Worker IPC channel is closed.")
             if self._ready_message is not None:
@@ -114,6 +122,8 @@ class WorkerIPCClient:
             except WorkerIPCUnavailable:
                 self._abort()
                 raise
+        finally:
+            self._lock.release()
 
     def request(
         self,
@@ -121,6 +131,7 @@ class WorkerIPCClient:
         payload: Mapping[str, Any] | None = None,
         *,
         timeout: float,
+        wait_for_channel: bool = True,
     ) -> dict[str, Any]:
         """Send one request and wait for its matching response envelope."""
         if (
@@ -133,7 +144,21 @@ class WorkerIPCClient:
             raise TypeError("payload must be a mapping")
         deadline = self._make_deadline(timeout)
 
-        with self._lock:
+        if wait_for_channel:
+            remaining = deadline - time.monotonic()
+            acquired = remaining > 0 and self._lock.acquire(timeout=max(remaining, 0))
+            if not acquired:
+                raise WorkerIPCTimeout(
+                    "Timed out waiting for the worker IPC channel."
+                )
+        else:
+            acquired = self._lock.acquire(blocking=False)
+            if not acquired:
+                raise WorkerIPCUnavailable(
+                    "Worker IPC channel is busy with another operation."
+                )
+
+        try:
             if self._closed:
                 raise WorkerIPCUnavailable("Worker IPC channel is closed.")
             if not self._ready:
@@ -197,11 +222,12 @@ class WorkerIPCClient:
             except WorkerIPCUnavailable:
                 self._abort()
                 raise
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
-        """Close the private channel; EOF tells the worker to shut down."""
-        with self._lock:
-            self._abort()
+        """Close immediately, even if another thread is blocked in a request."""
+        self._abort()
 
     def _make_deadline(self, timeout: float) -> float:
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):

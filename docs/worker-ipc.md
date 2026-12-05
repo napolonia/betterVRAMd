@@ -91,7 +91,11 @@ multiple outstanding requests and concurrent inference are not supported.
   the channel. The manager applies the existing sleep/wake failure policy.
 - A request timeout makes the in-flight operation's final state uncertain. The
   Python client closes the channel; the manager must quarantine and stop the
-  worker before releasing model mappings.
+  worker before releasing model mappings. Channel close is thread-safe and can
+  interrupt a request blocked in another thread.
+- Graceful shutdown never waits behind an in-flight inference command. If the
+  single-flight channel is busy, the manager closes it so the worker observes
+  EOF, aborts the active operation and enters normal teardown.
 - Unexpected EOF, transport errors or protocol errors also make the worker
   unusable. Do not retry another command on the same channel.
 - Closing the parent channel is a graceful-shutdown signal. The worker should

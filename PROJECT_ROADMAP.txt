@@ -1996,6 +1996,8 @@ STATUS
   configuration has been removed; worker timeout/concurrency settings are
   worker-scoped.
 - Mock-only IPC tests and updated lifecycle tests have been authored but not
-  executed. C++ build and runtime acceptance are pending.
+  executed. Channel close can interrupt an in-flight request; graceful worker
+  shutdown does not wait behind the single-flight request lock.
+- C++ build and runtime acceptance are pending.
 - No model load, inference, benchmark or GPU operation was performed.
 ===============================================================================

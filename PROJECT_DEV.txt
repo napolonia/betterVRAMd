@@ -3091,3 +3091,17 @@ Keep real model/runtime/inference testing deferred.
 - Important verification pending: build the custom llama.cpp target, run Python
   mock suite, validate startup handshake and all IPC command mappings, then do
   controlled runtime acceptance only when separately authorized.
+
+
+2026-12-05 IPC FOLLOW-UP — INTERRUPTIBLE SHUTDOWN
+================================================
+- Made WorkerIPCClient.close() interrupt a request blocked in another thread
+  instead of waiting for the single-flight request lock.
+- Bounded request-lock acquisition by the operation deadline. Graceful
+  shutdown now attempts a non-blocking channel acquisition; if inference is
+  already in flight, WorkerProcess closes the socket so the C++ dispatcher
+  observes EOF and follows its cancellation/teardown path.
+- Added mock-only tests for busy-channel shutdown and cross-thread close. Tests
+  remain unexecuted under the current verification restriction.
+- `git diff --check` passed; no build, test, model load, inference or GPU
+  operation was run.
