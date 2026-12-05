@@ -3,6 +3,7 @@
 
 import logging
 import threading
+import time
 
 from vramd.core.budget import ResourceBudget
 from vramd.core.config import VRAMdConfig
@@ -48,6 +49,7 @@ class LifecycleController:
         self.worker = WorkerProcess(config) if config is not None else None
         self._model_gpu_layers: dict[str, int] = {}
         self._model_gpu_policy: dict[str, str | float | None] = {}
+        self._model_last_used: dict[str, float] = {}
 
         self._active_model: str | None = None
         self._active_gpu_layers: int | None = None
@@ -336,6 +338,7 @@ class LifecycleController:
                 self._active_gpu_policy = gpu
                 self._model_gpu_layers[name] = selected_gpu_layers
                 self._model_gpu_policy[name] = gpu
+                self._touch_model(name)
                 return backend
 
             except Exception as exc:
@@ -402,6 +405,47 @@ class LifecycleController:
                     ) from load_error
             raise
 
+    def _touch_model(self, name: str) -> None:
+        """Record the last successful use of a retained model."""
+        last_used = getattr(self, "_model_last_used", None)
+        if last_used is None:
+            self._model_last_used = {}
+            last_used = self._model_last_used
+        last_used[name] = time.monotonic()
+
+    def _enforce_retained_worker_limit(self) -> list[str]:
+        """Evict least-recently-used sleeping workers above the configured cap.
+
+        Only workers confirmed asleep are eligible. Active, starting, quarantined,
+        or otherwise ambiguous workers are never selected for retention eviction.
+        A failed stop propagates and leaves that worker and its mapping tracked.
+        """
+        pool = getattr(self, "worker_pool", None)
+        if pool is None:
+            return []
+        limit = getattr(self.config, "max_retained_sleeping_workers", 2)
+        if limit is None:
+            return []
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+            raise RuntimeError("Invalid maximum retained sleeping worker limit.")
+
+        sleeping = [
+            name for name, worker in pool.items()
+            if worker.is_running and worker.is_asleep and not worker.is_quarantined
+        ]
+        last_used = getattr(self, "_model_last_used", {})
+        evicted = []
+        while len(sleeping) > limit:
+            victim = min(sleeping, key=lambda item: last_used.get(item, 0.0))
+            logger.info(
+                "Evicting least-recently-used sleeping model %s "
+                "(retained sleeping worker limit: %s)", victim, limit,
+            )
+            self._unload_model(victim)
+            sleeping.remove(victim)
+            evicted.append(victim)
+        return evicted
+
     def sleep_active_model_for_switch(self, name: str) -> None:
         """Sleep the active model before the manager takes a fresh resource snapshot.
 
@@ -429,6 +473,7 @@ class LifecycleController:
 
             try:
                 previous.sleep_model()
+                self._enforce_retained_worker_limit()
             except Exception:
                 logger.exception(
                     "Could not sleep previous model %s; unloading only that worker",
@@ -523,6 +568,7 @@ class LifecycleController:
                     self._active_model = name
                     self._active_gpu_layers = retained_layers
                     self._active_gpu_policy = retained_policy
+                    self._touch_model(name)
                     return worker.backend
 
                 if (
@@ -549,6 +595,7 @@ class LifecycleController:
                             self._active_model = name
                             self._active_gpu_layers = retained_layers
                             self._active_gpu_policy = retained_policy
+                            self._touch_model(name)
                             return worker.backend
                         except Exception:
                             wake_failed = True
@@ -589,6 +636,7 @@ class LifecycleController:
                 )
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
+                self._touch_model(name)
                 return backend
             except Exception as load_error:
                 if force and getattr(registered_model, "mmproj_path", None) is not None:
@@ -647,6 +695,7 @@ class LifecycleController:
                 logger.info("Requesting SLEEP 2.0 for active model %s", name)
                 worker.sleep_model()
                 logger.info("Model %s entered sleeping state", name)
+                self._enforce_retained_worker_limit()
                 return True
             except Exception as sleep_error:
                 logger.exception(
@@ -686,6 +735,7 @@ class LifecycleController:
                 self.worker = None
             getattr(self, "_model_gpu_layers", {}).pop(name, None)
             getattr(self, "_model_gpu_policy", {}).pop(name, None)
+            getattr(self, "_model_last_used", {}).pop(name, None)
 
             cached_names = {
                 item["name"]
@@ -819,6 +869,7 @@ class LifecycleController:
             self._active_gpu_policy = None
             getattr(self, "_model_gpu_layers", {}).clear()
             getattr(self, "_model_gpu_policy", {}).clear()
+            getattr(self, "_model_last_used", {}).clear()
             self.worker = None
 
             # Only reached after every worker has stopped successfully.
@@ -871,6 +922,13 @@ class LifecycleController:
                     len(self.worker_pool.models())
                     if getattr(self, "worker_pool", None) is not None
                     else int(self.worker is not None)
+                ),
+                "retained_sleeping_workers": sum(
+                    1 for _name, worker in self.worker_pool.items()
+                    if worker.is_running and worker.is_asleep
+                ) if getattr(self, "worker_pool", None) is not None else 0,
+                "retained_sleeping_worker_limit": getattr(
+                    self.config, "max_retained_sleeping_workers", 2
                 ),
                 "workers": (
                     self.worker_pool.status()
