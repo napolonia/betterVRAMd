@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import stat
 from dataclasses import dataclass, field
@@ -44,6 +45,10 @@ class ImageInput:
     def size_bytes(self) -> int:
         return len(self.data)
 
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()
+
     def to_message_part(self) -> dict[str, object]:
         """Return a path-only internal part so scheduler history stores no image bytes."""
         return {
@@ -51,6 +56,7 @@ class ImageInput:
             "path": str(self.path),
             "mime_type": self.mime_type,
             "size_bytes": self.size_bytes,
+            "sha256": self.sha256,
         }
 
 
@@ -189,6 +195,7 @@ def normalize_message_content(content: object) -> str | tuple[dict[str, object],
             path = part.get("path")
             mime_type = part.get("mime_type")
             size_bytes = part.get("size_bytes")
+            sha256 = part.get("sha256")
             if not isinstance(path, str) or not path.strip():
                 raise ValueError("Image content parts require a non-empty local path.")
             if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
@@ -199,11 +206,18 @@ def normalize_message_content(content: object) -> str | tuple[dict[str, object],
                 or not 1 <= size_bytes <= DEFAULT_MAX_IMAGE_BYTES
             ):
                 raise ValueError("Image content part has an invalid byte size.")
+            if (
+                not isinstance(sha256, str)
+                or len(sha256) != 64
+                or any(char not in "0123456789abcdef" for char in sha256)
+            ):
+                raise ValueError("Image content part has an invalid SHA-256 digest.")
             normalized.append({
                 "type": "image_file",
                 "path": path,
                 "mime_type": mime_type,
                 "size_bytes": size_bytes,
+                "sha256": sha256,
             })
         else:
             raise ValueError(f"Unsupported message content part type: {part_type!r}.")
