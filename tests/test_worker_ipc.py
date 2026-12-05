@@ -256,13 +256,16 @@ def test_worker_ipc_close_interrupts_an_in_flight_request():
 
     def worker():
         send_frame(worker_socket, ready_message())
-        receive_frame(worker_socket)
-        # Wait until the client closes its end instead of replying.
         try:
+            receive_frame(worker_socket)
+            # Wait until the client closes its end instead of replying.
             worker_socket.recv(1)
-        except OSError:
+        except (EOFError, OSError):
+            # close() may race the request write; EOF before a complete frame
+            # is the expected signal that the parent aborted the channel.
             pass
-        worker_socket.close()
+        finally:
+            worker_socket.close()
 
     thread = threading.Thread(target=worker)
     thread.start()

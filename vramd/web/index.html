@@ -80,6 +80,60 @@
       </article>
     </section>
 
+    <section class="panel config-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">RUNTIME SETTINGS</p><h2>Configuration</h2></div>
+        <span class="pill">Session only</span>
+      </div>
+      <p class="muted compact config-note">These settings are validated and apply to future model loads. They are not written to config/default.toml.</p>
+      <form id="config-form">
+        <div class="config-grid">
+          <label>GPU offload policy
+            <select id="config-gpu-offload">
+              <option value="auto">Automatic</option>
+              <option value="off">CPU only</option>
+              <option value="max">Maximum feasible</option>
+              <option value="ratio">Layer ratio</option>
+            </select>
+          </label>
+          <label id="config-gpu-ratio-wrap" hidden>GPU layer ratio
+            <input id="config-gpu-ratio" type="number" min="0" max="1" step="0.05" value="0.5">
+          </label>
+          <label>Context size
+            <input id="config-context-size" type="number" min="512" step="256" required>
+          </label>
+          <label>CPU threads
+            <input id="config-threads" type="number" min="1" step="1" required>
+          </label>
+          <label>Maximum VRAM (MiB)
+            <input id="config-max-vram" type="number" min="0" step="128" required>
+          </label>
+          <label>Minimum free VRAM (MiB)
+            <input id="config-min-free-vram" type="number" min="0" step="128" required>
+          </label>
+          <label>Maximum RAM (MiB)
+            <input id="config-max-ram" type="number" min="512" step="256" required>
+          </label>
+          <label>RAM reserve (MiB)
+            <input id="config-memory-reserve" type="number" min="512" step="128" required>
+          </label>
+          <label>Runtime overhead reserve (MiB)
+            <input id="config-runtime-reserve" type="number" min="0" step="128" required>
+          </label>
+          <label>Worker startup timeout (s)
+            <input id="config-startup-timeout" type="number" min="1" step="5" required>
+          </label>
+          <label>Worker request timeout (s)
+            <input id="config-request-timeout" type="number" min="1" step="10" required>
+          </label>
+        </div>
+        <div class="config-actions">
+          <small id="config-lock-note" class="muted">Settings can be edited while the worker is unloaded and the queue is idle.</small>
+          <button id="config-save" class="button primary" type="submit">Apply settings</button>
+        </div>
+      </form>
+    </section>
+
     <section class="panel models-panel">
       <div class="section-heading">
         <div><p class="eyebrow">MODEL REGISTRY</p><h2>Models</h2></div>
@@ -121,6 +175,7 @@
           <div><p class="eyebrow">SCHEDULER</p><h2>Request queue</h2></div>
           <span id="queue-pill" class="pill">0 requests</span>
         </div>
+        <div id="queue-summary" class="queue-summary"></div>
         <div id="requests-list" class="requests-list">
           <p class="empty">No requests yet.</p>
         </div>

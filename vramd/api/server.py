@@ -219,6 +219,8 @@ class BetterVRAMdAPI:
                         result = self._post(path, self._body())
                     elif method == "DELETE":
                         result = self._delete(path)
+                    elif method == "PATCH":
+                        result = self._patch(path, self._body())
                     else:
                         raise ApiRequestError(405, "Method not allowed.")
                     self._send(200, result)
@@ -410,6 +412,14 @@ class BetterVRAMdAPI:
             def do_GET(self) -> None:
                 self._dispatch("GET")
 
+            def _patch(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/config":
+                    config = owner.manager.update_config(payload)
+                    config.pop("api_api_key_file", None)
+                    config.pop("server_api_key_file", None)  # legacy config compatibility
+                    return {"data": config, "scope": "runtime_session"}
+                raise ApiRequestError(404, "Endpoint not found.")
+
             def _delete(self, path: str) -> Any:
                 if path.startswith("/v1/models/"):
                     name = unquote(path[len("/v1/models/"):])
@@ -424,6 +434,9 @@ class BetterVRAMdAPI:
 
             def do_DELETE(self) -> None:
                 self._dispatch("DELETE")
+
+            def do_PATCH(self) -> None:
+                self._dispatch("PATCH")
 
         self._server = BetterVRAMdHTTPServer((self.host, self.port), Handler)
         self._thread = threading.Thread(

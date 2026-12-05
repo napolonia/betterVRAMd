@@ -1,0 +1,79 @@
+"""Tests for safe, session-only runtime configuration updates."""
+
+
+import pytest
+
+from vramd.core.config import VRAMdConfig
+from vramd.core.manager import ManagerState, VRAMdManager
+
+
+@pytest.fixture
+def manager(tmp_path):
+    config = VRAMdConfig(
+        gpu_enabled=False,
+        model_directory=tmp_path / "models",
+        registry_file=tmp_path / "registry.json",
+        cache_directory=tmp_path / "cache",
+        log_directory=tmp_path / "logs",
+    )
+    instance = VRAMdManager(config)
+    instance.state = ManagerState.RUNNING
+    return instance
+
+
+def test_runtime_config_update_validates_and_propagates_shared_settings(manager):
+    updated = manager.update_config({
+        "context_size": 4096,
+        "gpu_offload": 0.25,
+        "threads": 8,
+        "max_vram_mb": 2200,
+    })
+
+    assert updated["context_size"] == 4096
+    assert updated["gpu_offload"] == 0.25
+    assert manager.memory_estimator.context_size == 4096
+    assert manager.lifecycle.config is manager.config
+    assert manager.lifecycle.worker.config is manager.config
+    assert manager.metadata_inspector.config is manager.config
+    assert manager.budget_calculator.config is manager.config
+
+
+def test_runtime_config_update_rejects_unknown_settings(manager):
+    with pytest.raises(ValueError, match="not editable"):
+        manager.update_config({"api_port": 9000})
+
+
+def test_runtime_config_update_rejects_invalid_values_without_partial_changes(manager):
+    previous = manager.config
+
+    with pytest.raises(ValueError):
+        manager.update_config({"context_size": 128, "threads": 8})
+
+    assert manager.config is previous
+    assert manager.config.context_size == 2048
+    assert manager.config.threads == 4
+
+
+def test_runtime_config_update_requires_model_and_cache_unloaded(manager):
+    manager.lifecycle._active_model = "demo"
+
+    with pytest.raises(RuntimeError, match="Unload the active model"):
+        manager.update_config({"context_size": 4096})
+
+
+def test_runtime_config_update_rejects_a_tracked_worker(manager):
+    manager.lifecycle.worker._process = object()
+
+    with pytest.raises(RuntimeError, match="Unload the active model"):
+        manager.update_config({"threads": 8})
+
+
+def test_runtime_config_update_rejects_queued_requests(manager, monkeypatch):
+    monkeypatch.setattr(
+        manager.scheduler,
+        "get_status",
+        lambda: {"queued": 1, "running": 0},
+    )
+
+    with pytest.raises(RuntimeError, match="queued or running"):
+        manager.update_config({"threads": 8})

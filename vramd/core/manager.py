@@ -27,6 +27,19 @@ from vramd.monitor.system import SystemMonitor
 
 logger = logging.getLogger(__name__)
 
+_RUNTIME_EDITABLE_CONFIG_FIELDS = frozenset({
+    "gpu_offload",
+    "context_size",
+    "threads",
+    "max_vram_mb",
+    "minimum_free_vram_mb",
+    "max_ram_mb",
+    "memory_reserve_mb",
+    "runtime_overhead_reserve_mb",
+    "worker_startup_timeout_seconds",
+    "worker_request_timeout_seconds",
+})
+
 # Inference execution is coordinated by VRAMDManager.
 # InferenceScheduler manages request state and queue ordering.
 # LifecycleController owns the active worker and backend.
@@ -782,6 +795,62 @@ class VRAMdManager:
     def get_config(self) -> dict:
         """Return the active application configuration."""
         return self.config.model_dump(mode="json")
+
+    def update_config(self, updates: Mapping[str, Any]) -> dict:
+        """Apply a validated, session-only update to safe runtime settings.
+
+        Worker launch settings can only change while no worker or model mapping
+        is retained. The API intentionally exposes a small allowlist rather
+        than permitting arbitrary edits to paths, security or service settings.
+        """
+        if not isinstance(updates, Mapping):
+            raise TypeError("Configuration updates must be an object.")
+        if not updates:
+            raise ValueError("At least one configuration setting is required.")
+        unknown = set(updates) - _RUNTIME_EDITABLE_CONFIG_FIELDS
+        if unknown:
+            names = ", ".join(sorted(str(name) for name in unknown))
+            raise ValueError(f"Configuration settings are not editable: {names}.")
+
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("Configuration editing requires a running manager.")
+
+            queue = self.scheduler.get_status()
+            if queue["queued"] or queue["running"]:
+                raise RuntimeError(
+                    "Configuration cannot be changed while requests are queued or running."
+                )
+
+            worker = self.lifecycle.worker
+            if (
+                self.lifecycle.active_model is not None
+                or (worker is not None and worker.process is not None)
+                or self.ram_cache.list_cached()
+            ):
+                raise RuntimeError(
+                    "Unload the active model and release its cache before editing worker settings."
+                )
+
+            values = self.config.model_dump(mode="python")
+            values.update(dict(updates))
+            validated = VRAMdConfig.model_validate(values)
+
+            # Keep every component that reads mutable runtime settings on the
+            # same validated configuration object.
+            self.config = validated
+            self.lifecycle.config = validated
+            if worker is not None:
+                worker.config = validated
+            self.metadata_inspector.config = validated
+            self.budget_calculator.config = validated
+            self.memory_estimator.context_size = validated.context_size
+
+            logger.info(
+                "Updated runtime configuration settings: %s",
+                ", ".join(sorted(updates)),
+            )
+            return self.get_config()
 
     def validate_config(self) -> dict:
         """Validate the active application configuration."""

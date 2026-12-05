@@ -3135,3 +3135,27 @@ Keep real model/runtime/inference testing deferred.
   port and no worker TCP listener was configured. The optional application API
   was not started.
 - No benchmark or stress test was run.
+
+
+2026-12-05 DASHBOARD — RUNTIME CONFIGURATION AND REQUEST DETAIL
+================================================================
+- Added `VRAMDManager.update_config()` with a strict allowlist and full
+  `VRAMdConfig` validation. Updates are session-only, require a running manager
+  with an idle queue and no active/retained worker or cached model mapping, and
+  are propagated to lifecycle, worker, metadata inspector and budget calculator.
+  The memory estimator receives context-size updates.
+- Fixed the config path validator to preserve `None` for optional API key paths;
+  this is required when validating a complete config snapshot.
+- Added `PATCH /v1/config`; API/backend key-file paths are redacted from its
+  response just as they are from GET /v1/config.
+- Added dashboard configuration controls for GPU offload, context, threads,
+  memory budgets and worker timeouts. The panel clearly marks updates as
+  session-only and locks edits while a model/worker or request is active.
+- Queue UI now shows queued/running/completed/failed/cancelled counts and each
+  request's status, timestamps, runtime, input/options, output/error details.
+  Queued requests retain their cancel action.
+- Tests: focused manager/API slice 26 passed; full suite **169 passed with no
+  warnings**. The IPC disconnect test now treats EOF racing a partial request
+  write as the expected close signal. JavaScript syntax, Python compileall,
+  whitespace and HTML/JS ID-reference checks passed. No model or GPU runtime
+  was used for this dashboard slice.

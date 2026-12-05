@@ -3,6 +3,7 @@
 The tests bind only to an ephemeral loopback port and never load a model.
 """
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -49,6 +50,23 @@ class FakeManager:
 
     def get_config(self):
         return {"api_api_key_file": "/private/key", "server_api_key_file": "/private/server"}
+
+    def update_config(self, updates):
+        allowed = {
+            "gpu_offload", "context_size", "threads", "max_vram_mb",
+            "minimum_free_vram_mb", "max_ram_mb", "memory_reserve_mb",
+            "runtime_overhead_reserve_mb", "worker_startup_timeout_seconds",
+            "worker_request_timeout_seconds",
+        }
+        unknown = set(updates) - allowed
+        if unknown:
+            raise ValueError("Configuration settings are not editable: " + ", ".join(sorted(unknown)))
+        self.updated_config = dict(updates)
+        return {
+            "context_size": updates.get("context_size", 2048),
+            "api_api_key_file": "/private/key",
+            "server_api_key_file": "/private/server",
+        }
 
     def get_model_info(self, name):
         if name != "demo":
@@ -336,6 +354,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "betterVRAMd" in html
         assert 'id="ram-budget"' in html
         assert 'id="vram-budget"' in html
+        assert 'id="config-form"' in html
+        assert 'id="queue-summary"' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -347,6 +367,13 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "resource-budget" in script
         assert 'actionButton("Inspect", "inspect", name)' in script
         assert '"/inspect"' in script
+        assert '"/v1/config"' in script
+        assert 'method: "PATCH"' in script
+        assert 'function renderQueue(queue)' in script
+        assert 'function renderConfig(config, status, queue' in script
+        html_ids = set(re.findall(r'\bid="([^"]+)"', html))
+        script_ids = set(re.findall(r'byId\("([^"]+)"\)', script))
+        assert script_ids <= html_ids
 
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
@@ -364,3 +391,31 @@ def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
         assert request_json(base + "/v1/status")[0] == 401
     finally:
         api.stop()
+
+
+def test_runtime_config_patch_delegates_to_manager(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/config",
+        method="PATCH",
+        payload={"context_size": 4096, "gpu_offload": "auto"},
+    )
+
+    assert status == 200
+    assert payload == {
+        "data": {"context_size": 4096},
+        "scope": "runtime_session",
+    }
+    assert manager.updated_config == {"context_size": 4096, "gpu_offload": "auto"}
+
+
+def test_runtime_config_patch_rejects_unknown_settings(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/config",
+        method="PATCH",
+        payload={"api_port": 9000},
+    )
+
+    assert status == 400
+    assert "not editable" in payload["error"]["message"]

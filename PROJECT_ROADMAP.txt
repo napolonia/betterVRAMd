@@ -1995,8 +1995,8 @@ STATUS
   completion, sleep, wake and shutdown. Obsolete worker HTTP host/port/API-key
   configuration has been removed; worker timeout/concurrency settings are
   worker-scoped.
-- Full Python suite: 161 passed. Python compileall, dashboard JavaScript
-  syntax check and git diff --check passed.
+- Full Python suite at IPC verification: 161 passed. Python compileall,
+  dashboard JavaScript syntax check and git diff --check passed.
 - Custom llama.cpp `llama-server` target built successfully with CUDA enabled
   for compute capability 6.1. Initial build errors from using nlohmann-only
   APIs against `common_json` were corrected; the final build passed.
@@ -2012,3 +2012,36 @@ STATUS
 - No HTTP listener was configured in the worker command; private IPC mode was
   used throughout. Standalone llama-server HTTP mode remains intact.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 DASHBOARD — RUNTIME CONFIGURATION AND REQUEST DETAIL
+===============================================================================
+
+IMPLEMENTED
+- Added `PATCH /v1/config` for a narrow allowlist of validated, session-only
+  settings: GPU offload policy, context size, CPU threads, RAM/VRAM budgets and
+  worker startup/request timeouts. No paths, credentials, API listener settings
+  or device-selection settings are exposed for editing.
+- Runtime configuration changes require a running manager, an idle queue, no
+  active/retained worker and no cached model mapping. The manager validates a
+  complete candidate config before swapping it and propagates the new object to
+  lifecycle, worker, metadata inspector and budget calculator; context changes
+  also update the memory estimator.
+- Fixed optional path validation so a null API key path remains valid during
+  full config revalidation.
+- Added dashboard controls for the editable settings, clearly marked as
+  session-only and disabled while a worker/model or queued request exists.
+- Expanded queue metrics and request cards with status, submission/runtime
+  times, input/options, output/error details and queued-request cancellation.
+- API responses continue to redact API/backend key-file paths, including the
+  new PATCH response.
+- Focused manager/API tests: 26 passed. Full Python suite: 169 passed.
+  `node --check`, compileall, and static dashboard ID-reference validation
+  passed.
+
+NEXT
+- Continue dashboard usability and API request-history review. Consider
+  pagination/retention and a dedicated request-detail endpoint before exposing
+  large request histories. Keep settings session-only unless a separate
+  persistence workflow is explicitly designed.

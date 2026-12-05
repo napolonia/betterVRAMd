@@ -71,6 +71,16 @@ All responses use JSON. Errors have the form
 | POST | `/v1/completions` | Synchronous plain-prompt completion |
 | POST | `/v1/chat/completions` | Synchronous structured chat completion |
 | GET | `/v1/config` | Active configuration, with API/backend key-file paths redacted |
+| PATCH | `/v1/config` | Apply allowlisted session-only runtime settings; requires no active worker/model or queued requests |
+
+Configuration PATCH accepts only `gpu_offload`, `context_size`, `threads`,
+`max_vram_mb`, `minimum_free_vram_mb`, `max_ram_mb`, `memory_reserve_mb`,
+`runtime_overhead_reserve_mb`, `worker_startup_timeout_seconds` and
+`worker_request_timeout_seconds`. Values are validated through `VRAMdConfig`.
+Updates are session-only and are not written to `config/default.toml`; worker
+settings can only be changed after the active model, worker and RAM cache have
+been fully unloaded and the request queue is idle. Paths, credentials, API
+listener settings and GPU device selection are not editable through this route.
 
 The request queue is serviced by a background thread that calls
 `VRAMDManager.execute_next()`. Queue ordering, model preparation, resource

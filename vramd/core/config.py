@@ -104,6 +104,8 @@ class VRAMdConfig(BaseModel):
     )
     @classmethod
     def expand_paths(cls, value):
+        if value is None:
+            return None
         return Path(value).expanduser()
 
     @field_validator("gpu_offload", mode="before")

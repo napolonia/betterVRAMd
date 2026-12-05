@@ -3398,3 +3398,14 @@ WAKE, a second completion, another SLEEP 2.0 and graceful shutdown. Worker logs
 confirmed CUDA VMM backup/unmap and context recreation. The worker did not use
 HTTP; the optional betterVRAMd application API remains a separate feature.
 See docs/worker-ipc.md and the latest PROJECT_DEV.txt entry for evidence.
+
+
+LATEST HANDOFF — DASHBOARD CONFIGURATION / QUEUE DETAILS (2026-12-05)
+-----------------------------------------------------------------------
+The optional dashboard now supports a safe session-only configuration editor
+through PATCH /v1/config. It permits a limited set of inference/resource
+settings and rejects edits while the queue, worker, model or cache is active.
+API/backend key-file paths remain redacted. Queue summaries and request details
+now include lifecycle status, timings, input/options, output/errors and cancel
+for queued work. Full Python suite: 169 passed; JavaScript syntax, compileall and
+HTML/JS ID checks passed. See docs/http-api.md and PROJECT_DEV.txt.

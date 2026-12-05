@@ -3977,3 +3977,17 @@ VERIFICATION STATUS
   and successful context reconstruction.
 - Graceful manager shutdown reaped the worker process group; no worker remained
   and GPU memory returned to 0 MiB. No benchmark or stress test was run.
+
+
+2026-12-05 DASHBOARD CONFIGURATION / REQUEST DETAILS
+====================================================
+- Implemented validated session-only runtime configuration updates via
+  `VRAMDManager.update_config()` and `PATCH /v1/config`.
+- Only GPU offload, context, threads, memory budgets and worker timeouts are
+  editable. Updates require no active worker/model, no cache mappings and an
+  idle queue; API secrets remain redacted.
+- Added dashboard settings controls and richer queue/request details including
+  status, timestamps, runtime, input/options, output/errors and cancellation.
+- Fixed optional path validation for null API key paths.
+- Focused tests: 26 passed. Full Python suite: 169 passed. JavaScript syntax,
+  Python compileall and HTML/JS ID-reference checks passed.

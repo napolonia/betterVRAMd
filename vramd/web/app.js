@@ -4,6 +4,7 @@
   let bearerToken = "";
   let chatHistory = [];
   let refreshInProgress = false;
+  let configDirty = false;
 
   const byId = (id) => document.getElementById(id);
   const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -141,6 +142,30 @@
     if (models.some((item) => item.name === previous)) picker.value = previous;
   }
 
+  function formatTimestamp(value) {
+    const timestamp = Number(value);
+    return Number.isFinite(timestamp) && timestamp > 0
+      ? new Date(timestamp * 1000).toLocaleString()
+      : "—";
+  }
+
+  function renderQueue(queue) {
+    const summary = byId("queue-summary");
+    summary.replaceChildren();
+    const values = [
+      ["Queued", queue.queued],
+      ["Running", queue.running],
+      ["Completed", queue.completed],
+      ["Failed", queue.failed],
+      ["Cancelled", queue.cancelled],
+    ];
+    for (const [label, value] of values) {
+      const item = addText(summary, "div", "", "queue-stat");
+      addText(item, "strong", number(value));
+      addText(item, "small", label);
+    }
+  }
+
   function renderRequests(requests) {
     const list = byId("requests-list");
     list.replaceChildren();
@@ -150,14 +175,62 @@
       return;
     }
     for (const request of requests.slice().reverse()) {
-      const item = addText(list, "div", "", "request-item");
-      const info = addText(item, "div", "");
+      const item = addText(list, "article", "", "request-item");
+      const header = addText(item, "div", "", "request-header");
+      const info = addText(header, "div", "", "request-info");
       addText(info, "strong", "#" + request.request_id + " · " + (request.model_name || "model"));
-      addText(info, "small", String(request.status || "unknown") + (request.error ? " · " + request.error : ""));
-      if (request.status === "queued") {
-        item.appendChild(actionButton("Cancel", "cancel", String(request.request_id), "danger"));
+      addText(info, "span", String(request.status || "unknown"), "request-status " + String(request.status || "unknown"));
+      addText(info, "small", "Submitted " + formatTimestamp(request.created_at));
+      if (request.started_at) {
+        const finished = request.finished_at || Date.now() / 1000;
+        const elapsed = Math.max(0, finished - request.started_at);
+        addText(info, "small", "Runtime " + elapsed.toFixed(2) + " s");
       }
+      if (request.status === "queued") {
+        header.appendChild(actionButton("Cancel", "cancel", String(request.request_id), "danger"));
+      }
+
+      const details = addText(item, "details", "", "request-details");
+      addText(details, "summary", "Request details");
+      const detailBody = addText(details, "div", "", "request-detail-body");
+      const input = request.prompt || (Array.isArray(request.messages)
+        ? [...request.messages].reverse().find((message) => Array.isArray(message) && message[0] === "user")?.[1]
+        : "");
+      if (input) addText(detailBody, "p", "Input: " + String(input).slice(0, 320));
+      addText(detailBody, "p", "Options: " + number(request.max_tokens) + " max tokens · temperature " + number(request.temperature) + " · top-p " + number(request.top_p));
+      if (request.result?.text) addText(detailBody, "p", "Output: " + String(request.result.text).slice(0, 420));
+      if (request.error) addText(detailBody, "p", "Error: " + request.error, "request-error");
+      if (request.finished_at) addText(detailBody, "small", "Finished " + formatTimestamp(request.finished_at));
     }
+  }
+
+  function renderConfig(config, status, queue, force = false) {
+    const form = byId("config-form");
+    if (force || !configDirty) {
+      const policy = config.gpu_offload ?? "auto";
+      const ratio = typeof policy === "number";
+      byId("config-gpu-offload").value = ratio ? "ratio" : String(policy);
+      byId("config-gpu-ratio").value = ratio ? policy : 0.5;
+      byId("config-gpu-ratio-wrap").hidden = !ratio && byId("config-gpu-offload").value !== "ratio";
+      byId("config-context-size").value = config.context_size ?? 2048;
+      byId("config-threads").value = config.threads ?? 4;
+      byId("config-max-vram").value = config.max_vram_mb ?? 1800;
+      byId("config-min-free-vram").value = config.minimum_free_vram_mb ?? 512;
+      byId("config-max-ram").value = config.max_ram_mb ?? 4096;
+      byId("config-memory-reserve").value = config.memory_reserve_mb ?? 2048;
+      byId("config-runtime-reserve").value = config.runtime_overhead_reserve_mb ?? 512;
+      byId("config-startup-timeout").value = config.worker_startup_timeout_seconds ?? 60;
+      byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
+    }
+    const workerState = status.model_state || "unloaded";
+    const locked = Boolean(
+      status.state !== "running" || status.worker_running || status.active_model
+      || workerState !== "unloaded" || queue.queued || queue.running
+    );
+    for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
+    byId("config-lock-note").textContent = locked
+      ? "Stop the worker, unload its model and clear queued/running requests before editing worker settings."
+      : "Ready to edit. Changes are session-only and apply to future model loads.";
   }
 
   function renderModelDetailsHeading(panel, eyebrow, name) {
@@ -221,23 +294,26 @@
     }
   }
 
-  async function refresh() {
+  async function refresh(forceConfig = false) {
     if (refreshInProgress) return;
     refreshInProgress = true;
     try {
-      const [status, resources, budget, models, queue, requests] = await Promise.all([
+      const [status, resources, budget, models, queue, requests, config] = await Promise.all([
         api("/v1/status"),
         api("/v1/resources"),
         api("/v1/resource-budget"),
         api("/v1/models"),
         api("/v1/queue"),
         api("/v1/requests"),
+        api("/v1/config"),
       ]);
       renderStatus(status);
       renderResources(resources);
       renderBudget(budget);
       renderModels(models.data || []);
       renderRequests(requests.data || []);
+      renderQueue(queue);
+      renderConfig(config, status, queue, forceConfig);
       byId("queue-count").textContent = number(queue.queued);
       byId("queue-detail").textContent = number(queue.running) + " running · " + number(queue.queued) + " queued";
       byId("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
@@ -267,7 +343,43 @@
     await refresh();
   });
 
-  byId("refresh-button").addEventListener("click", refresh);
+  byId("refresh-button").addEventListener("click", () => refresh());
+
+  byId("config-form").addEventListener("input", () => { configDirty = true; });
+  byId("config-form").addEventListener("change", (event) => {
+    configDirty = true;
+    if (event.target.id === "config-gpu-offload") {
+      byId("config-gpu-ratio-wrap").hidden = event.target.value !== "ratio";
+    }
+  });
+  byId("config-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const policy = byId("config-gpu-offload").value;
+    const settings = {
+      gpu_offload: policy === "ratio" ? Number(byId("config-gpu-ratio").value) : policy,
+      context_size: Number(byId("config-context-size").value),
+      threads: Number(byId("config-threads").value),
+      max_vram_mb: Number(byId("config-max-vram").value),
+      minimum_free_vram_mb: Number(byId("config-min-free-vram").value),
+      max_ram_mb: Number(byId("config-max-ram").value),
+      memory_reserve_mb: Number(byId("config-memory-reserve").value),
+      runtime_overhead_reserve_mb: Number(byId("config-runtime-reserve").value),
+      worker_startup_timeout_seconds: Number(byId("config-startup-timeout").value),
+      worker_request_timeout_seconds: Number(byId("config-request-timeout").value),
+    };
+    const button = byId("config-save");
+    button.disabled = true;
+    try {
+      await api("/v1/config", { method: "PATCH", body: JSON.stringify(settings) });
+      configDirty = false;
+      notice("Runtime settings updated for this session.");
+      await refresh(true);
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   byId("register-form").addEventListener("submit", async (event) => {
     event.preventDefault();
