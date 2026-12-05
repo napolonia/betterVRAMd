@@ -97,7 +97,9 @@ def test_execute_request_unloads_instead_of_sleeping_when_generation_fails(manag
         "generation failed",
     )
     manager.lifecycle.sleep_model.assert_not_called()
-    manager.scheduler.fail.assert_called_once_with(7, "generation failed")
+    manager.scheduler.fail.assert_called_once_with(
+        7, "generation failed", failure_phase="generating"
+    )
     manager.scheduler.complete.assert_not_called()
 
 
@@ -122,6 +124,7 @@ def test_execute_request_reports_cleanup_failure_after_generation_failure(manage
         "request timed out; post-inference cleanup also failed: "
         "worker quarantined; shutdown incomplete",
         cleanup_error="worker quarantined; shutdown incomplete",
+        failure_phase="generating",
     )
 
 
@@ -137,7 +140,9 @@ def test_execute_request_does_not_sleep_if_preparation_fails(manager):
     assert returned is failed
     manager.lifecycle.backend.generate.assert_not_called()
     manager.lifecycle.sleep_model.assert_not_called()
-    manager.scheduler.fail.assert_called_once_with(7, "preparation failed")
+    manager.scheduler.fail.assert_called_once_with(
+        7, "preparation failed", failure_phase="preparing"
+    )
 
 
 def test_recovered_sleep_failure_preserves_completed_inference(manager):
@@ -168,7 +173,9 @@ def test_cleanup_exception_fails_request_even_after_generation(manager):
     assert returned is failed
     manager.scheduler.complete.assert_not_called()
     manager.scheduler.fail.assert_called_once_with(
-        7, "sleep failed and worker cleanup failed"
+        7, "sleep failed and worker cleanup failed",
+        cleanup_error="sleep failed and worker cleanup failed",
+        failure_phase="cleaning_up",
     )
 
 
