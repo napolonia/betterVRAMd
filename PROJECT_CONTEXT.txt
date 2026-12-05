@@ -1,3 +1,7 @@
+> **LEGACY — superseded by docs/ARCHITECTURE.md. Do not add new project architecture or implementation status here. The maintained architecture is docs/ARCHITECTURE.md; current maturity is docs/DEVELOPMENT_STATUS.md.**
+
+---
+
 
 ===============================================================================
 betterVRAMd PROJECT CONTEXT / ARCHITECTURAL HANDOVER
