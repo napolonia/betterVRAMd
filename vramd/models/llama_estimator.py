@@ -35,6 +35,8 @@ class LlamaCppMemoryEstimator:
             "estimated_vram_mb": None,
             "devices": [],
             "projector_included": projector_included,
+            "projector_estimated_ram_mb": None,
+            "projector_estimated_vram_mb": None,
             "warnings": [reason],
         }
 
@@ -46,11 +48,19 @@ class LlamaCppMemoryEstimator:
             if not match:
                 continue
             row = match.groupdict()
+            device = row["device"].strip()
+            component = "model"
+            if device.lower().startswith("mmproj "):
+                component = "mmproj"
+                device = device[7:].strip()
+            if not device:
+                continue
             model_mb = int(row["model"])
             context_mb = int(row["context"])
             compute_mb = int(row["compute"])
             rows.append({
-                "device": row["device"].strip(),
+                "device": device,
+                "component": component,
                 "model_mb": model_mb,
                 "context_mb": context_mb,
                 "compute_mb": compute_mb,
@@ -88,6 +98,15 @@ class LlamaCppMemoryEstimator:
                 projector_included=projector_included,
             )
 
+        projector = None
+        if mmproj_path is not None:
+            projector = Path(mmproj_path).expanduser()
+            if not projector.is_file():
+                return self._unavailable(
+                    f"Multimodal projector is unavailable to llama-fit-params: {projector}",
+                    projector_included=False,
+                )
+
         command = [
             str(executable),
             "--model", str(model.resolve()),
@@ -101,6 +120,8 @@ class LlamaCppMemoryEstimator:
             "--parallel", str(parallel_requests),
             "--fit-print", "on",
         ]
+        if projector is not None:
+            command.extend(["--mmproj", str(projector.resolve())])
 
         try:
             completed = subprocess.run(
@@ -147,12 +168,30 @@ class LlamaCppMemoryEstimator:
         host_mb = sum(row["total_mb"] for row in host_rows)
         device_mb = sum(row["total_mb"] for row in device_rows)
 
+        projector_rows = [
+            row for row in rows if row["component"] == "mmproj"
+        ]
+        projector_host_mb = sum(
+            row["total_mb"]
+            for row in projector_rows
+            if row["device"].strip().lower() == "host"
+        )
+        projector_device_mb = sum(
+            row["total_mb"]
+            for row in projector_rows
+            if row["device"].strip().lower() != "host"
+        )
+        projector_included = (
+            mmproj_path is None or bool(projector_rows)
+        )
+
         warnings = []
-        if not projector_included:
+        if mmproj_path is not None and not projector_rows:
             warnings.append(
-                "The llama.cpp breakdown does not include the associated "
-                "multimodal projector; the betterVRAMd estimate accounts for "
-                "the projector separately."
+                "llama-fit-params did not return a multimodal projector "
+                "memory breakdown. The primary betterVRAMd admission "
+                "estimate still includes its conservative projector "
+                "file-size allowance."
             )
         warnings.append(
             "This is a no-allocation estimate, not measured runtime usage. "
@@ -169,5 +208,11 @@ class LlamaCppMemoryEstimator:
             "estimated_vram_mb": device_mb,
             "devices": rows,
             "projector_included": projector_included,
+            "projector_estimated_ram_mb": (
+                projector_host_mb if projector_rows else None
+            ),
+            "projector_estimated_vram_mb": (
+                projector_device_mb if projector_rows else None
+            ),
             "warnings": warnings,
         }
