@@ -420,6 +420,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="chat-status"' in html
         assert 'id="chat-context-note"' in html
         assert 'function prepareChatContext(messages)' in script
+        assert 'oversizedLatest: selected.length === 1 && usedChars > maxChars' in script
+        assert 'let modelActionInProgress = false' in script
         assert 'messages: context.messages' in script
         assert 'chatContextSize = Math.max(512, number(config.context_size) || 2048)' in script
         assert 'chatStatus.textContent = "Processing request.' in script
