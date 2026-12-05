@@ -284,6 +284,7 @@ class LlamaCppBackend(InferenceBackend):
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         thinking: bool | None = None,
+        reasoning_channel: bool = False,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
@@ -294,6 +295,8 @@ class LlamaCppBackend(InferenceBackend):
             raise TypeError("on_event must be callable.")
         if thinking is not None and type(thinking) is not bool:
             raise TypeError("thinking must be a boolean or None.")
+        if type(reasoning_channel) is not bool:
+            raise TypeError("reasoning_channel must be a boolean.")
         if (
             isinstance(messages, (str, bytes))
             or not isinstance(messages, Sequence)
@@ -329,6 +332,7 @@ class LlamaCppBackend(InferenceBackend):
                 stop=stop,
                 timeout=timeout,
                 thinking=thinking,
+                reasoning_channel=reasoning_channel,
                 on_token=on_token,
                 on_event=on_event,
             )
@@ -427,10 +431,11 @@ class LlamaCppBackend(InferenceBackend):
                 )
 
             if len(tokens) + max_tokens <= self.config.context_size:
-                if thinking is not None:
+                if thinking is not None or reasoning_channel:
                     return self._generate_chat_completion(
                         active_messages,
                         thinking=thinking,
+                        reasoning_channel=reasoning_channel,
                         max_tokens=max_tokens,
                         temperature=temperature,
                         top_p=top_p,
@@ -465,7 +470,8 @@ class LlamaCppBackend(InferenceBackend):
         self,
         messages: Sequence[Mapping[str, object]],
         *,
-        thinking: bool,
+        thinking: bool | None,
+        reasoning_channel: bool,
         max_tokens: int,
         temperature: float,
         top_p: float,
@@ -480,9 +486,11 @@ class LlamaCppBackend(InferenceBackend):
             "max_tokens": max_tokens,
             "temperature": temperature,
             "top_p": top_p,
-            "chat_template_kwargs": {"enable_thinking": thinking},
             "stream": on_token is not None or on_event is not None,
         }
+        if thinking is not None:
+            payload["chat_template_kwargs"] = {"enable_thinking": thinking}
+        reasoning_allowed = reasoning_channel and thinking is not False
         if stop:
             payload["stop"] = list(stop)
 
@@ -540,7 +548,7 @@ class LlamaCppBackend(InferenceBackend):
                 delta = choice.get("delta")
                 if isinstance(delta, dict):
                     reasoning = delta.get("reasoning_content")
-                    if thinking and isinstance(reasoning, str) and reasoning:
+                    if reasoning_allowed and isinstance(reasoning, str) and reasoning:
                         state["reasoning_text"] += reasoning
                         emit("thinking", reasoning)
                     content = delta.get("content")
@@ -582,7 +590,7 @@ class LlamaCppBackend(InferenceBackend):
                     "llama.cpp chat-completion response did not contain text content."
                 )
             reasoning_text = message.get("reasoning_content", "")
-            if not thinking or not isinstance(reasoning_text, str):
+            if not reasoning_allowed or not isinstance(reasoning_text, str):
                 reasoning_text = ""
             if reasoning_text:
                 emit("thinking", reasoning_text)
@@ -619,6 +627,7 @@ class LlamaCppBackend(InferenceBackend):
         stop: Sequence[str] | None,
         timeout: float | None,
         thinking: bool | None,
+        reasoning_channel: bool,
         on_token: Callable[[str], None] | None,
         on_event: Callable[[str, str], None] | None,
     ) -> InferenceResult:
@@ -686,6 +695,7 @@ class LlamaCppBackend(InferenceBackend):
         }
         if thinking is not None:
             payload["chat_template_kwargs"] = {"enable_thinking": thinking}
+        reasoning_allowed = reasoning_channel and thinking is not False
         if stop:
             payload["stop"] = list(stop)
 
@@ -700,7 +710,7 @@ class LlamaCppBackend(InferenceBackend):
         text = message.get("content") if isinstance(message, dict) else None
         reasoning_text = (
             message.get("reasoning_content", "")
-            if isinstance(message, dict) and thinking is True else ""
+            if isinstance(message, dict) and reasoning_allowed else ""
         )
         if not isinstance(reasoning_text, str):
             reasoning_text = ""
