@@ -123,6 +123,8 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .estimate-item small { display: block; color: var(--muted); font-size: 10px; }
 .estimate-item strong { display: block; margin-top: 5px; font-size: 13px; }
 .estimate-warnings { margin: 12px 0 0; padding-left: 18px; color: #e6c58e; font-size: 11px; line-height: 1.5; }
+.estimate-note { margin: 8px 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.model-details h4 { margin: 16px 0 8px; font-size: 12px; }
 @media (max-width: 620px) { .estimate-grid { grid-template-columns: repeat(2, 1fr); } }
 
 
