@@ -2587,3 +2587,19 @@ Verification:
 
 No build, model load, inference, worker process or GPU operation was run.
 ===============================================================================
+
+===============================================================================
+2026-12-05 MANAGER LIFECYCLE — MODEL INSPECTION AND CACHE SNAPSHOT OWNERSHIP
+===============================================================================
+
+- Serialized manager.inspect_model() and manager.get_cache_status() with the
+  manager operation lock. Both delegated into lifecycle-owned state and could
+  otherwise overlap manager shutdown after the earlier resource/status audit.
+- Added threaded mock tests proving shutdown waits for each operation to
+  finish. LifecycleController retains its own internal synchronization.
+- Scheduler status/history/cancellation deliberately remain under the
+  scheduler's own lock rather than the manager operation lock: execute_next()
+  holds the manager lock through inference, and taking it for cancellation
+  would prevent cancelling queued work during a running inference.
+- Focused manager lifecycle tests: 34 passed. Full-suite verification pending.
+===============================================================================

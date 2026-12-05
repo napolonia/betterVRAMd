@@ -783,3 +783,106 @@ def test_resource_budget_calculation_is_serialized_with_manager_shutdown():
     assert not stopper.is_alive()
     assert result["budget"] == expected_budget
     assert manager.state == ManagerState.STOPPED
+
+
+def test_model_inspection_is_serialized_with_manager_shutdown():
+    from threading import Event, Thread
+
+    manager = VRAMdManager.__new__(VRAMdManager)
+    manager._operation_lock = RLock()
+    manager.state = ManagerState.RUNNING
+    manager.lifecycle = Mock()
+    manager.components = {}
+    manager._started_components = []
+    manager.last_error = None
+
+    inspection_entered = Event()
+    release_inspection = Event()
+    stop_started = Event()
+    stop_finished = Event()
+    expected = {"name": "example"}
+    result = {}
+
+    def inspect(_name):
+        inspection_entered.set()
+        assert release_inspection.wait(timeout=3)
+        return expected
+
+    manager.lifecycle.inspect_model.side_effect = inspect
+
+    reader = Thread(
+        target=lambda: result.setdefault("inspection", manager.inspect_model("example"))
+    )
+
+    def stop_manager():
+        stop_started.set()
+        manager.stop()
+        stop_finished.set()
+
+    reader.start()
+    assert inspection_entered.wait(timeout=2)
+    stopper = Thread(target=stop_manager)
+    stopper.start()
+    assert stop_started.wait(timeout=2)
+    try:
+        assert not stop_finished.wait(timeout=0.1)
+    finally:
+        release_inspection.set()
+
+    reader.join(timeout=2)
+    stopper.join(timeout=2)
+    assert not reader.is_alive()
+    assert not stopper.is_alive()
+    assert result["inspection"] == expected
+    assert manager.state == ManagerState.STOPPED
+
+
+def test_cache_snapshot_is_serialized_with_manager_shutdown():
+    from threading import Event, Thread
+
+    manager = VRAMdManager.__new__(VRAMdManager)
+    manager._operation_lock = RLock()
+    manager.state = ManagerState.RUNNING
+    manager.lifecycle = Mock()
+    manager.components = {}
+    manager._started_components = []
+    manager.last_error = None
+
+    snapshot_entered = Event()
+    release_snapshot = Event()
+    stop_started = Event()
+    stop_finished = Event()
+    expected = {"cached_models": ["example"], "count": 1}
+    result = {}
+
+    def snapshot():
+        snapshot_entered.set()
+        assert release_snapshot.wait(timeout=3)
+        return expected
+
+    manager.lifecycle.get_cache_status.side_effect = snapshot
+    reader = Thread(
+        target=lambda: result.setdefault("snapshot", manager.get_cache_status())
+    )
+
+    def stop_manager():
+        stop_started.set()
+        manager.stop()
+        stop_finished.set()
+
+    reader.start()
+    assert snapshot_entered.wait(timeout=2)
+    stopper = Thread(target=stop_manager)
+    stopper.start()
+    assert stop_started.wait(timeout=2)
+    try:
+        assert not stop_finished.wait(timeout=0.1)
+    finally:
+        release_snapshot.set()
+
+    reader.join(timeout=2)
+    stopper.join(timeout=2)
+    assert not reader.is_alive()
+    assert not stopper.is_alive()
+    assert result["snapshot"] == expected
+    assert manager.state == ManagerState.STOPPED

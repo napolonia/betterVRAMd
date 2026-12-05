@@ -791,7 +791,8 @@ class VRAMdManager:
     def inspect_model(self, name: str) -> dict:
         """Inspect model metadata without loading its weights."""
 
-        return self.lifecycle.inspect_model(name)
+        with self._operation_lock:
+            return self.lifecycle.inspect_model(name)
 
     def unregister_model(self, name: str) -> None:
         """Unregister a model and release associated resources safely."""
@@ -835,7 +836,8 @@ class VRAMdManager:
 
     def get_cache_status(self) -> dict:
         """Return cache status through the lifecycle controller."""
-        return self.lifecycle.get_cache_status()
+        with self._operation_lock:
+            return self.lifecycle.get_cache_status()
 
     def clear_cache(self) -> None:
         """Clear cached model mappings safely."""

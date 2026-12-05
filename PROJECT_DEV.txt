@@ -3640,3 +3640,23 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - No build, llama-server process, model load, inference or CUDA/GPU operation
   was performed.
 ===============================================================================
+
+===============================================================================
+2026-12-05 MANAGER LIFECYCLE — MODEL INSPECTION AND CACHE SNAPSHOT OWNERSHIP
+===============================================================================
+
+- Continued the public manager-operation audit after resource/status reads were
+  serialized with manager shutdown.
+- Found two remaining lifecycle-owned reads outside the manager operation
+  lock: model inspection delegated to LifecycleController, and cache status
+  delegated to the lifecycle/cache subsystem. Either could overlap shutdown
+  and observe resources while cleanup was in progress.
+- Both manager entry points now use the manager operation lock, preserving the
+  manager as the outer ownership boundary while the lifecycle controller
+  retains its own internal lock.
+- Added threaded mock regressions proving manager.stop() waits for each read
+  to complete before shutting down.
+- Manager lifecycle focused tests: 34 passed.
+- Full suite and static checks pending for this implementation slice.
+- No worker/model process, inference, build or GPU operation was started.
+===============================================================================
