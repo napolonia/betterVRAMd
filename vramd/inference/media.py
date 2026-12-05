@@ -225,10 +225,8 @@ def normalize_message_content(content: object) -> str | tuple[dict[str, object],
             })
         else:
             raise ValueError(f"Unsupported message content part type: {part_type!r}.")
-    if not any(part["type"] == "text" and str(part.get("text", "")).strip() for part in normalized) and not any(
-        part["type"] == "image_file" for part in normalized
-    ):
-        raise ValueError("Message content cannot be empty.")
+    if not any(part["type"] == "image_file" for part in normalized):
+        raise ValueError("Typed content parts must include a supported local image.")
     return tuple(normalized)
 
 
