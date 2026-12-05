@@ -3,6 +3,8 @@ import shlex
 
 from vramd.cli.execution import report_error, run_with_manager
 from vramd.inference.media import (
+    DEFAULT_MAX_IMAGES,
+    ImageInputError,
     load_image,
     validate_image_inputs,
 )
@@ -66,9 +68,16 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         image_paths = getattr(args, "image", None) or []
         if image_paths:
-            images = validate_image_inputs([load_image(path) for path in image_paths])
+            if len(image_paths) > DEFAULT_MAX_IMAGES:
+                raise ImageInputError(
+                    f"At most {DEFAULT_MAX_IMAGES} images are allowed per request."
+                )
+            images = []
+            for path in image_paths:
+                images = list(validate_image_inputs([*images, load_image(path)]))
             content = [{"type": "text", "text": args.prompt}]
             content.extend(image.to_message_part() for image in images)
+            del images
             app.run(
                 model=args.model,
                 messages=[{"role": "user", "content": content}],
