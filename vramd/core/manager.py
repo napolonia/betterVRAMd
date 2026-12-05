@@ -529,18 +529,20 @@ class VRAMdManager:
             else:
                 model_name = self._resolve_model(model)
 
-            return self._execute_inference(
-                model_name=model_name,
-                prompt=prompt,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                top_p=top_p,
-                stop=stop,
-                timeout=timeout,
-                force=force,
-                on_token=on_token,
-            )
+            execution_options = {
+                "model_name": model_name,
+                "prompt": prompt,
+                "messages": messages,
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+                "top_p": top_p,
+                "stop": stop,
+                "timeout": timeout,
+                "force": force,
+            }
+            if on_token is not None:
+                execution_options["on_token"] = on_token
+            return self._execute_inference(**execution_options)
 
 
     def _execute_inference(

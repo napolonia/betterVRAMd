@@ -374,15 +374,16 @@ class LlamaCppBackend(InferenceBackend):
                 )
 
             if len(tokens) + max_tokens <= self.config.context_size:
-                return self.generate(
-                    prompt,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                    top_p=top_p,
-                    stop=stop,
-                    timeout=timeout,
-                    on_token=on_token,
-                )
+                generation_options = {
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                    "top_p": top_p,
+                    "stop": stop,
+                    "timeout": timeout,
+                }
+                if on_token is not None:
+                    generation_options["on_token"] = on_token
+                return self.generate(prompt, **generation_options)
             if len(turns) <= 1:
                 raise InferenceRequestError(
                     "The system prompt and latest user message exceed the "
