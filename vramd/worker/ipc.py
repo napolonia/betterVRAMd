@@ -13,7 +13,7 @@ import socket
 import struct
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -141,9 +141,8 @@ class WorkerIPCClient:
         *,
         timeout: float,
         wait_for_channel: bool = True,
-        on_event: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
-        """Send one request, optionally consuming correlated streaming events."""
+        """Send one request and wait for its matching response envelope."""
         if (
             not isinstance(command, str)
             or not command.strip()
@@ -190,37 +189,17 @@ class WorkerIPCClient:
             }
             try:
                 self._write_frame(request, deadline)
-                callback_error: BaseException | None = None
-                while True:
-                    response = self._read_frame(deadline)
-                    self._validate_version(response)
-                    response_id = response.get("id")
-                    if (
-                        isinstance(response_id, bool)
-                        or not isinstance(response_id, int)
-                        or response_id != request_id
-                    ):
-                        raise WorkerIPCProtocolError(
-                            "Worker response ID does not match the outstanding request."
-                        )
-                    if "event" in response:
-                        if response.get("event") != "chunk" or not isinstance(response.get("data"), str):
-                            raise WorkerIPCProtocolError(
-                                "Worker IPC stream event has an invalid type or data field."
-                            )
-                        if on_event is None:
-                            raise WorkerIPCProtocolError(
-                                "Worker sent a streaming event for a non-streaming request."
-                            )
-                        if callback_error is None:
-                            try:
-                                on_event(response["data"])
-                            except BaseException as exc:
-                                # Keep draining the correlated stream so the
-                                # single-flight channel remains synchronized.
-                                callback_error = exc
-                        continue
-                    break
+                response = self._read_frame(deadline)
+                self._validate_version(response)
+                response_id = response.get("id")
+                if (
+                    isinstance(response_id, bool)
+                    or not isinstance(response_id, int)
+                    or response_id != request_id
+                ):
+                    raise WorkerIPCProtocolError(
+                        "Worker response ID does not match the outstanding request."
+                    )
                 if not isinstance(response.get("ok"), bool):
                     raise WorkerIPCProtocolError(
                         "Worker response is missing its boolean 'ok' field."
@@ -244,8 +223,6 @@ class WorkerIPCClient:
                     raise WorkerIPCProtocolError(
                         "Worker response result must be an object."
                     )
-                if callback_error is not None:
-                    raise callback_error
                 return result
             except WorkerIPCTimeout:
                 # A timed-out operation may still be executing in the worker;
@@ -264,26 +241,6 @@ class WorkerIPCClient:
                     self._active_request_id = None
                     self._active_command = None
             self._lock.release()
-
-    def request_stream(
-        self,
-        command: str,
-        payload: Mapping[str, Any] | None = None,
-        *,
-        timeout: float,
-        on_chunk: Callable[[str], None],
-        wait_for_channel: bool = True,
-    ) -> dict[str, Any]:
-        """Consume a streamed command while retaining single-flight ownership."""
-        if not callable(on_chunk):
-            raise TypeError("on_chunk must be callable")
-        return self.request(
-            command,
-            payload,
-            timeout=timeout,
-            wait_for_channel=wait_for_channel,
-            on_event=on_chunk,
-        )
 
     def cancel_active(self) -> bool:
         """Signal cooperative cancellation over the independent control socket."""

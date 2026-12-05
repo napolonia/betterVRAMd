@@ -413,3 +413,113 @@ def test_worker_ipc_channel_remains_reusable_after_cancelled_completion():
         client.close()
         thread.join(timeout=1)
     assert not errors
+
+
+
+def test_worker_ipc_stream_delivers_correlated_chunks_before_final_response():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready_message())
+            request = receive_frame(worker_socket)
+            for chunk in ("data: {\"content\":\"hel\"}\\n\\n", "data: {\"content\":\"lo\"}\\n\\n"):
+                send_frame(worker_socket, {
+                    "version": PROTOCOL_VERSION,
+                    "id": request["id"],
+                    "event": "chunk",
+                    "data": chunk,
+                })
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": request["id"],
+                "ok": True,
+                "result": {"streamed": True},
+            })
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            worker_socket.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    chunks = []
+    try:
+        client.wait_ready(timeout=1)
+        result = client.request_stream(
+            "completion",
+            {"stream": True},
+            timeout=1,
+            on_chunk=chunks.append,
+        )
+        assert result == {"streamed": True}
+        assert chunks == [
+            "data: {\"content\":\"hel\"}\\n\\n",
+            "data: {\"content\":\"lo\"}\\n\\n",
+        ]
+        assert client.is_ready and not client.is_closed
+    finally:
+        client.close()
+        thread.join(timeout=1)
+    assert not errors
+
+
+def test_worker_ipc_stream_callback_error_drains_stream_and_preserves_channel():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready_message())
+            request = receive_frame(worker_socket)
+            for chunk in ("first", "second"):
+                send_frame(worker_socket, {
+                    "version": PROTOCOL_VERSION,
+                    "id": request["id"],
+                    "event": "chunk",
+                    "data": chunk,
+                })
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": request["id"],
+                "ok": True,
+                "result": {"streamed": True},
+            })
+            status = receive_frame(worker_socket)
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": status["id"],
+                "ok": True,
+                "result": {"status": "awake"},
+            })
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            worker_socket.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    calls = []
+
+    def fail_on_first_chunk(chunk):
+        calls.append(chunk)
+        raise ValueError("consumer failed")
+
+    try:
+        client.wait_ready(timeout=1)
+        with pytest.raises(ValueError, match="consumer failed"):
+            client.request_stream(
+                "completion",
+                {"stream": True},
+                timeout=1,
+                on_chunk=fail_on_first_chunk,
+            )
+        assert calls == ["first"]
+        assert client.request("status", timeout=1) == {"status": "awake"}
+    finally:
+        client.close()
+        thread.join(timeout=1)
+    assert not errors
