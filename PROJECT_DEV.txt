@@ -3529,3 +3529,26 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - No build, llama-server process, model load, inference or CUDA/GPU operation
   was performed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 MANAGER LIFECYCLE — COMPONENT REGISTRATION SERIALIZATION
+===============================================================================
+
+- Found that register_component() checked ManagerState without holding the
+  manager operation lock. A concurrent start() could therefore transition to
+  RUNNING after the check but before the component was inserted, leaving a
+  registered component that had never been started.
+- Component registration now holds the same re-entrant operation lock as
+  start()/stop(), making the state check, validation and insertion atomic
+  relative to manager lifecycle transitions.
+- Added a threaded regression test that pauses registration during component
+  validation and proves startup waits until the component is registered.
+- Focused manager/API tests: **86 passed**.
+- Full Python test suite: **237 passed** in 29.70 seconds.
+- Python compileall and git diff --check passed.
+- Verification ran against commit
+  99397c0cee8662ac0cc718145f74eb0c8699a878.
+- No build, llama-server process, model load, inference or CUDA/GPU operation
+  was performed.
+===============================================================================
