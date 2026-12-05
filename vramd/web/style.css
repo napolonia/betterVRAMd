@@ -52,8 +52,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .panel { padding: 20px; }
 .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 17px; }
 .pill { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 99px; border: 1px solid #334252; color: #c5d0dc; background: #18212c; font-size: 10px; font-weight: 700; white-space: nowrap; }
-.meter { height: 7px; background: #263241; border-radius: 20px; overflow: hidden; margin: 18px 0 12px; }
-.meter span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7fc94b, #b6f77c); transition: width .3s ease; }
+ .meter { display: block; width: 100%; height: 7px; border: 0; border-radius: 20px; overflow: hidden; margin: 18px 0 12px; appearance: none; background: #263241; }
+.meter::-webkit-progress-bar { background: #263241; border-radius: 20px; }
+.meter::-webkit-progress-value { background: linear-gradient(90deg, #7fc94b, #b6f77c); border-radius: 20px; transition: width .3s ease; }
+.meter::-moz-progress-bar { background: linear-gradient(90deg, #7fc94b, #b6f77c); border-radius: 20px; }
 .resource-values { display: flex; justify-content: space-between; align-items: baseline; }
 .resource-values strong { font-size: 19px; }
 .resource-values span { color: var(--muted); font-size: 11px; }
