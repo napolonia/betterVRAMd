@@ -1206,3 +1206,35 @@ def test_retry_request_preserves_thinking_mode(manager):
 
     assert result is retried
     assert manager.submit_request.call_args.kwargs["thinking"] is True
+
+
+
+def test_cancelled_mid_thinking_retains_reasoning_without_final_answer(manager):
+    request = InferenceRequest(
+        request_id=53,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.mark_cancelled.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+    manager.scheduler.is_cancel_requested.side_effect = [False, False, True]
+
+    def generate_messages(messages, **kwargs):
+        kwargs["on_event"]("thinking", "reasoning interrupted before answer")
+        return InferenceResult(
+            text="",
+            reasoning_text="reasoning interrupted before answer",
+        )
+
+    manager.lifecycle.backend.generate_messages.side_effect = generate_messages
+    manager.execute_next(on_event=lambda channel, text: None)
+
+    partial = manager.scheduler.mark_cancelled.call_args.kwargs["result"]
+    assert partial.text == ""
+    assert partial.reasoning_text == "reasoning interrupted before answer"
