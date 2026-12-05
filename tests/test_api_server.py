@@ -93,6 +93,10 @@ class FakeManager:
     def submit_request(self, **kwargs):
         return {"request_id": 7, **kwargs}
 
+    def set_model_projector(self, name, path):
+        self.projector_update = (name, path)
+        return SimpleNamespace(name=name, mmproj_path=Path(path) if path else None)
+
     def unregister_model(self, name):
         self.unregistered = name
 
@@ -448,3 +452,38 @@ def test_request_list_rejects_invalid_pagination(api_server, query):
     assert status == 400
     message = payload["error"]["message"]
     assert any(part in message for part in ("integer", "between", "at least", "once"))
+
+
+def test_model_projector_patch_updates_or_clears_association(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/demo/projector",
+        method="PATCH",
+        payload={"path": "/models/mmproj-demo.gguf"},
+    )
+    assert status == 200
+    assert payload == {
+        "model": "demo",
+        "mmproj_path": "/models/mmproj-demo.gguf",
+    }
+    assert manager.projector_update == ("demo", "/models/mmproj-demo.gguf")
+
+    status, payload = request_json(
+        base + "/v1/models/demo/projector",
+        method="PATCH",
+        payload={"path": None},
+    )
+    assert status == 200
+    assert payload == {"model": "demo", "mmproj_path": None}
+    assert manager.projector_update == ("demo", None)
+
+
+def test_model_projector_patch_rejects_invalid_path_type(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/models/demo/projector",
+        method="PATCH",
+        payload={"path": 42},
+    )
+    assert status == 400
+    assert "'path'" in payload["error"]["message"]
