@@ -79,6 +79,9 @@
     byId("model-state").textContent = status.worker_tracked && !status.worker_running
       ? "Cleanup required · worker process retained"
       : status.model_state || (status.worker_running ? "Worker running" : "No model active");
+    const recoverButton = byId("recover-worker");
+    recoverButton.hidden = !(status.worker_tracked && !status.active_model);
+    recoverButton.disabled = modelActionInProgress;
     const scheduler = status.scheduler || {};
     byId("queue-count").textContent = number(scheduler.queued);
     byId("queue-detail").textContent = number(scheduler.running) + " running · " + number(scheduler.queued) + " queued";
@@ -413,6 +416,28 @@
     event.preventDefault();
     bearerToken = byId("api-token").value.trim();
     await refresh();
+  });
+
+  byId("recover-worker").addEventListener("click", async () => {
+    const button = byId("recover-worker");
+    if (modelActionInProgress || !window.confirm(
+      "Attempt to stop the retained worker and release any remaining model mappings? Model registrations will be preserved."
+    )) return;
+    modelActionInProgress = true;
+    button.disabled = true;
+    button.textContent = "Recovering…";
+    let actionError = "";
+    try {
+      await api("/v1/models/unload", { method: "POST", body: JSON.stringify({}) });
+    } catch (error) {
+      actionError = error.message;
+    } finally {
+      modelActionInProgress = false;
+      button.textContent = "Recover retained worker";
+      await refresh();
+      if (actionError) notice(actionError);
+      else notice("Retained worker cleanup completed.");
+    }
   });
 
   byId("refresh-button").addEventListener("click", () => refresh());
