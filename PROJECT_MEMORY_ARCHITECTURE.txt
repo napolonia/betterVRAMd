@@ -936,3 +936,44 @@ projector VRAM reclamation, repeated cycles and insufficient-VRAM recovery
 have not yet been validated. No inference or model load was performed in
 this implementation pass.
 ===============================================================================
+
+
+===============================================================================
+LIVE MULTIMODAL SLEEP/WAKE — PARTIAL HARDWARE EVIDENCE — 2026-12-05
+===============================================================================
+
+The first Qwen3.5 4B + BF16 mmproj hardware run produced the following
+partial evidence on the GTX 1050 under WSL2:
+- Preflight selected 8 GPU layers, estimated 1873.44 MiB VRAM, and included
+  auxiliary projector weights. This used an ephemeral test policy
+  (2400 MiB VRAM cap, 8192 MiB RAM cap); the user's persistent config was
+  not modified.
+- Actual GPU use reached 2003 MiB after load/inference.
+- Coordinated SLEEP returned success, worker reported sleeping, and GPU use
+  fell to 45 MiB. This confirms actual VRAM reclamation for this test.
+- WAKE returned success, worker reported awake, and GPU use returned to
+  2003 MiB, showing the model/projector allocations were reconstructed.
+- The first image request returned 48 completion tokens but empty text.
+  The post-WAKE image request did not produce a recorded completion and the
+  llama-server exited unexpectedly.
+- Kernel logs showed repeated dxgkio_reserve_gpu_va -75 followed by
+  dxgkio_query_adapter_info -22. nvidia-smi then blocked. No coredump was
+  available to establish the exact userspace failure.
+
+This is not a full acceptance pass. SLEEP reclamation and WAKE allocation
+restoration were observed; image inference after WAKE remains unverified.
+
+Investigation lead:
+ggml-cuda.cu's ordinary VMM allocator pool reserves up to 32 GiB of virtual
+address space with cuMemAddressReserve. WSL reports elsewhere associate
+dxgkio_reserve_gpu_va EOVERFLOW (-75) with large/repeated GPU VA reservations.
+This is only a lead, not a proven cause. GGML_CUDA_NO_VMM disables CUDA VMM
+broadly and must not be used as a quick workaround because the custom VMM
+weight sleep/wake path depends on VMM too. Investigate a distinct ordinary
+pool-VMM control or WSL-aware bounded reservation while preserving the
+custom weight VMM path.
+
+Do not run further CUDA acceptance tests until the Windows-host WSL GPU-PV
+interface has been recovered. Next run should capture llama-server file logs
+and validate ordinary text/image inference before testing another sleep cycle.
+===============================================================================
