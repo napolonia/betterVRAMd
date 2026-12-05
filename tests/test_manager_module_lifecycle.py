@@ -1120,7 +1120,7 @@ def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
 
     manager.lifecycle.backend.generate_messages.side_effect = generate_messages
 
-    manager.execute_next()
+    manager.execute_next(on_event=lambda channel, text: None)
 
     args, kwargs = manager.scheduler.mark_cancelled.call_args
     assert args == (52,)
