@@ -4,7 +4,8 @@
 import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 
 class InferenceBackendError(RuntimeError):
@@ -106,7 +107,7 @@ class InferenceBackend(ABC):
 
     def generate_messages(
         self,
-        messages: Sequence[dict[str, str]],
+        messages: Sequence[Mapping[str, Any]],
         *,
         max_tokens: int = 512,
         temperature: float = 0.7,
@@ -121,6 +122,8 @@ class InferenceBackend(ABC):
         """
         if not messages:
             raise ValueError("messages cannot be empty.")
+        if any(not isinstance(message.get("content"), str) for message in messages):
+            raise ValueError("This backend does not support multimodal message content.")
         transcript = "\n\n".join(
             f"{message['role'].capitalize()}:\n{message['content']}"
             for message in messages
