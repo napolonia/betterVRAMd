@@ -245,6 +245,8 @@
       const info = addText(header, "div", "", "request-info");
       addText(info, "strong", "#" + request.request_id + " · " + (request.model_name || "model"));
       addText(info, "span", String(request.status || "unknown"), "request-status " + String(request.status || "unknown"));
+      const phase = request.status === "failed" ? request.failure_phase : request.phase;
+      if (phase) addText(info, "small", "Phase: " + String(phase).replaceAll("_", " "));
       addText(info, "small", "Submitted " + formatTimestamp(request.created_at));
       if (request.started_at) {
         const finished = request.finished_at || Date.now() / 1000;
@@ -265,6 +267,8 @@
       addText(detailBody, "p", "Options: " + number(request.max_tokens) + " max tokens · temperature " + number(request.temperature) + " · top-p " + number(request.top_p));
       if (request.result?.text) addText(detailBody, "p", "Output: " + String(request.result.text).slice(0, 420));
       if (request.error) addText(detailBody, "p", "Error: " + request.error, "request-error");
+      if (request.cleanup_error) addText(detailBody, "p", "Cleanup error: " + request.cleanup_error, "request-error");
+      if (request.phase_updated_at) addText(detailBody, "small", "Last phase update " + formatTimestamp(request.phase_updated_at));
       if (request.finished_at) addText(detailBody, "small", "Finished " + formatTimestamp(request.finished_at));
     }
   }
