@@ -80,3 +80,23 @@ test("does not restore failed, malformed, or plain-completion requests as chat",
     status: "completed", prompt: "plain completion", result: { text: "answer" },
   }), null);
 });
+
+
+
+test("buildConversationFromRequest restores model-emitted reasoning separately", () => {
+  const request = {
+    status: "completed",
+    messages: [["user", "Solve this"], ["assistant", "Earlier answer"]],
+    result: {text: "Final answer", reasoning_text: "Reasoned through the steps"},
+  };
+
+  assert.deepEqual(buildConversationFromRequest(request), [
+    {role: "user", content: "Solve this"},
+    {role: "assistant", content: "Earlier answer"},
+    {
+      role: "assistant",
+      content: "Final answer",
+      thinking: "Reasoned through the steps",
+    },
+  ]);
+});
