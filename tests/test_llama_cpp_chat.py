@@ -287,3 +287,114 @@ def test_reasoning_channel_without_toggle_uses_native_chat_parser(backend):
     assert result.reasoning_text == "channel"
     assert result.text == "answer"
     assert events == [("thinking", "channel"), ("content", "answer")]
+
+
+
+def test_reasoning_and_answer_channel_boundary_can_split_across_ipc_chunks(backend):
+    events = []
+
+    def request(command, payload, timeout=None, *, on_event=None):
+        chunks = [
+            'data: {"choices":[{"delta":{"reasoning_',
+            'content":"thought"}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n',
+        ]
+        for chunk in chunks:
+            on_event(chunk)
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        reasoning_channel=True,
+        on_event=lambda channel, text: events.append((channel, text)),
+    )
+
+    assert result.reasoning_text == "thought"
+    assert result.text == "answer"
+    assert events == [("thinking", "thought"), ("content", "answer")]
+
+
+def test_answer_only_stream_does_not_create_thinking_output(backend):
+    def request(command, payload, timeout=None, *, on_event=None):
+        on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        thinking=True,
+        reasoning_channel=True,
+    )
+
+    assert result.text == "answer"
+    assert result.reasoning_text == ""
+
+
+def test_thinking_only_stream_retains_reasoning_without_answer(backend):
+    def request(command, payload, timeout=None, *, on_event=None):
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"thought"}}]}\n\n')
+        on_event('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        thinking=True,
+        reasoning_channel=True,
+    )
+
+    assert result.text == ""
+    assert result.reasoning_text == "thought"
+
+
+def test_literal_or_unclosed_think_markers_in_answer_are_not_reclassified(backend):
+    answer = "<think>literal answer text without a closing marker"
+    def request(command, payload, timeout=None, *, on_event=None):
+        on_event('data: {"choices":[{"delta":{"content":' + json.dumps(answer) + '}}]}\n\n')
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        thinking=True,
+        reasoning_channel=True,
+    )
+
+    assert result.text == answer
+    assert result.reasoning_text == ""
+
+
+def test_malformed_chat_sse_event_fails_without_fabricating_reasoning(backend):
+    def request(command, payload, timeout=None, *, on_event=None):
+        on_event("data: {not-json}\n\n")
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+
+    with pytest.raises(InferenceRequestError, match="invalid chat streaming event"):
+        backend.generate_messages(
+            [{"role": "user", "content": "Question"}],
+            reasoning_channel=True,
+            on_event=lambda channel, text: None,
+        )
