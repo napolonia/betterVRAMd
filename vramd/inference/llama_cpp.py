@@ -452,7 +452,12 @@ class LlamaCppBackend(InferenceBackend):
                         continue
                     if len(image_inputs) >= 4:
                         raise ImageInputError("At most 4 images are allowed per request.")
-                    image = load_image(str(part["path"]))
+                    try:
+                        image = load_image(str(part["path"]))
+                    except ImageInputError as exc:
+                        raise ImageInputError(
+                            f"Image '{part['path']}' changed after it was validated; attach it again."
+                        ) from exc
                     if image.mime_type != part["mime_type"] or image.size_bytes != part["size_bytes"]:
                         raise ImageInputError(
                             f"Image '{part['path']}' changed after it was validated; attach it again."
