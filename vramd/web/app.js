@@ -479,6 +479,9 @@
         : "");
       if (input) addText(detailBody, "p", "Input: " + String(input).slice(0, 320));
       addText(detailBody, "p", "Options: " + number(request.max_tokens) + " max tokens · temperature " + number(request.temperature) + " · top-p " + number(request.top_p) + " · priority " + number(request.priority));
+      if (request.result?.reasoning_text) {
+        addText(detailBody, "p", "Thinking: " + String(request.result.reasoning_text).slice(0, 420), "muted");
+      }
       if (request.result?.text) addText(detailBody, "p", "Output: " + String(request.result.text).slice(0, 420));
       if (request.error) addText(detailBody, "p", "Error: " + request.error, "request-error");
       if (request.cleanup_error) addText(detailBody, "p", "Cleanup error: " + request.cleanup_error, "request-error");
