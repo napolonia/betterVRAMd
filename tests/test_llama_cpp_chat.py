@@ -157,3 +157,102 @@ def test_backend_hides_incomplete_or_invalid_chat_capabilities(capabilities):
     backend._request = Mock(return_value={"chat_template_caps": capabilities})
 
     assert backend.get_chat_capabilities() is None
+
+
+
+def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backend):
+    events = []
+
+    def request(command, payload, timeout=None, *, on_event=None):
+        assert command == "chat_completion"
+        assert payload["stream"] is True
+        assert payload["chat_template_kwargs"] == {"enable_thinking": True}
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"think "},"finish_reason":null}]}\n\n')
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"through"}}]}\n\n')
+        on_event('data: {"choices":[{"delta":{"content":"answer"}}]}\n\n')
+        on_event('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        thinking=True,
+        on_event=lambda channel, text: events.append((channel, text)),
+    )
+
+    assert result.text == "answer"
+    assert result.reasoning_text == "think through"
+    assert result.finish_reason == "stop"
+    assert events == [
+        ("thinking", "think "),
+        ("thinking", "through"),
+        ("content", "answer"),
+    ]
+    assert backend._post_json.call_args_list[0] == call(
+        "/apply-template",
+        {
+            "messages": [{"role": "user", "content": "Question"}],
+            "chat_template_kwargs": {"enable_thinking": True},
+        },
+        None,
+    )
+
+
+def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
+    events = []
+
+    def request(command, payload, timeout=None, *, on_event=None):
+        assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"must not display"}}]}\n\n')
+        on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        thinking=False,
+        on_event=lambda channel, text: events.append((channel, text)),
+    )
+
+    assert result.text == "answer"
+    assert result.reasoning_text == ""
+    assert events == [("content", "answer")]
+
+
+def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
+    backend._request = Mock(return_value={
+        "choices": [{
+            "message": {
+                "content": "final",
+                "reasoning_content": "model-emitted reasoning",
+            },
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 4, "completion_tokens": 3},
+    })
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        thinking=True,
+    )
+
+    assert result.text == "final"
+    assert result.reasoning_text == "model-emitted reasoning"
+    assert result.prompt_tokens == 4
+    assert result.completion_tokens == 3
+    assert backend._request.call_args.args[0] == "chat_completion"
+    assert backend._request.call_args.args[1]["stream"] is False
