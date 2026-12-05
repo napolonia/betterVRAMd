@@ -2492,3 +2492,37 @@ the queue worker and manager are stopped.
 
 This handoff supersedes older NEXT ACTION notes above where they conflict.
 ===============================================================================
+
+
+===============================================================================
+LATEST SESSION HANDOFF — MANAGER/API READ AND SHUTDOWN SERIALIZATION
+===============================================================================
+
+COMPLETED:
+- API shutdown admission barrier and active-handler draining.
+- Manager component registration is atomic relative to start()/stop().
+- Manager status/configuration reads, model metadata lookup, resource
+  monitoring and full resource-budget calculation are serialized with
+  manager lifecycle transitions.
+- Added mock threaded regression coverage for registration/startup and
+  resource/status reads racing manager shutdown.
+
+VERIFICATION:
+- Focused manager/API tests: 88 passed.
+- Full Python suite: 239 passed.
+- Node request-history tests: 3 passed.
+- Dashboard/helper JavaScript syntax checks, Python compileall and
+  git diff --check passed.
+- Verified source commit:
+  fd045571f05e4cabe3912b64b3a330ecd8d998e0.
+- No build, llama-server process, model load, inference or CUDA/GPU operation.
+
+CURRENT POSITION:
+Continue the manager shutdown/restart review. Check remaining public methods
+for an actual lifecycle race before changing anything. In particular, keep
+the manager lock as the outer ownership boundary and avoid adding redundant
+locking where the scheduler or lifecycle controller already owns the state.
+Do not promote exploratory future ideas without explicit approval.
+
+This handoff supersedes older NEXT ACTION notes above where they conflict.
+===============================================================================
