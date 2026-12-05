@@ -1,0 +1,174 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+from vramd.models.llama_estimator import LlamaCppMemoryEstimator
+
+
+def make_estimator(tmp_path):
+    executable = tmp_path / "llama-fit-params"
+    executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    executable.chmod(0o755)
+    config = SimpleNamespace(
+        llama_fit_params=executable,
+        llama_server=tmp_path / "llama-server",
+        threads=8,
+    )
+    return LlamaCppMemoryEstimator(config), executable
+
+
+def write_input(path):
+    path.write_bytes(b"gguf-placeholder")
+    return path
+
+
+def test_parse_rows_separates_main_model_and_projector_components():
+    rows = LlamaCppMemoryEstimator._parse_rows(
+        "CUDA0 100 20 30\n"
+        "Host 200 0 0\n"
+        "MMProj CUDA0 50 5 10\n"
+        "MMProj Host 10 0 0\n"
+    )
+
+    assert [(row["device"], row["component"]) for row in rows] == [
+        ("CUDA0", "model"),
+        ("Host", "model"),
+        ("CUDA0", "mmproj"),
+        ("Host", "mmproj"),
+    ]
+    assert [row["total_mb"] for row in rows] == [150, 200, 65, 10]
+
+
+def test_estimate_passes_mmproj_and_reports_combined_and_projector_totals(
+    tmp_path, monkeypatch
+):
+    estimator, executable = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    mmproj = write_input(tmp_path / "mmproj.gguf")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "CUDA0 100 20 30\n"
+                "Host 200 0 0\n"
+                "MMProj CUDA0 50 5 10\n"
+                "MMProj Host 10 0 0\n"
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fake_run,
+    )
+    result = estimator.estimate(
+        model,
+        context_size=2048,
+        gpu_layers=8,
+        mmproj_path=mmproj,
+        parallel_requests=1,
+    )
+
+    command = captured["command"]
+    assert command[0] == str(executable)
+    assert command[command.index("--mmproj") + 1] == str(mmproj.resolve())
+    assert result["available"] is True
+    assert result["projector_included"] is True
+    assert result["estimated_vram_mb"] == 215
+    assert result["estimated_ram_mb"] == 210
+    assert result["projector_estimated_vram_mb"] == 65
+    assert result["projector_estimated_ram_mb"] == 10
+
+
+def test_estimate_without_mmproj_does_not_pass_projector_argument(
+    tmp_path, monkeypatch
+):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        return SimpleNamespace(
+            returncode=0,
+            stdout="CUDA0 100 20 30\nHost 200 0 0\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fake_run,
+    )
+    result = estimator.estimate(
+        model,
+        context_size=2048,
+        gpu_layers=8,
+    )
+
+    assert "--mmproj" not in captured["command"]
+    assert result["projector_included"] is True
+    assert result["projector_estimated_vram_mb"] is None
+    assert result["projector_estimated_ram_mb"] is None
+    assert result["estimated_vram_mb"] == 150
+    assert result["estimated_ram_mb"] == 200
+
+
+def test_missing_mmproj_returns_unavailable_without_running_helper(
+    tmp_path, monkeypatch
+):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    called = False
+
+    def fake_run(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("helper must not run for a missing projector")
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fake_run,
+    )
+    result = estimator.estimate(
+        model,
+        context_size=2048,
+        gpu_layers=8,
+        mmproj_path=tmp_path / "missing-mmproj.gguf",
+    )
+
+    assert result["available"] is False
+    assert result["projector_included"] is False
+    assert result["projector_estimated_vram_mb"] is None
+    assert called is False
+
+
+def test_missing_projector_rows_are_unknown_not_zero(
+    tmp_path, monkeypatch
+):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    mmproj = write_input(tmp_path / "mmproj.gguf")
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stdout="CUDA0 100 20 30\nHost 200 0 0\n",
+            stderr="",
+        ),
+    )
+    result = estimator.estimate(
+        model,
+        context_size=2048,
+        gpu_layers=8,
+        mmproj_path=mmproj,
+    )
+
+    assert result["projector_included"] is False
+    assert result["projector_estimated_vram_mb"] is None
+    assert result["projector_estimated_ram_mb"] is None
+    assert any("conservative projector file-size allowance" in warning
+               for warning in result["warnings"])
