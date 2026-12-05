@@ -46,6 +46,40 @@ def _query_integer(
     return value
 
 
+def _validate_chat_messages(messages: Any) -> list[dict[str, str]]:
+    """Validate the currently supported text-only chat message shape."""
+    if not isinstance(messages, list) or not messages:
+        raise ApiRequestError(400, "'messages' must be a non-empty list.")
+
+    supported_roles = {"system", "developer", "user", "assistant"}
+    normalized: list[dict[str, str]] = []
+    for index, message in enumerate(messages):
+        if not isinstance(message, dict):
+            raise ApiRequestError(400, f"Message {index} must be an object.")
+        if set(message) != {"role", "content"}:
+            raise ApiRequestError(
+                400,
+                "Only text messages with 'role' and 'content' are supported; "
+                "tool calls and multimodal content are not implemented.",
+            )
+        role = message.get("role")
+        content = message.get("content")
+        if role not in supported_roles:
+            raise ApiRequestError(
+                400,
+                f"Message {index} has an unsupported role. Use system, "
+                "developer, user or assistant.",
+            )
+        if not isinstance(content, str):
+            raise ApiRequestError(
+                400,
+                f"Message {index} content must be a plain text string; "
+                "multimodal content is not implemented.",
+            )
+        normalized.append({"role": role, "content": content})
+    return normalized
+
+
 def _json_value(value: Any) -> Any:
     """Convert manager snapshots into JSON-safe values."""
     if is_dataclass(value):
@@ -331,6 +365,10 @@ class BetterVRAMdAPI:
                     messages = payload.get("messages")
                     if (prompt is None) == (messages is None):
                         raise ApiRequestError(400, "Provide exactly one of 'prompt' or 'messages'.")
+                    if messages is not None:
+                        messages = _validate_chat_messages(messages)
+                    elif not isinstance(prompt, str) or not prompt.strip():
+                        raise ApiRequestError(400, "'prompt' must be a non-empty string.")
                     options = {
                         "max_tokens": payload.get("max_tokens", 512),
                         "temperature": payload.get("temperature", 0.7),
@@ -403,9 +441,7 @@ class BetterVRAMdAPI:
                 ):
                     raise ApiRequestError(400, "'stop' must be a string or list of strings.")
                 if path == "/v1/chat/completions":
-                    messages = payload.get("messages")
-                    if not isinstance(messages, list) or not messages:
-                        raise ApiRequestError(400, "'messages' must be a non-empty list.")
+                    messages = _validate_chat_messages(payload.get("messages"))
                     result = owner.manager.run(
                         model=model,
                         messages=messages,
