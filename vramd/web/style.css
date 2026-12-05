@@ -178,3 +178,13 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .chat-generation-grid label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
 .chat-generation-grid input, .chat-generation-grid select { width: 100%; min-width: 0; }
 @media (max-width: 620px) { .chat-generation-grid { grid-template-columns: 1fr; } }
+
+
+.residency-note { margin: 10px 0 0; line-height: 1.5; }
+.residency-detail, .worker-detail { display: block; margin-top: 4px; color: #b6d2a3; font-size: 10px; font-weight: 650; }
+.worker-detail { color: #b8c8dc; }
+.models-panel td { vertical-align: top; }
+.models-panel td .actions { min-width: 190px; }
+@media (max-width: 850px) {
+  .models-panel table { min-width: 900px; }
+}
