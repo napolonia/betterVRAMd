@@ -196,6 +196,7 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
     ("messages", "error_fragment"),
     [
         ([{"role": "tool", "content": "result"}], "unsupported role"),
+        ([{"role": ["user"], "content": "hello"}], "unsupported role"),
         ([{"role": "user", "content": [{"type": "text", "text": "hello"}]}], "plain text string"),
         ([{"role": "user", "content": "hello", "name": "client"}], "Only text messages"),
         ([{"role": "user"}], "Only text messages"),
