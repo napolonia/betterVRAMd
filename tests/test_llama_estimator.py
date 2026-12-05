@@ -36,6 +36,8 @@ def test_parse_rows_separates_main_model_and_projector_components():
         ("Host", "mmproj"),
     ]
     assert [row["total_mb"] for row in rows] == [150, 200, 65, 10]
+    assert "model_mb" not in rows[2]
+    assert "compute_mb" not in rows[2]
 
 
 def test_estimate_passes_mmproj_and_reports_combined_and_projector_totals(
