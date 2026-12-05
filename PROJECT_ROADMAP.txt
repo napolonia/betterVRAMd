@@ -2375,3 +2375,23 @@ mock/static verification pass for explicit approval.
   889c9364f9d8333dc6249f369bfff76daf7e19c7: **232 passed**.
 - No build, compile check, model load, inference or GPU operation was run.
 ===============================================================================
+
+===============================================================================
+2026-12-05 DASHBOARD — STABLE PAGINATED REQUEST HISTORY
+===============================================================================
+
+- Found a pagination edge case: after loading older request pages, new
+  submissions could shift the API's newest-page boundary. The old merge logic
+  retained only rows outside the refreshed first page, which could drop rows
+  that moved from the first page into the next page.
+- Added a small browser/Node-compatible request-history merge helper. It merges
+  all previously loaded rows with the latest server page by request ID, prefers
+  fresh server snapshots for duplicates, and sorts deterministically newest
+  first (request ID breaks equal timestamp ties).
+- Added Node unit tests for boundary shifts, snapshot replacement,
+  deduplication, ordering and malformed rows, plus Python API asset integration
+  assertions.
+- Tests have not yet been executed for this slice. No build, model load,
+  inference or GPU operation was run.
+===============================================================================
+
