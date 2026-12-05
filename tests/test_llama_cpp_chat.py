@@ -3,6 +3,7 @@
 These tests mock server communication and never start llama-server or load a model.
 """
 
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
