@@ -824,6 +824,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="manager-error"' in html
         assert 'id="load-older-requests"' in html
         assert 'src="/assets/request-history.js" defer' in html
+        assert 'src="/assets/streaming.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -892,6 +893,15 @@ def test_request_history_helper_asset_is_served(api_server):
         assert "function mergeRequestHistory" in source
         assert "module.exports = { mergeRequestHistory, buildConversationFromRequest }" in source
         assert "function buildConversationFromRequest" in source
+
+
+def test_streaming_helper_asset_is_served(api_server):
+    base = api_server[2]
+    with urllib.request.urlopen(base + "/assets/streaming.js", timeout=3) as response:
+        source = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "betterVRAMdConsumeSSE" in source
+        assert "response.body.getReader" in source
 
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):

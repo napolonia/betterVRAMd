@@ -752,7 +752,8 @@ class BetterVRAMdAPI:
                 parsed = urlsplit(self.path)
                 path = parsed.path.rstrip("/") or "/"
                 if method == "GET" and path in {
-                    "/", "/assets/app.js", "/assets/request-history.js", "/assets/style.css"
+                    "/", "/assets/app.js", "/assets/request-history.js",
+                    "/assets/streaming.js", "/assets/style.css"
                 }:
                     self._serve_static(path)
                     return
