@@ -3421,3 +3421,100 @@ NEXT APPLICATION FUNCTIONALITY:
 - Keep multimodal retained SLEEP 2.0 separate: its MTMD resource lifecycle
   remains unsupported and must not be enabled by removing existing guards.
 ===============================================================================
+
+
+
+===============================================================================
+MULTIMODAL IMAGE INPUT — IMPLEMENTATION CONTRACT (PLANNED)
+===============================================================================
+
+Scope of the first slice:
+- Core/backend and CLI only. No dashboard redesign, browser file upload or
+  public HTTP API media upload in this task.
+- Local image files supplied by the user; no remote URL fetching.
+- Initial formats: JPEG, PNG and WebP, detected from file bytes rather than
+  trusting the filename extension.
+- Initial safety limits: 8 MiB per image, at most 4 images per request, and
+  16 MiB aggregate decoded image bytes. The encoded IPC payload must remain
+  below the existing 32 MiB frame limit.
+- Reject unsupported, malformed, empty, unreadable and oversized files before
+  submitting inference. Do not silently resize or re-encode user images.
+- Image input requires a loaded model/projector configuration that advertises
+  image support. Fail clearly when the worker/model cannot process images.
+- Multimodal retained SLEEP 2.0 remains unsupported. Preserve every existing
+  MTMD sleep/wake safety guard; image inference must not bypass lifecycle
+  policy or trigger an attempt to retain unsupported multimodal state.
+
+Planned Python interfaces (names/signatures are the target contract; adjust
+only when source inspection demonstrates a concrete compatibility reason):
+
+1. vramd/inference/media.py
+   - ImageInput: immutable validated image value containing MIME type and
+     encoded payload, with source path retained only for diagnostics.
+   - load_image(path: str | Path, *, max_bytes: int = 8 * 1024 * 1024)
+     -> ImageInput
+   - image_to_data_url(image: ImageInput) -> str
+   - validate_image_inputs(images: Sequence[ImageInput], *,
+     max_images: int = 4,
+     max_total_bytes: int = 16 * 1024 * 1024) -> tuple[ImageInput, ...]
+   These functions must use bounded reads, detect MIME from file signatures,
+   reject symlinks/non-regular files where the platform permits a safe check,
+   and avoid loading an unbounded file before checking its size.
+
+2. Structured message contract
+   - Message content remains a string for text-only turns.
+   - Multimodal user content is an ordered sequence of typed parts:
+       {"type": "text", "text": "..."}
+       {"type": "image_url", "image_url": {"url": "data:<mime>;base64,..."}}
+   - Preserve role ordering and text/image order. Do not flatten images into
+     template text or pass data URLs through /apply-template.
+   - Widen scheduler/manager/backend message annotations and validation to
+     represent this content without weakening role or content validation.
+   - Keep image bytes out of request history/status/API response payloads.
+
+3. Backend and IPC
+   - LlamaCppBackend.generate_messages(...): retain the existing
+     apply-template + tokenize + completion path for text-only conversations;
+     route image-bearing conversations through native OpenAI-compatible chat
+     completions so llama.cpp performs MTMD parsing and chat-template handling.
+   - Add a private IPC command named "chat_completion", mapped to
+     server_routes.post_chat_completions at /v1/chat/completions.
+   - The initial image path is non-streaming; do not claim image token streaming.
+     Preserve request IDs, single-flight ownership, cancellation and normal
+     final response framing. Add streaming for this route only as a separate
+     later change after non-streaming route tests pass.
+   - Reject a multimodal request if the active server metadata says image input
+     is unavailable. Do not fall back to text-only completion.
+
+4. CLI
+   - vramd run --image PATH [--image PATH ...] PROMPT supports one or more
+     local images attached to the user turn.
+   - Interactive chat supports /image PATH to queue a validated image for the
+     next user message. Pending images are consumed by exactly one turn;
+     /clear clears conversation history and pending images.
+   - Existing text-only invocation and interactive commands remain compatible.
+   - Errors identify the offending path and reason without printing image data.
+
+5. Tests required before declaring the slice complete
+   - Image signature/MIME detection, bounded read, file size, aggregate count
+     and aggregate byte limits, malformed/truncated image rejection.
+   - Typed message normalization and preservation of text/image ordering.
+   - Text-only backend continues to use apply-template/tokenize/completion.
+   - Image backend uses chat_completion and constructs the expected OpenAI
+     content-part payload without invoking text-only template formatting.
+   - IPC command-to-route mapping, error/status propagation and cancellation.
+   - CLI repeated --image arguments, /image one-turn consumption, /clear,
+     and backwards-compatible text-only paths.
+   - Full Python suite, compileall, llama-server CUDA build and diff checks on
+     Commander. Do not run image inference or load a multimodal model unless
+     separately requested/approved.
+
+Explicitly deferred:
+- Browser image upload and dashboard changes.
+- Public HTTP API multipart/base64 upload.
+- Audio input/transcription and video.
+- Remote image URLs.
+- Image resize/crop/normalization policies.
+- Image-bearing request persistence/history.
+- Multimodal retained-model SLEEP 2.0 and GPU resource accounting.
+===============================================================================
