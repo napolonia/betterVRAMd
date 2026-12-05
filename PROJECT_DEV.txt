@@ -2824,3 +2824,23 @@ KNOWN LIMITATION / NEXT
   added regression tests await local execution.
 - No production code change; existing rollback retention behaviour is now
   covered at the manager boundary.
+
+
+2026-12-05 VERIFICATION — SHUTDOWN / LIFECYCLE REGRESSION SUITE
+================================================================
+- Fixed the unregister-safety test fixture to set
+  `controller.cache.list_cached.return_value = []`, ensuring the test
+  reaches the worker-stop failure path it is intended to exercise.
+- No production code change was required.
+- Focused validation:
+  `.venv/bin/python -m pytest -q tests/test_sleep_wake_lifecycle.py
+  tests/test_manager_module_lifecycle.py` — **64 passed**.
+- Full Python suite:
+  `.venv/bin/python -m pytest -q` — **124 passed**.
+- `.venv/bin/python -m compileall -q vramd tests` — passed.
+- `git diff --check` — passed.
+- Verification ran in the user's WSL environment through Desktop Commander.
+- No model was loaded, no inference was performed, and no CUDA/GPU
+  operation or real worker subprocess was started by this verification.
+- Current verified branch head: c478aa7
+  (Fix unregister safety test cache setup).
