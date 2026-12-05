@@ -347,13 +347,18 @@ class BetterVRAMdAPI:
                 return True
 
             def _body(self) -> dict[str, Any]:
-                raw_length = self.headers.get("Content-Length")
-                if raw_length is None:
+                transfer_encoding = self.headers.get_all("Transfer-Encoding", [])
+                if transfer_encoding:
+                    raise ApiRequestError(501, "Transfer-Encoding is not supported.")
+                content_lengths = self.headers.get_all("Content-Length", [])
+                if not content_lengths:
                     return {}
-                try:
-                    length = int(raw_length)
-                except ValueError as exc:
-                    raise ApiRequestError(400, "Invalid Content-Length.") from exc
+                if len(content_lengths) != 1:
+                    raise ApiRequestError(400, "Content-Length must be specified once.")
+                raw_length = content_lengths[0].strip()
+                if not raw_length.isascii() or not raw_length.isdigit():
+                    raise ApiRequestError(400, "Invalid Content-Length.")
+                length = int(raw_length)
                 if length < 0 or length > _MAX_BODY_BYTES:
                     raise ApiRequestError(413, "Request body is too large.")
                 try:

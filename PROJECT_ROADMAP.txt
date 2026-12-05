@@ -2664,3 +2664,16 @@ inference. Live worker/model/GPU validation remains separately gated.
   history tests: 3 passed. JS syntax, Python compileall and git diff --check
   passed.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API REQUEST FRAMING — REJECT AMBIGUOUS BODY BOUNDARIES
+===============================================================================
+
+- Request parser now rejects duplicate Content-Length, invalid non-decimal
+  lengths, and Transfer-Encoding (501; chunked transfer is unsupported).
+- Added raw-socket tests for duplicate Content-Length and chunked transfer
+  headers. Both reject before reading a body.
+- API focused tests: 62 passed; full Python suite: 248 passed; Node request
+  history tests: 3 passed. JS syntax, Python compileall and git diff --check
+  passed.
+===============================================================================

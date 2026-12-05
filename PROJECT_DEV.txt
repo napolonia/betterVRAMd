@@ -3751,3 +3751,25 @@ Keep live worker/model/GPU validation separately gated.
   Python compileall and git diff --check passed.
 - No inference worker, model process, build or GPU operation was started.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API REQUEST FRAMING — REJECT AMBIGUOUS BODY BOUNDARIES
+===============================================================================
+
+- Continued the HTTP request parser audit after adding bounded client socket
+  deadlines. The API previously accepted the first Content-Length value and
+  did not explicitly reject Transfer-Encoding, leaving ambiguous/unsupported
+  message framing to the base HTTP parser.
+- Request bodies now reject duplicate Content-Length headers, non-ASCII or
+  non-decimal lengths, and all Transfer-Encoding requests (501; chunked bodies
+  are not implemented). Existing maximum-body-size and socket-deadline checks
+  remain in force.
+- Added raw-socket regression coverage for duplicate Content-Length and
+  unsupported chunked transfer framing; both cases are rejected before any
+  request body is consumed.
+- API focused tests: **62 passed**.
+- Full Python suite: **248 passed**.
+- Node request-history tests: **3 passed**; dashboard/helper JavaScript syntax,
+  Python compileall and git diff --check passed.
+- No inference worker, model process, build or GPU operation was started.
+===============================================================================

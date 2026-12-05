@@ -1000,3 +1000,40 @@ def test_stalled_request_body_times_out_and_does_not_block_shutdown(api_server, 
         assert api._request_condition.wait_for(
             lambda: api._active_requests == 0, timeout=2
         )
+
+
+@pytest.mark.parametrize(
+    ("framing_headers", "expected_status"),
+    [
+        (b"Content-Length: 1\r\nContent-Length: 1\r\n", 400),
+        (b"Transfer-Encoding: chunked\r\n", 501),
+    ],
+)
+def test_api_rejects_ambiguous_or_unsupported_request_framing(
+    api_server, framing_headers, expected_status
+):
+    _, api, _ = api_server
+    host, port = api.address
+    client = socket.create_connection((host, port), timeout=2)
+    client.settimeout(2)
+    client.sendall(
+        b"POST /v1/requests HTTP/1.1\r\n"
+        b"Host: localhost\r\n"
+        b"Content-Type: application/json\r\n"
+        + framing_headers
+        + b"Connection: close\r\n\r\n"
+    )
+    try:
+        response = bytearray()
+        while chunk := client.recv(4096):
+            response.extend(chunk)
+    finally:
+        client.close()
+
+    assert bytes(response).startswith(
+        f"HTTP/1.0 {expected_status} ".encode("ascii")
+    )
+    with api._request_condition:
+        assert api._request_condition.wait_for(
+            lambda: api._active_requests == 0, timeout=2
+        )
