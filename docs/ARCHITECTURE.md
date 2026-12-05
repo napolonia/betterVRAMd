@@ -135,3 +135,138 @@ Remote image URLs, image streaming, audio/video input, and tool/function calling
 - Do not silently drop unsupported image content or claim a text-only fallback succeeded.
 - Treat uncertain sleep/wake state as quarantined; recover through full worker teardown.
 - Distinguish source implementation, mock verification, build verification, runtime verification, and hardware acceptance.
+
+
+## 9. System architecture and request flow
+
+The application follows an observe → decide → execute separation:
+
+- **Observe:** SystemMonitor and GPUMonitor collect passive measurements. They do not load models or make lifecycle decisions.
+- **Decide:** VRAMDManager combines measurements, configured limits/reserves, GGUF metadata, the model estimator, projector compatibility information, and ModelLayerSelector output.
+- **Execute:** LifecycleController selects or creates the model's worker, WorkerProcess owns the subprocess, and LlamaCppBackend/WorkerIPCClient communicate with it.
+
+The high-level request path is:
+
+~~~text
+CLI / Browser Dashboard / Optional Application HTTP API
+                         |
+                         v
+                    VRAMDManager
+                         |
+        +----------------+----------------+
+        |                |                |
+        v                v                v
+   Monitoring       ModelRegistry    InferenceScheduler
+        |                |                |
+        +-------- ResourceBudget --------+
+                         |
+                         v
+                LifecycleController
+                         |
+                +--------+---------+
+                |                  |
+                v                  v
+          WorkerPool          Model metadata,
+                |             estimator, selector,
+                v             mmap manager
+          WorkerProcess
+                |
+                v
+       Private AF_UNIX IPC
+                |
+                v
+       Custom llama.cpp worker
+                |
+                v
+       llama_model / context / CUDA VMM
+~~~
+
+The optional public application HTTP API and the private worker IPC are different interfaces. The public API delegates to VRAMDManager; the private IPC is only the manager-to-worker control/data channel.
+
+The package and file-level structure is maintained in [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md). Current defaults and environment overrides are maintained in [CONFIGURATION.md](CONFIGURATION.md).
+
+## 10. Memory and storage model
+
+These memory domains must not be conflated:
+
+1. **Permanent model storage:** original GGUF and mmproj files on SSD/HDD.
+2. **OS filesystem page cache:** operating-system-managed cached file pages. The application cannot guarantee their residency or retention.
+3. **Application mmap mapping:** a read-only file mapping tracked by RAMCacheManager. A mapping does not imply that every page is resident.
+4. **Active host allocations:** runtime allocations owned by the worker, including context-side buffers.
+5. **SLEEP 2.0 VMM backup:** explicit pageable-RAM copies of eligible GPU model-weight buffer contents. These are application/backend-owned backups, not OS page-cache pages.
+6. **Active VRAM allocations:** mapped CUDA VMM model weights, context/KV/compute allocations, projector/MTMD allocations, and CUDA runtime overhead.
+
+The custom VMM backup is what allows eligible GPU model weights to survive while physical VRAM backing is released. It is not a permanent second model repository: the original GGUF remains the source of truth, and a full worker unload destroys retained VMM backups.
+
+The application must not indiscriminately pin model pages, clear useful page cache, or claim that closing an mmap mapping evicts the corresponding cached pages.
+
+## 11. Canonical SLEEP 2.0 / WAKE lifecycle
+
+SLEEP 2.0 is the custom betterVRAMd/llama.cpp VMM lifecycle. It is **not** llama.cpp's built-in HTTP \`/internal/sleep\` idle-sleep mechanism. betterVRAMd decides when to request the transition; the worker owns and executes all model/context/CUDA operations.
+
+### 11.1 Eligibility and policy
+
+- Only a running, healthy worker with eligible CUDA VMM model-weight buffers can use retained SLEEP 2.0.
+- CPU-only placements have no VMM-backed GPU weights and are fully unloaded instead.
+- A request failure/timeout does not proceed to SLEEP. The worker is quarantined and fully unloaded because inference may still be running or cancelling.
+- A successful request is followed by manager-controlled SLEEP 2.0.
+- A model switch first sleeps the previous eligible model (or unloads it if CPU-only/unsupported/failed), then obtains a fresh resource snapshot for the target model.
+- The worker pool may retain a bounded number of confirmed sleeping workers. Only confirmed, healthy sleepers are LRU-eviction candidates.
+
+### 11.2 SLEEP sequence
+
+1. **Request boundary:** VRAMDManager completes request bookkeeping and asks LifecycleController to sleep the model.
+2. **Eligibility check:** LifecycleController verifies the model's placement and worker state. A CPU-only model is unloaded rather than sent to VMM sleep.
+3. **Private IPC:** WorkerProcess sends the versioned \`sleep\` command over the command channel. The worker remains the sole owner of its model and device resources.
+4. **Idle/server coordination:** llama.cpp serializes the transition at an idle server boundary. Slot-local state, batches and prompt-cache state are cleared before their owning contexts are destroyed.
+5. **Multimodal teardown:** if an mmproj/MTMD context is configured, its slot-local audio/TTS/realtime state and MTMD-owned projector/auxiliary resources are released in the safe ownership order. Projector weights are not currently custom-VMM-backed.
+6. **Context teardown:** the main inference context and its KV/compute allocations are destroyed while the main llama_model remains alive.
+7. **VMM prepare phase:** the custom VMM layer discovers eligible CUDA model WEIGHTS buffers, checks aggregate host-memory capacity, synchronizes them, allocates pageable-RAM backups, and copies their logical contents.
+8. **VMM commit phase:** only after preparation succeeds does it unmap and release the physical VRAM backing for the eligible buffers. Reserved virtual addresses and model/VMM objects remain.
+9. **Transaction outcome:** if any prepare/commit step fails, the worker attempts rollback/reconciliation. If the full model cannot be restored to a known safe state, the operation fails and the worker is quarantined.
+10. **Sleeping confirmation:** only after all required teardown and VMM operations succeed does the worker report SLEEP success. The process and main model object remain alive; eligible model-weight contents reside in pageable RAM backups, and physical VRAM backing/context allocations have been released.
+
+### 11.3 WAKE sequence
+
+1. **Request boundary:** a later request resolves the same registered model. LifecycleController recognizes its retained sleeping worker.
+2. **Manager admission:** betterVRAMd takes current resource measurements and checks the retained placement against the current RAM/VRAM budgets and configured reserves. It does not assume the previous request's resource snapshot is still valid.
+3. **Private IPC:** WorkerProcess sends the versioned \`wake\` command over the command channel.
+4. **Worker-side preflight:** llama.cpp performs authoritative checks using the retained model/context requirements, configured caps/reserves, and actual host/device availability. A manager estimate is advisory and cannot guarantee later allocations.
+5. **VMM restore:** the worker allocates/maps physical backing at the original reserved virtual addresses and copies the pageable-RAM backups back into the GPU buffers. Backups are released only after successful restoration.
+6. **Context reconstruction:** the main inference context and dependent server resources (including slots, KV/compute allocations and server state) are recreated.
+7. **Multimodal reconstruction:** when an mmproj is configured, MTMD is reinitialized from the original projector path and its capabilities/slots are rebuilt. Projector/auxiliary weights are reloaded from disk rather than restored through custom VMM.
+8. **Awake confirmation:** the worker reports success only after the main model, context, server state and configured MTMD resources are ready. The manager then permits inference.
+9. **Failure recovery:** llama.cpp may perform one bounded retry only when the failed state is explicitly known to be safe and reconciliation succeeded. Otherwise it reports failure; betterVRAMd quarantines and fully unloads the worker before attempting a normal load/reload under a fresh resource budget. No inference is allowed against uncertain state.
+
+### 11.4 Full unload and shutdown
+
+Full unload is different from SLEEP 2.0:
+
+- Stop the entire worker process group and confirm it has exited.
+- Only after process-group exit is confirmed, release the worker's backend/IPC ownership and the application's mmap mapping.
+- Destroy any remaining VMM backups and auxiliary resources as part of worker teardown.
+- Keep the model registered unless the user explicitly unregisters it.
+- Treat process termination and observed GPU memory reclamation as separate facts.
+
+Full unload is required for explicit unload, model switching when retention is not appropriate, application shutdown, CPU-only placements, and failed/uncertain sleep or wake transitions. If process shutdown cannot be confirmed, retain process/model ownership and block unsafe reuse.
+
+### 11.5 State summary
+
+| State | Worker process | Main model object | Main context/KV/compute | Eligible GPU weight backing |
+| --- | --- | --- | --- | --- |
+| Registered | absent | absent | absent | absent |
+| Loading | starting | being created | being created | being mapped |
+| Awake | running | retained | active | mapped in VRAM |
+| Sleeping | running | retained | destroyed | unmapped; backup in pageable RAM |
+| Quarantined | tracked until stopped | state uncertain | state uncertain | do not reuse |
+| Unloaded | exited | destroyed | destroyed | destroyed |
+
+The low-level CUDA VMM transaction, server/context ownership, MTMD details, and private dispatcher implementation are documented separately in the [llama.cpp VMM architecture](https://github.com/napolonia/llama.cpp/blob/bettervramd-vmm/docs/bettervramd-vmm/ARCHITECTURE.md).
+
+## 12. Startup and shutdown behavior
+
+Application startup may initialize configuration, registry, monitoring, scheduler and API/dashboard components. It must not load a model, start an inference worker, or allocate GPU model memory merely because the application starts.
+
+Model registration persists independently of inference. The first inference request performs resource admission and starts the worker only when required.
+
+Application shutdown asks all retained/active workers to stop, verifies process-group exit, and only then clears model mappings. A shutdown error must remain visible; the manager must not discard ownership references to a process that may still be alive.
