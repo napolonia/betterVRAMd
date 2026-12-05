@@ -34,7 +34,7 @@ This document is the current status source. A feature is not considered verified
 | Browser image attachments | Source implemented; browser validation pending | Local files, previews/removal, image-only turns; image-bearing history is not restored after page reload. |
 | Request queue/history | Implemented and tested in earlier baseline | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
-| Model-provided thinking/final channel separation | Not implemented | Planned: preserve explicit reasoning-channel metadata through worker/API/UI and display it separately from the final answer. Models without a native channel remain answer-only. | 
+| Model-provided thinking/final channel separation and Thinking toggle | Not implemented | Planned: preserve explicit reasoning-channel metadata through worker/API/UI, display it separately from the final answer, and provide a capability-aware per-request Thinking toggle only where the model/template can genuinely switch modes. | 
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
