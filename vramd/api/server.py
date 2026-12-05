@@ -1,0 +1,340 @@
+"""Application-facing HTTP API for betterVRAMd.
+
+The API is deliberately a thin adapter: all stateful operations are delegated
+to VRAMDManager so resource budgeting and worker lifecycle remain centralized.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from dataclasses import asdict, is_dataclass
+from enum import Enum
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlsplit
+
+from vramd.core.config import VRAMdConfig
+from vramd.core.manager import VRAMdManager
+
+logger = logging.getLogger(__name__)
+_MAX_BODY_BYTES = 1024 * 1024
+
+
+def _json_value(value: Any) -> Any:
+    """Convert manager snapshots into JSON-safe values."""
+    if is_dataclass(value):
+        return _json_value(asdict(value))
+    if isinstance(value, dict):
+        return {str(key): _json_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_value(item) for item in value]
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, Path):
+        return str(value)
+    if hasattr(value, "model_dump"):
+        return _json_value(value.model_dump(mode="json"))
+    if hasattr(value, "__dict__"):
+        return _json_value(vars(value))
+    return value
+
+
+class ApiRequestError(Exception):
+    """An HTTP error with a safe, user-facing message."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+class BetterVRAMdHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+class BetterVRAMdAPI:
+    """Threaded HTTP API bound to an existing application manager."""
+
+    def __init__(
+        self,
+        manager: VRAMdManager,
+        config: VRAMdConfig | None = None,
+        *,
+        host: str | None = None,
+        port: int | None = None,
+    ):
+        self.manager = manager
+        self.config = config or manager.config
+        self.host = host or self.config.api_host
+        self.port = self.config.api_port if port is None else port
+        self._server: BetterVRAMdHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self._token = self._read_api_token()
+
+    def _read_api_token(self) -> str | None:
+        if not self.config.api_authentication:
+            return None
+        token_path = self.config.api_api_key_file
+        if token_path is None:
+            raise ValueError(
+                "API authentication is enabled but api_api_key_file is not configured."
+            )
+        try:
+            token = token_path.expanduser().read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"Unable to read API key file: {exc}") from exc
+        if not token:
+            raise ValueError("The configured API key file is empty.")
+        return token
+
+    @property
+    def address(self) -> tuple[str, int] | None:
+        if self._server is None:
+            return None
+        host, port = self._server.server_address[:2]
+        return str(host), int(port)
+
+    def start(self) -> None:
+        if self._server is not None:
+            return
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "betterVRAMdAPI/0.1"
+
+            def log_message(self, fmt: str, *args: Any) -> None:
+                logger.info("API %s - %s", self.address_string(), fmt % args)
+
+            def _send(self, status: int, payload: Any) -> None:
+                body = json.dumps(
+                    _json_value(payload),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _authorized(self) -> bool:
+                if owner._token is None:
+                    return True
+                supplied = self.headers.get("Authorization", "")
+                expected = f"Bearer {owner._token}"
+                import hmac
+                if not hmac.compare_digest(supplied, expected):
+                    self._send(401, {"error": {"message": "Unauthorized"}})
+                    return False
+                return True
+
+            def _body(self) -> dict[str, Any]:
+                raw_length = self.headers.get("Content-Length")
+                if raw_length is None:
+                    raise ApiRequestError(411, "Content-Length is required.")
+                try:
+                    length = int(raw_length)
+                except ValueError as exc:
+                    raise ApiRequestError(400, "Invalid Content-Length.") from exc
+                if length < 0 or length > _MAX_BODY_BYTES:
+                    raise ApiRequestError(413, "Request body is too large.")
+                raw = self.rfile.read(length)
+                try:
+                    payload = json.loads(raw.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise ApiRequestError(400, "Request body must be valid JSON.") from exc
+                if not isinstance(payload, dict):
+                    raise ApiRequestError(400, "Request body must be a JSON object.")
+                return payload
+
+            def _dispatch(self, method: str) -> None:
+                if not self._authorized():
+                    return
+                parsed = urlsplit(self.path)
+                path = parsed.path.rstrip("/") or "/"
+                try:
+                    if method == "GET":
+                        result = self._get(path)
+                    else:
+                        result = self._post(path, self._body())
+                    self._send(200 if method == "GET" else 200, result)
+                except ApiRequestError as exc:
+                    self._send(exc.status, {"error": {"message": str(exc)}})
+                except (ValueError, TypeError) as exc:
+                    self._send(400, {"error": {"message": str(exc)}})
+                except FileNotFoundError as exc:
+                    self._send(404, {"error": {"message": str(exc)}})
+                except KeyError as exc:
+                    self._send(404, {"error": {"message": str(exc)}})
+                except RuntimeError as exc:
+                    self._send(409, {"error": {"message": str(exc)}})
+                except Exception:
+                    logger.exception("Unhandled API request failure")
+                    self._send(500, {"error": {"message": "Internal server error"}})
+
+            def _get(self, path: str) -> Any:
+                if path in {"/health", "/v1/health"}:
+                    return {"status": "ok"}
+                if path == "/v1/status":
+                    return owner.manager.get_status()
+                if path == "/v1/resources":
+                    return owner.manager.get_resource_status()
+                if path == "/v1/resource-budget":
+                    return owner.manager.get_resource_budget()
+                if path == "/v1/models":
+                    return {"data": owner.manager.list_models()}
+                if path == "/v1/queue":
+                    return owner.manager.get_queue_status()
+                if path == "/v1/requests":
+                    return {"data": owner.manager.list_requests()}
+                if path == "/v1/config":
+                    config = owner.manager.get_config()
+                    config.pop("api_api_key_file", None)
+                    config.pop("server_api_key_file", None)
+                    return config
+                if path.startswith("/v1/models/"):
+                    name = unquote(path[len("/v1/models/"):])
+                    if not name or "/" in name:
+                        raise ApiRequestError(400, "Invalid model name.")
+                    return owner.manager.get_model_info(name)
+                raise ApiRequestError(404, "Endpoint not found.")
+
+            def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/models":
+                    model_path = payload.get("path")
+                    if not isinstance(model_path, str) or not model_path.strip():
+                        raise ApiRequestError(400, "'path' must be a non-empty string.")
+                    model = owner.manager.register_model(
+                        model_path,
+                        mmproj_path=payload.get("mmproj_path"),
+                    )
+                    return {"data": model}
+                if path == "/v1/models/default":
+                    name = payload.get("name")
+                    if not isinstance(name, str) or not name.strip():
+                        raise ApiRequestError(400, "'name' must be a non-empty string.")
+                    return {"default_model": owner.manager.set_default_model(name)}
+                if path == "/v1/models/load":
+                    name = payload.get("name")
+                    gpu = payload.get("gpu")
+                    force = payload.get("force", False)
+                    if name is not None and not isinstance(name, str):
+                        raise ApiRequestError(400, "'name' must be a string.")
+                    if not isinstance(force, bool):
+                        raise ApiRequestError(400, "'force' must be a boolean.")
+                    return {"loaded_model": owner.manager.load_model(name, gpu, force=force)}
+                if path == "/v1/models/unload":
+                    name = payload.get("name")
+                    if name is not None and not isinstance(name, str):
+                        raise ApiRequestError(400, "'name' must be a string.")
+                    return {"unloaded_model": owner.manager.unload_model(name)}
+                if path in {"/v1/chat/completions", "/v1/completions"}:
+                    return self._completion(path, payload)
+                if path.startswith("/v1/requests/") and path.endswith("/cancel"):
+                    raw_id = path[len("/v1/requests/"):-len("/cancel")].strip("/")
+                    try:
+                        request_id = int(raw_id)
+                    except ValueError as exc:
+                        raise ApiRequestError(400, "Invalid request ID.") from exc
+                    owner.manager.cancel_request(request_id)
+                    return {"cancelled": request_id}
+                raise ApiRequestError(404, "Endpoint not found.")
+
+            def _completion(self, path: str, payload: dict[str, Any]) -> Any:
+                model = payload.get("model")
+                max_tokens = payload.get("max_tokens", payload.get("max_completion_tokens", 512))
+                temperature = payload.get("temperature", 0.7)
+                top_p = payload.get("top_p", 0.95)
+                stop = payload.get("stop")
+                if isinstance(stop, str):
+                    stop = [stop]
+                if stop is not None and (
+                    not isinstance(stop, list)
+                    or not all(isinstance(item, str) and item for item in stop)
+                ):
+                    raise ApiRequestError(400, "'stop' must be a string or list of strings.")
+                if path == "/v1/chat/completions":
+                    messages = payload.get("messages")
+                    if not isinstance(messages, list) or not messages:
+                        raise ApiRequestError(400, "'messages' must be a non-empty list.")
+                    result = owner.manager.run(
+                        model=model,
+                        messages=messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        top_p=top_p,
+                        stop=stop,
+                        timeout=payload.get("timeout"),
+                        force=payload.get("force", False),
+                    )
+                else:
+                    prompt = payload.get("prompt")
+                    if not isinstance(prompt, str) or not prompt.strip():
+                        raise ApiRequestError(400, "'prompt' must be a non-empty string.")
+                    result = owner.manager.run(
+                        model=model,
+                        prompt=prompt,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        top_p=top_p,
+                        stop=stop,
+                        timeout=payload.get("timeout"),
+                        force=payload.get("force", False),
+                    )
+                return {
+                    "id": "bettervramd-completion",
+                    "object": "chat.completion" if path.endswith("chat/completions") else "text_completion",
+                    "model": model or owner.manager.get_default_model(),
+                    "choices": [{
+                        "index": 0,
+                        "message": {"role": "assistant", "content": result.text}
+                        if path.endswith("chat/completions") else None,
+                        "text": result.text,
+                        "finish_reason": result.finish_reason or "stop",
+                    }],
+                    "usage": {
+                        "prompt_tokens": result.prompt_tokens,
+                        "completion_tokens": result.completion_tokens,
+                        "total_tokens": (
+                            result.prompt_tokens + result.completion_tokens
+                            if result.prompt_tokens is not None and result.completion_tokens is not None
+                            else None
+                        ),
+                    },
+                }
+
+            def do_GET(self) -> None:
+                self._dispatch("GET")
+
+            def do_POST(self) -> None:
+                self._dispatch("POST")
+
+        self._server = BetterVRAMdHTTPServer((self.host, self.port), Handler)
+        self._thread = threading.Thread(
+            target=self._server.serve_forever,
+            name="bettervramd-api",
+            daemon=True,
+        )
+        self._thread.start()
+        logger.info("betterVRAMd API listening on %s:%s", *self.address)
+
+    def stop(self) -> None:
+        server, thread = self._server, self._thread
+        if server is None:
+            return
+        self._server = None
+        self._thread = None
+        server.shutdown()
+        server.server_close()
+        if thread is not None:
+            thread.join(timeout=5)
+
+    def __enter__(self) -> "BetterVRAMdAPI":
+        self.start()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.stop()
