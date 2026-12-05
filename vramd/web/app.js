@@ -468,6 +468,27 @@
     }
   }
 
+  async function waitForRequest(requestId, statusNode) {
+    const deadline = Date.now() + 15 * 60 * 1000;
+    while (Date.now() < deadline) {
+      const request = await api("/v1/requests/" + encodeURIComponent(requestId));
+      if (request.status === "completed") {
+        if (typeof request.result?.text !== "string") {
+          throw new Error("The completed request did not contain a text result.");
+        }
+        return request.result.text;
+      }
+      if (request.status === "failed") throw new Error(request.error || "Inference request failed.");
+      if (request.status === "cancelled") throw new Error("Inference request was cancelled.");
+      const phase = String(request.phase || request.status || "queued").replaceAll("_", " ");
+      statusNode.textContent = phase === "queued"
+        ? "Waiting in the inference queue…"
+        : phase.charAt(0).toUpperCase() + phase.slice(1) + "…";
+      await new Promise((resolve) => window.setTimeout(resolve, 750));
+    }
+    throw new Error("Timed out while waiting for the inference request. The request may still be running in the queue.");
+  }
+
   function appendMessage(role, content) {
     const area = byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
@@ -694,10 +715,14 @@
     modelPicker.disabled = true;
     clearButton.disabled = true;
     chatStatus.hidden = false;
-    chatStatus.textContent = "Processing request. The first load or a model wake can take a while; this chat does not stream partial output yet.";
+    chatStatus.textContent = "Submitting request…";
     byId("chat-messages").setAttribute("aria-busy", "true");
     try {
-      const payload = await api("/v1/chat/completions", {
+      const queue = await api("/v1/queue");
+      if (!queue.worker_enabled) {
+        throw new Error("The API queue worker is disabled; queued chat requests cannot be processed.");
+      }
+      const submitted = await api("/v1/requests", {
         method: "POST",
         body: JSON.stringify({
           ...(model ? { model } : {}),
@@ -705,8 +730,9 @@
           max_tokens: 512,
         }),
       });
-      const answer = payload.choices?.[0]?.message?.content;
-      if (typeof answer !== "string") throw new Error("The API response did not contain an assistant message.");
+      const requestId = submitted.data?.request_id;
+      if (!Number.isInteger(requestId)) throw new Error("The API did not return a valid inference request ID.");
+      const answer = await waitForRequest(requestId, chatStatus);
       appendMessage("assistant", answer);
       chatHistory = [...context.messages, { role: "assistant", content: answer }];
       await refresh();

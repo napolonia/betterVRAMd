@@ -822,6 +822,11 @@ class VRAMdManager:
 
         return self.scheduler.get_status()
 
+    def get_request(self, request_id: int) -> InferenceRequest:
+        """Return one scheduler-owned request snapshot by ID."""
+
+        return self.scheduler.get_request(request_id)
+
     def list_requests(self) -> list[InferenceRequest]:
         """Return snapshots of registered inference requests."""
 

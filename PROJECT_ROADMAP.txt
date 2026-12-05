@@ -2714,3 +2714,26 @@ Next: continue API boundary audit, then manager/lifecycle synchronization
 review. Maintain mock-first verification and keep real worker/model/GPU tests
 separately gated.
 ===============================================================================
+
+===============================================================================
+2026-12-05 QUEUE-DRIVEN BROWSER CHAT — IMPLEMENTED
+===============================================================================
+
+Browser chat now submits through the existing inference queue and polls a
+request-specific status endpoint. The scheduler remains authoritative for
+request state; the dashboard shows the request's lifecycle phase and final
+result/error. This removes the synchronous HTTP wait from the browser chat
+path, but does not yet stream generated tokens. The OpenAI-compatible
+synchronous completion endpoint remains available.
+
+Implementation files: vramd/core/manager.py, vramd/api/server.py,
+vramd/web/app.js. Mock API tests cover request snapshot retrieval and invalid
+or unknown IDs. Full suite and commit handoff are being finalized.
+===============================================================================
+
+FINAL VERIFICATION:
+- Full Python suite: **255 passed**.
+- API tests: **69 passed**; Node request-history tests: **3 passed**.
+- JavaScript syntax, Python compileall and git diff --check passed.
+- No worker/model/GPU runtime operation was performed.
+===============================================================================

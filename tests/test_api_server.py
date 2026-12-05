@@ -47,6 +47,13 @@ class FakeManager:
     def get_queue_status(self):
         return {"queued": 0, "running": 0}
 
+    def get_request(self, request_id):
+        requests = getattr(self, "requests", [])
+        for request in requests:
+            if getattr(request, "request_id", None) == request_id:
+                return request
+        raise KeyError(f"Unknown request: {request_id}")
+
     def list_requests(self):
         return getattr(self, "requests", [])
 
@@ -430,6 +437,38 @@ def test_api_authentication_key_path_loads_from_toml(tmp_path):
     assert config.api_authentication is True
     assert config.api_api_key_file == key_file
 
+def test_get_request_endpoint_returns_one_request_snapshot(api_server):
+    manager, api, base = api_server
+    manager.requests = [
+        InferenceRequest(
+            request_id=17, model_name="demo", prompt="hello",
+            status=RequestStatus.RUNNING, phase="generating",
+        )
+    ]
+    status, payload = request_json(base + "/v1/requests/17")
+    assert status == 200
+    assert payload["request_id"] == 17
+    assert payload["model_name"] == "demo"
+    assert payload["status"] == "running"
+    assert payload["phase"] == "generating"
+
+
+@pytest.mark.parametrize("request_path", [
+    "/v1/requests/nope", "/v1/requests/-1", "/v1/requests/+1",
+    "/v1/requests/1/extra"
+])
+def test_get_request_endpoint_rejects_invalid_ids(api_server, request_path):
+    status, payload = request_json(api_server[2] + request_path)
+    assert status == 400
+    assert "request ID" in payload["error"]["message"]
+
+
+def test_get_request_endpoint_returns_404_for_unknown_request(api_server):
+    status, payload = request_json(api_server[2] + "/v1/requests/999")
+    assert status == 404
+    assert "Unknown request" in payload["error"]["message"]
+
+
 def test_request_cancellation_route_accepts_empty_body(api_server):
     manager, api, base = api_server
 
@@ -603,7 +642,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
     with urllib.request.urlopen(base + "/assets/app.js", timeout=3) as response:
         script = response.read().decode("utf-8")
         assert response.status == 200
-        assert "chat/completions" in script
+        assert 'api("/v1/requests"' in script
+        assert 'api("/v1/requests/"' in script
+        assert "waitForRequest" in script
         assert "resource-budget" in script
         assert "mergeRequestHistory(requestRows, newestRequests)" in script
         assert 'actionButton("Inspect", "inspect", name)' in script
@@ -631,7 +672,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'let modelActionInProgress = false' in script
         assert 'messages: context.messages' in script
         assert 'chatContextSize = Math.max(512, number(config.context_size) || 2048)' in script
-        assert 'chatStatus.textContent = "Processing request.' in script
+        assert 'chatStatus.textContent = "Submitting request…"' in script
         assert 'aria-busy", "true"' in script
         html_ids = set(re.findall(r'\bid="([^"]+)"', html))
         script_ids = set(re.findall(r'byId\("([^"]+)"\)', script))

@@ -460,6 +460,12 @@ class BetterVRAMdAPI:
                         "worker_error_at": worker_error_at,
                     })
                     return queue
+                if path.startswith("/v1/requests/"):
+                    raw_id = path[len("/v1/requests/"):].strip("/")
+                    if not raw_id or "/" in raw_id or not raw_id.isascii() or not raw_id.isdecimal():
+                        raise ApiRequestError(400, "Invalid request ID.")
+                    request_id = int(raw_id, 10)
+                    return owner.manager.get_request(request_id)
                 if path == "/v1/requests":
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
