@@ -5147,3 +5147,31 @@ Verification:
 - Live WSL acceptance after environment recovery must prove that pool VMM is
   disabled while custom model-weight SLEEP/WAKE still releases/restores VRAM.
 ===============================================================================
+
+
+===============================================================================
+CUDA POOL VMM ISOLATION OPTION — SOURCE IMPLEMENTED — 2026-12-05
+===============================================================================
+
+Implemented on llama.cpp branch bettervramd-vmm:
+- Added CMake option GGML_CUDA_NO_POOL_VMM (default OFF).
+- When enabled, ggml_cuda_pool_vmm is excluded and
+  ggml_backend_cuda_context::new_pool_for_device() selects the existing
+  cudaMalloc-based ggml_cuda_pool_leg.
+- The custom ggml_cuda_vmm_buffer implementation and its model-weight
+  prepare/commit/rollback/wake APIs remain gated by GGML_USE_VMM, not by
+  GGML_CUDA_NO_POOL_VMM.
+- The broad GGML_CUDA_NO_VMM option remains unchanged and still disables all
+  CUDA VMM behavior.
+- The new option is opt-in and does not change default builds.
+
+Verification status:
+- Source changes are present on the fork branch.
+- A separate build was attempted with GGML_CUDA_NO_POOL_VMM=ON and
+  GGML_CUDA_NO_VMM=OFF, but CUDA compiler ABI detection entered uninterruptible
+  DXG I/O while the WSL GPU-PV interface was already unhealthy. The build
+  could not be completed; no compile success is claimed.
+- Re-run the alternate build and test-cuda-vmm-fault after WSL GPU-PV recovery.
+- Hardware acceptance must verify that the legacy temporary allocator pool
+  works while custom model-weight VMM SLEEP/WAKE still releases/restores VRAM.
+===============================================================================
