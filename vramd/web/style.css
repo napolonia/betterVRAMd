@@ -153,3 +153,6 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .request-error { color: #ffaaaa; }
 @media (max-width: 900px) { .config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .config-grid { grid-template-columns: 1fr; } .config-actions { align-items: stretch; flex-direction: column; } .queue-summary { grid-template-columns: repeat(3, 1fr); } }
+
+.load-older { display: block; width: 100%; margin-top: 10px; }
+.load-older[hidden] { display: none; }

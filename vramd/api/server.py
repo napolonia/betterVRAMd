@@ -14,13 +14,36 @@ from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import VRAMdManager
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 1024 * 1024
+
+
+def _query_integer(
+    query: str,
+    name: str,
+    default: int,
+    minimum: int,
+    maximum: int | None = None,
+) -> int:
+    values = parse_qs(query, keep_blank_values=True).get(name)
+    if values is None:
+        return default
+    if len(values) != 1:
+        raise ApiRequestError(400, f"'{name}' must be specified once.")
+    try:
+        value = int(values[0].strip(), 10)
+    except ValueError as exc:
+        raise ApiRequestError(400, f"'{name}' must be an integer.") from exc
+    if value < minimum or (maximum is not None and value > maximum):
+        if maximum is None:
+            raise ApiRequestError(400, f"'{name}' must be at least {minimum}.")
+        raise ApiRequestError(400, f"'{name}' must be between {minimum} and {maximum}.")
+    return value
 
 
 def _json_value(value: Any) -> Any:
@@ -214,7 +237,7 @@ class BetterVRAMdAPI:
                     return
                 try:
                     if method == "GET":
-                        result = self._get(path)
+                        result = self._get(path, parsed.query)
                     elif method == "POST":
                         result = self._post(path, self._body())
                     elif method == "DELETE":
@@ -238,7 +261,7 @@ class BetterVRAMdAPI:
                     logger.exception("Unhandled API request failure")
                     self._send(500, {"error": {"message": "Internal server error"}})
 
-            def _get(self, path: str) -> Any:
+            def _get(self, path: str, query: str = "") -> Any:
                 if path in {"/health", "/v1/health"}:
                     return {"status": "ok"}
                 if path == "/v1/status":
@@ -252,7 +275,29 @@ class BetterVRAMdAPI:
                 if path == "/v1/queue":
                     return owner.manager.get_queue_status()
                 if path == "/v1/requests":
-                    return {"data": owner.manager.list_requests()}
+                    limit = _query_integer(query, "limit", 50, 1, 200)
+                    offset = _query_integer(query, "offset", 0, 0)
+                    requests = owner.manager.list_requests()
+                    requests = sorted(
+                        requests,
+                        key=lambda item: (
+                            item.get("created_at", 0)
+                            if isinstance(item, dict)
+                            else getattr(item, "created_at", 0)
+                        ) or 0,
+                        reverse=True,
+                    )
+                    total = len(requests)
+                    page = requests[offset:offset + limit]
+                    return {
+                        "data": page,
+                        "pagination": {
+                            "limit": limit,
+                            "offset": offset,
+                            "total": total,
+                            "has_more": offset + len(page) < total,
+                        },
+                    }
                 if path == "/v1/config":
                     config = owner.manager.get_config()
                     config.pop("api_api_key_file", None)

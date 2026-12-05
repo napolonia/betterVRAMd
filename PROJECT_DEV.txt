@@ -3159,3 +3159,17 @@ Keep real model/runtime/inference testing deferred.
   write as the expected close signal. JavaScript syntax, Python compileall,
   whitespace and HTML/JS ID-reference checks passed. No model or GPU runtime
   was used for this dashboard slice.
+
+
+2026-12-05 DASHBOARD FOLLOW-UP — PAGINATED REQUEST HISTORY
+=========================================================
+- Added newest-first pagination to GET /v1/requests with limit 1–200, offset,
+  total and has_more metadata. Invalid, duplicate and out-of-range query values
+  return HTTP 400.
+- Dashboard now fetches 50 recent requests per refresh and loads older pages
+  on demand; page loading is serialized against periodic refresh.
+- Expanded request detail cards remain available without making the initial
+  dashboard refresh retrieve the full retained history.
+
+- Request pagination verification: focused API tests 26 passed; full Python
+  suite **175 passed**. Node syntax, compileall and dashboard ID checks passed.

@@ -3409,3 +3409,12 @@ API/backend key-file paths remain redacted. Queue summaries and request details
 now include lifecycle status, timings, input/options, output/errors and cancel
 for queued work. Full Python suite: 169 passed; JavaScript syntax, compileall and
 HTML/JS ID checks passed. See docs/http-api.md and PROJECT_DEV.txt.
+
+
+DASHBOARD REQUEST HISTORY (2026-12-05)
+-------------------------------------
+GET /v1/requests now returns newest-first paginated snapshots (default 50,
+maximum 200) and pagination metadata. The dashboard loads older history only
+on demand, preserves loaded pages across refresh, and serializes page loading
+against periodic refresh. Full suite after pagination: 175 passed. See
+docs/http-api.md and PROJECT_DEV.txt.

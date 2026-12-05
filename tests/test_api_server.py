@@ -46,7 +46,7 @@ class FakeManager:
         return {"queued": 0, "running": 0}
 
     def list_requests(self):
-        return []
+        return getattr(self, "requests", [])
 
     def get_config(self):
         return {"api_api_key_file": "/private/key", "server_api_key_file": "/private/server"}
@@ -356,6 +356,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="vram-budget"' in html
         assert 'id="config-form"' in html
         assert 'id="queue-summary"' in html
+        assert 'id="load-older-requests"' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -419,3 +420,31 @@ def test_runtime_config_patch_rejects_unknown_settings(api_server):
 
     assert status == 400
     assert "not editable" in payload["error"]["message"]
+
+
+def test_request_list_is_paginated_newest_first(api_server):
+    manager, api, base = api_server
+    manager.requests = [
+        {"request_id": index, "created_at": float(index)}
+        for index in range(1, 6)
+    ]
+
+    status, payload = request_json(base + "/v1/requests?limit=2&offset=1")
+
+    assert status == 200
+    assert [item["request_id"] for item in payload["data"]] == [4, 3]
+    assert payload["pagination"] == {
+        "limit": 2, "offset": 1, "total": 5, "has_more": True
+    }
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["limit=0", "limit=201", "limit=nope", "offset=-1", "limit=1&limit=2"],
+)
+def test_request_list_rejects_invalid_pagination(api_server, query):
+    status, payload = request_json(api_server[2] + "/v1/requests?" + query)
+
+    assert status == 400
+    message = payload["error"]["message"]
+    assert any(part in message for part in ("integer", "between", "at least", "once"))

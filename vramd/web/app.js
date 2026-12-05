@@ -5,6 +5,11 @@
   let chatHistory = [];
   let refreshInProgress = false;
   let configDirty = false;
+  let requestRows = [];
+  let requestOffset = 0;
+  let requestTotal = 0;
+  let requestPageLoading = false;
+  const requestPageSize = 50;
 
   const byId = (id) => document.getElementById(id);
   const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -169,12 +174,14 @@
   function renderRequests(requests) {
     const list = byId("requests-list");
     list.replaceChildren();
-    byId("queue-pill").textContent = requests.length + (requests.length === 1 ? " request" : " requests");
+    byId("queue-pill").textContent = requests.length < requestTotal
+      ? requests.length + " shown · " + requestTotal + " total"
+      : requests.length + (requests.length === 1 ? " request" : " requests");
     if (!requests.length) {
       addText(list, "p", "No requests yet.", "empty");
       return;
     }
-    for (const request of requests.slice().reverse()) {
+    for (const request of requests) {
       const item = addText(list, "article", "", "request-item");
       const header = addText(item, "div", "", "request-header");
       const info = addText(header, "div", "", "request-info");
@@ -295,7 +302,7 @@
   }
 
   async function refresh(forceConfig = false) {
-    if (refreshInProgress) return;
+    if (refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
     try {
       const [status, resources, budget, models, queue, requests, config] = await Promise.all([
@@ -311,7 +318,15 @@
       renderResources(resources);
       renderBudget(budget);
       renderModels(models.data || []);
-      renderRequests(requests.data || []);
+      const newestRequests = requests.data || [];
+      const newestIds = new Set(newestRequests.map((item) => item.request_id));
+      const previouslyLoadedOlder = requestRows.filter((item) => !newestIds.has(item.request_id));
+      requestRows = newestRequests.concat(previouslyLoadedOlder);
+      requestOffset = requestRows.length;
+      requestTotal = requests.pagination?.total ?? requestRows.length;
+      renderRequests(requestRows);
+      byId("load-older-requests").hidden = !requests.pagination?.has_more;
+      byId("load-older-requests").textContent = "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
       renderQueue(queue);
       renderConfig(config, status, queue, forceConfig);
       byId("queue-count").textContent = number(queue.queued);
@@ -431,6 +446,27 @@
   byId("model-details").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action='close-details']");
     if (button) byId("model-details").hidden = true;
+  });
+
+  byId("load-older-requests").addEventListener("click", async () => {
+    const button = byId("load-older-requests");
+    if (requestPageLoading || refreshInProgress) return;
+    requestPageLoading = true;
+    button.disabled = true;
+    try {
+      const page = await api("/v1/requests?limit=" + requestPageSize + "&offset=" + requestOffset);
+      requestRows = requestRows.concat(page.data || []);
+      requestOffset += (page.data || []).length;
+      requestTotal = page.pagination?.total ?? requestTotal;
+      renderRequests(requestRows);
+      button.hidden = !page.pagination?.has_more;
+      button.textContent = "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      requestPageLoading = false;
+      button.disabled = false;
+    }
   });
 
   byId("requests-list").addEventListener("click", async (event) => {

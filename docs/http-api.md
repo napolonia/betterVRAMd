@@ -65,7 +65,7 @@ All responses use JSON. Errors have the form
 | POST | `/v1/models/load` | Load/wake a model; optional `name`, `gpu`, `force` |
 | POST | `/v1/models/unload` | Unload the active model; optional `name` |
 | GET | `/v1/queue` | Queue counts and scheduler status |
-| GET | `/v1/requests` | Request snapshots |
+| GET | `/v1/requests?limit=50&offset=0` | Newest-first request snapshots with pagination (`limit` 1–200) |
 | POST | `/v1/requests` | Enqueue a request using `model` plus exactly one of `prompt` or `messages` |
 | POST | `/v1/requests/{id}/cancel` | Cancel a queued request |
 | POST | `/v1/completions` | Synchronous plain-prompt completion |
@@ -81,6 +81,12 @@ Updates are session-only and are not written to `config/default.toml`; worker
 settings can only be changed after the active model, worker and RAM cache have
 been fully unloaded and the request queue is idle. Paths, credentials, API
 listener settings and GPU device selection are not editable through this route.
+
+Request history is returned newest-first. `limit` defaults to 50 and is
+bounded to 200; `offset` defaults to 0. Responses include `pagination` with the
+requested limit/offset, total retained requests and a `has_more` flag. The
+dashboard loads older pages on demand rather than rendering the entire history
+on every refresh.
 
 The request queue is serviced by a background thread that calls
 `VRAMDManager.execute_next()`. Queue ordering, model preparation, resource

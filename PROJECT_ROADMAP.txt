@@ -2036,7 +2036,7 @@ IMPLEMENTED
   times, input/options, output/error details and queued-request cancellation.
 - API responses continue to redact API/backend key-file paths, including the
   new PATCH response.
-- Focused manager/API tests: 26 passed. Full Python suite: 169 passed.
+- Focused manager/API tests: 26 passed. Full Python suite at this slice: 169 passed.
   `node --check`, compileall, and static dashboard ID-reference validation
   passed.
 
@@ -2045,3 +2045,21 @@ NEXT
   pagination/retention and a dedicated request-detail endpoint before exposing
   large request histories. Keep settings session-only unless a separate
   persistence workflow is explicitly designed.
+
+
+===============================================================================
+2026-12-05 DASHBOARD FOLLOW-UP — REQUEST HISTORY PAGINATION
+===============================================================================
+
+- `GET /v1/requests` now returns newest-first pages with `limit` (default 50,
+  maximum 200), `offset`, total retained count and `has_more`. Invalid bounds,
+  duplicate parameters and non-integer values are rejected.
+- Dashboard refresh fetches only the newest 50 requests; older pages load on
+  demand, and page loading is serialized against periodic refresh.
+- Request details remain expandable and include bounded input/output previews.
+- API pagination tests cover newest-first ordering, metadata and invalid query
+  values; dashboard refresh preserves already loaded older pages.
+- Focused API tests: 26 passed; full Python suite after pagination: 175 passed.
+- Dedicated detail endpoint remains deferred until the request payload/retention
+  model needs it; the current scheduler history is capped by its configured
+  history limit.
