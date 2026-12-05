@@ -2395,3 +2395,18 @@ mock/static verification pass for explicit approval.
   inference or GPU operation was run.
 ===============================================================================
 
+===============================================================================
+2026-12-05 DASHBOARD REQUEST HISTORY — VERIFICATION
+===============================================================================
+
+- The first integration run caught a static-route allowlist omission for the
+  new request-history helper asset (HTTP 404). Added the asset to the GET
+  dispatch allowlist; the existing static asset map and HTML script order were
+  already correct.
+- Node request-history unit tests: **3 passed**.
+- Full Python test suite: **233 passed** in 26.04 seconds.
+- Node syntax checks passed for vramd/web/app.js and
+  vramd/web/request-history.js.
+- Verification used commit 4a9d02a301c4dbfdd1f2274b79a766811952dc64.
+- No build, worker launch, model load, inference or GPU operation was run.
+===============================================================================
