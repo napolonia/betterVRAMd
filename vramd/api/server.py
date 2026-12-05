@@ -231,6 +231,13 @@ class BetterVRAMdAPI:
     def start(self) -> None:
         if self._server is not None:
             return
+        if self._worker_thread is not None:
+            if self._worker_thread.is_alive():
+                raise RuntimeError(
+                    "The previous API queue worker is still stopping; "
+                    "wait for it to exit before restarting the API."
+                )
+            self._worker_thread = None
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -621,10 +628,12 @@ class BetterVRAMdAPI:
                     self._worker_last_error_at = time.time()
                     logger.exception("Queued API inference execution failed")
                     break
-                if request is None:
-                    break
+                # A normal scheduler poll, including an empty queue, confirms
+                # that the worker loop has recovered from its last exception.
                 self._worker_last_error = None
                 self._worker_last_error_at = None
+                if request is None:
+                    break
                 if getattr(request, "status", None) == "failed":
                     logger.error(
                         "Queued API request %s failed: %s",
@@ -634,17 +643,22 @@ class BetterVRAMdAPI:
 
     def stop(self) -> None:
         server, thread = self._server, self._thread
-        if server is None:
-            return
         self._server = None
         self._thread = None
         self._worker_stop.set()
         self._queue_wakeup.set()
-        worker_thread, self._worker_thread = self._worker_thread, None
+
+        worker_thread = self._worker_thread
         if worker_thread is not None:
             worker_thread.join(timeout=5)
-        server.shutdown()
-        server.server_close()
+            # Keep ownership visible if execution has not returned yet. A
+            # later start() must not create a second queue consumer.
+            if not worker_thread.is_alive():
+                self._worker_thread = None
+
+        if server is not None:
+            server.shutdown()
+            server.server_close()
         if thread is not None:
             thread.join(timeout=5)
 
