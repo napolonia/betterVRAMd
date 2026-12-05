@@ -132,6 +132,8 @@ enabled = false
 host = "127.0.0.1"
 port = 8765
 authentication = false
+# Optional bearer-token file; required when authentication = true.
+# api_key_file = "~/.config/vramd/api-key"
 
 # ============================================================
 # LOGGING
