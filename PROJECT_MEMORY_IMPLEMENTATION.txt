@@ -4064,3 +4064,24 @@ Verification on vmm-sleep-wake:
 No build, llama-server process, model load, inference or CUDA/GPU operation
 was performed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 RESOURCE-BUDGET SNAPSHOT ATOMICITY
+===============================================================================
+
+The manager lock now spans the complete resource-budget operation, including
+monitor reads and ResourceBudgetCalculator.calculate(). This prevents manager
+shutdown or configuration updates from interleaving between telemetry capture
+and the budget derived from that capture.
+
+Mock test confirms manager.stop() waits for a budget calculation already in
+progress. Verification:
+- Focused manager/API tests: 88 passed.
+- Full Python suite: 239 passed.
+- Node request-history tests: 3 passed.
+- Compileall, JavaScript syntax checks and git diff --check passed.
+- Verified source commit: fd045571f05e4cabe3912b64b3a330ecd8d998e0.
+
+No build, worker process, model load, inference or CUDA/GPU operation was run.
+===============================================================================
