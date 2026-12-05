@@ -1,0 +1,208 @@
+"""Mock-only tests for the manager-backed HTTP API.
+
+The tests bind only to an ephemeral loopback port and never load a model.
+"""
+import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from vramd.api.server import BetterVRAMdAPI
+from vramd.inference.base import InferenceResult
+
+
+class FakeManager:
+    def __init__(self):
+        self.config = SimpleNamespace(
+            api_host="127.0.0.1",
+            api_port=0,
+            api_authentication=False,
+            api_api_key_file=None,
+        )
+        self.run_calls = []
+        self.default_model = "demo"
+        self.status = {"state": "running", "active_model": None}
+
+    def get_status(self):
+        return self.status
+
+    def get_resource_status(self):
+        return {"system": {"available_ram_mb": 2048}, "gpu": None}
+
+    def get_resource_budget(self):
+        return {"max_ram_mb": 4096, "max_vram_mb": 1800}
+
+    def list_models(self):
+        return [{"name": "demo", "is_default": True}]
+
+    def get_queue_status(self):
+        return {"queued": 0, "running": 0}
+
+    def list_requests(self):
+        return []
+
+    def get_config(self):
+        return {"api_api_key_file": "/private/key", "server_api_key_file": "/private/server"}
+
+    def get_model_info(self, name):
+        if name != "demo":
+            raise KeyError(name)
+        return {"name": name, "path": "/models/demo.gguf"}
+
+    def get_default_model(self):
+        return self.default_model
+
+    def run(self, **kwargs):
+        self.run_calls.append(kwargs)
+        return InferenceResult(
+            text="mock answer",
+            prompt_tokens=4,
+            completion_tokens=2,
+            finish_reason="stop",
+        )
+
+
+@pytest.fixture
+def api_server():
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0)
+    api.start()
+    host, port = api.address
+    yield manager, api, f"http://{host}:{port}"
+    api.stop()
+
+
+def request_json(url, *, method="GET", payload=None, headers=None):
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json", **(headers or {})},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+def test_health_and_status_endpoints(api_server):
+    manager, api, base = api_server
+
+    assert request_json(base + "/health") == (200, {"status": "ok"})
+    assert request_json(base + "/v1/status") == (200, manager.status)
+
+
+def test_resource_model_queue_and_config_endpoints(api_server):
+    manager, api, base = api_server
+
+    assert request_json(base + "/v1/resources")[0] == 200
+    assert request_json(base + "/v1/resource-budget")[1]["max_vram_mb"] == 1800
+    assert request_json(base + "/v1/models")[1]["data"][0]["name"] == "demo"
+    assert request_json(base + "/v1/models/demo")[1]["name"] == "demo"
+    assert request_json(base + "/v1/queue")[1]["queued"] == 0
+    assert request_json(base + "/v1/requests")[1]["data"] == []
+    config = request_json(base + "/v1/config")[1]
+    assert "api_api_key_file" not in config
+    assert "server_api_key_file" not in config
+
+
+def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [
+                {"role": "user", "content": "Hello"},
+            ],
+            "max_tokens": 24,
+        },
+    )
+
+    assert status == 200
+    assert payload["choices"][0]["message"] == {
+        "role": "assistant",
+        "content": "mock answer",
+    }
+    assert payload["usage"]["total_tokens"] == 6
+    assert manager.run_calls[0]["messages"] == [
+        {"role": "user", "content": "Hello"},
+    ]
+    assert manager.run_calls[0]["max_tokens"] == 24
+
+
+def test_completion_endpoint_supports_plain_prompt(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/completions",
+        method="POST",
+        payload={"prompt": "Hello"},
+    )
+
+    assert status == 200
+    assert payload["choices"][0]["text"] == "mock answer"
+    assert manager.run_calls[0]["prompt"] == "Hello"
+
+
+@pytest.mark.parametrize(
+    ("path", "payload", "message"),
+    [
+        ("/v1/chat/completions", {"messages": []}, "'messages'"),
+        ("/v1/completions", {"prompt": ""}, "'prompt'"),
+        ("/v1/chat/completions", {"messages": [{"role": "user", "content": "hi"}], "stop": 3}, "'stop'"),
+    ],
+)
+def test_invalid_completion_payload_returns_bad_request(api_server, path, payload, message):
+    status, response = request_json(
+        api_server[2] + path,
+        method="POST",
+        payload=payload,
+    )
+
+    assert status == 400
+    assert message in response["error"]["message"]
+    assert api_server[0].run_calls == []
+
+
+def test_unknown_endpoint_returns_not_found(api_server):
+    status, payload = request_json(api_server[2] + "/not-a-route")
+
+    assert status == 404
+    assert payload["error"]["message"] == "Endpoint not found."
+
+
+def test_bearer_authentication_rejects_missing_and_accepts_valid_token(tmp_path):
+    token_file = tmp_path / "api-key"
+    token_file.write_text("test-secret\n", encoding="utf-8")
+    manager = FakeManager()
+    manager.config.api_authentication = True
+    manager.config.api_api_key_file = token_file
+    api = BetterVRAMdAPI(manager, manager.config, port=0)
+    api.start()
+    try:
+        base = f"http://{api.address[0]}:{api.address[1]}"
+        assert request_json(base + "/health")[0] == 401
+        status, payload = request_json(
+            base + "/health",
+            headers={"Authorization": "Bearer test-secret"},
+        )
+        assert status == 200
+        assert payload == {"status": "ok"}
+    finally:
+        api.stop()
+
+
+def test_authentication_requires_a_configured_key_file():
+    manager = FakeManager()
+    manager.config.api_authentication = True
+
+    with pytest.raises(ValueError, match="api_api_key_file"):
+        BetterVRAMdAPI(manager, manager.config)
