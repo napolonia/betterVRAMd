@@ -104,9 +104,11 @@ return the completed result.
 
 The completion endpoints accept `model`, `max_tokens`, `temperature`,
 `top_p`, `stop`, `timeout` and `force`. Chat completion accepts a
-`messages` array; plain completion accepts a `prompt`. Streaming
-(`stream: true`) is explicitly rejected until streaming lifecycle semantics
-are implemented.
+`messages` array containing text-only objects with `role` and string `content`;
+supported roles are `system`, `developer`, `user` and `assistant`. Tool calls,
+extra message fields and multimodal content are rejected explicitly. Plain
+completion accepts a `prompt`. Streaming (`stream: true`) is explicitly
+rejected until streaming lifecycle semantics are implemented.
 
 ## OpenAI compatibility scope
 
