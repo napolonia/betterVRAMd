@@ -4260,3 +4260,30 @@ No model process, live inference, or GPU operation was started. Live
 multi-model CUDA acceptance remains gated.
 
 ===============================================================================
+
+
+LATEST IMPLEMENTATION HANDOFF — MULTI-MODEL LIFECYCLE SLICE — 2026-12-05
+
+Branch: vmm-sleep-wake
+Implementation is pushed directly through GitHub. Commander was used only to
+pull the branch for verification and run tests/static checks.
+
+Verification:
+- Full Python suite: 289 passed.
+- Focused multi-model/lifecycle/manager/projector tests: 88 passed.
+- Node request-history suite: 5 passed.
+- Python compileall passed.
+- JavaScript syntax checks passed for app.js and request-history.js.
+- git diff --check passed; Commander test checkout is clean and aligned with
+  origin/vmm-sleep-wake.
+- No model process, live inference, CUDA operation or GPU acceptance test was
+  performed.
+
+Current capability:
+- Multiple models can retain separate llama.cpp workers and RAM mappings.
+- Switching sleeps the previous worker, then wakes or loads the requested
+  model. Switching back can reuse the retained sleeping worker.
+- Only one worker is awake for inference at a time.
+- Model-local unload and failure recovery preserve unrelated workers.
+- API/dashboard detail presentation and live two-model CUDA acceptance remain
+  the next stages.
