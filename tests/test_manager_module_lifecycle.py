@@ -117,6 +117,7 @@ def test_execute_request_reports_cleanup_failure_after_generation_failure(manage
         7,
         "request timed out; post-inference cleanup also failed: "
         "worker quarantined; shutdown incomplete",
+        cleanup_error="worker quarantined; shutdown incomplete",
     )
 
 
