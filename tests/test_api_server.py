@@ -234,6 +234,10 @@ def test_request_history_exposes_execution_phase_and_cleanup_diagnostics(api_ser
             failure_phase="generating",
             error="generation failed; cleanup also failed",
             cleanup_error="worker shutdown incomplete",
+            result=InferenceResult(
+                text="partial answer",
+                reasoning_text="partial thought",
+            ),
         )
     ]
 
@@ -245,6 +249,8 @@ def test_request_history_exposes_execution_phase_and_cleanup_diagnostics(api_ser
     assert request["phase"] == "finished"
     assert request["failure_phase"] == "generating"
     assert request["cleanup_error"] == "worker shutdown incomplete"
+    assert request["result"]["text"] == "partial answer"
+    assert request["result"]["reasoning_text"] == "partial thought"
 
 
 def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
