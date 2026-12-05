@@ -193,6 +193,7 @@ class BetterVRAMdAPI:
     ):
         self.manager = manager
         self.config = config or manager.config
+        self._lifecycle_lock = threading.RLock()
         self.host = host or self.config.api_host
         self.port = self.config.api_port if port is None else port
         self._server: BetterVRAMdHTTPServer | None = None
@@ -232,6 +233,10 @@ class BetterVRAMdAPI:
         return str(host), int(port)
 
     def start(self) -> None:
+        with self._lifecycle_lock:
+            self._start_locked()
+
+    def _start_locked(self) -> None:
         if self._server is not None:
             return
         if self._worker_thread is not None:
@@ -705,6 +710,10 @@ class BetterVRAMdAPI:
                     )
 
     def stop(self) -> None:
+        with self._lifecycle_lock:
+            self._stop_locked()
+
+    def _stop_locked(self) -> None:
         # Close request admission before stopping the queue consumer. Requests
         # already inside a handler are allowed to finish while that consumer
         # is still available, so a handler cannot enqueue work after its only
