@@ -477,10 +477,6 @@
     }
     let successMessage = "";
     let actionError = "";
-    if (action === "close-details") {
-      byId("model-details").hidden = true;
-      return;
-    }
     button.disabled = true;
     try {
       if (action === "inspect") {
