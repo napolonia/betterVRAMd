@@ -113,3 +113,25 @@ def test_normalize_message_content_rejects_invalid_image_parts():
             "mime_type": "image/svg+xml",
             "size_bytes": 12,
         }])
+
+
+def test_load_image_detects_jpeg_and_webp_signatures(tmp_path):
+    jpeg = tmp_path / "photo.jpg"
+    jpeg.write_bytes(b"\xff\xd8\xff\xe0" + b"payload" + b"\xff\xd9")
+    webp = tmp_path / "photo.webp"
+    webp.write_bytes(
+        b"RIFF" + (12).to_bytes(4, "little") + b"WEBP" + b"VP8 " + b"\x00\x00\x00\x00"
+    )
+
+    assert load_image(jpeg).mime_type == "image/jpeg"
+    assert load_image(webp).mime_type == "image/webp"
+
+
+def test_normalize_message_content_requires_image_fingerprint():
+    with pytest.raises(ValueError, match="SHA-256"):
+        normalize_message_content([{
+            "type": "image_file",
+            "path": "/tmp/image.png",
+            "mime_type": "image/png",
+            "size_bytes": 68,
+        }])
