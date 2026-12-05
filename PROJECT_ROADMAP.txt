@@ -2627,3 +2627,26 @@ No build, model load, inference, worker process or GPU operation was run.
   503 without incrementing active-handler accounting.
 - Focused API tests: 59 passed. Full-suite verification pending.
 ===============================================================================
+
+===============================================================================
+LATEST SESSION HANDOFF — MANAGER/API CONCURRENCY REVIEW — 2026-12-05
+===============================================================================
+
+Latest branch head: 0c98b31850589a9e872f0b6e63d6e807d3bd7bc6
+Branch: vmm-sleep-wake (pushed to origin)
+
+Completed:
+- Manager lifecycle-owned inspection/cache snapshots serialized with stop.
+- API queue-worker error diagnostics updated/read as an atomic pair.
+- Shutdown admission 503 response socket I/O moved outside request condition.
+- Duplicate static asset mapping removed.
+
+Verification: 245 Python tests, 3 Node request-history tests, JS syntax,
+Python compileall and git diff --check all passed. Working tree clean. No
+worker/model/GPU runtime operation was performed.
+
+Next: continue API request/concurrency audit and manager/lifecycle race review;
+make only evidence-backed changes. Keep scheduler synchronization independent
+from the manager lock so queued cancellation remains responsive during
+inference. Live worker/model/GPU validation remains separately gated.
+===============================================================================

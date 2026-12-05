@@ -3691,3 +3691,41 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - Focused API tests: 59 passed.
 - Full-suite verification pending. No worker/model or GPU operation ran.
 ===============================================================================
+
+===============================================================================
+LATEST SESSION HANDOFF — MANAGER/API CONCURRENCY REVIEW — 2026-12-05
+===============================================================================
+
+COMPLETED AND PUSHED TO napolonia/betterVRAMd:vmm-sleep-wake:
+- Manager model inspection and cache-status snapshots now serialize with
+  manager shutdown using the manager operation lock.
+- Scheduler status/history/cancellation deliberately retain scheduler-owned
+  synchronization so cancellation is not blocked behind long inference work.
+- Queue-worker diagnostic error/timestamp pairs now have one synchronized
+  snapshot boundary for writes, recovery clears and /v1/queue reads.
+- API shutdown admission rejection now sends HTTP 503 outside the request
+  condition lock, keeping socket I/O out of shutdown synchronization.
+- Removed a duplicate static asset mapping entry discovered during review.
+
+COMMITS:
+- d6d8f878d0190a6ff7ea368e4cfde3d77a449a39 — serialize model inspection and
+  cache snapshots with shutdown.
+- 2ee2d011beb8fe515dbe317a2ed2148c7e95cc35 — synchronize API queue-worker
+  diagnostics.
+- 0c98b31850589a9e872f0b6e63d6e807d3bd7bc6 — avoid holding API admission lock
+  during socket writes.
+
+VERIFICATION ON THE REMOTE WSL CHECKOUT:
+- Full Python suite: **245 passed**.
+- Node request-history tests: **3 passed**.
+- Dashboard/helper JavaScript syntax checks passed.
+- Python compileall and git diff --check passed.
+- Working tree clean; branch pushed to origin.
+- No llama.cpp build, worker launch, model load, inference or GPU operation.
+
+NEXT:
+Continue the API concurrency and request-handling audit, then review the
+remaining manager/lifecycle interactions for concrete races only. Preserve the
+manager-outer/lifecycle-inner ownership boundary and scheduler-owned locking.
+Keep live worker/model/GPU validation separately gated.
+===============================================================================
