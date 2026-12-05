@@ -3423,3 +3423,19 @@ API QUEUE WORKER — SHUTDOWN OWNERSHIP HARDENING
   worker launch, model load, inference or GPU operation was performed.
 ===============================================================================
 
+===============================================================================
+API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
+===============================================================================
+
+- Corrected a liveness edge case in which execute_next() could raise after the
+  queue wakeup event had been consumed, leaving other queued requests waiting
+  indefinitely for a new submission.
+- On unexpected execution exceptions, the worker now waits up to one second
+  for a fresh wakeup and then retries. A new request wakes it sooner. The
+  cooldown prevents a tight retry loop if the manager/scheduler remains faulty.
+  Shutdown interrupts the retry wait.
+- Added a mock regression test for successful recovery without a second request.
+- Full Python test suite executed on commit
+  c5e1e87825088bb3cb535389723f7272785baa38: **231 passed**.
+- No build, compile check, model load, inference or GPU operation was run.
+===============================================================================
