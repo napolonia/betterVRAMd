@@ -3885,4 +3885,4 @@ Placement parity review finding:
   The estimate-only helper must mirror this exact policy by passing
   --no-mmproj-offload in that case; otherwise the supplementary RAM/VRAM split
   would disagree with the actual worker. This parity adjustment is included
-  in the source implementation and has a focused mock-test requirement.
+  in the source implementation and has a focused mock test authored.
