@@ -146,6 +146,37 @@ def test_switch_preflight_unloads_only_previous_worker_when_sleep_fails():
     assert beta.stop_calls == 0
 
 
+def test_switch_preflight_unloads_cpu_only_worker_without_vmm_sleep():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    alpha.running = True
+    alpha.backend = object()
+    controller._active_model = "alpha"
+    controller._model_gpu_layers["alpha"] = 0
+    controller._unload_model = Mock()
+
+    controller.sleep_active_model_for_switch("beta")
+
+    alpha.sleep_model_calls = alpha.sleep_calls
+    assert alpha.sleep_calls == 0
+    controller._unload_model.assert_called_once_with("alpha")
+
+
+def test_post_inference_cpu_only_cleanup_unloads_without_vmm_sleep():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    alpha.running = True
+    alpha.backend = object()
+    controller._model_gpu_layers["alpha"] = 0
+    controller._unload_model = Mock()
+
+    result = controller.sleep_model("alpha")
+
+    assert result is False
+    assert alpha.sleep_calls == 0
+    controller._unload_model.assert_called_once_with("alpha")
+
+
 def test_unloading_one_model_preserves_other_retained_worker():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
