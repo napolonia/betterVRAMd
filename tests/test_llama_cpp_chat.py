@@ -401,3 +401,15 @@ def test_malformed_chat_sse_event_fails_without_fabricating_reasoning(backend):
             reasoning_channel=True,
             on_event=lambda channel, text: None,
         )
+
+
+
+def test_backend_rejects_thinking_toggle_without_reasoning_channel(backend):
+    with pytest.raises(InferenceRequestError, match="requires explicit reasoning-channel support"):
+        backend.generate_messages(
+            [{"role": "user", "content": "Question"}],
+            thinking=True,
+            reasoning_channel=False,
+        )
+
+    backend._post_json.assert_not_called()
