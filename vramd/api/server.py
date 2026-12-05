@@ -104,6 +104,10 @@ def _generation_options(
     if not isinstance(force, bool):
         raise ApiRequestError(400, "'force' must be a boolean.")
 
+    thinking = payload.get("thinking")
+    if thinking is not None and type(thinking) is not bool:
+        raise ApiRequestError(400, "'thinking' must be a boolean when supplied.")
+
     stop = payload.get("stop")
     if isinstance(stop, str):
         stop = [stop]
@@ -120,6 +124,7 @@ def _generation_options(
         "stop": stop,
         "timeout": timeout,
         "force": force,
+        "thinking": thinking,
     }
 
 
@@ -498,6 +503,8 @@ class BetterVRAMdAPI:
                     messages = _validate_chat_messages(payload.get("messages"))
                     prompt = None
                 else:
+                    if options.get("thinking") is not None:
+                        raise ApiRequestError(400, "'thinking' is supported only for chat completions.")
                     prompt = payload.get("prompt")
                     if not isinstance(prompt, str) or not prompt.strip():
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
@@ -592,35 +599,44 @@ class BetterVRAMdAPI:
                 def emit_token(token: str) -> None:
                     if not isinstance(token, str) or not token or state["disconnected"]:
                         return
-                    if is_chat:
-                        choice = {
-                            "index": 0,
-                            "delta": {"content": token},
-                            "finish_reason": None,
-                        }
-                    else:
-                        choice = {
+                    write_data({
+                        "id": response_id,
+                        "object": "text_completion",
+                        "created": created,
+                        "model": response_model,
+                        "choices": [{
                             "index": 0,
                             "text": token,
                             "finish_reason": None,
-                        }
+                        }],
+                    })
+
+                def emit_event(channel: str, token: str) -> None:
+                    if channel not in {"thinking", "content"} or not isinstance(token, str) or not token or state["disconnected"]:
+                        return
+                    delta = {"reasoning_content" if channel == "thinking" else "content": token}
                     write_data({
                         "id": response_id,
-                        "object": "chat.completion.chunk" if is_chat else "text_completion",
+                        "object": "chat.completion.chunk",
                         "created": created,
                         "model": response_model,
-                        "choices": [choice],
+                        "choices": [{
+                            "index": 0,
+                            "delta": delta,
+                            "finish_reason": None,
+                        }],
                     })
 
                 try:
                     run_options = dict(options)
                     run_options["model"] = model
-                    run_options["on_token"] = emit_token
-                    run_options["on_request_started"] = request_started
                     if is_chat:
+                        run_options["on_event"] = emit_event
                         run_options["messages"] = messages
                     else:
+                        run_options["on_token"] = emit_token
                         run_options["prompt"] = prompt
+                    run_options["on_request_started"] = request_started
                     result = owner.manager.run(**run_options)
                     if not state["disconnected"]:
                         if is_chat:
@@ -985,6 +1001,8 @@ class BetterVRAMdAPI:
                 }
                 if path.endswith("chat/completions"):
                     choice["message"] = {"role": "assistant", "content": result.text}
+                    if result.reasoning_text:
+                        choice["message"]["reasoning_content"] = result.reasoning_text
                 else:
                     choice["text"] = result.text
                 return {
