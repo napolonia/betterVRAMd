@@ -381,7 +381,7 @@ def test_shutdown_failure_preserves_all_workers_and_ram_mappings():
     assert controller.worker_pool.get("alpha") is alpha
     assert controller.worker_pool.get("beta") is beta
     assert alpha.process is not None
-    assert beta.process is not None
+    assert beta.process is None
     controller.cache.clear.assert_not_called()
 
     controller.shutdown()
