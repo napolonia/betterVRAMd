@@ -458,6 +458,22 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _patch(self, path: str, payload: dict[str, Any]) -> Any:
+                if path.startswith("/v1/models/") and path.endswith("/projector"):
+                    name = unquote(path[len("/v1/models/"):-len("/projector")])
+                    if not name or "/" in name:
+                        raise ApiRequestError(400, "Invalid model name.")
+                    projector_path = payload.get("path")
+                    if projector_path is not None and (
+                        not isinstance(projector_path, str) or not projector_path.strip()
+                    ):
+                        raise ApiRequestError(400, "'path' must be a non-empty string or null.")
+                    model = owner.manager.set_model_projector(
+                        name, projector_path.strip() if isinstance(projector_path, str) else None
+                    )
+                    return {
+                        "model": model.name,
+                        "mmproj_path": str(model.mmproj_path) if model.mmproj_path else None,
+                    }
                 if path == "/v1/config":
                     config = owner.manager.update_config(payload)
                     config.pop("api_api_key_file", None)
