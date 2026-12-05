@@ -5107,3 +5107,43 @@ Recovery:
   GPU test. After recovery, capture worker logs to a file and first test the
   standard CUDA path, then one controlled SLEEP/WAKE cycle.
 ===============================================================================
+
+
+===============================================================================
+CUDA POOL VMM ISOLATION OPTION — DESIGN CONTRACT — 2026-12-05
+===============================================================================
+
+Status: DESIGN APPROVED FOR IMPLEMENTATION; HARDWARE VALIDATION PENDING
+
+Add llama.cpp CMake option:
+- GGML_CUDA_NO_POOL_VMM (default OFF).
+- When ON, the ordinary temporary CUDA allocator pool uses the existing
+  legacy cudaMalloc-based pool instead of ggml_cuda_pool_vmm.
+- This option must NOT disable GGML_USE_VMM or the custom VMM-backed model
+  weight buffer API in ggml-cuda-vmm.cu.
+- The custom weight buffers must remain eligible for prepare/commit SLEEP,
+  rollback and WAKE exactly as before.
+- The existing GGML_CUDA_NO_VMM option remains the broad opt-out that disables
+  all CUDA VMM behavior, including the custom weight lifecycle.
+- The pool selection code must fall back to ggml_cuda_pool_leg only when
+  GGML_CUDA_NO_POOL_VMM is set; all non-CUDA and non-VMM backends remain
+  unaffected.
+- Default behavior must be byte-for-byte equivalent in pool selection when
+  the new option is OFF.
+- This is an opt-in compatibility control, not a claim that WSL is the
+  proven cause of the current failure.
+
+Files:
+- ggml/CMakeLists.txt: declare the option and its default.
+- ggml/src/ggml-cuda/CMakeLists.txt: propagate the compile definition.
+- ggml/src/ggml-cuda/ggml-cuda.cu: gate only the generic pool class and
+  new_pool_for_device selection, not custom VMM weight buffer support.
+
+Verification:
+- Default CUDA build still compiles and uses existing pool selection.
+- A separate build with -DGGML_CUDA_NO_POOL_VMM=ON compiles llama-server
+  while retaining GGML_USE_VMM custom weight lifecycle symbols.
+- Existing CUDA VMM fault-injection tests still build/run where available.
+- Live WSL acceptance after environment recovery must prove that pool VMM is
+  disabled while custom model-weight SLEEP/WAKE still releases/restores VRAM.
+===============================================================================
