@@ -893,3 +893,46 @@ The prior blanket mmproj guard may be removed only after these invariants and
 failure paths are implemented. Other unsupported guards (speculative models,
 LoRA, control vectors, backend sampling, decision mode) remain unchanged.
 ===============================================================================
+
+
+===============================================================================
+UNIFIED MULTIMODAL SLEEP/WAKE — IMPLEMENTATION STATUS — 2026-12-05
+===============================================================================
+
+The first coordinated implementation is now present in llama.cpp
+tools/server/server-context.cpp.
+
+The server performs the following ordered SLEEP transaction:
+1. Confirm the request queue is idle and reject active slot/audio/realtime work.
+2. Clear and destroy all slot-local prompt, MTMD batch, TTS, audio-stream and
+   realtime state while the contexts are valid.
+3. Clear batch and prompt-cache state.
+4. Free mtmd_context, releasing projector weights, MTMD backend scheduler,
+   compute buffers and any MTMD-owned auxiliary model instances.
+5. Release the main llama_context.
+6. Run the existing main-model VMM backup and unmap transaction.
+7. Mark the complete logical model asleep only after successful completion.
+
+WAKE uses the existing retained-model path:
+1. Restore main-model VMM weights and recreate the main llama_context.
+2. Reinitialize mtmd_context from the original mmproj path and parameters.
+3. Recompute multimodal capabilities and rebuild server slots.
+4. Only then clear the queue's sleeping state and report the model awake.
+
+Full destroy follows the same ownership rule: clear slot-local state, destroy
+MTMD before the main model owner, then release the main model/context.
+
+The blanket mmproj sleep rejection has been removed. Other unsupported
+configuration checks remain in force. Any failed wake/reconstruction remains
+quarantined and requires full worker unload/reload.
+
+This is a release-and-reload implementation for MTMD, not VMM retention of
+projector weights. It intentionally prioritizes correctness and unified
+lifecycle semantics. Projector VMM backup/restore can be explored later after
+this implementation has passed real multimodal acceptance.
+
+Compile/mock verification passed on 2026-12-05, but live multimodal inference,
+projector VRAM reclamation, repeated cycles and insufficient-VRAM recovery
+have not yet been validated. No inference or model load was performed in
+this implementation pass.
+===============================================================================
