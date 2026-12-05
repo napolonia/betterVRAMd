@@ -1,3 +1,7 @@
+> **LEGACY — superseded by docs/WORKFLOW.md. Do not maintain a parallel workflow here. The canonical workflow covers both betterVRAMd and the custom llama.cpp fork.**
+
+---
+
 =============================================================================== betterVRAMd PROJECT DEVELOPMENT WORKFLOW
 
 Document      : PROJECT_WORKFLOW.txt
