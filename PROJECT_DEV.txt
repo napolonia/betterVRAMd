@@ -4208,3 +4208,55 @@ Verification:
 - Python compileall passed.
 - git diff --check passed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 MULTI-MODEL RETAINED WORKERS — LIFECYCLE INTEGRATION
+===============================================================================
+
+Implemented the first operational multi-model residency slice.
+
+- LifecycleController now owns a WorkerPool keyed by registered model name.
+  Each retained model has an independent WorkerProcess, backend, process
+  lifecycle, and GPU placement metadata.
+- RAMCacheManager already stores mappings by model name; lifecycle no longer
+  rejects a second model mapping. Each mapping is released only after its own
+  worker has stopped.
+- Switching models sleeps the previously active worker before waking/loading
+  the requested model. This retains the previous llama.cpp process and its
+  sleeping CPU-side weights rather than shutting it down.
+- Returning to a retained model wakes its existing worker when its previous
+  GPU placement still fits the current free-VRAM budget. A changed placement
+  or failed wake replaces only that model's worker.
+- Inference failure quarantines and unloads only the failed model worker.
+  Explicit model unload and unregister are likewise model-scoped.
+- Manager queue dispatch no longer globally shuts down the previous model
+  before every request. It recovers only the requested model when necessary.
+- Runtime configuration changes are rejected while any retained worker or
+  active model remains, and safe updates propagate to all retained workers.
+- Lifecycle status now reports retained worker count and per-model diagnostics.
+
+Execution policy and resource safety:
+- Exactly one worker is awake for inference at a time. The previous worker must
+  complete SLEEP before the next model can wake or load.
+- Wake admission uses the current resource budget after the previous worker
+  has slept. Sleeping CUDA VMM allocations are expected to be released by the
+  worker's SLEEP 2.0 implementation; remaining CUDA context/device overhead is
+  reflected in live free-VRAM telemetry.
+- Multiple processes/models may remain resident, but concurrent GPU inference
+  is not enabled. Aggregate simultaneous model VRAM placement is therefore
+  not admitted; the serialized policy is deliberate.
+- If a worker cannot sleep or stop safely, the transition fails rather than
+  starting another awake worker or releasing its cache mapping.
+
+Mock coverage:
+- Distinct stable worker ownership for two model names.
+- Previous worker sleeps before a different model is prepared.
+- Switching back wakes the retained model and sleeps the current worker.
+- Unloading one model leaves another retained worker and mapping intact.
+- RAMCacheManager can hold multiple mappings and unload them independently.
+
+No model process, live inference, or GPU operation was started. Live
+multi-model CUDA acceptance remains gated.
+
+===============================================================================
