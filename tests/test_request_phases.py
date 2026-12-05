@@ -246,6 +246,7 @@ def test_cancelled_request_snapshot_retains_partial_result(scheduler):
         messages=[{"role": "user", "content": "Question"}],
     )
     scheduler.next_request()
+    scheduler.request_cancel_running(request.request_id)
     partial = InferenceResult(text="partial answer", reasoning_text="partial thought")
     cancelled = scheduler.mark_cancelled(request.request_id, result=partial)
 
