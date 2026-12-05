@@ -3173,3 +3173,29 @@ Keep real model/runtime/inference testing deferred.
 
 - Request pagination verification: focused API tests 26 passed; full Python
   suite **175 passed**. Node syntax, compileall and dashboard ID checks passed.
+
+===============================================================================
+2026-12-05 DASHBOARD — PROJECTOR ASSOCIATION EDITING AND LIFECYCLE STATES
+===============================================================================
+
+- Lifecycle model listings now expose the persisted multimodal projector path.
+- Added a registry operation to set, replace or clear a projector association.
+  It validates the target GGUF file and atomically persists the manifest; a
+  persistence failure restores the previous in-memory association.
+- Added a lifecycle guard: projector metadata cannot change while the target
+  model is active/cached or any worker process remains tracked.
+- Added the manager operation and PATCH /v1/models/{name}/projector API route.
+  Null clears the association; a non-empty path sets it.
+- Dashboard rows display the projector path and provide Set/Change projector.
+  The action prompts for a path and allows clearing it.
+- Dashboard lifecycle controls now distinguish Load, Wake, Loaded, Recover,
+  Switch and Unload based on active-model state. Switching and unloading have
+  explanatory confirmations; load/unload/remove actions show progress and
+  success feedback.
+- Browser copy makes clear that worker projector loading is configured but
+  image/audio submission from browser chat is not yet implemented.
+- Added mock-only registry, lifecycle and API regression tests, plus static
+  dashboard assertions. These tests have not been executed.
+- No Python compile, JavaScript syntax check, build, worker launch, model load,
+  inference or GPU operation was performed during this implementation slice.
+===============================================================================
