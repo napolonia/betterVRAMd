@@ -5175,3 +5175,23 @@ Verification status:
 - Hardware acceptance must verify that the legacy temporary allocator pool
   works while custom model-weight VMM SLEEP/WAKE still releases/restores VRAM.
 ===============================================================================
+
+
+Follow-up build verification for GGML_CUDA_NO_POOL_VMM — 2026-12-05:
+- Pulled llama.cpp fork head 34bb3f07e374fe7ae5883df87038a2d9def1aefb.
+- Existing build-cuda cache configured with GGML_CUDA_NO_POOL_VMM=ON and
+  GGML_CUDA_NO_VMM=OFF.
+- The production ggml-cuda.cu object compiled successfully under the new
+  option, and the production ggml-cuda-vmm.cu object also compiled
+  successfully. This confirms the custom weight-VMM translation unit remains
+  compiled when the ordinary pool VMM is disabled.
+- test-cuda-vmm-fault compiled and linked. Running it blocked in
+  dxgglobal_acquire_process (uninterruptible DXG I/O), consistent with the
+  already-unhealthy WSL GPU-PV session; no test pass is claimed.
+- Full llama-server relink with the new option is pending. The build-cuda
+  CMakeCache now has NO_POOL_VMM=ON / NO_VMM=OFF, but the existing
+  llama-server executable has not yet been relinked with that setting.
+- git diff --check passed and the llama.cpp checkout is clean at
+  34bb3f07e374fe7ae5883df87038a2d9def1aefb.
+- WSL recovery is required before running any CUDA-dependent tests or model
+  acceptance. After recovery, rebuild llama-server and run the VMM fault test.
