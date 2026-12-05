@@ -606,6 +606,7 @@ class VRAMdManager:
                 return None
             logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
             execution_error: Exception | None = None
+            cleanup_error: Exception | None = None
             result = None
             model_ready = False
             try:
@@ -629,6 +630,7 @@ class VRAMdManager:
                     force=request.force,
                 )
                 model_ready = True
+                self.scheduler.set_phase(request.request_id, "generating")
                 logger.info("Model %s is ready; beginning inference request %s", request.model_name, request.request_id)
                 backend = self.lifecycle.backend
                 if backend is None or not backend.is_ready():
@@ -661,6 +663,7 @@ class VRAMdManager:
                 logger.error("Inference request %s failed: %s", request.request_id, exc)
             finally:
                 if model_ready:
+                    self.scheduler.set_phase(request.request_id, "cleaning_up")
                     try:
                         if execution_error is None:
                             logger.info("Inference request %s finished; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
@@ -680,16 +683,23 @@ class VRAMdManager:
                                 request.model_name,
                                 str(execution_error),
                             )
-                    except Exception as cleanup_error:
+                    except Exception as cleanup_exception:
+                        cleanup_error = cleanup_exception
                         if execution_error is None:
-                            execution_error = cleanup_error
+                            execution_error = cleanup_exception
                         else:
                             execution_error = RuntimeError(
                                 f"{execution_error}; "
                                 f"post-inference cleanup also failed: "
-                                f"{cleanup_error}"
+                                f"{cleanup_exception}"
                             )
             if execution_error is not None:
+                if cleanup_error is not None:
+                    return self.scheduler.fail(
+                        request.request_id,
+                        str(execution_error),
+                        cleanup_error=str(cleanup_error),
+                    )
                 return self.scheduler.fail(request.request_id, str(execution_error))
             logger.info("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
