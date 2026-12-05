@@ -157,7 +157,6 @@ def test_switch_preflight_unloads_cpu_only_worker_without_vmm_sleep():
 
     controller.sleep_active_model_for_switch("beta")
 
-    alpha.sleep_model_calls = alpha.sleep_calls
     assert alpha.sleep_calls == 0
     controller._unload_model.assert_called_once_with("alpha")
 
