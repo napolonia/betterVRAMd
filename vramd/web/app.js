@@ -159,6 +159,12 @@
         name
       );
       projectorButton.dataset.projector = model.mmproj_path || "";
+      projectorButton.disabled = Boolean(
+        status.active_model || status.worker_running || state === "cleanup_required"
+      );
+      projectorButton.title = projectorButton.disabled
+        ? "Unload the worker and release model mappings before changing this association."
+        : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
       actions.appendChild(actionButton("Remove", "remove", name, "danger"));
     }
