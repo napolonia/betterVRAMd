@@ -24,7 +24,9 @@ Start with [the documentation index](docs/README.md).
 
 | Document | Purpose |
 | --- | --- |
-| [Architecture](docs/ARCHITECTURE.md) | Stable component responsibilities and lifecycle |
+| [Architecture](docs/ARCHITECTURE.md) | System architecture, memory model, and SLEEP 2.0 / WAKE lifecycle |
+| [Configuration](docs/CONFIGURATION.md) | TOML defaults, environment overrides, and runtime settings |
+| [Project structure](docs/PROJECT_STRUCTURE.md) | Current source tree and package responsibilities |
 | [Development status](docs/DEVELOPMENT_STATUS.md) | Implemented, tested, partial, and unverified features |
 | [Development log](docs/DEVELOPMENT_LOG.md) | Dated milestones and verification history |
 | [Workflow](docs/WORKFLOW.md) | Required development and documentation procedure |
