@@ -64,6 +64,8 @@ class BetterVRAMdAPI:
         *,
         host: str | None = None,
         port: int | None = None,
+        *,
+        queue_worker: bool = True,
     ):
         self.manager = manager
         self.config = config or manager.config
@@ -71,6 +73,10 @@ class BetterVRAMdAPI:
         self.port = self.config.api_port if port is None else port
         self._server: BetterVRAMdHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._worker_thread: threading.Thread | None = None
+        self._worker_enabled = queue_worker
+        self._worker_stop = threading.Event()
+        self._queue_wakeup = threading.Event()
         self._token = self._read_api_token()
 
     def _read_api_token(self) -> str | None:
@@ -134,7 +140,7 @@ class BetterVRAMdAPI:
             def _body(self) -> dict[str, Any]:
                 raw_length = self.headers.get("Content-Length")
                 if raw_length is None:
-                    raise ApiRequestError(411, "Content-Length is required.")
+                    return {}
                 try:
                     length = int(raw_length)
                 except ValueError as exc:
@@ -229,6 +235,7 @@ class BetterVRAMdAPI:
                         messages=messages,
                         **options,
                     )
+                    owner._queue_wakeup.set()
                     return {"data": request}
                 if path == "/v1/models":
                     model_path = payload.get("path")
@@ -361,7 +368,35 @@ class BetterVRAMdAPI:
             daemon=True,
         )
         self._thread.start()
+        if self._worker_enabled:
+            self._worker_stop.clear()
+            self._worker_thread = threading.Thread(
+                target=self._run_queue_worker,
+                name="bettervramd-api-queue",
+                daemon=True,
+            )
+            self._worker_thread.start()
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
+
+    def _run_queue_worker(self) -> None:
+        """Execute queued requests through the manager's serialized path."""
+        while not self._worker_stop.is_set():
+            self._queue_wakeup.wait()
+            self._queue_wakeup.clear()
+            while not self._worker_stop.is_set():
+                try:
+                    request = self.manager.execute_next()
+                except Exception:
+                    logger.exception("Queued API inference execution failed")
+                    break
+                if request is None:
+                    break
+                if getattr(request, "status", None) == "failed":
+                    logger.error(
+                        "Queued API request %s failed: %s",
+                        getattr(request, "request_id", "unknown"),
+                        getattr(request, "error", "unknown error"),
+                    )
 
     def stop(self) -> None:
         server, thread = self._server, self._thread
@@ -369,6 +404,11 @@ class BetterVRAMdAPI:
             return
         self._server = None
         self._thread = None
+        self._worker_stop.set()
+        self._queue_wakeup.set()
+        worker_thread, self._worker_thread = self._worker_thread, None
+        if worker_thread is not None:
+            worker_thread.join(timeout=5)
         server.shutdown()
         server.server_close()
         if thread is not None:
