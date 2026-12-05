@@ -78,6 +78,10 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
         call.sleep("example"),
     ]
     manager.scheduler.complete.assert_called_once_with(7, result)
+    manager.scheduler.set_phase.assert_has_calls([
+        call(7, "generating"),
+        call(7, "cleaning_up"),
+    ])
 
 
 def test_execute_request_unloads_instead_of_sleeping_when_generation_fails(manager):
