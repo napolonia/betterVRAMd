@@ -358,6 +358,7 @@ def test_completion_endpoint_supports_plain_prompt(api_server):
         ("/v1/chat/completions", {"messages": []}, "'messages'"),
         ("/v1/completions", {"prompt": ""}, "'prompt'"),
         ("/v1/chat/completions", {"messages": [{"role": "user", "content": "hi"}], "stop": 3}, "'stop'"),
+        ("/v1/completions", {"prompt": "hello", "thinking": True}, "thinking"),
     ],
 )
 def test_invalid_completion_payload_returns_bad_request(api_server, path, payload, message):
@@ -385,6 +386,7 @@ def test_invalid_completion_payload_returns_bad_request(api_server, path, payloa
         ("timeout", 0, "positive finite"),
         ("force", "yes", "boolean"),
         ("stop", [""], "non-empty strings"),
+        ("thinking", "yes", "boolean"),
     ],
 )
 def test_completion_rejects_invalid_generation_options(api_server, option, value, error_fragment):
