@@ -60,6 +60,7 @@ All responses use JSON. Errors have the form
 | GET | `/v1/models/{name}/inspect` | Read model metadata inspection |
 | GET | `/v1/models/{name}/estimate` | Resource-aware memory estimate; does not load the model |
 | POST | `/v1/models` | Register a model; JSON: `{"path":"...","mmproj_path":"..." }` |
+| PATCH | `/v1/models/{name}/projector` | Set or clear a projector association; JSON: `{"path":"...gguf"}` or `{"path":null}` |
 | DELETE | `/v1/models/{name}` | Unregister a model |
 | POST | `/v1/models/default` | Set default model; JSON: `{"name":"..." }` |
 | POST | `/v1/models/load` | Load/wake a model; optional `name`, `gpu`, `force` |
@@ -81,6 +82,13 @@ Updates are session-only and are not written to `config/default.toml`; worker
 settings can only be changed after the active model, worker and RAM cache have
 been fully unloaded and the request queue is idle. Paths, credentials, API
 listener settings and GPU device selection are not editable through this route.
+
+Projector association updates are also session-independent registry metadata:
+`PATCH /v1/models/{name}/projector` accepts a non-empty GGUF `path` or `null`
+to clear the association. The model must be unloaded, its mapping released, and
+no worker process may remain tracked. The registry manifest is updated
+transactionally. A projector path is passed to the owned llama.cpp worker on
+model startup; this does not add image/audio input support to browser chat.
 
 Request history is returned newest-first. `limit` defaults to 50 and is
 bounded to 200; `offset` defaults to 0. Responses include `pagination` with the
