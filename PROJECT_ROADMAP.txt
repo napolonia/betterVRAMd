@@ -3060,3 +3060,62 @@ Next:
 4. Keep concurrent inference out of scope until explicit aggregate VRAM
    admission, scheduling and CUDA context behavior are designed and tested.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 LIVE MULTI-MODEL CUDA ACCEPTANCE AND RESOURCE-ADMISSION FIX
+===============================================================================
+
+Controlled real-model testing is now authorized and has passed on the
+Commander WSL environment (GTX 1050, 4 GiB VRAM, llama.cpp VMM worker commit
+8e4ab7147).
+
+Verified:
+- 0.5B Q4 model loaded with 25/25 GPU layers; observed approximately 571 MiB
+  VRAM while awake.
+- 3B Q4 model loaded with 9/37 GPU layers; observed approximately 861–905 MiB
+  VRAM while awake.
+- Both workers retained independent processes and mappings while asleep.
+- Repeated model switches completed SLEEP 2.0 before WAKE/load; returning to
+  either model reused its retained worker.
+- Model-local unload preserved the unrelated worker. Final shutdown removed
+  all retained workers/mappings and returned VRAM to the 89 MiB baseline.
+- A short 0.5B inference request completed and normal post-inference SLEEP
+  cleanup retained the sleeping worker.
+- Resource-budget snapshots after switching showed approximately 133 MiB
+  used VRAM before the next model admission, confirming the prior model had
+  slept before the budget was measured.
+
+Implementation correction:
+- Manager load_model() and execute_next() previously measured resources before
+  the lifecycle slept the active worker. This could reject a feasible switch
+  when the current model consumed the available VRAM budget.
+- Added a lifecycle pre-switch sleep/unload operation and call it before
+  taking the next ResourceBudget snapshot in both manager paths.
+- Mock regressions verify the ordering; live switching and inference switching
+  passed after the correction.
+
+Additional admission result:
+- The 4B Qwen3.5 model and its BF16 projector were structurally compatible
+  according to available metadata, but CPU-only admission was rejected under
+  the configured RAM budget. No safety limits were relaxed and no load was
+  attempted.
+
+Verification:
+- 291 Python tests passed.
+- 42 focused lifecycle/manager tests passed.
+- 5 Node request-history tests passed.
+- Python compileall, JavaScript syntax checks and git diff --check passed.
+- No concurrent inference, stress benchmark, memory-pressure test or
+  destructive worker-failure injection was performed.
+
+Next priorities:
+1. Add controlled resource-pressure validation for GPU/RAM admission and
+   safe CPU/GPU fallback decisions.
+2. Keep the 4B multimodal model gated until its combined memory estimate fits
+   the existing RAM safety budget; do not bypass the reserve to force a load.
+3. Continue dashboard/API presentation of retained workers, per-model state
+   and safe resource diagnostics.
+4. Keep concurrent inference disabled pending aggregate VRAM admission and
+   CUDA-context validation.
+===============================================================================
