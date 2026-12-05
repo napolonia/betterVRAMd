@@ -2306,3 +2306,10 @@ NEXT:
 Continue request/recovery UX review and then prepare the consolidated
 mock/static verification pass for explicit approval.
 ===============================================================================
+
+- Follow-up refinement: a generation failure followed by cleanup failure keeps
+  failure_phase=generating and records cleanup_error separately; a cleanup-only
+  failure is attributed to cleaning_up. Queue-worker exceptions and manager
+  lifecycle last_error now have persistent dashboard/API visibility.
+- Added a threaded mock test for unexpected queue-worker exceptions; still
+  unexecuted.
