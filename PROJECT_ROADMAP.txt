@@ -3741,3 +3741,42 @@ Follow-up hardening and verification — 2026-12-05:
 - Full betterVRAMd Python suite: 336 passed.
 - This remains compile/mock verification only; live multimodal GPU
   acceptance is still pending.
+
+
+===============================================================================
+HARDWARE ACCEPTANCE UPDATE — WSL DXG / CUDA VMM INVESTIGATION — 2026-12-05
+===============================================================================
+
+Partial live test with the user's Qwen3.5 4B + matching BF16 mmproj:
+- Preflight selected 8 GPU layers at 1873.44 MiB estimated VRAM using a
+  temporary test policy; persistent config was not changed.
+- GPU use rose to 2003 MiB after model/projector load and dropped to 45 MiB
+  after SLEEP. Worker remained alive and reported sleeping.
+- WAKE returned awake and GPU use returned to 2003 MiB.
+- The first image request reported 48 completion tokens but empty text.
+- The post-WAKE image request did not yield a recorded completion. The
+  llama-server exited unexpectedly; no coredump was available.
+- Kernel logs recorded repeated dxgkio_reserve_gpu_va -75 and subsequent
+  dxgkio_query_adapter_info -22; nvidia-smi then blocked in uninterruptible
+  I/O. The current WSL GPU-PV session is unhealthy.
+
+This is partial evidence, not acceptance. SLEEP's measured VRAM release is
+confirmed, but image-after-WAKE is not. Full details are in PROJECT_DEV.txt.
+
+New investigation task before further GPU acceptance:
+1. Recover WSL GPU-PV from the Windows host; do not retry CUDA in the current
+   unhealthy session.
+2. Enable persistent llama-server file logging for the next controlled test.
+3. Investigate ggml-cuda.cu ordinary CUDA VMM pool's 32 GiB cuMemAddressReserve
+   request and the WSL dxg -75 signature.
+4. Determine whether a bounded WSL-aware reservation size avoids the failure.
+5. If required, separate ordinary CUDA allocator-pool VMM from custom
+   weight-buffer VMM with an explicit compile-time option. Do not globally
+   disable GGML_USE_VMM / use GGML_CUDA_NO_VMM if that also removes the
+   weight SLEEP/WAKE mechanism.
+6. Re-run text inference and image inference without sleep first, then one
+   multimodal SLEEP/WAKE cycle with post-WAKE image inference.
+7. Only then repeat cycles and test insufficient-VRAM recovery.
+
+The overall multimodal milestone remains in progress and is not hardware
+accepted yet.
