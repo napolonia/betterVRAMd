@@ -345,6 +345,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert response.status == 200
         assert "chat/completions" in script
         assert "resource-budget" in script
+        assert 'actionButton("Inspect", "inspect", name)' in script
+        assert '"/inspect"' in script
 
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):

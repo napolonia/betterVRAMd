@@ -5,7 +5,7 @@ betterVRAMd PROJECT CONTEXT / ARCHITECTURAL HANDOVER
 Document        : PROJECT_CONTEXT.txt
 Project         : betterVRAMd
 Python Package  : vramd
-Last Updated    : 2026-11-30.10:49
+Last Updated    : 2026-12-05
 Status          : Active Development
 Document Role   : Stable Architectural Reference
 
@@ -85,7 +85,7 @@ Python Package : vramd
 Platform       : Linux / WSL2
 Model Format   : GGUF
 Inference      : llama.cpp
-Primary Backend: llama-server
+Primary Worker  : custom llama.cpp worker (currently llama-server)
 
 01.1 PROJECT OVERVIEW
 
@@ -379,8 +379,9 @@ memory-intensive workloads.
 04.1 PRIMARY INFERENCE ENGINE
 
 Inference Engine : llama.cpp
-Primary Backend  : llama-server
-Build Identifier : b1-41c7a1b
+Primary Worker   : llama-server executable (current implementation)
+Target Interface : private native IPC (planned)
+Build Identifier : custom betterVRAMd fork
 
 Executables:
 
@@ -509,8 +510,8 @@ Multiple models may be registered.
 
 However:
 
-- Only one inference server may be active.
-- Only one inference model may be active in that server.
+- Only one inference worker may be active.
+- Only one inference model may be active in that worker.
 - Switching models requires stopping the previous worker.
 - A new model must not load while another worker remains active.
 - Concurrent inference workers are prohibited.
@@ -606,7 +607,7 @@ The general sequence is:
 [06] Verify that no other inference worker is active.
 [07] Open or reuse the required model mapping.
 [08] Start the inference worker.
-[09] Verify server readiness.
+[09] Complete the worker-ready handshake.
 [10] Execute the inference request.
 [11] Stop the inference worker.
 [12] Release process-owned resources.
@@ -728,7 +729,7 @@ Model registration must never load model weights.
 Responsibilities:
 
 - Separate inference process.
-- llama-server subprocess management.
+- Owned llama.cpp worker process management.
 - Backend integration.
 - Inference execution.
 - Process startup and shutdown.
@@ -1170,24 +1171,28 @@ are separate verification conditions.
 
 10. INFERENCE ARCHITECTURE
 
-10.1 PRIMARY BACKEND
+10.1 PRIMARY INFERENCE ENGINE AND OWNED WORKER
 
-Primary Backend : llama-server
 Inference Engine: llama.cpp
+Worker Ownership: betterVRAMd
 
-llama-server provides:
+betterVRAMd launches and exclusively owns its custom-built llama.cpp
+worker. The worker is an internal child process, not an externally
+managed inference service. It is started when a model is needed and
+stopped through betterVRAMd's lifecycle manager.
 
-- Model loading.
-- HTTP-based inference.
-- Sequential inference requests while the server remains active.
-- Health and readiness endpoints.
+The current implementation uses llama-server and its HTTP interface.
+That is an implementation detail, not an architectural requirement.
+The approved target is a private native IPC control/data interface
+between betterVRAMd and its own worker, removing HTTP from internal
+worker communication. The exact IPC mechanism and worker entry point
+remain implementation decisions to be evaluated before migration.
 
-betterVRAMd uses a manager-controlled persistent server process for
-eligible same-model requests. The server and llama_model may remain
-alive between requests while SLEEP 2.0 has released eligible physical
-VRAM backing and context-dependent allocations. A new process and full
-model load are required when sleep is unsupported, fails, the model
-changes, or the application shuts down.
+The worker and llama_model may remain alive between eligible same-model
+requests while SLEEP 2.0 has released eligible physical VRAM backing
+and context-dependent allocations. A new process and full model load
+are required when sleep is unsupported, fails, the model changes, or
+the application shuts down.
 
 10.2 BACKEND-INDEPENDENT INTERFACE
 
@@ -1215,19 +1220,19 @@ vramd/inference/llama_cpp.py
 
 Responsibilities:
 
-- Implement the primary llama-server backend.
-- Validate the configured executable.
-- Validate model paths.
-- Build llama-server commands.
-- Support optional mmproj arguments.
-- Provide HTTP readiness checks.
-- Provide HTTP inference requests.
-- Handle response parsing.
-- Handle backend communication errors.
+- Implement the primary custom llama.cpp worker backend.
+- Validate the configured worker executable and model paths.
+- Build worker launch arguments and support optional mmproj arguments.
+- Communicate with the worker through its private IPC interface.
+- Submit inference requests and receive results/errors.
+- Issue sleep/wake lifecycle commands and validate worker state.
+- Handle protocol, transport and worker communication errors.
 
-The backend communicates with the running server.
+The current backend still uses llama-server HTTP. Migration to native
+IPC is a planned implementation task; do not describe the target as
+implemented until the HTTP path has actually been replaced and tested.
 
-It does not create or terminate the server process.
+The backend does not create or terminate the worker process.
 
 10.4 LLAMA-CLI BACKEND
 
@@ -1242,7 +1247,9 @@ Future optional backend.
 Not required for the initial implementation unless a specific
 requirement justifies its inclusion.
 
-llama-server remains the primary inference approach.
+The current worker executable is llama-server. The target is a
+betterVRAMd-specific worker mode using private native IPC; standalone
+llama-cli remains an optional future backend only if separately justified.
 
 10.5 WORKER PROCESS
 
@@ -1252,25 +1259,23 @@ vramd/worker/process.py
 
 Responsibility:
 
-Exclusively own the llama-server subprocess lifecycle.
+Exclusively own the custom llama.cpp worker subprocess lifecycle.
 
 Responsibilities:
 
-- Process creation.
-- Process tracking.
-- Startup readiness monitoring.
-- Graceful shutdown.
-- Forced termination when configured.
-- Runtime port tracking.
+- Process creation and tracking.
+- Worker IPC endpoint setup/ownership and startup readiness.
+- Graceful shutdown and forced termination when configured.
 - Failed-start cleanup.
 - Retention of process references when cleanup fails.
 
-The worker owns the llama-server child process.
+The current implementation tracks a llama-server process and dynamic
+port. The target IPC design must not require a TCP port or HTTP listener
+for internal worker communication.
 
-LifecycleController coordinates its use but does not directly
-create or terminate subprocesses.
-
-LlamaCppBackend communicates with the running server.
+LifecycleController coordinates worker use but does not directly
+create or terminate subprocesses. LlamaCppBackend communicates with
+the running worker through the selected private interface.
 
 Worker termination must complete before associated model mappings
 are released.
@@ -1279,9 +1284,10 @@ are released.
 
 LifecycleController coordinates model lifecycle decisions.
 
-WorkerProcess creates, monitors and terminates the inference server.
+WorkerProcess creates, monitors and terminates the owned inference worker.
 
-LlamaCppBackend communicates with the running server.
+LlamaCppBackend communicates with the running worker through the
+private IPC target (the current implementation still uses HTTP).
 
 After each request, betterVRAMd requests SLEEP 2.0. The worker/server
 may remain alive while eligible model weights are asleep and the
@@ -1935,9 +1941,11 @@ Module:
 
 vramd/inference/llama_cpp.py
 
-LlamaCppBackend provides inference communication with the active server.
+LlamaCppBackend provides inference and lifecycle communication with
+the active worker through the private worker interface. The current
+implementation uses HTTP; native IPC is the approved target.
 
-It does not create or terminate the server subprocess.
+It does not create or terminate the worker subprocess.
 
 12.13 OWNERSHIP SUMMARY
 
@@ -1965,7 +1973,8 @@ Exclusively owns the inference subprocess.
 
 LlamaCppBackend
 
-Owns HTTP communication with the running inference server.
+Owns inference and lifecycle communication with the running worker.
+The current transport is HTTP; the target transport is private IPC.
 
 ModelMetadataInspector
 
@@ -2214,8 +2223,11 @@ Model Format   : GGUF
 
 14.5 INFERENCE ARCHITECTURE
 
-- llama-server is the primary inference backend.
-- The inference backend does not own the server subprocess.
+- The custom llama.cpp worker is the primary inference runtime; the current
+  executable is llama-server.
+- Native private IPC is the approved internal worker transport target;
+  the current implementation still uses HTTP during migration.
+- The inference backend does not own the worker subprocess.
 - WorkerProcess exclusively owns subprocess lifecycle.
 - LifecycleController coordinates model lifecycle.
 - VRAMDManager coordinates application-level inference execution.
@@ -2238,7 +2250,7 @@ Model Format   : GGUF
 - VRAMDManager owns application-level components.
 - LifecycleController receives dependencies through injection.
 - WorkerProcess owns the inference subprocess.
-- LlamaCppBackend owns HTTP communication.
+- LlamaCppBackend owns worker communication (private IPC target; HTTP current).
 - ModelRegistry owns registration metadata.
 - RAMCacheManager owns memory mappings.
 - Monitors provide measurements only.
@@ -2537,19 +2549,32 @@ The Web Interface will communicate through the betterVRAMd HTTP API.
 It must not independently manage inference processes, allocate GPU
 resources or bypass lifecycle controls.
 
-16.6 LLAMA-SERVER SEPARATION
+16.6 INTERNAL WORKER INTERFACE AND APPLICATION API SEPARATION
 
-llama-server remains the internal inference backend.
+betterVRAMd launches and manages its own custom-built llama.cpp worker.
+The worker is not an external service and does not need an independently
+accessible HTTP interface.
 
-Its HTTP interface is used by LlamaCppBackend.
+The current LlamaCppBackend uses llama-server HTTP for inference,
+readiness and SLEEP 2.0 / WAKE commands. This is transitional. The
+approved target replaces that internal HTTP path with a private native
+IPC interface so inference and lifecycle commands travel directly
+between the manager-side backend and its owned worker.
 
-The betterVRAMd HTTP API is a separate application-facing interface.
+The IPC mechanism, message framing, endpoint lifecycle, authentication
+boundary and worker entry-point changes must be designed before the
+migration is implemented. Prefer a local, private transport with no
+TCP listener or externally exposed worker API. Preserve process
+isolation and fail-closed worker lifecycle semantics.
 
-External clients must not bypass betterVRAMd and communicate directly
-with llama-server for managed inference operations.
+The betterVRAMd HTTP API is a separate, optional, application-facing
+interface for dashboards and external clients. It remains independent
+of the worker transport and continues to coordinate all operations
+through VRAMDManager. It must not be confused with, or coupled to,
+the internal worker IPC migration.
 
-WorkerProcess retains exclusive ownership of the llama-server
-subprocess.
+WorkerProcess retains exclusive ownership of the llama.cpp worker
+subprocess. External clients must not bypass betterVRAMd's manager.
 
 16.7 SHARED APPLICATION COORDINATION
 

@@ -2968,3 +2968,74 @@ Keep real model/runtime/inference testing deferred.
 - Focused API tests: 18 passed.
 - node --check vramd/web/app.js: passed.
 - No model load, inference or GPU operation.
+
+
+===============================================================================
+2026-12-05 ARCHITECTURE DECISION — OWNED LLAMA WORKER IPC
+===============================================================================
+- User confirmed that betterVRAMd manages its own custom-built llama.cpp
+  worker and does not need to connect to external inference applications.
+- Agreed to remove the internal HTTP dependency between betterVRAMd and its
+  worker. The target is a private native IPC interface for readiness, inference
+  results/errors and SLEEP 2.0 / WAKE commands.
+- The worker remains a separate process. CUDA VMM and model lifecycle actions
+  must execute inside that process, which owns the model allocations.
+- The optional betterVRAMd application HTTP API remains a separate interface
+  for dashboard/external-client access through VRAMDManager.
+- Updated PROJECT_CONTEXT.txt and PROJECT_ROADMAP.txt. Added a staged IPC
+  implementation checklist; no worker transport code was changed yet.
+- IPC mechanism and protocol are deliberately not fixed yet. Evaluate a
+  private Unix-domain socket or dedicated pipes against bidirectional payloads,
+  framing, cancellation, permissions, startup and teardown requirements.
+- No tests, builds, model loads, inference or GPU operations were run.
+===============================================================================
+
+
+2026-12-05 IPC DESIGN SOURCE REVIEW — PRELIMINARY FINDINGS
+=========================================================
+- betterVRAMd currently uses only these llama-server HTTP operations in its
+  backend: GET /health, POST /completion, POST /tokenize, POST
+  /internal/sleep and POST /internal/wake. The utility tokenizer call is used
+  by structured-chat context trimming.
+- The custom llama.cpp server already separates server_routes handlers from
+  the HTTP listener. Inference, tokenization and sleep/wake handlers operate
+  through server_context and its task/result queues; an IPC dispatcher can
+  call the existing handlers rather than duplicate CUDA/model lifecycle logic.
+- server_run_instance currently initializes and starts server_http_context
+  before loading the model. A dedicated betterVRAMd worker mode can bypass the
+  HTTP listener and optional network-facing server features while retaining
+  server_context, server_routes, model loading and the normal task loop.
+- Existing non-streaming completion responses are returned as bounded JSON
+  response bodies. The first IPC implementation only needs non-streaming
+  inference, matching betterVRAMd's current request behaviour. Streaming and
+  cancellation can remain explicit later protocol extensions.
+- Preliminary transport preference: Python creates an AF_UNIX SOCK_STREAM
+  socketpair, passes one descriptor to the child with Popen(pass_fds=...),
+  and retains the other end. This avoids TCP ports, filesystem socket paths,
+  stale socket files and public listeners. A fixed-size length prefix plus a
+  versioned JSON envelope provides message framing; enforce a strict maximum
+  frame size on both sides.
+- Candidate commands: startup-ready/status, tokenize, completion, sleep, wake
+  and shutdown. Pair every request with an ID; responses carry success/error,
+  worker status and the original operation ID. EOF or protocol corruption is a
+  worker failure and must trigger existing quarantine/full-unload safeguards.
+- This is a source-level feasibility review only. No C++ or Python transport
+  code was changed; no build, test, model load, inference or GPU operation ran.
+- Next implementation slice: add the framed IPC protocol and mock tests on the
+  Python side, then add the inherited-descriptor dispatcher to the custom
+  llama.cpp worker and connect it to existing server_routes handlers.
+
+
+2026-12-05 DASHBOARD — DIRECT MODEL INSPECTION
+=============================================
+- Added an Inspect action to each registered model row, alongside the
+  existing resource Estimate action.
+- The action calls the existing manager-backed GET /v1/models/{name}/inspect
+  route; it does not load the model or bypass VRAMdManager.
+- The details panel now presents architecture, context length, parameter
+  count, tensor count, GGUF size, tensor-data size, quantization breakdown and
+  available projector-compatibility status/reasons.
+- Shared the details-panel heading/close control between Inspect and Estimate.
+- Added static dashboard-asset assertions for the Inspect action and route.
+- Validation is pending under the current roadmap restriction; no tests,
+  JavaScript execution, build, model load, inference or GPU operation ran.

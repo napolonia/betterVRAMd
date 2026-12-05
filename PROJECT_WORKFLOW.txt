@@ -484,9 +484,9 @@ MODEL LAYER:
 INFERENCE BACKEND:
 
  - Backend interface.
- - Command construction.
- - HTTP communication.
- - Inference request handling.
+ - Worker launch argument construction.
+ - Private worker IPC communication (target; HTTP is transitional).
+ - Inference request and lifecycle command handling.
 
 
 WORKER:
@@ -514,6 +514,9 @@ MONITORING:
  - Preserve established component ownership.
  - Do not allow monitoring components to make allocation decisions.
  - Do not allow inference backends to own worker processes.
+ - Internal worker communication should use the approved private IPC target;
+   do not introduce new llama-server HTTP dependencies. The optional
+   betterVRAMd application HTTP API is separate and remains manager-backed.
  - Do not allow the scheduler to bypass lifecycle decisions.
  - LifecycleController coordinates model load, sleep, wake, unload and
    failure recovery.

@@ -1919,3 +1919,67 @@ moving into runtime verification.
 - Added mock HTTP coverage for the inspection and estimate routes.
 - Focused API tests remain 18 passed at this point; JavaScript syntax check
   passed. The full suite will be rerun after the next coherent UI slice.
+
+
+===============================================================================
+2026-12-05 ARCHITECTURE DECISION — NATIVE IPC FOR OWNED LLAMA WORKER
+===============================================================================
+
+USER-APPROVED DIRECTION
+- betterVRAMd manages only its own inference workloads and launches its own
+  custom-built llama.cpp worker. It is not intended to control LM Studio,
+  Ollama or unrelated inference applications.
+- An HTTP connection to llama.cpp is not an architectural requirement. The
+  current llama-server HTTP implementation is an implementation choice, not
+  a dependency on an external service.
+- Replace internal HTTP readiness, inference and SLEEP 2.0 / WAKE control with
+  a private native IPC interface between betterVRAMd and its owned worker.
+- Keep the worker in a separate process. Sleep/wake and CUDA VMM operations
+  must execute in the process that owns the model and its VMM allocations.
+- Keep betterVRAMd's optional application-facing HTTP API separate. It serves
+  dashboards and external clients and is not part of this worker transport
+  decision.
+
+IMPLEMENTATION LIST
+1. Review the current custom llama.cpp launch target and determine the least
+   invasive worker entry-point/control integration.
+2. Use an inherited AF_UNIX socketpair as the leading IPC candidate: it avoids
+   a TCP listener, filesystem socket path and endpoint-permission race. Confirm
+   framing, bounded payloads, cancellation, startup and shutdown semantics
+   before locking the protocol.
+3. Define a versioned, bounded message protocol for readiness/status, inference,
+   result/error delivery, sleep, wake and graceful shutdown.
+4. Add the IPC server/dispatcher inside the custom llama.cpp worker, ensuring
+   all model, context and CUDA VMM operations remain worker-owned.
+5. Replace LlamaCppBackend HTTP calls with an IPC client; remove internal HTTP
+   port allocation, health polling and server API-key plumbing when no longer
+   needed.
+6. Integrate endpoint creation, permissions, cleanup and startup-failure
+   handling with WorkerProcess. Preserve fail-closed process tracking and
+   lifecycle quarantine behavior.
+7. Add mock/unit tests for protocol framing, malformed/oversized messages,
+   disconnects, timeouts, worker exit, concurrent command rejection, inference
+   responses and sleep/wake state transitions.
+8. Update configuration, logs and documentation; retain the optional
+   betterVRAMd HTTP API unchanged.
+9. Remove the betterVRAMd-specific dependency on internal HTTP readiness,
+   inference, tokenization and sleep/wake. Keep upstream llama-server HTTP
+   functionality available for ordinary standalone use unless separately
+   removed by an explicit project decision.
+
+DESIGN CONSTRAINTS
+- Do not build LM Studio/Ollama integrations or a universal external-process
+  controller.
+- Do not move CUDA VMM operations into Python; they remain inside the worker.
+- Do not expose the worker IPC endpoint as a network service.
+- Do not conflate the optional betterVRAMd HTTP API with worker IPC.
+- Preserve single-worker ownership, manager-controlled SLEEP 2.0 / WAKE,
+  bounded failure handling and full-unload recovery.
+- No live inference, model load, benchmark or GPU workload is implied by this
+  design approval.
+
+STATUS
+- Design documented in PROJECT_CONTEXT.txt and added to this implementation
+  list.
+- No transport code changed in this decision entry.
+===============================================================================

@@ -132,6 +132,7 @@
       addText(row.insertCell(), "span", model.is_default ? "Default" : "—", model.is_default ? "default-label" : "muted");
       const actions = addText(row.insertCell(), "div", "", "actions");
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
+      actions.appendChild(actionButton("Inspect", "inspect", name));
       actions.appendChild(actionButton("Estimate", "estimate", name));
       actions.appendChild(actionButton("Load / wake", "load", name, "primary"));
       actions.appendChild(actionButton("Unload", "unload", name));
@@ -159,16 +160,46 @@
     }
   }
 
-  function renderEstimate(name, estimate) {
-    const panel = byId("model-details");
+  function renderModelDetailsHeading(panel, eyebrow, name) {
     panel.replaceChildren();
     panel.hidden = false;
     const heading = addText(panel, "div", "", "section-heading");
     const title = addText(heading, "div", "");
-    addText(title, "p", "RESOURCE PREFLIGHT", "eyebrow");
+    addText(title, "p", eyebrow, "eyebrow");
     addText(title, "h3", name);
-    const close = actionButton("Close", "close-estimate", "");
-    heading.appendChild(close);
+    heading.appendChild(actionButton("Close", "close-details", ""));
+    return panel;
+  }
+
+  function renderInspection(name, inspection) {
+    const panel = renderModelDetailsHeading(byId("model-details"), "MODEL INSPECTION", name);
+    const grid = addText(panel, "div", "", "estimate-grid");
+    const quantization = Object.entries(inspection.quantization_types || {})
+      .map(([type, count]) => type + " · " + count)
+      .join(", ");
+    const values = [
+      ["Architecture", inspection.architecture || "Unknown"],
+      ["Context length", inspection.context_length ?? "Unknown"],
+      ["Parameters", inspection.parameter_count_billions == null ? "Unknown" : inspection.parameter_count_billions + " B"],
+      ["Tensor count", inspection.tensor_count ?? "Unknown"],
+      ["GGUF file size", inspection.size_bytes == null ? "Unknown" : mb(inspection.size_bytes / (1024 ** 2))],
+      ["Tensor data", inspection.tensor_size_mb == null ? "Unknown" : mb(inspection.tensor_size_mb)],
+      ["Quantization", quantization || "Unknown"],
+      ["Projector", inspection.mmproj_compatibility || "No associated projector"],
+    ];
+    for (const [label, value] of values) {
+      const item = addText(grid, "div", "", "estimate-item");
+      addText(item, "small", label);
+      addText(item, "strong", value);
+    }
+    if (inspection.mmproj_compatibility_reasons?.length) {
+      const reasons = addText(panel, "ul", "", "estimate-warnings");
+      for (const reason of inspection.mmproj_compatibility_reasons) addText(reasons, "li", reason);
+    }
+  }
+
+  function renderEstimate(name, estimate) {
+    const panel = renderModelDetailsHeading(byId("model-details"), "RESOURCE PREFLIGHT", name);
     const grid = addText(panel, "div", "", "estimate-grid");
     const values = [
       ["Placement", estimate.mode],
@@ -258,13 +289,16 @@
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const { action, name } = button.dataset;
-    if (action === "close-estimate") {
+    if (action === "close-details") {
       byId("model-details").hidden = true;
       return;
     }
     button.disabled = true;
     try {
-      if (action === "estimate") {
+      if (action === "inspect") {
+        const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
+        renderInspection(name, inspection);
+      } else if (action === "estimate") {
         const estimate = await api("/v1/models/" + encodeURIComponent(name) + "/estimate");
         renderEstimate(name, estimate);
       } else if (action === "default") {
@@ -283,7 +317,7 @@
   });
 
   byId("model-details").addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-action='close-estimate']");
+    const button = event.target.closest("button[data-action='close-details']");
     if (button) byId("model-details").hidden = true;
   });
 
