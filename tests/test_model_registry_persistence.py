@@ -270,3 +270,63 @@ def test_auto_projector_discovery_requires_model_stem_boundary(tmp_path: Path):
     )
 
     assert registered.mmproj_path is None
+
+
+def test_projector_association_can_be_updated_and_cleared(tmp_path: Path):
+    model_path = tmp_path / "example.gguf"
+    first_projector = tmp_path / "projector-a.gguf"
+    second_projector = tmp_path / "projector-b.gguf"
+    manifest = tmp_path / "models.json"
+    model_path.write_bytes(b"model")
+    first_projector.write_bytes(b"first")
+    second_projector.write_bytes(b"second")
+
+    registry = ModelRegistry(tmp_path, manifest)
+    registry.register(model_path)
+    updated = registry.set_projector("example", first_projector)
+    assert updated.mmproj_path == first_projector.resolve()
+    assert ModelRegistry(tmp_path, manifest).get("example").mmproj_path == first_projector.resolve()
+
+    cleared = registry.set_projector("example", None)
+    assert cleared.mmproj_path is None
+    assert ModelRegistry(tmp_path, manifest).get("example").mmproj_path is None
+
+
+def test_projector_association_rolls_back_when_manifest_save_fails(
+    tmp_path: Path, monkeypatch
+):
+    model_path = tmp_path / "example.gguf"
+    projector_path = tmp_path / "projector.gguf"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registered = registry.register(model_path)
+
+    def fail_save():
+        raise RuntimeError("manifest write failed")
+
+    monkeypatch.setattr(registry, "_save", fail_save)
+    import pytest
+    with pytest.raises(RuntimeError, match="manifest write failed"):
+        registry.set_projector("example", projector_path)
+
+    assert registry.get("example") == registered
+    assert registry.get("example").mmproj_path is None
+
+
+def test_projector_association_rejects_missing_or_invalid_files(tmp_path: Path):
+    import pytest
+    model_path = tmp_path / "example.gguf"
+    invalid_path = tmp_path / "projector.bin"
+    model_path.write_bytes(b"model")
+    invalid_path.write_bytes(b"not gguf")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(model_path)
+
+    with pytest.raises(FileNotFoundError, match="projector file not found"):
+        registry.set_projector("example", tmp_path / "missing.gguf")
+    with pytest.raises(ValueError, match="must be a GGUF"):
+        registry.set_projector("example", invalid_path)
+    with pytest.raises(ValueError, match="must be different files"):
+        registry.set_projector("example", model_path)
+    assert registry.get("example").mmproj_path is None
