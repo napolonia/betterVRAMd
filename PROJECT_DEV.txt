@@ -5285,8 +5285,9 @@ Implementation update:
   betterVRAMd admission estimate retains its conservative projector file-size
   allowance and remains authoritative.
 - Added tests/test_llama_estimator.py for parser, command construction,
-  host/CUDA totals, absent projector, missing file and unavailable projector
-  rows. Tests have not been run because Commander is unavailable.
+  host/CUDA totals, absent projector, missing file, unavailable projector
+  rows and CPU-only projector placement parity. Tests have not been run
+  because Commander is unavailable.
 - C++ compilation and an estimate-only Qwen3.5 + mmproj invocation remain
   pending Commander recovery. No build or test pass is claimed.
 
