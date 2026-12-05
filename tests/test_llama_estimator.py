@@ -224,7 +224,7 @@ def test_projector_only_rows_are_not_a_complete_estimate(
         "vramd.models.llama_estimator.subprocess.run",
         lambda *args, **kwargs: SimpleNamespace(
             returncode=0,
-            stdout="MMProj CUDA0 65\\n",
+            stdout="MMProj CUDA0 65\n",
             stderr="",
         ),
     )
@@ -237,5 +237,7 @@ def test_projector_only_rows_are_not_a_complete_estimate(
 
     assert result["available"] is False
     assert result["projector_included"] is False
-    assert any("without a main-model memory breakdown" in warning
-               for warning in result["warnings"])
+    assert any(
+        "without a main-model memory breakdown" in warning
+        for warning in result["warnings"]
+    )
