@@ -3675,3 +3675,19 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - Full suite and static verification pending for this follow-up.
 - No worker/model process, inference, build or GPU operation was started.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API SHUTDOWN ADMISSION — KEEP SOCKET WRITES OUTSIDE THE CONDITION
+===============================================================================
+
+- The shutdown admission check previously wrote the HTTP 503 response while
+  holding the request condition lock. A slow client could therefore hold the
+  same lock needed by shutdown to inspect/drain request state.
+- The handler now decides admission and increments the active count under the
+  condition, then releases it before sending a shutdown response. This keeps
+  client socket I/O outside the synchronization boundary.
+- Added an API integration test proving requests arriving after admission
+  closes receive HTTP 503 and do not enter the active-handler count.
+- Focused API tests: 59 passed.
+- Full-suite verification pending. No worker/model or GPU operation ran.
+===============================================================================

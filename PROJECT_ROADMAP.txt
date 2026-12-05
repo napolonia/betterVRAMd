@@ -2615,3 +2615,15 @@ No build, model load, inference, worker process or GPU operation was run.
   duplicate static asset mapping entry found during review.
 - Focused API/manager tests: 92 passed. Full-suite verification pending.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API SHUTDOWN ADMISSION — KEEP SOCKET WRITES OUTSIDE THE CONDITION
+===============================================================================
+
+- Moved the shutdown 503 socket write outside the request-condition critical
+  section. Slow client I/O can no longer hold the lock needed by shutdown's
+  admission/drain coordination.
+- Added a live mock-API test verifying post-admission-close requests receive
+  503 without incrementing active-handler accounting.
+- Focused API tests: 59 passed. Full-suite verification pending.
+===============================================================================

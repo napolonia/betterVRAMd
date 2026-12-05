@@ -356,12 +356,17 @@ class BetterVRAMdAPI:
 
             def _dispatch(self, method: str) -> None:
                 with owner._request_condition:
-                    if owner._stopping:
-                        self._send(503, {
-                            "error": {"message": "The API is shutting down."}
-                        })
-                        return
-                    owner._active_requests += 1
+                    stopping = owner._stopping
+                    if not stopping:
+                        owner._active_requests += 1
+                if stopping:
+                    # Never hold the admission condition while writing to a
+                    # client socket; a slow/disconnected client must not block
+                    # shutdown from observing or draining request state.
+                    self._send(503, {
+                        "error": {"message": "The API is shutting down."}
+                    })
+                    return
                 try:
                     self._dispatch_active(method)
                 finally:

@@ -950,3 +950,15 @@ def test_queue_worker_diagnostics_are_read_as_one_locked_snapshot():
     reader.join(timeout=2)
     assert not reader.is_alive()
     assert result["value"] == ("worker failed", 123.0)
+
+
+def test_api_rejects_new_requests_after_shutdown_admission_closes(api_server):
+    manager, api, base = api_server
+    with api._request_condition:
+        api._stopping = True
+
+    status, payload = request_json(base + "/v1/status")
+
+    assert status == 503
+    assert "shutting down" in payload["error"]["message"]
+    assert api._active_requests == 0
