@@ -1110,7 +1110,7 @@ def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
     }
-    manager.scheduler.is_cancel_requested.side_effect = [False, True]
+    manager.scheduler.is_cancel_requested.side_effect = [False, False, True]
 
     def generate_messages(messages, **kwargs):
         kwargs["on_event"]("thinking", "partial thought")
