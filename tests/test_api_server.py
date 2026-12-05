@@ -308,3 +308,36 @@ def test_queue_worker_wakes_after_request_submission():
         assert manager.executed.wait(timeout=2)
     finally:
         api.stop()
+
+def test_static_web_assets_are_served_with_security_headers(api_server):
+    import urllib.request
+
+    base = api_server[2]
+    with urllib.request.urlopen(base + "/", timeout=3) as response:
+        html = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "betterVRAMd" in html
+        assert "Content-Security-Policy" in response.headers
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+    with urllib.request.urlopen(base + "/assets/app.js", timeout=3) as response:
+        script = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "chat/completions" in script
+
+
+def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
+    token_file = tmp_path / "api-key"
+    token_file.write_text("test-secret\\n", encoding="utf-8")
+    manager = FakeManager()
+    manager.config.api_authentication = True
+    manager.config.api_api_key_file = token_file
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api.start()
+    try:
+        base = f"http://{api.address[0]}:{api.address[1]}"
+        with urllib.request.urlopen(base + "/", timeout=3) as response:
+            assert response.status == 200
+        assert request_json(base + "/v1/status")[0] == 401
+    finally:
+        api.stop()
