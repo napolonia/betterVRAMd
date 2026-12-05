@@ -9,6 +9,8 @@ from typing import Any
 
 _MEMORY_ROW = re.compile(r"^(?P<device>.+?)\s+(?P<model>\d+)\s+(?P<context>\d+)\s+(?P<compute>\d+)\s*$")
 
+_MM_PROJ_ROW = re.compile(r"^MMProj\\s+(?P<device>.+?)\\s+(?P<total>\\d+)\\s*$")
+
 
 class LlamaCppMemoryEstimator:
     """Run llama-fit-params in estimate-only mode without starting the worker."""
