@@ -82,6 +82,11 @@ class ModelRegistry:
                         key: chat_capabilities.get(key, False)
                         for key in allowed_capabilities
                     }
+                    if (
+                        chat_capabilities["supports_thinking_toggle"]
+                        and not chat_capabilities["supports_reasoning_channel"]
+                    ):
+                        raise ValueError("thinking toggle requires a reasoning channel")
 
                 if (
                     not isinstance(name, str)
@@ -313,6 +318,11 @@ class ModelRegistry:
         ):
             raise ValueError("chat capabilities must contain two boolean capability fields")
         normalized = dict(capabilities)
+        if (
+            normalized["supports_thinking_toggle"]
+            and not normalized["supports_reasoning_channel"]
+        ):
+            raise ValueError("thinking toggle requires a reasoning channel")
         previous = model.chat_capabilities
         if previous == normalized:
             return model
