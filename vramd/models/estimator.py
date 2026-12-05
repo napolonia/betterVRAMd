@@ -31,6 +31,7 @@ class ModelMemoryEstimator:
     """Estimate model weights, attention KV and supported recurrent state."""
 
     SAFETY_MARGIN = 1.15
+    MAX_BLOCK_COUNT = 4096
     KV_CACHE_TYPE_K_BYTES = 2  # llama.cpp backend is explicitly configured F16.
     KV_CACHE_TYPE_V_BYTES = 2
 
@@ -479,8 +480,10 @@ class ModelMemoryEstimator:
             raise ValueError("Valid tensor_bytes are required for estimation.")
 
         block_count = self._get_layer_count(metadata)
-        if block_count < 0:
-            raise ValueError("Invalid transformer block count.")
+        if block_count > self.MAX_BLOCK_COUNT:
+            raise ValueError(
+                "Transformer block count exceeds the estimator safety limit."
+            )
 
         # llama.cpp counts the output layer in -ngl.
         total_layers = block_count + 1
