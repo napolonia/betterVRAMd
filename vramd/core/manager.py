@@ -396,7 +396,7 @@ class VRAMdManager:
             return
         try:
             capabilities = getter()
-            if capabilities is not None:
+            if isinstance(capabilities, dict):
                 self.model_registry.set_chat_capabilities(model_name, capabilities)
         except Exception:
             # Capability discovery is advisory and must never fail model loading
