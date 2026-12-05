@@ -2650,3 +2650,17 @@ make only evidence-backed changes. Keep scheduler synchronization independent
 from the manager lock so queued cancellation remains responsive during
 inference. Live worker/model/GPU validation remains separately gated.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API REQUEST DEADLINES — BOUND STALLED CLIENT CONNECTIONS
+===============================================================================
+
+- Added a finite per-client socket timeout (10 seconds default) so stalled
+  request headers/bodies and blocked response writes cannot pin active handler
+  accounting forever. Incomplete body reads return HTTP 408.
+- Regression coverage uses a raw socket with a short deadline and overlaps API
+  shutdown, asserting bounded shutdown completion and zero active handlers.
+- Focused API tests: 60 passed; full Python suite: 246 passed; Node request
+  history tests: 3 passed. JS syntax, Python compileall and git diff --check
+  passed.
+===============================================================================

@@ -3729,3 +3729,25 @@ remaining manager/lifecycle interactions for concrete races only. Preserve the
 manager-outer/lifecycle-inner ownership boundary and scheduler-owned locking.
 Keep live worker/model/GPU validation separately gated.
 ===============================================================================
+
+===============================================================================
+2026-12-05 API REQUEST DEADLINES — BOUND STALLED CLIENT CONNECTIONS
+===============================================================================
+
+- The active-handler drain correctly waits for admitted requests, but request
+  body reads had no socket deadline. A client that sent headers and then
+  stopped transmitting could keep a handler active indefinitely, preventing
+  graceful API shutdown from completing.
+- Added a per-connection socket timeout (10 seconds by default), covering
+  header/body reads and response writes. Request-body read timeouts return an
+  HTTP 408 response with a bounded error message.
+- Added a raw-socket regression that sends an incomplete JSON body, starts API
+  shutdown concurrently, and verifies shutdown completes after the configured
+  short test deadline, the client receives 408, and active-handler accounting
+  returns to zero.
+- API focused tests: **60 passed**.
+- Full Python suite: **246 passed**.
+- Node request-history tests: **3 passed**; dashboard/helper JavaScript syntax,
+  Python compileall and git diff --check passed.
+- No inference worker, model process, build or GPU operation was started.
+===============================================================================

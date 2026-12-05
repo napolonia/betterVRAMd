@@ -177,6 +177,7 @@ class ApiRequestError(Exception):
 class BetterVRAMdHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    client_timeout_seconds = 10.0
 
 
 class BetterVRAMdAPI:
@@ -258,6 +259,16 @@ class BetterVRAMdAPI:
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "betterVRAMdAPI/0.1"
+
+            def setup(self) -> None:
+                super().setup()
+                # Bound header/body reads and response writes so a stalled or
+                # disconnected client cannot pin an active request forever
+                # and prevent graceful API shutdown from draining handlers.
+                self.connection.settimeout(
+                    owner._server.client_timeout_seconds
+                    if owner._server is not None else 10.0
+                )
 
             def log_message(self, fmt: str, *args: Any) -> None:
                 logger.info("API %s - %s", self.address_string(), fmt % args)
@@ -345,7 +356,10 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(400, "Invalid Content-Length.") from exc
                 if length < 0 or length > _MAX_BODY_BYTES:
                     raise ApiRequestError(413, "Request body is too large.")
-                raw = self.rfile.read(length)
+                try:
+                    raw = self.rfile.read(length)
+                except TimeoutError as exc:
+                    raise ApiRequestError(408, "Timed out while reading request body.") from exc
                 try:
                     payload = json.loads(raw.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:

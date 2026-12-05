@@ -4,6 +4,7 @@ The tests bind only to an ephemeral loopback port and never load a model.
 """
 import json
 import re
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -962,3 +963,40 @@ def test_api_rejects_new_requests_after_shutdown_admission_closes(api_server):
     assert status == 503
     assert "shutting down" in payload["error"]["message"]
     assert api._active_requests == 0
+
+
+def test_stalled_request_body_times_out_and_does_not_block_shutdown(api_server, monkeypatch):
+    _, api, _ = api_server
+    monkeypatch.setattr(type(api._server), "client_timeout_seconds", 1.0)
+    host, port = api.address
+    client = socket.create_connection((host, port), timeout=2)
+    client.settimeout(2)
+    client.sendall(
+        b"POST /v1/requests HTTP/1.1\r\n"
+        b"Host: localhost\r\n"
+        b"Content-Type: application/json\r\n"
+        b"Content-Length: 100\r\n"
+        b"Connection: close\r\n\r\n"
+        b"{"
+    )
+    poll_interval = threading.Event()
+    for _ in range(50):
+        if api._active_requests == 1:
+            break
+        poll_interval.wait(0.01)
+    assert api._active_requests == 1
+    stopper = threading.Thread(target=api.stop)
+    stopper.start()
+    stopper.join(timeout=2)
+    assert not stopper.is_alive(), "stalled client prevented graceful API shutdown"
+    try:
+        response = client.recv(4096)
+        assert b"408 Request Timeout" in response
+        assert b"Timed out while reading request body." in response
+    finally:
+        client.close()
+
+    with api._request_condition:
+        assert api._request_condition.wait_for(
+            lambda: api._active_requests == 0, timeout=2
+        )
