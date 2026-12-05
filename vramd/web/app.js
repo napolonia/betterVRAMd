@@ -8,6 +8,7 @@
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
+  let latestStatus = {};
   let requestPageLoading = false;
   const requestPageSize = 50;
 
@@ -111,7 +112,7 @@
       : "Safe GPU allocation unavailable";
   }
 
-  function renderModels(models) {
+  function renderModels(models, status = {}) {
     const body = byId("models-body");
     const picker = byId("chat-model");
     body.replaceChildren();
@@ -127,21 +128,36 @@
     }
     for (const model of models) {
       const name = model.name || "Unnamed model";
-      const option = new Option(name, name);
-      picker.add(option);
+      picker.add(new Option(name, name));
       const row = body.insertRow();
       const nameCell = row.insertCell();
       addText(nameCell, "span", name);
       addText(nameCell, "small", model.path || model.filename || "", "muted");
+      addText(nameCell, "small", "Projector: " + (model.mmproj_path || "None associated"), "muted");
       const state = model.state || model.model_state || model.residency || "registered";
-      addText(row.insertCell(), "span", state, "pill");
+      addText(row.insertCell(), "span", state.replaceAll("_", " "), "pill");
       addText(row.insertCell(), "span", model.is_default ? "Default" : "—", model.is_default ? "default-label" : "muted");
       const actions = addText(row.insertCell(), "div", "", "actions");
+      const active = status.active_model === name;
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
       actions.appendChild(actionButton("Inspect", "inspect", name));
       actions.appendChild(actionButton("Estimate", "estimate", name));
-      actions.appendChild(actionButton("Load / wake", "load", name, "primary"));
-      actions.appendChild(actionButton("Unload", "unload", name));
+      const loadLabel = active
+        ? (state === "sleeping" ? "Wake model" : state === "cleanup_required" ? "Recover" : "Loaded")
+        : (status.active_model ? "Switch to this" : "Load model");
+      const loadButton = actionButton(loadLabel, "load", name, "primary");
+      loadButton.disabled = active && state === "running";
+      actions.appendChild(loadButton);
+      if (active || state === "cleanup_required") {
+        actions.appendChild(actionButton("Unload model", "unload", name));
+      }
+      const projectorButton = actionButton(
+        model.mmproj_path ? "Change projector" : "Set projector",
+        "projector",
+        name
+      );
+      projectorButton.dataset.projector = model.mmproj_path || "";
+      actions.appendChild(projectorButton);
       actions.appendChild(actionButton("Remove", "remove", name, "danger"));
     }
     if (models.some((item) => item.name === previous)) picker.value = previous;
@@ -314,10 +330,11 @@
         api("/v1/requests"),
         api("/v1/config"),
       ]);
+      latestStatus = status;
       renderStatus(status);
       renderResources(resources);
       renderBudget(budget);
-      renderModels(models.data || []);
+      renderModels(models.data || [], status);
       const newestRequests = requests.data || [];
       const newestIds = new Set(newestRequests.map((item) => item.request_id));
       const previouslyLoadedOlder = requestRows.filter((item) => !newestIds.has(item.request_id));
@@ -422,6 +439,7 @@
     }
     button.disabled = true;
     try {
+      let successMessage = "";
       if (action === "inspect") {
         const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
         renderInspection(name, inspection);
@@ -430,15 +448,39 @@
         renderEstimate(name, estimate);
       } else if (action === "default") {
         await api("/v1/models/default", { method: "POST", body: JSON.stringify({ name }) });
+        successMessage = "Default model updated.";
+      } else if (action === "projector") {
+        const nextPath = window.prompt(
+          "Multimodal projector GGUF path. Leave empty to clear the association.",
+          button.dataset.projector || ""
+        );
+        if (nextPath === null) return;
+        const path = nextPath.trim() || null;
+        await api("/v1/models/" + encodeURIComponent(name) + "/projector", {
+          method: "PATCH",
+          body: JSON.stringify({ path }),
+        });
+        successMessage = path ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
       } else if (action === "load") {
+        if (latestStatus.active_model && latestStatus.active_model !== name) {
+          if (!window.confirm("Switch to " + name + "? The currently active model will be fully unloaded before the new model is loaded.")) return;
+        }
+        button.textContent = latestStatus.active_model && latestStatus.active_model !== name ? "Switching…" : "Loading…";
         await api("/v1/models/load", { method: "POST", body: JSON.stringify({ name }) });
+        successMessage = "Model " + name + " is loaded and ready.";
       } else if (action === "unload") {
+        if (!window.confirm("Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.")) return;
+        button.textContent = "Unloading…";
         await api("/v1/models/unload", { method: "POST", body: JSON.stringify({ name }) });
+        successMessage = "Model " + name + " unloaded. Registration was preserved.";
       } else if (action === "remove") {
-        if (!window.confirm("Unregister " + name + "?")) return;
+        if (!window.confirm("Unregister " + name + "? This also removes its saved registration, unlike unloading.")) return;
+        button.textContent = "Removing…";
         await api("/v1/models/" + encodeURIComponent(name), { method: "DELETE" });
+        successMessage = "Model " + name + " unregistered.";
       }
       await refresh();
+      if (successMessage) notice(successMessage);
     } catch (error) { notice(error.message); }
     finally { button.disabled = false; }
   });
