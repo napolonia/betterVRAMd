@@ -451,7 +451,12 @@ class LlamaCppBackend(InferenceBackend):
                     "stop": stop,
                     "timeout": timeout,
                 }
-                if on_token is not None:
+                if on_token is not None and on_event is not None:
+                    generation_options["on_token"] = lambda text: (
+                        on_token(text),
+                        on_event("content", text),
+                    )
+                elif on_token is not None:
                     generation_options["on_token"] = on_token
                 elif on_event is not None:
                     generation_options["on_token"] = (
@@ -480,7 +485,7 @@ class LlamaCppBackend(InferenceBackend):
         on_token: Callable[[str], None] | None,
         on_event: Callable[[str, str], None] | None,
     ) -> InferenceResult:
-        """Use llama.cpp's native chat parser when an explicit thinking mode is selected."""
+        """Use llama.cpp's native chat parser for explicit or template-provided reasoning channels."""
         payload = {
             "messages": list(messages),
             "max_tokens": max_tokens,
@@ -521,7 +526,7 @@ class LlamaCppBackend(InferenceBackend):
                 ]
                 if not data_lines:
                     continue
-                encoded = "\\n".join(data_lines)
+                encoded = "\n".join(data_lines)
                 if encoded == "[DONE]":
                     continue
                 try:
