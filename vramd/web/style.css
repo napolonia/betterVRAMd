@@ -114,3 +114,13 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
   footer { flex-direction: column; }
   .connection { font-size: 10px; }
 }
+
+.model-details { margin-top: 16px; padding: 16px; border: 1px solid #354354; border-radius: 12px; background: #0d141d; }
+.model-details[hidden] { display: none; }
+.model-details h3 { margin: 0; font-size: 15px; }
+.estimate-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.estimate-item { padding: 10px; border-radius: 9px; background: #18212c; }
+.estimate-item small { display: block; color: var(--muted); font-size: 10px; }
+.estimate-item strong { display: block; margin-top: 5px; font-size: 13px; }
+.estimate-warnings { margin: 12px 0 0; padding-left: 18px; color: #e6c58e; font-size: 11px; line-height: 1.5; }
+@media (max-width: 620px) { .estimate-grid { grid-template-columns: repeat(2, 1fr); } }
