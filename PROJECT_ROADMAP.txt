@@ -2526,3 +2526,25 @@ Do not promote exploratory future ideas without explicit approval.
 
 This handoff supersedes older NEXT ACTION notes above where they conflict.
 ===============================================================================
+
+
+===============================================================================
+MANAGER READ SERIALIZATION — VERIFIED 2026-12-05
+===============================================================================
+
+The manager operation lock now protects component registration and public
+manager snapshots that depend on mutable lifecycle/configuration state.
+Resource telemetry and resource-budget calculation remain atomic with respect
+to manager shutdown and configuration updates. Registry metadata reads and
+manager status/configuration snapshots are similarly serialized. Scheduler
+and LifecycleController retain their own internal locks for their owned data.
+
+Verification:
+- Focused manager/API tests: 88 passed.
+- Full Python suite: 239 passed.
+- Node request-history tests: 3 passed.
+- Python compileall, JavaScript syntax checks and git diff --check passed.
+- Verified source commit: fd045571f05e4cabe3912b64b3a330ecd8d998e0.
+
+No build, model load, inference, worker process or GPU operation was run.
+===============================================================================
