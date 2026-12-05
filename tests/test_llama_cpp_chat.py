@@ -11,6 +11,7 @@ import pytest
 
 from vramd.inference.base import InferenceRequestError, InferenceResult
 from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.inference.media import load_image
 
 
 @pytest.fixture
@@ -441,3 +442,43 @@ def test_backend_ignores_incomplete_chat_capability_metadata(backend):
     })
 
     assert backend.get_chat_capabilities() is None
+
+
+
+def test_multimodal_chat_applies_thinking_mode_and_separates_reasoning(backend, tmp_path):
+    image_path = tmp_path / "image.png"
+    image_path.write_bytes(bytes.fromhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02"
+        "0000000b4944415478da6360f80f0003030200efa3459b0000000049454e44ae426082"
+    ))
+    image = load_image(image_path)
+    backend._request = Mock(return_value={
+        "choices": [{
+            "message": {
+                "content": "image answer",
+                "reasoning_content": "image reasoning",
+            },
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+    })
+
+    result = backend.generate_messages(
+        [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Describe this"},
+                image.to_message_part(),
+            ],
+        }],
+        thinking=True,
+        reasoning_channel=True,
+    )
+
+    payload = backend._request.call_args.args[1]
+    assert payload["stream"] is False
+    assert payload["chat_template_kwargs"] == {"enable_thinking": True}
+    assert payload["messages"][0]["content"][0]["type"] == "text"
+    assert payload["messages"][0]["content"][1]["type"] == "image_url"
+    assert result.text == "image answer"
+    assert result.reasoning_text == "image reasoning"
