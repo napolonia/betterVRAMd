@@ -1908,3 +1908,14 @@ Validation:
 NEXT:
 Continue browser functionality and improve the management workflow before
 moving into runtime verification.
+
+
+2026-12-05 FOLLOW-UP — MODEL PREFLIGHT IN THE DASHBOARD
+======================================================
+- Added manager-backed GET routes for model metadata inspection and
+  resource-aware memory estimation. Estimation does not load the model.
+- Added an Estimate action to each dashboard model row, showing placement,
+  GPU-layer count, RAM/VRAM estimates, KV estimates, feasibility and warnings.
+- Added mock HTTP coverage for the inspection and estimate routes.
+- Focused API tests remain 18 passed at this point; JavaScript syntax check
+  passed. The full suite will be rerun after the next coherent UI slice.
