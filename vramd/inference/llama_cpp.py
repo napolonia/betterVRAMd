@@ -16,6 +16,7 @@ from vramd.inference.base import (
     BackendUnavailableError,
     InferenceBackend,
     InferenceBackendError,
+    InferenceCancelledError,
     InferenceRequestError,
     InferenceResult,
     InferenceTimeoutError,
@@ -158,6 +159,10 @@ class LlamaCppBackend(InferenceBackend):
                 f"llama.cpp worker command timed out: {command}"
             ) from exc
         except WorkerIPCRemoteError as exc:
+            if exc.code == "cancelled":
+                raise InferenceCancelledError(
+                    "Inference request was cancelled by the user."
+                ) from exc
             raise InferenceRequestError(
                 f"llama.cpp worker command '{command}' failed: {exc}"
             ) from exc
@@ -171,8 +176,19 @@ class LlamaCppBackend(InferenceBackend):
             )
         return result
 
+    def cancel_active(self) -> bool:
+        """Request cancellation without touching the inference IPC channel."""
+        if self.ipc_client is None:
+            raise BackendUnavailableError("Worker IPC channel is not configured.")
+        try:
+            return self.ipc_client.cancel_active()
+        except WorkerIPCError as exc:
+            raise BackendUnavailableError(
+                f"Could not signal worker inference cancellation: {exc}"
+            ) from exc
+
     def close(self) -> None:
-        """Close the private channel, asking the worker to exit on EOF."""
+        """Close the private channels, asking the worker to exit on EOF."""
         if self.ipc_client is not None:
             self.ipc_client.close()
 

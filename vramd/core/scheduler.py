@@ -36,6 +36,7 @@ class InferenceRequest:
     created_at: float = field(default_factory=time.time)
     phase_updated_at: float = field(default_factory=time.time)
     failure_phase: str | None = None
+    cancellation_requested: bool = False
     cleanup_error: str | None = None
     started_at: float | None = None
     finished_at: float | None = None
@@ -337,6 +338,49 @@ class InferenceScheduler:
             request.finished_at = request.phase_updated_at
             
             self._prune_history()
+
+    def request_cancel_running(self, request_id: int) -> InferenceRequest:
+        """Request cancellation while a request is preparing or generating."""
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            if request.status != RequestStatus.RUNNING:
+                raise RuntimeError("Only a running request can be cancelled.")
+            if request.phase not in {"preparing", "generating"}:
+                raise RuntimeError("The request has already entered cleanup and can no longer be cancelled.")
+            if request.cancellation_requested:
+                raise RuntimeError("Cancellation has already been requested for this request.")
+            request.cancellation_requested = True
+            request.phase_updated_at = time.time()
+            return replace(request)
+
+    def clear_cancel_request(self, request_id: int) -> None:
+        """Roll back a cancellation request that the active backend could not accept."""
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            self._require_running(request)
+            request.cancellation_requested = False
+            request.phase_updated_at = time.time()
+
+    def is_cancel_requested(self, request_id: int) -> bool:
+        """Return the lock-protected cancellation state of a running request."""
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            return request.status == RequestStatus.RUNNING and request.cancellation_requested
+
+    def mark_cancelled(self, request_id: int) -> InferenceRequest:
+        """Mark a cooperatively stopped running request cancelled after cleanup."""
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            self._require_running(request)
+            if not request.cancellation_requested:
+                raise RuntimeError("The request has no pending cancellation request.")
+            request.status = RequestStatus.CANCELLED
+            request.phase = "finished"
+            request.phase_updated_at = time.time()
+            request.finished_at = request.phase_updated_at
+            cancelled_request = copy.copy(request)
+            self._prune_history()
+            return cancelled_request
 
     def cancel_if_queued(self, request_id: int) -> bool:
         """Cancel a request only if it is still queued."""

@@ -367,8 +367,9 @@ def test_worker_start_captures_server_output_in_configured_log(
     assert popen_kwargs["stdout"].closed
     assert popen_kwargs["stderr"] == subprocess.STDOUT
     assert "llama.cpp worker launch" in log_path.read_text()
-    assert len(popen_kwargs["pass_fds"]) == 1
+    assert len(popen_kwargs["pass_fds"]) == 2
     assert popen_kwargs["env"]["VRAMD_CONTROL_FD"] == str(popen_kwargs["pass_fds"][0])
+    assert popen_kwargs["env"]["VRAMD_CANCEL_FD"] == str(popen_kwargs["pass_fds"][1])
 
 
 def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):

@@ -69,7 +69,7 @@ All responses use JSON. Errors have the form
 | GET | `/v1/queue` | Queue counts and scheduler status |
 | GET | `/v1/requests?limit=50&offset=0` | Newest-first request snapshots with pagination (`limit` 1–200) |
 | POST | `/v1/requests` | Enqueue a request using `model` plus exactly one of `prompt` or `messages`; optional integer `priority` |
-| POST | `/v1/requests/{id}/cancel` | Cancel a queued request |
+| POST | `/v1/requests/{id}/cancel` | Cancel a queued request or request cooperative cancellation during preparation/generation |
 | POST | `/v1/requests/{id}/retry` | Re-enqueue a completed, failed or cancelled request with its original input and generation options |
 | POST | `/v1/completions` | Synchronous plain-prompt completion |
 | POST | `/v1/chat/completions` | Synchronous structured chat completion |

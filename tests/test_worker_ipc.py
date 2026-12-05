@@ -290,3 +290,64 @@ def test_worker_ipc_close_interrupts_an_in_flight_request():
         client.close()
         worker_socket.close()
         thread.join(timeout=1)
+
+
+def test_worker_ipc_cancel_active_uses_independent_channel_and_request_id():
+    client_socket, worker_socket = socket.socketpair()
+    control_client, control_worker = socket.socketpair()
+    client = WorkerIPCClient(client_socket, control_channel=control_client)
+    errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready_message())
+            request = receive_frame(worker_socket)
+            assert request["command"] == "completion"
+            control_worker.settimeout(1)
+            request_id = struct.unpack("!Q", receive_exact(control_worker, 8))[0]
+            assert request_id == request["id"]
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": request["id"],
+                "ok": False,
+                "error": {"code": "cancelled", "message": "cancelled"},
+            })
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            worker_socket.close()
+            control_worker.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    try:
+        assert client.wait_ready(timeout=1)["status"] == "awake"
+        result = []
+        request_thread = threading.Thread(
+            target=lambda: _capture_remote_error(
+                client, result
+            )
+        )
+        request_thread.start()
+        deadline = threading.Event()
+        for _ in range(100):
+            if client.cancel_active():
+                break
+            deadline.wait(0.005)
+        else:
+            pytest.fail("completion request did not become active")
+        request_thread.join(timeout=2)
+        assert not request_thread.is_alive()
+        assert result == ["cancelled"]
+        assert client.cancel_active() is False
+    finally:
+        client.close()
+        thread.join(timeout=1)
+    assert not errors
+
+
+def _capture_remote_error(client, result):
+    try:
+        client.request("completion", {"prompt": "hello"}, timeout=2)
+    except WorkerIPCRemoteError as exc:
+        result.append(exc.code)

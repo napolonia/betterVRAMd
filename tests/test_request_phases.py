@@ -1,5 +1,6 @@
 """Request execution phase and terminal-state diagnostics."""
 
+from threading import RLock
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -143,3 +144,71 @@ def test_manager_retry_rejects_nonterminal_requests(scheduler):
         manager.retry_request(submitted.request_id)
 
     manager.submit_request.assert_not_called()
+
+
+def test_running_request_cancellation_is_acknowledged_after_cleanup(scheduler):
+    submitted = scheduler.submit("demo", prompt="hello")
+    running = scheduler.next_request()
+    requested = scheduler.request_cancel_running(running.request_id)
+
+    assert requested.status == RequestStatus.RUNNING
+    assert requested.cancellation_requested is True
+    assert scheduler.is_cancel_requested(running.request_id) is True
+
+    scheduler.set_phase(running.request_id, "cleaning_up")
+    with pytest.raises(RuntimeError, match="cleanup"):
+        scheduler.request_cancel_running(running.request_id)
+
+    cancelled = scheduler.mark_cancelled(running.request_id)
+    assert cancelled.status == RequestStatus.CANCELLED
+    assert cancelled.phase == "finished"
+
+
+def test_manager_active_cancel_uses_backend_control_callback(scheduler):
+    scheduler.submit("demo", prompt="hello")
+    running = scheduler.next_request()
+    scheduler.set_phase(running.request_id, "generating")
+
+    manager = object.__new__(VRAMdManager)
+    manager.scheduler = scheduler
+    manager._active_cancel_lock = RLock()
+    manager._active_cancel_request_id = running.request_id
+    callback = Mock(return_value=True)
+    manager._active_cancel_callback = callback
+
+    manager.cancel_request(running.request_id)
+
+    callback.assert_called_once_with()
+    assert scheduler.is_cancel_requested(running.request_id) is True
+
+
+def test_manager_preparing_cancel_defers_worker_signal_until_generation(scheduler):
+    submitted = scheduler.submit("demo", prompt="hello")
+    scheduler.next_request()
+
+    manager = object.__new__(VRAMdManager)
+    manager.scheduler = scheduler
+    manager._active_cancel_lock = RLock()
+    manager._active_cancel_request_id = None
+    manager._active_cancel_callback = None
+
+    manager.cancel_request(submitted.request_id)
+
+    assert scheduler.is_cancel_requested(submitted.request_id) is True
+
+
+def test_manager_rejects_active_cancel_when_worker_has_no_active_completion(scheduler):
+    submitted = scheduler.submit("demo", prompt="hello")
+    scheduler.next_request()
+    scheduler.set_phase(submitted.request_id, "generating")
+
+    manager = object.__new__(VRAMdManager)
+    manager.scheduler = scheduler
+    manager._active_cancel_lock = RLock()
+    manager._active_cancel_request_id = submitted.request_id
+    manager._active_cancel_callback = Mock(return_value=False)
+
+    with pytest.raises(RuntimeError, match="interruptible completion"):
+        manager.cancel_request(submitted.request_id)
+
+    assert scheduler.is_cancel_requested(submitted.request_id) is False

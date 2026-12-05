@@ -55,6 +55,7 @@ class WorkerIPCClient:
         channel: socket.socket,
         *,
         max_frame_bytes: int = DEFAULT_MAX_FRAME_BYTES,
+        control_channel: socket.socket | None = None,
     ):
         required_methods = ("sendall", "recv", "settimeout", "shutdown", "close")
         if any(not callable(getattr(channel, method, None)) for method in required_methods):
@@ -67,7 +68,15 @@ class WorkerIPCClient:
         ):
             raise ValueError("max_frame_bytes must be between 1 and 2^32-1")
 
+        if control_channel is not None and not callable(getattr(control_channel, "sendall", None)):
+            raise TypeError("control_channel must be a connected socket-like object")
+
         self._channel = channel
+        self._control_channel = control_channel
+        self._control_lock = threading.Lock()
+        self._state_lock = threading.Lock()
+        self._active_request_id: int | None = None
+        self._active_command: str | None = None
         self._max_frame_bytes = max_frame_bytes
         self._lock = threading.Lock()
         self._next_id = 1
@@ -158,6 +167,7 @@ class WorkerIPCClient:
                     "Worker IPC channel is busy with another operation."
                 )
 
+        request_id: int | None = None
         try:
             if self._closed:
                 raise WorkerIPCUnavailable("Worker IPC channel is closed.")
@@ -168,6 +178,9 @@ class WorkerIPCClient:
 
             request_id = self._next_id
             self._next_id += 1
+            with self._state_lock:
+                self._active_request_id = request_id
+                self._active_command = command
             request = {
                 "version": PROTOCOL_VERSION,
                 "id": request_id,
@@ -223,7 +236,30 @@ class WorkerIPCClient:
                 self._abort()
                 raise
         finally:
+            with self._state_lock:
+                if self._active_request_id == request_id:
+                    self._active_request_id = None
+                    self._active_command = None
             self._lock.release()
+
+    def cancel_active(self) -> bool:
+        """Signal cooperative cancellation over the independent control socket."""
+        if self._control_channel is None:
+            return False
+        with self._state_lock:
+            request_id = self._active_request_id
+            if self._active_command != "completion" or request_id is None:
+                return False
+        with self._control_lock:
+            if self._closed:
+                raise WorkerIPCUnavailable("Worker IPC client is closed.")
+            try:
+                self._control_channel.sendall(struct.pack("!Q", request_id))
+            except OSError as exc:
+                raise WorkerIPCUnavailable(
+                    f"Could not send worker cancellation control: {exc}"
+                ) from exc
+        return True
 
     def close(self) -> None:
         """Close immediately, even if another thread is blocked in a request."""
@@ -338,6 +374,15 @@ class WorkerIPCClient:
             self._channel.close()
         except OSError:
             logger.debug("Error closing worker IPC channel", exc_info=True)
+        if self._control_channel is not None:
+            try:
+                self._control_channel.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                self._control_channel.close()
+            except OSError:
+                logger.debug("Error closing worker control channel", exc_info=True)
 
     def __enter__(self) -> "WorkerIPCClient":
         return self

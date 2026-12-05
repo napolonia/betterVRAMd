@@ -479,13 +479,17 @@
     const deadline = Date.now() + 15 * 60 * 1000;
     while (Date.now() < deadline) {
       const request = await api("/v1/requests/" + encodeURIComponent(requestId));
-      if (request.status === "queued") {
-        cancelButton.hidden = false;
-        cancelButton.disabled = false;
-        cancelButton.textContent = "Cancel queued request";
-      } else {
-        cancelButton.hidden = true;
-      }
+      const cancellable = request.status === "queued"
+        || (request.status === "running"
+          && ["preparing", "generating"].includes(request.phase)
+          && !request.cancellation_requested);
+      cancelButton.hidden = !cancellable;
+      cancelButton.disabled = false;
+      cancelButton.textContent = request.status === "queued"
+        ? "Cancel queued request"
+        : request.phase === "preparing"
+          ? "Cancel before generation"
+          : "Cancel generation";
       if (request.status === "completed") {
         if (typeof request.result?.text !== "string") {
           throw new Error("The completed request did not contain a text result.");
@@ -495,9 +499,11 @@
       if (request.status === "failed") throw new Error(request.error || "Inference request failed.");
       if (request.status === "cancelled") throw new Error("Inference request was cancelled.");
       const phase = String(request.phase || request.status || "queued").replaceAll("_", " ");
-      statusNode.textContent = phase === "queued"
-        ? "Waiting in the inference queue…"
-        : phase.charAt(0).toUpperCase() + phase.slice(1) + "…";
+      statusNode.textContent = request.cancellation_requested
+        ? "Cancellation requested; waiting for a safe worker stop…"
+        : phase === "queued"
+          ? "Waiting in the inference queue…"
+          : phase.charAt(0).toUpperCase() + phase.slice(1) + "…";
       await new Promise((resolve) => window.setTimeout(resolve, 750));
     }
     throw new Error("Timed out while waiting for the inference request. The request may still be running in the queue.");
@@ -744,10 +750,10 @@
       await api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel", {
         method: "POST",
       });
-      byId("chat-status").textContent = "Cancelling queued request…";
+      byId("chat-status").textContent = "Cancellation requested…";
     } catch (error) {
-      // The worker may have dequeued the request between the last poll and
-      // this click. Running requests are not force-interrupted by this API.
+      // The request may have completed or moved into cleanup between polling
+      // and this click. The server remains authoritative about cancellation.
       button.hidden = true;
       notice(error.message);
     }

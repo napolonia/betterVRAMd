@@ -10,6 +10,7 @@ from unittest.mock import Mock, call
 import pytest
 
 from vramd.core.manager import ManagerState, VRAMdManager
+from vramd.inference.base import InferenceCancelledError
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 
 
@@ -18,6 +19,9 @@ def manager():
     """Create a manager shell without initializing hardware components."""
     instance = VRAMdManager.__new__(VRAMdManager)
     instance._operation_lock = RLock()
+    instance._active_cancel_lock = RLock()
+    instance._active_cancel_request_id = None
+    instance._active_cancel_callback = None
     instance.state = ManagerState.RUNNING
     instance.config = SimpleNamespace(gpu_offload="auto")
     instance.lifecycle = Mock()
@@ -26,6 +30,7 @@ def manager():
     instance.lifecycle.backend.is_ready.return_value = True
     instance.model_registry = Mock()
     instance.scheduler = Mock()
+    instance.scheduler.is_cancel_requested.return_value = False
     instance.get_resource_budget = Mock(return_value=object())
     instance.scheduler.next_request.return_value = InferenceRequest(
         request_id=7,
@@ -886,3 +891,19 @@ def test_cache_snapshot_is_serialized_with_manager_shutdown():
     assert not stopper.is_alive()
     assert result["snapshot"] == expected
     assert manager.state == ManagerState.STOPPED
+
+
+def test_cancelled_generation_runs_sleep_cleanup_without_aborting_worker(manager):
+    manager.lifecycle.backend.generate.side_effect = InferenceCancelledError(
+        "Inference request was cancelled by the user."
+    )
+    cancelled = object()
+    manager.scheduler.is_cancel_requested.return_value = True
+    manager.scheduler.mark_cancelled.return_value = cancelled
+
+    returned = manager.execute_next()
+
+    assert returned is cancelled
+    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    manager.lifecycle.abort_model.assert_not_called()
+    manager.scheduler.mark_cancelled.assert_called_once_with(7)

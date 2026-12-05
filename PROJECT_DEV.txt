@@ -4105,3 +4105,69 @@ control path or CUDA-capable backend mechanism, without killing the worker or
 discarding its loaded model. Keep cancellation state independent of the
 manager/lifecycle lock and preserve SLEEP 2.0 cleanup. Do not use the current
 CPU-only llama.cpp abort callback as a CUDA solution.
+
+===============================================================================
+2026-12-05 IMPLEMENTATION — CUDA-SAFE ACTIVE INFERENCE CANCELLATION
+===============================================================================
+
+Implemented across betterVRAMd and the custom llama.cpp worker:
+
+- WorkerProcess now creates a second inherited AF_UNIX socketpair dedicated to
+  cancellation. The existing command/response IPC remains single-flight and is
+  never closed to cancel an inference request.
+- Cancellation control messages carry the active completion request ID as an
+  unsigned 64-bit big-endian value. The worker matches that ID, preventing a
+  delayed cancellation from affecting a later completion.
+- The llama.cpp IPC dispatcher exposes the matching cancellation state through
+  the existing request stop callback. The native server response reader then
+  posts llama.cpp's high-priority task-cancel operation, allowing the inference
+  loop to release the slot at its normal scheduler/decode checkpoint.
+- The worker acknowledges cancellation with a distinct remote error code.
+  Worker process and loaded model remain alive.
+- Scheduler state records cancellation requests independently of the manager
+  operation/lifecycle lock. Preparing requests can be marked for cancellation
+  and are stopped before generation; active completion cancellation uses only
+  the dedicated control channel.
+- Manager treats acknowledged cancellation as a terminal cancelled request,
+  runs normal SLEEP 2.0 cleanup, and does not route cancellation through the
+  failure/unload path. Cleanup failure remains a real request failure.
+- Browser chat exposes cancellation during queued, preparing and generating
+  phases. API responses distinguish immediate queued cancellation from an
+  accepted active cancellation request.
+- A cancellation attempt during chat-template/tokenization work is rejected
+  unless the worker is currently inside the completion command; the request
+  state is rolled back so it can still complete normally.
+
+Verification:
+- Full Python suite: 275 passed after the API outcome distinction.
+- Focused manager/scheduler/backend/IPC tests: 66 passed; manager cancellation
+  cleanup tests: 46 passed.
+- CUDA llama-server target compiled successfully in build-cuda with CUDA
+  architecture 61. No model was launched and no live inference/GPU cancellation
+  acceptance test was performed.
+- JS syntax, Python compileall and git diff --check passed.
+- Live CUDA cancellation and worker-reuse acceptance remains a separately
+  gated runtime verification item.
+===============================================================================
+
+
+LATEST HANDOFF — 2026-12-05 ACTIVE CANCELLATION SOURCE IMPLEMENTED
+
+betterVRAMd repository: napolonia/betterVRAMd
+Branch: vmm-sleep-wake
+Custom llama.cpp repository: napolonia/llama.cpp
+Branch: bettervramd-vmm
+llama.cpp commit: 8e4ab7147 (pushed)
+
+The dedicated worker cancellation channel and matching-request-ID protocol
+are implemented in both repositories. The worker now reports a distinct
+cancelled response while retaining the process/model; manager cleanup follows
+the normal sleep path. Browser chat and API distinguish queued cancellation
+from active cancellation requests.
+
+Latest verification:
+- Full Python suite: 275 passed.
+- Node request-history suite: 5 passed.
+- JavaScript syntax checks, Python compileall and git diff --check passed.
+- CUDA llama-server target built successfully with CUDA architecture 61.
+- No model load, inference, or live GPU cancellation test was performed.

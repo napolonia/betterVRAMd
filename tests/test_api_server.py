@@ -115,6 +115,7 @@ class FakeManager:
 
     def cancel_request(self, request_id):
         self.cancelled = request_id
+        return getattr(self, "cancel_outcome", None)
 
     def retry_request(self, request_id):
         self.retried = request_id
@@ -507,6 +508,21 @@ def test_request_cancellation_route_accepts_empty_body(api_server):
 
     assert status == 200
     assert payload == {"cancelled": 42}
+    assert manager.cancelled == 42
+
+
+def test_request_cancellation_route_reports_active_cancellation_request(api_server):
+    manager, api, base = api_server
+    manager.cancel_outcome = "requested"
+
+    status, payload = request_json(
+        base + "/v1/requests/42/cancel",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 200
+    assert payload == {"cancellation_requested": 42}
     assert manager.cancelled == 42
 
 

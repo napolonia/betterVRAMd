@@ -575,7 +575,9 @@ class BetterVRAMdAPI:
                     if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
                         raise ApiRequestError(400, "Invalid request ID.")
                     request_id = int(raw_id, 10)
-                    owner.manager.cancel_request(request_id)
+                    outcome = owner.manager.cancel_request(request_id)
+                    if outcome == "requested":
+                        return {"cancellation_requested": request_id}
                     return {"cancelled": request_id}
                 if path.startswith("/v1/requests/") and path.endswith("/retry"):
                     raw_id = path[len("/v1/requests/"):-len("/retry")].strip("/")

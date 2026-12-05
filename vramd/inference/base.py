@@ -19,6 +19,10 @@ class InferenceRequestError(InferenceBackendError):
     """Raised when an inference request fails."""
 
 
+class InferenceCancelledError(InferenceBackendError):
+    """Raised when the worker acknowledges cooperative inference cancellation."""
+
+
 class InferenceTimeoutError(InferenceBackendError):
     """Raised when an inference request exceeds its timeout."""
 

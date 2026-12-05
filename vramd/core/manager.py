@@ -16,7 +16,7 @@ from vramd.core.scheduler import (
     InferenceScheduler,
     RequestStatus,
 )
-from vramd.inference.base import InferenceResult
+from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
@@ -71,6 +71,9 @@ class VRAMdManager:
         configure_logging(self.config)
         self.state = ManagerState.STOPPED
         self._operation_lock = threading.RLock()
+        self._active_cancel_lock = threading.Lock()
+        self._active_cancel_request_id: int | None = None
+        self._active_cancel_callback = None
 
         self.components: dict[str, ManagedComponent] = {}
         self._started_components: list[str] = []
@@ -623,6 +626,7 @@ class VRAMdManager:
                 return None
             logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
             execution_error: Exception | None = None
+            cancelled = False
             cleanup_error: Exception | None = None
             failure_phase: str | None = None
             result = None
@@ -648,6 +652,8 @@ class VRAMdManager:
                     force=request.force,
                 )
                 model_ready = True
+                if self.scheduler.is_cancel_requested(request.request_id):
+                    raise InferenceCancelledError("Inference request was cancelled before generation began.")
                 self._set_request_phase(request.request_id, "generating")
                 logger.info("Model %s is ready; beginning inference request %s", request.model_name, request.request_id)
                 backend = self.lifecycle.backend
@@ -655,6 +661,12 @@ class VRAMdManager:
                     raise RuntimeError(
                         "The active inference backend is unavailable."
                     )
+                cancel_callback = getattr(backend, "cancel_active", None)
+                with self._active_cancel_lock:
+                    self._active_cancel_request_id = request.request_id
+                    self._active_cancel_callback = cancel_callback if callable(cancel_callback) else None
+                if self.scheduler.is_cancel_requested(request.request_id):
+                    raise InferenceCancelledError("Inference request was cancelled before generation began.")
                 generation_options = {
                     "max_tokens": request.max_tokens,
                     "temperature": request.temperature,
@@ -676,11 +688,20 @@ class VRAMdManager:
                         request.prompt,
                         **generation_options,
                     )
+                if self.scheduler.is_cancel_requested(request.request_id):
+                    raise InferenceCancelledError("Inference request was cancelled.")
+            except InferenceCancelledError:
+                cancelled = True
+                logger.info("Inference request %s acknowledged cancellation", request.request_id)
             except Exception as exc:
                 execution_error = exc
                 failure_phase = "generating" if model_ready else "preparing"
                 logger.error("Inference request %s failed: %s", request.request_id, exc)
             finally:
+                with self._active_cancel_lock:
+                    if self._active_cancel_request_id == request.request_id:
+                        self._active_cancel_request_id = None
+                        self._active_cancel_callback = None
                 if model_ready:
                     self._set_request_phase(request.request_id, "cleaning_up")
                     try:
@@ -713,6 +734,8 @@ class VRAMdManager:
                                 f"post-inference cleanup also failed: "
                                 f"{cleanup_exception}"
                             )
+            if cancelled and execution_error is None and cleanup_error is None:
+                return self.scheduler.mark_cancelled(request.request_id)
             if execution_error is not None:
                 if cleanup_error is not None:
                     return self.scheduler.fail(
@@ -859,10 +882,37 @@ class VRAMdManager:
             force=request.force,
         )
 
-    def cancel_request(self, request_id: int) -> None:
-        """Cancel a queued inference request."""
+    def cancel_request(self, request_id: int) -> str:
+        """Cancel a queued request or request cooperative active cancellation."""
+        if self.scheduler.cancel_if_queued(request_id):
+            return "cancelled"
 
-        self.scheduler.cancel(request_id)
+        request = self.scheduler.request_cancel_running(request_id)
+        if request.phase == "preparing":
+            return "requested"
+
+        with self._active_cancel_lock:
+            callback = (
+                self._active_cancel_callback
+                if self._active_cancel_request_id == request_id
+                else None
+            )
+        if callback is None:
+            self.scheduler.clear_cancel_request(request_id)
+            raise RuntimeError(
+                "The worker is not currently inside an interruptible completion command."
+            )
+        try:
+            accepted = callback()
+        except Exception:
+            self.scheduler.clear_cancel_request(request_id)
+            raise
+        if not accepted:
+            self.scheduler.clear_cancel_request(request_id)
+            raise RuntimeError(
+                "The worker is not currently inside an interruptible completion command."
+            )
+        return "requested"
 
     # Cache operations.
 

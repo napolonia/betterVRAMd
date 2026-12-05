@@ -28,8 +28,11 @@ That API remains an external application interface and delegates operations to
   oversized frames before allocating/reading the body.
 - A stream may split headers and bodies across reads; both sides must use
   exact-length read/write loops and handle `EINTR`.
-- Only one request may be outstanding on a channel. Requests and responses are
-  correlated by a monotonically increasing positive integer ID.
+- Only one request may be outstanding on the command channel. Requests and
+  responses are correlated by a monotonically increasing positive integer ID.
+- The cancellation channel carries a fixed-width, unsigned 64-bit big-endian
+  request ID. It never carries inference commands or responses. A cancellation
+  for a request that has already completed cannot affect a later request.
 
 ## Message envelopes
 
@@ -74,10 +77,15 @@ worker as uncertain and follow existing quarantine/full-unload safeguards.
 | `wake` | Empty object | `{"status":"awake"}` only after weights and context are ready |
 | `shutdown` | Empty object | Acknowledgement before orderly worker-loop termination |
 
-Protocol v1 intentionally supports non-streaming inference only, matching the
-current betterVRAMd request path. It has no separate cancel command; closing the
-channel signals the worker to abort the active request and terminate. Streaming,
-multiple outstanding requests and concurrent inference are not supported.
+Protocol v1 supports non-streaming inference and cooperative cancellation.
+The cancellation channel is independent of the single-flight command channel;
+a matching request ID causes the worker's existing request stop callback to
+fire. The llama.cpp response reader then posts its native high-priority cancel
+task, allowing the inference loop to release the active slot at its normal
+scheduler/decode checkpoint. Cancellation is acknowledged with a remote error
+whose code is cancelled; the worker process and loaded model remain alive.
+Closing either parent channel still signals worker shutdown. Streaming,
+multiple outstanding commands and concurrent inference are not supported.
 
 ## Failure and lifecycle rules
 
@@ -96,8 +104,11 @@ multiple outstanding requests and concurrent inference are not supported.
 - Graceful shutdown never waits behind an in-flight inference command. If the
   single-flight channel is busy, the manager closes it so the worker observes
   EOF, aborts the active operation and enters normal teardown.
-- Unexpected EOF, transport errors or protocol errors also make the worker
-  unusable. Do not retry another command on the same channel.
+- Unexpected EOF on either channel, transport errors or protocol errors also
+  make the worker unusable. Do not retry another command on the same channel.
+- A cancellation message includes the active command request ID. The worker
+  compares that ID against the dispatched completion, so a delayed cancellation
+  cannot spill into a subsequent request.
 - Closing the parent channel is a graceful-shutdown signal. The worker should
   stop accepting work, terminate the server task loop and release resources.
   Existing process-group escalation remains the fallback if it does not exit.
@@ -117,3 +128,8 @@ multiple outstanding requests and concurrent inference are not supported.
 - Worker log confirmed pageable-RAM backups for CUDA VMM weights and VMM unmap
   operations during both sleep transitions. GPU memory returned to 0 MiB after
   worker shutdown.
+
+- Dedicated request-ID cancellation channel added in llama.cpp commit
+  8e4ab7147. The CUDA llama-server target compiled successfully after the
+  change. Live inference cancellation and worker-reuse acceptance remain
+  gated; no model was launched for this implementation step.

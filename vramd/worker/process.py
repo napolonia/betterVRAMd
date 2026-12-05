@@ -94,15 +94,25 @@ class WorkerProcess:
 
         self._clear_state()
 
+        control_parent = None
+        cancel_parent = None
         control_child = None
+        cancel_child = None
         try:
             control_parent, control_child = socket.socketpair(
                 socket.AF_UNIX,
                 socket.SOCK_STREAM,
             )
+            cancel_parent, cancel_child = socket.socketpair(
+                socket.AF_UNIX,
+                socket.SOCK_STREAM,
+            )
             backend = LlamaCppBackend(
                 self.config,
-                ipc_client=WorkerIPCClient(control_parent),
+                ipc_client=WorkerIPCClient(
+                    control_parent,
+                    control_channel=cancel_parent,
+                ),
             )
             self._backend = backend
 
@@ -118,6 +128,7 @@ class WorkerProcess:
 
             environment = os.environ.copy()
             environment["VRAMD_CONTROL_FD"] = str(control_child.fileno())
+            environment["VRAMD_CANCEL_FD"] = str(cancel_child.fileno())
             environment["VRAMD_MAX_RAM_MB"] = str(self.config.max_ram_mb)
             environment["VRAMD_MEMORY_RESERVE_MB"] = str(
                 self.config.memory_reserve_mb
@@ -163,7 +174,7 @@ class WorkerProcess:
                         else subprocess.DEVNULL
                     ),
                     close_fds=True,
-                    pass_fds=(control_child.fileno(),),
+                    pass_fds=(control_child.fileno(), cancel_child.fileno()),
                     start_new_session=True,
                     env=environment,
                 )
@@ -172,6 +183,8 @@ class WorkerProcess:
                     server_log.close()
                 control_child.close()
                 control_child = None
+                cancel_child.close()
+                cancel_child = None
 
             self._model_state = "starting"
             self._wait_until_ready()
@@ -187,6 +200,12 @@ class WorkerProcess:
         except Exception as exc:
             if control_child is not None:
                 control_child.close()
+            if cancel_child is not None:
+                cancel_child.close()
+            if self._backend is None:
+                for parent_channel in (control_parent, cancel_parent):
+                    if parent_channel is not None:
+                        parent_channel.close()
             try:
                 self._cleanup_failed_start()
 

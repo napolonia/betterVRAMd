@@ -2944,3 +2944,26 @@ passed. No worker/model/GPU runtime operations were performed.
 Next: implement cooperative active inference cancellation using a separate
 worker control path or a CUDA-capable backend mechanism, preserving the
 single-flight inference channel, loaded worker/model and SLEEP 2.0 cleanup.
+
+===============================================================================
+2026-12-05 CUDA-SAFE ACTIVE INFERENCE CANCELLATION — IMPLEMENTED (SOURCE)
+===============================================================================
+
+- Added a dedicated inherited worker cancellation socket alongside the
+  single-flight command IPC channel. Cancellation messages carry the matching
+  completion request ID, so stale signals cannot cancel later requests.
+- The custom llama.cpp worker maps that signal into its existing request
+  stop-callback and native task-cancellation path. Cancellation is acknowledged
+  distinctly while preserving the worker process and loaded model.
+- Scheduler cancellation state is independent of manager/lifecycle locking.
+  Preparing requests are cancelled before generation; active completion uses
+  the dedicated channel.
+- Manager performs normal SLEEP 2.0 cleanup after cancellation rather than
+  treating it as inference failure. Browser chat and the HTTP API expose the
+  queued/preparing/generating cancellation flow.
+- Mock coverage includes control-channel request IDs, backend cancellation
+  mapping, scheduler state transitions, active/preparing cancellation and
+  successful cleanup without worker abort.
+- CUDA llama-server target compiled successfully for architecture 61.
+  Live model/inference cancellation and worker reuse remain gated and untested.
+===============================================================================

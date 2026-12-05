@@ -6,6 +6,7 @@ import pytest
 
 from vramd.inference.base import (
     BackendUnavailableError,
+    InferenceCancelledError,
     InferenceRequestError,
     InferenceResult,
     InferenceTimeoutError,
@@ -122,3 +123,21 @@ def test_backend_shutdown_uses_nonblocking_channel_acquisition():
     client.request.assert_called_once_with(
         "shutdown", {}, timeout=17, wait_for_channel=False
     )
+
+
+def test_backend_maps_cancelled_worker_response_to_distinct_exception():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCRemoteError(
+        "Inference request was cancelled.", code="cancelled"
+    )
+
+    with pytest.raises(InferenceCancelledError, match="cancelled by the user"):
+        backend.generate("hello")
+
+
+def test_backend_sends_active_cancel_through_control_channel():
+    backend, client = make_backend()
+    client.cancel_active.return_value = True
+
+    assert backend.cancel_active() is True
+    client.cancel_active.assert_called_once_with()
