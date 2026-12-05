@@ -549,3 +549,27 @@ def test_manager_startup_rollback_retains_partially_started_component(manager):
     assert component.start.call_count == 1
     assert component.stop.call_count == 2
     assert manager.lifecycle.shutdown.call_count == 2
+
+def test_manager_status_propagates_tracked_worker_state(manager):
+    manager.config.app_name = "betterVRAMd"
+    manager.config.version = "test"
+    manager.components = {}
+    manager._started_components = []
+    manager.model_registry.models = {}
+    manager.model_registry.default_model = None
+    manager.lifecycle.get_status.return_value = {
+        "cached_models": 0,
+        "active_model": None,
+        "worker_running": False,
+        "worker_tracked": True,
+        "model_state": "cleanup_required",
+    }
+    manager.scheduler.get_status.return_value = {}
+
+    status = manager.get_status()
+
+    assert status["worker_running"] is False
+    assert status["worker_tracked"] is True
+    assert status["model_state"] == "cleanup_required"
+
+
