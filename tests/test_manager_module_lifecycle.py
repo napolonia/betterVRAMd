@@ -1033,3 +1033,31 @@ def test_request_started_callback_failure_does_not_interrupt_inference(manager):
 
     assert returned is result
     manager.execute_next.assert_called_once_with()
+
+
+
+def test_manager_refreshes_and_persists_worker_chat_capabilities(manager):
+    backend = Mock()
+    backend.get_chat_capabilities.return_value = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+
+    manager._refresh_chat_capabilities("example", backend)
+
+    manager.model_registry.set_chat_capabilities.assert_called_once_with(
+        "example",
+        {
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": True,
+        },
+    )
+
+
+def test_manager_ignores_unavailable_worker_chat_capabilities(manager):
+    backend = Mock()
+    backend.get_chat_capabilities.return_value = None
+
+    manager._refresh_chat_capabilities("example", backend)
+
+    manager.model_registry.set_chat_capabilities.assert_not_called()
