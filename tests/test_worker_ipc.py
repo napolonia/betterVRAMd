@@ -351,3 +351,65 @@ def _capture_remote_error(client, result):
         client.request("completion", {"prompt": "hello"}, timeout=2)
     except WorkerIPCRemoteError as exc:
         result.append(exc.code)
+
+
+def test_worker_ipc_channel_remains_reusable_after_cancelled_completion():
+    client_socket, worker_socket = socket.socketpair()
+    control_client, control_worker = socket.socketpair()
+    client = WorkerIPCClient(client_socket, control_channel=control_client)
+    errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready_message())
+            completion = receive_frame(worker_socket)
+            control_worker.settimeout(1)
+            cancelled_id = struct.unpack("!Q", receive_exact(control_worker, 8))[0]
+            assert cancelled_id == completion["id"]
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": completion["id"],
+                "ok": False,
+                "error": {"code": "cancelled", "message": "cancelled"},
+            })
+
+            sleep_request = receive_frame(worker_socket)
+            assert sleep_request["command"] == "sleep"
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": sleep_request["id"],
+                "ok": True,
+                "result": {"status": "sleeping"},
+            })
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            worker_socket.close()
+            control_worker.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    try:
+        assert client.wait_ready(timeout=1)["status"] == "awake"
+        result = []
+        request_thread = threading.Thread(
+            target=lambda: _capture_remote_error(client, result)
+        )
+        request_thread.start()
+        for _ in range(100):
+            if client.cancel_active():
+                break
+            threading.Event().wait(0.005)
+        else:
+            pytest.fail("completion request did not become active")
+        request_thread.join(timeout=2)
+        assert not request_thread.is_alive()
+        assert result == ["cancelled"]
+
+        assert client.request("sleep", {}, timeout=1) == {"status": "sleeping"}
+        assert client.is_ready is True
+        assert client.is_closed is False
+    finally:
+        client.close()
+        thread.join(timeout=1)
+    assert not errors

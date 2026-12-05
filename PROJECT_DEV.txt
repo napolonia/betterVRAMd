@@ -4139,7 +4139,7 @@ Implemented across betterVRAMd and the custom llama.cpp worker:
   state is rolled back so it can still complete normally.
 
 Verification:
-- Full Python suite: 275 passed after the API outcome distinction.
+- Full Python suite: 276 passed, including a cancellation-then-sleep worker IPC reuse test.
 - Focused manager/scheduler/backend/IPC tests: 66 passed; manager cancellation
   cleanup tests: 46 passed.
 - CUDA llama-server target compiled successfully in build-cuda with CUDA
@@ -4166,7 +4166,7 @@ the normal sleep path. Browser chat and API distinguish queued cancellation
 from active cancellation requests.
 
 Latest verification:
-- Full Python suite: 275 passed.
+- Full Python suite: 276 passed.
 - Node request-history suite: 5 passed.
 - JavaScript syntax checks, Python compileall and git diff --check passed.
 - CUDA llama-server target built successfully with CUDA architecture 61.
