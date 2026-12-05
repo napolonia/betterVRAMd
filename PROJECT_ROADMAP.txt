@@ -2125,3 +2125,49 @@ NEXT:
   mock-test/compile verification pass. Keep live model/runtime verification
   separately gated.
 ===============================================================================
+
+===============================================================================
+2026-12-05 IMPLEMENTATION FOLLOW-UP — CHAT CONTEXT AND API SAFETY
+===============================================================================
+
+IMPLEMENTED:
+- Browser chat now bounds the conversation sent to the model using the active
+  configured context size, retaining the newest messages and reserving room
+  for generated output. This is a conservative character-based approximation,
+  not an exact tokenizer measurement.
+- The dashboard keeps displaying the full local transcript but warns when
+  earlier messages are omitted from subsequent model requests. It also warns
+  when a single newest message alone exceeds the soft prompt budget; that
+  message is sent intact rather than silently truncated.
+- The chat history commits the submitted user message before inference, so a
+  failed response does not make the visible user turn disappear from the next
+  request's context. Clear resets the transcript and omission tracking.
+- API chat messages are validated as text-only role/content objects. Supported
+  roles are system, developer, user and assistant. Tool calls, extra fields,
+  non-string content and multimodal content are rejected with HTTP 400 before
+  reaching the manager. The same validation applies to queued chat requests.
+- Lifecycle status now exposes whether a worker process remains tracked even
+  when it is no longer running. Manager status propagates this field; dashboard
+  status distinguishes cleanup-required retained processes and disables
+  projector edits until worker cleanup is complete.
+- Dashboard model actions are serialized so simultaneous clicks cannot race
+  model loads, unloads, projector edits or unregister operations. State is
+  refreshed after each action and success/error notices survive that refresh.
+
+MOCK COVERAGE ADDED:
+- Chat message schema and multimodal/tool rejection for synchronous and queued
+  routes, including non-string roles.
+- Retained-worker lifecycle status and manager status propagation.
+- Projector edit refusal for orphaned tracked workers.
+- Dashboard static assertions for context bounds, status and action locking.
+
+VALIDATION:
+- Source and tests were committed to vmm-sleep-wake through GitHub.
+- No tests, compile checks, JavaScript execution, build, model load, inference
+  or GPU operation was run during this implementation continuation.
+
+NEXT:
+- Continue improving model switching/recovery diagnostics and request handling.
+  Then prepare a consolidated static/mock verification pass for user approval;
+  live inference and GPU validation remain separate.
+===============================================================================
