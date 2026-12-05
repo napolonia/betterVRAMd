@@ -4686,14 +4686,17 @@ validate_image_inputs(images, *, max_images=4,
 
 Structured message content
 --------------------------
-Text-only content remains a non-empty string. Multimodal user content is an
-ordered sequence of typed parts. The initial supported parts are:
+Text-only content remains a non-empty string. The internal scheduler/manager
+representation for multimodal user content is an ordered sequence of parts:
 - text: {"type": "text", "text": "..."}
-- image: {"type": "image_url", "image_url": {"url": "data URI"}}
+- local image descriptor: {"type": "image_file", "path": "...",
+  "mime_type": "...", "size_bytes": N}
 
-Scheduler snapshots and manager/backend interfaces must preserve the order and
-type of these parts. Validation remains strict for role, part type, text and
-image data. Image bytes/data URLs must not be copied into request history,
+The descriptor contains no image bytes. The backend reopens the local file,
+revalidates its signature, MIME type and size, then creates the standard
+OpenAI-compatible image_url data URI only in the outgoing chat-completions
+payload. Scheduler snapshots preserve order and use deep copies of nested
+parts. Image bytes and data URLs are never stored in scheduler history,
 status responses, logs or API diagnostics.
 
 Backend routing
@@ -4701,9 +4704,11 @@ Backend routing
 LlamaCppBackend.generate_messages(...):
 - Text-only messages continue using /apply-template, /tokenize and /completion.
 - Image-bearing messages use a new private IPC "chat_completion" command.
-- The backend submits OpenAI-compatible messages to the native
-  POST /v1/chat/completions handler. It must not flatten image content or send
-  image data URLs through /apply-template.
+- The backend converts validated internal image_file descriptors to standard
+  OpenAI image_url data URI content parts only at dispatch time, then submits
+  OpenAI-compatible messages to the native POST /v1/chat/completions handler.
+  It must not flatten image content or send image data URLs through
+  /apply-template.
 - The initial image implementation is non-streaming. A later streaming
   extension must be explicit and separately tested.
 - The backend rejects image requests when worker metadata does not advertise
