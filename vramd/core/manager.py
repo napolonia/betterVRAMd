@@ -302,6 +302,8 @@ class VRAMdManager:
                 "worker_running": lifecycle_status["worker_running"],
                 "worker_tracked": lifecycle_status.get("worker_tracked", False),
                 "model_state": lifecycle_status["model_state"],
+                "retained_models": lifecycle_status.get("retained_models", 0),
+                "workers": lifecycle_status.get("workers", {}),
                 "scheduler": self.scheduler.get_status(),
                 "last_error": self.last_error,
             }
