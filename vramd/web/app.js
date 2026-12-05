@@ -73,6 +73,14 @@
   }
 
   function renderStatus(status) {
+    const managerError = byId("manager-error");
+    if (status.last_error) {
+      managerError.textContent = "Manager lifecycle error: " + status.last_error;
+      managerError.hidden = false;
+    } else {
+      managerError.textContent = "";
+      managerError.hidden = true;
+    }
     byId("app-state").textContent = status.state || "unknown";
     byId("app-version").textContent = (status.application || "betterVRAMd") + " · " + (status.version || "");
     byId("active-model").textContent = status.active_model || "None";
