@@ -211,3 +211,31 @@ def test_cpu_only_estimate_disables_projector_gpu_offload(
     assert result["projector_included"] is True
     assert result["projector_estimated_ram_mb"] == 80
     assert result["projector_estimated_vram_mb"] == 0
+
+
+def test_projector_only_rows_are_not_a_complete_estimate(
+    tmp_path, monkeypatch
+):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    mmproj = write_input(tmp_path / "mmproj.gguf")
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stdout="MMProj CUDA0 65\\n",
+            stderr="",
+        ),
+    )
+    result = estimator.estimate(
+        model,
+        context_size=2048,
+        gpu_layers=8,
+        mmproj_path=mmproj,
+    )
+
+    assert result["available"] is False
+    assert result["projector_included"] is False
+    assert any("without a main-model memory breakdown" in warning
+               for warning in result["warnings"])
