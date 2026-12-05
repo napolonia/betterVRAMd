@@ -2313,3 +2313,19 @@ mock/static verification pass for explicit approval.
   lifecycle last_error now have persistent dashboard/API visibility.
 - Added a threaded mock test for unexpected queue-worker exceptions; still
   unexecuted.
+
+===============================================================================
+2026-12-05 ESTIMATOR HARDENING — MALFORMED GGUF METADATA
+===============================================================================
+
+- Added a hard upper bound of 4096 transformer blocks before estimator cache
+  layout expansion, preventing pathological metadata from causing huge list
+  construction or memory pressure.
+- Expanded mock coverage for malformed/missing block counts, non-mapping GGUF
+  metadata, malformed recurrent masks, impossible KV-head counts, extreme
+  layer counts, missing tensor fields, out-of-range tensor block indices and
+  aggregate-vs-inspected tensor byte mismatches.
+- Existing conservative behavior remains: unsupported/incomplete KV or
+  recurrent layouts fail closed and mark the configuration infeasible.
+- Tests have been authored but not executed. No runtime/model/GPU operation ran.
+===============================================================================
