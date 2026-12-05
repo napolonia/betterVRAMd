@@ -137,7 +137,10 @@
     <section class="panel models-panel">
       <div class="section-heading">
         <div><p class="eyebrow">MODEL REGISTRY</p><h2>Models</h2></div>
-        <button id="refresh-button" class="button secondary" type="button">Refresh</button>
+        <div class="actions">
+          <button id="recover-worker" class="button danger" type="button" hidden>Recover retained worker</button>
+          <button id="refresh-button" class="button secondary" type="button">Refresh</button>
+        </div>
       </div>
       <form id="register-form" class="register-form">
         <label>GGUF model path<input id="model-path" required placeholder="/path/to/model.gguf"></label>
