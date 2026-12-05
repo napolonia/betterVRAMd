@@ -2063,3 +2063,39 @@ NEXT
 - Dedicated detail endpoint remains deferred until the request payload/retention
   model needs it; the current scheduler history is capped by its configured
   history limit.
+
+===============================================================================
+2026-12-05 DASHBOARD FOLLOW-UP — PROJECTOR ASSOCIATION AND LIFECYCLE CLARITY
+===============================================================================
+
+IMPLEMENTED ON vmm-sleep-wake:
+- Model list responses now include the registered mmproj_path.
+- The dashboard displays the projector association beside each model.
+- Existing registrations can set, replace or clear their projector path through
+  a manager-backed PATCH endpoint; this avoids unregister/re-register churn.
+- Projector changes are rejected while the target model is active/cached or
+  while any worker process remains tracked. The registry persists changes
+  transactionally and rolls back in-memory state if manifest persistence fails.
+- Model actions now distinguish load, wake, loaded, recover, switch and unload.
+  Switching and unloading explain their full lifecycle effects and require
+  confirmation. Action progress and completion are visible.
+- Dashboard copy explicitly distinguishes passing an mmproj to the worker from
+  browser-side image/audio input, which remains unsupported.
+
+MOCK TESTS ADDED:
+- Registry projector set/clear, invalid path and persistence rollback.
+- Lifecycle refusal while active or cached and projector visibility.
+- API PATCH set/clear and invalid payload handling.
+- Dashboard source assertions for projector and lifecycle controls.
+
+VALIDATION:
+- Source changes and test cases were committed through GitHub.
+- Tests, Python compilation, JavaScript execution and runtime validation were
+  not run in this continuation. Commander was not used.
+- No worker/model process, inference or GPU operation was started.
+
+NEXT:
+- Continue polishing the browser request experience, beginning with a clear
+  in-progress state for synchronous chat requests and reliable restoration of
+  controls on success/failure. Streaming remains a separate feature.
+===============================================================================
