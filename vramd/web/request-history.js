@@ -1,5 +1,23 @@
 "use strict";
 
+function buildConversationFromRequest(request) {
+  if (!request || request.status !== "completed" || !Array.isArray(request.messages)) {
+    return null;
+  }
+  const messages = [];
+  for (const item of request.messages) {
+    if (!Array.isArray(item) || item.length !== 2) return null;
+    const [role, content] = item;
+    if (!["system", "developer", "user", "assistant"].includes(role)
+      || typeof content !== "string" || !content.trim()) return null;
+    messages.push({ role, content });
+  }
+  if (!messages.some((item) => item.role === "user")
+    || typeof request.result?.text !== "string") return null;
+  messages.push({ role: "assistant", content: request.result.text });
+  return messages;
+}
+
 function mergeRequestHistory(existing, newest) {
   const byId = new Map();
   for (const request of existing || []) {
@@ -22,7 +40,8 @@ function mergeRequestHistory(existing, newest) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = mergeRequestHistory;
+  module.exports = { mergeRequestHistory, buildConversationFromRequest };
 } else if (typeof window !== "undefined") {
   window.mergeRequestHistory = mergeRequestHistory;
+  window.buildConversationFromRequest = buildConversationFromRequest;
 }

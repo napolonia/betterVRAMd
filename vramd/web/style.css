@@ -87,6 +87,7 @@ td .muted { display: block; font-weight: 400; font-size: 10px; margin-top: 3px; 
 .chat-message { max-width: 88%; padding: 10px 12px; margin: 8px 0; border-radius: 12px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-message.user { margin-left: auto; background: #24352a; border: 1px solid #3c5a40; }
 .chat-message.assistant { background: #192330; border: 1px solid #2e3b4c; }
+.chat-message.system, .chat-message.developer { background: #20202b; border: 1px solid #39394a; }
 .chat-message .role { display: block; color: var(--accent); font-size: 9px; font-weight: 800; letter-spacing: .1em; margin-bottom: 5px; }
 .chat-form { display: flex; align-items: stretch; gap: 8px; margin-top: 10px; }
 .chat-form textarea { resize: vertical; min-height: 43px; max-height: 150px; }

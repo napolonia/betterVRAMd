@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const mergeRequestHistory = require("../vramd/web/request-history.js");
+const { mergeRequestHistory, buildConversationFromRequest } = require("../vramd/web/request-history.js");
 
 test("merges new snapshots without dropping previously loaded rows", () => {
   const previouslyLoaded = [
@@ -49,4 +49,34 @@ test("ignores malformed rows without request IDs", () => {
   );
 
   assert.deepEqual(merged.map((request) => request.request_id), [2, 1]);
+});
+
+test("restores a completed chat with its original transcript and answer", () => {
+  const request = {
+    status: "completed",
+    messages: [["system", "Be brief"], ["user", "Hello"], ["assistant", "Hi"]],
+    result: { text: "Hello to you too" },
+  };
+  assert.deepEqual(buildConversationFromRequest(request), [
+    { role: "system", content: "Be brief" },
+    { role: "user", content: "Hello" },
+    { role: "assistant", content: "Hi" },
+    { role: "assistant", content: "Hello to you too" },
+  ]);
+});
+
+test("does not restore failed, malformed, or plain-completion requests as chat", () => {
+  const request = {
+    status: "completed",
+    messages: [["user", "Hello"]],
+    result: { text: "Hi" },
+  };
+  assert.equal(buildConversationFromRequest({ ...request, status: "failed" }), null);
+  assert.equal(buildConversationFromRequest({
+    ...request, messages: [["tool", "not supported"]],
+  }), null);
+  assert.equal(buildConversationFromRequest({ ...request, result: null }), null);
+  assert.equal(buildConversationFromRequest({
+    status: "completed", prompt: "plain completion", result: { text: "answer" },
+  }), null);
 });

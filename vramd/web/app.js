@@ -276,6 +276,9 @@
       if (request.status === "queued") {
         header.appendChild(actionButton("Cancel", "cancel", String(request.request_id), "danger"));
       } else if (["completed", "failed", "cancelled"].includes(request.status)) {
+        if (window.buildConversationFromRequest(request)) {
+          header.appendChild(actionButton("Continue", "continue", String(request.request_id), "secondary"));
+        }
         header.appendChild(actionButton("Retry", "retry", String(request.request_id), "secondary"));
       }
 
@@ -499,12 +502,38 @@
     throw new Error("Timed out while waiting for the inference request. The request may still be running in the queue.");
   }
 
+  function restoreConversation(request) {
+    const messages = window.buildConversationFromRequest(request);
+    if (!messages) throw new Error("This request does not contain a restorable chat conversation.");
+    if (activeChatRequestId !== null) throw new Error("Wait for the active chat request to finish first.");
+
+    chatHistory = messages;
+    chatOmittedMessageCount = 0;
+    byId("chat-context-note").hidden = true;
+    byId("chat-context-note").textContent = "";
+    const modelPicker = byId("chat-model");
+    const modelAvailable = Array.from(modelPicker.options)
+      .some((option) => option.value === request.model_name);
+    modelPicker.value = modelAvailable ? request.model_name : "";
+    byId("chat-max-tokens").value = request.max_tokens ?? 512;
+    byId("chat-temperature").value = request.temperature ?? 0.7;
+    byId("chat-top-p").value = request.top_p ?? 0.95;
+
+    const area = byId("chat-messages");
+    area.replaceChildren();
+    for (const message of messages) appendMessage(message.role, message.content);
+    byId("chat-input").focus();
+    notice(modelAvailable
+      ? "Restored conversation from request #" + request.request_id + ". Add a message to continue."
+      : "Restored request #" + request.request_id + ", but its original model is no longer registered. Select a model before continuing.");
+  }
+
   function appendMessage(role, content) {
     const area = byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
-    addText(node, "span", role === "user" ? "YOU" : "ASSISTANT", "role");
+    addText(node, "span", role === "user" ? "YOU" : String(role).toUpperCase(), "role");
     addText(node, "div", content);
     area.scrollTop = area.scrollHeight;
   }
@@ -684,10 +713,15 @@
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const action = button.dataset.action;
-    if (!["cancel", "retry"].includes(action)) return;
+    if (!["cancel", "retry", "continue"].includes(action)) return;
     button.disabled = true;
     try {
       const requestId = encodeURIComponent(button.dataset.name);
+      if (action === "continue") {
+        const request = await api("/v1/requests/" + requestId);
+        restoreConversation(request);
+        return;
+      }
       const result = await api("/v1/requests/" + requestId + "/" + action, {
         method: "POST",
       });

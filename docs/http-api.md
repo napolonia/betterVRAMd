@@ -39,8 +39,9 @@ by the configuration endpoint.
 The same service serves a browser dashboard at `/` and its local assets at
 `/assets/app.js` and `/assets/style.css`. Open the service URL in a browser
 to inspect application state, RAM/VRAM usage and safe allocation budgets,
-register and manage models, view queued requests, cancel queued work and use
-structured chat. The dashboard refreshes status and resource data periodically.
+register and manage models, view request history, cancel queued work, retry
+terminal requests, restore completed chat conversations and use structured
+chat. The dashboard refreshes status and resource data periodically.
 If bearer authentication is enabled, enter the token in the dashboard; it is
 kept in page memory only and is not written to browser storage.
 
@@ -95,6 +96,12 @@ Retrying a terminal request creates a new queue entry and leaves the original
 history record unchanged. The new entry reuses the original model, prompt or
 structured messages, priority and generation options. Only completed, failed
 and cancelled requests can be retried; queued and running requests are rejected.
+
+Completed chat requests with a stored structured transcript and text result can
+also be restored into the browser chat. The dashboard rebuilds the conversation,
+selects the original model when it is still registered, and restores its
+generation settings. This is a client-side restore from request history; it
+does not create a new inference request until the user sends another message.
 
 Request snapshots include a diagnostic `phase` in addition to the terminal
 `status`. A running request progresses through `preparing`, `generating`

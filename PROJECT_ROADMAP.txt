@@ -2867,3 +2867,16 @@ Next: continue delivering user-facing inference/queue functionality. Revisit
 active inference cancellation only when the llama.cpp backend provides a
 reliable abort path for the CUDA execution path; do not close the single-flight
 worker IPC channel as a substitute.
+
+
+===============================================================================
+2026-12-05 RESTORE CHAT FROM REQUEST HISTORY — IMPLEMENTED
+===============================================================================
+
+Completed chat requests with a structured transcript and text answer can now
+be restored from request history into the browser chat. The original model and
+generation options are restored when possible, and the next user message
+continues the prior transcript. Restoration is client-side and does not enqueue
+a request until the user sends. Failed, plain-prompt and malformed records are
+not treated as restorable conversations.
+===============================================================================

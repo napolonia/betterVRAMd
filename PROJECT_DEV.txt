@@ -4016,3 +4016,22 @@ Working tree was clean after implementation push. Active generation
 cancellation remains deferred because the discovered llama.cpp abort callback
 is documented as CPU-only; it is not suitable as a cross-device CUDA cancel
 contract. The queue-only cancellation behaviour remains explicit.
+
+
+===============================================================================
+2026-12-05 RESTORE CHAT FROM REQUEST HISTORY — IMPLEMENTED
+===============================================================================
+
+- Completed queued chat requests now expose a Continue action in request
+  history when their structured transcript and text result are available.
+- Continue fetches the complete request snapshot, reconstructs the original
+  system/developer/user/assistant messages and appends the stored assistant
+  answer, then restores the model selection (when still registered) and
+  generation settings into the chat panel.
+- The user can immediately send another message using the restored context.
+  This is a browser-side restore only; it does not enqueue inference by itself.
+- Plain prompt completions, failed requests and malformed/non-text chat
+  records are not offered as restorable conversations.
+- Added pure helper tests for valid restoration and unsupported/malformed
+  records, plus static dashboard integration assertions.
+===============================================================================

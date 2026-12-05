@@ -681,6 +681,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "waitForRequest" in script
         assert 'api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel"' in script
         assert 'actionButton("Retry", "retry", String(request.request_id)' in script
+        assert 'actionButton("Continue", "continue", String(request.request_id)' in script
+        assert "restoreConversation(request)" in script
+        assert "buildConversationFromRequest(request)" in script
         assert '"/" + action' in script
         assert "queue.worker_running" in script
         assert 'id="chat-max-tokens"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
@@ -726,7 +729,8 @@ def test_request_history_helper_asset_is_served(api_server):
         source = response.read().decode("utf-8")
         assert response.status == 200
         assert "function mergeRequestHistory" in source
-        assert "module.exports = mergeRequestHistory" in source
+        assert "module.exports = { mergeRequestHistory, buildConversationFromRequest }" in source
+        assert "function buildConversationFromRequest" in source
 
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
