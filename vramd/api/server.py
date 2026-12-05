@@ -105,7 +105,7 @@ def _generation_options(
         raise ApiRequestError(400, "'force' must be a boolean.")
 
     thinking = payload.get("thinking")
-    if thinking is not None and type(thinking) is not bool:
+    if "thinking" in payload and type(thinking) is not bool:
         raise ApiRequestError(400, "'thinking' must be a boolean when supplied.")
 
     stop = payload.get("stop")
