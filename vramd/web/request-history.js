@@ -1,7 +1,8 @@
 "use strict";
 
 function buildConversationFromRequest(request) {
-  if (!request || request.status !== "completed" || !Array.isArray(request.messages)) {
+  if (!request || !["completed", "cancelled", "failed"].includes(request.status)
+    || !Array.isArray(request.messages)) {
     return null;
   }
   const messages = [];
@@ -12,12 +13,15 @@ function buildConversationFromRequest(request) {
       || typeof content !== "string" || !content.trim()) return null;
     messages.push({ role, content });
   }
+  const result = request.result;
   if (!messages.some((item) => item.role === "user")
-    || typeof request.result?.text !== "string") return null;
-  const assistant = { role: "assistant", content: request.result.text };
-  if (typeof request.result.reasoning_text === "string" && request.result.reasoning_text) {
-    assistant.thinking = request.result.reasoning_text;
-  }
+    || typeof result?.text !== "string") return null;
+  const reasoning = typeof result.reasoning_text === "string"
+    ? result.reasoning_text : "";
+  if (!result.text && !reasoning) return null;
+  const assistant = { role: "assistant", content: result.text };
+  if (reasoning) assistant.thinking = reasoning;
+  if (request.status !== "completed") assistant.interruption = request.status;
   messages.push(assistant);
   return messages;
 }
