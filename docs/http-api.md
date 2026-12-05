@@ -155,14 +155,20 @@ The model estimate response combines betterVRAMd's resource-policy estimate
 with an optional `llama_cpp` breakdown from the sibling
 `llama-fit-params` executable (or the `llama_fit_params` configuration
 override). That utility uses llama.cpp's no-allocation model/context path and
-reports per-device model, context and compute memory plus host memory. It does
-not start the owned inference worker or allocate model tensor weights. Backend
-initialization may still create a small driver/device context. The breakdown
-does not include an associated multimodal projector; betterVRAMd accounts for
-the projector separately. If the helper is missing or fails, the primary
-betterVRAMd estimate remains available and the response explains why the
-supplementary breakdown is unavailable. Neither estimate guarantees runtime
-usage: actual telemetry and lifecycle allocation checks remain authoritative.
+reports per-device model, context and compute memory plus host memory. When a
+multimodal projector is associated, it also reports aggregate MTMD projector
+and compute-buffer memory per backend device. These rows are tagged with
+`component: "mmproj"`; the response exposes
+`projector_estimated_ram_mb`, `projector_estimated_vram_mb` and
+`projector_included`. MTMD provides aggregate projector totals, not a
+model/context/compute split. The helper does not start the owned inference
+worker or allocate model/projector tensor weights. Backend initialization may
+still create a small driver/device context. If projector rows are unavailable,
+the response marks them unknown and explains why; betterVRAMd's primary
+admission estimate continues to include its conservative projector file-size
+allowance. If the helper itself is missing or fails, the primary betterVRAMd
+estimate remains available. Neither estimate guarantees runtime usage: actual
+telemetry and lifecycle allocation checks remain authoritative.
 
 The status response distinguishes `worker_running` from `worker_tracked`.
 A tracked worker can remain after it has stopped; in that state the application
