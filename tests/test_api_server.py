@@ -402,6 +402,7 @@ def test_invalid_completion_payload_returns_bad_request(api_server, path, payloa
         ("force", "yes", "boolean"),
         ("stop", [""], "non-empty strings"),
         ("thinking", "yes", "boolean"),
+        ("thinking", None, "boolean"),
     ],
 )
 def test_completion_rejects_invalid_generation_options(api_server, option, value, error_fragment):
