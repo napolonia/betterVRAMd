@@ -3620,3 +3620,23 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - No build, llama-server process, model load, inference or CUDA/GPU operation
   was performed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 API LIFECYCLE — START/STOP SERIALIZATION
+===============================================================================
+
+- BetterVRAMdAPI now serializes start() and stop() with a dedicated lifecycle
+  RLock. Concurrent restart attempts wait until the prior listener, active
+  handlers and queue-worker ownership have been released.
+- Added a threaded regression test that blocks an active request, begins API
+  shutdown, concurrently requests a restart, and verifies the restart occurs
+  only after shutdown completes and creates one fresh listener/queue worker.
+- Focused API/manager tests: **90 passed**.
+- Full Python test suite: **241 passed** in 30.30 seconds.
+- Python compileall and git diff --check passed.
+- Verification ran against commit
+  1ce5bd04e2a7ca06c3a9deae88a7ce085959346a.
+- No build, llama-server process, model load, inference or CUDA/GPU operation
+  was performed.
+===============================================================================
