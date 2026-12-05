@@ -20,6 +20,7 @@ from vramd.inference.base import InferenceResult
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
+from vramd.models.llama_estimator import LlamaCppMemoryEstimator
 from vramd.models.registry import ModelRegistry
 from vramd.models.selector import ModelLayerSelector
 from vramd.monitor.gpu import GPUMonitor
@@ -332,18 +333,27 @@ class VRAMdManager:
         name: str,
         gpu: str | float | None = None,
     ) -> dict:
-        """Estimate model memory requirements without loading it."""
+        """Combine betterVRAMd policy estimates with llama.cpp's dry-run breakdown."""
 
         with self._operation_lock:
             budget = self.get_resource_budget()
-
             estimate = self.lifecycle.select_model_configuration(
                 name=name,
                 budget=budget,
                 gpu=gpu,
             )
-
-            return self.memory_estimator.to_dict(estimate)
+            result = self.memory_estimator.to_dict(estimate)
+            model = self.model_registry.get(name)
+            result["llama_cpp"] = LlamaCppMemoryEstimator(
+                self.config
+            ).estimate(
+                model.path,
+                context_size=self.config.context_size,
+                gpu_layers=estimate.gpu_layers,
+                mmproj_path=model.mmproj_path,
+                parallel_requests=self.config.worker_max_parallel_requests,
+            )
+            return result
         
     def select_model_configuration(
         self,
