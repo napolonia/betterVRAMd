@@ -66,7 +66,7 @@ def _detect_image_mime(data: bytes) -> str:
     for signature, mime_type in _IMAGE_SIGNATURES:
         if data.startswith(signature):
             if mime_type == "image/png":
-                if len(data) < 45 or data[12:16] != b"IHDR" or data[-12:-8] != b"IEND":
+                if len(data) < 45 or data[12:16] != b"IHDR" or data[-8:-4] != b"IEND":
                     raise ImageInputError("PNG image is truncated or has no IHDR header.")
             elif len(data) < 4 or not data.endswith(b"\xff\xd9"):
                 raise ImageInputError("JPEG image is truncated or has no end marker.")
