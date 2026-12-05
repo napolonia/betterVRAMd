@@ -4085,3 +4085,22 @@ progress. Verification:
 
 No build, worker process, model load, inference or CUDA/GPU operation was run.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 STANDALONE API ENTRYPOINT CLEANUP
+===============================================================================
+
+The standalone API entrypoint now invokes manager.stop() from a nested
+finally block, so an exception during API shutdown cannot skip manager
+cleanup. A mock test covers KeyboardInterrupt followed by API.stop() failure
+and verifies manager.stop() is still attempted.
+
+Verification:
+- Focused API/manager tests: 89 passed.
+- Full Python suite: 240 passed.
+- Python compileall and git diff --check passed.
+- Verified source commit: 9891b910b8bfe8762731290e2a07631476665bd2.
+
+No build, worker process, model load, inference or CUDA/GPU operation was run.
+===============================================================================
