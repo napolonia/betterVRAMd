@@ -1,0 +1,52 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mergeRequestHistory = require("../vramd/web/request-history.js");
+
+test("merges new snapshots without dropping previously loaded rows", () => {
+  const previouslyLoaded = [
+    { request_id: 100, created_at: 100 },
+    { request_id: 99, created_at: 99 },
+    { request_id: 98, created_at: 98 },
+    { request_id: 97, created_at: 97 },
+  ];
+  const refreshedNewest = [
+    { request_id: 102, created_at: 102 },
+    { request_id: 101, created_at: 101 },
+    { request_id: 100, created_at: 100, status: "completed" },
+  ];
+
+  const merged = mergeRequestHistory(previouslyLoaded, refreshedNewest);
+
+  assert.deepEqual(
+    merged.map((request) => request.request_id),
+    [102, 101, 100, 99, 98, 97]
+  );
+  assert.equal(merged.find((request) => request.request_id === 100).status, "completed");
+});
+
+test("deduplicates request IDs and sorts equal timestamps by descending ID", () => {
+  const merged = mergeRequestHistory(
+    [
+      { request_id: 8, created_at: 10, status: "queued" },
+      { request_id: 7, created_at: 10 },
+    ],
+    [
+      { request_id: 8, created_at: 10, status: "running" },
+      { request_id: 9, created_at: 10 },
+    ]
+  );
+
+  assert.deepEqual(merged.map((request) => request.request_id), [9, 8, 7]);
+  assert.equal(merged[1].status, "running");
+});
+
+test("ignores malformed rows without request IDs", () => {
+  const merged = mergeRequestHistory(
+    [null, {}, { request_id: 1, created_at: "invalid" }],
+    [{ request_id: 2, created_at: 5 }]
+  );
+
+  assert.deepEqual(merged.map((request) => request.request_id), [2, 1]);
+});
