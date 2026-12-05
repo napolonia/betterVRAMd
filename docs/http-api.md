@@ -90,6 +90,21 @@ no worker process may remain tracked. The registry manifest is updated
 transactionally. A projector path is passed to the owned llama.cpp worker on
 model startup; this does not add image/audio input support to browser chat.
 
+Request snapshots include a diagnostic `phase` in addition to the terminal
+`status`. A running request progresses through `preparing`, `generating`
+and, when a model was prepared, `cleaning_up`. Terminal requests use phase
+`finished`; failed requests retain the phase in `failure_phase`. The
+`phase_updated_at` timestamp identifies the last phase transition. If worker
+cleanup also fails, `cleanup_error` is exposed separately from the primary
+`error` so the original inference failure is not obscured.
+
+Synchronous completion and queued API execution share the same scheduler
+state machine and manager execution path. The manager's operation lock
+serializes synchronous `run()` against the API queue worker, so a synchronous
+request cannot be accidentally claimed by the background queue worker.
+Synchronous calls still return the completion directly; queued calls return a
+request ID and expose subsequent state through request history.
+
 Request history is returned newest-first. `limit` defaults to 50 and is
 bounded to 200; `offset` defaults to 0. Responses include `pagination` with the
 requested limit/offset, total retained requests and a `has_more` flag. The
