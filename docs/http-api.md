@@ -96,7 +96,10 @@ and, when a model was prepared, `cleaning_up`. Terminal requests use phase
 `finished`; failed requests retain the phase in `failure_phase`. The
 `phase_updated_at` timestamp identifies the last phase transition. If worker
 cleanup also fails, `cleanup_error` is exposed separately from the primary
-`error` so the original inference failure is not obscured.
+`error` so the original inference failure is not obscured. When generation
+fails and cleanup fails afterward, `failure_phase` remains `generating`;
+when inference succeeds but post-generation cleanup itself fails, it is
+`cleaning_up`.
 
 Synchronous completion and queued API execution share the same scheduler
 state machine and manager execution path. The manager's operation lock
