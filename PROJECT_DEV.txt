@@ -5195,3 +5195,17 @@ Follow-up build verification for GGML_CUDA_NO_POOL_VMM — 2026-12-05:
   34bb3f07e374fe7ae5883df87038a2d9def1aefb.
 - WSL recovery is required before running any CUDA-dependent tests or model
   acceptance. After recovery, rebuild llama-server and run the VMM fault test.
+
+
+Clarification to the live test sequence:
+- VRAM was sampled after manager.run() returned. VRAMDManager.execute_next()
+  automatically requests SLEEP 2.0 during successful post-inference cleanup.
+  Therefore the observed 45 MiB measurement is after that automatic SLEEP.
+- The script's subsequent explicit lifecycle.sleep_model() call was idempotent
+  (the worker was already sleeping); it was not the transition that caused
+  the measured drop. The actual automatic SLEEP still exercises the same
+  worker sleep command and retained lifecycle.
+- The 2003 MiB sample was captured while the model/projector were resident
+  during loading/inference, not immediately adjacent to the SLEEP boundary.
+  The memory comparison is indicative hardware evidence, not a precisely
+  bracketed allocation delta.
