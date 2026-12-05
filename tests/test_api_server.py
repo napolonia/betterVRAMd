@@ -443,6 +443,38 @@ def test_request_cancellation_route_accepts_empty_body(api_server):
     assert manager.cancelled == 42
 
 
+@pytest.mark.parametrize(
+    "failed_thread_name",
+    ["bettervramd-api", "bettervramd-api-queue"],
+)
+def test_api_start_rolls_back_when_thread_start_fails(monkeypatch, failed_thread_name):
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    original_start = threading.Thread.start
+
+    def fail_selected_thread(thread):
+        if thread.name == failed_thread_name:
+            raise RuntimeError("simulated thread startup failure")
+        return original_start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", fail_selected_thread)
+    with pytest.raises(RuntimeError, match="simulated thread startup failure"):
+        api.start()
+
+    assert api.address is None
+    assert api._server is None
+    assert api._thread is None
+    assert api._worker_thread is None
+
+    # The same API instance must be restartable after startup rollback.
+    monkeypatch.setattr(threading.Thread, "start", original_start)
+    api.start()
+    try:
+        assert api.address is not None
+    finally:
+        api.stop()
+
+
 def test_queue_worker_wakes_after_request_submission():
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
