@@ -463,7 +463,8 @@ Repository boundary:
     llama.cpp owns CUDA VMM buffer allocation, model-level weight
     preservation, context recreation and the server-side control
     endpoints. betterVRAMd owns transition timing, request coordination,
-    worker state and full-unload recovery.
+    worker state and full-unload recovery. Worker control now uses a
+    private inherited-descriptor IPC channel rather than HTTP.
 
 llama.cpp-side implementation handover (static review only):
     - VMM buffer allocation, pageable-RAM backup and sleep/wake
@@ -478,8 +479,8 @@ llama.cpp-side implementation handover (static review only):
       destruction, strengthening cleanup for partial failures.
     - Context destruction/recreation support is present, with
       supported-path restrictions for auxiliary state.
-    - The custom control path exposes POST /internal/sleep and
-      POST /internal/wake on single-model server instances.
+    - Existing sleep/wake route handlers back both standalone HTTP routes
+      and private IPC commands. betterVRAMd IPC mode does not start HTTP.
     - Server-loop coordination waits for in-flight requests and slot
       updates; requests remain blocked while model weights sleep.
     - Failed transitions quarantine the server until worker unload.
@@ -488,18 +489,17 @@ llama.cpp-side implementation handover (static review only):
       cleanup and fails closed if any earlier resource remains unreleased.
 
 betterVRAMd-side implementation:
-    - LlamaCppBackend sends POST /internal/sleep and POST /internal/wake,
-      validates the returned lifecycle state and reports HTTP/network
-      failures.
-    - Static review confirms the server API-key middleware protects the
-      internal endpoints. LlamaCppBackend sends Authorization: Bearer
-      from the configured key file, and passes --api-key-file to the
-      server. /health remains public.
-    - Lifecycle HTTP requests use server_request_timeout_seconds
-      (default 300 seconds). HTTP error parsing accepts both top-level
-      and nested server error messages.
-    - WorkerProcess retains the server process and tracks awake,
-      sleeping, failed/quarantined and unloaded states.
+    - LlamaCppBackend sends sleep/wake commands over the private framed IPC
+      channel and validates the returned lifecycle state.
+    - The inherited AF_UNIX descriptor is the private worker boundary; no
+      TCP listener, API key or externally reachable worker endpoint is used
+      in betterVRAMd IPC mode. Standalone HTTP routes retain their own
+      server authentication behaviour.
+    - Worker IPC requests use worker_request_timeout_seconds (default 300
+      seconds). Version, request-ID, remote-error and transport validation
+      are handled by WorkerIPCClient.
+    - WorkerProcess retains the owned llama.cpp worker process and tracks
+      awake, sleeping, failed/quarantined and unloaded states.
     - LifecycleController checks the selected resource configuration
       before waking a retained model.
     - Before SLEEP 2.0, llama_model totals all eligible VMM weight-buffer
@@ -517,7 +517,7 @@ betterVRAMd-side implementation:
     - WorkerProcess passes max_ram_mb, memory_reserve_mb, max_vram_mb
       and minimum_free_vram_mb from the active VRAMDConfig to
       llama-server through its environment.
-    - Same-model requests reuse the retained server/model and wake it
+    - Same-model requests reuse the retained worker/model and wake it
       before inference.
     - A different-model request fully unloads the previous worker/model
       before the manager obtains the next model's resource budget.
@@ -842,13 +842,13 @@ INFERENCE:
     VRAMdManager._execute_inference()
     LlamaCppBackend.generate()
 
-    Backend sends an HTTP request to llama-server.
+    Backend sends a completion command over the private worker IPC channel.
 
 WORKER:
     WorkerProcess.start()
     WorkerProcess.stop()
 
-    Worker owns the llama-server subprocess.
+    Worker owns the custom llama.cpp worker process (llama-server executable).
 
 RAM CACHE:
     RAMCacheManager.load()
@@ -2144,9 +2144,9 @@ Current source confirms:
   same-model worker and invokes wake when it is sleeping.
 - LifecycleController.sleep_model() invokes worker sleep and falls back
   to full shutdown if sleep fails.
-- WorkerProcess keeps llama-server running across sleep/wake and tracks
-  awake, sleeping and quarantined states.
-- Worker backend exposes the internal sleep/wake HTTP controls.
+- WorkerProcess keeps the custom llama.cpp worker running across sleep/wake
+  and tracks awake, sleeping and quarantined states.
+- Worker backend exposes sleep/wake through private inherited-descriptor IPC.
 - Model switching and application shutdown retain full teardown behavior.
 - Wake/sleep failures are quarantined and routed through full
   unload/reload recovery.
@@ -2213,18 +2213,19 @@ preflight separates host and GPU allocations, requires one compatible
 logical CUDA device for retained GPU context allocations, and checks
 model weight restore plus context/compute headroom before proceeding.
 
-PYTHON WORKER/LIFECYCLE AND HTTP CONTRACT REVIEW - 2026-12-03
--------------------------------------------------------------
+PYTHON WORKER/LIFECYCLE AND PRIVATE IPC CONTRACT - 2026-12-05
+--------------------------------------------------------------
 STATUS:
-    [STATIC REVIEWED - SOURCE IMPLEMENTED - NOT RUNTIME VERIFIED]
+    [SOURCE INTEGRATED - STATIC REVIEW ONLY - NOT BUILD/TEST VERIFIED]
 
-- The backend sends Bearer API-key authentication to the internal
-  lifecycle endpoints when an API-key file is configured. The server
-  API-key middleware protects those endpoints; only health/UI paths
-  are public.
-- Backend response validation matches the server's "sleeping" and
-  "awake" response payloads. HTTP 409/503, malformed responses,
-  transport failures and timeouts surface as lifecycle errors.
+- WorkerProcess passes one AF_UNIX socketpair descriptor to the custom worker
+  with `Popen(pass_fds=...)` and `VRAMD_CONTROL_FD`. IPC mode starts no HTTP
+  listener; standalone llama-server HTTP mode remains available separately.
+- WorkerIPCClient validates protocol version, message framing, request IDs,
+  bounded payload sizes, ready events, remote errors, EOF and deadlines.
+- Backend response validation matches the worker's "sleeping" and "awake"
+  result payloads. Remote errors, malformed frames, transport failures and
+  timeouts surface as lifecycle errors.
 - WorkerProcess changes its state only after the backend confirms the
   transition. Any transition error marks the worker failed/quarantined.
 - LifecycleController performs full worker shutdown before releasing
@@ -2236,9 +2237,9 @@ STATUS:
 - Inference completion and failure both enter the post-request sleep
   path. A sleep failure triggers full shutdown; a wake failure triggers
   full shutdown and a normal model-load recovery.
-- The health check and inference request remain separate HTTP calls;
-  the actual inference request handles server disappearance and
-  timeout errors. This race is documented and not eliminated.
+- Startup uses one explicit ready event; inference and lifecycle commands
+  use the same private IPC channel. There is no separate health polling call.
+  A timed-out operation closes the channel so the worker aborts and exits.
 
 RETAINED GPU POLICY CORRECTION - 2026-12-03
 ------------------------------------------
@@ -2373,7 +2374,7 @@ CONTROLLED VERIFICATION PLAN - PROPOSED, NOT EXECUTED
 ------------------------------------------------------
 
 This plan is a safety-gated proposal. It does not authorize any build,
-test, model load, inference run, benchmark or live HTTP request.
+test, model load, inference run, benchmark or live worker IPC request.
 
 GLOBAL SAFETY CONDITIONS
 - Obtain explicit approval separately before the compile stage and
@@ -2954,20 +2955,21 @@ SUPPORTED-PLACEMENT FALLBACK CLARIFICATION:
   remain resident, but a CPU-only model, CUDA weights not backed by VMM,
   multiple physical CUDA devices, or another unsupported non-host weight
   buffer refuses retained sleep.
-- This is fail-closed by design. The server returns sleep failure, and
-  betterVRAMd stops the worker and releases the cache mapping rather than
-  pretending the model entered retained sleep. It is not a retained-wake
+- This is fail-closed by design. The worker reports sleep failure through
+  the IPC error envelope, and betterVRAMd stops the worker and releases the
+  cache mapping rather than pretending the model entered retained sleep. It is
+  not a retained-wake
   retry case.
 
 
 END-TO-END ACCEPTANCE MATRIX - PREPARED, NOT EXECUTED:
 1. Supported text-only VMM model:
-   - Start betterVRAMd with the custom llama-server and native idle sleep
-     disabled.
+   - Start betterVRAMd with the custom llama.cpp worker in private IPC mode
+     and native idle sleep disabled.
    - Load once and run inference.
-   - Request retained sleep; expect HTTP 200 / "sleeping", same worker PID,
+   - Request retained sleep; expect IPC success / "sleeping", same worker PID,
      queue unavailable to inference, and released weight VRAM mapping.
-   - Request retained wake; expect HTTP 200 / "awake", same worker PID,
+   - Request retained wake; expect IPC success / "awake", same worker PID,
      rebuilt context/slots/batch, and successful inference.
 2. Repeat sleep/wake several times:
    - Confirm model output remains valid and original VMM virtual addresses
@@ -2976,11 +2978,12 @@ END-TO-END ACCEPTANCE MATRIX - PREPARED, NOT EXECUTED:
 3. Wake failure:
    - Inject a low-level failure using the private fault harness or a
      controlled integration seam.
-   - Expect server HTTP 503, worker quarantine, process stop, mapping release
-     only after confirmed process-group exit, and a fresh worker/model load.
+   - Expect IPC error code 503, worker quarantine, process stop, mapping
+     release only after confirmed process-group exit, and a fresh worker/model
+     load.
 4. Sleep failure:
-   - Expect HTTP 409, worker quarantine and full worker shutdown; never report
-     retained sleep success.
+   - Expect IPC error code 409, worker quarantine and full worker shutdown;
+     never report retained sleep success.
 5. Unsupported model/configuration (multimodal, CPU-only, non-VMM or
    multi-device placement):
    - Expect retained sleep refusal and the documented full-unload fallback.
@@ -2988,10 +2991,10 @@ END-TO-END ACCEPTANCE MATRIX - PREPARED, NOT EXECUTED:
    - Confirm worker/process and cache mapping remain tracked; do not start a
      replacement worker over potentially live resources.
 7. Context recreation failure:
-   - Verify the one safe retry only for retryable failure, then HTTP 503 and
-     full-process recovery if the second attempt fails.
+   - Verify the one safe retry only for retryable failure, then IPC error 503
+     and full-process recovery if the second attempt fails.
 
-Acceptance evidence must include worker PID/state, HTTP status/body, inference
+Acceptance evidence must include worker PID/state, IPC result/error envelope, inference
 success after wake, and whether a fresh process was started. Do not infer
 success from the mocked Python tests or the model-free CUDA tests alone.
 
@@ -3117,16 +3120,17 @@ changes affect these targets. A full build may expose integration/compiler
 issues not covered by the isolated test targets.
 
 STAGE 3 - SERVER START ONLY:
-Only after explicit approval. Start the custom llama-server with a supported
-text-only VMM model and conservative resource limits. Do not send inference
-yet. Confirm readiness and record process PID and startup logs.
+Only after explicit approval. Start the custom llama.cpp worker through
+betterVRAMd's private IPC mode with a supported text-only VMM model and
+conservative resource limits. Do not send inference yet. Confirm the IPC ready
+event and record process PID and startup logs.
 
 STAGE 4 - ONE INFERENCE / SLEEP / SAME-PROCESS WAKE:
 Only after separate explicit approval. Through one persistent betterVRAMd
 shell session:
 - Register the model if it is not already registered.
 - Run a short inference.
-- Confirm INFO logs show manager -> worker -> HTTP -> server SLEEP.
+- Confirm INFO logs show manager -> WorkerProcess -> private IPC -> server SLEEP.
 - Confirm worker PID is unchanged and model weight VRAM is released.
 - Run a second inference.
 - Confirm WAKE and successful inference on the same worker PID.
@@ -3135,12 +3139,12 @@ shell session:
 
 STAGE 5 - FAILURE / FALLBACK:
 Only after separate explicit approval. Exercise supported controlled failure
-seams and unsupported model/configuration fallback. Confirm HTTP status,
-worker quarantine, process-group exit before mapping release, and fresh
-worker recovery where applicable. Do not start with fault injection.
+seams and unsupported model/configuration fallback. Confirm IPC result/error,
+worker quarantine, process-group exit before mapping release, and fresh worker
+recovery where applicable. Do not start with fault injection.
 
 SAFETY / SCOPE:
-- No build, test, server start, model load, inference, benchmark or live HTTP
+- No build, test, worker start, model load, inference, benchmark or live IPC
   request is authorized by this checklist itself.
 - Do not combine stages or continue after a failure without reviewing it.
 - Do not use multimodal models for retained-sleep acceptance; MTMD retained
@@ -3286,9 +3290,10 @@ investigation.
 Previous behaviour:
 - VRAMDManager requested SLEEP 2.0 from a finally block after every request,
   including failed and timed-out generation.
-- A timed-out HTTP request does not prove llama-server stopped processing
-  its task. Sending SLEEP in that state makes the server cancel/drain a
-  potentially stuck task and can block the lifecycle request.
+- A timed-out inference request does not prove the worker stopped processing
+  its task. The IPC client closes the channel; the worker's disconnect callback
+  requests task cancellation and worker-loop termination. Process-group exit
+  must still be confirmed before releasing model mappings.
 
 Current behaviour:
 - Successful inference: request SLEEP 2.0 and retain the worker as before.

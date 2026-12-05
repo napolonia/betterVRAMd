@@ -76,22 +76,10 @@ threads = 4
 gpu_offload = "auto"
 
 
-# llama-server
-server_host = "127.0.0.1"
-server_port = 8080
-server_dynamic_port = false
-
-# Server lifecycle and communication
-server_startup_timeout_seconds = 60
-server_request_timeout_seconds = 300
-server_health_check_interval_seconds = 2
-
-# Conservative concurrency
-server_max_parallel_requests = 1
-
-# Optional authentication
-# Keep credentials outside the repository.
-# server_api_key_file = "~/.config/vramd/server-api-key"
+# Owned llama.cpp worker; internal control and inference use private IPC.
+worker_startup_timeout_seconds = 60
+worker_request_timeout_seconds = 300
+worker_max_parallel_requests = 1
 
 # ============================================================
 # WORKER PROCESS

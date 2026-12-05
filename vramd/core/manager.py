@@ -78,7 +78,7 @@ class VRAMdManager:
         # Memory estimation and GPU-layer selection.
         self.memory_estimator = ModelMemoryEstimator(
             context_size=self.config.context_size,
-            parallel_requests=self.config.server_max_parallel_requests,
+            parallel_requests=self.config.worker_max_parallel_requests,
         )
 
         self.layer_selector = ModelLayerSelector(

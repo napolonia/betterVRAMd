@@ -1181,12 +1181,13 @@ worker. The worker is an internal child process, not an externally
 managed inference service. It is started when a model is needed and
 stopped through betterVRAMd's lifecycle manager.
 
-The current implementation uses llama-server and its HTTP interface.
-That is an implementation detail, not an architectural requirement.
-The approved target is a private native IPC control/data interface
-between betterVRAMd and its own worker, removing HTTP from internal
-worker communication. The exact IPC mechanism and worker entry point
-remain implementation decisions to be evaluated before migration.
+betterVRAMd launches the custom llama-server executable in its private
+worker mode. When `VRAMD_CONTROL_FD` is present, the worker skips the
+HTTP listener and uses a private inherited AF_UNIX socketpair for
+readiness, inference, tokenization/template formatting and lifecycle
+commands. Standalone llama-server HTTP mode remains available when the
+variable is absent. Source integration is in place; build/runtime
+verification remains pending.
 
 The worker and llama_model may remain alive between eligible same-model
 requests while SLEEP 2.0 has released eligible physical VRAM backing
@@ -1228,9 +1229,10 @@ Responsibilities:
 - Issue sleep/wake lifecycle commands and validate worker state.
 - Handle protocol, transport and worker communication errors.
 
-The current backend still uses llama-server HTTP. Migration to native
-IPC is a planned implementation task; do not describe the target as
-implemented until the HTTP path has actually been replaced and tested.
+The backend now uses the versioned private IPC client in source. It no
+longer performs HTTP requests or requires a TCP port/API key. Runtime
+integration and C++ source are in place; build, mock-test and controlled
+acceptance verification remain pending.
 
 The backend does not create or terminate the worker process.
 
@@ -1269,9 +1271,10 @@ Responsibilities:
 - Failed-start cleanup.
 - Retention of process references when cleanup fails.
 
-The current implementation tracks a llama-server process and dynamic
-port. The target IPC design must not require a TCP port or HTTP listener
-for internal worker communication.
+WorkerProcess creates an AF_UNIX socketpair, passes the child descriptor
+through `Popen(pass_fds=...)` and `VRAMD_CONTROL_FD`, and waits for the
+worker-ready event. No TCP port, filesystem socket or HTTP listener is
+used for betterVRAMd's internal worker communication.
 
 LifecycleController coordinates worker use but does not directly
 create or terminate subprocesses. LlamaCppBackend communicates with
@@ -1287,16 +1290,16 @@ LifecycleController coordinates model lifecycle decisions.
 WorkerProcess creates, monitors and terminates the owned inference worker.
 
 LlamaCppBackend communicates with the running worker through the
-private IPC target (the current implementation still uses HTTP).
+private framed IPC channel.
 
-After each request, betterVRAMd requests SLEEP 2.0. The worker/server
-may remain alive while eligible model weights are asleep and the
+After each request, betterVRAMd requests SLEEP 2.0 over private IPC. The
+worker may remain alive while eligible model weights are asleep and the
 context/KV/compute allocations have been released.
 
-Full server termination is used for model switching, explicit unload,
+Full worker termination is used for model switching, explicit unload,
 application shutdown and failed/uncertain lifecycle recovery.
 
-Only one inference worker/server may be active at any time.
+Only one inference worker may be active at any time.
 
 Only one inference model may be active at any time.
 
@@ -2225,8 +2228,8 @@ Model Format   : GGUF
 
 - The custom llama.cpp worker is the primary inference runtime; the current
   executable is llama-server.
-- Native private IPC is the approved internal worker transport target;
-  the current implementation still uses HTTP during migration.
+- Native private IPC is implemented in source for internal worker transport;
+  build and runtime verification remain pending.
 - The inference backend does not own the worker subprocess.
 - WorkerProcess exclusively owns subprocess lifecycle.
 - LifecycleController coordinates model lifecycle.
@@ -2555,16 +2558,21 @@ betterVRAMd launches and manages its own custom-built llama.cpp worker.
 The worker is not an external service and does not need an independently
 accessible HTTP interface.
 
-The current LlamaCppBackend uses llama-server HTTP for inference,
-readiness and SLEEP 2.0 / WAKE commands. This is transitional. The
-approved target replaces that internal HTTP path with a private native
-IPC interface so inference and lifecycle commands travel directly
-between the manager-side backend and its owned worker.
+LlamaCppBackend and WorkerProcess now use a private, versioned IPC
+protocol over an inherited AF_UNIX SOCK_STREAM socketpair. The custom
+llama.cpp worker enters IPC mode when `VRAMD_CONTROL_FD` is supplied;
+that mode skips the HTTP listener and dispatches commands to the existing
+server_routes handlers. The worker sends its ready event only after the
+model/context are loaded and startup state is prepared.
 
-The IPC mechanism, message framing, endpoint lifecycle, authentication
-boundary and worker entry-point changes must be designed before the
-migration is implemented. Prefer a local, private transport with no
-TCP listener or externally exposed worker API. Preserve process
+Protocol v1 uses a four-byte big-endian length prefix and bounded UTF-8
+JSON messages. It supports template formatting, tokenization, non-streaming
+completion, SLEEP 2.0, WAKE and graceful shutdown. Build and runtime
+verification remain pending; see docs/worker-ipc.md.
+
+Standalone llama-server HTTP functionality remains available when the
+private descriptor is not supplied. The optional betterVRAMd application
+HTTP API remains a separate manager-backed interface. Preserve process
 isolation and fail-closed worker lifecycle semantics.
 
 The betterVRAMd HTTP API is a separate, optional, application-facing

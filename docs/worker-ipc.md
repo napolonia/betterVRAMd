@@ -1,0 +1,110 @@
+# Private llama.cpp worker IPC protocol
+
+**Status:** Protocol v1 source integration implemented in Python and the
+custom llama.cpp worker. Build, mock-test execution and runtime acceptance are
+pending.
+
+## Purpose and boundaries
+
+betterVRAMd starts and exclusively owns its custom llama.cpp worker. The worker
+remains a separate process so model, context and CUDA VMM allocations retain a
+single clear owner. Internal inference and SLEEP 2.0 / WAKE commands use this
+private channel; they do not require a TCP listener or an HTTP connection.
+
+This protocol is unrelated to the optional betterVRAMd application HTTP API.
+That API remains an external application interface and delegates operations to
+`VRAMDManager`.
+
+## Transport and framing
+
+- Create a connected `AF_UNIX`, `SOCK_STREAM` socketpair in the Python parent.
+- Pass only the child descriptor to the worker using `Popen(pass_fds=...)` and
+  a dedicated inherited-descriptor environment variable.
+- The parent retains the other descriptor. No filesystem socket path, TCP port,
+  listener, or endpoint-permission race is required.
+- Each message is one UTF-8 JSON object preceded by a four-byte unsigned
+  big-endian payload length. The header is not included in the length.
+- Protocol v1 maximum payload is 32 MiB. Both peers must reject zero-length or
+  oversized frames before allocating/reading the body.
+- A stream may split headers and bodies across reads; both sides must use
+  exact-length read/write loops and handle `EINTR`.
+- Only one request may be outstanding on a channel. Requests and responses are
+  correlated by a monotonically increasing positive integer ID.
+
+## Message envelopes
+
+Worker startup event:
+
+```json
+{"version":1,"type":"ready","status":"awake"}
+```
+
+Request:
+
+```json
+{"version":1,"id":1,"command":"completion","payload":{"prompt":"Hello","n_predict":64,"temperature":0.7,"top_p":0.95,"stream":false}}
+```
+
+Successful response:
+
+```json
+{"version":1,"id":1,"ok":true,"result":{"content":"Hello"}}
+```
+
+Failed response:
+
+```json
+{"version":1,"id":1,"ok":false,"error":{"code":"sleep_failed","message":"The model could not be put to sleep."}}
+```
+
+The `version` field is mandatory and must be the integer `1` (not a boolean or
+string). A response ID must match the outstanding request. Unknown versions,
+malformed JSON, invalid envelopes, truncated frames and mismatched IDs are
+protocol failures; the client closes the channel and the manager must treat the
+worker as uncertain and follow existing quarantine/full-unload safeguards.
+
+## Commands in the initial scope
+
+| Command | Payload | Result |
+| --- | --- | --- |
+| `apply_template` | Same JSON fields currently sent to `/apply-template` | Formatted prompt object |
+| `tokenize` | Same JSON fields currently sent to `/tokenize` | Tokenization result object |
+| `completion` | Same non-streaming JSON payload currently sent to `/completion` | Completion content and timing/token metadata |
+| `sleep` | Empty object | `{"status":"sleeping"}` on success |
+| `wake` | Empty object | `{"status":"awake"}` only after weights and context are ready |
+| `shutdown` | Empty object | Acknowledgement before orderly worker-loop termination |
+
+Protocol v1 intentionally supports non-streaming inference only, matching the
+current betterVRAMd request path. It has no separate cancel command; closing the
+channel signals the worker to abort the active request and terminate. Streaming,
+multiple outstanding requests and concurrent inference are not supported.
+
+## Failure and lifecycle rules
+
+- The worker sends the ready event only after the model and initial context are
+  fully loaded, metadata is prepared, and the task queue has entered its running
+  state. A process exit or EOF before that event is startup
+  failure.
+- Sleep/wake operations execute inside the worker, which owns the model and
+  VMM allocations. Python only sends commands and validates responses.
+- A remote operation error is a valid response and does not by itself corrupt
+  the channel. The manager applies the existing sleep/wake failure policy.
+- A request timeout makes the in-flight operation's final state uncertain. The
+  Python client closes the channel; the manager must quarantine and stop the
+  worker before releasing model mappings.
+- Unexpected EOF, transport errors or protocol errors also make the worker
+  unusable. Do not retry another command on the same channel.
+- Closing the parent channel is a graceful-shutdown signal. The worker should
+  stop accepting work, terminate the server task loop and release resources.
+  Existing process-group escalation remains the fallback if it does not exit.
+
+## Implementation status
+
+- Python framed client and mock-only protocol tests: source implemented; tests
+  not executed.
+- WorkerProcess socketpair creation and inherited-FD setup: source implemented.
+- Custom llama.cpp worker IPC mode and C++ dispatcher: source implemented.
+- LlamaCppBackend no longer uses internal HTTP; standalone llama-server HTTP
+  mode remains available outside betterVRAMd's private worker mode.
+- End-to-end startup/inference/sleep/wake acceptance: deferred; no live model,
+  inference or GPU workload is authorized by this protocol work.

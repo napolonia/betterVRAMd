@@ -1947,7 +1947,7 @@ IMPLEMENTATION LIST
    a TCP listener, filesystem socket path and endpoint-permission race. Confirm
    framing, bounded payloads, cancellation, startup and shutdown semantics
    before locking the protocol.
-3. Define a versioned, bounded message protocol for readiness/status, inference,
+3. Define a versioned, bounded message protocol for readiness, inference,
    result/error delivery, sleep, wake and graceful shutdown.
 4. Add the IPC server/dispatcher inside the custom llama.cpp worker, ensuring
    all model, context and CUDA VMM operations remain worker-owned.
@@ -1979,7 +1979,15 @@ DESIGN CONSTRAINTS
   design approval.
 
 STATUS
-- Design documented in PROJECT_CONTEXT.txt and added to this implementation
-  list.
-- No transport code changed in this decision entry.
+- Design and protocol documented in PROJECT_CONTEXT.txt, PROJECT_DEV.txt and
+  docs/worker-ipc.md, and added to this implementation list.
+- Python framed IPC client, WorkerProcess socketpair/inherited-FD integration,
+  and the custom llama.cpp worker dispatcher source have been implemented.
+- LlamaCppBackend now uses IPC for template formatting, tokenization,
+  completion, sleep, wake and shutdown. Obsolete worker HTTP host/port/API-key
+  configuration has been removed; worker timeout/concurrency settings are
+  worker-scoped.
+- Mock-only IPC tests and updated lifecycle tests have been authored but not
+  executed. C++ build and runtime acceptance are pending.
+- No model load, inference, benchmark or GPU operation was performed.
 ===============================================================================

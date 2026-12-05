@@ -1,0 +1,113 @@
+"""Mock-only tests for LlamaCppBackend's private worker IPC integration."""
+from types import SimpleNamespace
+from unittest.mock import Mock, call
+
+import pytest
+
+from vramd.inference.base import (
+    BackendUnavailableError,
+    InferenceRequestError,
+    InferenceResult,
+    InferenceTimeoutError,
+)
+from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.worker.ipc import WorkerIPCRemoteError, WorkerIPCTimeout
+
+
+def make_backend(*, context_size=2048):
+    config = SimpleNamespace(
+        worker_request_timeout_seconds=17,
+        worker_startup_timeout_seconds=31,
+        worker_max_parallel_requests=1,
+        context_size=context_size,
+        threads=2,
+        llama_server="/custom/llama-server",
+    )
+    client = Mock()
+    client.is_ready = True
+    return LlamaCppBackend(config, ipc_client=client), client
+
+
+def test_backend_waits_for_private_ready_event():
+    backend, client = make_backend()
+    client.wait_ready.return_value = {
+        "version": 1,
+        "type": "ready",
+        "status": "awake",
+    }
+
+    backend.wait_until_ready(timeout=9)
+
+    client.wait_ready.assert_called_once_with(timeout=9)
+    assert backend.is_ready() is True
+
+
+def test_backend_formats_tokenizes_and_completes_over_ipc():
+    backend, client = make_backend(context_size=128)
+    client.request.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+        {
+            "content": "answer",
+            "tokens_evaluated": 3,
+            "tokens_predicted": 2,
+            "stop_type": "limit",
+            "timings": {"prompt_ms": 4, "predicted_ms": 6},
+        },
+    ]
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "hello"}],
+        max_tokens=8,
+        timeout=12,
+    )
+
+    assert isinstance(result, InferenceResult)
+    assert result.text == "answer"
+    assert result.prompt_tokens == 3
+    assert result.completion_tokens == 2
+    assert result.total_duration_seconds == 0.01
+    assert result.finish_reason == "limit"
+    assert [entry.args[0] for entry in client.request.call_args_list] == [
+        "apply_template",
+        "tokenize",
+        "completion",
+    ]
+    assert client.request.call_args_list[0] == call(
+        "apply_template", {"messages": [{"role": "user", "content": "hello"}]},
+        timeout=12,
+    )
+    assert client.request.call_args_list[1] == call(
+        "tokenize",
+        {"content": "formatted prompt", "add_special": True, "parse_special": True},
+        timeout=12,
+    )
+    completion_payload = client.request.call_args_list[2].args[1]
+    assert completion_payload["prompt"] == "formatted prompt"
+    assert completion_payload["stream"] is False
+
+
+def test_backend_maps_remote_worker_errors_to_request_errors():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCRemoteError(
+        "worker rejected completion", code="invalid_prompt"
+    )
+
+    with pytest.raises(InferenceRequestError, match="worker rejected completion"):
+        backend.generate("hello")
+
+
+def test_backend_maps_ipc_timeouts_to_inference_timeouts():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCTimeout("deadline exceeded")
+
+    with pytest.raises(InferenceTimeoutError, match="command timed out"):
+        backend.generate("hello")
+
+
+def test_backend_rejects_missing_ipc_channel():
+    backend, _ = make_backend()
+    backend.ipc_client = None
+
+    with pytest.raises(BackendUnavailableError, match="not ready"):
+        backend.generate("hello")

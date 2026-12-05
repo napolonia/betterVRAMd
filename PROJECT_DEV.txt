@@ -2993,10 +2993,10 @@ Keep real model/runtime/inference testing deferred.
 
 2026-12-05 IPC DESIGN SOURCE REVIEW — PRELIMINARY FINDINGS
 =========================================================
-- betterVRAMd currently uses only these llama-server HTTP operations in its
-  backend: GET /health, POST /completion, POST /tokenize, POST
-  /internal/sleep and POST /internal/wake. The utility tokenizer call is used
-  by structured-chat context trimming.
+- betterVRAMd currently uses these llama-server HTTP operations in its
+  backend: GET /health, POST /completion, POST /apply-template, POST /tokenize,
+  POST /internal/sleep and POST /internal/wake. Template formatting and
+  tokenization are both required by structured-chat context trimming.
 - The custom llama.cpp server already separates server_routes handlers from
   the HTTP listener. Inference, tokenization and sleep/wake handlers operate
   through server_context and its task/result queues; an IPC dispatcher can
@@ -3015,8 +3015,9 @@ Keep real model/runtime/inference testing deferred.
   stale socket files and public listeners. A fixed-size length prefix plus a
   versioned JSON envelope provides message framing; enforce a strict maximum
   frame size on both sides.
-- Candidate commands: startup-ready/status, tokenize, completion, sleep, wake
-  and shutdown. Pair every request with an ID; responses carry success/error,
+- Candidate commands: startup-ready, apply_template, tokenize,
+  completion, sleep, wake and shutdown. Pair every request with an ID;
+  responses carry success/error,
   worker status and the original operation ID. EOF or protocol corruption is a
   worker failure and must trigger existing quarantine/full-unload safeguards.
 - This is a source-level feasibility review only. No C++ or Python transport
@@ -3039,3 +3040,54 @@ Keep real model/runtime/inference testing deferred.
 - Added static dashboard-asset assertions for the Inspect action and route.
 - Validation is pending under the current roadmap restriction; no tests,
   JavaScript execution, build, model load, inference or GPU operation ran.
+
+
+2026-12-05 IMPLEMENTATION — PYTHON WORKER IPC PROTOCOL FOUNDATION
+==================================================================
+- Added `vramd/worker/ipc.py` with protocol-v1 framing and a synchronous
+  single-flight client for a connected local stream socket.
+- Frames use a four-byte unsigned big-endian length and UTF-8 JSON, with a
+  configurable 32 MiB default maximum. Requests carry protocol version and
+  monotonically increasing IDs; responses must match the outstanding ID.
+- Added startup-ready handshake validation, positive finite operation deadlines,
+  strict JSON/version/envelope validation, remote error handling and fail-closed
+  channel closure after timeout, EOF or protocol corruption.
+- Added mock-only socketpair tests for handshake/round-trip, pre-ready rejection,
+  remote errors, ID mismatch, unsupported versions, oversized frames, timeout,
+  EOF and invalid deadlines. Tests have not been executed.
+- Added `docs/worker-ipc.md` as the protocol-v1 draft.
+- This is a transport foundation only: WorkerProcess still launches the current
+  HTTP-based llama-server, and the IPC client is not yet wired into runtime.
+  The C++ worker dispatcher and inherited-descriptor integration are next.
+- `git diff --check` passed. No Python tests, JS execution, C++ build, model
+  load, inference or GPU operation was run.
+
+
+2026-12-05 IMPLEMENTATION — PRIVATE IPC WORKER INTEGRATION (SOURCE)
+===================================================================
+- Added `tools/server/server-ipc.h/.cpp` to the custom llama.cpp server build.
+  IPC mode validates an inherited AF_UNIX SOCK_STREAM descriptor, uses the
+  protocol-v1 length-prefixed JSON framing, and dispatches apply-template,
+  tokenize, completion, sleep, wake and shutdown commands to existing
+  `server_routes` handlers. CUDA/model operations remain in server_context.
+- Added `VRAMD_CONTROL_FD` worker mode in `tools/server/server.cpp`. When set,
+  the custom worker skips HTTP listener initialization, route registration,
+  network-facing feature setup and server-connect startup. Normal standalone
+  llama-server HTTP mode remains unchanged when the variable is absent.
+- Worker readiness is announced only after model load, metadata setup and
+  worker-loop startup preparation. EOF/transport failure terminates the worker
+  task loop; request disconnects are exposed through the route stop callback.
+- Replaced LlamaCppBackend HTTP calls with WorkerIPCClient commands for
+  apply-template, tokenize, completion, sleep, wake and shutdown.
+- WorkerProcess now creates a private AF_UNIX socketpair, passes the child FD
+  with `Popen(pass_fds=...)` and `VRAMD_CONTROL_FD`, waits for the ready event,
+  requests graceful IPC shutdown and retains signal/process-group escalation.
+- Removed worker TCP host/port/dynamic-port/API-key configuration. Renamed
+  startup/request timeout and max-parallel settings to worker-scoped names.
+  The optional betterVRAMd application HTTP API remains unchanged.
+- Updated lifecycle tests for IPC semantics and added protocol mock tests; no
+  tests were executed. No C++ build, model load, inference or GPU operation ran.
+- `git diff --check` was used for whitespace validation only.
+- Important verification pending: build the custom llama.cpp target, run Python
+  mock suite, validate startup handshake and all IPC command mappings, then do
+  controlled runtime acceptance only when separately authorized.

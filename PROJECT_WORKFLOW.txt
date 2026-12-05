@@ -485,7 +485,7 @@ INFERENCE BACKEND:
 
  - Backend interface.
  - Worker launch argument construction.
- - Private worker IPC communication (target; HTTP is transitional).
+ - Private worker IPC communication (implemented in source; verification pending).
  - Inference request and lifecycle command handling.
 
 

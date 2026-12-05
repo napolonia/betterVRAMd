@@ -59,15 +59,10 @@ class VRAMdConfig(BaseModel):
     threads: int = Field(default=4, ge=1)
     gpu_offload: str | float = "auto"
     
-    # llama-server
-    server_host: str = "127.0.0.1"
-    server_port: int = Field(default=8080, ge=1, le=65535)
-    server_dynamic_port: bool = False
-    server_startup_timeout_seconds: int = Field(default=60, ge=1)
-    server_request_timeout_seconds: int = Field(default=300, ge=1)
-    server_health_check_interval_seconds: float = Field(default=2.0, gt=0)
-    server_max_parallel_requests: int = Field(default=1, ge=1)
-    server_api_key_file: Path | None = None
+    # Owned llama.cpp worker
+    worker_startup_timeout_seconds: int = Field(default=60, ge=1)
+    worker_request_timeout_seconds: int = Field(default=300, ge=1)
+    worker_max_parallel_requests: int = Field(default=1, ge=1)
 
     # Worker
     use_separate_process: bool = True
@@ -104,8 +99,7 @@ class VRAMdConfig(BaseModel):
     @field_validator(
         "project_root", "model_directory", "cache_directory",
         "log_directory", "registry_file", "runtime_directory", "config_directory",
-        "llama_cpp_directory", "llama_cli", "llama_server", "server_api_key_file",
-        "api_api_key_file",
+        "llama_cpp_directory", "llama_cli", "llama_server", "api_api_key_file",
         mode="before",
     )
     @classmethod
@@ -183,14 +177,9 @@ TOML_MAPPING = {
         "default_gpu_layers": "default_gpu_layers",
         "threads": "threads",
         "gpu_offload": "gpu_offload",
-        "server_host": "server_host",
-        "server_port": "server_port",
-        "server_dynamic_port": "server_dynamic_port",
-        "server_startup_timeout_seconds": "server_startup_timeout_seconds",
-        "server_request_timeout_seconds": "server_request_timeout_seconds",
-        "server_health_check_interval_seconds": "server_health_check_interval_seconds",
-        "server_max_parallel_requests": "server_max_parallel_requests",
-        "server_api_key_file": "server_api_key_file",
+        "worker_startup_timeout_seconds": "worker_startup_timeout_seconds",
+        "worker_request_timeout_seconds": "worker_request_timeout_seconds",
+        "worker_max_parallel_requests": "worker_max_parallel_requests",
     },
     "worker": {
         "use_separate_process": "use_separate_process",

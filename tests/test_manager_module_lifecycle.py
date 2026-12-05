@@ -182,7 +182,6 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     worker._process = Mock()
     worker._process.poll.return_value = None
     worker._backend = backend
-    worker._port = 8080
     worker._model_state = "awake"
     worker._quarantined = False
 

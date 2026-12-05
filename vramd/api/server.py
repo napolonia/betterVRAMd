@@ -254,7 +254,7 @@ class BetterVRAMdAPI:
                 if path == "/v1/config":
                     config = owner.manager.get_config()
                     config.pop("api_api_key_file", None)
-                    config.pop("server_api_key_file", None)
+                    config.pop("server_api_key_file", None)  # legacy config compatibility
                     return config
                 if path.startswith("/v1/models/"):
                     suffix = None

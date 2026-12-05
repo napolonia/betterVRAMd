@@ -1,5 +1,5 @@
 
-"""Manage the llama-server subprocess lifecycle."""
+"""Manage the owned llama.cpp worker subprocess lifecycle."""
 
 import logging
 import os
@@ -10,7 +10,9 @@ import time
 from pathlib import Path
 
 from vramd.core.config import VRAMdConfig
+from vramd.inference.base import BackendUnavailableError, InferenceTimeoutError
 from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.worker.ipc import WorkerIPCClient
 
 logger = logging.getLogger(__name__)
 PROC_ROOT = Path("/proc")
@@ -21,21 +23,20 @@ class WorkerProcessError(RuntimeError):
 
 
 class WorkerStartupError(WorkerProcessError):
-    """Raised when the inference server fails to start."""
+    """Raised when the owned inference worker fails to start."""
 
 
 class WorkerShutdownError(WorkerProcessError):
-    """Raised when the inference server cannot be stopped."""
+    """Raised when the owned inference worker cannot be stopped."""
 
 
 class WorkerProcess:
-    """Own the llama-server subprocess lifecycle."""
+    """Own the custom llama.cpp worker subprocess lifecycle."""
 
     def __init__(self, config: VRAMdConfig):
         self.config = config
         self._process: subprocess.Popen | None = None
         self._backend: LlamaCppBackend | None = None
-        self._port: int | None = None
         self._model_state = "unloaded"
         self._quarantined = False
 
@@ -58,13 +59,13 @@ class WorkerProcess:
 
     @property
     def backend(self) -> LlamaCppBackend | None:
-        """Return the backend associated with the server."""
+        """Return the backend associated with the worker."""
         return self._backend
 
     @property
     def port(self) -> int | None:
-        """Return the selected server port."""
-        return self._port
+        """Legacy compatibility property; private IPC workers have no port."""
+        return None
 
     @property
     def is_running(self) -> bool:
@@ -74,25 +75,13 @@ class WorkerProcess:
             and self._process.poll() is None
         )
 
-    @staticmethod
-    def _find_available_port(host: str) -> int:
-        """Find an available port.
-
-        The socket is released before llama-server binds it,
-        so this method cannot guarantee exclusive allocation.
-        """
-
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.bind((host, 0))
-            return sock.getsockname()[1]
-
     def start(
         self,
         model_path: str | Path,
         gpu_layers: int,
         mmproj_path: str | Path | None = None,
     ) -> LlamaCppBackend:
-        """Start llama-server and wait until it becomes ready."""
+        """Start the owned worker and wait for its private ready event."""
 
         if self.is_running:
             raise WorkerProcessError(
@@ -105,32 +94,30 @@ class WorkerProcess:
 
         self._clear_state()
 
+        control_child = None
         try:
-            self._port = (
-                self._find_available_port(self.config.server_host)
-                if self.config.server_dynamic_port #TODO: allocation race, not atomic
-                else self.config.server_port
+            control_parent, control_child = socket.socketpair(
+                socket.AF_UNIX,
+                socket.SOCK_STREAM,
             )
-
             backend = LlamaCppBackend(
                 self.config,
-                port=self._port,
+                ipc_client=WorkerIPCClient(control_parent),
             )
+            self._backend = backend
 
             command = backend.build_command(
                 model_path=model_path,
                 gpu_layers=gpu_layers,
-                port=self._port,
                 mmproj_path=mmproj_path,
             )
 
             logger.info(
-                "Starting llama-server on %s:%s",
-                self.config.server_host,
-                self._port,
+                "Starting owned llama.cpp worker with private IPC"
             )
 
             environment = os.environ.copy()
+            environment["VRAMD_CONTROL_FD"] = str(control_child.fileno())
             environment["VRAMD_MAX_RAM_MB"] = str(self.config.max_ram_mb)
             environment["VRAMD_MEMORY_RESERVE_MB"] = str(
                 self.config.memory_reserve_mb
@@ -153,12 +140,12 @@ class WorkerProcess:
                     server_log = server_log_path.open("ab", buffering=0)
                     server_log.write(
                         (
-                            "\n===== llama-server launch "
+                            "\n===== llama.cpp worker launch "
                             f"{time.strftime('%Y-%m-%d %H:%M:%S')} =====\n"
                         ).encode("utf-8")
                     )
                     logger.info(
-                        "Capturing llama-server output in %s",
+                        "Capturing llama.cpp worker output in %s",
                         server_log_path,
                     )
 
@@ -176,28 +163,30 @@ class WorkerProcess:
                         else subprocess.DEVNULL
                     ),
                     close_fds=True,
+                    pass_fds=(control_child.fileno(),),
                     start_new_session=True,
                     env=environment,
                 )
             finally:
                 if server_log is not None:
                     server_log.close()
-
-            self._backend = backend
+                control_child.close()
+                control_child = None
 
             self._model_state = "starting"
             self._wait_until_ready()
             self._model_state = "awake"
 
             logger.info(
-                "llama-server ready (PID %s, port %s)",
+                "Owned llama.cpp worker ready (PID %s)",
                 self._process.pid,
-                self._port,
             )
 
             return backend
 
         except Exception as exc:
+            if control_child is not None:
+                control_child.close()
             try:
                 self._cleanup_failed_start()
 
@@ -205,7 +194,7 @@ class WorkerProcess:
                 self._model_state = "failed"
                 self._quarantined = True
                 raise WorkerStartupError(
-                    "llama-server startup failed and process cleanup "
+                    "llama.cpp worker startup failed and process cleanup "
                     f"also failed: {cleanup_error}"
                 ) from exc
 
@@ -213,45 +202,51 @@ class WorkerProcess:
                 raise
 
             raise WorkerStartupError(
-                f"Failed to start llama-server: {exc}"
+                f"Failed to start the owned llama.cpp worker: {exc}"
             ) from exc
 
     def _wait_until_ready(self) -> None:
-        """Wait for readiness while monitoring the subprocess."""
-
-        deadline = (
-            time.monotonic()
-            + self.config.server_startup_timeout_seconds
-        )
-
-        while time.monotonic() < deadline:
-
-            if self._process is None:
-                raise WorkerStartupError(
-                    "Worker process disappeared during startup."
-                )
-
-            return_code = self._process.poll()
-
-            if return_code is not None:
-                raise WorkerStartupError(
-                    "llama-server exited during startup "
-                    f"(exit code {return_code})."
-                )
-
-            if (
-                self._backend is not None
-                and self._backend.is_ready()
-            ):
-                return
-
-            time.sleep(
-                self.config.server_health_check_interval_seconds
+        """Wait for the worker's private IPC ready event."""
+        if self._process is None:
+            raise WorkerStartupError(
+                "Worker process disappeared during startup."
+            )
+        return_code = self._process.poll()
+        if return_code is not None:
+            raise WorkerStartupError(
+                "llama.cpp worker exited during startup "
+                f"(exit code {return_code})."
+            )
+        if self._backend is None:
+            raise WorkerStartupError(
+                "Worker backend disappeared during startup."
             )
 
-        raise WorkerStartupError(
-            "llama-server startup timed out."
-        )
+        try:
+            self._backend.wait_until_ready(
+                timeout=self.config.worker_startup_timeout_seconds
+            )
+        except InferenceTimeoutError as exc:
+            raise WorkerStartupError(
+                "llama.cpp worker IPC readiness handshake timed out."
+            ) from exc
+        except BackendUnavailableError as exc:
+            return_code = self._process.poll()
+            if return_code is not None:
+                raise WorkerStartupError(
+                    "llama.cpp worker exited during startup "
+                    f"(exit code {return_code})."
+                ) from exc
+            raise WorkerStartupError(
+                f"llama.cpp worker IPC readiness failed: {exc}"
+            ) from exc
+
+        return_code = self._process.poll()
+        if return_code is not None:
+            raise WorkerStartupError(
+                "llama.cpp worker exited immediately after its ready event "
+                f"(exit code {return_code})."
+            )
 
     @staticmethod
     def _send_signal(
@@ -387,19 +382,19 @@ class WorkerProcess:
         """Mark a worker unusable after an inference failure."""
         self._model_state = "failed"
         self._quarantined = True
-        logger.error("llama-server worker quarantined: %s", reason)
+        logger.error("llama.cpp worker quarantined: %s", reason)
 
     def sleep_model(self) -> None:
-        """Sleep eligible model weights without stopping llama-server."""
+        """Sleep eligible model weights without stopping the worker."""
         if not self.is_running or self._backend is None:
-            raise WorkerProcessError("Cannot sleep a model without a running server.")
+            raise WorkerProcessError("Cannot sleep a model without a running worker.")
         if self._quarantined:
             raise WorkerProcessError("The worker is quarantined and must be unloaded.")
         if self._model_state == "sleeping":
             return
         if self._model_state != "awake":
             raise WorkerProcessError(f"Cannot sleep worker in state: {self._model_state}.")
-        logger.info("Worker sending SLEEP 2.0 request to llama-server")
+        logger.info("Worker sending SLEEP 2.0 command over IPC")
         try:
             self._backend.sleep_model()
         except Exception as exc:
@@ -410,19 +405,19 @@ class WorkerProcess:
                 "Model sleep failed; worker is quarantined until unload."
             ) from exc
         self._model_state = "sleeping"
-        logger.info("Worker state changed to sleeping; llama-server process retained")
+        logger.info("Worker state changed to sleeping; llama.cpp process retained")
 
     def wake_model(self) -> None:
-        """Wake retained model weights without restarting llama-server."""
+        """Wake retained model weights without restarting the worker."""
         if not self.is_running or self._backend is None:
-            raise WorkerProcessError("Cannot wake a model without a running server.")
+            raise WorkerProcessError("Cannot wake a model without a running worker.")
         if self._quarantined:
             raise WorkerProcessError("The worker is quarantined and must be unloaded.")
         if self._model_state == "awake":
             return
         if self._model_state != "sleeping":
             raise WorkerProcessError(f"Cannot wake worker in state: {self._model_state}.")
-        logger.info("Worker sending WAKE request to llama-server")
+        logger.info("Worker sending WAKE command over IPC")
         try:
             self._backend.wake_model()
         except Exception as exc:
@@ -433,24 +428,39 @@ class WorkerProcess:
                 "Model wake failed; worker is quarantined until unload."
             ) from exc
         self._model_state = "awake"
-        logger.info("Worker state changed to awake; retained llama-server process reused")
+        logger.info("Worker state changed to awake; retained llama.cpp process reused")
 
     def stop(self) -> None:
-        """Stop the server and verify its entire process group exits."""
-
+        """Ask the worker to stop, then verify its entire process group exits."""
         process = self._process
-
         if process is None:
             self._clear_state()
             return
 
-        logger.info(
-            "Stopping llama-server (PID %s)",
-            process.pid,
-        )
+        logger.info("Stopping owned llama.cpp worker (PID %s)", process.pid)
+        backend = self._backend
+        term_sent = False
+        if backend is not None:
+            try:
+                if backend.is_ready():
+                    backend.shutdown()
+            except Exception as exc:
+                logger.warning(
+                    "Graceful worker IPC shutdown failed; closing the channel: %s",
+                    exc,
+                )
+            finally:
+                try:
+                    backend.close()
+                except Exception as exc:
+                    logger.warning(
+                        "Could not close worker IPC channel cleanly: %s", exc
+                    )
 
         try:
-            self._send_signal(process, signal.SIGTERM)
+            if backend is None:
+                self._send_signal(process, signal.SIGTERM)
+                term_sent = True
 
             stopped = self._wait_for_process_group_exit(
                 process,
@@ -458,64 +468,70 @@ class WorkerProcess:
             )
 
             if not stopped:
+                if not term_sent:
+                    logger.warning(
+                        "Worker did not exit after IPC shutdown; sending SIGTERM."
+                    )
+                    self._send_signal(process, signal.SIGTERM)
+                    term_sent = True
+                    stopped = self._wait_for_process_group_exit(
+                        process,
+                        self.config.shutdown_timeout_seconds,
+                    )
+
+            if not stopped:
                 if not self.config.force_termination:
                     raise WorkerShutdownError(
-                        "llama-server process group did not stop within "
-                        f"{self.config.shutdown_timeout_seconds}s; "
-                        "process remains tracked. "
+                        "llama.cpp worker process group did not stop within "
+                        f"the graceful and SIGTERM timeouts; process remains tracked. "
                         f"{self._shutdown_failure_detail(process)}"
                     )
 
                 logger.warning(
-                    "Graceful shutdown timed out; "
-                    "forcing process-group termination."
+                    "Worker SIGTERM timed out; forcing process-group termination."
                 )
-
                 self._send_signal(process, signal.SIGKILL)
-
                 stopped = self._wait_for_process_group_exit(
                     process,
                     self.config.shutdown_timeout_seconds,
                 )
-
                 if not stopped:
                     raise WorkerShutdownError(
-                        "Unable to terminate llama-server process group "
+                        "Unable to terminate llama.cpp worker process group "
                         "within the forced-shutdown timeout; process remains "
-                        "tracked. "
-                        f"{self._shutdown_failure_detail(process)}"
+                        f"tracked. {self._shutdown_failure_detail(process)}"
                     )
 
-            # Explicitly confirm collection of the direct child.
             process.wait(timeout=0)
-
         except WorkerShutdownError:
             raise
-
         except (subprocess.TimeoutExpired, OSError) as exc:
             raise WorkerShutdownError(
-                "Failed to completely stop llama-server; "
+                "Failed to completely stop the llama.cpp worker; "
                 "process remains tracked. "
                 f"{self._shutdown_failure_detail(process)}"
             ) from exc
 
-        logger.info("llama-server process group stopped.")
-
+        logger.info("Owned llama.cpp worker process group stopped.")
         self._clear_state()
-
-
 
     def _cleanup_failed_start(self) -> None:
         """Clean up the entire process group after failed startup."""
 
         process = self._process
 
+        if self._backend is not None:
+            try:
+                self._backend.close()
+            except Exception:
+                logger.debug("Error closing worker IPC channel during failed startup", exc_info=True)
+
         if process is None:
             self._clear_state()
             return
 
         logger.warning(
-            "Cleaning up failed llama-server startup (PID %s)",
+            "Cleaning up failed llama.cpp worker startup (PID %s)",
             process.pid,
         )
 
@@ -529,7 +545,7 @@ class WorkerProcess:
 
             if not stopped:
                 raise WorkerShutdownError(
-                    "Failed to terminate llama-server process group during "
+                    "Failed to terminate llama.cpp worker process group during "
                     "startup cleanup; process remains tracked. "
                     f"{self._shutdown_failure_detail(process)}"
                 )
@@ -538,12 +554,12 @@ class WorkerProcess:
 
         except (subprocess.TimeoutExpired, OSError) as exc:
             logger.exception(
-                "Failed to clean up llama-server process %s.",
+                "Failed to clean up llama.cpp worker process %s.",
                 process.pid,
             )
 
             raise WorkerShutdownError(
-                "Failed to clean up llama-server during startup; "
+                "Failed to clean up llama.cpp worker during startup; "
                 "process remains tracked. "
                 f"{self._shutdown_failure_detail(process)}"
             ) from exc
@@ -552,10 +568,14 @@ class WorkerProcess:
 
 
     def _clear_state(self) -> None:
-        """Clear references after the process has stopped."""
+        """Close residual IPC state and clear references after process exit."""
+        if self._backend is not None:
+            try:
+                self._backend.close()
+            except Exception:
+                logger.debug("Error closing worker IPC channel", exc_info=True)
 
         self._process = None
         self._backend = None
-        self._port = None
         self._model_state = "unloaded"
         self._quarantined = False
