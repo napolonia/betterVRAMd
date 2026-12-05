@@ -1553,3 +1553,47 @@ def test_sse_disconnect_cancellation_is_scoped_to_its_request_id(api_server):
         client.close()
 
     assert manager.cancelled == 7
+
+
+
+def test_chat_completion_sse_keeps_reasoning_and_answer_deltas_separate(api_server):
+    manager, _, base_url = api_server
+
+    def stream_run(**kwargs):
+        manager.run_calls.append(kwargs)
+        kwargs["on_event"]("thinking", "model reasoning")
+        kwargs["on_event"]("content", "final answer")
+        return InferenceResult(
+            text="final answer",
+            reasoning_text="model reasoning",
+            finish_reason="stop",
+        )
+
+    manager.run = stream_run
+    request = urllib.request.Request(
+        base_url + "/v1/chat/completions",
+        data=json.dumps({
+            "messages": [{"role": "user", "content": "Question"}],
+            "thinking": True,
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+
+    events = [
+        json.loads(line[6:])
+        for line in body.splitlines()
+        if line.startswith("data: {")
+    ]
+    deltas = [
+        choice["delta"]
+        for event in events
+        for choice in event.get("choices", [])
+        if choice.get("delta")
+    ]
+    assert {"reasoning_content": "model reasoning"} in deltas
+    assert {"content": "final answer"} in deltas
+    assert manager.run_calls[0]["thinking"] is True
