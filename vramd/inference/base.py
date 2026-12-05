@@ -125,15 +125,16 @@ class InferenceBackend(ABC):
             f"{message['role'].capitalize()}:\n{message['content']}"
             for message in messages
         )
-        return self.generate(
-            transcript,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            top_p=top_p,
-            stop=stop,
-            timeout=timeout,
-            on_token=on_token,
-        )
+        options = {
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "top_p": top_p,
+            "stop": stop,
+            "timeout": timeout,
+        }
+        if on_token is not None:
+            options["on_token"] = on_token
+        return self.generate(transcript, **options)
 
     @abstractmethod
     def generate(
