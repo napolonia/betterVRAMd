@@ -998,6 +998,7 @@ def test_unload_model_preserves_mapping_when_worker_stop_fails(controller):
 
 def test_unregister_model_does_not_unregister_after_unload_failure(controller):
     """Registry identity remains intact when active worker cleanup fails."""
+    controller.cache.list_cached.return_value = []
     controller.worker.stop.side_effect = RuntimeError(
         "process group remains tracked"
     )
