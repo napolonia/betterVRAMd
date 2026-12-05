@@ -88,3 +88,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a source-tree reference and a full configuration reference based on the committed TOML and Pydantic configuration model.
 - Updated the workflow so future code/config changes must update the owning canonical document.
 - Legacy-file archival remains deferred until the local uncommitted document changes are preserved and reconciled with the current remote branch.
+
+
+## 2026-12-05 — Legacy documentation archived
+
+- Created \`docs/legacy/\` and copied all seven former root-level \`PROJECT_*.txt\` files into it.
+- Verified the archived files were retrievable, then removed the root-level copies from the remote feature branch.
+- Updated both README indexes so the maintained docs are the sole source of truth.
+- The Commander checkout remains on its older local HEAD with uncommitted changes; its local copies were deliberately left untouched. A safe local branch synchronization remains on the roadmap.
