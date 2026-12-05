@@ -2908,3 +2908,46 @@ NEXT:
 Implement the browser interface as a client of this HTTP API. Expand API
 capabilities in response to concrete frontend needs, preserving manager
 coordination and adding mock tests alongside each feature.
+
+
+===============================================================================
+2026-12-05 — INITIAL BROWSER DASHBOARD
+===============================================================================
+
+MODULE: vramd/web/
+
+Status : INITIAL IMPLEMENTATION — STATIC HTTP TESTED — JAVASCRIPT SYNTAX CHECKED
+
+Implemented:
+- Same-origin static dashboard served by BetterVRAMdAPI at "/".
+- Application state, active model and scheduler summary.
+- System RAM and GPU VRAM usage indicators.
+- Safe allocatable RAM/VRAM budgets from the manager resource-budget API.
+- Model registration and default/load/wake/unload/unregister controls.
+- Structured chat using /v1/chat/completions.
+- Request queue listing and queued-request cancellation.
+- Periodic status, resource, model and queue refresh.
+- Optional bearer-token entry kept in page memory, not browser storage.
+- Static asset allowlist and restrictive Content Security Policy;
+  no external scripts, fonts or third-party services.
+
+LIMITATIONS:
+- Initial management dashboard only; configuration editing, model memory
+  estimates, richer request details and responsive polish remain.
+- Chat is synchronous; streaming is not implemented.
+- Browser assets are served by the standalone API service.
+- The API service does not coordinate multiple independent BetterVRAMd
+  processes; only one manager should control the runtime.
+
+VALIDATION:
+- API/browser focused tests: 18 passed.
+- Full Python suite: 142 passed.
+- node --check vramd/web/app.js: passed.
+- Python compileall: passed.
+- git diff --check: passed.
+- Static assets were exercised through a local mock-backed HTTP server.
+- No model load, inference/generation, real worker process or GPU operation.
+
+NEXT:
+Continue browser management functionality and test it through the mocked API.
+Keep real model/runtime/inference testing deferred.
