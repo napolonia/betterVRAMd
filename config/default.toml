@@ -68,6 +68,8 @@ cache_strategy = "mmap"
 default_backend = "llama.cpp"
 default_mode = "hybrid"
 max_workers = 1
+# Keep at most two sleeping model workers mapped; older sleepers are evicted LRU.
+max_retained_sleeping_workers = 2
 worker_timeout_seconds = 300
 context_size = 2048
 default_gpu_layers = 10 # Legacy, used for llama.cpp
