@@ -405,9 +405,9 @@ def test_chat_capabilities_reject_toggle_without_reasoning_channel(tmp_path: Pat
     model_path = tmp_path / "reasoning.gguf"
     model_path.write_bytes(b"placeholder")
     registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(model_path)
 
     with pytest.raises(ValueError, match="requires a reasoning channel"):
-        registry.register(model_path)
         registry.set_chat_capabilities("reasoning", {
             "supports_reasoning_channel": False,
             "supports_thinking_toggle": True,
