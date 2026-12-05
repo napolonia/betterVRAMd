@@ -145,9 +145,14 @@ class InferenceBackend(ABC):
             "stop": stop,
             "timeout": timeout,
         }
-        if on_token is not None:
+        if on_token is not None and on_event is not None:
+            options["on_token"] = lambda text: (
+                on_token(text),
+                on_event("content", text),
+            )
+        elif on_token is not None:
             options["on_token"] = on_token
-        if on_event is not None and on_token is None:
+        elif on_event is not None:
             options["on_token"] = lambda text: on_event("content", text)
         return self.generate(transcript, **options)
 
