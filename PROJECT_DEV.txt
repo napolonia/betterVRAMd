@@ -4668,13 +4668,14 @@ vramd/inference/media.py
 ImageInput
     Immutable value representing one validated local image. It carries the
     detected MIME type, bounded image bytes (or an equivalently safe immutable
-    representation), and an optional source path for error messages only.
+    representation), and its source path for diagnostics.
 
 load_image(path: str | Path, *, max_bytes: int = 8 * 1024 * 1024) -> ImageInput
     Opens a local regular file safely, checks size before an unbounded read can
     occur, reads no more than the configured limit, detects JPEG/PNG/WebP from
-    content signatures, and rejects unsupported, malformed, empty, oversized
-    or unreadable inputs. Filename suffix alone is never trusted for MIME.
+    content signatures, and rejects unsupported, structurally truncated,
+    empty, oversized or unreadable inputs. Full pixel decoding remains the
+    native MTMD decoder's responsibility. Filename suffix alone is never trusted for MIME.
 
 image_to_data_url(image: ImageInput) -> str
     Encodes the validated bytes as a data URL with the detected MIME type.
