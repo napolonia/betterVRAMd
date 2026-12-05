@@ -4104,3 +4104,23 @@ Verification:
 
 No build, worker process, model load, inference or CUDA/GPU operation was run.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 API START/STOP SERIALIZATION
+===============================================================================
+
+BetterVRAMdAPI now serializes public start()/stop() lifecycle transitions
+through a dedicated RLock. A restart racing shutdown waits until the previous
+server listener, active handlers and queue worker have been released, then
+starts one fresh instance. Mock regression coverage exercises this concurrent
+restart boundary.
+
+Verification:
+- Focused API/manager tests: 90 passed.
+- Full Python suite: 241 passed.
+- Python compileall and git diff --check passed.
+- Verified source commit: 1ce5bd04e2a7ca06c3a9deae88a7ce085959346a.
+
+No build, worker process, model load, inference or CUDA/GPU operation was run.
+===============================================================================
