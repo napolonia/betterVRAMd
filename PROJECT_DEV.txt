@@ -4592,9 +4592,8 @@ BOUNDED RETENTION VERIFICATION — 2026-12-05
 ===============================================================================
 
 Commander verification after the bounded-retention implementation:
-- Full Python suite: 304 passed.
-- Focused multi-model lifecycle suite: 18 passed before the final two
-  switch-integration regressions were added; rerun the full suite after them.
+- Full Python suite: 306 passed.
+- Focused multi-model lifecycle suite: 20 passed.
 - Node request-history suite: 5 passed.
 - Python compileall passed.
 - Config loading confirmed the default cap is 2; zero is accepted and a
