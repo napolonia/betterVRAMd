@@ -2283,3 +2283,26 @@ NEXT:
 Continue API/dashboard recovery diagnostics, then consolidate mock/static
 verification for explicit approval.
 ===============================================================================
+
+===============================================================================
+2026-12-05 DASHBOARD / API — QUEUE WORKER AND MANAGER ERROR VISIBILITY
+===============================================================================
+
+IMPLEMENTED:
+- GET /v1/queue now includes queue-worker enabled/running state and the last
+  unexpected worker-loop error with its timestamp, alongside scheduler counts.
+- Unexpected exceptions from the API queue worker are logged and retained for
+  the API/dashboard rather than being visible only in server logs. A subsequent
+  successfully returned request clears the previous worker error.
+- Dashboard queue summary shows whether the API queue worker is online,
+  disabled or stopped, and displays a retained worker error.
+- Added a persistent dashboard banner for manager lifecycle last_error, separate
+  from transient action notices and individual request failures.
+- Added mock API and static-asset assertions for these diagnostics.
+- No tests, compile checks, JavaScript execution, build, worker launch, model
+  load, inference or GPU operation was run.
+
+NEXT:
+Continue request/recovery UX review and then prepare the consolidated
+mock/static verification pass for explicit approval.
+===============================================================================
