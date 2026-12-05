@@ -59,7 +59,7 @@ This document is the current status source. A feature is not considered verified
 - Last recorded full Python suite: **336 passed** at the documented verification baseline before the later SSE/image-input implementation slice.
 - The same baseline recorded 5 passing Node request-history tests, Python compileall, dashboard JavaScript syntax checks, and git diff checks.
 - SSE API tests, SSE parser tests, image API tests, and latest browser attachment behavior were added after that baseline. Their execution is not recorded; do not treat them as passed.
-- The manager now reports the submitted request ID to the SSE caller, allowing disconnect cancellation to target only that request. Focused manager/API regression tests and a static guard against the old global-cancel path were authored but remain unrun.
+- The manager now reports the submitted request ID to the SSE caller, allowing disconnect cancellation to target only that request. Focused manager/API regression tests and an end-to-end mock socket test for request-scoped SSE disconnect cancellation are authored but remain unrun.
 - The later image-input implementation recorded mock tests authored but not run. Browser validation was also not performed.
 
 ### Private IPC and text inference
