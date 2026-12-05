@@ -151,10 +151,11 @@
       </form>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>MODEL</th><th>STATE</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
-          <tbody id="models-body"><tr><td colspan="4" class="empty">Loading models…</td></tr></tbody>
+          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
+          <tbody id="models-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
         </table>
       </div>
+      <p class="muted compact residency-note">GPU memory usage above is device-wide telemetry. Per-worker VRAM allocation is not currently reported reliably by the backend.</p>
       <div id="model-details" class="model-details" hidden></div>
     </section>
 
