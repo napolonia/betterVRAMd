@@ -5209,3 +5209,55 @@ Clarification to the live test sequence:
   during loading/inference, not immediately adjacent to the SLEEP boundary.
   The memory comparison is indicative hardware evidence, not a precisely
   bracketed allocation delta.
+
+===============================================================================
+LLAMA.CPP ESTIMATE-ONLY MULTIMODAL PROJECTOR BREAKDOWN — FUNCTION CONTRACT
+===============================================================================
+
+Status: CONTRACT APPROVED FOR IMPLEMENTATION; BUILD/TEST VALIDATION PENDING
+
+Function: LlamaCppMemoryEstimator.estimate(..., mmproj_path=...)
+
+Purpose:
+Supplement betterVRAMd's conservative pre-load estimate with llama.cpp's
+no-allocation, per-backend memory breakdown for both the main GGUF and its
+optional multimodal projector.
+
+Contract:
+- The helper invokes llama-fit-params only in --fit-print on estimate-only
+  mode. It must not start llama-server or allocate model tensor weights.
+- When mmproj_path is provided, pass it to llama-fit-params and request the
+  projector's backend memory breakdown through mtmd_get_memory_usage().
+- Main-model rows retain the existing device/model/context/compute format.
+- Projector rows use an explicit MMProj component prefix so Python can
+  distinguish projector memory from main-model memory on the same device.
+- Return aggregate llama.cpp RAM/VRAM estimates plus separate projector RAM
+  and VRAM subtotals when the projector breakdown is available.
+- If llama.cpp cannot produce projector rows, mark projector_included=false,
+  return null projector subtotals and include a warning. Do not silently
+  substitute a zero-byte projector estimate.
+- The estimate remains supplementary diagnostics. It does not replace or
+  override betterVRAMd's conservative resource admission estimate, reserves,
+  or runtime allocation checks. The existing Python file-size upper bound
+  for auxiliary projector weights remains part of admission.
+- The fit-params CLI's normal argument-fitting mode must not silently claim
+  that projector memory was included unless it actually accounts for it.
+
+Expected output fields under the existing llama_cpp result:
+- estimated_ram_mb / estimated_vram_mb: combined main model and projector.
+- projector_estimated_ram_mb / projector_estimated_vram_mb: projector-only
+  subtotals, or null when unavailable/not requested.
+- projector_included: true when no projector is configured or a projector
+  breakdown was successfully returned; false when requested but unavailable.
+- devices: per-device rows with a component field (model or mmproj).
+
+Validation plan:
+- Mock Python subprocess output containing main-model and MMProj rows for
+  both host and CUDA devices; verify totals and component subtotals.
+- Verify the command passes --mmproj only when configured.
+- Verify a missing/unavailable projector breakdown is reported as unknown,
+  not zero, and does not weaken the primary admission estimate.
+- Build llama-fit-params and verify the no-projector output remains compatible.
+- Run a controlled estimate-only Qwen3.5 + mmproj invocation after Commander
+  access and WSL GPU-PV recovery are available; no model inference is needed.
+===============================================================================
