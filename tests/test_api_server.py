@@ -313,6 +313,7 @@ def test_invalid_completion_payload_returns_bad_request(api_server, path, payloa
         ("temperature", float("nan"), "finite non-negative"),
         ("temperature", 10 ** 1000, "finite non-negative"),
         ("temperature", -0.1, "finite non-negative"),
+        ("top_p", 0, "between 0 and 1"),
         ("top_p", 1.1, "between 0 and 1"),
         ("timeout", 0, "positive finite"),
         ("force", "yes", "boolean"),
@@ -647,6 +648,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "waitForRequest" in script
         assert 'api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel"' in script
         assert "queue.worker_running" in script
+        assert 'id="chat-max-tokens"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
+        assert "top_p: topP" in script
         assert 'id="chat-cancel"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "resource-budget" in script
         assert "mergeRequestHistory(requestRows, newestRequests)" in script

@@ -3931,3 +3931,52 @@ separately gated.
 - Active inference interruption is still not implemented; cancellation remains
   queue-only. No model/worker/GPU runtime operation was run.
 ===============================================================================
+
+===============================================================================
+2026-12-05 CHAT GENERATION CONTROLS — SAMPLING OPTIONS
+===============================================================================
+
+- Added chat-panel controls for max output tokens, temperature and top-p.
+  Values are validated in the browser and submitted as scheduler request
+  options, so they are retained in request history and passed through the
+  manager/backend path rather than hard-coded to 512 tokens.
+- Max tokens must be positive and smaller than the configured context size;
+  temperature is constrained to [0, 2]; top-p is constrained to (0, 1].
+- API-side top-p validation already enforces the backend's strict lower bound.
+  Added an explicit regression for top_p=0 so this boundary cannot regress.
+- API suite: 70 passed. Full suite verification pending.
+===============================================================================
+
+===============================================================================
+LATEST IMPLEMENTATION HANDOFF — CHAT CONTROLS — 2026-12-05
+===============================================================================
+
+Repository: napolonia/betterVRAMd
+Branch: vmm-sleep-wake
+Previous implementation commit: 4c7f68a (queued cancellation control, pushed)
+
+New functional work in this session:
+- Chat can cancel a request while it remains queued, using the existing
+  scheduler cancellation endpoint. The control disappears once the worker
+  dequeues the request; active inference is not interrupted.
+- Chat checks worker_enabled and worker_running before submitting, and
+  includes the worker's diagnostic error when unavailable.
+- Chat exposes max_tokens, temperature and top_p. Defaults remain 512, 0.7,
+  and 0.95. Values pass through the scheduler request API.
+- Browser validation ensures max_tokens is below configured context size,
+  temperature is in [0,2], and top_p is in (0,1].
+- Added API regression for top_p=0.
+
+Verification:
+- Full Python suite: 256 passed.
+- API tests: 70 passed.
+- Node request-history tests: 3 passed.
+- JS syntax, Python compileall and git diff --check passed.
+- No worker/model launch, real inference, llama.cpp build or GPU operation.
+
+Next implementation:
+- Investigate safe cooperative active-inference cancellation. The current
+  WorkerIPCClient is deliberately single-flight; closing its channel aborts
+  the worker, so do not implement active cancellation by closing the channel.
+  A separate control path or backend-supported abort mechanism is required.
+===============================================================================

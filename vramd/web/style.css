@@ -170,3 +170,10 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .chat-progress-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .chat-progress-row [hidden] { display: none; }
 .compact-button { padding: 6px 10px; font-size: 10px; }
+
+.chat-generation-settings { margin: 9px 0; color: var(--muted); font-size: 11px; }
+.chat-generation-settings summary { cursor: pointer; user-select: none; }
+.chat-generation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 9px; }
+.chat-generation-grid label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.chat-generation-grid input { width: 100%; min-width: 0; }
+@media (max-width: 620px) { .chat-generation-grid { grid-template-columns: 1fr; } }

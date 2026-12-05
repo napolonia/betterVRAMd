@@ -165,6 +165,14 @@
           <button id="clear-chat" class="button quiet" type="button">Clear</button>
         </div>
         <label class="model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
+        <details class="chat-generation-settings">
+          <summary>Generation settings</summary>
+          <div class="chat-generation-grid">
+            <label>Max tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
+            <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
+            <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
+          </div>
+        </details>
         <div id="chat-messages" class="chat-messages" aria-live="polite">
           <div class="chat-empty">Select a model, then send a message to begin.</div>
         </div>

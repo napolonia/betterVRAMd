@@ -749,12 +749,26 @@
         const detail = queue.worker_error ? " Worker error: " + queue.worker_error : "";
         throw new Error("The API queue worker is not running; chat requests cannot be processed right now." + detail);
       }
+      const maxTokens = Number(byId("chat-max-tokens").value);
+      const temperature = Number(byId("chat-temperature").value);
+      const topP = Number(byId("chat-top-p").value);
+      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
+        throw new Error("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
+      }
+      if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+        throw new Error("Temperature must be between 0 and 2.");
+      }
+      if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+        throw new Error("Top-p must be greater than 0 and no greater than 1.");
+      }
       const submitted = await api("/v1/requests", {
         method: "POST",
         body: JSON.stringify({
           ...(model ? { model } : {}),
           messages: context.messages,
-          max_tokens: 512,
+          max_tokens: maxTokens,
+          temperature,
+          top_p: topP,
         }),
       });
       const requestId = submitted.data?.request_id;
