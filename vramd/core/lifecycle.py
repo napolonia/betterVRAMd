@@ -412,6 +412,16 @@ class LifecycleController:
             if previous is None or not previous.is_running or previous.is_asleep:
                 return
 
+            # SLEEP 2.0 is a CUDA VMM weight transition. CPU-only placements
+            # have no VMM-backed GPU weights, so release their worker instead.
+            if getattr(self, "_model_gpu_layers", {}).get(previous_name) == 0:
+                logger.info(
+                    "Previous model %s is CPU-only; unloading it before switching",
+                    previous_name,
+                )
+                self._unload_model(previous_name)
+                return
+
             try:
                 previous.sleep_model()
             except Exception:
@@ -612,6 +622,16 @@ class LifecycleController:
             worker = self._worker_for(name, create=False)
             if worker is None:
                 raise RuntimeError(f"Model '{name}' has no associated worker.")
+
+            # CPU-only workers are not eligible for CUDA VMM SLEEP 2.0.
+            if getattr(self, "_model_gpu_layers", {}).get(name) == 0:
+                logger.info(
+                    "Model %s is CPU-only; unloading instead of requesting SLEEP 2.0",
+                    name,
+                )
+                self._unload_model(name)
+                return False
+
             try:
                 logger.info("Requesting SLEEP 2.0 for active model %s", name)
                 worker.sleep_model()
