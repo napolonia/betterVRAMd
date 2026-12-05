@@ -34,6 +34,16 @@ and configure `api_key_file` with a file containing a non-empty token. Send
 the token as `Authorization: Bearer <token>`. The key file path is not exposed
 by the configuration endpoint.
 
+## Browser interface
+
+The same service serves a browser dashboard at `/` and its local assets at
+`/assets/app.js` and `/assets/style.css`. Open the service URL in a browser
+to inspect application state, RAM/VRAM usage and safe allocation budgets,
+register and manage models, view queued requests, cancel queued work and use
+structured chat. The dashboard refreshes status and resource data periodically.
+If bearer authentication is enabled, enter the token in the dashboard; it is
+kept in page memory only and is not written to browser storage.
+
 ## Endpoints
 
 All responses use JSON. Errors have the form
