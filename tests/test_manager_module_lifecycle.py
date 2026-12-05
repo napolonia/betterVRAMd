@@ -1092,3 +1092,36 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
         thinking=True,
         reasoning_channel=True,
     )
+
+
+
+def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
+    request = InferenceRequest(
+        request_id=52,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.complete.return_value = object()
+    manager.scheduler.mark_cancelled.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+    manager.scheduler.is_cancel_requested.side_effect = [False, True]
+
+    def generate_messages(messages, **kwargs):
+        kwargs["on_event"]("thinking", "partial thought")
+        kwargs["on_event"]("content", "partial answer")
+        return InferenceResult(text="partial answer", reasoning_text="partial thought")
+
+    manager.lifecycle.backend.generate_messages.side_effect = generate_messages
+
+    manager.execute_next()
+
+    args, kwargs = manager.scheduler.mark_cancelled.call_args
+    assert args == (52,)
+    assert kwargs["result"].text == "partial answer"
+    assert kwargs["result"].reasoning_text == "partial thought"
