@@ -13,6 +13,14 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from vramd.core.config import VRAMdConfig
+from vramd.inference.media import (
+    ImageInputError,
+    image_to_data_url,
+    load_image,
+    message_contains_images,
+    normalize_message_content,
+    validate_image_inputs,
+)
 from vramd.inference.base import (
     BackendUnavailableError,
     InferenceBackend,
@@ -253,7 +261,7 @@ class LlamaCppBackend(InferenceBackend):
 
     def generate_messages(
         self,
-        messages: Sequence[Mapping[str, str]],
+        messages: Sequence[Mapping[str, object]],
         *,
         max_tokens: int = 512,
         temperature: float = 0.7,
@@ -284,9 +292,24 @@ class LlamaCppBackend(InferenceBackend):
             content = message.get("content")
             if role not in {"system", "developer", "user", "assistant"}:
                 raise ValueError(f"Unsupported chat role: {role!r}")
-            if not isinstance(content, str) or not content.strip():
-                raise ValueError("Message content cannot be empty.")
-            normalized.append({"role": role, "content": content})
+            normalized_content = normalize_message_content(content)
+            if not isinstance(normalized_content, str) and role != "user":
+                raise ValueError("Multimodal content parts are supported only in user messages.")
+            normalized.append({"role": role, "content": normalized_content})
+
+        if any(message_contains_images(item["content"]) for item in normalized):
+            return self._generate_multimodal_messages(
+                normalized,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                stop=stop,
+                timeout=timeout,
+                on_token=on_token,
+            )
+
+        if any(not isinstance(item["content"], str) for item in normalized):
+            raise ValueError("Typed content parts must include a supported image.")
 
         system_messages = [
             item for item in normalized
@@ -391,6 +414,104 @@ class LlamaCppBackend(InferenceBackend):
                     "were removed."
                 )
             turns.pop(0)
+
+    def _generate_multimodal_messages(
+        self,
+        messages: Sequence[Mapping[str, object]],
+        *,
+        max_tokens: int,
+        temperature: float,
+        top_p: float,
+        stop: Sequence[str] | None,
+        timeout: float | None,
+        on_token: Callable[[str], None] | None,
+    ) -> InferenceResult:
+        """Submit image-bearing messages through llama.cpp's native chat route."""
+        if not self.is_ready():
+            raise BackendUnavailableError("llama.cpp worker is not ready.")
+        if (
+            not isinstance(max_tokens, int)
+            or isinstance(max_tokens, bool)
+            or max_tokens < 1
+            or max_tokens >= self.config.context_size
+        ):
+            raise ValueError("max_tokens must be positive and smaller than the context size.")
+
+        image_inputs = []
+        openai_messages = []
+        try:
+            for message in messages:
+                content = message["content"]
+                if isinstance(content, str):
+                    openai_messages.append({"role": message["role"], "content": content})
+                    continue
+                converted_parts = []
+                for part in content:
+                    if part["type"] == "text":
+                        converted_parts.append({"type": "text", "text": part["text"]})
+                        continue
+                    image = load_image(str(part["path"]))
+                    if image.mime_type != part["mime_type"] or image.size_bytes != part["size_bytes"]:
+                        raise ImageInputError(
+                            f"Image '{part['path']}' changed after it was validated; attach it again."
+                        )
+                    image_inputs.append(image)
+                    converted_parts.append({
+                        "type": "image_url",
+                        "image_url": {"url": image_to_data_url(image)},
+                    })
+                openai_messages.append({
+                    "role": message["role"],
+                    "content": converted_parts,
+                })
+            validate_image_inputs(image_inputs)
+        except ImageInputError as exc:
+            raise InferenceRequestError(str(exc)) from exc
+
+        payload = {
+            "messages": openai_messages,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "top_p": top_p,
+            "stream": False,
+        }
+        if stop:
+            payload["stop"] = list(stop)
+
+        data = self._request("chat_completion", payload, timeout)
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise InferenceRequestError(
+                "llama.cpp returned an invalid chat-completion response."
+            )
+        choice = choices[0]
+        message = choice.get("message")
+        text = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(text, str):
+            raise InferenceRequestError(
+                "llama.cpp chat-completion response did not contain text content."
+            )
+        if on_token is not None and text:
+            on_token(text)
+
+        usage = data.get("usage")
+        if not isinstance(usage, dict):
+            usage = {}
+        prompt_tokens = usage.get("prompt_tokens")
+        completion_tokens = usage.get("completion_tokens")
+        if isinstance(prompt_tokens, bool) or not isinstance(prompt_tokens, int):
+            prompt_tokens = None
+        if isinstance(completion_tokens, bool) or not isinstance(completion_tokens, int):
+            completion_tokens = None
+        finish_reason = choice.get("finish_reason")
+        if not isinstance(finish_reason, str):
+            finish_reason = None
+        return InferenceResult(
+            text=text,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            finish_reason=finish_reason,
+        )
 
     def generate(
         self,
