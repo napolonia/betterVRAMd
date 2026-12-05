@@ -212,3 +212,26 @@ def test_manager_rejects_active_cancel_when_worker_has_no_active_completion(sche
         manager.cancel_request(submitted.request_id)
 
     assert scheduler.is_cancel_requested(submitted.request_id) is False
+
+
+def test_scheduler_preserves_path_only_multimodal_parts_in_isolated_snapshots(scheduler):
+    content = [
+        {"type": "text", "text": "Describe this."},
+        {
+            "type": "image_file",
+            "path": "/tmp/image.png",
+            "mime_type": "image/png",
+            "size_bytes": 68,
+        },
+    ]
+    submitted = scheduler.submit(
+        "demo",
+        messages=[{"role": "user", "content": content}],
+    )
+
+    submitted.messages[0][1][0]["text"] = "mutated external snapshot"
+    running = scheduler.next_request()
+    assert running.messages[0][1][0]["text"] == "Describe this."
+    assert "data" not in running.messages[0][1][1]
+    completed = scheduler.complete(running.request_id, {"text": "ok"})
+    assert completed.messages[0][1][1]["path"] == "/tmp/image.png"
