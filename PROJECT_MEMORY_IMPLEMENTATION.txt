@@ -4035,3 +4035,32 @@ Mock regression verification:
 
 No build, worker process, model load, inference or CUDA/GPU operation was run.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 MANAGER STATUS / RESOURCE READ LIFECYCLE LOCKING
+===============================================================================
+
+Manager public reads that access manager-owned mutable state now use the
+operation lock: status, resource telemetry, resource-budget calculation,
+model metadata and configuration validation/snapshots. This serializes them
+with start/stop, model registration/unregistration and runtime configuration
+updates. Scheduler and lifecycle-owned snapshots retain their own internal
+locks where appropriate.
+
+Mock regression tests cover:
+- A resource monitor snapshot holding the manager lock while stop() waits.
+- Resource-budget calculation holding the lock until its calculation finishes.
+- Component registration completing atomically before concurrent startup.
+
+Verification on vmm-sleep-wake:
+- Focused manager/API tests: 88 passed.
+- Full Python suite: 239 passed.
+- Node request-history tests: 3 passed.
+- JavaScript syntax checks, Python compileall and git diff --check passed.
+- Verified source commit:
+  fd045571f05e4cabe3912b64b3a330ecd8d998e0.
+
+No build, llama-server process, model load, inference or CUDA/GPU operation
+was performed.
+===============================================================================
