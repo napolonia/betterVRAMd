@@ -475,13 +475,14 @@
     for (const control of byId("models-body").querySelectorAll("button[data-action]")) {
       control.disabled = true;
     }
+    let successMessage = "";
+    let actionError = "";
     if (action === "close-details") {
       byId("model-details").hidden = true;
       return;
     }
     button.disabled = true;
     try {
-      let successMessage = "";
       if (action === "inspect") {
         const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
         renderInspection(name, inspection);
@@ -521,13 +522,14 @@
         await api("/v1/models/" + encodeURIComponent(name), { method: "DELETE" });
         successMessage = "Model " + name + " unregistered.";
       }
-      await refresh();
-      if (successMessage) notice(successMessage);
-    } catch (error) { notice(error.message); }
-    finally {
+    } catch (error) {
+      actionError = error.message;
+    } finally {
       modelActionInProgress = false;
       button.disabled = false;
       await refresh();
+      if (actionError) notice(actionError);
+      else if (successMessage) notice(successMessage);
     }
   });
 
