@@ -9,6 +9,7 @@
   let requestOffset = 0;
   let requestTotal = 0;
   let latestStatus = {};
+  let modelActionInProgress = false;
   let chatContextSize = 2048;
   let requestPageLoading = false;
   const requestPageSize = 50;
@@ -192,6 +193,9 @@
         : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
       actions.appendChild(actionButton("Remove", "remove", name, "danger"));
+      if (modelActionInProgress) {
+        for (const control of actions.querySelectorAll("button")) control.disabled = true;
+      }
     }
     if (models.some((item) => item.name === previous)) picker.value = previous;
   }
@@ -465,8 +469,12 @@
 
   byId("models-body").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
-    if (!button) return;
+    if (!button || modelActionInProgress) return;
     const { action, name } = button.dataset;
+    modelActionInProgress = true;
+    for (const control of byId("models-body").querySelectorAll("button[data-action]")) {
+      control.disabled = true;
+    }
     if (action === "close-details") {
       byId("model-details").hidden = true;
       return;
@@ -516,7 +524,11 @@
       await refresh();
       if (successMessage) notice(successMessage);
     } catch (error) { notice(error.message); }
-    finally { button.disabled = false; }
+    finally {
+      modelActionInProgress = false;
+      button.disabled = false;
+      await refresh();
+    }
   });
 
   byId("model-details").addEventListener("click", (event) => {
