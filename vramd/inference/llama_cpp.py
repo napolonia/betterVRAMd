@@ -455,8 +455,8 @@ class LlamaCppBackend(InferenceBackend):
 
         def consume_sse(raw_chunk: str) -> None:
             stream_state["buffer"] += raw_chunk
-            while "\\n\\n" in stream_state["buffer"]:
-                event, stream_state["buffer"] = stream_state["buffer"].split("\\n\\n", 1)
+            while "\n\n" in stream_state["buffer"]:
+                event, stream_state["buffer"] = stream_state["buffer"].split("\n\n", 1)
                 data_lines = [
                     line[5:].lstrip()
                     for line in event.splitlines()
@@ -464,7 +464,7 @@ class LlamaCppBackend(InferenceBackend):
                 ]
                 if not data_lines:
                     continue
-                encoded = "\\n".join(data_lines)
+                encoded = "\n".join(data_lines)
                 if encoded == "[DONE]":
                     continue
                 try:
