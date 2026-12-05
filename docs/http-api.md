@@ -41,7 +41,8 @@ The same service serves a browser dashboard at `/` and its local assets at
 to inspect application state, RAM/VRAM usage and safe allocation budgets,
 register and manage models, view request history, cancel queued work, retry
 terminal requests, restore completed chat conversations and use structured
-chat with incremental token streaming. The chat cancel action interrupts an
+chat with incremental token streaming, a capability-aware Thinking toggle,
+and separately displayed model-emitted reasoning. The chat cancel action interrupts an
 active stream; the dashboard refreshes status and resource data periodically.
 If bearer authentication is enabled, enter the token in the dashboard; it is
 kept in page memory only and is not written to browser storage.
@@ -111,7 +112,7 @@ history record unchanged. The new entry reuses the original model, prompt or
 structured messages, priority and generation options. Only completed, failed
 and cancelled requests can be retried; queued and running requests are rejected.
 
-Completed chat requests with a stored structured transcript and text result can
+Completed chat requests and cancelled/failed requests with retained partial output can
 also be restored into the browser chat. The dashboard rebuilds the conversation,
 selects the original model when it is still registered, and restores its
 generation settings. This is a client-side restore from request history; it
@@ -207,6 +208,23 @@ by `data: [DONE]`. Chat streams begin with an assistant-role delta, then
 content deltas, and finish with the backend finish reason. Plain completion
 streams emit text deltas and a final finish-reason chunk. The HTTP response
 uses chunked transfer encoding so token events are flushed as they arrive.
+
+Chat completion also accepts the betterVRAMd-specific optional boolean field
+`thinking`. It is valid only when the selected model's chat template advertises
+a genuine per-request thinking toggle; unsupported requests are rejected rather
+than silently ignored. When omitted, the template's default mode is used.
+The browser's Thinking control is shown only when both an explicit reasoning
+channel and a real mode toggle are supported. Its per-model preference defaults
+to off and is saved in browser storage. A model that emits a reasoning channel
+but cannot switch modes still has that channel separated, without a toggle.
+
+Only the model's explicit reasoning channel is exposed: non-streaming chat
+responses add `message.reasoning_content`, while SSE chat chunks use
+`delta.reasoning_content` separately from `delta.content`. The final answer
+remains in `content`. Request history stores reasoning as `reasoning_text`
+separately from the answer, including partial output retained on cancellation
+or failure. Ordinary answer text containing literal or incomplete think markers
+is never reclassified as reasoning; hidden internal reasoning is not exposed.
 If generation fails after headers have been sent, the stream receives an
 error event followed by the terminal marker. If the client disconnects during
 generation, betterVRAMd requests cooperative worker cancellation through the
