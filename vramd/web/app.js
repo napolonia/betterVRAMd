@@ -5,6 +5,8 @@
   let chatHistory = [];
   let activeChatAbortController = null;
   let pendingImages = [];
+  let imageReadInProgress = false;
+  let chatRequestInProgress = false;
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
@@ -606,7 +608,9 @@
   function restoreConversation(request) {
     const messages = window.buildConversationFromRequest(request);
     if (!messages) throw new Error("This request does not contain a restorable chat conversation.");
-    if (activeChatAbortController !== null) throw new Error("Wait for the active chat request to finish first.");
+    if (chatRequestInProgress || imageReadInProgress) {
+      throw new Error("Wait for the active chat operation to finish first.");
+    }
 
     chatHistory = messages;
     chatOmittedMessageCount = 0;
@@ -702,6 +706,11 @@
     if (!files.length) return;
     const input = event.target;
     input.disabled = true;
+    imageReadInProgress = true;
+    byId("chat-image-note").textContent = "Reading image attachments…";
+    byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
+      button.disabled = true;
+    });
     const next = pendingImages.slice();
     let total = next.reduce((sum, item) => sum + item.size, 0);
     const supportedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -736,8 +745,10 @@
     } catch (error) {
       notice(error.message);
     } finally {
+      imageReadInProgress = false;
       input.value = "";
       input.disabled = false;
+      renderPendingImages();
     }
   });
 
@@ -957,6 +968,10 @@
     event.preventDefault();
     const input = byId("chat-input");
     const message = input.value.trim();
+    if (imageReadInProgress) {
+      notice("Wait for image attachments to finish reading before sending.");
+      return;
+    }
     if (!message && pendingImages.length === 0) return;
     const model = byId("chat-model").value;
     const userContent = pendingImages.length
@@ -1008,6 +1023,7 @@
     chatStatus.hidden = false;
     chatStatus.textContent = "Checking inference queue…";
     byId("chat-messages").setAttribute("aria-busy", "true");
+    chatRequestInProgress = true;
     try {
       const queue = await api("/v1/queue");
       if (number(queue.queued) > 0 || number(queue.running) > 0) {
@@ -1038,7 +1054,7 @@
       activeChatAbortController = controller;
       cancelButton.hidden = controller === null;
       cancelButton.textContent = "Cancel generation";
-      chatStatus.textContent = "Generating…";
+      chatStatus.textContent = hasImages ? "Processing image input…" : "Generating…";
 
       await streamChatCompletion({
         ...(model ? { model } : {}),
@@ -1090,6 +1106,7 @@
       chatStatus.hidden = true;
       chatStatus.textContent = "";
       activeChatAbortController = null;
+      chatRequestInProgress = false;
       cancelButton.hidden = true;
       cancelButton.disabled = false;
       cancelButton.textContent = "Cancel generation";
@@ -1099,6 +1116,10 @@
   });
 
   byId("clear-chat").addEventListener("click", () => {
+    if (imageReadInProgress) {
+      notice("Wait for image attachments to finish reading before clearing the conversation.");
+      return;
+    }
     chatHistory = [];
     chatOmittedMessageCount = 0;
     pendingImages = [];
