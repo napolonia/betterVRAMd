@@ -580,6 +580,7 @@ def test_manager_startup_rollback_retains_partially_started_component(manager):
     assert manager.lifecycle.shutdown.call_count == 2
 
 def test_manager_status_propagates_tracked_worker_state(manager):
+    manager.last_error = None
     manager.config.app_name = "betterVRAMd"
     manager.config.version = "test"
     manager.components = {}
