@@ -873,3 +873,59 @@ def test_api_stop_retains_live_queue_worker_and_prevents_duplicate_start():
     finally:
         api.stop()
 
+
+
+def test_api_start_waits_for_an_in_progress_stop_then_restarts():
+    manager = FakeManager()
+    entered = threading.Event()
+    release = threading.Event()
+    request_result = {}
+    manager.get_status = lambda: (
+        entered.set(),
+        release.wait(timeout=5),
+        manager.status,
+    )[-1]
+
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    api.start()
+    base = f"http://{api.address[0]}:{api.address[1]}"
+    request_thread = threading.Thread(
+        target=lambda: request_result.setdefault(
+            "result", request_json(base + "/v1/status")
+        )
+    )
+    request_thread.start()
+    assert entered.wait(timeout=2)
+
+    stop_thread = threading.Thread(target=api.stop)
+    stop_thread.start()
+    with api._request_condition:
+        assert api._request_condition.wait_for(
+            lambda: api._stopping, timeout=2
+        )
+
+    start_finished = threading.Event()
+    start_thread = threading.Thread(
+        target=lambda: (api.start(), start_finished.set())
+    )
+    start_thread.start()
+    try:
+        # A concurrent restart must wait for stop() to release ownership of
+        # the previous listener and queue worker.
+        assert not start_finished.wait(timeout=0.1)
+    finally:
+        release.set()
+
+    request_thread.join(timeout=3)
+    stop_thread.join(timeout=3)
+    start_thread.join(timeout=3)
+
+    assert not request_thread.is_alive()
+    assert not stop_thread.is_alive()
+    assert not start_thread.is_alive()
+    assert request_result["result"] == (200, manager.status)
+    assert start_finished.is_set()
+    assert api.address is not None
+    assert api._thread is not None and api._thread.is_alive()
+    assert api._worker_thread is not None and api._worker_thread.is_alive()
+    api.stop()
