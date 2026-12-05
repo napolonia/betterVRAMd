@@ -250,6 +250,34 @@ class ModelRegistry:
             self.default_model = previous_default
             raise
 
+    def set_projector(
+        self, name: str, path: str | Path | None
+    ) -> ModelInfo:
+        """Update or clear a model's optional multimodal projector."""
+        model = self.get(name)
+        projector_path = None
+        if path is not None:
+            projector_path = Path(path).expanduser().resolve()
+            if not projector_path.is_file():
+                raise FileNotFoundError(
+                    f"Multimodal projector file not found: {projector_path}"
+                )
+            if projector_path.suffix.lower() != ".gguf":
+                raise ValueError("Multimodal projector must be a GGUF file.")
+            if projector_path == model.path:
+                raise ValueError(
+                    "Model and multimodal projector must be different files."
+                )
+
+        previous = model.mmproj_path
+        model.mmproj_path = projector_path
+        try:
+            self._save()
+        except Exception:
+            model.mmproj_path = previous
+            raise
+        return model
+
     def set_default(self, name: str) -> str:
         """Select and persist the registered model used by default."""
         if name not in self.models:
