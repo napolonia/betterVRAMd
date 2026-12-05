@@ -459,6 +459,31 @@ def test_queue_worker_wakes_after_request_submission():
     finally:
         api.stop()
 
+def test_queue_worker_retains_unexpected_execution_error(api_server):
+    manager, api, _ = api_server
+    failed = threading.Event()
+
+    def fail_execution():
+        failed.set()
+        raise RuntimeError("scheduler execution path failed")
+
+    manager.execute_next = fail_execution
+    api._worker_stop.clear()
+    api._queue_wakeup.set()
+    worker = threading.Thread(target=api._run_queue_worker, daemon=True)
+    worker.start()
+    try:
+        assert failed.wait(timeout=2)
+        assert api._worker_last_error == "scheduler execution path failed"
+        assert api._worker_last_error_at is not None
+    finally:
+        api._worker_stop.set()
+        api._queue_wakeup.set()
+        worker.join(timeout=2)
+
+    assert not worker.is_alive()
+
+
 def test_static_web_assets_are_served_with_security_headers(api_server):
     import urllib.request
 
