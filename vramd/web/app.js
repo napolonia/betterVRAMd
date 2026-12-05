@@ -238,7 +238,7 @@
       const loadButton = actionButton(loadLabel, "load", name, "primary");
       loadButton.disabled = active && state === "running";
       actions.appendChild(loadButton);
-      if (active || state === "cleanup_required") {
+      if (active || model.worker_retained || model.cached || state === "cleanup_required") {
         actions.appendChild(actionButton("Unload model", "unload", name));
       }
       const projectorButton = actionButton(
