@@ -516,12 +516,16 @@ class VRAMdManager:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         force: bool = False,
+        thinking: bool | None = None,
         on_token: Callable[[str], None] | None = None,
+        on_event: Callable[[str, str], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
     ) -> InferenceResult:
         """Execute one inference request using the requested model."""
         if on_token is not None and not callable(on_token):
             raise TypeError("on_token must be callable.")
+        if on_event is not None and not callable(on_event):
+            raise TypeError("on_event must be callable.")
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
@@ -560,9 +564,12 @@ class VRAMdManager:
                 "stop": stop,
                 "timeout": timeout,
                 "force": force,
+                "thinking": thinking,
             }
             if on_token is not None:
                 execution_options["on_token"] = on_token
+            if on_event is not None:
+                execution_options["on_event"] = on_event
             if on_request_started is not None:
                 execution_options["on_request_started"] = on_request_started
             return self._execute_inference(**execution_options)
@@ -580,7 +587,9 @@ class VRAMdManager:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         force: bool = False,
+        thinking: bool | None = None,
         on_token: Callable[[str], None] | None = None,
+        on_event: Callable[[str, str], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
     ) -> InferenceResult:
         """Submit and execute one synchronous inference request."""
@@ -602,6 +611,7 @@ class VRAMdManager:
             top_p=top_p,
             stop=stop,
             timeout=timeout,
+            thinking=thinking,
             force=force,
         )
         if on_request_started is not None:
@@ -615,8 +625,8 @@ class VRAMdManager:
 
         try:
             completed = (
-                self.execute_next(on_token=on_token)
-                if on_token is not None
+                self.execute_next(on_token=on_token, on_event=on_event)
+                if on_token is not None or on_event is not None
                 else self.execute_next()
             )
         except Exception:
@@ -666,8 +676,9 @@ class VRAMdManager:
         self,
         *,
         on_token: Callable[[str], None] | None = None,
+        on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceRequest | None:
-        """Execute one request; optionally deliver text deltas during generation."""
+        """Execute one request; optionally deliver typed generation deltas."""
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
@@ -728,9 +739,12 @@ class VRAMdManager:
                     "top_p": request.top_p,
                     "stop": request.stop,
                     "timeout": request.timeout,
+                    "thinking": request.thinking,
                 }
                 if on_token is not None:
                     generation_options["on_token"] = on_token
+                if on_event is not None:
+                    generation_options["on_event"] = on_event
                 if request.messages is not None:
                     structured_messages = [
                         {"role": role, "content": content}
@@ -936,6 +950,7 @@ class VRAMdManager:
             top_p=request.top_p,
             stop=request.stop,
             timeout=request.timeout,
+            thinking=request.thinking,
             force=request.force,
         )
 
