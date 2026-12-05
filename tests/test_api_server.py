@@ -654,3 +654,64 @@ def test_model_projector_patch_rejects_invalid_path_type(api_server):
     )
     assert status == 400
     assert "'path'" in payload["error"]["message"]
+
+def test_queue_worker_clears_error_after_successful_empty_poll():
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    api._worker_last_error = "previous worker failure"
+    api._worker_last_error_at = 123.0
+
+    def empty_poll():
+        api._worker_stop.set()
+        manager.executed.set()
+        return None
+
+    manager.execute_next = empty_poll
+    api._queue_wakeup.set()
+    worker = threading.Thread(target=api._run_queue_worker, daemon=True)
+    worker.start()
+    try:
+        assert manager.executed.wait(timeout=2)
+        worker.join(timeout=2)
+    finally:
+        api._worker_stop.set()
+        api._queue_wakeup.set()
+        worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert api._worker_last_error is None
+    assert api._worker_last_error_at is None
+
+
+def test_api_stop_retains_live_queue_worker_and_prevents_duplicate_start():
+    class StuckThread:
+        def __init__(self):
+            self.alive = True
+            self.join_called = False
+
+        def is_alive(self):
+            return self.alive
+
+        def join(self, timeout=None):
+            self.join_called = True
+
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    stuck_worker = StuckThread()
+    api._worker_thread = stuck_worker
+
+    api.stop()
+
+    assert stuck_worker.join_called
+    assert api._worker_thread is stuck_worker
+    with pytest.raises(RuntimeError, match="still stopping"):
+        api.start()
+
+    stuck_worker.alive = False
+    api.start()
+    try:
+        assert api.address is not None
+        assert api._worker_thread is not stuck_worker
+    finally:
+        api.stop()
+
