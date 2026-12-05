@@ -4690,12 +4690,12 @@ Text-only content remains a non-empty string. The internal scheduler/manager
 representation for multimodal user content is an ordered sequence of parts:
 - text: {"type": "text", "text": "..."}
 - local image descriptor: {"type": "image_file", "path": "...",
-  "mime_type": "...", "size_bytes": N}
+  "mime_type": "...", "size_bytes": N, "sha256": "<64 lowercase hex characters>"}
 
 The descriptor contains no image bytes. The backend reopens the local file,
-revalidates its signature, MIME type and size, then creates the standard
-OpenAI-compatible image_url data URI only in the outgoing chat-completions
-payload. Scheduler snapshots preserve order and use deep copies of nested
+revalidates its signature, MIME type, size and SHA-256 digest, then creates the
+standard OpenAI-compatible image_url data URI only in the outgoing
+chat-completions payload. Scheduler snapshots preserve order and use deep copies of nested
 parts. Image bytes and data URLs are never stored in scheduler history,
 status responses, logs or API diagnostics.
 
@@ -4711,8 +4711,9 @@ LlamaCppBackend.generate_messages(...):
   /apply-template.
 - The initial image implementation is non-streaming. A later streaming
   extension must be explicit and separately tested.
-- The backend rejects image requests when worker metadata does not advertise
-  image input. It never silently drops images or falls back to text-only.
+- llama.cpp's native chat handler checks its configured image capability
+  (including projector availability) and rejects unsupported image requests.
+  The backend never silently drops images or falls back to text-only.
 
 llama.cpp private IPC
 ---------------------
@@ -4735,6 +4736,11 @@ chat:
     Pending images are consumed once. /clear clears history and pending images.
 
 Text-only CLI commands and existing API/dashboard behaviour remain unchanged.
+Image-bearing conversations use the server's native context handling. The
+existing text-only /tokenize trimming path is not applied to image payloads,
+because it cannot estimate image embedding cost. Context overflow is returned
+as a native inference error rather than guessed from text token counts.
+
 The first implementation does not add browser upload, public HTTP media
 transport, audio/video, remote URLs, image preprocessing, image persistence or
 multimodal retained SLEEP 2.0.
