@@ -2548,3 +2548,22 @@ Verification:
 
 No build, model load, inference, worker process or GPU operation was run.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 API ENTRYPOINT CLEANUP — VERIFIED
+===============================================================================
+
+The standalone API entrypoint now guarantees manager.stop() is attempted even
+if BetterVRAMdAPI.stop() raises. This prevents an API teardown error from
+skipping worker/model/mapping cleanup. The CLI's run_with_manager() already
+catches manager-stop failures and reports a nonzero command result.
+
+Verification:
+- Focused API/manager tests: 89 passed.
+- Full Python suite: 240 passed.
+- Python compileall and git diff --check passed.
+- Verified source commit: 9891b910b8bfe8762731290e2a07631476665bd2.
+
+No build, model load, inference, worker process or GPU operation was run.
+===============================================================================
