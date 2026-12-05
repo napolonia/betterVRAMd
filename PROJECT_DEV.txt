@@ -4686,6 +4686,19 @@ validate_image_inputs(images, *, max_images=4,
     Enforces per-request count and aggregate decoded-byte limits and returns
     an immutable normalized collection.
 
+ImageInput.to_message_part() -> dict[str, object]
+    Produces the path-only internal image_file descriptor, including detected
+    MIME type, byte size and SHA-256. It deliberately omits image bytes.
+
+normalize_message_content(content: object) -> str | tuple[dict[str, object], ...]
+    Validates text-only strings or ordered internal text/image_file parts.
+    Typed part arrays must include at least one supported local image; image
+    parts are limited to user messages by scheduler/backend validation.
+
+message_contains_images(content) -> bool
+    Identifies normalized message content that must use the native
+    chat-completions route.
+
 Structured message content
 --------------------------
 Text-only content remains a non-empty string. The internal scheduler/manager
