@@ -73,7 +73,9 @@
     byId("app-state").textContent = status.state || "unknown";
     byId("app-version").textContent = (status.application || "betterVRAMd") + " · " + (status.version || "");
     byId("active-model").textContent = status.active_model || "None";
-    byId("model-state").textContent = status.model_state || (status.worker_running ? "Worker running" : "No model active");
+    byId("model-state").textContent = status.worker_tracked && !status.worker_running
+      ? "Cleanup required · worker process retained"
+      : status.model_state || (status.worker_running ? "Worker running" : "No model active");
     const scheduler = status.scheduler || {};
     byId("queue-count").textContent = number(scheduler.queued);
     byId("queue-detail").textContent = number(scheduler.running) + " running · " + number(scheduler.queued) + " queued";
@@ -183,7 +185,7 @@
       );
       projectorButton.dataset.projector = model.mmproj_path || "";
       projectorButton.disabled = Boolean(
-        status.active_model || status.worker_running || state === "cleanup_required"
+        status.active_model || status.worker_running || status.worker_tracked || state === "cleanup_required"
       );
       projectorButton.title = projectorButton.disabled
         ? "Unload the worker and release model mappings before changing this association."
