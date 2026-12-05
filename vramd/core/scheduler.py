@@ -344,13 +344,11 @@ class InferenceScheduler:
                     "Only queued requests can be cancelled."
                 )
 
-            if result is not None:
-                request.result = result
             request.status = RequestStatus.CANCELLED
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
-            
+
             self._prune_history()
 
     def request_cancel_running(self, request_id: int) -> InferenceRequest:
@@ -384,12 +382,14 @@ class InferenceScheduler:
     def mark_cancelled(
         self, request_id: int, result: Any = None
     ) -> InferenceRequest:
-        """Mark a cooperatively stopped request cancelled and retain partial output.""
+        """Mark a cooperatively stopped request cancelled and retain partial output."""
         with self._lock:
             request = self._get_request_unlocked(request_id)
             self._require_running(request)
             if not request.cancellation_requested:
                 raise RuntimeError("The request has no pending cancellation request.")
+            if result is not None:
+                request.result = result
             request.status = RequestStatus.CANCELLED
             request.phase = "finished"
             request.phase_updated_at = time.time()
