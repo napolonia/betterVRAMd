@@ -5,7 +5,7 @@ betterVRAMd DEVELOPMENT ROADMAP AND HANDOFF
 Document        : PROJECT_ROADMAP.txt
 Project         : betterVRAMd
 Phase           : 1 - Core Infrastructure
-Last Updated    : 2026-12-04
+Last Updated    : 2026-12-05
 Role            : Roadmap, current task, next tasks and session handoff
 
 ===============================================================================
@@ -19,19 +19,23 @@ Role            : Roadmap, current task, next tasks and session handoff
 - The user has authorized autonomous implementation on the designated
   feature branches; do not pause for approval for ordinary in-scope edits.
 - Ask before changing the agreed architecture or expanding task scope.
-- Do not run builds, tests, inference, model loads or benchmarks without
-  separate explicit approval.
+- The user has authorized broad in-scope implementation and mock/unit
+  testing. Python tests and compilation may be run on the WSL Commander
+  environment as part of normal development.
+- Do not run real inference, model loads, benchmarks or GPU stress tests
+  without separate explicit approval.
 - Do not assume source implementation is runtime verified.
 - Do not create downloadable files unless explicitly requested.
 - If the user supplies newer local source, reconcile it before overwriting.
 
 Current implementation restrictions:
 
-  No inference request or generation without separate explicit approval.
-  Server/model startup is permitted only for the currently approved
-  startup-only verification stage; do not submit a prompt.
-  No builds or tests are run by the assistant. User-run verification
-  proceeds in the staged checklist and pauses on the first failure.
+  Continue broad feature implementation and add mock tests as features
+  are created. Run Python tests and compileall on WSL when useful.
+  No real model load, inference/generation, benchmark or GPU workload is
+  authorized by the implementation/testing permission.
+  Preserve the approved SLEEP 2.0 / WAKE architecture and do not start
+  real worker/model processes during mock verification.
 
 ===============================================================================
 02. DEVELOPMENT ROADMAP
@@ -176,7 +180,7 @@ RESTRICTIONS:
 [03] Implement application-wide logging using existing configuration.
      [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
 [04] Reconcile documentation after each completed implementation task.
-[05] Implement the GUI interface in its planned development phase.
+[05] Implement the browser interface on top of the new HTTP API foundation.
 [06] Prepare a controlled testing plan.
 [07] Conduct testing only after implementation is complete, restrictions
      are lifted and explicit approval is given.
@@ -247,19 +251,25 @@ LAST COMPLETED:
 
 CURRENT POSITION:
 
-The CLI now exposes explicit "model load [NAME]" and "model unload [NAME]"
-operations, plus persistent "model default [NAME]" selection. Registering
-the first model selects it by default. "run" and "chat" accept omitted -m
-and use that default; an explicit -m overrides it. The model registry
-manifest remains backward-compatible with earlier manifests.
+The CLI exposes explicit model load/unload and persistent default-model
+selection. The first registered model becomes the default, and run/chat
+use it when -m is omitted.
+
+The initial manager-backed HTTP API is implemented in vramd/api:
+- Standalone launch through python -m vramd.api.
+- Health, status, resource, budget, model, queue, request and config routes.
+- Model registration/default/load/unload/unregister operations.
+- Synchronous plain and structured completion endpoints.
+- Queued request submission, cancellation and a manager-driven queue worker.
+- Optional bearer-token authentication from a protected key file.
+- API documentation in docs/http-api.md.
+- Mock-only HTTP tests; no model load or inference was performed.
 
 NEXT ACTION:
-    User pulls the updated existing vmm-sleep-wake branch, then runs the
-    focused Python regression group and full Python suite. Review failures
-    before proceeding. After Python verification, repeat the approved
-    startup-only check with "model load" (no prompt/inference), inspect
-    status/logs, then explicitly unload or exit. No inference test is
-    authorized by startup approval.
+    Continue implementation toward the browser interface, beginning with
+    a usable frontend that consumes the HTTP API. Expand API coverage as
+    frontend needs emerge. Keep mock tests and Python compilation in the
+    normal development loop. Defer real model/runtime/inference testing.
 
 ---------------------------------------------------------------------
 
@@ -1834,3 +1844,38 @@ SHUTDOWN DIAGNOSTIC ERROR-PATH COVERAGE
   operation or real worker subprocess was started by this verification.
 - Current verified branch head: c478aa7
   (Fix unregister safety test cache setup).
+
+
+===============================================================================
+2026-12-05 IMPLEMENTATION UPDATE — INITIAL HTTP API SERVICE
+===============================================================================
+
+Implemented on vmm-sleep-wake:
+- Added a standalone threaded HTTP service at vramd/api/server.py and
+  launch support through python -m vramd.api.
+- Added health, application status, resources, resource budget, model
+  listing/detail, queue, request listing and redacted configuration routes.
+- Added manager-backed model registration, default selection, load,
+  unload and unregister operations.
+- Added synchronous plain-prompt and structured-chat completion routes.
+  Basic OpenAI-style response envelopes are provided; streaming and
+  broader OpenAI compatibility are explicitly not implemented.
+- Added queued request submission/cancellation and a background queue
+  consumer that dispatches only through VRAMDManager.execute_next().
+- Added optional bearer-token authentication with a configured key file.
+  The built-in listener has no TLS; loopback binding is the default.
+- Added docs/http-api.md and mock-only tests in tests/test_api_server.py.
+
+VALIDATION:
+- HTTP API focused tests: 16 passed.
+- Full Python suite: 140 passed.
+- Python compileall: passed.
+- git diff --check: passed.
+- Verification ran on WSL through Desktop Commander.
+- No model was loaded, no inference/generation was performed, and no
+  real worker process or GPU operation was started.
+
+NEXT:
+- Build the browser interface against the API.
+- Continue mock-based API/frontend integration tests.
+- Keep live model/runtime verification deferred.
