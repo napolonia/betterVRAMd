@@ -178,8 +178,12 @@ parity are not implemented.
 
 ### Queue worker lifecycle and diagnostics
 
-The API queue worker is a single consumer. During shutdown, the API signals the
-worker and waits up to five seconds for its current manager operation to return.
+The API queue worker is a single consumer. During shutdown, the API first rejects
+new requests and stops accepting HTTP connections. It waits for request handlers
+that were already in progress to finish before signalling the queue worker, so
+an active handler cannot enqueue work after the only queue consumer has exited.
+The API then waits up to five seconds for the worker's current manager operation
+to return.
 If the worker is still alive after that wait, its thread reference is retained
 and a subsequent API start is rejected until that worker exits; this prevents a
 second queue consumer from being started against the same manager. A normal
