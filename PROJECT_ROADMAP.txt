@@ -2737,3 +2737,43 @@ FINAL VERIFICATION:
 - JavaScript syntax, Python compileall and git diff --check passed.
 - No worker/model/GPU runtime operation was performed.
 ===============================================================================
+
+===============================================================================
+LATEST SESSION HANDOFF — QUEUE-DRIVEN BROWSER CHAT — 2026-12-05
+===============================================================================
+
+Repository: napolonia/betterVRAMd
+Branch: vmm-sleep-wake
+Implementation commit: 1919af1 (pushed to origin)
+
+COMPLETED:
+- Browser chat submits through POST /v1/requests and polls
+  GET /v1/requests/{id}; it no longer holds a synchronous completion HTTP
+  request open for the entire model lifecycle.
+- VRAMDManager exposes scheduler-owned request snapshots by ID.
+- API validates request IDs and returns 400 for malformed IDs and 404 for
+  unknown requests.
+- Browser status reflects queued/preparing/generating/cleaning-up phases and
+  renders completed output or the stored failure/cancellation state.
+- Updated PROJECT_DEV.txt and PROJECT_ROADMAP.txt.
+
+VERIFICATION:
+- Full Python suite: 255 passed.
+- API tests: 69 passed.
+- Node request-history tests: 3 passed.
+- JavaScript syntax, Python compileall and git diff --check passed.
+- No worker/model launch, real inference, llama.cpp build or GPU operation.
+
+LIMITATIONS:
+- This is asynchronous queue submission/result tracking, not token streaming.
+- The existing synchronous OpenAI-compatible completion endpoint remains.
+- Browser polling stops after 15 minutes; the queued request may continue.
+- The API queue worker must be enabled for browser chat.
+
+NEXT IMPLEMENTATION:
+Continue building user-facing queue and inference workflows from the roadmap.
+Prioritize functional improvements over repeated concurrency audits. Keep
+scheduler ownership of request state and cancellation locks; preserve the
+manager/lifecycle lock boundary. Real model/worker/GPU validation remains
+separately gated.
+===============================================================================
