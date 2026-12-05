@@ -727,6 +727,16 @@ class VRAMdManager:
                         "The active inference backend is unavailable."
                     )
                 self._refresh_chat_capabilities(request.model_name, backend)
+                if request.thinking is not None:
+                    model_info = self.model_registry.get(request.model_name)
+                    capabilities = getattr(model_info, "chat_capabilities", None)
+                    if (
+                        not isinstance(capabilities, dict)
+                        or capabilities.get("supports_thinking_toggle") is not True
+                    ):
+                        raise RuntimeError(
+                            "This model or chat template cannot switch thinking mode per request."
+                        )
                 cancel_callback = getattr(backend, "cancel_active", None)
                 with self._active_cancel_lock:
                     self._active_cancel_request_id = request.request_id
@@ -739,13 +749,13 @@ class VRAMdManager:
                     "top_p": request.top_p,
                     "stop": request.stop,
                     "timeout": request.timeout,
-                    "thinking": request.thinking,
                 }
                 if on_token is not None:
                     generation_options["on_token"] = on_token
-                if on_event is not None:
-                    generation_options["on_event"] = on_event
                 if request.messages is not None:
+                    generation_options["thinking"] = request.thinking
+                    if on_event is not None:
+                        generation_options["on_event"] = on_event
                     structured_messages = [
                         {"role": role, "content": content}
                         for role, content in request.messages
