@@ -14,6 +14,7 @@ from vramd.models.mmproj import assess_projector_compatibility
 from vramd.models.registry import ModelInfo, ModelRegistry
 from vramd.models.selector import ModelLayerSelector
 from vramd.worker.process import WorkerProcess
+from vramd.worker.pool import WorkerPool
 
 
 logger = logging.getLogger(__name__)
@@ -38,15 +39,35 @@ class LifecycleController:
         self.layer_selector = layer_selector
         self.config = config
 
-        self.worker = (
-            WorkerProcess(config)
+        self.worker_pool = (
+            WorkerPool(lambda: WorkerProcess(config))
             if config is not None
             else None
         )
+        # Compatibility pointer to the worker selected for the active model.
+        self.worker = WorkerProcess(config) if config is not None else None
+        self._model_gpu_layers: dict[str, int] = {}
+        self._model_gpu_policy: dict[str, str | float | None] = {}
 
         self._active_model: str | None = None
         self._active_gpu_layers: int | None = None
         self._active_gpu_policy: str | float | None = None
+
+    def _worker_for(self, name: str, *, create: bool = True):
+        """Return the worker owned by a model, preserving legacy test shells."""
+        pool = getattr(self, "worker_pool", None)
+        if pool is None:
+            return getattr(self, "worker", None)
+        worker = pool.get(name)
+        if worker is None and create:
+            # Reuse the original eagerly-created worker for the first model.
+            current = getattr(self, "worker", None)
+            if current is not None and not pool.models():
+                pool.add(name, current)
+                worker = current
+            else:
+                worker = pool.get_or_create(name)
+        return worker
 
     @property
     def active_model(self) -> str | None:
@@ -78,10 +99,11 @@ class LifecycleController:
             cached_names = {
                 item["name"] for item in self.cache.list_cached()
             }
+            worker = self._worker_for(name, create=False)
             if (
-                name == self._active_model
-                or name in cached_names
-                or self._has_tracked_worker()
+                name in cached_names
+                or (worker is not None and worker.process is not None)
+                or (worker is not None and worker.is_running)
             ):
                 raise RuntimeError(
                     "Unload the active worker and release model mappings "
@@ -104,11 +126,9 @@ class LifecycleController:
                 cached_names = {
                     item["name"] for item in self.cache.list_cached()
                 }
-                if target not in cached_names:
-                    if self._active_model is None and self._has_tracked_worker():
-                        self.shutdown()
-                    else:
-                        return None
+                worker = self._worker_for(target, create=False)
+                if target not in cached_names and worker is None:
+                    return None
             self._unload_model(target)
             return target
 
@@ -118,29 +138,18 @@ class LifecycleController:
         with self._lock:
             self.registry.get(name)
 
-            if (
-                self._active_model is not None
-                and self._active_model != name
-            ):
-                raise RuntimeError(
-                    f"Cannot unregister '{name}' while "
-                    f"'{self._active_model}' is active."
-                )
-
             cached_names = {
                 item["name"]
                 for item in self.cache.list_cached()
             }
 
+            worker = self._worker_for(name, create=False)
             if (
                 name == self._active_model
                 or name in cached_names
+                or worker is not None
             ):
                 self._unload_model(name)
-
-            elif self._has_tracked_worker():
-                # Recover an orphaned worker before unregistering.
-                self.shutdown()
 
             self.registry.unregister(name)
 
@@ -228,22 +237,8 @@ class LifecycleController:
                 for item in self.cache.list_cached()
             }
 
-            if cached_names and name not in cached_names:
-                raise RuntimeError(
-                    "Only one model may be cached at a time. "
-                    "Unload the existing model first."
-                )
-
-            if (
-                self.worker is not None
-                and self.worker.is_running
-                and name != self._active_model
-            ):
-                raise RuntimeError(
-                    "Cannot cache another model while an "
-                    "inference worker is active."
-                )
-
+            if name in cached_names:
+                return self.cache.get(name)
             return self.cache.load(name, model)
 
 
@@ -265,30 +260,22 @@ class LifecycleController:
             if gpu is None:
                 gpu = self.config.gpu_offload
             
-            if self.worker is None:
+            worker = self._worker_for(name)
+            if worker is None:
+                raise RuntimeError("WorkerProcess requires a configuration.")
+            self.worker = worker
+
+            if worker.is_running:
                 raise RuntimeError(
-                    "WorkerProcess requires a configuration."
+                    f"Worker for model '{name}' is already running."
                 )
 
-            if self._active_model is not None:
-                raise RuntimeError(
-                    f"Model '{self._active_model}' is already active. "
-                    "Unload it before loading another model."
-                )
-
-            if self.worker.is_running:
-                raise RuntimeError(
-                    "An inference worker is already running."
-                )
-
-            # Clear any stale, already-terminated worker reference.
-            if self._has_tracked_worker():
-                self.worker.stop()
-
-                if self._has_tracked_worker():
+            # Clear only this model's stale, terminated worker.
+            if worker.process is not None:
+                worker.stop()
+                if worker.process is not None:
                     raise RuntimeError(
-                        "Cannot load a model while a previous worker "
-                        "process remains tracked."
+                        f"Cannot load '{name}' while its previous worker remains tracked."
                     )
 
             model = self.registry.get(name)
@@ -314,11 +301,6 @@ class LifecycleController:
                 for item in self.cache.list_cached()
             }
 
-            if cached_names and name not in cached_names:
-                raise RuntimeError(
-                    "Another model is cached. Unload it first."
-                )
-
             cache_created = False
 
             if name not in cached_names:
@@ -329,13 +311,13 @@ class LifecycleController:
             self._active_model = name
 
             try:
-                backend = self.worker.start(
+                backend = worker.start(
                     model_path=model.path,
                     gpu_layers=selected_gpu_layers,
                     mmproj_path=model.mmproj_path,
                 )
 
-                if not self.worker.is_running:
+                if not worker.is_running:
                     raise RuntimeError(
                         "Inference worker stopped immediately "
                         "after becoming ready."
@@ -343,6 +325,8 @@ class LifecycleController:
 
                 self._active_gpu_layers = selected_gpu_layers
                 self._active_gpu_policy = gpu
+                self._model_gpu_layers[name] = selected_gpu_layers
+                self._model_gpu_policy[name] = gpu
                 return backend
 
             except Exception as exc:
@@ -350,10 +334,10 @@ class LifecycleController:
                 # Clean up a tracked process if startup failed.
                 if (
                     self._has_tracked_worker()
-                    and not self.worker.is_running
+                    and not worker.is_running
                 ):
                     try:
-                        self.worker.stop()
+                        worker.stop()
                     except Exception as cleanup_error:
                         raise RuntimeError(
                             f"Model '{name}' startup failed and worker "
@@ -396,9 +380,12 @@ class LifecycleController:
         try:
             return self._load_model(name=name, budget=budget, gpu=gpu)
         except Exception as load_error:
-            if self._active_model is not None or self._has_tracked_worker():
+            worker = self._worker_for(name, create=False)
+            if worker is not None and (
+                worker.process is not None or worker.is_running
+            ):
                 try:
-                    self.shutdown()
+                    self._unload_model(name)
                 except Exception as cleanup_error:
                     raise RuntimeError(
                         "Model loading failed and recovery cleanup "
@@ -421,19 +408,30 @@ class LifecycleController:
                 gpu = self.config.gpu_offload
 
             registered_model = self.registry.get(name)
+            worker = self._worker_for(name)
+            if worker is None:
+                raise RuntimeError("WorkerProcess requires a configuration.")
+            self.worker = worker
+
+            # Only one worker may hold awake GPU weights at a time. Retained
+            # workers for other models stay asleep with their CPU mappings.
+            if self._active_model is not None and self._active_model != name:
+                previous = self._worker_for(self._active_model, create=False)
+                if previous is not None and previous.is_running and not previous.is_asleep:
+                    previous.sleep_model()
             if not isinstance(force, bool):
                 raise TypeError("force must be a boolean.")
             if (
                 self._active_model == name
                 and self.worker is not None
-                and self.worker.is_running
-                and not self.worker.is_quarantined
-                and self.worker.backend is not None
-                and not self.worker.is_asleep
+                and worker.is_running
+                and not worker.is_quarantined
+                and worker.backend is not None
+                and not worker.is_asleep
             ):
                 # This exact model/projector pair has already passed a real
                 # backend load; avoid reparsing GGUF metadata per request.
-                return self.worker.backend
+                return worker.backend
 
             if getattr(registered_model, "mmproj_path", None) is not None:
                 model_metadata = self.inspect_model(name)
@@ -473,6 +471,9 @@ class LifecycleController:
                     and worker.backend is not None
                     and not worker.is_asleep
                 ):
+                    self._active_model = name
+                    self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
+                    self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
                     return worker.backend
 
                 # The retained model's CPU weights are already resident.
@@ -484,15 +485,15 @@ class LifecycleController:
                     and not worker.is_quarantined
                     and worker.backend is not None
                     and worker.is_asleep
-                    and self._active_gpu_policy == gpu
-                    and self._active_gpu_layers is not None
-                    and self._active_gpu_layers > 0
+                    and self._model_gpu_policy.get(name, self._active_gpu_policy) == gpu
+                    and self._model_gpu_layers.get(name, self._active_gpu_layers) is not None
+                    and self._model_gpu_layers.get(name, self._active_gpu_layers) > 0
                     and self.layer_selector is not None
                 ):
                     current_estimate = self.layer_selector.estimator.estimate(
                         metadata=self.inspect_model(name),
                         budget=budget,
-                        gpu_layers=self._active_gpu_layers,
+                        gpu_layers=self._model_gpu_layers.get(name, self._active_gpu_layers),
                     )
                     if (
                         budget.gpu_allowed
@@ -515,7 +516,13 @@ class LifecycleController:
                             return self._load_with_recovery(
                                 name=name, budget=budget, gpu=gpu
                             )
-                        return worker.backend
+                        self._active_model = name
+                        self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
+                        self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
+                        self._active_model = name
+                    self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
+                    self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
+                    return worker.backend
 
             estimate = self.select_model_configuration(
                 name=name,
@@ -554,16 +561,16 @@ class LifecycleController:
                                 return self._load_with_recovery(
                                     name=name, budget=budget, gpu=gpu
                                 )
-                        return worker.backend
+                        self._active_model = name
+                        self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
+                        self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
+                        self._active_model = name
+                    self._active_gpu_layers = self._model_gpu_layers.get(name, self._active_gpu_layers)
+                    self._active_gpu_policy = self._model_gpu_policy.get(name, gpu)
+                    return worker.backend
                     self._unload_model(name)
                 else:
                     self.shutdown()
-            elif (
-                self._active_model is not None
-                or self._has_tracked_worker()
-                or self.cache.list_cached()
-            ):
-                self.shutdown()
             try:
                 return self._load_with_recovery(
                     name=name,
@@ -587,16 +594,12 @@ class LifecycleController:
         attempt process shutdown before releasing its model mapping.
         """
         with self._lock:
-            if self._active_model != name:
-                raise RuntimeError(
-                    f"Cannot abort '{name}': it is not the active model."
-                )
-            if self.worker is None:
-                raise RuntimeError("Active model has no associated worker.")
-
-            self.worker.quarantine(reason)
+            worker = self._worker_for(name, create=False)
+            if worker is None:
+                raise RuntimeError(f"Model '{name}' has no associated worker.")
+            worker.quarantine(reason)
             try:
-                self.shutdown()
+                self._unload_model(name)
             except Exception as cleanup_error:
                 raise RuntimeError(
                     "Inference failed; worker is quarantined and cleanup "
@@ -609,17 +612,14 @@ class LifecycleController:
             )
 
     def sleep_model(self, name: str) -> bool:
-        """Sleep the active model; fully unload it if sleep fails."""
+        """Sleep one retained model; unload only it if sleep fails."""
         with self._lock:
-            if self._active_model != name:
-                raise RuntimeError(
-                    f"Cannot sleep '{name}': it is not the active model."
-                )
-            if self.worker is None:
-                raise RuntimeError("Active model has no associated worker.")
+            worker = self._worker_for(name, create=False)
+            if worker is None:
+                raise RuntimeError(f"Model '{name}' has no associated worker.")
             try:
                 logger.info("Requesting SLEEP 2.0 for active model %s", name)
-                self.worker.sleep_model()
+                worker.sleep_model()
                 logger.info("Model %s entered sleeping state", name)
                 return True
             except Exception as sleep_error:
@@ -629,7 +629,7 @@ class LifecycleController:
                     name,
                 )
                 try:
-                    self.shutdown()
+                    self._unload_model(name)
                 except Exception as cleanup_error:
                     raise RuntimeError(
                         "Model sleep failed and full worker unload "
@@ -642,37 +642,21 @@ class LifecycleController:
         with self._lock:
             self.registry.get(name)
 
-            if self._active_model is not None:
-                if name != self._active_model:
-                    raise RuntimeError(
-                        f"Cannot unload '{name}': "
-                        f"'{self._active_model}' is active."
-                    )
-
-                if self.worker is None:
-                    raise RuntimeError(
-                        "Active model has no associated worker."
-                    )
-
-                # Do not release the mapping unless worker shutdown succeeds.
-                self.worker.stop()
-
+            worker = self._worker_for(name, create=False)
+            if worker is not None:
+                # Do not release the mapping unless this worker stops.
+                if worker.process is not None or worker.is_running:
+                    worker.stop()
+                pool = getattr(self, "worker_pool", None)
+                if pool is not None and pool.get(name) is not None:
+                    pool.remove(name)
+            if name == self._active_model:
                 self._active_model = None
                 self._active_gpu_layers = None
                 self._active_gpu_policy = None
-
-            elif self.worker is not None and self.worker.is_running:
-                raise RuntimeError(
-                    "An inference worker is running without a tracked "
-                    "active model. Cache unloading is unsafe."
-                )
-
-            elif (
-                self.worker is not None
-                and self.worker.process is not None
-            ):
-                # Clear a terminated but still tracked subprocess.
-                self.worker.stop()
+                self.worker = None
+            self._model_gpu_layers.pop(name, None)
+            self._model_gpu_policy.pop(name, None)
 
             cached_names = {
                 item["name"]
@@ -714,16 +698,14 @@ class LifecycleController:
         with self._lock:
             self.registry.get(name)
 
-            if name == self._active_model:
-                if (
-                    self.worker is None
-                    or not self.worker.is_running
-                    or self.worker.is_quarantined
+            worker = self._worker_for(name, create=False)
+            if worker is not None:
+                if worker.process is not None and (
+                    not worker.is_running or worker.is_quarantined
                 ):
                     return "cleanup_required"
-                if self.worker.is_asleep:
-                    return "sleeping"
-                return "running"
+                if worker.is_running:
+                    return "sleeping" if worker.is_asleep else "running"
 
             cached_names = {
                 item["name"]
@@ -754,28 +736,7 @@ class LifecycleController:
                     ),
                     "size_bytes": model.size_bytes,
                     "size_mb": model.size_mb,
-                    "state": (
-                        "cleanup_required"
-                        if (
-                            model.name == self._active_model
-                            and (
-                                self.worker is None
-                                or not self.worker.is_running
-                                or self.worker.is_quarantined
-                            )
-                        )
-                        else "sleeping"
-                        if (
-                            model.name == self._active_model
-                            and self.worker is not None
-                            and self.worker.is_asleep
-                        )
-                        else "running"
-                        if model.name == self._active_model
-                        else "cleanup_required"
-                        if model.name in cached_names
-                        else "registered"
-                    ),
+                    "state": self.get_model_state(model.name),
                 }
                 for model in self.registry.models.values()
             ]
@@ -784,33 +745,36 @@ class LifecycleController:
     def shutdown(self) -> None:
         """Stop inference before releasing all memory mappings."""
         with self._lock:
-            if self.worker is not None:
-                if (
-                    self.worker.process is not None
-                    or self._active_model is not None
-                ):
-                    self.worker.stop()
-
-            elif self._active_model is not None:
-                raise RuntimeError(
-                    "Active model has no associated worker. "
-                    "Cannot safely release its resources."
-                )
+            pool = getattr(self, "worker_pool", None)
+            if pool is not None:
+                pool.shutdown_all()
+                for model_name, _worker in pool.items():
+                    pool.remove(model_name)
+            elif self.worker is not None and (
+                self.worker.process is not None or self._active_model is not None
+            ):
+                self.worker.stop()
 
             self._active_model = None
             self._active_gpu_layers = None
             self._active_gpu_policy = None
+            self._model_gpu_layers.clear()
+            self._model_gpu_policy.clear()
+            self.worker = None
 
-            # Only reached after successful worker shutdown.
+            # Only reached after every worker has stopped successfully.
             self.cache.clear()
 
 
     def _has_tracked_worker(self) -> bool:
-        """Return whether a worker subprocess remains tracked."""
-        return (
-            self.worker is not None
-            and self.worker.process is not None
-        )
+        """Return whether any model worker subprocess remains tracked."""
+        pool = getattr(self, "worker_pool", None)
+        if pool is not None:
+            return any(
+                worker.process is not None
+                for _, worker in pool.items()
+            )
+        return self.worker is not None and self.worker.process is not None
 
     def get_status(self) -> dict:
         """Return an atomic snapshot of active inference resources."""
