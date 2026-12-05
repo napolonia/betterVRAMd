@@ -57,6 +57,8 @@ All responses use JSON. Errors have the form
 | GET | `/v1/resource-budget` | Current calculated resource budget |
 | GET | `/v1/models` | Registered models |
 | GET | `/v1/models/{name}` | Registered model metadata |
+| GET | `/v1/models/{name}/inspect` | Read model metadata inspection |
+| GET | `/v1/models/{name}/estimate` | Resource-aware memory estimate; does not load the model |
 | POST | `/v1/models` | Register a model; JSON: `{"path":"...","mmproj_path":"..." }` |
 | DELETE | `/v1/models/{name}` | Unregister a model |
 | POST | `/v1/models/default` | Set default model; JSON: `{"name":"..." }` |
