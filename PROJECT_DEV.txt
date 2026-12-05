@@ -3356,3 +3356,29 @@ tests/test_manager_module_lifecycle.py. Tests have not been executed. No
 Python compile, JavaScript syntax check, build, model load, inference or GPU
 operation was run.
 ===============================================================================
+
+===============================================================================
+API QUEUE WORKER HEALTH AND DASHBOARD ERROR VISIBILITY
+===============================================================================
+
+Status: IMPLEMENTED - MOCK TESTS AUTHORED - NOT EXECUTED
+
+GET /v1/queue retains the existing scheduler counters and adds:
+- worker_enabled: whether the API background queue worker is configured
+- worker_running: whether its thread is alive
+- worker_error: last unexpected exception raised by manager execution
+- worker_error_at: timestamp for that exception
+
+The queue worker records/logs unexpected exceptions and returns to waiting.
+A subsequent successfully returned request clears the retained worker error.
+Normal inference failures are represented on their individual request records
+and do not count as queue-worker infrastructure errors.
+
+The browser queue summary displays the worker state and any retained worker
+error. A persistent manager-error banner separately displays manager
+startup/shutdown last_error; it does not overwrite the transient action notice.
+
+Mock API and static dashboard assertions were added. Tests have not been run.
+No compile, JavaScript syntax, build, model load, inference or GPU operation
+was performed.
+===============================================================================
