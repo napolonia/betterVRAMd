@@ -69,6 +69,26 @@ class LifecycleController:
                 return self.registry.register(path)
             return self.registry.register(path, mmproj_path=mmproj_path)
 
+    def set_model_projector(
+        self, name: str, path: str | None
+    ) -> ModelInfo:
+        """Change projector metadata only when the model runtime is fully unloaded."""
+        with self._lock:
+            self.registry.get(name)
+            cached_names = {
+                item["name"] for item in self.cache.list_cached()
+            }
+            if (
+                name == self._active_model
+                or name in cached_names
+                or self._has_tracked_worker()
+            ):
+                raise RuntimeError(
+                    "Unload the active worker and release model mappings "
+                    "before changing a projector association."
+                )
+            return self.registry.set_projector(name, path)
+
     def unload_model(self, name: str | None = None) -> str | None:
         """Release a model's worker and mapping without unregistering it."""
 
@@ -727,6 +747,11 @@ class LifecycleController:
                 {
                     "name": model.name,
                     "path": str(model.path),
+                    "mmproj_path": (
+                        str(model.mmproj_path)
+                        if model.mmproj_path is not None
+                        else None
+                    ),
                     "size_bytes": model.size_bytes,
                     "size_mb": model.size_mb,
                     "state": (
