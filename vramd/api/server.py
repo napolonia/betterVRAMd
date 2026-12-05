@@ -203,6 +203,9 @@ class BetterVRAMdAPI:
         self._queue_wakeup = threading.Event()
         self._worker_last_error: str | None = None
         self._worker_last_error_at: float | None = None
+        self._request_condition = threading.Condition()
+        self._active_requests = 0
+        self._stopping = False
         self._token = self._read_api_token()
 
     def _read_api_token(self) -> str | None:
@@ -238,6 +241,8 @@ class BetterVRAMdAPI:
                     "wait for it to exit before restarting the API."
                 )
             self._worker_thread = None
+        with self._request_condition:
+            self._stopping = False
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -339,6 +344,21 @@ class BetterVRAMdAPI:
                 return payload
 
             def _dispatch(self, method: str) -> None:
+                with owner._request_condition:
+                    if owner._stopping:
+                        self._send(503, {
+                            "error": {"message": "The API is shutting down."}
+                        })
+                        return
+                    owner._active_requests += 1
+                try:
+                    self._dispatch_active(method)
+                finally:
+                    with owner._request_condition:
+                        owner._active_requests -= 1
+                        owner._request_condition.notify_all()
+
+            def _dispatch_active(self, method: str) -> None:
                 parsed = urlsplit(self.path)
                 path = parsed.path.rstrip("/") or "/"
                 if method == "GET" and path in {
@@ -685,12 +705,24 @@ class BetterVRAMdAPI:
                     )
 
     def stop(self) -> None:
+        # Close request admission before stopping the queue consumer. Requests
+        # already inside a handler are allowed to finish while that consumer
+        # is still available, so a handler cannot enqueue work after its only
+        # queue worker has exited.
+        with self._request_condition:
+            self._stopping = True
+
         server, thread = self._server, self._thread
-        self._server = None
-        self._thread = None
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+
+        with self._request_condition:
+            while self._active_requests:
+                self._request_condition.wait()
+
         self._worker_stop.set()
         self._queue_wakeup.set()
-
         worker_thread = self._worker_thread
         if worker_thread is not None:
             worker_thread.join(timeout=5)
@@ -699,11 +731,10 @@ class BetterVRAMdAPI:
             if not worker_thread.is_alive():
                 self._worker_thread = None
 
-        if server is not None:
-            server.shutdown()
-            server.server_close()
         if thread is not None:
             thread.join(timeout=5)
+        self._server = None
+        self._thread = None
 
     def __enter__(self) -> "BetterVRAMdAPI":
         self.start()
