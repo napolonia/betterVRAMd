@@ -253,3 +253,23 @@ def test_cancelled_request_snapshot_retains_partial_result(scheduler):
     assert cancelled.status == RequestStatus.CANCELLED
     assert cancelled.result.text == "partial answer"
     assert cancelled.result.reasoning_text == "partial thought"
+
+
+
+def test_failed_request_snapshot_retains_partial_result(scheduler):
+    request = scheduler.submit(
+        model_name="example",
+        messages=[{"role": "user", "content": "Question"}],
+    )
+    scheduler.next_request()
+    partial = InferenceResult(text="partial answer", reasoning_text="partial thought")
+
+    failed = scheduler.fail(
+        request.request_id,
+        "generation failed",
+        result=partial,
+    )
+
+    assert failed.status == RequestStatus.FAILED
+    assert failed.result.text == "partial answer"
+    assert failed.result.reasoning_text == "partial thought"
