@@ -4,7 +4,7 @@ This is the active work list. Historical work belongs in DEVELOPMENT_LOG.md; spe
 
 ## Completed — local Commander checkout synchronization
 
-- The local `vmm-sleep-wake` branch was safely fast-forwarded to the remote documentation/archive history at `e29911b`.
+- The local `vmm-sleep-wake` branch was safely fast-forwarded to the documentation/archive history at `e29911b`, then to the current branch head `c82736d`.
 - All eight pre-sync local modifications remain preserved in a named Git stash and in `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`.
 - The three local legacy-document edits were reconciled into canonical docs; the stale root-level copies were removed by the fast-forward and the archived files are present under `docs/legacy/`.
 - The local `api.enabled = true` preference remains a local-only override. The committed default remains `false`.
@@ -19,23 +19,25 @@ The current betterVRAMd branch contains:
 - Bounded API image input and local browser image attachments.
 - Image-bearing conversations use non-streaming inference; text-only conversations use SSE.
 
-The implementation and mock tests exist, but the latest feature slice has no recorded test pass or browser validation.
+The latest implementation slice has passed its focused and full mock-test suites. The request-scoped SSE disconnect regression exercises the race where the client disconnects before the manager reports the request ID. Browser acceptance and live model/GPU behavior remain separate.
 
-Next:
-1. Run the focused API, media, manager, worker IPC, and browser parser tests when testing is authorized, including the new request-scoped disconnect-cancellation regression.
-2. Run the full Python suite and Node mock tests.
-3. Validate browser text streaming, cancellation, image attachment validation, image-only turns, and mixed text/image ordering.
-4. Keep model/GPU image inference as a separate approval-gated test.
+Completed validation:
+1. Focused API, media, manager, worker IPC, CLI streaming, and dashboard tests: 169 passed.
+2. Full Python suite: 366 passed.
+3. Node SSE parser tests and all 5 request-history tests passed; Python compileall and browser JavaScript syntax checks passed.
 
-## Priority 2 — Complete the supplementary MMProj estimate validation
+Remaining:
+1. Validate browser text streaming, cancellation, image attachment validation, image-only turns, and mixed text/image ordering.
+2. Keep model/GPU image inference and live CUDA cancellation as separate approval-gated tests.
 
-The llama-fit-params estimate-only output and Python parser are implemented on both branches. The main-model breakdown and aggregate MMProj per-device totals must remain distinct. Python mock coverage now includes normal parsing, CPU-only placement, unknown/missing projector rows, unavailable inputs/helper, timeout, process-start failure, nonzero exit, and the estimate-only argument contract. These tests are authored but not executed.
+## Completed — supplementary MMProj estimate validation
 
-Next:
-1. Run the authored Python mock tests.
-2. Build llama-fit-params on the current llama.cpp branch.
-3. Run an estimate-only Qwen3.5 + mmproj invocation; do not start a server or load weights.
-4. Verify CPU-only placement parity and that missing projector rows remain unknown, not zero.
+- Safely fast-forwarded the custom llama.cpp checkout to `02a63f3`, built `llama-fit-params` with CUDA 12.6 / SM 6.1, and pushed the CPU-placement fix as `1c6ef85`.
+- The fit-params tool now accepts `--no-kv-unified`, matching the managed worker's context arguments. CPU-backed MTMD memory entries (including null CPU compute-device keys) are normalized and aggregated as Host rather than dereferencing a null device.
+- Estimate-only Qwen3.5 + BF16 mmproj invocations succeeded at 8 GPU layers and zero GPU layers. The Python estimator consumed both outputs.
+- Zero GPU layers reports projector memory as Host (867 MiB) and projector VRAM as 0 MiB. Main-model model weights are Host-resident, but the estimate still includes 1,002 MiB CUDA compute memory; zero GPU layers must not be interpreted as zero total VRAM use.
+- All 13 `tests/test_llama_estimator.py` tests passed, including missing projector rows remaining unknown rather than zero.
+- No llama-server was started and no model tensor weights or inference were loaded.
 
 ## Priority 3 — Validate the optional CUDA pool VMM isolation build
 

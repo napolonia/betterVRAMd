@@ -139,3 +139,23 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The toggle must be capability-aware and pass the selected mode through the full request path; it must not merely hide or reveal reasoning text in the browser.
 - Added requirements for capability detection, default/persisted preference, enabled/disabled request mapping, unsupported-model behavior, and corresponding mock tests.
 - Thinking output remains limited to an explicit model/template reasoning channel; hidden internal reasoning is not exposed.
+
+
+## 2026-12-05 — Priority 1 mock validation completed
+
+- Safely fast-forwarded the Commander checkout from `9d59f89` to `c82736d`; the local `config/default.toml` API-enabled override remains uncommitted and unchanged. The existing pre-sync stash and patch backup were left intact.
+- Ran the focused API, media, manager lifecycle, worker IPC, CLI streaming, and dashboard suite: 169 passed.
+- Ran the full betterVRAMd Python suite: 366 passed.
+- Ran the Node SSE parser tests and all 5 request-history tests; both passed. Python compileall and JavaScript syntax checks for the app, SSE parser, and request-history helper passed.
+- Corrected stale API test expectations to match supported text/image content parts, the current SSE chat flow, current queue-priority UI behavior, and the HTTP protocol response. Fixed the raw socket regression's CRLF framing so it actually exercises the pre-registration disconnect race.
+- No model was loaded; no inference, build, or GPU operation was performed. Browser interaction and live CUDA cancellation remain unverified.
+
+
+## 2026-12-05 — Priority 2 supplementary MMProj estimate validated
+
+- Safely fast-forwarded the clean Commander llama.cpp checkout to the fork's current implementation/documentation baseline, then pushed the CPU-only estimate fix as `1c6ef85af36af413924164c5108f0b2a2f93589e`.
+- Built `llama-fit-params` with CUDA 12.6 / SM 6.1.
+- Ran Qwen3.5-4B + matching BF16 mmproj estimate-only commands at 8 and zero GPU layers; the Python estimator consumed both outputs.
+- Fixed a null CPU backend-device key in MTMD estimate output and enabled the worker-matching `--no-kv-unified` argument for fit-params.
+- Verified that zero GPU layers moves MMProj to Host, while main-model CUDA compute memory remains in the estimate. Missing projector rows remain unknown, not zero.
+- All 13 estimator mock tests passed. No server, model weights, or inference were started.

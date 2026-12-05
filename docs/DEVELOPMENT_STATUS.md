@@ -1,8 +1,8 @@
 # Development status
 
 **Snapshot:** 2026-12-05  
-**betterVRAMd source baseline reviewed:** f7d4336 (branch vmm-sleep-wake)
-**llama.cpp source baseline reviewed:** 02a63f3 (branch bettervramd-vmm)
+**betterVRAMd source baseline reviewed:** c82736d (branch vmm-sleep-wake)
+**llama.cpp source baseline reviewed:** 1c6ef85 (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -21,16 +21,16 @@ This document is the current status source. A feature is not considered verified
 | --- | --- | --- |
 | Model registry and default model | Implemented | Persistent manifest; registration is independent of load; optional projector association is persisted. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
-| Dashboard Inspect/Estimate feedback | Implemented; static regression test authored | In-button progress, inline errors, and result-panel scrolling; test and browser validation remain unrun. |
+| Dashboard Inspect/Estimate feedback | Implemented; mock-tested | In-button progress, inline errors, and result-panel scrolling; static regression test passes. Browser interaction remains unverified. |
 | Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Runtime overhead remains incomplete. |
-| llama.cpp supplementary estimate | Source implemented; mock coverage authored, execution pending | llama-fit-params estimate-only path reports main-model rows and aggregate MMProj totals. Parser, CPU-only placement, missing projector rows, projector/main-model separation, missing inputs/helper, timeout, process-start failure, nonzero exit, and estimate-only invocation flags have focused mock coverage; execution, current build, and invocation remain pending. |
+| llama.cpp supplementary estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built from the current custom fork and completed Qwen3.5 + mmproj no-allocation estimates. The Python estimator reports main-model and projector totals separately; all 13 estimator tests pass. Zero GPU layers moves projector weights to Host, although the main-model compute estimate still includes CUDA compute memory. |
 | Lifecycle and worker pool | Implemented | One awake model at a time; configurable retained sleeping workers; LRU eviction only for confirmed sleeping workers. |
 | SLEEP 2.0 / WAKE orchestration | Runtime-verified for text model path | Manager-controlled worker transitions, quarantine, and full-unload recovery. |
 | Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
 | CLI multimodal image input | Source implemented | Repeated --image for run; /image for the next interactive chat turn. No audio/video input. |
-| HTTP API text streaming | Source implemented; latest feature tests pending | SSE completion/chat responses and cooperative cancellation. Disconnect cancellation is now scoped to the request ID owned by that stream, avoiding cancellation of an unrelated active request. |
-| Browser text streaming and cancellation | Source implemented; browser validation pending | Incremental SSE parsing, non-streaming fallback, and cancel action. Queued/preparing/generating cancellation is implemented; active cancellation uses request-scoped worker control IPC and preserves the worker/model. Live CUDA cancellation and browser acceptance remain unverified. |
-| HTTP API image input | Source implemented; mock tests pending | Base64 JPEG/PNG/WebP data URLs only; non-streaming chat path. |
+| HTTP API text streaming | Mock-tested | SSE completion/chat responses and cooperative cancellation; request-scoped disconnect regression covers disconnect before request-ID registration. Focused API/media/manager/worker tests and full Python suite pass. |
+| Browser text streaming and cancellation | Parser mock-tested; browser validation pending | Incremental SSE parsing, non-streaming fallback, and cancel action. Node parser/history tests pass. Queued/preparing/generating cancellation is implemented; active cancellation uses request-scoped worker control IPC and preserves the worker/model. Live CUDA cancellation and browser acceptance remain unverified. |
+| HTTP API image input | Mock-tested | Base64 JPEG/PNG/WebP data URLs only; non-streaming chat path. Focused media/API tests pass. |
 | Browser image attachments | Source implemented; browser validation pending | Local files, previews/removal, image-only turns; image-bearing history is not restored after page reload. |
 | Request queue/history | Implemented and tested in earlier baseline | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
@@ -56,11 +56,12 @@ This document is the current status source. A feature is not considered verified
 
 ### betterVRAMd Python and browser tooling
 
-- Last recorded full Python suite: **336 passed** at the documented verification baseline before the later SSE/image-input implementation slice.
-- The same baseline recorded 5 passing Node request-history tests, Python compileall, dashboard JavaScript syntax checks, and git diff checks.
-- SSE API tests, SSE parser tests, image API tests, and latest browser attachment behavior were added after that baseline. Their execution is not recorded; do not treat them as passed.
-- The manager now reports the submitted request ID to the SSE caller, allowing disconnect cancellation to target only that request. Focused manager/API regression tests and an end-to-end mock socket test for request-scoped SSE disconnect cancellation are authored but remain unrun.
-- The later image-input implementation recorded mock tests authored but not run. Browser validation was also not performed.
+- Latest full Python suite: **366 passed** on 2026-12-05, including the SSE/image-input implementation slice.
+- Focused API/media/manager/worker IPC/CLI streaming/dashboard suite: **169 passed**.
+- Node streaming parser mock tests passed; all **5** Node request-history tests passed.
+- Python compileall and Node syntax checks for app.js, streaming.js, and request-history.js passed.
+- The end-to-end mock socket regression now verifies that an SSE disconnect before request-ID registration cancels only the request subsequently reported to that stream; the global cancellation path is guarded against.
+- These are mock/source validation results. Browser interaction, live CUDA cancellation, image inference, and model/GPU behavior were not exercised.
 
 ### Private IPC and text inference
 
@@ -76,6 +77,16 @@ This document is the current status source. A feature is not considered verified
 - The coordinated MTMD lifecycle change compiled; test-server-component passed at the recorded commit.
 - Under GGML_CUDA_NO_POOL_VMM=ON and GGML_CUDA_NO_VMM=OFF, the ordinary CUDA allocator source and custom VMM weight source compiled, and test-cuda-vmm-fault linked. Its execution blocked in uninterruptible WSL DXG I/O; no test pass is claimed for that configuration.
 - The full llama-server relink with that option and live validation remain pending.
+
+### Supplementary llama.cpp estimate
+
+- Built `llama-fit-params` from custom fork commit `1c6ef85` with CUDA 12.6 / SM 6.1; the full server target was not rebuilt.
+- Qwen3.5-4B Q4_K_M + matching BF16 mmproj estimate-only invocation succeeded with 8 GPU layers and with zero GPU layers. The Python estimator consumed both outputs.
+- At 8 GPU layers: main model 1,489 MiB CUDA0 + 2,226 MiB Host; MMProj 867 MiB CUDA0 + 24 MiB Host.
+- At zero GPU layers: main model weights 2,571 MiB Host, while 1,002 MiB of compute memory remained on CUDA0; MMProj was 867 MiB Host and 0 MiB VRAM. This distinguishes no GPU-resident model weights from the remaining CUDA compute reservation.
+- CPU-only MMProj estimation initially exposed a null-device assertion in the fit-params output loop. The fork now maps null/CPU/host-backed entries to Host and aggregates them. `--no-kv-unified` is also accepted by fit-params so the estimate can match the worker's context setting.
+- `tests/test_llama_estimator.py`: 13 passed, including CPU-only projector placement and missing projector rows remaining unknown rather than zero.
+- These are no-allocation estimates; no server, model tensor weights, or inference were started. Backend initialization can still create a small driver/device context.
 
 ### Multimodal hardware acceptance
 
@@ -96,22 +107,19 @@ Not accepted:
 
 ## Local checkout reconciliation
 
-The Commander checkout was safely synchronized on 2026-12-05:
+The Commander checkout was safely fast-forwarded on 2026-12-05:
 
-- Local branch `vmm-sleep-wake` was fast-forwarded from `b14ebddeb0c72a64d2badd6f92868af4f79d1760` to the then-current GitHub head `e29911be7f3c8677b16946c568d8d573755004fe`; no merge or rebase was needed.
-- Before synchronization, all eight modified local files were saved in Git stash `Preserve local changes before docs migration sync (2026-12-05)` and in `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`. Neither backup was deleted.
-- The three modified legacy documents were reconciled into canonical docs and archived under `docs/legacy/`; their stale root-level copies were removed by the fast-forward.
-- The current committed source already contains the newer lifecycle/projector visibility and state-aware dashboard controls. Worker startup logging now includes model/mmproj paths, and Inspect/Estimate progress labels, inline error panels, and result-panel scrolling were added in commits 34466a6 and b30aa9e. A static regression test was authored but not run.
-- The local `api.enabled = true` preference is retained separately as a local-only configuration override; the committed default remains opt-in (`false`).
-- No tests, builds, model loads, inference, or GPU operations were run during synchronization.
+- The branch was first synchronized from `b14ebdd` to `e29911b`, preserving all eight pre-sync local modifications in the named stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`.
+- It was subsequently fast-forwarded from `9d59f89` to the current branch head `c82736d2c33074c633098305b3172da571856537`; no reset, clean, merge, or rebase was used.
+- The local `config/default.toml` preference `api.enabled = true` remains an uncommitted local-only override; the committed default remains `false`.
+- The original stash and patch backup remain untouched.
 
 ## Current limitations
 
 1. Multimodal image inference after WAKE is not hardware-accepted.
-2. The latest SSE and image-input implementation has not received its own recorded test pass.
-3. Browser attachment and streaming behavior still needs browser validation.
-4. The supplementary MMProj estimate needs mock/build/estimate-only validation.
-5. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
-6. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead.
-7. Model-provided thinking/final channel separation is not implemented; see Priority 6 in ROADMAP.md.
-8. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
+2. Browser attachment and streaming behavior still needs browser validation.
+3. The supplementary MMProj estimate is build- and estimate-verified; the no-allocation output does not replace runtime accounting.
+4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
+5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead.
+6. Model-provided thinking/final channel separation is not implemented; see Priority 6 in ROADMAP.md.
+7. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.

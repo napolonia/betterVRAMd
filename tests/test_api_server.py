@@ -274,9 +274,9 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
     [
         ([{"role": "tool", "content": "result"}], "unsupported role"),
         ([{"role": ["user"], "content": "hello"}], "unsupported role"),
-        ([{"role": "user", "content": [{"type": "text", "text": "hello"}]}], "plain text string"),
-        ([{"role": "user", "content": "hello", "name": "client"}], "Only text messages"),
-        ([{"role": "user"}], "Only text messages"),
+        ([{"role": "user", "content": [{"type": "text", "text": "hello", "extra": True}]}], "Text parts must contain only"),
+        ([{"role": "user", "content": "hello", "name": "client"}], "Messages must contain only"),
+        ([{"role": "user"}], "Messages must contain only"),
         (["not an object"], "must be an object"),
     ],
 )
@@ -300,7 +300,7 @@ def test_queued_chat_rejects_multimodal_message_content(api_server):
     )
 
     assert status == 400
-    assert "plain text string" in payload["error"]["message"]
+    assert "Unsupported content part" in payload["error"]["message"]
 
 
 def test_completion_endpoint_supports_plain_prompt(api_server):
@@ -833,8 +833,10 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert response.status == 200
         assert 'api("/v1/requests"' in script
         assert 'api("/v1/requests/"' in script
-        assert "waitForRequest" in script
-        assert 'api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel"' in script
+        assert "streamChatCompletion" in script
+        assert "betterVRAMdConsumeSSE" in script
+        assert "activeChatAbortController.abort()" in script
+        assert "Disconnecting stream and requesting worker cancellation" in script
         assert 'actionButton("Retry", "retry", String(request.request_id)' in script
         assert 'actionButton("Continue", "continue", String(request.request_id)' in script
         assert "restoreConversation(request)" in script
@@ -843,9 +845,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "queue.worker_running" in script
         assert 'id="chat-max-tokens"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "top_p: topP" in script
-        assert 'priority: Number(byId("chat-priority").value)' in script
         assert 'id="chat-priority-wrap"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
-        assert 'hidden = !config.priority_enabled' in script
+        assert 'byId("chat-priority-wrap").hidden = true' in script
         assert 'id="chat-cancel"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "resource-budget" in script
         assert "mergeRequestHistory(requestRows, newestRequests)" in script
@@ -872,11 +873,11 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'recoverButton.hidden = !(status.worker_tracked && !status.active_model)' in script
         assert 'id="chat-context-note"' in html
         assert 'function prepareChatContext(messages)' in script
-        assert 'oversizedLatest: selected.length === 1 && usedChars > maxChars' in script
+        assert 'oversizedLatest: selected.length === 1 && (' in script
         assert 'let modelActionInProgress = false' in script
         assert 'messages: context.messages' in script
         assert 'chatContextSize = Math.max(512, number(config.context_size) || 2048)' in script
-        assert 'chatStatus.textContent = "Submitting request…"' in script
+        assert 'chatStatus.textContent = "Checking inference queue…"' in script
         assert 'aria-busy", "true"' in script
         html_ids = set(re.findall(r'\bid="([^"]+)"', html))
         script_ids = set(re.findall(r'byId\("([^"]+)"\)', script))
@@ -1284,8 +1285,9 @@ def test_api_rejects_ambiguous_or_unsupported_request_framing(
     finally:
         client.close()
 
-    assert bytes(response).startswith(
-        f"HTTP/1.0 {expected_status} ".encode("ascii")
+    assert re.match(
+        rb"HTTP/1\.[01] " + str(expected_status).encode("ascii") + rb" ",
+        bytes(response),
     )
     with api._request_condition:
         assert api._request_condition.wait_for(
@@ -1481,17 +1483,17 @@ def test_sse_disconnect_cancellation_is_scoped_to_its_request_id(api_server):
         "stream": True,
     }).encode("utf-8")
     client.sendall(
-        b"POST /v1/chat/completions HTTP/1.1\\r\\n"
-        b"Host: localhost\\r\\n"
-        b"Content-Type: application/json\\r\\n"
-        + f"Content-Length: {len(body)}\\r\\n".encode("ascii")
-        + b"Connection: close\\r\\n\\r\\n"
+        b"POST /v1/chat/completions HTTP/1.1\r\n"
+        b"Host: localhost\r\n"
+        b"Content-Type: application/json\r\n"
+        + f"Content-Length: {len(body)}\r\n".encode("ascii")
+        + b"Connection: close\r\n\r\n"
         + body
     )
 
     headers = bytearray()
     try:
-        while b"\\r\\n\\r\\n" not in headers:
+        while b"\r\n\r\n" not in headers:
             headers.extend(client.recv(4096))
         assert b"200 OK" in headers
         assert entered.wait(timeout=2)
