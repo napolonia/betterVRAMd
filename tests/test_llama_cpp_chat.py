@@ -334,6 +334,7 @@ def test_answer_only_stream_does_not_create_thinking_output(backend):
         [{"role": "user", "content": "Question"}],
         thinking=True,
         reasoning_channel=True,
+        on_event=lambda channel, text: None,
     )
 
     assert result.text == "answer"
@@ -355,6 +356,7 @@ def test_thinking_only_stream_retains_reasoning_without_answer(backend):
         [{"role": "user", "content": "Question"}],
         thinking=True,
         reasoning_channel=True,
+        on_event=lambda channel, text: None,
     )
 
     assert result.text == ""
