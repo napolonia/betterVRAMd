@@ -182,6 +182,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
         thinking=True,
+        reasoning_channel=True,
         on_event=lambda channel, text: events.append((channel, text)),
     )
 
@@ -221,6 +222,7 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
         thinking=False,
+        reasoning_channel=True,
         on_event=lambda channel, text: events.append((channel, text)),
     )
 
@@ -248,6 +250,7 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
         thinking=True,
+        reasoning_channel=True,
     )
 
     assert result.text == "final"
@@ -256,3 +259,31 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
     assert result.completion_tokens == 3
     assert backend._request.call_args.args[0] == "chat_completion"
     assert backend._request.call_args.args[1]["stream"] is False
+
+
+
+def test_reasoning_channel_without_toggle_uses_native_chat_parser(backend):
+    events = []
+
+    def request(command, payload, timeout=None, *, on_event=None):
+        assert command == "chat_completion"
+        assert "chat_template_kwargs" not in payload
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"channel"}}]}\n\n')
+        on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        reasoning_channel=True,
+        on_event=lambda channel, text: events.append((channel, text)),
+    )
+
+    assert result.reasoning_text == "channel"
+    assert result.text == "answer"
+    assert events == [("thinking", "channel"), ("content", "answer")]
