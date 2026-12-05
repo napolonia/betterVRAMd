@@ -84,6 +84,23 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
     ])
 
 
+
+def test_phase_diagnostics_failure_does_not_interrupt_inference_or_cleanup(manager):
+    result = object()
+    completed = object()
+    manager.lifecycle.backend.generate.return_value = result
+    manager.scheduler.complete.return_value = completed
+    manager.scheduler.set_phase.side_effect = RuntimeError("diagnostics unavailable")
+
+    returned = manager.execute_next()
+
+    assert returned is completed
+    manager.lifecycle.backend.generate.assert_called_once()
+    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    manager.scheduler.complete.assert_called_once_with(7, result)
+
+
+
 def test_execute_request_unloads_instead_of_sleeping_when_generation_fails(manager):
     manager.lifecycle.backend.generate.side_effect = RuntimeError("generation failed")
     failed = object()
