@@ -85,9 +85,17 @@
     byId("app-state").textContent = status.state || "unknown";
     byId("app-version").textContent = (status.application || "betterVRAMd") + " · " + (status.version || "");
     byId("active-model").textContent = status.active_model || "None";
-    byId("model-state").textContent = status.worker_tracked && !status.worker_running
+    const workerRows = status.workers && typeof status.workers === "object"
+      ? Object.values(status.workers) : [];
+    const awakeWorkers = workerRows.filter((worker) => worker.running && !worker.sleeping).length;
+    const retainedCount = number(status.retained_models ?? workerRows.length);
+    const lifecycleLabel = status.worker_tracked && !status.worker_running
       ? "Cleanup required · worker process retained"
       : status.model_state || (status.worker_running ? "Worker running" : "No model active");
+    byId("model-state").textContent = retainedCount
+      ? lifecycleLabel + " · " + retainedCount + " retained worker" + (retainedCount === 1 ? "" : "s")
+        + " · " + awakeWorkers + " awake"
+      : lifecycleLabel;
     const recoverButton = byId("recover-worker");
     recoverButton.hidden = !(status.worker_tracked && !status.active_model);
     recoverButton.disabled = modelActionInProgress;
@@ -161,7 +169,7 @@
     if (!models.length) {
       const row = body.insertRow();
       const cell = row.insertCell();
-      cell.colSpan = 4;
+      cell.colSpan = 6;
       cell.className = "empty";
       cell.textContent = "No models registered yet.";
       return;
@@ -174,11 +182,51 @@
       addText(nameCell, "span", name);
       addText(nameCell, "small", model.path || model.filename || "", "muted");
       addText(nameCell, "small", "Projector: " + (model.mmproj_path || "None associated"), "muted");
+      if (model.cached) {
+        const cacheSize = model.cache_size_bytes == null
+          ? "size unavailable" : mb(model.cache_size_bytes) + " mapped";
+        addText(nameCell, "small", "RAM mapping · " + cacheSize
+          + (model.cache_warmed ? " · warmed" : ""), "residency-detail");
+      } else {
+        addText(nameCell, "small", "No RAM mapping retained", "muted");
+      }
+
       const state = model.state || model.model_state || model.residency || "registered";
+      const active = model.active === true || status.active_model === name;
       addText(row.insertCell(), "span", state.replaceAll("_", " "), "pill");
+
+      const workerCell = row.insertCell();
+      if (model.worker_retained) {
+        const workerDescription = model.worker_quarantined
+          ? "Quarantined"
+          : model.worker_running
+            ? "Process alive"
+            : model.worker_tracked
+              ? "Process exited · tracked"
+              : "Worker retained";
+        addText(workerCell, "span", workerDescription, "worker-detail");
+        if (model.worker_pid != null) {
+          addText(workerCell, "small", "PID " + model.worker_pid, "muted");
+        }
+      } else {
+        addText(workerCell, "span", "No worker", "muted");
+      }
+      if (active) addText(workerCell, "small", "Active selection", "residency-detail");
+
+      const placementCell = row.insertCell();
+      if (model.gpu_layers === 0) {
+        addText(placementCell, "span", "CPU only", "worker-detail");
+      } else if (Number.isInteger(model.gpu_layers) && model.gpu_layers > 0) {
+        addText(placementCell, "span", model.gpu_layers + " GPU layers", "worker-detail");
+      } else {
+        addText(placementCell, "span", "Not loaded", "muted");
+      }
+      if (model.gpu_policy != null) {
+        addText(placementCell, "small", "Policy · " + model.gpu_policy, "muted");
+      }
+
       addText(row.insertCell(), "span", model.is_default ? "Default" : "—", model.is_default ? "default-label" : "muted");
       const actions = addText(row.insertCell(), "div", "", "actions");
-      const active = status.active_model === name;
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
       actions.appendChild(actionButton("Inspect", "inspect", name));
       actions.appendChild(actionButton("Estimate", "estimate", name));
