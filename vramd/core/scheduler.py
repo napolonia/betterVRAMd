@@ -265,7 +265,7 @@ class InferenceScheduler:
             self._require_running(request)
             request.phase = phase
             request.phase_updated_at = time.time()
-            return replace(request)
+            return replace(request, messages=copy.deepcopy(request.messages))
 
     def complete(
         self, request_id: int, result: Any = None
@@ -353,7 +353,7 @@ class InferenceScheduler:
                 raise RuntimeError("Cancellation has already been requested for this request.")
             request.cancellation_requested = True
             request.phase_updated_at = time.time()
-            return replace(request)
+            return replace(request, messages=copy.deepcopy(request.messages))
 
     def clear_cancel_request(self, request_id: int) -> None:
         """Roll back a cancellation request that the active backend could not accept."""
