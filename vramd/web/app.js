@@ -702,7 +702,9 @@
 
     const area = byId("chat-messages");
     area.replaceChildren();
-    for (const message of messages) appendMessage(message.role, message.content, message.thinking);
+    for (const message of messages) {
+      appendMessage(message.role, message.content, message.thinking, message.interruption);
+    }
     updateThinkingControl();
     byId("chat-input").focus();
     notice(modelAvailable
@@ -710,7 +712,7 @@
       : "Restored request #" + request.request_id + ", but its original model is no longer registered. Select a model before continuing.");
   }
 
-  function appendMessage(role, content, thinking = "") {
+  function appendMessage(role, content, thinking = "", interruption = null) {
     const area = byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
@@ -743,6 +745,11 @@
       }
     } else {
       contentNode.textContent = content == null ? "" : String(content);
+    }
+    if (role === "assistant" && interruption) {
+      addText(contentNode, "small",
+        interruption === "cancelled" ? "Generation cancelled" : "Generation interrupted",
+        "chat-interruption");
     }
     area.scrollTop = area.scrollHeight;
     return {contentNode, thinkingNode};
