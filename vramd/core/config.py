@@ -215,6 +215,7 @@ TOML_MAPPING = {
         "host": "api_host",
         "port": "api_port",
         "authentication": "api_authentication",
+        "api_key_file": "api_api_key_file",
     },
     "logging": {
         "enabled": "logging_enabled",
