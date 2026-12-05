@@ -293,7 +293,7 @@ class VRAMdManager:
             "cached_models": lifecycle_status["cached_models"],
             "active_model": lifecycle_status["active_model"],
             "worker_running": lifecycle_status["worker_running"],
-            "worker_tracked": lifecycle_status["worker_tracked"],
+            "worker_tracked": lifecycle_status.get("worker_tracked", False),
             "model_state": lifecycle_status["model_state"],
             "scheduler": self.scheduler.get_status(),
             "last_error": self.last_error,
