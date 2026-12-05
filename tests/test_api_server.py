@@ -374,6 +374,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'actionButton("Set projector", "projector", name)' in script
         assert '"/projector"' in script
         assert 'function renderModels(models, status = {})' in script
+        assert 'status.active_model || status.worker_running || state === "cleanup_required"' in script
         assert 'Switch to this' in script
         assert '"/inspect"' in script
         assert '"/v1/config"' in script
