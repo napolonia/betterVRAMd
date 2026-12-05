@@ -211,6 +211,46 @@ def test_failed_model_admission_preserves_previous_worker_pointer():
     assert controller.get_status()["worker_running"] is True
 
 
+def test_model_list_exposes_worker_placement_and_cache_diagnostics(tmp_path: Path):
+    controller, _ = make_controller()
+    model_path = tmp_path / "alpha.gguf"
+    model_path.write_bytes(b"alpha model")
+    model = SimpleNamespace(
+        name="alpha",
+        path=model_path,
+        mmproj_path=None,
+        size_bytes=model_path.stat().st_size,
+        size_mb=0.01,
+    )
+    controller.registry.models = {"alpha": model}
+    worker = controller._worker_for("alpha")
+    worker.running = True
+    worker.process = SimpleNamespace(pid=4321)
+    worker.backend = object()
+    controller._active_model = "alpha"
+    controller._model_gpu_layers["alpha"] = 12
+    controller._model_gpu_policy["alpha"] = "auto"
+    controller.cache.list_cached.return_value = [{
+        "name": "alpha",
+        "size_bytes": 11,
+        "warmed": True,
+    }]
+
+    result = controller.list_models()[0]
+
+    assert result["state"] == "running"
+    assert result["active"] is True
+    assert result["worker_retained"] is True
+    assert result["worker_running"] is True
+    assert result["worker_tracked"] is True
+    assert result["worker_pid"] == 4321
+    assert result["cached"] is True
+    assert result["cache_size_bytes"] == 11
+    assert result["cache_warmed"] is True
+    assert result["gpu_layers"] == 12
+    assert result["gpu_policy"] == "auto"
+
+
 def test_unloading_one_model_preserves_other_retained_worker():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
