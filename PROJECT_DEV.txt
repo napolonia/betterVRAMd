@@ -5041,3 +5041,69 @@ Follow-up teardown hardening — 2026-12-05:
 - Full betterVRAMd Python suite passed: 336 passed in 47.16s.
 - Commander builds/tests were run against llama.cpp commit
   c1657049d379774d5f6129ca66a8cbe616530250.
+
+
+===============================================================================
+HARDWARE ACCEPTANCE — PARTIAL RESULT / WSL GPU-PV FAILURE — 2026-12-05
+===============================================================================
+
+Test environment:
+- HRamosPC WSL2, NVIDIA GeForce GTX 1050, 4096 MiB.
+- Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf.
+- Matching mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf.
+- Temporary test-only policy: max_vram_mb=2400, max_ram_mb=8192,
+  minimum_free_vram_mb=512, runtime_overhead_reserve_mb=512,
+  memory_reserve_mb=2048, context_size=2048. Persistent config was not changed.
+- betterVRAMd preflight selected 8 GPU layers and estimated 1873.44 MiB VRAM,
+  with the auxiliary projector included. No --force override was used.
+
+Observed results:
+- Initial GPU use: 0 MiB.
+- During model/projector residency: 2003 MiB.
+- The first multimodal request completed at the protocol level with 48
+  completion tokens but returned an empty text string. This is not a
+  successful semantic image-answer acceptance result.
+- SLEEP returned success; worker state became "sleeping"; measured GPU use
+  dropped from 2003 MiB to 45 MiB. This is strong hardware evidence that the
+  coordinated sleep path releases the loaded multimodal GPU allocations.
+- WAKE returned success; worker state became "awake"; measured GPU use
+  returned to 2003 MiB. The retained process was still present.
+- The post-WAKE image request did not produce a recorded completion result.
+  The llama-server process exited unexpectedly during/after that request.
+- WSL kernel logs at the time showed repeated
+  "dxgkio_reserve_gpu_va: Ioctl failed: -75" and subsequent
+  "dxgkio_query_adapter_info: Ioctl failed: -22". Subsequent nvidia-smi calls
+  blocked in uninterruptible I/O. No coredump entry was available, so the
+  exact userspace exit cause is not established.
+- The WSL GPU-PV interface is currently unhealthy in this session. Do not
+  run further CUDA acceptance tests until the WSL GPU interface is recovered.
+
+Important diagnosis lead (not yet proven):
+- ggml-cuda.cu's ordinary CUDA VMM pool reserves up to 32 GiB of virtual
+  address space per pool via cuMemAddressReserve. WSL issue reports document
+  dxg reserve_gpu_va EOVERFLOW (-75) in connection with large/repeated GPU VA
+  reservations. This may be relevant to the observed failure, but the
+  correlation is not proof of root cause.
+- GGML_CUDA_NO_VMM is currently a broad build option ("do not try to use
+  CUDA VMM") and would also disable the custom VMM path required for weight
+  SLEEP/WAKE. Do not use it as a workaround without separating ordinary
+  allocator-pool VMM from the custom weight VMM feature.
+- Investigate a separate switch or WSL-aware bounded reservation policy for
+  the ordinary ggml CUDA pool while retaining custom VMM weight mappings.
+  Keep the existing rollback/quarantine safety semantics.
+
+Acceptance status:
+- Multimodal SLEEP VRAM release: OBSERVED SUCCESS.
+- WAKE resource reconstruction and VRAM restoration: OBSERVED SUCCESS at
+  the reported-state/allocation level.
+- Image inference after WAKE: NOT ACCEPTED; no successful response recorded.
+- Repeated cycles and insufficient-VRAM recovery: NOT TESTED.
+- Overall multimodal retained sleep/wake: NOT YET HARDWARE-ACCEPTED.
+
+Recovery:
+- Do not force-kill further CUDA workers or repeat tests in the current WSL
+  GPU-PV session. The current DXG interface is not responding reliably.
+- Recover/restart the WSL environment from the Windows host before the next
+  GPU test. After recovery, capture worker logs to a file and first test the
+  standard CUDA path, then one controlled SLEEP/WAKE cycle.
+===============================================================================
