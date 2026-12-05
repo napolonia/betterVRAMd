@@ -4014,3 +4014,24 @@ was performed. Current user authorization permits mock/unit tests and Python
 compilation on the temporary test clone; real worker/model/runtime operations
 remain separately gated.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 MANAGER COMPONENT REGISTRATION — LIFECYCLE LOCKING
+===============================================================================
+
+VRAMDManager.register_component() now uses the manager's operation lock.
+The stopped-state check, component interface validation and registration
+therefore execute atomically relative to manager.start() and manager.stop().
+This prevents a concurrent start from overlooking a component inserted
+after startup has begun.
+
+Mock regression verification:
+- Focused manager/API tests: 86 passed.
+- Full Python suite: 237 passed.
+- Python compileall and git diff --check passed.
+- Verified source commit:
+  99397c0cee8662ac0cc718145f74eb0c8699a878.
+
+No build, worker process, model load, inference or CUDA/GPU operation was run.
+===============================================================================
