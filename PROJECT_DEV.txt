@@ -4954,3 +4954,76 @@ not a claim that MTMD projector weights are VMM-backed. It provides unified
 model lifecycle semantics while leaving a future MTMD-native VMM optimization
 possible.
 ===============================================================================
+
+
+===============================================================================
+UNIFIED MULTIMODAL SLEEP/WAKE — INITIAL IMPLEMENTATION — 2026-12-05
+===============================================================================
+
+Status: IMPLEMENTED IN LLAMA-SERVER — COMPILE AND MOCK REGRESSIONS PASSED
+Hardware acceptance: PENDING
+
+llama.cpp implementation in tools/server/server-context.cpp:
+- Added clear_slots() to clear prompt/KV references and destroy slot-local
+  multimodal batches, TTS state, audio streams and realtime sessions while
+  the main context and MTMD context are still valid.
+- Added idempotent release_multimodal_context() to free mtmd_context, null
+  mctx, clear MTMD capabilities and clear the cached ASR prompt.
+- destroy() now clears slots and context-bound batch/prompt-cache state,
+  releases MTMD, then releases speculative and main model/context ownership.
+  This fixes the ownership order so MTMD is destroyed before the text model
+  it references.
+- sleep_model_at_idle() now clears slots, batch and prompt cache, destroys
+  MTMD, releases the main inference context, then performs the existing
+  VMM backup/commit transaction for main-model weights.
+- Removed only the blanket "mmproj configured" sleep rejection. All other
+  eligibility checks remain in place.
+- Existing load_model() is used for WAKE reconstruction: it restores the
+  main model/context, initializes MTMD from the original mmproj path,
+  discovers capabilities and rebuilds server slots before wake_model_at_idle()
+  clears the queue's sleeping state.
+- Existing lifecycle quarantine remains authoritative. Failed main-model
+  restore/context creation or MTMD initialization prevents the worker from
+  being marked awake and requires full worker unload/reload.
+
+Important implementation boundary:
+- Projector and MTMD auxiliary weights are released, not VMM-backed.
+- MTMD scheduler and compute buffers are destroyed with mtmd_context.
+- On every WAKE the projector is reloaded from its source file. This is the
+  initial correctness implementation; MTMD-native VMM backup/restore is a
+  separate future optimization.
+- MTMD teardown uses mtmd_free(), whose API returns void. Its ownership
+  teardown is ordered and idempotent at the server wrapper; there is no
+  separate MTMD destructor error result to report.
+- Projector allocation may still fail at runtime after main-model restore.
+  load_model() then fails, the worker remains quarantined, and inference is
+  blocked. The application preflight continues to include the mmproj estimate
+  and all configured reserves; runtime allocation checks remain authoritative.
+
+Verification on Commander:
+- Pulled llama.cpp fork branch bettervramd-vmm at dd08732baa003df70caf58d85d8d2d8c6aceb989.
+- Custom CUDA llama-server build succeeded:
+  cmake --build build-cuda --target llama-server -j2
+  CMAKE_CUDA_ARCHITECTURES=61 (GTX 1050 / SM 6.1).
+- Built and ran test-server-component: passed, exit code 0.
+- betterVRAMd retained lifecycle, multi-model and projector lifecycle mock
+  suites: 63 passed.
+- git diff --check passed.
+- Both Commander checkouts were clean after verification.
+
+Not performed:
+- No model was loaded and no image inference was run.
+- No actual projector VRAM reclamation measurement was taken.
+- No multimodal sleep/wake hardware cycle or repeated-cycle test was run.
+- test-server-component is a server component regression suite, not a live
+  MTMD lifecycle test. Runtime ownership and image-after-wake acceptance
+  remain pending.
+
+Next:
+- Add a controlled MTMD integration test seam or run the approved hardware
+  acceptance flow with the user's Qwen3.5 model and matching mmproj.
+- Verify load -> image inference -> SLEEP -> measured projector VRAM release
+  -> WAKE -> image inference, followed by repeated cycles.
+- Exercise insufficient VRAM during projector reconstruction and confirm
+  quarantine/full-unload recovery.
+===============================================================================
