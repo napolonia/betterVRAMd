@@ -5286,8 +5286,8 @@ Implementation update:
   allowance and remains authoritative.
 - Added tests/test_llama_estimator.py for parser, command construction,
   host/CUDA totals, absent projector, missing file, unavailable projector
-  rows and CPU-only projector placement parity. Tests have not been run
-  because Commander is unavailable.
+  rows, CPU-only projector placement parity and projector-only output
+  rejection. Tests have not been run because Commander is unavailable.
 - C++ compilation and an estimate-only Qwen3.5 + mmproj invocation remain
   pending Commander recovery. No build or test pass is claimed.
 
