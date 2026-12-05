@@ -4035,3 +4035,24 @@ contract. The queue-only cancellation behaviour remains explicit.
 - Added pure helper tests for valid restoration and unsupported/malformed
   records, plus static dashboard integration assertions.
 ===============================================================================
+
+===============================================================================
+PLANNED WORK — CUDA-SAFE ACTIVE INFERENCE CANCELLATION — 2026-12-05
+===============================================================================
+
+User-approved roadmap item:
+- Add cooperative cancellation after a request has entered preparing or
+  generating, without killing the worker or unloading its model.
+- Scheduler cancellation state must remain independent of manager/lifecycle
+  locking to keep cancellation responsive.
+- Introduce a dedicated worker control path separate from the single-flight
+  inference IPC channel, or use a backend-supported CUDA abort mechanism.
+- Backend must acknowledge cancellation distinctly and still run normal
+  post-inference/SLEEP 2.0 cleanup.
+- Specify races against completion, timeout, shutdown and cleanup; no
+  retroactive cancellation after completion.
+- Mock-test cancellation signalling, races, cleanup and worker reuse.
+- Keep live CUDA testing separately gated.
+- Do not use the current llama.cpp abort callback as a cross-device solution:
+  the checked API documentation describes CPU-only support.
+===============================================================================

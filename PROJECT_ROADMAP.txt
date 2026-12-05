@@ -2880,3 +2880,34 @@ continues the prior transcript. Restoration is client-side and does not enqueue
 a request until the user sends. Failed, plain-prompt and malformed records are
 not treated as restorable conversations.
 ===============================================================================
+
+===============================================================================
+PLANNED WORK — CUDA-SAFE ACTIVE INFERENCE CANCELLATION
+===============================================================================
+
+Priority: High (after request-history UX consolidation)
+
+Implement cooperative cancellation of a request after it has entered
+preparing/generating, without terminating the worker or discarding its loaded
+model. Required investigation and implementation:
+
+1. Extend scheduler request state with an explicit cancellation-requested
+   signal that is independent of the manager/lifecycle lock.
+2. Add a dedicated worker control channel (or another llama.cpp-supported
+   control mechanism) separate from the single-flight inference IPC channel.
+3. Propagate cancellation to the active generation and have the backend stop
+   at safe checkpoints, then return a distinct cancelled outcome.
+4. Preserve worker process, loaded model and SLEEP 2.0 lifecycle; normal
+   post-inference cleanup must still execute.
+5. Define races between cancellation, completion, timeout, shutdown and
+   cleanup. A request that has already completed must not be retroactively
+   cancelled.
+6. Keep cancellation responsive while inference is active; do not require the
+   manager operation lock or close the main worker IPC channel.
+7. Add mock tests for the control channel, scheduler races, cancellation
+   acknowledgement, cleanup and worker reuse. Gate live CUDA validation
+   separately.
+
+Do not use llama.cpp's current abort callback as the implementation: in the
+checked llama.cpp revision its API documentation describes CPU-only support,
+which is not a valid general CUDA cancellation contract.
