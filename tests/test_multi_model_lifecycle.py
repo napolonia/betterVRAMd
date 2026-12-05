@@ -1,0 +1,151 @@
+"""Mock-only regressions for retaining multiple model workers."""
+
+from pathlib import Path
+from threading import RLock
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from vramd.core.lifecycle import LifecycleController
+from vramd.models.cache import RAMCacheManager
+from vramd.worker.pool import WorkerPool
+
+
+class FakeWorker:
+    def __init__(self):
+        self.running = False
+        self.process = None
+        self.backend = None
+        self.is_quarantined = False
+        self.is_asleep = False
+        self.sleep_calls = 0
+        self.stop_calls = 0
+
+    @property
+    def is_running(self):
+        return self.running
+
+    @property
+    def model_state(self):
+        return "sleeping" if self.is_asleep else "awake" if self.running else "unloaded"
+
+    def sleep_model(self):
+        self.sleep_calls += 1
+        self.is_asleep = True
+
+    def stop(self):
+        self.stop_calls += 1
+        self.running = False
+        self.process = None
+        self.backend = None
+        self.is_asleep = False
+
+
+def make_controller():
+    created = []
+    def factory():
+        worker = FakeWorker()
+        created.append(worker)
+        return worker
+
+    controller = LifecycleController.__new__(LifecycleController)
+    controller._lock = RLock()
+    controller.worker_pool = WorkerPool(factory)
+    controller.worker = None
+    controller.registry = Mock()
+    controller.registry.get.return_value = SimpleNamespace(mmproj_path=None)
+    controller.cache = Mock()
+    controller.cache.list_cached.return_value = []
+    controller.metadata_inspector = Mock()
+    controller.layer_selector = Mock()
+    controller.config = SimpleNamespace(gpu_offload="auto")
+    controller._active_model = None
+    controller._active_gpu_layers = None
+    controller._active_gpu_policy = None
+    controller._model_gpu_layers = {}
+    controller._model_gpu_policy = {}
+    controller.inspect_model = Mock(return_value={})
+    return controller, created
+
+
+def test_lifecycle_owns_distinct_stable_worker_per_model():
+    controller, created = make_controller()
+
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+
+    assert alpha is controller._worker_for("alpha")
+    assert beta is controller._worker_for("beta")
+    assert alpha is not beta
+    assert controller.worker_pool.models() == ("alpha", "beta")
+    assert len(created) == 2
+
+
+def test_switching_models_sleeps_previous_worker_before_loading_next():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    alpha.running = True
+    alpha.backend = object()
+    alpha.is_asleep = False
+    controller._active_model = "alpha"
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True, gpu_layers=3)
+    )
+    backend = object()
+    controller._load_with_recovery = Mock(return_value=backend)
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=1024)
+
+    result = controller.prepare_model_for_inference(
+        "beta", budget, gpu="auto"
+    )
+
+    assert result is backend
+    assert alpha.sleep_calls == 1
+    assert alpha.running is True
+    assert alpha.is_asleep is True
+    assert beta.sleep_calls == 0
+    assert controller.active_model == "beta"
+    controller._load_with_recovery.assert_called_once_with(
+        name="beta", budget=budget, gpu="auto"
+    )
+
+
+def test_unloading_one_model_preserves_other_retained_worker():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    alpha.running = True
+    alpha.process = object()
+    beta.running = True
+    beta.process = object()
+    beta.is_asleep = True
+    controller.cache.list_cached.return_value = [
+        {"name": "alpha"}, {"name": "beta"}
+    ]
+
+    controller._unload_model("alpha")
+
+    assert alpha.stop_calls == 1
+    assert beta.stop_calls == 0
+    assert controller.worker_pool.get("alpha") is None
+    assert controller.worker_pool.get("beta") is beta
+    controller.cache.unload.assert_called_once_with("alpha")
+
+
+def test_ram_cache_can_retain_multiple_model_mappings(tmp_path: Path):
+    cache = RAMCacheManager()
+    alpha_path = tmp_path / "alpha.gguf"
+    beta_path = tmp_path / "beta.gguf"
+    alpha_path.write_bytes(b"alpha model")
+    beta_path.write_bytes(b"beta model")
+
+    alpha = cache.load("alpha", SimpleNamespace(path=alpha_path))
+    beta = cache.load("beta", SimpleNamespace(path=beta_path))
+
+    assert cache.get("alpha") is alpha
+    assert cache.get("beta") is beta
+    assert {item["name"] for item in cache.list_cached()} == {"alpha", "beta"}
+
+    cache.unload("alpha")
+    assert cache.get("beta") is beta
+    cache.clear()
