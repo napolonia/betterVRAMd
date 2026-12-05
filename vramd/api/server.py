@@ -257,9 +257,21 @@ class BetterVRAMdAPI:
                     config.pop("server_api_key_file", None)
                     return config
                 if path.startswith("/v1/models/"):
-                    name = unquote(path[len("/v1/models/"):])
+                    suffix = None
+                    model_path = path[len("/v1/models/"):]
+                    if model_path.endswith("/estimate"):
+                        model_path = model_path[:-len("/estimate")]
+                        suffix = "estimate"
+                    elif model_path.endswith("/inspect"):
+                        model_path = model_path[:-len("/inspect")]
+                        suffix = "inspect"
+                    name = unquote(model_path)
                     if not name or "/" in name:
                         raise ApiRequestError(400, "Invalid model name.")
+                    if suffix == "estimate":
+                        return owner.manager.estimate_model_memory(name)
+                    if suffix == "inspect":
+                        return owner.manager.inspect_model(name)
                     return owner.manager.get_model_info(name)
                 raise ApiRequestError(404, "Endpoint not found.")
 
