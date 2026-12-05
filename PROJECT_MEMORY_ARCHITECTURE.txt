@@ -987,3 +987,17 @@ CUDA allocator compatibility follow-up:
   (ggml-cuda.cu and ggml-cuda-vmm.cu) compiled successfully. The VMM fault
   test built but could not execute because the WSL DXG interface was blocked.
 - Full server relink and all runtime tests remain pending WSL GPU-PV recovery.
+
+
+Clarification to the live test sequence:
+- VRAM was sampled after manager.run() returned. VRAMDManager.execute_next()
+  automatically requests SLEEP 2.0 during successful post-inference cleanup.
+  Therefore the observed 45 MiB measurement is after that automatic SLEEP.
+- The script's subsequent explicit lifecycle.sleep_model() call was idempotent
+  (the worker was already sleeping); it was not the transition that caused
+  the measured drop. The actual automatic SLEEP still exercises the same
+  worker sleep command and retained lifecycle.
+- The 2003 MiB sample was captured while the model/projector were resident
+  during loading/inference, not immediately adjacent to the SLEEP boundary.
+  The memory comparison is indicative hardware evidence, not a precisely
+  bracketed allocation delta.
