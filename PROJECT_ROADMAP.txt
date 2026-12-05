@@ -3827,3 +3827,38 @@ Clarification to the live test sequence:
   during loading/inference, not immediately adjacent to the SLEEP boundary.
   The memory comparison is indicative hardware evidence, not a precisely
   bracketed allocation delta.
+
+===============================================================================
+NEXT SOURCE-ONLY TASK — LLAMA.CPP MMProj ESTIMATE-ONLY BREAKDOWN
+===============================================================================
+
+Status: FUNCTION CONTRACT DOCUMENTED; IMPLEMENTATION NEXT
+
+Implement supplementary projector memory reporting in llama-fit-params:
+- Expose the existing --mmproj settings to LLAMA_EXAMPLE_FIT_PARAMS.
+- In --fit-print on mode, call mtmd_get_memory_usage() with the same projector
+  GPU/device/thread/attention/image-token settings used by llama-server.
+- Print explicit MMProj per-device rows alongside the existing main-model
+  model/context/compute rows.
+- Keep normal fit-params argument-fitting behavior from silently ignoring a
+  supplied projector; either account for it or reject that combination with
+  a clear message. The Python helper uses estimate-only mode.
+- Link the fit-params implementation to the existing mtmd target.
+- Extend LlamaCppMemoryEstimator to pass --mmproj, parse component-tagged
+  rows, and expose projector-only RAM/VRAM subtotals.
+- Keep this output advisory; betterVRAMd's own conservative projector-aware
+  admission estimate and runtime safety checks remain authoritative.
+
+Validation after Commander returns:
+- Python mock tests for mixed host/CUDA model and MMProj rows.
+- Build llama-fit-params with and without MTMD projector support enabled.
+- Run an estimate-only Qwen3.5 + mmproj command; no inference/model server
+  startup is required.
+
+Current session restriction (2026-12-05):
+- Commander is unavailable following the user's PC restart after the WSL
+  graphics/GPU-PV freeze. Do not attempt Commander, WSL, local builds, or GPU
+  tests until the user explicitly reports that Commander is available again.
+- GitHub-only source implementation, mock-test authoring and documentation
+  work may continue. Do not claim unrun tests or builds passed.
+===============================================================================
