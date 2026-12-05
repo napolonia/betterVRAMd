@@ -230,6 +230,7 @@ def test_cleanup_exception_fails_request_even_after_generation(manager):
         7, "sleep failed and worker cleanup failed",
         cleanup_error="sleep failed and worker cleanup failed",
         failure_phase="cleaning_up",
+        result=manager.lifecycle.backend.generate.return_value,
     )
 
 
