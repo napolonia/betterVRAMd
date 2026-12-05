@@ -201,3 +201,9 @@ newer server snapshots replace stale copies, and the combined list is sorted
 newest-first. This prevents newly submitted requests from shifting the page
 boundary and causing previously loaded records to disappear or be duplicated.
 
+API startup is transactional. If either the HTTP serving thread or the
+background queue-worker thread fails to start, the API closes its bound socket,
+signals and joins any thread that did start, clears partial server state, and
+re-raises the original startup exception. The same API instance can then be
+started again after the failure is resolved.
+
