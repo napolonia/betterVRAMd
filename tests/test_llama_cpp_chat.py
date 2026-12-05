@@ -124,3 +124,36 @@ def test_invalid_options_fail_before_server_utility_requests(backend, kwargs, me
         )
 
     backend._post_json.assert_not_called()
+
+
+
+def test_backend_reads_chat_capabilities_from_sleep_safe_props():
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend._request = Mock(return_value={
+        "chat_template_caps": {
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": True,
+        }
+    })
+
+    assert backend.get_chat_capabilities() == {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+    backend._request.assert_called_once_with("props", {})
+
+
+@pytest.mark.parametrize(
+    "capabilities",
+    [
+        {},
+        {"supports_reasoning_channel": True},
+        {"supports_reasoning_channel": 1, "supports_thinking_toggle": False},
+        None,
+    ],
+)
+def test_backend_hides_incomplete_or_invalid_chat_capabilities(capabilities):
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend._request = Mock(return_value={"chat_template_caps": capabilities})
+
+    assert backend.get_chat_capabilities() is None
