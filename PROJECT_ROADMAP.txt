@@ -3879,3 +3879,10 @@ Implementation status:
 - Commander is unavailable after the PC restart/WSL graphics freeze. No
   Commander, build, CUDA, or GPU operation is authorized until the user says
   it is available again.
+
+Placement parity review finding:
+- LlamaCppBackend.build_command() disables mmproj GPU offload when gpu_layers=0.
+  The estimate-only helper must mirror this exact policy by passing
+  --no-mmproj-offload in that case; otherwise the supplementary RAM/VRAM split
+  would disagree with the actual worker. This parity adjustment is included
+  in the source implementation and has a focused mock-test requirement.
