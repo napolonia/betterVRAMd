@@ -321,11 +321,12 @@ class BetterVRAMdAPI:
                     )
                 choice = {
                     "index": 0,
-                    "text": result.text,
                     "finish_reason": result.finish_reason or "stop",
                 }
                 if path.endswith("chat/completions"):
                     choice["message"] = {"role": "assistant", "content": result.text}
+                else:
+                    choice["text"] = result.text
                 return {
                     "id": "bettervramd-completion",
                     "object": "chat.completion" if path.endswith("chat/completions") else "text_completion",
