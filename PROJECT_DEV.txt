@@ -3577,3 +3577,25 @@ API QUEUE WORKER — TRANSIENT FAILURE RETRY AND TEST VERIFICATION
 - No build, llama-server process, model load, inference or CUDA/GPU operation
   was performed.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 MANAGER RESOURCE-BUDGET ATOMICITY — VERIFICATION
+===============================================================================
+
+- Resource-budget calculation now holds the manager operation lock across both
+  telemetry collection and budget calculation, not merely the underlying
+  monitor reads. This prevents a shutdown or runtime configuration update from
+  interleaving between the measurement snapshot and the policy calculation.
+- Added a threaded mock regression test proving manager.stop() waits until an
+  in-progress resource-budget calculation completes.
+- Focused manager/API tests: **88 passed**.
+- Full Python test suite: **239 passed** in 29.96 seconds.
+- Python compileall and git diff --check passed.
+- Node request-history tests: **3 passed**; dashboard/helper syntax checks
+  passed.
+- Verification ran against commit
+  fd045571f05e4cabe3912b64b3a330ecd8d998e0.
+- No build, llama-server process, model load, inference or CUDA/GPU operation
+  was performed.
+===============================================================================
