@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import mimetypes
 import threading
 from dataclasses import asdict, is_dataclass
 from enum import Enum
@@ -112,6 +113,22 @@ class BetterVRAMdAPI:
             def log_message(self, fmt: str, *args: Any) -> None:
                 logger.info("API %s - %s", self.address_string(), fmt % args)
 
+            def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; script-src 'self'; style-src 'self'; "
+                    "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+                    "base-uri 'none'; frame-ancestors 'none'",
+                )
+                self.end_headers()
+                self.wfile.write(body)
+
             def _send(self, status: int, payload: Any) -> None:
                 body = json.dumps(
                     _json_value(payload),
@@ -122,8 +139,40 @@ class BetterVRAMdAPI:
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; script-src 'self'; style-src 'self'; "
+                    "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+                    "base-uri 'none'; frame-ancestors 'none'",
+                )
                 self.end_headers()
                 self.wfile.write(body)
+
+            def _serve_static(self, path: str) -> None:
+                assets = {
+                    "/": "index.html",
+                    "/assets/app.js": "app.js",
+                    "/assets/style.css": "style.css",
+                }
+                filename = assets.get(path)
+                if filename is None:
+                    self._send(404, {"error": {"message": "Endpoint not found."}})
+                    return
+                asset_path = Path(__file__).resolve().parents[1] / "web" / filename
+                try:
+                    body = asset_path.read_bytes()
+                except OSError:
+                    logger.exception("Unable to read web asset %s", filename)
+                    self._send(500, {"error": {"message": "Web interface asset unavailable"}})
+                    return
+                content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+                if content_type.startswith("text/") or content_type in {
+                    "application/javascript",
+                }:
+                    content_type += "; charset=utf-8"
+                self._send_bytes(200, body, content_type)
 
             def _authorized(self) -> bool:
                 if owner._token is None:
@@ -156,10 +205,13 @@ class BetterVRAMdAPI:
                 return payload
 
             def _dispatch(self, method: str) -> None:
-                if not self._authorized():
-                    return
                 parsed = urlsplit(self.path)
                 path = parsed.path.rstrip("/") or "/"
+                if method == "GET" and path in {"/", "/assets/app.js", "/assets/style.css"}:
+                    self._serve_static(path)
+                    return
+                if not self._authorized():
+                    return
                 try:
                     if method == "GET":
                         result = self._get(path)
