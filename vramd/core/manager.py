@@ -966,8 +966,13 @@ class VRAMdManager:
 
             pool = getattr(self.lifecycle, "worker_pool", None)
             retained_workers = pool.items() if pool is not None else ()
+            compatibility_worker = self.lifecycle.worker
             if (
                 self.lifecycle.active_model is not None
+                or (
+                    compatibility_worker is not None
+                    and compatibility_worker.process is not None
+                )
                 or any(worker.process is not None for _, worker in retained_workers)
                 or self.ram_cache.list_cached()
             ):
@@ -983,6 +988,8 @@ class VRAMdManager:
             # same validated configuration object.
             self.config = validated
             self.lifecycle.config = validated
+            if compatibility_worker is not None:
+                compatibility_worker.config = validated
             for _, retained_worker in retained_workers:
                 retained_worker.config = validated
             self.metadata_inspector.config = validated
