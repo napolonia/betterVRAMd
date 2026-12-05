@@ -3913,3 +3913,32 @@ NEXT SOURCE-ONLY FOLLOW-UP:
   environments and keeping request-history persistence/restore coherent.
 - Continue to defer tests and all runtime/GPU verification until requested.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 SOURCE IMPLEMENTATION — BROWSER CHAT STREAMING
+===============================================================================
+
+Implemented:
+- Browser chat consumes the public SSE endpoint and renders generated text
+  incrementally rather than waiting for the full completion.
+- A cancel action aborts the stream and activates the server-side cooperative
+  cancellation path.
+- Added a standalone incremental SSE parser with Node mock-test coverage.
+- Completed conversations continue to use normal request-history persistence
+  and restoration. Partial failed/cancelled answers are excluded from chat
+  context.
+- Added a non-streaming fallback for browsers without the required stream and
+  abort primitives.
+- API static asset routing and dashboard documentation updated.
+- Tests and browser validation intentionally deferred.
+
+NEXT FUNCTIONAL AREA:
+- Design and implement bounded image input for the HTTP API and browser chat,
+  reusing the existing multimodal message normalization and projector-aware
+  worker path. Decide on a safe transport (data URL versus multipart upload),
+  enforce encoded/decoded size limits and MIME validation, and ensure image
+  payloads never enter request-history logs or project configuration files.
+- Keep audio input separate until its transport, model capability checks and
+  resource accounting are defined.
+===============================================================================

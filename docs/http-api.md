@@ -41,7 +41,8 @@ The same service serves a browser dashboard at `/` and its local assets at
 to inspect application state, RAM/VRAM usage and safe allocation budgets,
 register and manage models, view request history, cancel queued work, retry
 terminal requests, restore completed chat conversations and use structured
-chat. The dashboard refreshes status and resource data periodically.
+chat with incremental token streaming. The chat cancel action interrupts an
+active stream; the dashboard refreshes status and resource data periodically.
 If bearer authentication is enabled, enter the token in the dashboard; it is
 kept in page memory only and is not written to browser storage.
 
@@ -131,6 +132,16 @@ serializes synchronous `run()` against the API queue worker, so a synchronous
 request cannot be accidentally claimed by the background queue worker.
 Synchronous calls still return the completion directly; queued calls return a
 request ID and expose subsequent state through request history.
+
+The browser chat consumes the SSE completion route and appends assistant text
+as deltas arrive. Its cancel button aborts the HTTP stream, which causes the
+API to request cooperative worker cancellation through the independent IPC
+control channel. The browser uses the synchronous manager path for streaming,
+so it checks that the inference queue is idle before submitting; it does not
+require the background queue worker to be enabled. Browsers without
+ReadableStream/AbortController support fall back to a normal non-streaming
+completion. Completed streamed conversations remain in ordinary request
+history and can be restored using the existing history workflow.
 
 Request history is returned newest-first. `limit` defaults to 50 and is
 bounded to 200; `offset` defaults to 0. Responses include `pagination` with the

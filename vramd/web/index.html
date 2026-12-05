@@ -7,6 +7,7 @@
   <title>betterVRAMd</title>
   <link rel="stylesheet" href="/assets/style.css">
   <script src="/assets/request-history.js" defer></script>
+  <script src="/assets/streaming.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -196,7 +197,7 @@
           <textarea id="chat-input" rows="2" required placeholder="Ask your model something…"></textarea>
           <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
         </form>
-        <p class="muted compact">Requests use the manager's normal resource checks and SLEEP 2.0 lifecycle. This chat currently accepts text only; an associated projector is passed to the worker at load time, but image/audio input is not wired into the browser yet. Streaming is not enabled.</p>
+        <p class="muted compact">Responses stream as they are generated through the manager's normal resource checks and SLEEP 2.0 lifecycle. Chat currently accepts text only; image/audio input is not wired into the browser yet. Streaming falls back to a normal response when the browser lacks streaming support.</p>
       </article>
 
       <article class="panel queue-panel">

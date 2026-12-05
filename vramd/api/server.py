@@ -493,6 +493,7 @@ class BetterVRAMdAPI:
                     "/": "index.html",
                     "/assets/app.js": "app.js",
                     "/assets/request-history.js": "request-history.js",
+                    "/assets/streaming.js": "streaming.js",
                     "/assets/style.css": "style.css",
                 }
                 filename = assets.get(path)

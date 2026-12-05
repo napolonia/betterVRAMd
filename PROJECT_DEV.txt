@@ -5332,3 +5332,29 @@ Implemented on betterVRAMd branch vmm-sleep-wake:
 - Tests and runtime/build verification have not been run in this session.
 
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 BROWSER CHAT — INCREMENTAL SSE STREAMING
+===============================================================================
+
+Implemented on betterVRAMd branch vmm-sleep-wake:
+- Added a standalone SSE parser that handles arbitrary network chunk
+  boundaries, CRLF/LF delimiters, completion markers and server error events.
+- Browser chat now consumes /v1/chat/completions with stream=true and appends
+  assistant deltas as they arrive.
+- The active chat cancel action aborts the stream; the API requests
+  cooperative worker cancellation and the manager retains cleanup/SLEEP 2.0
+  ownership.
+- Browser chat checks that the inference queue is idle before using the
+  synchronous streaming path. It does not depend on the background queue
+  worker. Browsers without streaming/abort support use the existing
+  non-streaming completion endpoint.
+- Completed conversations continue to be recorded by the manager and are
+  restored through the existing request-history flow. Failed/cancelled
+  partial responses are not added to the retained conversation context.
+- Added standalone Node mock tests for split SSE events, error events,
+  premature stream termination and HTTP error envelopes.
+- Tests and browser/runtime validation have not been run.
+
+===============================================================================

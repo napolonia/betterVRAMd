@@ -3,7 +3,7 @@
 
   let bearerToken = "";
   let chatHistory = [];
-  let activeChatRequestId = null;
+  let activeChatAbortController = null;
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
@@ -66,6 +66,43 @@
       throw new Error(payload?.error?.message || ("HTTP " + response.status));
     }
     return payload;
+  }
+
+  async function streamChatCompletion(payload, signal, onToken) {
+    const canStream = typeof ReadableStream !== "undefined"
+      && typeof AbortController !== "undefined"
+      && typeof window.betterVRAMdConsumeSSE === "function";
+    if (!canStream) {
+      const result = await api("/v1/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({ ...payload, stream: false }),
+      });
+      const answer = result?.choices?.[0]?.message?.content;
+      if (typeof answer !== "string") {
+        throw new Error("The API returned an invalid chat completion.");
+      }
+      if (answer) onToken(answer);
+      return answer;
+    }
+
+    const headers = {
+      "Accept": "text/event-stream",
+      "Content-Type": "application/json",
+    };
+    if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
+    const response = await fetch("/v1/chat/completions", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...payload, stream: true }),
+      signal,
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      let errorPayload = {};
+      try { errorPayload = text ? JSON.parse(text) : {}; } catch {}
+      throw new Error(errorPayload?.error?.message || ("HTTP " + response.status));
+    }
+    return window.betterVRAMdConsumeSSE(response, onToken);
   }
 
   function setConnection(online, label) {
@@ -524,44 +561,10 @@
     }
   }
 
-  async function waitForRequest(requestId, statusNode, cancelButton) {
-    const deadline = Date.now() + 15 * 60 * 1000;
-    while (Date.now() < deadline) {
-      const request = await api("/v1/requests/" + encodeURIComponent(requestId));
-      const cancellable = request.status === "queued"
-        || (request.status === "running"
-          && ["preparing", "generating"].includes(request.phase)
-          && !request.cancellation_requested);
-      cancelButton.hidden = !cancellable;
-      cancelButton.disabled = false;
-      cancelButton.textContent = request.status === "queued"
-        ? "Cancel queued request"
-        : request.phase === "preparing"
-          ? "Cancel before generation"
-          : "Cancel generation";
-      if (request.status === "completed") {
-        if (typeof request.result?.text !== "string") {
-          throw new Error("The completed request did not contain a text result.");
-        }
-        return request.result.text;
-      }
-      if (request.status === "failed") throw new Error(request.error || "Inference request failed.");
-      if (request.status === "cancelled") throw new Error("Inference request was cancelled.");
-      const phase = String(request.phase || request.status || "queued").replaceAll("_", " ");
-      statusNode.textContent = request.cancellation_requested
-        ? "Cancellation requested; waiting for a safe worker stop…"
-        : phase === "queued"
-          ? "Waiting in the inference queue…"
-          : phase.charAt(0).toUpperCase() + phase.slice(1) + "…";
-      await new Promise((resolve) => window.setTimeout(resolve, 750));
-    }
-    throw new Error("Timed out while waiting for the inference request. The request may still be running in the queue.");
-  }
-
   function restoreConversation(request) {
     const messages = window.buildConversationFromRequest(request);
     if (!messages) throw new Error("This request does not contain a restorable chat conversation.");
-    if (activeChatRequestId !== null) throw new Error("Wait for the active chat request to finish first.");
+    if (activeChatAbortController !== null) throw new Error("Wait for the active chat request to finish first.");
 
     chatHistory = messages;
     chatOmittedMessageCount = 0;
@@ -591,8 +594,9 @@
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
     addText(node, "span", role === "user" ? "YOU" : String(role).toUpperCase(), "role");
-    addText(node, "div", content);
+    const contentNode = addText(node, "div", content);
     area.scrollTop = area.scrollHeight;
+    return contentNode;
   }
 
   byId("auth-form").addEventListener("submit", async (event) => {
@@ -791,22 +795,13 @@
     finally { button.disabled = false; }
   });
 
-  byId("chat-cancel").addEventListener("click", async () => {
-    if (!Number.isInteger(activeChatRequestId)) return;
+  byId("chat-cancel").addEventListener("click", () => {
+    if (!activeChatAbortController) return;
     const button = byId("chat-cancel");
     button.disabled = true;
     button.textContent = "Cancelling…";
-    try {
-      await api("/v1/requests/" + encodeURIComponent(activeChatRequestId) + "/cancel", {
-        method: "POST",
-      });
-      byId("chat-status").textContent = "Cancellation requested…";
-    } catch (error) {
-      // The request may have completed or moved into cleanup between polling
-      // and this click. The server remains authoritative about cancellation.
-      button.hidden = true;
-      notice(error.message);
-    }
+    byId("chat-status").textContent = "Disconnecting stream and requesting worker cancellation…";
+    activeChatAbortController.abort();
   });
 
   byId("chat-form").addEventListener("submit", async (event) => {
@@ -815,6 +810,8 @@
     const message = input.value.trim();
     if (!message) return;
     const model = byId("chat-model").value;
+    const previousHistory = chatHistory;
+    const previousOmitted = chatOmittedMessageCount;
     const pending = [...chatHistory, { role: "user", content: message }];
     const context = prepareChatContext(pending);
     chatHistory = context.messages;
@@ -830,24 +827,28 @@
     contextNote.hidden = contextWarnings.length === 0;
     contextNote.textContent = contextWarnings.join(" ");
     appendMessage("user", message);
+    const assistantContent = appendMessage("assistant", "");
+    let streamedAnswer = "";
     input.value = "";
     const sendButton = byId("send-button");
     const modelPicker = byId("chat-model");
     const clearButton = byId("clear-chat");
+    const cancelButton = byId("chat-cancel");
     const chatStatus = byId("chat-status");
     sendButton.disabled = true;
     sendButton.textContent = "Generating…";
     input.disabled = true;
     modelPicker.disabled = true;
     clearButton.disabled = true;
+    cancelButton.hidden = true;
+    cancelButton.disabled = false;
     chatStatus.hidden = false;
-    chatStatus.textContent = "Submitting request…";
+    chatStatus.textContent = "Checking inference queue…";
     byId("chat-messages").setAttribute("aria-busy", "true");
     try {
       const queue = await api("/v1/queue");
-      if (!queue.worker_enabled || !queue.worker_running) {
-        const detail = queue.worker_error ? " Worker error: " + queue.worker_error : "";
-        throw new Error("The API queue worker is not running; chat requests cannot be processed right now." + detail);
+      if (number(queue.queued) > 0 || number(queue.running) > 0) {
+        throw new Error("Browser streaming chat uses the synchronous inference path and requires an idle queue. Wait for queued or running requests to finish.");
       }
       const maxTokens = Number(byId("chat-max-tokens").value);
       const temperature = Number(byId("chat-temperature").value);
@@ -861,31 +862,50 @@
       if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
         throw new Error("Top-p must be greater than 0 and no greater than 1.");
       }
-      const submitted = await api("/v1/requests", {
-        method: "POST",
-        body: JSON.stringify({
-          ...(model ? { model } : {}),
-          messages: context.messages,
-          max_tokens: maxTokens,
-          temperature,
-          top_p: topP,
-          priority: Number(byId("chat-priority").value),
-        }),
+
+      const canAbortStream = typeof ReadableStream !== "undefined"
+        && typeof AbortController !== "undefined"
+        && typeof window.betterVRAMdConsumeSSE === "function";
+      const controller = canAbortStream ? new AbortController() : null;
+      activeChatAbortController = controller;
+      cancelButton.hidden = controller === null;
+      cancelButton.textContent = "Cancel generation";
+      chatStatus.textContent = "Generating…";
+
+      await streamChatCompletion({
+        ...(model ? { model } : {}),
+        messages: context.messages,
+        max_tokens: maxTokens,
+        temperature,
+        top_p: topP,
+      }, controller?.signal, (token) => {
+        streamedAnswer += token;
+        assistantContent.textContent = streamedAnswer;
+        const area = byId("chat-messages");
+        area.scrollTop = area.scrollHeight;
       });
-      const requestId = submitted.data?.request_id;
-      if (!Number.isInteger(requestId)) throw new Error("The API did not return a valid inference request ID.");
-      activeChatRequestId = requestId;
-      const cancelButton = byId("chat-cancel");
-      cancelButton.hidden = true;
-      cancelButton.disabled = false;
-      cancelButton.textContent = "Cancel queued request";
-      const answer = await waitForRequest(requestId, chatStatus, cancelButton);
-      appendMessage("assistant", answer);
-      chatHistory = [...context.messages, { role: "assistant", content: answer }];
-      await refresh();
+
+      chatHistory = [...context.messages, { role: "assistant", content: streamedAnswer }];
+      try {
+        await refresh();
+      } catch (refreshError) {
+        notice("Response completed, but dashboard refresh failed: " + refreshError.message);
+      }
     } catch (error) {
-      appendMessage("assistant", "Request failed: " + error.message);
-      notice(error.message);
+      chatHistory = previousHistory;
+      chatOmittedMessageCount = previousOmitted;
+      const cancelled = Boolean(activeChatAbortController?.signal.aborted);
+      if (cancelled) {
+        assistantContent.textContent = streamedAnswer
+          ? streamedAnswer + "\n\n[Generation cancelled]"
+          : "Generation cancelled.";
+        notice("Generation cancelled. Worker cleanup continues under manager control.");
+      } else {
+        assistantContent.textContent = streamedAnswer
+          ? streamedAnswer + "\n\n[Generation interrupted: " + error.message + "]"
+          : "Request failed: " + error.message;
+        notice(error.message);
+      }
     } finally {
       sendButton.disabled = false;
       sendButton.textContent = "Send ↗";
@@ -894,10 +914,10 @@
       clearButton.disabled = false;
       chatStatus.hidden = true;
       chatStatus.textContent = "";
-      activeChatRequestId = null;
-      byId("chat-cancel").hidden = true;
-      byId("chat-cancel").disabled = false;
-      byId("chat-cancel").textContent = "Cancel queued request";
+      activeChatAbortController = null;
+      cancelButton.hidden = true;
+      cancelButton.disabled = false;
+      cancelButton.textContent = "Cancel generation";
       byId("chat-messages").removeAttribute("aria-busy");
       input.focus();
     }
