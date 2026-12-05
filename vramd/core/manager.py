@@ -326,12 +326,13 @@ class VRAMdManager:
     def get_resource_budget(self):
         """Calculate safe resource limits from current measurements."""
 
-        status = self.get_resource_status()
+        with self._operation_lock:
+            status = self.get_resource_status()
 
-        return self.budget_calculator.calculate(
-            system=status["system"],
-            gpu=status["gpu"],
-        )
+            return self.budget_calculator.calculate(
+                system=status["system"],
+                gpu=status["gpu"],
+            )
 
     def estimate_model_memory(
         self,
