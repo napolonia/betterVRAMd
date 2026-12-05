@@ -77,7 +77,7 @@ This is a long-term concept, not a request to add concurrent inference now.
 **Scope:** both  
 **Status:** Idea — not approved
 
-Explore allowing an inference model to request supported tools or external services, for example ComfyUI for image generation, while betterVRAMd coordinates scheduling and resource impact.
+Explore allowing an inference model to request supported tools or external services, for example ComfyUI for image generation, while betterVRAMd coordinates scheduling and resource impact. Integration does not require betterVRAMd to own or launch the external application's process.
 
 Possible workflow:
 1. The model emits a structured tool request.
@@ -85,6 +85,13 @@ Possible workflow:
 3. Resource requirements and concurrency policy are checked.
 4. A conflicting inference worker may be put to SLEEP 2.0 before tool execution.
 5. The tool result is returned to the conversation and inference resumes.
+
+Possible workflow:
+1. The model emits a structured tool request and arguments.
+2. betterVRAMd validates the tool and schedules it under explicit resource/concurrency limits.
+3. If tool execution conflicts with the retained model's GPU resources, betterVRAMd requests SLEEP 2.0.
+4. After the tool completes, betterVRAMd wakes the same model, returns the result to the conversation, and resumes inference.
+5. Timeouts, failures, cancellation, and result provenance are bounded and recorded.
 
 Questions:
 - Which tool protocol and integrations should be supported?
