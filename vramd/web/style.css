@@ -156,3 +156,8 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 
 .load-older { display: block; width: 100%; margin-top: 10px; }
 .load-older[hidden] { display: none; }
+
+.chat-progress { display: flex; align-items: center; gap: 9px; margin: 10px 0 0; color: #b8c8dc; font-size: 11px; line-height: 1.5; }
+.chat-progress[hidden] { display: none; }
+.chat-progress::before { content: ""; flex: 0 0 13px; width: 13px; height: 13px; border: 2px solid #405064; border-top-color: var(--accent); border-radius: 50%; animation: chat-progress-spin .8s linear infinite; }
+@keyframes chat-progress-spin { to { transform: rotate(360deg); } }
