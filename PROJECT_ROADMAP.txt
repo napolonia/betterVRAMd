@@ -2099,3 +2099,29 @@ NEXT:
   in-progress state for synchronous chat requests and reliable restoration of
   controls on success/failure. Streaming remains a separate feature.
 ===============================================================================
+
+===============================================================================
+2026-12-05 DASHBOARD FOLLOW-UP — CHAT PROCESSING FEEDBACK
+===============================================================================
+
+IMPLEMENTED:
+- Synchronous browser chat now displays an accessible animated processing
+  indicator and explains that first load/model wake can take time.
+- The Send button changes to "Generating…" while the request is in flight.
+- Chat input, model selector and Clear control are temporarily disabled to
+  prevent overlapping browser interactions.
+- Controls and accessibility busy state are restored in a finally path on
+  both success and failure.
+- The UI explicitly avoids implying token streaming; partial output remains
+  unavailable until a separate streaming implementation is designed.
+
+VALIDATION:
+- Added static API-served asset assertions for the processing indicator.
+- No tests, Python compilation, JavaScript execution or runtime validation
+  were run in this continuation.
+
+NEXT:
+- Review dashboard interaction edge cases and prepare the consolidated
+  mock-test/compile verification pass. Keep live model/runtime verification
+  separately gated.
+===============================================================================
