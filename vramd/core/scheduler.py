@@ -14,6 +14,7 @@ from enum import Enum
 from typing import Any
 
 from vramd.core.config import VRAMdConfig
+from vramd.inference.media import normalize_message_content
 
 
 class RequestStatus(str, Enum):
@@ -29,7 +30,7 @@ class InferenceRequest:
     request_id: int
     model_name: str
     prompt: str | None = None
-    messages: tuple[tuple[str, str], ...] | None = None
+    messages: tuple[tuple[str, Any], ...] | None = None
     priority: int = 0
     status: RequestStatus = RequestStatus.QUEUED
     phase: str = "queued"
@@ -79,7 +80,7 @@ class InferenceScheduler:
         top_p: float = 0.95,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
-        messages: Sequence[Mapping[str, str]] | None = None,
+        messages: Sequence[Mapping[str, Any]] | None = None,
         force: bool = False,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
@@ -113,9 +114,10 @@ class InferenceScheduler:
                     content = item.get("content")
                     if role not in {"system", "developer", "user", "assistant"}:
                         raise ValueError(f"Unsupported chat role: {role!r}")
-                    if not isinstance(content, str) or not content.strip():
-                        raise ValueError("Message content cannot be empty.")
-                    normalized.append((role, content))
+                    normalized_content = normalize_message_content(content)
+                    if not isinstance(normalized_content, str) and role != "user":
+                        raise ValueError("Multimodal content parts are supported only in user messages.")
+                    normalized.append((role, copy.deepcopy(normalized_content)))
                 if not any(role == "user" for role, _ in normalized):
                     raise ValueError("Chat messages must include a user message.")
                 normalized_messages = tuple(normalized)
@@ -221,7 +223,7 @@ class InferenceScheduler:
 
             self._requests[request_id] = request
 
-            return replace(request)
+            return replace(request, messages=copy.deepcopy(request.messages))
 
     def next_request(self) -> InferenceRequest | None:
         """Retrieve the next queued request for execution."""
@@ -249,7 +251,7 @@ class InferenceScheduler:
                 request.started_at = time.time()
                 request.phase_updated_at = request.started_at
 
-                return replace(request)
+                return replace(request, messages=copy.deepcopy(request.messages))
 
             return None
 
@@ -279,7 +281,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            completed_request = copy.copy(request)
+            completed_request = replace(request, messages=copy.deepcopy(request.messages))
             self._prune_history()
 
             return completed_request
@@ -317,7 +319,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            failed_request = copy.copy(request)
+            failed_request = replace(request, messages=copy.deepcopy(request.messages))
             self._prune_history()
 
             return failed_request
@@ -378,7 +380,7 @@ class InferenceScheduler:
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
-            cancelled_request = copy.copy(request)
+            cancelled_request = replace(request, messages=copy.deepcopy(request.messages))
             self._prune_history()
             return cancelled_request
 
@@ -408,7 +410,7 @@ class InferenceScheduler:
             # Return a shallow copy to prevent external modification of
             # internal scheduler state. Mutable fields such as result are
             # still shared references and must not be modified by callers.
-            return replace(self._requests[request_id])
+            return replace(self._requests[request_id], messages=copy.deepcopy(self._requests[request_id].messages))
 
     def list_requests(self) -> list[InferenceRequest]:
         """Return snapshots of all registered requests."""
@@ -416,7 +418,7 @@ class InferenceScheduler:
             # Shallow copies protect internal request state from external
             # modification. Mutable fields such as result remain shared.
             return [
-                replace(request)
+                replace(request, messages=copy.deepcopy(request.messages))
                 for request in self._requests.values()
             ]
 
