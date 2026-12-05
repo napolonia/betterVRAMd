@@ -696,6 +696,8 @@ class VRAMdManager:
             partial_text = ""
             partial_reasoning = ""
             model_ready = False
+            safe_to_sleep_after_error = False
+            generation_started = False
 
             def emit_partial_token(token: str) -> None:
                 nonlocal partial_text
@@ -713,7 +715,18 @@ class VRAMdManager:
                     on_event(channel, token)
 
             try:
-                self.model_registry.get(request.model_name)
+                model_info = self.model_registry.get(request.model_name)
+                cached_capabilities = getattr(model_info, "chat_capabilities", None)
+                if request.thinking is not None and (
+                    isinstance(cached_capabilities, dict)
+                    and (
+                        cached_capabilities.get("supports_reasoning_channel") is not True
+                        or cached_capabilities.get("supports_thinking_toggle") is not True
+                    )
+                ):
+                    raise RuntimeError(
+                        "This model or chat template cannot switch thinking mode per request."
+                    )
 
                 # Retained models own independent workers. Recover only the
                 # requested model if its worker requires cleanup; other models
@@ -737,13 +750,13 @@ class VRAMdManager:
                 model_ready = True
                 if self.scheduler.is_cancel_requested(request.request_id):
                     raise InferenceCancelledError("Inference request was cancelled before generation began.")
-                self._set_request_phase(request.request_id, "generating")
-                logger.info("Model %s is ready; beginning inference request %s", request.model_name, request.request_id)
+                logger.info("Model %s is ready; preparing inference request %s", request.model_name, request.request_id)
                 backend = self.lifecycle.backend
                 if backend is None or not backend.is_ready():
                     raise RuntimeError(
                         "The active inference backend is unavailable."
                     )
+                safe_to_sleep_after_error = True
                 self._refresh_chat_capabilities(request.model_name, backend)
                 model_info = self.model_registry.get(request.model_name)
                 capabilities = getattr(model_info, "chat_capabilities", None)
@@ -765,6 +778,10 @@ class VRAMdManager:
                     self._active_cancel_callback = cancel_callback if callable(cancel_callback) else None
                 if self.scheduler.is_cancel_requested(request.request_id):
                     raise InferenceCancelledError("Inference request was cancelled before generation began.")
+                self._set_request_phase(request.request_id, "generating")
+                logger.info("Beginning inference request %s for model %s", request.request_id, request.model_name)
+                safe_to_sleep_after_error = False
+                generation_started = True
                 generation_options = {
                     "max_tokens": request.max_tokens,
                     "temperature": request.temperature,
@@ -801,7 +818,7 @@ class VRAMdManager:
                 logger.info("Inference request %s acknowledged cancellation", request.request_id)
             except Exception as exc:
                 execution_error = exc
-                failure_phase = "generating" if model_ready else "preparing"
+                failure_phase = "generating" if generation_started else "preparing"
                 logger.error("Inference request %s failed: %s", request.request_id, exc)
             finally:
                 with self._active_cancel_lock:
@@ -811,8 +828,8 @@ class VRAMdManager:
                 if model_ready:
                     self._set_request_phase(request.request_id, "cleaning_up")
                     try:
-                        if execution_error is None:
-                            logger.info("Inference request %s finished; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
+                        if execution_error is None or safe_to_sleep_after_error:
+                            logger.info("Inference request %s finished or safely rejected before generation; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
                             slept = self.lifecycle.sleep_model(request.model_name)
                             if slept:
                                 logger.info("SLEEP 2.0 completed for model %s after request %s", request.model_name, request.request_id)
