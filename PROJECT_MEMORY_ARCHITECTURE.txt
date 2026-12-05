@@ -836,3 +836,60 @@ destroying the main llama_context releases MTMD allocations. Multimodal
 retained sleep remains unsupported until the complete MTMD lifecycle is
 implemented and verified. This is a static source review and documentation
 clarification only; no tests, builds, model loads or inference were run.
+
+
+===============================================================================
+UNIFIED MULTIMODAL SLEEP/WAKE DESIGN ADDENDUM — 2026-12-05
+===============================================================================
+
+The earlier initial-prototype exclusion of mmproj retained sleep is superseded
+by the following approved implementation strategy. Multimodal components
+remain one logical model and must share one lifecycle.
+
+The current llama.cpp source confirms separate ownership:
+- server_context_impl owns the main llama_model/common_init_result and a
+  separate mtmd_context.
+- mtmd_context owns the mmproj model objects, shared backend scheduler,
+  compute buffers, modality subcontexts, and some architecture-specific
+  auxiliary llama_model instances.
+- server_slot owns per-request MTMD batches, TTS state, audio streams and
+  realtime state.
+- Main-model VMM enumeration walks the main llama_model only; it does not
+  cover MTMD-owned models or scheduler allocations.
+- mtmd_init_from_file() currently selects ordinary backend buffer types for
+  projector weights. Those allocations are not currently eligible for the
+  custom VMM weight lifecycle.
+
+Approved first implementation:
+- Quiesce and destroy every slot-local MTMD-dependent object.
+- Free the complete mtmd_context before releasing the main model/context it
+  references. This releases projector/auxiliary weights and backend
+  scheduler/compute allocations rather than retaining them.
+- Keep the main llama_model alive and use its existing CUDA VMM sleep path.
+- On wake, restore the main model and recreate the main context, then call
+  the existing MTMD initialization path using the original mmproj file and
+  parameters.
+- Publish the logical model as awake only after both main context and MTMD
+  context/capabilities/slots have been recreated.
+- If any teardown or reconstruction step fails, quarantine the worker and
+  require full worker unload/reload.
+
+This strategy gives the model unified sleep/wake semantics while deliberately
+reloading the projector from disk on wake. It does not claim that projector
+weights are backed up to pageable RAM or managed by VMM. The mmproj file
+continues to be included in preflight and normal runtime allocation checks.
+
+Required implementation helpers/contracts:
+- release_multimodal_context(): idempotently free MTMD only after slots are
+  quiesced; clear mctx and derived capability state.
+- destroy(): release MTMD before the main model owner to avoid destroying a
+  referenced text model first.
+- sleep_model_at_idle(): release slot state, MTMD, inference context, then
+  commit the existing main-model VMM sleep transaction.
+- load_model(): restore the main model/context, recreate MTMD, then complete
+  slot/server initialization before clearing the sleeping lifecycle state.
+
+The prior blanket mmproj guard may be removed only after these invariants and
+failure paths are implemented. Other unsupported guards (speculative models,
+LoRA, control vectors, backend sampling, decision mode) remain unchanged.
+===============================================================================
