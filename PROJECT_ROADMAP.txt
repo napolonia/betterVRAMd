@@ -2852,3 +2852,18 @@ Next implementation:
   exposes an abort callback, but its API currently documents CPU-only support;
   it is not a safe cross-device cancellation mechanism for the CUDA worker.
 ===============================================================================
+
+LATEST IMPLEMENTATION HANDOFF — REQUEST RETRY — 2026-12-05
+
+Repository: napolonia/betterVRAMd
+Branch: vmm-sleep-wake
+Commit: b92de8e (pushed)
+
+Verification: 262 Python tests, 81 focused request/API tests, 3 Node tests,
+JS syntax, Python compileall and git diff --check passed. No worker/model/GPU
+runtime operation or llama.cpp build was performed.
+
+Next: continue delivering user-facing inference/queue functionality. Revisit
+active inference cancellation only when the llama.cpp backend provides a
+reliable abort path for the CUDA execution path; do not close the single-flight
+worker IPC channel as a substitute.

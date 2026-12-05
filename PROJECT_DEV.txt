@@ -3998,3 +3998,21 @@ Next implementation:
 - Mock tests cover option/input preservation, nonterminal rejection, API
   routing, malformed IDs and queue-worker wakeup.
 ===============================================================================
+
+LATEST IMPLEMENTATION HANDOFF — REQUEST RETRY — 2026-12-05
+
+Repository: napolonia/betterVRAMd
+Branch: vmm-sleep-wake
+Implementation commit: b92de8e (pushed to origin)
+
+Verification:
+- Full Python suite: 262 passed.
+- Focused request-phase and API suites: 81 passed.
+- Node request-history tests: 3 passed.
+- Dashboard/helper JS syntax, Python compileall and git diff --check passed.
+- No worker/model launch, real inference, llama.cpp build or GPU operation.
+
+Working tree was clean after implementation push. Active generation
+cancellation remains deferred because the discovered llama.cpp abort callback
+is documented as CPU-only; it is not suitable as a cross-device CUDA cancel
+contract. The queue-only cancellation behaviour remains explicit.
