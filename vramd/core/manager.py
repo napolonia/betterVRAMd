@@ -281,8 +281,9 @@ class VRAMdManager:
         return errors
 
     def get_status(self) -> dict[str, Any]:
+        """Return a snapshot of manager state."""
+
         with self._operation_lock:
-            """Return a snapshot of manager state."""
             lifecycle_status = self.lifecycle.get_status()
 
             return {
@@ -303,8 +304,9 @@ class VRAMdManager:
             }
 
     def get_resource_status(self) -> dict:
+        """Collect passive system and GPU measurements."""
+
         with self._operation_lock:
-            """Collect passive system and GPU measurements."""
 
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
@@ -771,8 +773,9 @@ class VRAMdManager:
             return models
 
     def get_model_info(self, name: str) -> dict:
+        """Return registered model metadata."""
+
         with self._operation_lock:
-            """Return registered model metadata."""
             from dataclasses import asdict
 
             info = asdict(self.model_registry.get(name))
@@ -846,8 +849,9 @@ class VRAMdManager:
     # Configuration operations.
 
     def get_config(self) -> dict:
+        """Return the active application configuration."""
+
         with self._operation_lock:
-            """Return the active application configuration."""
             return self.config.model_dump(mode="json")
 
     def update_config(self, updates: Mapping[str, Any]) -> dict:
@@ -907,8 +911,9 @@ class VRAMdManager:
             return self.get_config()
 
     def validate_config(self) -> dict:
+        """Validate the active application configuration."""
+
         with self._operation_lock:
-            """Validate the active application configuration."""
             try:
                 VRAMdConfig.model_validate(
                     self.config.model_dump()
