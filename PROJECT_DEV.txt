@@ -4602,3 +4602,53 @@ Commander verification after the bounded-retention implementation:
 - No live workers, model loads, or physical memory-pressure operations were
   required for this policy slice.
 ===============================================================================
+
+
+
+===============================================================================
+2026-12-05 APPLICATION-LEVEL TOKEN STREAMING — IMPLEMENTED
+===============================================================================
+
+Implemented across the betterVRAMd and llama.cpp feature branches.
+
+Python:
+- WorkerIPCClient accepts request-correlated chunk event frames while retaining
+  single-flight channel ownership until the final response.
+- request_stream() provides a callback-oriented streaming API.
+- Callback exceptions are deferred until the response is fully drained, which
+  preserves channel framing and permits subsequent worker commands.
+- LlamaCppBackend.generate() and generate_messages() accept an optional
+  on_token callback. SSE parsing handles split event boundaries, partial text
+  deltas, final completion metadata and stream errors.
+- VRAMDManager.run() / execute_next() propagate on_token only when requested,
+  preserving existing non-streaming call signatures and mocks.
+- CLI run and chat print generated text incrementally.
+
+C++:
+- server_ipc_context dispatches streamed completion responses through
+  request-correlated chunk event frames on the existing private IPC socket.
+- The final ordinary response frame terminates the stream.
+- Existing cancellation stop callback remains active during stream consumption.
+- Non-streaming commands and completion requests retain their existing
+  request/response behavior.
+
+Commander verification:
+- Focused IPC/backend/manager tests: 69 passed.
+- Full Python suite: 311 passed.
+- Node request-history tests: 5 passed.
+- Python compileall, dashboard JS syntax checks and git diff --check passed.
+- Custom CUDA llama-server target compiled successfully for SM 6.1.
+- No model load, inference, worker runtime or GPU operation was performed.
+
+Limitations:
+- This implements application/CLI token delivery, not browser token streaming.
+- The API/dashboard remain non-streaming.
+- Live stream delivery, active cancellation during streaming and subsequent
+  worker reuse have not been runtime-verified.
+- No dashboard redesign or UI changes were made.
+
+Next:
+- Define and implement a core/CLI-first multimodal request contract, beginning
+  with explicitly supported input types and bounded media transport. Keep
+  browser upload and multimodal retained sleep as separate later work.
+===============================================================================

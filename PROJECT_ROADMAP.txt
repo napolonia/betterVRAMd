@@ -3363,3 +3363,61 @@ Commander verification after the bounded-retention implementation:
 - No live workers, model loads, or physical memory-pressure operations were
   required for this policy slice.
 ===============================================================================
+
+
+
+===============================================================================
+2026-12-05 APPLICATION-LEVEL TOKEN STREAMING — IMPLEMENTED
+===============================================================================
+
+Streaming is now supported through the owned worker's private IPC and the
+Python inference/backend/manager layers. This is application functionality;
+the browser dashboard was not redesigned or modified.
+
+Implementation:
+- llama.cpp private IPC dispatch consumes the native completion SSE provider
+  and forwards request-correlated chunk event frames over the existing
+  single-flight socket.
+- The ordinary final response frame terminates the stream and releases the
+  IPC channel for the next command.
+- WorkerIPCClient.request_stream() validates request IDs and event framing,
+  holds single-flight ownership for the entire stream, and drains remaining
+  events if a consumer callback raises so the channel does not become
+  desynchronized.
+- LlamaCppBackend parses SSE boundaries, forwards incremental text deltas to
+  an optional on_token callback, and returns the final complete InferenceResult
+  with token/timing metadata.
+- VRAMDManager.run() and execute_next() propagate the optional callback without
+  changing the default non-streaming API behavior.
+- CLI run and interactive chat now print generated text incrementally.
+- The manager still owns request state, worker lifecycle, cancellation and
+  post-inference SLEEP 2.0. Streaming does not bypass cleanup or the serialized
+  inference policy.
+
+Verification on Commander:
+- Focused IPC/backend/manager tests: 69 passed.
+- Full Python suite: 311 passed.
+- Node request-history tests: 5 passed.
+- Python compileall passed.
+- Dashboard JavaScript syntax checks passed; no dashboard source was changed.
+- git diff --check passed.
+- Custom llama.cpp CUDA llama-server target compiled successfully with
+  CMAKE_CUDA_ARCHITECTURES=61.
+- No model load, inference, worker runtime or GPU acceptance test was run.
+
+Known scope:
+- The CLI and application backend support token callbacks.
+- The browser chat and optional HTTP API remain non-streaming; do not imply
+  browser token streaming is available.
+- Live streaming, cancellation during a stream, and retained-worker reuse
+  still require a separately controlled runtime acceptance test.
+
+NEXT APPLICATION FUNCTIONALITY:
+- End-to-end multimodal request input is still absent. Model/projector
+  registration and loading do not mean image/audio payloads can be submitted.
+  Before implementation, define a bounded media transport contract and
+  supported modalities. Prefer a core/CLI-first implementation; browser upload
+  and dashboard redesign are not prerequisites.
+- Keep multimodal retained SLEEP 2.0 separate: its MTMD resource lifecycle
+  remains unsupported and must not be enabled by removing existing guards.
+===============================================================================
