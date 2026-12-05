@@ -3,6 +3,7 @@
 betterVRAMd is a resource-aware inference manager for local GGUF models. It coordinates model registration, memory preflight, worker lifecycle, request scheduling, and a custom llama.cpp backend.
 
 The initial backend uses a private worker process and a custom CUDA VMM implementation. betterVRAMd owns the lifecycle policy; llama.cpp owns the model, context, CUDA allocations, and backend-side sleep/wake operations.
+Vibe-coded with chatgpt.
 
 ## Current implementation
 
