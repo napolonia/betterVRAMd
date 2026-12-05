@@ -30,4 +30,4 @@ This directory contains the maintained documentation for betterVRAMd.
 | HTTP API contract | This repository, http-api.md |
 | Worker IPC contract | This repository, worker-ipc.md |
 
-The root-level PROJECT_*.txt files are historical/legacy material pending final archival. Do not update them as parallel sources of truth. If a useful fact exists only in a legacy file, reconcile it into the canonical document that owns that subject.
+The root-level PROJECT_*.txt files are historical/legacy material pending final archival. PROJECT_CONTEXT, PROJECT_WORKFLOW, PROJECT_MEMORY_ARCHITECTURE, and PROJECT_MEMORY_IMPLEMENTATION are marked as superseded. PROJECT_DEV, PROJECT_ROADMAP, and PROJECT_MEMORY_FUTURE are intentionally left untouched for now because the local Commander checkout contains uncommitted edits in those files; reconcile and preserve those edits before adding deprecation banners or archiving them. Do not update legacy files as parallel sources of truth. If a useful fact exists only in a legacy file, reconcile it into the canonical document that owns that subject.
