@@ -1,8 +1,8 @@
 # Development status
 
 **Snapshot:** 2026-12-05  
-**betterVRAMd source baseline reviewed:** 38004e2 (branch vmm-sleep-wake)
-**llama.cpp source baseline reviewed:** e3255df (branch bettervramd-vmm)
+**betterVRAMd source baseline reviewed:** b5aa2bf (branch vmm-sleep-wake)
+**llama.cpp source baseline reviewed:** 5cdaad1 (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -111,7 +111,7 @@ Not accepted:
 The Commander checkout was safely fast-forwarded on 2026-12-05:
 
 - The branch was first synchronized from `b14ebdd` to `e29911b`, preserving all eight pre-sync local modifications in the named stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`.
-- The local Commander checkout was subsequently fast-forwarded to `75b5c9ad`; it has not yet been synchronized with the newer GitHub-only Priority 6 commits through `38004e207c886764c7cd5592c4d03330401d460c`. No reset, clean, merge, or rebase was used.
+- The local Commander checkout was subsequently fast-forwarded to `75b5c9ad`; it has not yet been synchronized with the newer GitHub-only Priority 6 commits through `b5aa2bf8e9d296a4c4e4011d918f295cdf4c10bb`. No reset, clean, merge, or rebase was used.
 - The local `config/default.toml` preference `api.enabled = true` remains an uncommitted local-only override; the committed default remains `false`.
 - The original stash and patch backup remain untouched.
 
