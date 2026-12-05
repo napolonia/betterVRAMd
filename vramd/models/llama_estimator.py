@@ -135,6 +135,8 @@ class LlamaCppMemoryEstimator:
         ]
         if projector is not None:
             command.extend(["--mmproj", str(projector.resolve())])
+            if gpu_layers == 0:
+                command.append("--no-mmproj-offload")
 
         try:
             completed = subprocess.run(
