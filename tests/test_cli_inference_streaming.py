@@ -134,3 +134,28 @@ def test_cli_parser_accepts_repeated_image_options():
 
     assert args.image == ["first.png", "second.webp"]
     assert args.prompt == "Describe these"
+
+
+def test_cli_chat_enforces_image_budget_across_history(
+    tmp_path, monkeypatch, capsys
+):
+    image_path = tmp_path / "input.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    app = StreamingApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter([
+        *[f"/image {image_path}" for _ in range(4)],
+        "Describe all four",
+        f"/image {image_path}",
+        "What about these?",
+        "/exit",
+    ])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    captured = capsys.readouterr()
+    assert "At most 4 images" in captured.err
+    assert len(app.calls) == 2
+    assert app.calls[1]["messages"][-1]["content"] == "What about these?"
