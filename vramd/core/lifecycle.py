@@ -825,6 +825,11 @@ class LifecycleController:
                         if model.mmproj_path is not None
                         else None
                     ),
+                    "chat_capabilities": (
+                        dict(model.chat_capabilities)
+                        if model.chat_capabilities is not None
+                        else None
+                    ),
                     "size_bytes": model.size_bytes,
                     "size_mb": model.size_mb,
                     "state": state,
