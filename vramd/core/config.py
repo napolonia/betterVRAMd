@@ -92,6 +92,7 @@ class VRAMdConfig(BaseModel):
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8765, ge=1, le=65535)
     api_authentication: bool = False
+    api_api_key_file: Path | None = None
 
     # Logging
     logging_enabled: bool = True
@@ -103,7 +104,7 @@ class VRAMdConfig(BaseModel):
     @field_validator(
         "project_root", "model_directory", "cache_directory",
         "log_directory", "registry_file", "runtime_directory", "config_directory",
-        "llama_cpp_directory", "llama_cli", "llama_server", "server_api_key_file",
+        "llama_cpp_directory", "llama_cli", "llama_server", "server_api_key_file",\n        "api_api_key_file",
         mode="before",
     )
     @classmethod
