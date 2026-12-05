@@ -467,6 +467,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="vram-budget"' in html
         assert 'id="config-form"' in html
         assert 'id="queue-summary"' in html
+        assert 'id="manager-error"' in html
         assert 'id="load-older-requests"' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
@@ -489,6 +490,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert '"/v1/config"' in script
         assert 'method: "PATCH"' in script
         assert 'function renderQueue(queue)' in script
+        assert 'queue.worker_error' in script
+        assert 'status.last_error' in script
         assert 'function renderConfig(config, status, queue' in script
         assert 'id="recover-worker"' in html
         assert 'id="chat-status"' in html
