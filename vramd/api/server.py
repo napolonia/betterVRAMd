@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import mimetypes
 import threading
 from dataclasses import asdict, is_dataclass
@@ -44,6 +45,68 @@ def _query_integer(
             raise ApiRequestError(400, f"'{name}' must be at least {minimum}.")
         raise ApiRequestError(400, f"'{name}' must be between {minimum} and {maximum}.")
     return value
+
+
+def _generation_options(
+    payload: dict[str, Any], *, accept_max_completion_tokens: bool = False
+) -> dict[str, Any]:
+    """Validate shared sampling and timeout options before manager dispatch."""
+    max_tokens = payload.get(
+        "max_tokens",
+        payload.get("max_completion_tokens", 512)
+        if accept_max_completion_tokens else 512,
+    )
+    if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
+        raise ApiRequestError(400, "'max_tokens' must be a positive integer.")
+
+    temperature = payload.get("temperature", 0.7)
+    if (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or not math.isfinite(temperature)
+        or temperature < 0
+    ):
+        raise ApiRequestError(400, "'temperature' must be a finite non-negative number.")
+
+    top_p = payload.get("top_p", 0.95)
+    if (
+        isinstance(top_p, bool)
+        or not isinstance(top_p, (int, float))
+        or not math.isfinite(top_p)
+        or not 0 <= top_p <= 1
+    ):
+        raise ApiRequestError(400, "'top_p' must be a finite number between 0 and 1.")
+
+    timeout = payload.get("timeout")
+    if timeout is not None and (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ApiRequestError(400, "'timeout' must be a positive finite number.")
+
+    force = payload.get("force", False)
+    if not isinstance(force, bool):
+        raise ApiRequestError(400, "'force' must be a boolean.")
+
+    stop = payload.get("stop")
+    if isinstance(stop, str):
+        stop = [stop]
+    if stop is not None and (
+        not isinstance(stop, list)
+        or not all(isinstance(item, str) and item for item in stop)
+    ):
+        raise ApiRequestError(400, "'stop' must be a string or list of non-empty strings.")
+
+    return {
+        "max_tokens": max_tokens,
+        "temperature": float(temperature),
+        "top_p": float(top_p),
+        "stop": stop,
+        "timeout": timeout,
+        "force": force,
+    }
 
 
 def _validate_chat_messages(messages: Any) -> list[dict[str, str]]:
@@ -369,14 +432,7 @@ class BetterVRAMdAPI:
                         messages = _validate_chat_messages(messages)
                     elif not isinstance(prompt, str) or not prompt.strip():
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
-                    options = {
-                        "max_tokens": payload.get("max_tokens", 512),
-                        "temperature": payload.get("temperature", 0.7),
-                        "top_p": payload.get("top_p", 0.95),
-                        "stop": payload.get("stop"),
-                        "timeout": payload.get("timeout"),
-                        "force": payload.get("force", False),
-                    }
+                    options = _generation_options(payload)
                     request = owner.manager.submit_request(
                         model_name=model_name,
                         prompt=prompt,
@@ -429,28 +485,15 @@ class BetterVRAMdAPI:
                 if payload.get("stream", False):
                     raise ApiRequestError(400, "Streaming responses are not implemented yet.")
                 model = payload.get("model")
-                max_tokens = payload.get("max_tokens", payload.get("max_completion_tokens", 512))
-                temperature = payload.get("temperature", 0.7)
-                top_p = payload.get("top_p", 0.95)
-                stop = payload.get("stop")
-                if isinstance(stop, str):
-                    stop = [stop]
-                if stop is not None and (
-                    not isinstance(stop, list)
-                    or not all(isinstance(item, str) and item for item in stop)
-                ):
-                    raise ApiRequestError(400, "'stop' must be a string or list of strings.")
+                options = _generation_options(
+                    payload, accept_max_completion_tokens=True
+                )
                 if path == "/v1/chat/completions":
                     messages = _validate_chat_messages(payload.get("messages"))
                     result = owner.manager.run(
                         model=model,
                         messages=messages,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
-                        top_p=top_p,
-                        stop=stop,
-                        timeout=payload.get("timeout"),
-                        force=payload.get("force", False),
+                        **options,
                     )
                 else:
                     prompt = payload.get("prompt")
@@ -459,12 +502,7 @@ class BetterVRAMdAPI:
                     result = owner.manager.run(
                         model=model,
                         prompt=prompt,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
-                        top_p=top_p,
-                        stop=stop,
-                        timeout=payload.get("timeout"),
-                        force=payload.get("force", False),
+                        **options,
                     )
                 choice = {
                     "index": 0,
