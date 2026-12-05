@@ -634,15 +634,14 @@ class VRAMdManager:
             try:
                 self.model_registry.get(request.model_name)
 
-                # Release a different or unusable retained worker before
-                # measuring resources for the next model.
-                if self.lifecycle.active_model != request.model_name:
-                    self.lifecycle.shutdown()
-                elif (
+                # Retained models own independent workers. Recover only the
+                # requested model if its worker requires cleanup; other models
+                # remain asleep and resident.
+                if (
                     self.lifecycle.get_model_state(request.model_name)
                     == "cleanup_required"
                 ):
-                    self.lifecycle.shutdown()
+                    self.lifecycle.unload_model(request.model_name)
 
                 budget = self.get_resource_budget()
                 self.lifecycle.prepare_model_for_inference(
@@ -965,10 +964,11 @@ class VRAMdManager:
                     "Configuration cannot be changed while requests are queued or running."
                 )
 
-            worker = self.lifecycle.worker
+            pool = getattr(self.lifecycle, "worker_pool", None)
+            retained_workers = pool.items() if pool is not None else ()
             if (
                 self.lifecycle.active_model is not None
-                or (worker is not None and worker.process is not None)
+                or any(worker.process is not None for _, worker in retained_workers)
                 or self.ram_cache.list_cached()
             ):
                 raise RuntimeError(
@@ -983,8 +983,8 @@ class VRAMdManager:
             # same validated configuration object.
             self.config = validated
             self.lifecycle.config = validated
-            if worker is not None:
-                worker.config = validated
+            for _, retained_worker in retained_workers:
+                retained_worker.config = validated
             self.metadata_inspector.config = validated
             self.budget_calculator.config = validated
             self.memory_estimator.context_size = validated.context_size
