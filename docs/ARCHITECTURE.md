@@ -208,8 +208,8 @@ SLEEP 2.0 is the custom betterVRAMd/llama.cpp VMM lifecycle. It is **not** llama
 
 - Only a running, healthy worker with eligible CUDA VMM model-weight buffers can use retained SLEEP 2.0.
 - CPU-only placements have no VMM-backed GPU weights and are fully unloaded instead.
-- A request failure/timeout does not proceed to SLEEP. The worker is quarantined and fully unloaded because inference may still be running or cancelling.
-- A successful request is followed by manager-controlled SLEEP 2.0.
+- A successful completion, or an acknowledged cancellation after generation has stopped, is followed by manager-controlled SLEEP 2.0.
+- An inference failure, timeout, unacknowledged cancellation, or uncertain worker state does not proceed to SLEEP. The worker is quarantined and fully unloaded because inference may still be running or cancelling.
 - A model switch first sleeps the previous eligible model (or unloads it if CPU-only/unsupported/failed), then obtains a fresh resource snapshot for the target model.
 - The worker pool may retain a bounded number of confirmed sleeping workers. Only confirmed, healthy sleepers are LRU-eviction candidates.
 
