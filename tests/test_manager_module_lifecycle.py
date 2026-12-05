@@ -70,6 +70,8 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
     completed = object()
     manager.scheduler.complete.return_value = completed
     order = Mock()
+    order.attach_mock(manager.lifecycle.sleep_active_model_for_switch, "switch_sleep")
+    order.attach_mock(manager.get_resource_budget, "budget")
     order.attach_mock(manager.lifecycle.prepare_model_for_inference, "prepare")
     order.attach_mock(manager.lifecycle.backend.generate, "generate")
     order.attach_mock(manager.lifecycle.sleep_model, "sleep")
@@ -78,6 +80,8 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
 
     assert returned is completed
     assert order.mock_calls == [
+        call.switch_sleep("example"),
+        call.budget(),
         call.prepare(name="example", budget=manager.get_resource_budget.return_value, gpu="auto", force=False),
         call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, stop=None, timeout=None),
         call.sleep("example"),
@@ -301,16 +305,24 @@ def test_load_model_delegates_to_lifecycle_without_inference(manager):
     manager.lifecycle.load_model = Mock()
     budget = object()
     manager.get_resource_budget.return_value = budget
+    order = Mock()
+    order.attach_mock(manager.lifecycle.sleep_active_model_for_switch, "switch_sleep")
+    order.attach_mock(manager.get_resource_budget, "budget")
+    order.attach_mock(manager.lifecycle.load_model, "load")
 
     result = manager.load_model("example")
 
     assert result == "example"
-    manager.lifecycle.load_model.assert_called_once_with(
-        name="example",
-        budget=budget,
-        gpu="auto",
-        force=False,
-    )
+    assert order.mock_calls == [
+        call.switch_sleep("example"),
+        call.budget(),
+        call.load(
+            name="example",
+            budget=budget,
+            gpu="auto",
+            force=False,
+        ),
+    ]
     manager.lifecycle.backend.generate.assert_not_called()
 
 
