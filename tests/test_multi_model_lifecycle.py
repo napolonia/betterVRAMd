@@ -251,6 +251,80 @@ def test_model_list_exposes_worker_placement_and_cache_diagnostics(tmp_path: Pat
     assert result["gpu_policy"] == "auto"
 
 
+def test_memory_pressure_rejection_preserves_sleeping_retained_worker():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    alpha.running = True
+    alpha.process = object()
+    alpha.backend = object()
+    alpha.is_asleep = True
+    controller._model_gpu_layers["alpha"] = 8
+    controller._model_gpu_policy["alpha"] = "auto"
+    controller.cache.list_cached.return_value = [{"name": "alpha"}]
+    controller.select_model_configuration = Mock(
+        side_effect=RuntimeError("no feasible configuration under RAM/VRAM pressure")
+    )
+
+    try:
+        controller.prepare_model_for_inference(
+            "alpha",
+            SimpleNamespace(
+                gpu_allowed=False,
+                allocatable_vram_mb=0,
+                allocatable_ram_mb=64,
+            ),
+            gpu="auto",
+        )
+    except RuntimeError as exc:
+        assert "no feasible configuration" in str(exc)
+    else:
+        raise AssertionError("resource-pressure admission unexpectedly succeeded")
+
+    assert controller.worker_pool.get("alpha") is alpha
+    assert alpha.is_running is True
+    assert alpha.is_asleep is True
+    assert alpha.stop_calls == 0
+    controller.cache.unload.assert_not_called()
+
+
+def test_exited_retained_worker_is_cleaned_and_replaced_on_next_load():
+    controller, _ = make_controller()
+    stale = controller._worker_for("alpha")
+    stale.process = object()
+    stale.running = False
+    stale.backend = object()
+    controller.cache.list_cached.return_value = [{"name": "alpha"}]
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True, gpu_layers=2)
+    )
+    replacement_backend = object()
+    replacement_workers = []
+
+    def load_replacement(*, name, budget, gpu):
+        replacement = controller._worker_for(name)
+        replacement.running = True
+        replacement.process = object()
+        replacement.backend = replacement_backend
+        replacement_workers.append(replacement)
+        return replacement_backend
+
+    controller._load_with_recovery = Mock(side_effect=load_replacement)
+
+    result = controller.prepare_model_for_inference(
+        "alpha",
+        SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=512),
+        gpu="auto",
+    )
+
+    assert result is replacement_backend
+    assert stale.stop_calls == 1
+    assert controller.cache.unload.call_count == 1
+    assert replacement_workers
+    assert replacement_workers[0] is not stale
+    assert controller.worker_pool.get("alpha") is replacement_workers[0]
+    assert controller.active_model == "alpha"
+
+
 def test_unloading_one_model_preserves_other_retained_worker():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
