@@ -282,6 +282,11 @@
     finally { button.disabled = false; }
   });
 
+  byId("model-details").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action='close-estimate']");
+    if (button) byId("model-details").hidden = true;
+  });
+
   byId("requests-list").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action='cancel']");
     if (!button) return;
