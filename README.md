@@ -13,7 +13,7 @@ Vibe-coded with chatgpt.
 - Manager-controlled SLEEP 2.0 / WAKE, with full unload/reload recovery when a transition is unsafe or fails.
 - Private inherited-descriptor IPC between betterVRAMd and its custom llama.cpp worker.
 - CLI, optional application HTTP API, and browser dashboard.
-- Queued requests, request history, retries, cooperative cancellation, text SSE streaming, and bounded image input.
+- Queued requests, request history, retries, cooperative cancellation, text SSE streaming, bounded image input, and capability-aware model-emitted reasoning channels.
 - Image attachments in browser chat and image input through CLI/API. Image-bearing requests are non-streaming.
 
 See the status document for validation boundaries. In particular, multimodal SLEEP/WAKE has only partial hardware acceptance; a successful image response after WAKE has not yet been established.
