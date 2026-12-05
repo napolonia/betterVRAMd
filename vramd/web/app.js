@@ -98,6 +98,13 @@
     return button;
   }
 
+  function renderBudget(budget) {
+    byId("ram-budget").textContent = "Safe allocation budget " + mb(budget.allocatable_ram_mb);
+    byId("vram-budget").textContent = budget.gpu_allowed
+      ? "Safe allocation budget " + mb(budget.allocatable_vram_mb)
+      : "Safe GPU allocation unavailable";
+  }
+
   function renderModels(models) {
     const body = byId("models-body");
     const picker = byId("chat-model");
@@ -155,15 +162,17 @@
     if (refreshInProgress) return;
     refreshInProgress = true;
     try {
-      const [status, resources, models, queue, requests] = await Promise.all([
+      const [status, resources, budget, models, queue, requests] = await Promise.all([
         api("/v1/status"),
         api("/v1/resources"),
+        api("/v1/resource-budget"),
         api("/v1/models"),
         api("/v1/queue"),
         api("/v1/requests"),
       ]);
       renderStatus(status);
       renderResources(resources);
+      renderBudget(budget);
       renderModels(models.data || []);
       renderRequests(requests.data || []);
       byId("queue-count").textContent = number(queue.queued);
