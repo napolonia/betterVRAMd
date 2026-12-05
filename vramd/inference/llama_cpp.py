@@ -404,6 +404,8 @@ class LlamaCppBackend(InferenceBackend):
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
         """Submit one completion request, optionally streaming text deltas."""
+        if on_token is not None and not callable(on_token):
+            raise TypeError("on_token must be callable.")
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt cannot be empty.")
         if (

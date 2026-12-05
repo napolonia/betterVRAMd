@@ -501,6 +501,8 @@ class VRAMdManager:
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
         """Execute one inference request using the requested model."""
+        if on_token is not None and not callable(on_token):
+            raise TypeError("on_token must be callable.")
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
