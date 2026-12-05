@@ -483,6 +483,16 @@ def test_model_projector_patch_updates_or_clears_association(api_server):
     assert manager.projector_update == ("demo", None)
 
 
+def test_model_projector_patch_requires_path_field(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/models/demo/projector",
+        method="PATCH",
+        payload={},
+    )
+    assert status == 400
+    assert "'path' field is required" in payload["error"]["message"]
+
+
 def test_model_projector_patch_rejects_invalid_path_type(api_server):
     status, payload = request_json(
         api_server[2] + "/v1/models/demo/projector",
