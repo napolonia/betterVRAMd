@@ -92,20 +92,35 @@ No model was loaded for the browser checks. The synthetic transport checks exerc
 
 ## Priority 6 — Separate model-provided thinking from the final answer
 
-Add explicit support for models that emit a distinct reasoning/thinking channel, so users can distinguish a model's intermediate, model-provided thinking output from its user-facing answer. Include a user-controlled Thinking toggle for models whose reasoning mode can be enabled or disabled.
+<badge color="warning">Source implemented; validation pending</badge>
 
-Requirements:
-1. Inspect the custom llama.cpp server's supported reasoning formats and streaming representation for the target model families; do not assume every model emits a thinking channel.
-2. Detect and expose model/template capability to use a distinct thinking channel and, separately, whether that mode can be switched on/off per request.
-3. Provide a chat-level **Thinking** toggle for models that support switching modes. When enabled, request the model's supported thinking/reasoning mode; when disabled, request its ordinary non-thinking mode.
-4. The toggle must be capability-aware: hide or disable it when the selected model/template cannot switch modes. Do not present a UI-only hide/show control as though it changes model behavior.
-5. Define and document the default toggle state, persist the user's preference appropriately, and ensure the selected mode is actually passed through the API, manager, worker IPC, and llama.cpp request/template configuration.
-6. Preserve channel/type metadata through worker IPC, manager callbacks, SSE events, and browser chat rather than flattening all generated text into one string.
-7. Render thinking separately from the final answer in chat, preferably in a collapsible section with clear labels and independent streaming updates.
-8. With Thinking disabled, do not request or display a reasoning channel; retain ordinary output behavior. With Thinking enabled, display only reasoning explicitly emitted by the selected model/template.
-9. For models or templates without an explicit thinking channel, keep ordinary output unchanged and show no fabricated thinking section or non-functional toggle.
-10. Persist and restore thinking and final-answer segments separately in conversation history, while keeping API compatibility and a deliberate policy for whether reasoning content is exposed to API clients.
-11. Ensure cancellation applies to the whole inference request, including while thinking is being emitted, and that partial thinking/final content is handled consistently on cancellation or failure.
-12. Add mock/parser tests for thinking-only, answer-only, thinking-then-answer, chunk boundaries across channel transitions, malformed/unclosed markers, cancellation mid-thinking, no reasoning support, toggle enabled/disabled request mapping, unsupported-toggle behavior, and preference persistence.
+The implementation now covers the full source path for explicit model-emitted reasoning channels and a capability-aware per-request Thinking toggle.
 
-This feature means displaying only content explicitly emitted by the selected model/template as its reasoning channel. It does not expose hidden internal reasoning that the model/backend does not provide.
+### Implemented
+
+- Custom llama.cpp detects and reports two independent capabilities: whether the chat template/parser can emit a distinct reasoning channel, and whether enable_thinking genuinely changes the rendered prompt.
+- Capabilities are cached at worker initialization and exposed through /props and private worker IPC. Reading them while sleeping does not wake the model.
+- betterVRAMd persists capabilities per registered model and exposes them through model listings. The manager refreshes them after worker readiness.
+- Explicit thinking=true/false is validated against the selected model's toggle capability and passed through scheduler, manager, backend, and llama.cpp chat_template_kwargs.enable_thinking. Context estimation uses the same template setting.
+- A reasoning-capable but non-switchable template still has its explicit reasoning channel separated, but the UI does not show a toggle.
+- HTTP streaming uses separate delta.reasoning_content and delta.content events. Non-streaming chat responses expose message.reasoning_content.
+- Browser chat has a per-model saved preference, defaults to Thinking off, and displays only explicitly emitted reasoning in a collapsible section.
+- Request results preserve reasoning and final text separately. Partial output is retained on cancellation/failure and can be restored from request history.
+
+### Authored validation coverage — not yet executed
+
+- llama.cpp chat-template capability detection for switchable, fixed-mode, and non-reasoning templates.
+- betterVRAMd capability parsing/persistence, manager validation/propagation, request option validation, and retry persistence.
+- Reasoning-only, answer-only, thinking-then-answer, split SSE chunks, malformed SSE, and literal/unclosed <think> text that must not be reclassified as a reasoning channel.
+- API non-streaming and SSE exposure, browser capability gating and preference persistence, history restoration, and partial cancellation/failure output.
+- Cancellation during reasoning must retain partial reasoning and answer in the request snapshot.
+
+### Remaining acceptance
+
+1. Run all new Python and Node tests and the llama.cpp chat-template test target.
+2. Build the custom llama-server with the new capability metadata and IPC props command.
+3. Browser-test the toggle on a genuinely switchable template, verify Thinking off/on changes actual model behavior, and confirm fixed-mode and non-reasoning templates hide the toggle.
+4. Verify streaming and non-streaming output, history restoration, and cancellation mid-thinking.
+5. Keep live model/GPU acceptance separate; no model was loaded or inference performed during this implementation pass.
+
+Only an explicit reasoning channel emitted by the selected model/template is displayed. Hidden internal reasoning is not exposed.
