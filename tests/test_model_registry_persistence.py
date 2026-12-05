@@ -287,6 +287,10 @@ def test_projector_association_can_be_updated_and_cleared(tmp_path: Path):
     assert updated.mmproj_path == first_projector.resolve()
     assert ModelRegistry(tmp_path, manifest).get("example").mmproj_path == first_projector.resolve()
 
+    replaced = registry.set_projector("example", second_projector)
+    assert replaced.mmproj_path == second_projector.resolve()
+    assert ModelRegistry(tmp_path, manifest).get("example").mmproj_path == second_projector.resolve()
+
     cleared = registry.set_projector("example", None)
     assert cleared.mmproj_path is None
     assert ModelRegistry(tmp_path, manifest).get("example").mmproj_path is None
