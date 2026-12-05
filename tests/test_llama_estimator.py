@@ -25,8 +25,8 @@ def test_parse_rows_separates_main_model_and_projector_components():
     rows = LlamaCppMemoryEstimator._parse_rows(
         "CUDA0 100 20 30\n"
         "Host 200 0 0\n"
-        "MMProj CUDA0 50 5 10\n"
-        "MMProj Host 10 0 0\n"
+        "MMProj CUDA0 65\n"
+        "MMProj Host 10\n"
     )
 
     assert [(row["device"], row["component"]) for row in rows] == [
@@ -56,8 +56,8 @@ def test_estimate_passes_mmproj_and_reports_combined_and_projector_totals(
             stdout=(
                 "CUDA0 100 20 30\n"
                 "Host 200 0 0\n"
-                "MMProj CUDA0 50 5 10\n"
-                "MMProj Host 10 0 0\n"
+                "MMProj CUDA0 65\n"
+                "MMProj Host 10\n"
             ),
             stderr="",
         )
