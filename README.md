@@ -1,0 +1,43 @@
+# betterVRAMd
+
+betterVRAMd is a resource-aware inference manager for local GGUF models. It coordinates model registration, memory preflight, worker lifecycle, request scheduling, and a custom llama.cpp backend.
+
+The initial backend uses a private worker process and a custom CUDA VMM implementation. betterVRAMd owns the lifecycle policy; llama.cpp owns the model, context, CUDA allocations, and backend-side sleep/wake operations.
+
+## Current implementation
+
+- Persistent model registry and default-model selection; registration does not load model weights.
+- Resource monitoring, conservative RAM/VRAM admission estimates, and read-only model inspection.
+- Per-model worker management with one active awake model and a configurable pool of retained sleeping workers.
+- Manager-controlled SLEEP 2.0 / WAKE, with full unload/reload recovery when a transition is unsafe or fails.
+- Private inherited-descriptor IPC between betterVRAMd and its custom llama.cpp worker.
+- CLI, optional application HTTP API, and browser dashboard.
+- Queued requests, request history, retries, cooperative cancellation, text SSE streaming, and bounded image input.
+- Image attachments in browser chat and image input through CLI/API. Image-bearing requests are non-streaming.
+
+See the status document for validation boundaries. In particular, multimodal SLEEP/WAKE has only partial hardware acceptance; a successful image response after WAKE has not yet been established.
+
+## Documentation
+
+Start with [the documentation index](docs/README.md).
+
+| Document | Purpose |
+| --- | --- |
+| [Architecture](docs/ARCHITECTURE.md) | Stable component responsibilities and lifecycle |
+| [Development status](docs/DEVELOPMENT_STATUS.md) | Implemented, tested, partial, and unverified features |
+| [Development log](docs/DEVELOPMENT_LOG.md) | Dated milestones and verification history |
+| [Workflow](docs/WORKFLOW.md) | Required development and documentation procedure |
+| [Roadmap](docs/ROADMAP.md) | Current priorities and next validation steps |
+| [Future ideas](docs/FUTURE_IDEAS.md) | Cross-project ideas for betterVRAMd and llama.cpp |
+| [HTTP API](docs/http-api.md) | Public application API and browser behavior |
+| [Worker IPC](docs/worker-ipc.md) | Private worker protocol |
+
+The custom memory/VMM implementation has its own documentation in the separate [llama.cpp fork](https://github.com/napolonia/llama.cpp/tree/bettervramd-vmm/docs/bettervramd-vmm).
+
+## Repository boundaries
+
+- This repository owns the Python application, CLI, scheduler, resource policy, model registry, public API, dashboard, and worker supervision.
+- The custom llama.cpp fork owns CUDA VMM buffers, server/context lifecycle, MTMD lifecycle, and the native private IPC dispatcher.
+- The shared future-ideas document is maintained here and labels the project(s) affected by each idea.
+
+The older root-level PROJECT_*.txt files are legacy working documents. The documents linked above are the canonical maintained references; legacy files are retained during migration and must not be treated as a competing current status source.
