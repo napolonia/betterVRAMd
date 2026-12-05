@@ -5214,7 +5214,7 @@ Clarification to the live test sequence:
 LLAMA.CPP ESTIMATE-ONLY MULTIMODAL PROJECTOR BREAKDOWN — FUNCTION CONTRACT
 ===============================================================================
 
-Status: CONTRACT APPROVED FOR IMPLEMENTATION; BUILD/TEST VALIDATION PENDING
+Status: SOURCE IMPLEMENTED ON BOTH BRANCHES; MOCK/BUILD VALIDATION PENDING
 
 Function: LlamaCppMemoryEstimator.estimate(..., mmproj_path=...)
 
@@ -5269,3 +5269,23 @@ MMProj row-format clarification:
 - Therefore projector rows must use the distinct format
   "MMProj <device> <total_mb>". Do not place the aggregate in the main-model
   model_mb/context_mb/compute_mb columns or imply that MTMD exposes that split.
+
+Implementation update:
+- llama.cpp exposes --mmproj to LLAMA_EXAMPLE_FIT_PARAMS and reports aggregate
+  MMProj per-device totals through mtmd_get_memory_usage() in --fit-print on
+  mode. Host, integrated-GPU and CPU-side accelerator devices are classified
+  as Host/RAM; dedicated GPU devices retain their backend names.
+- Supplying --mmproj in normal fit-params argument-fitting mode is rejected
+  with an explicit message because that mode does not include projector
+  memory in its fit calculation.
+- betterVRAMd passes the optional projector path, parses the distinct
+  "MMProj <device> <total_mb>" rows, and returns combined llama.cpp RAM/VRAM
+  totals plus projector-only subtotals.
+- Missing projector rows remain unknown and produce a warning; the primary
+  betterVRAMd admission estimate retains its conservative projector file-size
+  allowance and remains authoritative.
+- Added tests/test_llama_estimator.py for parser, command construction,
+  host/CUDA totals, absent projector, missing file and unavailable projector
+  rows. Tests have not been run because Commander is unavailable.
+- C++ compilation and an estimate-only Qwen3.5 + mmproj invocation remain
+  pending Commander recovery. No build or test pass is claimed.
