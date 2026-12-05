@@ -693,7 +693,25 @@ class VRAMdManager:
             cleanup_error: Exception | None = None
             failure_phase: str | None = None
             result = None
+            partial_text = ""
+            partial_reasoning = ""
             model_ready = False
+
+            def emit_partial_token(token: str) -> None:
+                nonlocal partial_text
+                partial_text += token
+                if on_token is not None:
+                    on_token(token)
+
+            def emit_partial_event(channel: str, token: str) -> None:
+                nonlocal partial_text, partial_reasoning
+                if channel == "thinking":
+                    partial_reasoning += token
+                elif channel == "content":
+                    partial_text += token
+                if on_event is not None:
+                    on_event(channel, token)
+
             try:
                 self.model_registry.get(request.model_name)
 
@@ -753,13 +771,15 @@ class VRAMdManager:
                     "stop": request.stop,
                     "timeout": request.timeout,
                 }
-                if on_token is not None:
-                    generation_options["on_token"] = on_token
                 if request.messages is not None:
                     generation_options["thinking"] = request.thinking
                     generation_options["reasoning_channel"] = reasoning_channel
+                    if on_token is not None:
+                        generation_options["on_token"] = on_token
+                    elif on_event is not None:
+                        generation_options["on_token"] = emit_partial_token
                     if on_event is not None:
-                        generation_options["on_event"] = on_event
+                        generation_options["on_event"] = emit_partial_event
                     structured_messages = [
                         {"role": role, "content": content}
                         for role, content in request.messages
@@ -769,6 +789,8 @@ class VRAMdManager:
                         **generation_options,
                     )
                 else:
+                    if on_token is not None:
+                        generation_options["on_token"] = emit_partial_token
                     result = backend.generate(
                         request.prompt,
                         **generation_options,
@@ -819,7 +841,18 @@ class VRAMdManager:
                                 f"post-inference cleanup also failed: "
                                 f"{cleanup_exception}"
                             )
+            partial_result = result
+            if partial_result is None and (partial_text or partial_reasoning):
+                partial_result = InferenceResult(
+                    text=partial_text,
+                    reasoning_text=partial_reasoning,
+                )
             if cancelled and execution_error is None and cleanup_error is None:
+                if partial_result is not None:
+                    return self.scheduler.mark_cancelled(
+                        request.request_id,
+                        result=partial_result,
+                    )
                 return self.scheduler.mark_cancelled(request.request_id)
             if execution_error is not None:
                 if cleanup_error is not None:
@@ -828,11 +861,13 @@ class VRAMdManager:
                         str(execution_error),
                         cleanup_error=str(cleanup_error),
                         failure_phase=failure_phase,
+                        result=partial_result,
                     )
                 return self.scheduler.fail(
                     request.request_id,
                     str(execution_error),
                     failure_phase=failure_phase,
+                    result=partial_result,
                 )
             logger.info("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
