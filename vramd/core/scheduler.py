@@ -298,6 +298,10 @@ class InferenceScheduler:
 
             if not isinstance(error, str) or not error.strip():
                 raise ValueError("Error message cannot be empty.")
+            if cleanup_error is not None and (
+                not isinstance(cleanup_error, str) or not cleanup_error.strip()
+            ):
+                raise ValueError("Cleanup error must be a non-empty string.")
 
             request.error = error
             request.failure_phase = request.phase
@@ -339,7 +343,9 @@ class InferenceScheduler:
                 return False
 
             request.status = RequestStatus.CANCELLED
-            request.finished_at = time.time()
+            request.phase = "finished"
+            request.phase_updated_at = time.time()
+            request.finished_at = request.phase_updated_at
 
             self._prune_history()
             return True
