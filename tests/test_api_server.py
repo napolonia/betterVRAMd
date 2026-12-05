@@ -791,6 +791,56 @@ def test_queue_worker_clears_error_after_successful_empty_poll():
     assert api._worker_last_error_at is None
 
 
+def test_api_stop_waits_for_active_handlers_before_stopping_queue_worker():
+    manager = FakeManager()
+    entered = threading.Event()
+    release = threading.Event()
+    response = {}
+
+    def blocked_status():
+        entered.set()
+        assert release.wait(timeout=5)
+        return manager.status
+
+    manager.get_status = blocked_status
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    api.start()
+    base = f"http://{api.address[0]}:{api.address[1]}"
+
+    request_thread = threading.Thread(
+        target=lambda: response.setdefault(
+            "result", request_json(base + "/v1/status")
+        )
+    )
+    request_thread.start()
+    try:
+        assert entered.wait(timeout=2)
+
+        stop_thread = threading.Thread(target=api.stop)
+        stop_thread.start()
+        with api._request_condition:
+            assert api._request_condition.wait_for(
+                lambda: api._stopping, timeout=2
+            )
+
+        # The HTTP listener has been shut down, but the active handler still
+        # owns the request. The queue worker must remain available until it
+        # has finished.
+        assert stop_thread.is_alive()
+        assert not api._worker_stop.is_set()
+    finally:
+        release.set()
+
+    request_thread.join(timeout=3)
+    stop_thread.join(timeout=3)
+
+    assert not request_thread.is_alive()
+    assert not stop_thread.is_alive()
+    assert response["result"] == (200, manager.status)
+    assert api._active_requests == 0
+    assert api._worker_thread is None
+
+
 def test_api_stop_retains_live_queue_worker_and_prevents_duplicate_start():
     class StuckThread:
         def __init__(self):
