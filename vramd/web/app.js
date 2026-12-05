@@ -9,8 +9,31 @@
   let requestOffset = 0;
   let requestTotal = 0;
   let latestStatus = {};
+  let chatContextSize = 2048;
   let requestPageLoading = false;
   const requestPageSize = 50;
+
+  const CHAT_CONTEXT_MESSAGE_LIMIT = 24;
+  function prepareChatContext(messages) {
+    // Character budgeting is deliberately conservative; it is not a tokenizer.
+    // Keep the newest turns and reserve room for the model's completion.
+    const maxChars = Math.max(1024, Math.floor(chatContextSize * 1.5));
+    const selected = [];
+    let usedChars = 0;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const item = messages[index];
+      const itemChars = String(item.content || "").length + String(item.role || "").length + 8;
+      if (selected.length >= CHAT_CONTEXT_MESSAGE_LIMIT) break;
+      if (selected.length > 0 && usedChars + itemChars > maxChars) break;
+      selected.unshift(item);
+      usedChars += itemChars;
+    }
+    return {
+      messages: selected,
+      omitted: messages.length - selected.length,
+      maxChars,
+    };
+  }
 
   const byId = (id) => document.getElementById(id);
   const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -339,6 +362,7 @@
         api("/v1/config"),
       ]);
       latestStatus = status;
+      chatContextSize = Math.max(512, number(config.context_size) || 2048);
       renderStatus(status);
       renderResources(resources);
       renderBudget(budget);
@@ -539,6 +563,13 @@
     if (!message) return;
     const model = byId("chat-model").value;
     const pending = [...chatHistory, { role: "user", content: message }];
+    const context = prepareChatContext(pending);
+    chatHistory = context.messages;
+    const contextNote = byId("chat-context-note");
+    contextNote.hidden = context.omitted === 0;
+    contextNote.textContent = context.omitted > 0
+      ? context.omitted + " earlier message(s) are shown above but omitted from the model request to keep the prompt within an approximate context budget (" + chatContextSize + " tokens)."
+      : "";
     appendMessage("user", message);
     input.value = "";
     const sendButton = byId("send-button");
@@ -558,14 +589,14 @@
         method: "POST",
         body: JSON.stringify({
           ...(model ? { model } : {}),
-          messages: pending,
+          messages: context.messages,
           max_tokens: 512,
         }),
       });
       const answer = payload.choices?.[0]?.message?.content;
       if (typeof answer !== "string") throw new Error("The API response did not contain an assistant message.");
       appendMessage("assistant", answer);
-      chatHistory = [...pending, { role: "assistant", content: answer }];
+      chatHistory = [...context.messages, { role: "assistant", content: answer }];
       await refresh();
     } catch (error) {
       appendMessage("assistant", "Request failed: " + error.message);
@@ -585,6 +616,8 @@
 
   byId("clear-chat").addEventListener("click", () => {
     chatHistory = [];
+    byId("chat-context-note").hidden = true;
+    byId("chat-context-note").textContent = "";
     byId("chat-messages").replaceChildren();
     addText(byId("chat-messages"), "div", "Conversation cleared.", "chat-empty");
   });
