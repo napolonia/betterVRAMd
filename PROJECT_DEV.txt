@@ -3404,3 +3404,22 @@ MEMORY ESTIMATOR — MALFORMED METADATA BOUNDS AND COVERAGE
 - New tests have not been executed. No compile, model load, inference or GPU
   validation was performed.
 ===============================================================================
+
+===============================================================================
+API QUEUE WORKER — SHUTDOWN OWNERSHIP HARDENING
+===============================================================================
+
+- BetterVRAMdAPI.stop() now signals the queue worker and performs a bounded
+  join without discarding its thread reference when it remains alive.
+- BetterVRAMdAPI.start() refuses to start another API/queue worker while the
+  previous queue worker is still stopping. Once it has exited, the stale
+  reference is cleared and restart is allowed.
+- A normal execute_next() return clears the retained worker infrastructure
+  error, including a successful empty-queue poll. Request-level failures
+  continue to be recorded on their own request objects.
+- Mock coverage added for a worker that outlives the shutdown join and for
+  error clearing after a successful empty poll.
+- Tests and static checks have not been executed for this slice. No build,
+  worker launch, model load, inference or GPU operation was performed.
+===============================================================================
+
