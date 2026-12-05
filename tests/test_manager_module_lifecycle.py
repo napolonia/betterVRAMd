@@ -727,3 +727,59 @@ def test_resource_snapshot_is_serialized_with_manager_shutdown():
         "gpu": None,
     }
     assert manager.state == ManagerState.STOPPED
+
+
+def test_resource_budget_calculation_is_serialized_with_manager_shutdown():
+    from threading import Event, Thread
+
+    manager = VRAMdManager.__new__(VRAMdManager)
+    manager._operation_lock = RLock()
+    manager.state = ManagerState.RUNNING
+    manager.system_monitor = Mock()
+    manager.system_monitor.get_status.return_value = {"available_ram_mb": 1024}
+    manager.gpu_monitor = None
+    manager.budget_calculator = Mock()
+    manager.components = {}
+    manager._started_components = []
+    manager.lifecycle = Mock()
+    manager.last_error = None
+
+    budget_entered = Event()
+    release_budget = Event()
+    stop_started = Event()
+    stop_finished = Event()
+    expected_budget = {"max_ram_mb": 2048}
+    manager.budget_calculator.calculate.side_effect = lambda **kwargs: (
+        budget_entered.set(),
+        release_budget.wait(timeout=3),
+        expected_budget,
+    )[-1]
+
+    result = {}
+
+    reader = Thread(
+        target=lambda: result.setdefault("budget", manager.get_resource_budget())
+    )
+
+    def stop_manager():
+        stop_started.set()
+        manager.stop()
+        stop_finished.set()
+
+    reader.start()
+    assert budget_entered.wait(timeout=2)
+    stopper = Thread(target=stop_manager)
+    stopper.start()
+    assert stop_started.wait(timeout=2)
+    try:
+        assert not stop_finished.wait(timeout=0.1)
+    finally:
+        release_budget.set()
+
+    reader.join(timeout=2)
+    stopper.join(timeout=2)
+
+    assert not reader.is_alive()
+    assert not stopper.is_alive()
+    assert result["budget"] == expected_budget
+    assert manager.state == ManagerState.STOPPED
