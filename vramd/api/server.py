@@ -987,6 +987,8 @@ class BetterVRAMdAPI:
                             **options,
                         )
                 else:
+                    if options.get("thinking") is not None:
+                        raise ApiRequestError(400, "'thinking' is supported only for chat completions.")
                     prompt = payload.get("prompt")
                     if not isinstance(prompt, str) or not prompt.strip():
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
