@@ -623,6 +623,12 @@ class BetterVRAMdAPI:
                 try:
                     request = self.manager.execute_next()
                 except Exception as exc:
+                    if self._worker_stop.is_set():
+                        # Manager shutdown can acquire its operation lock
+                        # before a worker already waiting on that lock. The
+                        # resulting not-running error is an expected stop race.
+                        logger.debug("API queue worker stopped during manager execution")
+                        break
                     owner_error = str(exc).strip() or type(exc).__name__
                     self._worker_last_error = owner_error
                     self._worker_last_error_at = time.time()
