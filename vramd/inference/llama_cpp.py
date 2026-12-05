@@ -297,6 +297,10 @@ class LlamaCppBackend(InferenceBackend):
             raise TypeError("thinking must be a boolean or None.")
         if type(reasoning_channel) is not bool:
             raise TypeError("reasoning_channel must be a boolean.")
+        if thinking is not None and not reasoning_channel:
+            raise InferenceRequestError(
+                "A per-request thinking toggle requires explicit reasoning-channel support."
+            )
         if (
             isinstance(messages, (str, bytes))
             or not isinstance(messages, Sequence)
