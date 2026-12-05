@@ -33,10 +33,10 @@ class InferenceRequest:
     priority: int = 0
     status: RequestStatus = RequestStatus.QUEUED
     phase: str = "queued"
+    created_at: float = field(default_factory=time.time)
     phase_updated_at: float = field(default_factory=time.time)
     failure_phase: str | None = None
     cleanup_error: str | None = None
-    created_at: float = field(default_factory=time.time)
     started_at: float | None = None
     finished_at: float | None = None
     error: str | None = None
