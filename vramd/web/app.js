@@ -142,9 +142,11 @@
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
       actions.appendChild(actionButton("Inspect", "inspect", name));
       actions.appendChild(actionButton("Estimate", "estimate", name));
-      const loadLabel = active
-        ? (state === "sleeping" ? "Wake model" : state === "cleanup_required" ? "Recover" : "Loaded")
-        : (status.active_model ? "Switch to this" : "Load model");
+      const loadLabel = state === "cleanup_required"
+        ? "Recover"
+        : active
+          ? (state === "sleeping" ? "Wake model" : "Loaded")
+          : (status.active_model ? "Switch to this" : "Load model");
       const loadButton = actionButton(loadLabel, "load", name, "primary");
       loadButton.disabled = active && state === "running";
       actions.appendChild(loadButton);
