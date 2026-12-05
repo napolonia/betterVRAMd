@@ -3387,3 +3387,20 @@ Failure-phase attribution was refined so a secondary cleanup exception does
 not overwrite the phase of the original preparation/generation failure. A
 cleanup-only failure is attributed to cleaning_up. Added a mock thread test
 for queue-worker exception retention. These tests remain unexecuted.
+
+===============================================================================
+MEMORY ESTIMATOR — MALFORMED METADATA BOUNDS AND COVERAGE
+===============================================================================
+
+- ModelMemoryEstimator now rejects transformer block counts above 4096 before
+  cache-layout expansion. This bounds metadata-driven list construction for
+  malformed GGUF inputs while leaving realistic architectures unaffected.
+- Added mock cases for invalid/missing block counts, extremely large block
+  counts, non-dictionary metadata, malformed recurrent masks, KV head counts
+  greater than attention head counts, missing tensor fields, invalid tensor
+  block indices and aggregate tensor-byte mismatches.
+- Unsupported or incomplete cache layouts continue to fail closed as
+  infeasible rather than assuming an attention-only cache.
+- New tests have not been executed. No compile, model load, inference or GPU
+  validation was performed.
+===============================================================================
