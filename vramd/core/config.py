@@ -54,6 +54,7 @@ class VRAMdConfig(BaseModel):
     default_backend: str = "llama.cpp"
     default_mode: str = "hybrid"
     max_workers: int = Field(default=1, ge=1, le=1)
+    max_retained_sleeping_workers: int = Field(default=2, ge=0)
     worker_timeout_seconds: int = Field(default=300, ge=1)
     context_size: int = Field(default=2048, ge=512)
     default_gpu_layers: int = Field(default=10, ge=0)
@@ -176,6 +177,7 @@ TOML_MAPPING = {
         "default_backend": "default_backend",
         "default_mode": "default_mode",
         "max_workers": "max_workers",
+        "max_retained_sleeping_workers": "max_retained_sleeping_workers",
         "worker_timeout_seconds": "worker_timeout_seconds",
         "context_size": "context_size",
         "default_gpu_layers": "default_gpu_layers",
