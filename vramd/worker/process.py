@@ -123,7 +123,10 @@ class WorkerProcess:
             )
 
             logger.info(
-                "Starting owned llama.cpp worker with private IPC"
+                "Starting owned llama.cpp worker with private IPC "
+                "(model=%s, mmproj=%s)",
+                model_path,
+                mmproj_path if mmproj_path is not None else "none",
             )
 
             environment = os.environ.copy()

@@ -22,7 +22,7 @@ This document is the current status source. A feature is not considered verified
 | Model registry and default model | Implemented | Persistent manifest; registration is independent of load; optional projector association is persisted. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. |
 | Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Runtime overhead remains incomplete. |
-| llama.cpp supplementary estimate | Source implemented; validation pending | llama-fit-params estimate-only path reports main-model rows and aggregate MMProj totals. Focused mock tests and current build/invocation remain pending. |
+| llama.cpp supplementary estimate | Source implemented; mock coverage authored, execution pending | llama-fit-params estimate-only path reports main-model rows and aggregate MMProj totals. Parser, CPU-only placement, missing projector rows, and projector/main-model separation have focused mock coverage; current build/invocation remain pending. |
 | Lifecycle and worker pool | Implemented | One awake model at a time; configurable retained sleeping workers; LRU eviction only for confirmed sleeping workers. |
 | SLEEP 2.0 / WAKE orchestration | Runtime-verified for text model path | Manager-controlled worker transitions, quarantine, and full-unload recovery. |
 | Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
@@ -93,14 +93,14 @@ Not accepted:
 
 ## Local checkout reconciliation
 
-The Commander checkout was inspected read-only on 2026-12-05:
+The Commander checkout was safely synchronized on 2026-12-05:
 
-- Local branch: `vmm-sleep-wake`, HEAD `b14ebddeb0c72a64d2badd6f92868af4f79d1760`.
-- Reviewed GitHub source baseline: `43b9628ffa296a298295cb500b05de9cc9fb57dc`.
-- Local working tree has uncommitted changes in `PROJECT_DEV.txt`, `PROJECT_ROADMAP.txt`, `PROJECT_MEMORY_FUTURE.txt`, `config/default.toml`, `vramd/core/lifecycle.py`, `vramd/web/app.js`, `vramd/web/index.html`, and `vramd/worker/process.py`.
-- Local-only changes include dashboard Inspect/Estimate feedback, model/projector visibility and lifecycle-action clarity, model/mmproj launch logging, and `api.enabled = true` in the local TOML.
-- These local changes are not represented by the reviewed GitHub source baseline. They were not overwritten, reset, committed, or tested during this documentation pass.
-- The remote branch has now archived all seven root-level `PROJECT_*.txt` files under `docs/legacy/` and removed their root-level copies. The three locally modified legacy documents remain in the Commander working tree because it has not yet been synchronized; their unique additions are represented in canonical docs. Preserve them until a safe branch sync reconciles the remote deletions.
+- Local branch `vmm-sleep-wake` was fast-forwarded from `b14ebddeb0c72a64d2badd6f92868af4f79d1760` to the then-current GitHub head `e29911be7f3c8677b16946c568d8d573755004fe`; no merge or rebase was needed.
+- Before synchronization, all eight modified local files were saved in Git stash `Preserve local changes before docs migration sync (2026-12-05)` and in `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`. Neither backup was deleted.
+- The three modified legacy documents were reconciled into canonical docs and archived under `docs/legacy/`; their stale root-level copies were removed by the fast-forward.
+- The current committed source already contains the newer lifecycle/projector visibility and state-aware dashboard controls. The local worker startup logging improvement has been ported to the current source; Inspect/Estimate progress and inline error feedback are being added as a focused follow-up.
+- The local `api.enabled = true` preference is retained separately as a local-only configuration override; the committed default remains opt-in (`false`).
+- No tests, builds, model loads, inference, or GPU operations were run during synchronization.
 
 ## Current limitations
 

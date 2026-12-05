@@ -97,3 +97,14 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Verified the archived files were retrievable, then removed the root-level copies from the remote feature branch.
 - Updated both README indexes so the maintained docs are the sole source of truth.
 - The Commander checkout remains on its older local HEAD with uncommitted changes; its local copies were deliberately left untouched. A safe local branch synchronization remains on the roadmap.
+
+
+## 2026-12-05 — Safe local synchronization and dashboard diagnostics
+
+- Fast-forwarded the local betterVRAMd `vmm-sleep-wake` checkout from `b14ebdd` to the remote documentation/archive history at `e29911b`.
+- Preserved all eight pre-sync local modifications in a named Git stash and a patch file under `/tmp`; no reset, clean, force-checkout, or destructive rebase was used.
+- The local legacy-document additions were reconciled into canonical docs, and the archived root-document migration is now present in the local checkout.
+- Ported model/mmproj paths into worker startup logging and added Inspect/Estimate progress labels, inline error panels, and result-panel scrolling to the current dashboard.
+- Added a static dashboard regression test. It is authored but unrun; browser validation remains pending.
+- The local API-enabled setting remains a local-only override; the committed default remains disabled.
+- No tests, builds, model loads, inference, or GPU operations were run.

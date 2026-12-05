@@ -469,6 +469,16 @@
     return panel;
   }
 
+  function renderModelActionError(name, action, error) {
+    const panel = renderModelDetailsHeading(
+      byId("model-details"),
+      action === "inspect" ? "MODEL INSPECTION FAILED" : "RESOURCE PREFLIGHT FAILED",
+      name
+    );
+    addText(panel, "p", error.message || String(error), "request-error");
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   function renderInspection(name, inspection) {
     const panel = renderModelDetailsHeading(byId("model-details"), "MODEL INSPECTION", name);
     const grid = addText(panel, "div", "", "estimate-grid");
@@ -490,6 +500,7 @@
       addText(item, "small", label);
       addText(item, "strong", value);
     }
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
     if (inspection.mmproj_compatibility_reasons?.length) {
       const reasons = addText(panel, "ul", "", "estimate-warnings");
       for (const reason of inspection.mmproj_compatibility_reasons) addText(reasons, "li", reason);
@@ -562,6 +573,9 @@
         for (const warning of llama.warnings) addText(warnings, "li", warning);
       }
     }
+  }
+
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   async function refresh(forceConfig = false) {
@@ -853,7 +867,11 @@
     }
     let successMessage = "";
     let actionError = "";
+    const originalLabel = button.textContent;
     button.disabled = true;
+    if (action === "inspect" || action === "estimate") {
+      button.textContent = action === "inspect" ? "Inspecting…" : "Estimating…";
+    }
     try {
       if (action === "inspect") {
         const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
@@ -895,9 +913,14 @@
         successMessage = "Model " + name + " unregistered.";
       }
     } catch (error) {
-      actionError = error.message;
+      if (action === "inspect" || action === "estimate") {
+        renderModelActionError(name, action, error);
+      } else {
+        actionError = error.message;
+      }
     } finally {
       modelActionInProgress = false;
+      button.textContent = originalLabel;
       button.disabled = false;
       await refresh();
       if (actionError) notice(actionError);
