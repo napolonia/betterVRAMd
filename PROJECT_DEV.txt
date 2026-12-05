@@ -5,7 +5,7 @@ Document        : PROJECT_DEV.txt
 Project         : betterVRAMd
 Phase           : 1 - Core Infrastructure
 Status          : Implementation In Progress
-Testing         : Mock/unit tests and Python compilation verified; live runtime deferred
+Testing         : Controlled live model load/sleep/wake and inference smoke test verified; stress tests pending
 Last Updated    : 2026-12-05
 Document Role   : Implementation Status and Technical Development Record
 
@@ -30,8 +30,7 @@ Implementation does not imply successful testing.
 Unless explicitly stated otherwise, module statuses describe implementation
 progress only.
 
-Controlled integrated testing began on 2026-12-04 with explicit approval. Current verified scope and remaining gaps are recorded in the latest implementation update at the end of this file.
-The manager-controlled SLEEP 2.0 / WAKE Python integration has now passed selected single-GPU runtime tests on 2026-12-04. The llama.cpp context-aware VRAM/host-memory preflight and bounded safe wake retry have not yet received dedicated failure/pressure runtime validation.
+Controlled integrated testing began on 2026-12-04. On 2026-12-05 the user explicitly approved broader real model-loading and controlled inference tests on Commander. The 0.5B and 3B GGUF models have passed load, SLEEP 2.0, WAKE, switching and unload tests on the GTX 1050. A short 0.5B inference request also completed. Resource-pressure, failure-injection and broader benchmark validation remain outstanding.
 
 00.1 CURRENT DEVELOPMENT PHASE
 
@@ -53,9 +52,10 @@ improvement is identified.
 [08] Update this document when implementation status changes.
 [09] Review one logical change at a time.
 [10] Continue broad in-scope implementation on the designated feature
-     branch. The user has authorized mock/unit tests and Python compilation
-     through WSL Commander. Real model loads, inference, benchmarks and GPU
-     workloads remain separately gated.
+     branch. The user has authorized controlled real model loading, SLEEP/WAKE,
+     switching and small inference smoke tests through WSL Commander. Broader
+     benchmarks, stress/pressure tests and destructive failure injection remain
+     separately gated.
 
 ===============================================================================
 IMPLEMENTED MODULES
@@ -4287,3 +4287,74 @@ Current capability:
 - Model-local unload and failure recovery preserve unrelated workers.
 - API/dashboard detail presentation and live two-model CUDA acceptance remain
   the next stages.
+
+
+===============================================================================
+LATEST SESSION HANDOFF — LIVE MULTI-MODEL LOAD/SLEEP/WAKE ACCEPTANCE — 2026-12-05
+===============================================================================
+
+Branch: vmm-sleep-wake
+Implementation commits:
+- 430aa3a: sleep previous model before fresh resource admission
+- 400eaf0: refresh resource budget after sleeping previous model
+- c3ce117: test pre-admission lifecycle transitions
+- 7089eb8: test manager resource-budget ordering
+
+Live environment:
+- NVIDIA GeForce GTX 1050, 4096 MiB VRAM, driver 551.86.
+- llama-server: 1.1.0-dev build 339, llama.cpp commit 8e4ab7147.
+- Tests ran from the Commander WSL checkout; source changes were made through
+  GitHub only. The user's persistent registry and project configuration were
+  not modified; live tests used temporary registries and log directories.
+
+Verified model operations:
+- qwen2.5-0.5b-instruct-q4_k_m: loaded with 25/25 GPU layers. Estimated VRAM
+  457 MiB; observed approximately 571 MiB while awake.
+- qwen2.5-coder-3b-instruct-q4_k_m: loaded with 9/37 GPU layers using a 0.25
+  offload ratio. Estimated VRAM 718 MiB; observed approximately 861–905 MiB.
+- Both workers retained their own process and mapping while asleep. Repeated
+  switches in both directions woke the existing worker rather than replacing
+  it. SLEEP 2.0 logs confirmed CUDA VMM weight unmapping completed.
+- Unloading the 0.5B worker left the 3B worker intact. Final unload stopped
+  both processes, cleared both mappings and returned observed VRAM usage to
+  the 89 MiB baseline.
+- A short 0.5B generation request completed through VRAMDManager and the
+  scheduler. The result included token/timing metrics; normal post-inference
+  SLEEP 2.0 cleanup left the worker retained and sleeping. This was a backend
+  smoke test, not a semantic-quality evaluation.
+
+Resource-admission correction:
+- Live testing prompted a source review that found manager.load_model() and
+  execute_next() took their ResourceBudget snapshot before the lifecycle
+  slept the previous active model.
+- Added LifecycleController.sleep_active_model_for_switch(). Both manager
+  entry points now complete the prior worker's sleep (or model-local unload
+  fallback) before collecting the next admission budget.
+- Mock tests verify sleep-before-budget ordering for both explicit model loads
+  and scheduled inference. A repeated live switch confirmed the budget snapshot
+  was taken after sleep: observed used VRAM was approximately 133 MiB before
+  admitting the 3B worker and before switching inference back to the 0.5B.
+- A 4B Qwen3.5 model plus its BF16 projector passed structural metadata
+  compatibility checks, but CPU-only admission was rejected because the
+  combined model/projector estimate exceeded the configured safe RAM budget.
+  No attempt was made to override the RAM safety limit or load this model.
+
+Verification on Commander:
+- Full Python suite: 291 passed.
+- Focused lifecycle/manager tests: 42 passed.
+- Node request-history suite: 5 passed.
+- Python compileall, app.js/request-history.js syntax checks and git diff
+  --check passed.
+- Test checkout synchronized with origin/vmm-sleep-wake and clean.
+- One real short inference was executed. No stress benchmark, memory-pressure
+  test, concurrent inference or destructive worker-failure injection was run.
+
+Remaining validation:
+- Add controlled resource-pressure tests to verify admission rejects or
+  degrades GPU placement safely when free VRAM/RAM is genuinely constrained.
+- Exercise the 4B projector model only when its combined RAM estimate fits
+  without relaxing configured safety reserves.
+- Continue API/dashboard retained-worker diagnostics and model-state visibility.
+- Keep concurrent inference disabled until aggregate VRAM admission and
+  independent CUDA-context behavior are designed and validated.
+===============================================================================
