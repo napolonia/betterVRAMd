@@ -473,13 +473,15 @@ class LifecycleController:
 
             try:
                 previous.sleep_model()
-                self._enforce_retained_worker_limit()
             except Exception:
                 logger.exception(
                     "Could not sleep previous model %s; unloading only that worker",
                     previous_name,
                 )
                 self._unload_model(previous_name)
+                return
+
+            self._enforce_retained_worker_limit()
 
     def prepare_model_for_inference(
         self,
@@ -695,8 +697,6 @@ class LifecycleController:
                 logger.info("Requesting SLEEP 2.0 for active model %s", name)
                 worker.sleep_model()
                 logger.info("Model %s entered sleeping state", name)
-                self._enforce_retained_worker_limit()
-                return True
             except Exception as sleep_error:
                 logger.exception(
                     "Retained sleep failed for model %s; "
@@ -714,6 +714,9 @@ class LifecycleController:
                         f"also failed: {cleanup_error}"
                     ) from sleep_error
                 return False
+
+            self._enforce_retained_worker_limit()
+            return True
 
     def _unload_model(self, name: str) -> None:
         """Stop inference before releasing the temporary model mapping."""
