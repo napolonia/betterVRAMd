@@ -175,3 +175,15 @@ parity are not implemented.
   all go through manager methods.
 - The API never talks directly to llama-server for managed operations.
 - No model is loaded merely by starting the API service.
+
+### Queue worker lifecycle and diagnostics
+
+The API queue worker is a single consumer. During shutdown, the API signals the
+worker and waits up to five seconds for its current manager operation to return.
+If the worker is still alive after that wait, its thread reference is retained
+and a subsequent API start is rejected until that worker exits; this prevents a
+second queue consumer from being started against the same manager. A normal
+scheduler poll clears a previously recorded queue-worker infrastructure error,
+even when the queue is empty. Individual inference failures remain attached to
+their request records and are not treated as queue-worker failures.
+
