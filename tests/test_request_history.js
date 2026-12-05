@@ -141,3 +141,23 @@ test("buildConversationFromRequest restores partial answer after failure", () =>
     },
   ]);
 });
+
+
+
+test("buildConversationFromRequest restores reasoning-only interrupted output", () => {
+  const request = {
+    status: "cancelled",
+    messages: [["user", "Question"]],
+    result: {text: "", reasoning_text: "partial thought"},
+  };
+
+  assert.deepEqual(buildConversationFromRequest(request), [
+    {role: "user", content: "Question"},
+    {
+      role: "assistant",
+      content: "",
+      thinking: "partial thought",
+      interruption: "cancelled",
+    },
+  ]);
+});
