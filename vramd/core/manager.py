@@ -749,6 +749,7 @@ class VRAMdManager:
                 capabilities = getattr(model_info, "chat_capabilities", None)
                 if request.thinking is not None and (
                     not isinstance(capabilities, dict)
+                    or capabilities.get("supports_reasoning_channel") is not True
                     or capabilities.get("supports_thinking_toggle") is not True
                 ):
                     raise RuntimeError(
