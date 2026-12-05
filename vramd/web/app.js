@@ -433,6 +433,7 @@
       actionError = error.message;
     } finally {
       modelActionInProgress = false;
+      button.disabled = false;
       button.textContent = "Recover retained worker";
       await refresh();
       if (actionError) notice(actionError);
