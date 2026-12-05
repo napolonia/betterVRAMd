@@ -1440,12 +1440,65 @@ def test_image_detail_must_be_a_supported_string(api_server):
 
 
 
-def test_sse_disconnect_cancellation_is_scoped_to_its_request_id():
-    source = (
-        Path(__file__).parents[1] / "vramd" / "api" / "server.py"
-    ).read_text(encoding="utf-8")
+def test_sse_disconnect_cancellation_is_scoped_to_its_request_id(api_server):
+    manager, _, _ = api_server
+    entered = threading.Event()
+    release = threading.Event()
+    cancelled = threading.Event()
 
-    assert 'run_options["on_request_started"] = request_started' in source
-    assert 'state = {"disconnected": False, "request_id": None}' in source
-    assert "cancel_started_request(request_id)" in source
-    assert 'getattr(owner.manager, "cancel_active_request", None)' not in source
+    def blocked_run(**kwargs):
+        manager.run_calls.append(kwargs)
+        kwargs["on_request_started"](7)
+        entered.set()
+        assert release.wait(timeout=3)
+        kwargs["on_token"]("late token")
+        return InferenceResult(
+            text="late token",
+            prompt_tokens=1,
+            completion_tokens=1,
+            finish_reason="stop",
+        )
+
+    def cancel_request(request_id):
+        manager.cancelled = request_id
+        cancelled.set()
+        return "requested"
+
+    def cancel_active_request():
+        raise AssertionError("SSE disconnect must not use global cancellation")
+
+    manager.run = blocked_run
+    manager.cancel_request = cancel_request
+    manager.cancel_active_request = cancel_active_request
+
+    host, port = api_server[1].address
+    client = socket.create_connection((host, port), timeout=2)
+    client.settimeout(2)
+    body = json.dumps({
+        "messages": [{"role": "user", "content": "Hello"}],
+        "stream": True,
+    }).encode("utf-8")
+    client.sendall(
+        b"POST /v1/chat/completions HTTP/1.1\\r\\n"
+        b"Host: localhost\\r\\n"
+        b"Content-Type: application/json\\r\\n"
+        + f"Content-Length: {len(body)}\\r\\n".encode("ascii")
+        + b"Connection: close\\r\\n\\r\\n"
+        + body
+    )
+
+    headers = bytearray()
+    try:
+        while b"\\r\\n\\r\\n" not in headers:
+            headers.extend(client.recv(4096))
+        assert b"200 OK" in headers
+        assert entered.wait(timeout=2)
+        client.shutdown(socket.SHUT_RDWR)
+        client.close()
+        release.set()
+        assert cancelled.wait(timeout=2), "disconnect did not request cancellation"
+    finally:
+        release.set()
+        client.close()
+
+    assert manager.cancelled == 7
