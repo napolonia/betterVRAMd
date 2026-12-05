@@ -270,3 +270,25 @@ def test_backend_rejects_more_than_four_images_before_ipc(tmp_path):
         )
 
     client.request.assert_not_called()
+
+
+def test_backend_propagates_native_image_capability_rejection_without_fallback(tmp_path):
+    image_path = tmp_path / "image.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
+    image = load_image(image_path)
+    backend, client = make_backend(context_size=128)
+    client.request.side_effect = WorkerIPCRemoteError(
+        "image input is not supported; provide the mmproj",
+        code="unsupported_media",
+    )
+
+    with pytest.raises(InferenceRequestError, match="image input is not supported"):
+        backend.generate_messages([{
+            "role": "user",
+            "content": [image.to_message_part()],
+        }], max_tokens=8)
+
+    assert client.request.call_count == 1
+    assert client.request.call_args.args[0] == "chat_completion"
