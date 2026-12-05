@@ -1,0 +1,113 @@
+import base64
+
+import pytest
+
+from vramd.inference.media import (
+    ImageInputError,
+    image_to_data_url,
+    load_image,
+    normalize_message_content,
+    validate_image_inputs,
+)
+
+PNG_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+)
+
+
+def write_png(path, data=PNG_1X1):
+    path.write_bytes(data)
+    return path
+
+
+def test_load_image_detects_png_from_content_not_filename(tmp_path):
+    path = write_png(tmp_path / "photo.bin")
+
+    image = load_image(path)
+
+    assert image.mime_type == "image/png"
+    assert image.data == PNG_1X1
+    assert image.size_bytes == len(PNG_1X1)
+    assert image.to_message_part() == {
+        "type": "image_file",
+        "path": str(path),
+        "mime_type": "image/png",
+        "size_bytes": len(PNG_1X1),
+    }
+
+
+def test_image_to_data_url_uses_detected_mime_type(tmp_path):
+    image = load_image(write_png(tmp_path / "image.png"))
+
+    assert image_to_data_url(image).startswith("data:image/png;base64,")
+    assert image_to_data_url(image).endswith(base64.b64encode(PNG_1X1).decode("ascii"))
+
+
+def test_load_image_rejects_oversized_file_before_reading(tmp_path):
+    path = write_png(tmp_path / "large.png", PNG_1X1 + b"x" * 10)
+
+    with pytest.raises(ImageInputError, match="limit is"):
+        load_image(path, max_bytes=len(PNG_1X1))
+
+
+def test_load_image_rejects_empty_and_truncated_files(tmp_path):
+    empty = tmp_path / "empty.png"
+    empty.write_bytes(b"")
+    truncated = tmp_path / "truncated.jpg"
+    truncated.write_bytes(b"\xff\xd8\xff\xe0")
+
+    with pytest.raises(ImageInputError, match="empty"):
+        load_image(empty)
+    with pytest.raises(ImageInputError, match="truncated"):
+        load_image(truncated)
+
+
+def test_load_image_rejects_unsupported_signature(tmp_path):
+    path = tmp_path / "image.png"
+    path.write_bytes(b"not an image")
+
+    with pytest.raises(ImageInputError, match="Unsupported image format"):
+        load_image(path)
+
+
+def test_load_image_rejects_symlink_when_supported(tmp_path):
+    target = write_png(tmp_path / "target.png")
+    link = tmp_path / "link.png"
+    link.symlink_to(target)
+
+    with pytest.raises(ImageInputError, match="Cannot open image"):
+        load_image(link)
+
+
+def test_validate_image_inputs_enforces_count_and_aggregate_size(tmp_path):
+    image = load_image(write_png(tmp_path / "image.png"))
+
+    with pytest.raises(ImageInputError, match="At most 1"):
+        validate_image_inputs([image, image], max_images=1)
+    with pytest.raises(ImageInputError, match="Combined image size"):
+        validate_image_inputs([image], max_total_bytes=image.size_bytes - 1)
+
+
+def test_normalize_message_content_preserves_text_and_image_order():
+    content = normalize_message_content([
+        {"type": "text", "text": "describe this"},
+        {
+            "type": "image_file",
+            "path": "/tmp/image.png",
+            "mime_type": "image/png",
+            "size_bytes": 68,
+        },
+        {"type": "text", "text": "focus on the background"},
+    ])
+
+    assert [part["type"] for part in content] == ["text", "image_file", "text"]
+
+
+def test_normalize_message_content_rejects_invalid_image_parts():
+    with pytest.raises(ValueError, match="unsupported MIME"):
+        normalize_message_content([{
+            "type": "image_file",
+            "path": "/tmp/image.svg",
+            "mime_type": "image/svg+xml",
+            "size_bytes": 12,
+        }])
