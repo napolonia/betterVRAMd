@@ -289,7 +289,7 @@ class WorkerIPCClient:
             return False
         with self._state_lock:
             request_id = self._active_request_id
-            if self._active_command != "completion" or request_id is None:
+            if self._active_command not in {"completion", "chat_completion"} or request_id is None:
                 return False
         with self._control_lock:
             if self._closed:
