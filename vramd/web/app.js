@@ -535,7 +535,18 @@
     const pending = [...chatHistory, { role: "user", content: message }];
     appendMessage("user", message);
     input.value = "";
-    byId("send-button").disabled = true;
+    const sendButton = byId("send-button");
+    const modelPicker = byId("chat-model");
+    const clearButton = byId("clear-chat");
+    const chatStatus = byId("chat-status");
+    sendButton.disabled = true;
+    sendButton.textContent = "Generating…";
+    input.disabled = true;
+    modelPicker.disabled = true;
+    clearButton.disabled = true;
+    chatStatus.hidden = false;
+    chatStatus.textContent = "Processing request. The first load or a model wake can take a while; this chat does not stream partial output yet.";
+    byId("chat-messages").setAttribute("aria-busy", "true");
     try {
       const payload = await api("/v1/chat/completions", {
         method: "POST",
@@ -554,7 +565,14 @@
       appendMessage("assistant", "Request failed: " + error.message);
       notice(error.message);
     } finally {
-      byId("send-button").disabled = false;
+      sendButton.disabled = false;
+      sendButton.textContent = "Send ↗";
+      input.disabled = false;
+      modelPicker.disabled = false;
+      clearButton.disabled = false;
+      chatStatus.hidden = true;
+      chatStatus.textContent = "";
+      byId("chat-messages").removeAttribute("aria-busy");
       input.focus();
     }
   });
