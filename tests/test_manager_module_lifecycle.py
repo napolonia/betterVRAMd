@@ -1180,3 +1180,29 @@ def test_newly_discovered_unsupported_toggle_sleeps_healthy_worker(manager):
     manager.lifecycle.abort_model.assert_not_called()
     manager.lifecycle.backend.generate_messages.assert_not_called()
     assert manager.scheduler.fail.call_args.kwargs["failure_phase"] == "preparing"
+
+
+
+def test_retry_request_preserves_thinking_mode(manager):
+    request = InferenceRequest(
+        request_id=71,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+        status=RequestStatus.CANCELLED,
+    )
+    manager.scheduler.get_request.return_value = request
+    retried = InferenceRequest(
+        request_id=72,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+    )
+    manager.submit_request = Mock(return_value=retried)
+
+    result = manager.retry_request(71)
+
+    assert result is retried
+    assert manager.submit_request.call_args.kwargs["thinking"] is True
