@@ -55,7 +55,7 @@
     const ramUsed = number(system.used_ram_mb);
     const ramAvailable = number(system.available_ram_mb);
     const ramPercent = percent(ramUsed, ramTotal);
-    byId("ram-meter").style.width = ramPercent + "%";
+    byId("ram-meter").value = ramPercent;
     byId("ram-percent").textContent = ramPercent.toFixed(1) + "% used";
     byId("ram-used").textContent = mb(ramUsed) + " used";
     byId("ram-total").textContent = mb(ramTotal) + " total";
@@ -63,7 +63,7 @@
 
     const gpu = snapshot.gpu;
     if (!gpu) {
-      byId("vram-meter").style.width = "0%";
+      byId("vram-meter").value = 0;
       byId("vram-percent").textContent = "Unavailable";
       byId("vram-used").textContent = "—";
       byId("vram-total").textContent = "—";
@@ -73,7 +73,7 @@
     const total = number(gpu.total_vram_mb);
     const used = number(gpu.used_vram_mb);
     const usage = percent(used, total);
-    byId("vram-meter").style.width = usage + "%";
+    byId("vram-meter").value = usage;
     byId("vram-percent").textContent = usage.toFixed(1) + "% used";
     byId("vram-used").textContent = mb(used) + " used";
     byId("vram-total").textContent = mb(total) + " total";
