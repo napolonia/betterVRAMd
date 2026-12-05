@@ -1,6 +1,6 @@
 # Project structure
 
-This is a source-reviewed snapshot of the betterVRAMd repository at the documentation baseline. It describes the committed tree, not every local uncommitted file. Update it when files or responsibilities are added, removed, or reorganized.
+This is a source-reviewed snapshot of the betterVRAMd repository at the documentation baseline. It describes the committed tree, not every local uncommitted file. Package `__init__.py` files are omitted from the compact tree for readability. Update it when files or responsibilities are added, removed, or reorganized.
 
 ~~~text
 betterVRAMd/
@@ -17,6 +17,7 @@ betterVRAMd/
 │   ├── README.md
 │   ├── ROADMAP.md
 │   ├── WORKFLOW.md
+│   ├── legacy/                 # archived PROJECT_*.txt source documents
 │   ├── http-api.md
 │   └── worker-ipc.md
 ├── scripts/
@@ -56,6 +57,7 @@ betterVRAMd/
     ├── inference/
     │   ├── base.py
     │   ├── llama_cpp.py
+    │   ├── llama_cli.py          # empty placeholder / not an active backend
     │   └── media.py
     ├── models/
     │   ├── cache.py
