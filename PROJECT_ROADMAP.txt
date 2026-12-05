@@ -181,6 +181,8 @@ RESTRICTIONS:
      [IMPLEMENTED - STATIC REVIEW ONLY - UNTESTED]
 [04] Reconcile documentation after each completed implementation task.
 [05] Implement the browser interface on top of the new HTTP API foundation.
+     [IMPLEMENTED - MODEL INSPECTION AND RESOURCE ESTIMATION INCLUDED;
+      CONFIG INSPECTION/EDITING AND RICHER QUEUE DETAILS REMAIN]
 [06] Prepare a controlled testing plan.
 [07] Conduct testing only after implementation is complete, restrictions
      are lifted and explicit approval is given.
@@ -255,22 +257,28 @@ The CLI exposes explicit model load/unload and persistent default-model
 selection. The first registered model becomes the default, and run/chat
 use it when -m is omitted.
 
-The initial manager-backed HTTP API is implemented in vramd/api:
+The manager-backed HTTP API and browser dashboard are implemented:
 - Standalone launch through python -m vramd.api.
 - Health, status, resource, budget, model, queue, request and config routes.
 - Model registration/default/load/unload/unregister operations.
 - Synchronous plain and structured completion endpoints.
 - Queued request submission, cancellation and a manager-driven queue worker.
 - Optional bearer-token authentication from a protected key file.
+- Dashboard model inspection and resource estimation.
 - API documentation in docs/http-api.md.
-- Mock-only HTTP tests; no model load or inference was performed.
+
+The private worker IPC source integration is now implemented across
+betterVRAMd and the custom llama.cpp branch. Both changes are committed and
+pushed on their designated feature branches. Build, mock-test execution and
+runtime acceptance remain pending under the current verification restrictions.
 
 NEXT ACTION:
-    The first browser dashboard is now served by the HTTP API at "/".
-    Continue improving the frontend: model estimates, configuration
-    inspection/editing, richer queue/request details and usability. Keep
-    all actions on the API/manager path and add mock/static tests. Defer
-    real model/runtime/inference testing.
+    Complete a static review of the private IPC integration and reconcile any
+    source issues. Do not build or run tests until the current verification
+    restriction is lifted or the user explicitly authorizes it. After that,
+    continue dashboard configuration inspection/editing and richer queue/request
+    details, keeping all actions on the API/manager path. Defer live model,
+    inference and GPU verification until separately authorized.
 
 ---------------------------------------------------------------------
 
