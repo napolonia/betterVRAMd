@@ -158,9 +158,13 @@ class BetterVRAMdAPI:
                 try:
                     if method == "GET":
                         result = self._get(path)
-                    else:
+                    elif method == "POST":
                         result = self._post(path, self._body())
-                    self._send(200 if method == "GET" else 200, result)
+                    elif method == "DELETE":
+                        result = self._delete(path)
+                    else:
+                        raise ApiRequestError(405, "Method not allowed.")
+                    self._send(200, result)
                 except ApiRequestError as exc:
                     self._send(exc.status, {"error": {"message": str(exc)}})
                 except (ValueError, TypeError) as exc:
@@ -203,6 +207,29 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/requests":
+                    model_name = payload.get("model") or owner.manager.get_default_model()
+                    if not isinstance(model_name, str) or not model_name.strip():
+                        raise ApiRequestError(400, "A registered model or default model is required.")
+                    prompt = payload.get("prompt")
+                    messages = payload.get("messages")
+                    if (prompt is None) == (messages is None):
+                        raise ApiRequestError(400, "Provide exactly one of 'prompt' or 'messages'.")
+                    options = {
+                        "max_tokens": payload.get("max_tokens", 512),
+                        "temperature": payload.get("temperature", 0.7),
+                        "top_p": payload.get("top_p", 0.95),
+                        "stop": payload.get("stop"),
+                        "timeout": payload.get("timeout"),
+                        "force": payload.get("force", False),
+                    }
+                    request = owner.manager.submit_request(
+                        model_name=model_name,
+                        prompt=prompt,
+                        messages=messages,
+                        **options,
+                    )
+                    return {"data": request}
                 if path == "/v1/models":
                     model_path = payload.get("path")
                     if not isinstance(model_path, str) or not model_path.strip():
@@ -244,6 +271,8 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _completion(self, path: str, payload: dict[str, Any]) -> Any:
+                if payload.get("stream", False):
+                    raise ApiRequestError(400, "Streaming responses are not implemented yet.")
                 model = payload.get("model")
                 max_tokens = payload.get("max_tokens", payload.get("max_completion_tokens", 512))
                 temperature = payload.get("temperature", 0.7)
@@ -284,17 +313,18 @@ class BetterVRAMdAPI:
                         timeout=payload.get("timeout"),
                         force=payload.get("force", False),
                     )
+                choice = {
+                    "index": 0,
+                    "text": result.text,
+                    "finish_reason": result.finish_reason or "stop",
+                }
+                if path.endswith("chat/completions"):
+                    choice["message"] = {"role": "assistant", "content": result.text}
                 return {
                     "id": "bettervramd-completion",
                     "object": "chat.completion" if path.endswith("chat/completions") else "text_completion",
                     "model": model or owner.manager.get_default_model(),
-                    "choices": [{
-                        "index": 0,
-                        "message": {"role": "assistant", "content": result.text}
-                        if path.endswith("chat/completions") else None,
-                        "text": result.text,
-                        "finish_reason": result.finish_reason or "stop",
-                    }],
+                    "choices": [choice],
                     "usage": {
                         "prompt_tokens": result.prompt_tokens,
                         "completion_tokens": result.completion_tokens,
@@ -309,8 +339,20 @@ class BetterVRAMdAPI:
             def do_GET(self) -> None:
                 self._dispatch("GET")
 
+            def _delete(self, path: str) -> Any:
+                if path.startswith("/v1/models/"):
+                    name = unquote(path[len("/v1/models/"):])
+                    if not name or "/" in name:
+                        raise ApiRequestError(400, "Invalid model name.")
+                    owner.manager.unregister_model(name)
+                    return {"unregistered_model": name}
+                raise ApiRequestError(404, "Endpoint not found.")
+
             def do_POST(self) -> None:
                 self._dispatch("POST")
+
+            def do_DELETE(self) -> None:
+                self._dispatch("DELETE")
 
         self._server = BetterVRAMdHTTPServer((self.host, self.port), Handler)
         self._thread = threading.Thread(
