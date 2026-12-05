@@ -192,6 +192,39 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
     assert manager.run_calls[0]["max_tokens"] == 24
 
 
+@pytest.mark.parametrize(
+    ("messages", "error_fragment"),
+    [
+        ([{"role": "tool", "content": "result"}], "unsupported role"),
+        ([{"role": "user", "content": [{"type": "text", "text": "hello"}]}], "plain text string"),
+        ([{"role": "user", "content": "hello", "name": "client"}], "Only text messages"),
+        ([{"role": "user"}], "Only text messages"),
+        (["not an object"], "must be an object"),
+    ],
+)
+def test_chat_completion_rejects_unsupported_message_shapes(api_server, messages, error_fragment):
+    status, payload = request_json(
+        api_server[2] + "/v1/chat/completions",
+        method="POST",
+        payload={"messages": messages},
+    )
+
+    assert status == 400
+    assert error_fragment in payload["error"]["message"]
+    assert api_server[0].run_calls == []
+
+
+def test_queued_chat_rejects_multimodal_message_content(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/requests",
+        method="POST",
+        payload={"messages": [{"role": "user", "content": [{"type": "image"}]}]},
+    )
+
+    assert status == 400
+    assert "plain text string" in payload["error"]["message"]
+
+
 def test_completion_endpoint_supports_plain_prompt(api_server):
     manager, api, base = api_server
 
