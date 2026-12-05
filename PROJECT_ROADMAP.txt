@@ -2567,3 +2567,23 @@ Verification:
 
 No build, model load, inference, worker process or GPU operation was run.
 ===============================================================================
+
+
+===============================================================================
+2026-12-05 API START/STOP OWNERSHIP — VERIFIED
+===============================================================================
+
+BetterVRAMdAPI start() and stop() now share a dedicated lifecycle lock.
+Concurrent restart requests cannot return early against a listener that is
+still stopping, and concurrent lifecycle calls cannot create duplicate
+listener/queue-worker ownership. A threaded test covers restart while an
+active HTTP handler is delaying shutdown.
+
+Verification:
+- Focused API/manager tests: 90 passed.
+- Full Python suite: 241 passed.
+- Python compileall and git diff --check passed.
+- Verified source commit: 1ce5bd04e2a7ca06c3a9deae88a7ce085959346a.
+
+No build, model load, inference, worker process or GPU operation was run.
+===============================================================================
