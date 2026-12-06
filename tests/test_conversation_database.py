@@ -257,3 +257,23 @@ def test_default_database_path_is_in_application_data_directory():
     expected = Path.home() / ".local/share/vramd/conversations.sqlite3"
     assert config.conversation_database_file == expected
     assert loaded.conversation_database_file == expected
+
+
+def test_manager_owns_database_lazily_without_touching_gpu(tmp_path: Path):
+    from vramd.core.manager import VRAMdManager
+
+    database_file = tmp_path / "state" / "conversations.sqlite3"
+    config = VRAMdConfig(
+        model_directory=tmp_path / "models",
+        registry_file=tmp_path / "state" / "models.json",
+        conversation_database_file=database_file,
+        log_directory=tmp_path / "logs",
+        gpu_enabled=False,
+    )
+    manager = VRAMdManager(config)
+
+    assert not database_file.exists()
+    store = manager.conversation_database
+
+    assert store.database_file == database_file
+    assert database_file.is_file()
