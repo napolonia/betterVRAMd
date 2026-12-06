@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** 2354981 (branch vmm-sleep-wake)
+**betterVRAMd source baseline reviewed:** c36511c (branch vmm-sleep-wake)
 **llama.cpp source baseline reviewed:** cab85e9 (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -50,15 +50,15 @@ This document is the current status source. A feature is not considered verified
 | Private IPC dispatcher | Implemented and built | Managed worker mode uses inherited descriptors and does not expose a worker TCP listener. |
 | Stream events and cancellation | Implemented in protocol | Correlated chunk events share the single-flight command channel; cancellation uses an independent control channel. |
 | GGML_CUDA_NO_POOL_VMM | Source implemented; full validation pending | Opt-in legacy temporary CUDA pool while retaining custom model-weight VMM. Under the option, production CUDA objects compiled; the fault test built but could not run during WSL DXG failure. |
-| llama-fit-params MMProj estimate | Source implemented; build/runtime estimate pending | Estimate-only mode prints aggregate projector totals by backend device. |
+| llama-fit-params MMProj estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built and completed Qwen3.5 + mmproj no-allocation estimates at 8 and zero GPU layers; all 13 Python estimator tests passed. This does not replace runtime memory accounting. |
 
 ## Verification evidence
 
 ### betterVRAMd Python and browser tooling
 
-- Latest full Python suite: **367 passed** on 2026-12-05.
-- Focused API/media/manager/worker IPC/CLI streaming/dashboard suite: **170 passed**.
-- Node streaming parser mock tests passed; all **5** Node request-history tests passed. Python compileall and Node syntax checks for app.js, streaming.js, and request-history.js passed.
+- Latest full Python suite: **410 passed** on 2026-12-06. The earlier Priority 1 feature-slice run recorded 367 passes on 2026-12-05.
+- Focused API/media/manager/worker IPC/CLI streaming/dashboard suite: **170 passed** at the Priority 1 browser-validation milestone.
+- Node request-history and SSE parser suites: **11 passed** on 2026-12-06. Python compileall and dashboard JavaScript syntax checks passed.
 - The end-to-end mock socket regression verifies that an SSE disconnect before request-ID registration cancels only the request subsequently reported to that stream; the global cancellation path is guarded against.
 - Headless Chrome 158 loaded the dashboard with API connected, both registered models visible, and all four CSS/JavaScript assets returning HTTP 200. This exposed and verified the fix for the missing `/assets/streaming.js` GET allowlist entry.
 - Browser smoke checks verified Inspect/Estimate progress and result panels; image selection, preview/removal, mixed and image-only payload ordering; and synthetic SSE token streaming/cancellation. The chat transport was stubbed for streaming and image submission, so these checks do not imply live model inference.
@@ -110,7 +110,7 @@ Not accepted:
 
 - Full betterVRAMd Python suite: **410 passed**.
 - Node request-history and SSE parser suites: **11 passed**. Python compileall and dashboard JavaScript syntax checks passed.
-- The custom CUDA llama-server built successfully from llama.cpp `e21f560` with CUDA 12.6 / SM 6.1.
+- The custom CUDA llama-server built successfully from llama.cpp `e21f560` with CUDA 12.6 / SM 6.1; the chat-template test and fixture correction were subsequently committed as `cab85e9`.
 - The `test-chat-template` target built and passed. Its capability cases cover a genuinely switchable template, a fixed reasoning-channel template, and a template without reasoning support.
 - The synthetic test templates were corrected to render the `reasoning_content` message field; this makes the test exercise the actual parser-discovery contract. No production capability-detection change was needed.
 - These are automated/source/build checks only. No model was loaded and no inference, browser preference acceptance, or GPU behavior was tested.
@@ -119,8 +119,8 @@ Not accepted:
 
 The Commander checkouts were safely fast-forwarded on 2026-12-06:
 
-- betterVRAMd `vmm-sleep-wake` is synchronized with GitHub through `2354981`.
-- llama.cpp `bettervramd-vmm` is synchronized with GitHub through `e21f560`; the current local chat-template test adjustment is being recorded with the validation update.
+- betterVRAMd `vmm-sleep-wake` is synchronized with GitHub through `c36511c`.
+- llama.cpp `bettervramd-vmm` is synchronized with GitHub through `cab85e9`, including the corrected chat-template fixtures.
 - The local `config/default.toml` preference `api.enabled = true` remains an uncommitted local-only override; the committed default remains `false`.
 - The original stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch` backup remain untouched.
 
