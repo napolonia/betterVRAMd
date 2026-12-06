@@ -856,7 +856,7 @@ class BetterVRAMdAPI:
                     raise
                 except PermissionError as exc:
                     raise ApiRequestError(403, str(exc), code) from exc
-                except FileNotFoundError as exc:
+                except (FileNotFoundError, KeyError) as exc:
                     raise ApiRequestError(404, str(exc), code) from exc
                 except (ValueError, TypeError) as exc:
                     raise ApiRequestError(400, str(exc), code) from exc
