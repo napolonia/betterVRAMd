@@ -35,13 +35,11 @@
   }
 
   function normalize(error) {
-    if (error && (error.name === "AbortError" || error.name === "TimeoutError")) {
-      return error;
-    }
-    if (error && error.code && error.recovery) return error;
+    if (error && error.name === "AbortError") return error;
     if (error && error.name === "TimeoutError") {
       return makeError("request_timeout");
     }
+    if (error && error.code && error.recovery) return error;
     if (error instanceof TypeError) {
       return makeError("network_unavailable");
     }
