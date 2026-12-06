@@ -109,7 +109,7 @@ Remaining:
 
 ## Priority 5 — Local-first WebUI application experience
 
-<badge color="info">Approved; implementation not started</badge>
+<badge color="warning">Approved; first shell slice implemented, validation pending</badge>
 
 The current dashboard is an operational console with embedded chat. The approved product direction is a cohesive, local-first AI workspace with chat-oriented navigation, dedicated management views, and a compact global operational summary. This is a product/UI initiative; it does not imply that conversation persistence, a file library, or model tool execution already exists.
 
@@ -117,7 +117,7 @@ The current dashboard is an operational console with embedded chat. The approved
 
 **Implementation sequence:**
 
-1. **Application shell and navigation (first slice):** persistent frame and navigation for Chat, Models, Monitoring, and Settings; compact connection, active-model, and queue status; responsive layout; preserve all existing API semantics and operational controls.
+1. **Application shell and navigation (first slice):** implemented the persistent navigation and separate Chat, Models, Monitoring, and Settings views; retained the existing global connection/model/queue summary; added responsive navigation styling and a focused regression test. The test and browser acceptance remain unrun. Next, validate the shell and refine layout without changing API or inference semantics.
 2. **Conversation management:** explicit conversation identity and persistence, New chat, browsable/reopenable history, and reliable continuation. Keep conversation history distinct from scheduler/request diagnostics.
 3. **Library foundation:** local file registration and browsing, attachment to conversations, explicit type/size limits, retention and deletion behavior. Retrieval/indexing is a separate capability and must not be implied by file upload.
 4. **Tools/plugins foundation:** permissioned catalog and configuration, followed by a separately designed model-to-tool execution contract with resource scheduling, SLEEP/WAKE coordination, cancellation, timeouts, and provenance. Do not expose nonfunctional mock integrations as available tools.
