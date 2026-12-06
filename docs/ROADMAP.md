@@ -189,7 +189,7 @@ Replace generic browser/network messages such as `Failed to fetch` with a consis
 - Inspect/Estimate inline error panels show the formatter's title, server message, and recovery guidance.
 - Dashboard operation notices and model-discovery feedback now use the same formatter, including recovery guidance. Chat interruption text also includes the formatted explanation.
 - API response-body read failures are normalized as transport errors in both JSON and streaming request paths.
-- Local validation includes the latest API suite: **112 passed** on 2026-12-06. The Node streaming suite passed **3 tests**; syntax checks passed for streaming.js and app.js; Python compileall passed. The focused run did not load a model or use GPU inference.
+- Local validation on 2026-12-06: `tests/test_api_server.py` **122 passed in 60.76s** after the non-streaming default-model resolution fix. The Node streaming suite passed **3 tests**; syntax checks passed for streaming.js and app.js; Python compileall passed at the preceding checkpoint. These checks did not load a model or use GPU inference.
 
 **Remaining:**
 
