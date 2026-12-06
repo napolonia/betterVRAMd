@@ -53,7 +53,7 @@ This document is the current status source. A feature is not considered verified
 | GGML_CUDA_NO_POOL_VMM | Build- and component-test-verified; runtime allocation validation pending | Isolated CUDA 12.6 / GCC 13 build with `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`; complete llama-server and three VMM/component test targets built, and `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` all passed. Runtime temporary-pool selection and model-weight SLEEP/WAKE behaviour under this configuration remain unmeasured. |
 | llama-fit-params MMProj estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built and completed Qwen3.5 + mmproj no-allocation estimates at 8 and zero GPU layers; all 13 Python estimator tests passed. This does not replace runtime memory accounting. |
 
-## API error response contract — implementation in progress
+## API error response contract — implemented; browser offline acceptance pending
 
 - The HTTP API now includes a stable broad `error.code` alongside the existing safe `error.message` for handled error responses. Existing clients that read only `message` remain compatible.
 - Initial codes cover invalid requests, authentication/authorization, not found, method not allowed, conflicts, not implemented, internal errors, and a generic API fallback.
@@ -224,4 +224,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - JSON and static responses return the identifier in the `X-Request-ID` response header. JSON error envelopes include `error.request_id`; SSE responses return the header and streaming cancellation/failure events include `request_id`.
 - Unhandled JSON and streaming failures include the identifier in server logs. The frontend formatter preserves identifiers from API error envelopes, and dashboard notices display them for support/debugging.
 - Added API coverage for caller-supplied IDs, invalid-ID replacement, JSON error propagation, and SSE response headers; Node coverage verifies JSON/SSE error propagation.
-- Local validation of this request-correlation slice is pending. No model load or inference/GPU activity is required.
+- User validation on 2026-12-06: `tests/test_api_server.py` **112 passed** after the request-ID cancellation assertion was corrected. The preceding Node streaming suite passed **3 tests**; `node --check` passed for `streaming.js` and `app.js`; `compileall -q vramd` passed. No model load or inference/GPU activity was required.
+
+
+### SSE inference error sanitization — 2026-12-06
+
+- Unexpected streaming inference exceptions are logged with the request correlation ID but no longer returned verbatim to the client. The SSE error retains the stable `inference_failed` code and request ID, with a safe instruction to check application logs.
+- The API regression test now verifies that the internal exception text is absent from the SSE response and that the event request ID matches the response header.
+- Local validation is pending.
