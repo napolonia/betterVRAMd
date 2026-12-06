@@ -180,20 +180,21 @@ Inspect and Estimate now replace the previous detail panel immediately with an o
 
 Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
 
-**Initial backend contract implemented; validation and frontend work remain pending:**
+**Backend contract and initial shared frontend formatter implemented; current changes await local validation:**
 
 - HTTP error responses now include a stable broad `error.code` alongside the existing `error.message`, preserving the existing message field for compatibility.
-- Initial status categories include `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `not_implemented`, `internal_error`, and the generic `api_error` fallback.
-- `ApiRequestError` accepts an explicit code so domain-specific categories can be introduced incrementally without changing the HTTP response shape.
-- Regression assertions cover the not-found and unauthorized response codes. Execution of the updated API test module is pending.
+- Initial backend status categories include `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `not_implemented`, `internal_error`, and the generic `api_error` fallback. `ApiRequestError` accepts explicit codes for future domain-specific failures.
+- A shared browser formatter now maps known codes to a concise title and recovery instruction, and classifies network-unavailable, timeout, malformed-response, and interrupted-stream failures.
+- The regular JSON API wrapper and direct streaming chat request use the shared formatter. The SSE parser uses the same error contract for HTTP errors, error events, malformed events, and missing completion markers.
+- Inspect/Estimate inline error panels now show the formatter's title, server message, and recovery guidance.
+- Node regression coverage was added for HTTP/network/timeout/malformed categories and the stable interrupted-stream code. The latest local validation is pending.
 
 **Remaining:**
 
-- Define domain-specific codes for model discovery/registration, model loading, worker lifecycle, scheduling, resource-budget, cancellation, and persistence failures rather than relying only on broad HTTP status categories.
-- Keep a shared catalogue of user-facing title/message/recovery guidance, keyed by stable code rather than fragile exception text.
-- Update the frontend API wrapper and SSE path to use one formatter. Detect network failure, refused/unavailable API, timeout, malformed response, HTTP errors, and stream interruption separately.
-- Unknown errors must retain a useful fallback and a diagnostic/request identifier where available.
-- Tests should cover both API response errors and browser-level offline/server-unavailable states.
+- Introduce domain-specific backend codes for model discovery/registration, model loading, worker lifecycle, scheduling, resource-budget, cancellation, and persistence failures instead of relying only on broad HTTP status categories.
+- Apply consistent title/message/recovery rendering to all user-facing operation panels and notices, not only Inspect/Estimate and chat failures.
+- Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
+- Add a diagnostic/request identifier where available; unknown errors must retain a useful fallback without exposing sensitive internals.
 
 Acceptance: users can tell what failed, why it likely failed, and what action to take; technical details remain available for diagnosis without exposing internals unnecessarily.
 
