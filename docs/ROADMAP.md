@@ -109,7 +109,7 @@ Remaining:
 
 ## Priority 5 — Chat-first local WebUI workspace
 
-<badge color="warning">Approved; sidebar/top-bar redesign in implementation</badge>
+<badge color="warning">Source implemented; test and browser validation pending</badge>
 
 The WebUI is a local-first, single-user AI workspace centred on Chat. Chat is the default and primary surface; Models, Monitoring, Tools/Plugins, Library, and Settings temporarily occupy the main workspace area when selected from a persistent sidebar. The design is not a dashboard with several equally prominent destinations.
 
@@ -136,7 +136,7 @@ The WebUI is a local-first, single-user AI workspace centred on Chat. Chat is th
 - **Library:** a future local file registration/browsing and attachment surface with explicit type, size, retention, and deletion policy.
 
 **Implementation sequence:**
-1. **Chat-first application shell:** replace horizontal/equal-weight navigation with a persistent left sidebar; move the tagline and concise API/app/model/queue status into the top bar; make Chat the default full-width workspace; move existing Models, Monitoring, and Settings content into workspace destinations; add honest placeholders for future destinations. Preserve existing controls and API/inference semantics.
+1. **Chat-first application shell — source implemented:** replaced horizontal navigation with a persistent left sidebar; moved the tagline and concise API/app/model/queue status into the top bar; made Chat the default primary workspace; retained Models, Monitoring, and Settings as workspace destinations; added clearly labelled future-state Tools/Plugins and Library placeholders; wired New chat to the guarded in-memory reset; added desktop collapse and a mobile drawer. Focused regression test is authored but unrun; browser acceptance remains pending. Preserve existing controls and API/inference semantics.
 2. **Conversation management:** introduce explicit conversation identity and persistence, New chat, browsable/reopenable history, current-chat indication, rename/delete, and reliable continuation. Conversation history is distinct from scheduler/request diagnostics. Until this phase is implemented, New chat may use the existing in-memory reset and History must clearly indicate that saved conversations are not yet available.
 3. **Library foundation:** local file registration/browsing, attachment to conversations, explicit type/size limits, retention and deletion behavior. Retrieval/indexing is a separate capability and must not be implied by file upload.
 4. **Tools/plugins foundation:** permissioned catalog and configuration, followed by a separately designed model-to-tool execution contract with resource scheduling, SLEEP/WAKE coordination, cancellation, timeouts, and provenance.
