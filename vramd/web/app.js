@@ -734,11 +734,18 @@
       labels[progress?.stage] || "LOADING MODEL",
       name
     );
+    const completed = progress?.status === "completed" || progress?.stage === "ready";
+    const failed = progress?.status === "failed" || progress?.stage === "failed";
+    const messageClass = completed
+      ? "model-action-progress model-action-result"
+      : failed
+        ? "model-action-progress request-error"
+        : "chat-progress model-action-progress";
     addText(
       panel,
       "p",
       progress?.message || "Waiting for backend lifecycle status…",
-      "chat-progress model-action-progress"
+      messageClass
     );
   }
 
