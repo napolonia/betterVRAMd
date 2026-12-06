@@ -335,3 +335,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - This mirrors `VRAMDManager.update_config()` lifecycle guards and prevents the UI from advertising an edit as available when the backend must reject it.
 - User validation on 2026-12-06: `tests/test_dashboard_feedback.py` **11 passed in 0.08s**; `node --check vramd/web/app.js` passed.
 - This is source-contract and JavaScript syntax validation; it does not replace browser acceptance. No model was loaded and no GPU/inference activity was performed.
+
+### WebUI feedback requirements — 2026-12-06
+
+- The latest user feedback clarified the intended two-column top-bar structure (Application status/action and Active mode status/action), with Restart Application and conditional Unload controls beneath their respective columns.
+- Thinking must remain visible for every model; unsupported models show a disabled control with an explanatory separator/message, while capable models enable it.
+- VRAM policy must not impose an arbitrary, non-configurable application reserve. The user must be able to choose the desired headroom policy, including maximum technically feasible VRAM use; hardware, driver, allocator, model, and unavoidable runtime constraints remain real limits.
+- Additional WebUI requirements are recorded in Priority 6 of ROADMAP.md: accurate Settings ranges and Apply feedback, distinct Register/Load flows with backend-derived lifecycle progress, persistent Monitoring request details across polling, composer layout/keyboard refinements, safe top-bar restart/unload, and a right-side queue pane reusing the existing scheduler/request APIs.
+- These are requirements only. They are not implemented or browser-accepted by this entry. The next step is source-level investigation of configuration validation and the effective GPU placement budget before changing resource policy. No model load or GPU inference was performed.
+
