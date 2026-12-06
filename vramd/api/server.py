@@ -347,6 +347,72 @@ def _decode_attachment_data_url(value: Any) -> ImageInput:
     return image
 
 
+def _conversation_content_for_inference(
+    content: Any,
+    *,
+    conversation_id: str,
+    attachment_store: Any,
+    image_state: dict[str, int],
+) -> str | list[dict[str, object]]:
+    """Resolve persisted image references to verified, durable inference paths."""
+    if isinstance(content, str):
+        if not content.strip():
+            raise ApiRequestError(400, "Message content cannot be empty.")
+        return content
+    if not isinstance(content, list) or not content:
+        raise ApiRequestError(400, "Message content must be text or non-empty content parts.")
+
+    normalized: list[dict[str, object]] = []
+    text_parts: list[str] = []
+    has_image = False
+    for part in content:
+        if not isinstance(part, dict):
+            raise ApiRequestError(400, "Message content parts must be objects.")
+        if part.get("type") == "text":
+            if set(part) != {"type", "text"}:
+                raise ApiRequestError(400, "Text parts must contain only 'type' and 'text'.")
+            text = part.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise ApiRequestError(400, "Text parts must contain non-empty text.")
+            normalized.append({"type": "text", "text": text})
+            text_parts.append(text)
+            continue
+        if part.get("type") != "image_attachment":
+            raise ApiRequestError(400, "Conversation content supports only text and image attachments.")
+        if set(part) != {"type", "attachment_id", "mime_type", "size_bytes", "sha256"}:
+            raise ApiRequestError(400, "Image attachment reference has an invalid shape.")
+        if image_state["count"] >= DEFAULT_MAX_IMAGES:
+            raise ApiRequestError(400, f"At most {DEFAULT_MAX_IMAGES} images are allowed per request.")
+        try:
+            metadata, image = attachment_store.get_image_input(part["attachment_id"])
+        except (AttachmentNotFoundError, AttachmentStoreError, KeyError, TypeError, ValueError) as exc:
+            raise ApiRequestError(400, "A referenced image attachment is unavailable or invalid.") from exc
+        if metadata["conversation_id"] != conversation_id:
+            raise ApiRequestError(400, "Image attachment does not belong to this conversation.")
+        if any(
+            part.get(field) != metadata[field]
+            for field in ("mime_type", "size_bytes", "sha256")
+        ):
+            raise ApiRequestError(400, "Image attachment metadata does not match stored metadata.")
+        total_bytes = image_state["total_bytes"] + image.size_bytes
+        if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
+            raise ApiRequestError(
+                400,
+                f"Combined image data exceeds the {DEFAULT_MAX_TOTAL_IMAGE_BYTES}-byte request limit.",
+            )
+        image_state["count"] += 1
+        image_state["total_bytes"] = total_bytes
+        normalized.append(image.to_message_part())
+        has_image = True
+
+    if has_image:
+        return normalized
+    text_content = "".join(text_parts)
+    if not text_content.strip():
+        raise ApiRequestError(400, "Message content cannot be empty.")
+    return text_content
+
+
 def _json_value(value: Any) -> Any:
     """Convert manager snapshots into JSON-safe values."""
     if is_dataclass(value):
@@ -1274,8 +1340,12 @@ class BetterVRAMdAPI:
                     if not conversation_id or "/" in conversation_id:
                         raise ApiRequestError(400, "Invalid conversation ID.")
                     content = payload.get("content")
-                    if not isinstance(content, str) or not content.strip():
-                        raise ApiRequestError(400, "'content' must be a non-empty string.")
+                    if not isinstance(content, str) and not (
+                        isinstance(content, list) and content
+                    ):
+                        raise ApiRequestError(400, "'content' must be non-empty text or content parts.")
+                    if isinstance(content, str) and not content.strip():
+                        raise ApiRequestError(400, "'content' must be non-empty text or content parts.")
                     client_message_id = payload.get("client_message_id")
                     if (
                         not isinstance(client_message_id, str)
@@ -1332,6 +1402,7 @@ class BetterVRAMdAPI:
                                 if message["position"] <= existing["position"]
                             ]
                         history = []
+                        image_state = {"count": 0, "total_bytes": 0}
                         for message in history_messages:
                             role = message["role"]
                             if role not in {"system", "developer", "user", "assistant"}:
@@ -1342,18 +1413,41 @@ class BetterVRAMdAPI:
                                     saved_content = saved_content.get("partial_text", "")
                                 elif isinstance(saved_content.get("text"), str):
                                     saved_content = saved_content["text"]
-                            if not isinstance(saved_content, str):
+                            if role == "user":
+                                saved_content = _conversation_content_for_inference(
+                                    saved_content,
+                                    conversation_id=conversation_id,
+                                    attachment_store=owner.manager.attachment_store,
+                                    image_state=image_state,
+                                )
+                            elif not isinstance(saved_content, str):
                                 raise ApiRequestError(
                                     400,
-                                    "This conversation contains managed attachments or unsupported structured messages; multimodal turn submission is not enabled yet.",
+                                    "This conversation contains unsupported structured messages.",
                                 )
                             if role == "assistant" and not saved_content.strip():
                                 continue
                             history.append({"role": role, "content": saved_content})
                         if existing is None:
-                            history.append({"role": "user", "content": content})
+                            history.append({
+                                "role": "user",
+                                "content": _conversation_content_for_inference(
+                                    content,
+                                    conversation_id=conversation_id,
+                                    attachment_store=owner.manager.attachment_store,
+                                    image_state=image_state,
+                                ),
+                            })
                         elif not history or history[-1].get("content") != content:
-                            history.append({"role": "user", "content": content})
+                            history.append({
+                                "role": "user",
+                                "content": _conversation_content_for_inference(
+                                    content,
+                                    conversation_id=conversation_id,
+                                    attachment_store=owner.manager.attachment_store,
+                                    image_state=image_state,
+                                ),
+                            })
                         linked_messages = []
                         request = owner.manager.submit_request(
                             model_name=model_name,
