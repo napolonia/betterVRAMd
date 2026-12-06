@@ -321,3 +321,9 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - User pulled through `97f8c74` and ran `tests/test_api_server.py`: **124 passed in 61.78s**.
 - Confirms that streaming completions reject both a missing (`None`) and empty default-model value with a safe HTTP 400 before SSE headers are sent, without starting inference.
 - This run also retains coverage for the previously validated API error contract and default-model resolution/reuse paths. No model was loaded and no GPU/inference activity was performed.
+
+
+### Non-streaming Thinking cancellation — focused local validation — 2026-12-06
+
+- User pulled through `5f44dea` and ran `tests/test_manager_module_lifecycle.py -k cancelled_mid_thinking`: **1 passed, 52 deselected in 0.33s**.
+- Confirms that non-streaming reasoning-capable chat retains partial model-emitted reasoning when cancellation occurs before a final answer. The test uses mocked manager/backend components; no model was loaded and no GPU activity occurred.
