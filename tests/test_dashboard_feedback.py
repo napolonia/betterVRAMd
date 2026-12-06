@@ -35,6 +35,18 @@ def test_model_load_progress_uses_backend_stages_without_fake_percentages():
     assert "100%" not in app
 
 
+def test_model_actions_scroll_their_feedback_into_view():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'function scrollMessageIntoView(node)' in app
+    assert 'node.scrollIntoView({ behavior: "smooth", block: "center" });' in app
+    assert 'renderModelActionProgress(name, "load");' in app
+    assert 'scrollMessageIntoView(panel);' in app
+    assert 'scrollMessageIntoView(byId("notice"));' in app
+
+
 def test_model_load_terminal_progress_does_not_keep_the_processing_spinner():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
