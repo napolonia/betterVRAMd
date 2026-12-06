@@ -367,3 +367,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The Models view scans the configured directory on initial load, permits rescanning an entered directory, and registers only the selected candidate. Ambiguous projector matches are surfaced and require the manual registration path.
 - Added focused tests for API directory handling/no registration side effect, registry explicit-directory scanning, invalid and missing paths, and dashboard layout. Tests have not been run; browser acceptance remains pending because Desktop Commander is unavailable. No model was loaded, no inference was run, and no GPU operation occurred.
 - Implementation commits: 011aebb (HTML), 4749d5b (CSS), e5c854c (registry discovery), a8c088c (manager discovery), f468892 (API route), fe7ba10 (API test), 8a19454 (discovery UI behavior), 3da5c10 (registry test), cafa649 (initial scan), 5d8aea0 (hidden-state styling), 7bbf7e9 (projector ambiguity), 7670438 (ambiguity UI), 27364f0 (default directory handling), 363ea5d (validation error), 160cd0b (API side-effect assertion), and 8706339 (registry validation assertion), c4730c7 (discovery iteration cleanup), and 1fe39b5 (available-model summary).
+
+## 2026-12-06 — Configurable estimate margin and transparent VRAM policy
+
+- Exposed the betterVRAMd estimator safety multiplier as a validated session runtime setting, retaining the 1.15 default and allowing 1.0 for an uninflated estimate. The setting is propagated to the shared estimator used by model placement.
+- Kept the configured VRAM cap, minimum-free reserve, and runtime-overhead reserve independent and user-controlled. Settings now display the live budget calculation and effective safe allocation budget; hardware, driver, allocator, model-placement, and actual runtime constraints remain in force.
+- Corrected numeric input steps to reflect the actual schema instead of imposing arbitrary increments.
+- Added explicit pending/applying/applied/failed feedback for Settings Apply and stated that changes are session-only and affect future model loads; no TOML persistence was introduced.
+- Added focused estimator, manager, API, and dashboard regression coverage. Local execution and browser acceptance are pending. No model was loaded and no GPU inference was performed.
