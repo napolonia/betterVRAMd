@@ -207,17 +207,25 @@
       "Content-Type": "application/json",
     };
     if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
-    const response = await fetch("/v1/chat/completions", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ ...payload, stream: true }),
-      signal,
-    });
+    const errors = window.betterVRAMdErrors;
+    let response;
+    try {
+      response = await fetch("/v1/chat/completions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ...payload, stream: true }),
+        signal,
+      });
+    } catch (error) {
+      throw errors ? errors.normalize(error) : error;
+    }
     if (!response.ok) {
       const text = await response.text();
       let errorPayload = {};
       try { errorPayload = text ? JSON.parse(text) : {}; } catch {}
-      throw new Error(errorPayload?.error?.message || ("HTTP " + response.status));
+      throw errors
+        ? errors.fromResponse(response.status, errorPayload)
+        : new Error(errorPayload?.error?.message || ("HTTP " + response.status));
     }
     return window.betterVRAMdConsumeSSE(response, onToken, onEvent);
   }
@@ -662,7 +670,11 @@
       action === "inspect" ? "MODEL INSPECTION FAILED" : "RESOURCE PREFLIGHT FAILED",
       name
     );
-    addText(panel, "p", error.message || String(error), "request-error");
+    const normalized = window.betterVRAMdErrors
+      ? window.betterVRAMdErrors.normalize(error) : error;
+    if (normalized.title) addText(panel, "p", normalized.title, "eyebrow");
+    addText(panel, "p", normalized.message || String(normalized), "request-error");
+    if (normalized.recovery) addText(panel, "p", normalized.recovery, "muted");
     panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
