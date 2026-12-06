@@ -606,7 +606,7 @@
     );
     for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
     byId("config-lock-note").textContent = locked
-      ? "Stop the worker, unload its model and clear queued/running requests before editing worker settings."
+      ? "Stop the worker, unload active and retained sleeping workers, release cached mappings, and clear queued/running requests before editing worker settings."
       : "Ready to edit. Changes are session-only and apply to future model loads.";
   }
 
