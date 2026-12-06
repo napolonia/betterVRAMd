@@ -189,11 +189,11 @@ Replace generic browser/network messages such as `Failed to fetch` with a consis
 - Inspect/Estimate inline error panels show the formatter's title, server message, and recovery guidance.
 - Dashboard operation notices and model-discovery feedback now use the same formatter, including recovery guidance. Chat interruption text also includes the formatted explanation.
 - API response-body read failures are normalized as transport errors in both JSON and streaming request paths.
-- Local validation: Node streaming tests passed 3 tests; syntax checks passed for streaming.js and app.js; API tests passed 100 tests in 50.40s; dashboard feedback tests now pass **10 tests**. New domain-code API regression tests are pending local execution.
+- Local validation: Node streaming tests passed 3 tests; syntax checks passed for streaming.js and app.js; API tests passed 100 tests in 50.40s; dashboard feedback tests now pass **10 tests**. New domain-code API regression tests for manager/resource/scheduler status are pending local execution.
 
 **Remaining:**
 
-- Extend domain-specific backend codes to remaining worker lifecycle, scheduling, resource-budget, and persistence paths; discovery, registration, load/unload, model lookup/inspection/estimation, default-model, projector, request submit/cancel/retry, and configuration update now have operation-specific codes.
+- Extend domain-specific backend codes to remaining worker lifecycle, scheduling, resource-budget, and persistence paths; discovery, registration, load/unload, model lookup/inspection/estimation, default-model, projector, request submit/cancel/retry, configuration update, manager status, resource monitoring/budget, and scheduler status now have operation-specific codes.
 - Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
 - Add a diagnostic/request identifier where available; unknown errors must retain a useful fallback without exposing sensitive internals.
 
