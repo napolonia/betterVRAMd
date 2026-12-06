@@ -276,3 +276,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - This closes the earlier pending local-validation entries for API fallback sanitization, streaming/non-streaming default-model lookup sanitization, read-path domain codes, queue-worker diagnostic sanitization, and strict operational snapshot classification.
 - The first run exposed four stale assertions expecting HTTP 409 for unexpected `RuntimeError` failures on passive snapshot endpoints. Those expectations were corrected to HTTP 500 with the safe operation-failure message; the rerun passed all 121 tests.
 - Expected `RuntimeError` conflicts on mutating lifecycle operations remain HTTP 409. No model was loaded and no GPU/inference activity was required.
+
+
+### Non-streaming completion default-model resolution — 2026-12-06
+
+- Non-streaming chat/text completions now resolve an omitted model through the sanitized `default_model_lookup_failed` boundary before calling inference, then use that same resolved model for both execution and response metadata.
+- This prevents a completion from running successfully and then returning HTTP 500 because a second, post-inference default-model lookup failed. It also avoids starting inference when the initial default-model lookup fails.
+- Added a regression test asserting a failed lookup returns a sanitized 500 and leaves the manager inference call list empty.
+- Source and regression test are committed; local API-suite validation is pending. No model load or GPU activity is required.
