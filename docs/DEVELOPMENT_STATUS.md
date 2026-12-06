@@ -192,3 +192,10 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Streaming cancellation and inference-failure SSE events now include stable codes; the frontend catalogue provides corresponding recovery guidance.
 - Added API regression coverage for discovery, registration, and load errors, and updated SSE cancellation/failure assertions. These latest tests still need local execution.
 - Most recent confirmed local tests: dashboard feedback **10 passed**; streaming formatter tests **3 passed**; API baseline **100 passed** before this domain-code slice. No model was loaded or inference/GPU operation performed.
+
+
+### Operational status and resource-budget error codes — 2026-12-06
+
+- Extended the operation-specific API error contract to manager status, passive resource monitoring, resource-budget calculation, and scheduler status endpoints.
+- Added matching frontend recovery guidance and parametrized API regression coverage for all four endpoint failures.
+- Local validation of this latest slice is pending. The immediately preceding API/dashboard validation passed 113 tests; streaming formatter tests passed 3 tests.
