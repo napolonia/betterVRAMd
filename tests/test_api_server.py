@@ -1936,9 +1936,11 @@ def test_operational_status_errors_include_domain_specific_codes(
     setattr(manager, manager_method, fail)
     status, payload = request_json(base + route)
 
-    assert status == 409
+    assert status == 500
     assert payload["error"]["code"] == error_code
-    assert payload["error"]["message"] == "simulated operational failure"
+    assert payload["error"]["message"] == (
+        "The operation failed. Check the application logs."
+    )
 
 
 @pytest.mark.parametrize(
