@@ -28,16 +28,7 @@
         <p class="eyebrow">MANAGEMENT CONSOLE</p>
         <h1>Model operations, <span>without the guesswork.</span></h1>
         <p class="muted">Inspect resources, manage registered models and send requests through the BetterVRAMd manager.</p>
-      </div>
-      <form id="auth-form" class="auth-panel">
-        <label for="api-token">API bearer token <span>(if enabled)</span></label>
-        <div class="inline-field">
-          <input id="api-token" type="password" autocomplete="off" placeholder="Enter token">
-          <button class="button secondary" type="submit">Apply</button>
-        </div>
-        <small>Kept in this page's memory only; it is not saved.</small>
-      </form>
-    </section>
+      </div></section>
 
     <div id="notice" class="notice" role="status" hidden></div>
     <div id="manager-error" class="notice error" role="alert" hidden></div>
@@ -60,6 +51,91 @@
       </article>
     </section>
 
+    <nav class="view-nav" aria-label="Main navigation">
+      <button class="view-nav-item is-active" type="button" data-view-target="chat" aria-current="page">Chat</button>
+      <button class="view-nav-item" type="button" data-view-target="models">Models</button>
+      <button class="view-nav-item" type="button" data-view-target="monitoring">Monitoring</button>
+      <button class="view-nav-item" type="button" data-view-target="settings">Settings</button>
+    </nav>
+
+    <section id="view-chat" class="view-panel" data-view-panel="chat">
+      <section class="workspace-grid">
+      <article class="panel chat-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">INFERENCE</p><h2>Chat</h2></div>
+          <button id="clear-chat" class="button quiet" type="button">Clear</button>
+        </div>
+        <label class="model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
+        <label id="chat-thinking-wrap" class="chat-thinking-toggle" hidden>
+          <input id="chat-thinking" type="checkbox">
+          <span>Thinking</span>
+        </label>
+        <details class="chat-generation-settings">
+          <summary>Generation settings</summary>
+          <div class="chat-generation-grid">
+            <label>Max tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
+            <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
+            <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
+            <label id="chat-priority-wrap" hidden>Queue priority
+              <select id="chat-priority">
+                <option value="0">Normal</option>
+                <option value="1">High</option>
+                <option value="-1">Low</option>
+              </select>
+            </label>
+          </div>
+        </details>
+        <div id="chat-messages" class="chat-messages" aria-live="polite">
+          <div class="chat-empty">Select a model, then send a message to begin.</div>
+        </div>
+        <div class="chat-progress-row">
+          <p id="chat-status" class="chat-progress" role="status" aria-live="polite" hidden></p>
+          <button id="chat-cancel" class="button danger compact-button" type="button" hidden>Cancel queued request</button>
+        </div>
+        <p id="chat-context-note" class="chat-context-note" role="note" hidden></p>
+        <form id="chat-form" class="chat-form">
+          <div class="chat-input-column">
+            <textarea id="chat-input" rows="2" placeholder="Ask your model something…"></textarea>
+            <div class="chat-attachment-tools">
+              <label class="button secondary compact-button" for="chat-image-input">Attach images</label>
+              <input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+              <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
+            </div>
+            <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
+          </div>
+          <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
+        </form>
+        <p class="muted compact">Text-only turns stream as they are generated. Image turns use the bounded multimodal path and return when complete. JPEG, PNG and WebP are supported; audio input is not implemented. Multimodal retained SLEEP 2.0 remains subject to the existing safety restrictions.</p>
+      </article>
+      </section>
+    </section>
+
+    <section id="view-models" class="view-panel" data-view-panel="models" hidden>
+    <section class="panel models-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">MODEL REGISTRY</p><h2>Models</h2></div>
+        <div class="actions">
+          <button id="recover-worker" class="button danger" type="button" hidden>Recover retained worker</button>
+          <button id="refresh-button" class="button secondary" type="button">Refresh</button>
+        </div>
+      </div>
+      <form id="register-form" class="register-form">
+        <label>GGUF model path<input id="model-path" required placeholder="/path/to/model.gguf"></label>
+        <label>Multimodal projector <span class="muted">(optional)</span><input id="mmproj-path" placeholder="/path/to/mmproj.gguf"></label>
+        <button class="button primary" type="submit">Register model</button>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
+          <tbody id="models-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="muted compact residency-note">GPU memory usage above is device-wide telemetry. Per-worker VRAM allocation is not currently reported reliably by the backend.</p>
+      <div id="model-details" class="model-details" hidden></div>
+    </section>
+    </section>
+
+    <section id="view-monitoring" class="view-panel" data-view-panel="monitoring" hidden>
     <section class="resource-grid">
       <article class="panel">
         <div class="section-heading">
@@ -82,7 +158,20 @@
         <p class="muted compact" id="vram-budget">Safe allocation budget —</p>
       </article>
     </section>
+      <article class="panel queue-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">SCHEDULER</p><h2>Request queue</h2></div>
+          <span id="queue-pill" class="pill">0 requests</span>
+        </div>
+        <div id="queue-summary" class="queue-summary"></div>
+        <div id="requests-list" class="requests-list">
+          <p class="empty">No requests yet.</p>
+        </div>
+        <button id="load-older-requests" class="button secondary load-older" type="button" hidden>Load older requests</button>
+      </article>
+    </section>
 
+    <section id="view-settings" class="view-panel" data-view-panel="settings" hidden>
     <section class="panel config-panel">
       <div class="section-heading">
         <div><p class="eyebrow">RUNTIME SETTINGS</p><h2>Configuration</h2></div>
@@ -139,90 +228,19 @@
         </div>
       </form>
     </section>
-
-    <section class="panel models-panel">
-      <div class="section-heading">
-        <div><p class="eyebrow">MODEL REGISTRY</p><h2>Models</h2></div>
-        <div class="actions">
-          <button id="recover-worker" class="button danger" type="button" hidden>Recover retained worker</button>
-          <button id="refresh-button" class="button secondary" type="button">Refresh</button>
+      <section class="panel auth-settings-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">CONNECTION</p><h2>API access</h2></div>
         </div>
-      </div>
-      <form id="register-form" class="register-form">
-        <label>GGUF model path<input id="model-path" required placeholder="/path/to/model.gguf"></label>
-        <label>Multimodal projector <span class="muted">(optional)</span><input id="mmproj-path" placeholder="/path/to/mmproj.gguf"></label>
-        <button class="button primary" type="submit">Register model</button>
+      <form id="auth-form" class="auth-panel">
+        <label for="api-token">API bearer token <span>(if enabled)</span></label>
+        <div class="inline-field">
+          <input id="api-token" type="password" autocomplete="off" placeholder="Enter token">
+          <button class="button secondary" type="submit">Apply</button>
+        </div>
+        <small>Kept in this page's memory only; it is not saved.</small>
       </form>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
-          <tbody id="models-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
-        </table>
-      </div>
-      <p class="muted compact residency-note">GPU memory usage above is device-wide telemetry. Per-worker VRAM allocation is not currently reported reliably by the backend.</p>
-      <div id="model-details" class="model-details" hidden></div>
-    </section>
-
-    <section class="workspace-grid">
-      <article class="panel chat-panel">
-        <div class="section-heading">
-          <div><p class="eyebrow">INFERENCE</p><h2>Chat</h2></div>
-          <button id="clear-chat" class="button quiet" type="button">Clear</button>
-        </div>
-        <label class="model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
-        <label id="chat-thinking-wrap" class="chat-thinking-toggle" hidden>
-          <input id="chat-thinking" type="checkbox">
-          <span>Thinking</span>
-        </label>
-        <details class="chat-generation-settings">
-          <summary>Generation settings</summary>
-          <div class="chat-generation-grid">
-            <label>Max tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
-            <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
-            <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
-            <label id="chat-priority-wrap" hidden>Queue priority
-              <select id="chat-priority">
-                <option value="0">Normal</option>
-                <option value="1">High</option>
-                <option value="-1">Low</option>
-              </select>
-            </label>
-          </div>
-        </details>
-        <div id="chat-messages" class="chat-messages" aria-live="polite">
-          <div class="chat-empty">Select a model, then send a message to begin.</div>
-        </div>
-        <div class="chat-progress-row">
-          <p id="chat-status" class="chat-progress" role="status" aria-live="polite" hidden></p>
-          <button id="chat-cancel" class="button danger compact-button" type="button" hidden>Cancel queued request</button>
-        </div>
-        <p id="chat-context-note" class="chat-context-note" role="note" hidden></p>
-        <form id="chat-form" class="chat-form">
-          <div class="chat-input-column">
-            <textarea id="chat-input" rows="2" placeholder="Ask your model something…"></textarea>
-            <div class="chat-attachment-tools">
-              <label class="button secondary compact-button" for="chat-image-input">Attach images</label>
-              <input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
-              <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
-            </div>
-            <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
-          </div>
-          <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
-        </form>
-        <p class="muted compact">Text-only turns stream as they are generated. Image turns use the bounded multimodal path and return when complete. JPEG, PNG and WebP are supported; audio input is not implemented. Multimodal retained SLEEP 2.0 remains subject to the existing safety restrictions.</p>
-      </article>
-
-      <article class="panel queue-panel">
-        <div class="section-heading">
-          <div><p class="eyebrow">SCHEDULER</p><h2>Request queue</h2></div>
-          <span id="queue-pill" class="pill">0 requests</span>
-        </div>
-        <div id="queue-summary" class="queue-summary"></div>
-        <div id="requests-list" class="requests-list">
-          <p class="empty">No requests yet.</p>
-        </div>
-        <button id="load-older-requests" class="button secondary load-older" type="button" hidden>Load older requests</button>
-      </article>
+      </section>
     </section>
 
     <footer><span>betterVRAMd · Local-first model management</span><span id="last-updated">Not refreshed yet</span></footer>
