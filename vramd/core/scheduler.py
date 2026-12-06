@@ -232,8 +232,8 @@ class InferenceScheduler:
 
             return replace(request, messages=copy.deepcopy(request.messages))
 
-    def next_request(self) -> InferenceRequest | None:
-        """Retrieve the next queued request for execution."""
+    def next_request(self, request_id: int | None = None) -> InferenceRequest | None:
+        """Retrieve the next queued request, or claim a specific request."""
         with self._lock:
 
             # Enforce single-request execution.
@@ -242,6 +242,19 @@ class InferenceScheduler:
                 for request in self._requests.values()
             ):
                 return None
+
+            # Synchronous manager.run() must claim the request it just
+            # submitted even if a concurrent API submission has higher
+            # priority. Its stale heap entry is skipped by the normal path.
+            if request_id is not None:
+                request = self._requests.get(request_id)
+                if request is None or request.status != RequestStatus.QUEUED:
+                    return None
+                request.status = RequestStatus.RUNNING
+                request.phase = "preparing"
+                request.started_at = time.time()
+                request.phase_updated_at = request.started_at
+                return replace(request, messages=copy.deepcopy(request.messages))
 
             while self._queue:
                 _, _, request_id = heapq.heappop(self._queue)
