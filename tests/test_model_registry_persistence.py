@@ -412,3 +412,32 @@ def test_chat_capabilities_reject_toggle_without_reasoning_channel(tmp_path: Pat
             "supports_reasoning_channel": False,
             "supports_thinking_toggle": True,
         })
+
+
+def test_discover_accepts_an_explicit_directory_without_registering_models(tmp_path):
+    from vramd.models.registry import ModelRegistry
+
+    directory = tmp_path / "alternate-models"
+    directory.mkdir()
+    model = directory / "candidate.gguf"
+    model.write_bytes(b"gguf")
+    (directory / "mmproj-candidate.gguf").write_bytes(b"projector")
+    (directory / "mmproj-unrelated.gguf").write_bytes(b"projector")
+
+    registry = ModelRegistry(tmp_path / "default", tmp_path / "registry.json")
+    discovered = registry.discover(directory=directory)
+
+    assert discovered == [model.resolve()]
+    assert registry.models == {}
+
+
+def test_discover_rejects_missing_or_non_directory_paths(tmp_path):
+    from vramd.models.registry import ModelRegistry
+
+    registry = ModelRegistry(tmp_path / "default", tmp_path / "registry.json")
+    with pytest.raises(FileNotFoundError):
+        registry.discover(directory=tmp_path / "missing")
+    file_path = tmp_path / "not-a-directory.gguf"
+    file_path.write_text("not a directory", encoding="utf-8")
+    with pytest.raises(NotADirectoryError):
+        registry.discover(directory=file_path)
