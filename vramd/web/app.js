@@ -634,6 +634,20 @@
     return panel;
   }
 
+  function renderModelActionProgress(name, action) {
+    const isInspect = action === "inspect";
+    const panel = renderModelDetailsHeading(
+      byId("model-details"),
+      isInspect ? "INSPECTING MODEL" : "ESTIMATING RESOURCES",
+      name
+    );
+    const message = isInspect
+      ? "Reading model metadata and checking projector compatibility…"
+      : "Calculating RAM/VRAM placement and resource requirements…";
+    addText(panel, "p", message, "chat-progress model-action-progress");
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   function renderModelActionError(name, action, error) {
     const panel = renderModelDetailsHeading(
       byId("model-details"),
@@ -1083,6 +1097,9 @@
     button.disabled = true;
     if (action === "inspect" || action === "estimate") {
       button.textContent = action === "inspect" ? "Inspecting…" : "Estimating…";
+      // Replace the previous result immediately so stale details cannot be
+      // mistaken for the result of the operation currently being requested.
+      renderModelActionProgress(name, action);
     }
     try {
       if (action === "inspect") {
