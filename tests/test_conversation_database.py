@@ -1,6 +1,7 @@
 """Tests for durable SQLite conversation and message storage."""
 
 import sqlite3
+import time
 from pathlib import Path
 
 import pytest
@@ -151,6 +152,7 @@ def test_link_message_to_request_survives_reopen(tmp_path: Path):
 def test_conversation_list_is_updated_and_paginated(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     first = database.create_conversation("First")
+    time.sleep(0.002)
     second = database.create_conversation("Second")
     database.append_message(second["id"], "user", "A message")
 
