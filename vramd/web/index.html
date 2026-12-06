@@ -12,51 +12,60 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="betterVRAMd home">
-      <span class="brand-mark">V</span>
-      <span><strong>betterVRAMd</strong><small>Local model control plane</small></span>
-    </a>
-    <div class="connection">
-      <span id="connection-dot" class="dot"></span>
-      <span id="connection-label">Connecting…</span>
+    <div class="topbar-brand">
+      <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Toggle navigation" aria-expanded="true" aria-controls="app-sidebar">☰</button>
+      <a class="brand" href="/" aria-label="betterVRAMd home">
+        <span class="brand-mark">V</span>
+        <span><strong>betterVRAMd</strong><small>Model Operations, without the guesswork.</small></span>
+      </a>
+    </div>
+    <div class="topbar-status" aria-label="Application status">
+      <div class="status-chip api-status">
+        <span class="status-label">API</span>
+        <span class="connection"><span id="connection-dot" class="dot"></span><span id="connection-label">Connecting…</span></span>
+      </div>
+      <div class="status-chip">
+        <span class="status-label">APP</span>
+        <strong id="app-state" class="status-value">—</strong>
+        <small id="app-version" class="status-detail">Waiting for API</small>
+      </div>
+      <div class="status-chip model-status">
+        <span class="status-label">ACTIVE MODEL</span>
+        <strong id="active-model" class="status-value truncate">None</strong>
+        <small id="model-state" class="status-detail">No model active</small>
+      </div>
+      <div class="status-chip queue-status">
+        <span class="status-label">QUEUE</span>
+        <strong id="queue-count" class="status-value">0</strong>
+        <small id="queue-detail" class="status-detail">0 running · 0 queued</small>
+      </div>
     </div>
   </header>
 
-  <main class="layout">
-    <section class="intro">
-      <div>
-        <p class="eyebrow">MANAGEMENT CONSOLE</p>
-        <h1>Model operations, <span>without the guesswork.</span></h1>
-        <p class="muted">Inspect resources, manage registered models and send requests through the BetterVRAMd manager.</p>
-      </div></section>
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar" id="app-sidebar" aria-label="Workspace navigation">
+      <button id="new-chat" class="new-chat-button" type="button"><span aria-hidden="true">＋</span> New chat</button>
+      <div class="sidebar-section">
+        <p class="sidebar-heading">History</p>
+        <div id="conversation-history" class="conversation-history">
+          <p class="sidebar-empty">Saved conversations will appear here. Conversation history is not available yet.</p>
+        </div>
+      </div>
+      <nav class="sidebar-nav" aria-label="Workspace">
+        <p class="sidebar-heading">Workspace</p>
+        <button class="sidebar-nav-item is-active" type="button" data-view-target="chat" aria-current="page"><span class="nav-glyph" aria-hidden="true">◉</span> Current chat</button>
+        <button class="sidebar-nav-item" type="button" data-view-target="models"><span class="nav-glyph" aria-hidden="true">▤</span> Models</button>
+        <button class="sidebar-nav-item" type="button" data-view-target="monitoring"><span class="nav-glyph" aria-hidden="true">▥</span> Monitoring</button>
+        <button class="sidebar-nav-item" type="button" data-view-target="tools"><span class="nav-glyph" aria-hidden="true">⌘</span> Tools / Plugins <span class="nav-future">Soon</span></button>
+        <button class="sidebar-nav-item" type="button" data-view-target="library"><span class="nav-glyph" aria-hidden="true">▧</span> Library <span class="nav-future">Soon</span></button>
+        <button class="sidebar-nav-item" type="button" data-view-target="settings"><span class="nav-glyph" aria-hidden="true">⚙</span> Settings</button>
+      </nav>
+      <p class="sidebar-footer">Local workspace</p>
+    </aside>
 
-    <div id="notice" class="notice" role="status" hidden></div>
-    <div id="manager-error" class="notice error" role="alert" hidden></div>
-
-    <section class="metrics" aria-label="Application overview">
-      <article class="metric-card">
-        <div class="metric-heading"><span>APPLICATION</span><span class="metric-icon">◈</span></div>
-        <strong id="app-state" class="metric-value">—</strong>
-        <small id="app-version" class="muted">Waiting for API</small>
-      </article>
-      <article class="metric-card">
-        <div class="metric-heading"><span>ACTIVE MODEL</span><span class="metric-icon">▤</span></div>
-        <strong id="active-model" class="metric-value truncate">None</strong>
-        <small id="model-state" class="muted">No model active</small>
-      </article>
-      <article class="metric-card">
-        <div class="metric-heading"><span>QUEUE</span><span class="metric-icon">⇄</span></div>
-        <strong id="queue-count" class="metric-value">0</strong>
-        <small id="queue-detail" class="muted">0 running · 0 queued</small>
-      </article>
-    </section>
-
-    <nav class="view-nav" aria-label="Main navigation">
-      <button class="view-nav-item is-active" type="button" data-view-target="chat" aria-current="page">Chat</button>
-      <button class="view-nav-item" type="button" data-view-target="models">Models</button>
-      <button class="view-nav-item" type="button" data-view-target="monitoring">Monitoring</button>
-      <button class="view-nav-item" type="button" data-view-target="settings">Settings</button>
-    </nav>
+    <main class="layout">
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="manager-error" class="notice error" role="alert" hidden></div>
 
     <section id="view-chat" class="view-panel" data-view-panel="chat">
       <section class="workspace-grid">
@@ -243,7 +252,24 @@
       </section>
     </section>
 
+    <section id="view-tools" class="view-panel" data-view-panel="tools" hidden>
+      <section class="panel placeholder-panel">
+        <p class="eyebrow">WORKSPACE</p>
+        <h2>Tools / Plugins</h2>
+        <p class="muted">A permissioned tool catalog and model-to-tool execution are planned for a later phase. No executable integrations are available in this view yet.</p>
+      </section>
+    </section>
+
+    <section id="view-library" class="view-panel" data-view-panel="library" hidden>
+      <section class="panel placeholder-panel">
+        <p class="eyebrow">WORKSPACE</p>
+        <h2>Library</h2>
+        <p class="muted">Local file registration, conversation attachments, retention controls, and retrieval are planned for a later phase. No persistent file library is available yet.</p>
+      </section>
+    </section>
+
     <footer><span>betterVRAMd · Local-first model management</span><span id="last-updated">Not refreshed yet</span></footer>
   </main>
+  </div>
 </body>
 </html>
