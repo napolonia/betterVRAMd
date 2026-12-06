@@ -694,12 +694,12 @@ class BetterVRAMdAPI:
                         )
                     else:
                         logger.info("Streaming API inference cancelled: %s", exc)
-                        write_data({"error": {"message": str(exc)}})
+                        write_data({"error": {"code": "request_cancelled", "message": str(exc)}})
                         write_done()
                 except Exception as exc:
                     logger.exception("Streaming API inference failed")
                     if not state["disconnected"]:
-                        write_data({"error": {"message": str(exc)}})
+                        write_data({"error": {"code": "inference_failed", "message": str(exc)}})
                         write_done()
                 finally:
                     if not state["disconnected"]:
