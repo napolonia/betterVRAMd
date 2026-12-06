@@ -618,7 +618,7 @@ def test_streaming_completion_handles_cancellation_without_error_log(api_server,
 
     def cancel_run(**kwargs):
         manager.run_calls.append(kwargs)
-        raise InferenceCancelledError("Inference request was cancelled.")
+        raise InferenceCancelledError("private cancellation detail")
 
     manager.run = cancel_run
     request = urllib.request.Request(
@@ -648,6 +648,7 @@ def test_streaming_completion_handles_cancellation_without_error_log(api_server,
             "request_id": request_id,
         }
     }
+    assert "private cancellation detail" not in body
     assert "Streaming API inference failed" not in caplog.text
 
 
