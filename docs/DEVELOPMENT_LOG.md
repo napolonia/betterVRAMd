@@ -2,6 +2,12 @@
 
 This is a concise milestone history, not a copy of every exploratory note. Exact current status belongs in DEVELOPMENT_STATUS.md; active work belongs in ROADMAP.md.
 
+## 2026-12-06 — Monitoring request-detail persistence
+
+- Fixed the request-list refresh path that replaced all Monitoring rows and discarded native expanded-detail state.
+- The selected detail is now tracked by request ID, restored after each render, and remains the only expanded request when another is selected. Closing it clears the selection.
+- Added a dashboard regression test. Local test execution and browser acceptance are pending.
+
 ## 2026-12-06 — Backend-derived model-load progress
 
 - Kept the existing Register/Load separation: discovery and registration remain metadata-only; loading remains an explicit managed-worker lifecycle operation.
