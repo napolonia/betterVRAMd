@@ -39,6 +39,7 @@ _RUNTIME_EDITABLE_CONFIG_FIELDS = frozenset({
     "max_ram_mb",
     "memory_reserve_mb",
     "runtime_overhead_reserve_mb",
+    "estimate_safety_multiplier",
     "max_retained_sleeping_workers",
     "worker_startup_timeout_seconds",
     "worker_request_timeout_seconds",
@@ -102,6 +103,7 @@ class VRAMdManager:
         self.memory_estimator = ModelMemoryEstimator(
             context_size=self.config.context_size,
             parallel_requests=self.config.worker_max_parallel_requests,
+            safety_margin=self.config.estimate_safety_multiplier,
         )
 
         self.layer_selector = ModelLayerSelector(
@@ -1207,6 +1209,7 @@ class VRAMdManager:
             self.metadata_inspector.config = validated
             self.budget_calculator.config = validated
             self.memory_estimator.context_size = validated.context_size
+            self.memory_estimator.safety_margin = validated.estimate_safety_multiplier
 
             logger.info(
                 "Updated runtime configuration settings: %s",
