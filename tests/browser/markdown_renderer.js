@@ -48,10 +48,19 @@
   check("blockquote", Boolean(fixture.querySelector("blockquote")));
   check("fenced code", Boolean(fixture.querySelector("pre code.language-python")));
   check("raw HTML is not interpreted", fixture.querySelectorAll("script, img").length === 0);
+  check("raw HTML did not execute", window.__markdownPwned !== true);
   check("unsafe URL is not retained", !Array.from(fixture.querySelectorAll("a")).some(a => /^javascript:/i.test(a.getAttribute("href") || "")));
   const external = Array.from(fixture.querySelectorAll("a")).find(a => a.href === "https://example.com/");
   check("external links are isolated", Boolean(external && external.target === "_blank" && /noopener/.test(external.rel)));
   check("Markdown images do not initiate remote loads", fixture.querySelectorAll("img").length === 0);
+
+  const asciiTarget = document.createElement("div");
+  if (renderer) renderer.render(asciiTarget, "Model | State\\n------+------\\nQwen  | Ready");
+  check("plain ASCII table remains plain text", !asciiTarget.querySelector("table"));
+
+  const restoredTarget = document.createElement("div");
+  if (renderer) renderer.render(restoredTarget, markdown);
+  check("restored message can use the same structured renderer", Boolean(restoredTarget.querySelector("table th") && restoredTarget.querySelector("pre code")));
 
   const streamTarget = document.createElement("div");
   const stream = renderer && renderer.createStreamRenderer(streamTarget);
