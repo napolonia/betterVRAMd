@@ -308,3 +308,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Delivery is explicitly phased: application shell/navigation first; conversation persistence second; local file library third; permissioned tool execution fourth; accessibility and polish thereafter.
 - Clarified that scheduler request history is not a conversation store, file upload is not retrieval, and a tools/plugins UI is not evidence of executable integrations.
 - No source code or runtime behavior changed in this documentation decision. No tests, builds, model loads, inference, or GPU activity were performed.
+
+
+## 2026-12-06 — WebUI application shell implementation
+
+- Reorganized the existing dashboard into Chat, Models, Monitoring, and Settings views without removing the existing chat, model-management, resource, queue, configuration, or API-token controls.
+- Added client-side view switching, active-navigation accessibility state, remembered last-view preference, and responsive navigation styling. View switching hides rather than recreates panels, preserving in-progress DOM state when moving between views.
+- Added a focused Python source-regression test for view coverage and retention of the existing control surfaces.
+- Implementation commits: `a0e522b` (HTML), `d7d635f` (navigation behavior), `5b59627` (styles), and `cec2310` (regression test).
+- Source implementation is committed on `vmm-sleep-wake`; the new test and browser acceptance have not been run because Desktop Commander is unavailable. No model was loaded, no inference was run, and no GPU operation occurred.
