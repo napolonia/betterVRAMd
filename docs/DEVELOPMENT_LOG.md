@@ -348,3 +348,14 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Defined the backend boundary: scan only an explicitly selected/configured directory, return supported GGUF metadata, exclude mmproj files as standalone models, and never register/load during scanning.
 - Additional discovery-path persistence and changing model_directory require a deliberate persistent configuration contract; the runtime-session settings endpoint must not silently write config files.
 - Documentation decision recorded; source implementation follows separately.
+
+## 2026-12-06 — Composer, settings, and model discovery refinement implemented
+
+- Moved the existing model-capability-gated Thinking checkbox into the prompt composer controls.
+- Added a compact Tools menu with an explicit unavailable state; it does not pretend executable tool integrations exist.
+- Replaced the Settings grid with vertically grouped explanatory rows while preserving existing setting IDs, validation, runtime lock behavior, and session-only scope.
+- Added backend GGUF discovery: configured model_directory is the default; an explicitly entered alternate directory can also be scanned. The registry validates directory paths, excludes projector GGUFs from standalone model results, and filters symlinked GGUF entries whose resolved parent escapes the selected directory.
+- Added manager/API discovery metadata (filename, full path, size, associated projector, registration state and ambiguous-projector warning). Scanning does not register or load models; the user explicitly selects Register. Manual full-path registration remains available under Advanced.
+- The Models view scans the configured directory on initial load, permits rescanning an entered directory, and registers only the selected candidate. Ambiguous projector matches are surfaced and require the manual registration path.
+- Added focused tests for API directory handling/no registration side effect, registry explicit-directory scanning, invalid and missing paths, and dashboard layout. Tests have not been run; browser acceptance remains pending because Desktop Commander is unavailable. No model was loaded, no inference was run, and no GPU operation occurred.
+- Implementation commits: 011aebb (HTML), 4749d5b (CSS), e5c854c (registry discovery), a8c088c (manager discovery), f468892 (API route), fe7ba10 (API test), 8a19454 (discovery UI behavior), 3da5c10 (registry test), cafa649 (initial scan), 5d8aea0 (hidden-state styling), 7bbf7e9 (projector ambiguity), 7670438 (ambiguity UI), 27364f0 (default directory handling), 363ea5d (validation error), 160cd0b (API side-effect assertion), and 8706339 (registry validation assertion).
