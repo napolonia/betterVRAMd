@@ -54,6 +54,17 @@
   check("external links are isolated", Boolean(external && external.target === "_blank" && /noopener/.test(external.rel)));
   check("Markdown images do not initiate remote loads", fixture.querySelectorAll("img").length === 0);
 
+  const sanitizerTarget = document.createElement("div");
+  const unsafeFragment = window.DOMPurify.sanitize(
+    '<p onclick="window.__markdownPwned=true">safe<img src=x onerror="window.__markdownPwned=true"><a href="javascript:window.__markdownPwned=true">unsafe</a><script>window.__markdownPwned=true</script></p>',
+    { ALLOWED_TAGS: ["p", "a"], ALLOWED_ATTR: ["href"], RETURN_DOM_FRAGMENT: true }
+  );
+  sanitizerTarget.appendChild(unsafeFragment);
+  check("sanitizer removes dangerous elements and event attributes",
+    sanitizerTarget.querySelectorAll("script, img, [onclick], [onerror]").length === 0);
+  check("sanitizer removes unsafe URL schemes",
+    !sanitizerTarget.querySelector("a") || !sanitizerTarget.querySelector("a").hasAttribute("href"));
+
   const asciiTarget = document.createElement("div");
   if (renderer) renderer.render(asciiTarget, "Model | State\\n------+------\\nQwen  | Ready");
   check("plain ASCII table remains plain text", !asciiTarget.querySelector("table"));
