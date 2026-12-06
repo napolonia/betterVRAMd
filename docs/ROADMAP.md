@@ -285,9 +285,10 @@ Place **Restart Application** under the Application column and **Unload** under 
 2. Correct Settings ranges/options and apply feedback; add focused backend/API/UI regression tests.
 3. Implement Register/Load separation and backend-derived lifecycle progress/error states.
 4. Preserve Monitoring request details across refresh.
-5. Refine the Chat composer, including persistent capability-aware Thinking, model selector placement, keyboard behavior, and sizing.
-6. Implement the two-column top-bar actions with safe restart/unload behavior.
-7. Add the right-side Queue pane using the existing request system.
+5. Implement safe structured Markdown rendering for assistant output, including streaming and restored history, then complete the documented browser security/rendering acceptance.
+6. Refine the Chat composer, including persistent capability-aware Thinking, model selector placement, keyboard behavior, and sizing.
+7. Implement the two-column top-bar actions with safe restart/unload behavior.
+8. Add the right-side Queue pane using the existing request system.
 
 Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. No model load or GPU inference is required for the initial source-level investigation and UI implementation.
 
