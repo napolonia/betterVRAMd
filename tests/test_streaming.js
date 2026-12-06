@@ -36,10 +36,13 @@ async function testIncrementalSSEParsingAcrossArbitraryChunks() {
 
 async function testSSEErrorEventIsRaised() {
   const response = responseFromChunks([
-    'data: {"error":{"message":"generation failed"}}\n\n',
+    'data: {"error":{"message":"generation failed","request_id":"stream-trace"}}\n\n',
     "data: [DONE]\n\n",
   ]);
-  await assert.rejects(consumeSSE(response, () => {}), /generation failed/);
+  await assert.rejects(
+    consumeSSE(response, () => {}),
+    (error) => error.message === "generation failed" && error.requestId === "stream-trace",
+  );
 }
 
 async function testMissingDoneMarkerIsRejected() {
@@ -77,6 +80,15 @@ test("shared API error formatter classifies HTTP, network, timeout, and malforme
   assert.equal(conflict.code, "conflict");
   assert.equal(conflict.message, "worker is retained");
   assert.match(conflict.recovery, /current status/);
+
+  const correlated = fromResponse(500, {
+    error: {
+      code: "internal_error",
+      message: "Internal server error",
+      request_id: "trace-123",
+    },
+  });
+  assert.equal(correlated.requestId, "trace-123");
 
   const unauthorized = fromResponse(401, {
     error: { code: "unauthorized", message: "Unauthorized" },
