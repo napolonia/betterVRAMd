@@ -208,3 +208,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Full betterVRAMd Python suite: 410 passed. Node request-history/SSE suite: 11 passed. Python compileall and dashboard JavaScript syntax checks passed.
 - Custom CUDA llama-server built with CUDA 12.6 / SM 6.1; the llama.cpp chat-template capability target passed switchable, fixed-mode, and non-reasoning cases.
 - Browser preference acceptance and live-model behavior remain pending; no model was loaded and no inference or GPU acceptance was attempted.
+
+
+## 2026-12-06 — Thinking dashboard regression guard follow-up
+
+- Strengthened the existing dashboard Thinking test to guard per-model localStorage loading/saving, capability gating, and propagation of the selected Thinking value into chat requests.
+- Ran the focused dashboard feedback tests on Commander: **3 passed**.
+- Attempted a no-model browser acceptance run using the available Puppeteer package, but its configured Chrome 158 binary was absent from the Puppeteer cache. No browser acceptance result is claimed; the model-free browser check remains pending until a browser executable is available.
+- No model was loaded, no inference was run, and no GPU operation was performed.
