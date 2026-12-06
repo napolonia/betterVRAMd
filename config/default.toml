@@ -22,6 +22,7 @@ cache_directory = "~/.cache/vramd"
 log_directory = "~/.local/share/vramd/logs"
 registry_file = "~/.local/share/vramd/models.json"
 conversation_database_file = "~/.local/share/vramd/conversations.sqlite3"
+attachment_directory = "~/.local/share/vramd/attachments"
 runtime_directory = "/tmp/vramd"
 config_directory = "~/projects/betterVRAMd/config"
 
