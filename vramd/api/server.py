@@ -844,10 +844,17 @@ class BetterVRAMdAPI:
                     requests = sorted(
                         requests,
                         key=lambda item: (
-                            item.get("created_at", 0)
-                            if isinstance(item, dict)
-                            else getattr(item, "created_at", 0)
-                        ) or 0,
+                            (
+                                item.get("created_at", 0)
+                                if isinstance(item, dict)
+                                else getattr(item, "created_at", 0)
+                            ) or 0,
+                            (
+                                item.get("request_id", 0)
+                                if isinstance(item, dict)
+                                else getattr(item, "request_id", 0)
+                            ) or 0,
+                        ),
                         reverse=True,
                     )
                     total = len(requests)
