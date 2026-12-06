@@ -195,7 +195,6 @@ Replace generic browser/network messages such as `Failed to fetch` with a consis
 
 - Introduce domain-specific backend codes for model discovery/registration, model loading, worker lifecycle, scheduling, resource-budget, cancellation, and persistence failures instead of relying only on broad HTTP status categories.
 - Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
-- Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
 - Add a diagnostic/request identifier where available; unknown errors must retain a useful fallback without exposing sensitive internals.
 
 Acceptance: users can tell what failed, why it likely failed, and what action to take; technical details remain available for diagnosis without exposing internals unnecessarily.
