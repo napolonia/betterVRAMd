@@ -57,10 +57,15 @@ VRAMD_GPU_OFFLOAD=0.5
 | \`gpu.minimum_free_vram_mb\` | \`minimum_free_vram_mb\` | \`512\` | Minimum free VRAM reserve. |
 | \`memory.max_ram_mb\` | \`max_ram_mb\` | \`4096\` | Maximum managed RAM budget. |
 | \`memory.reserve_mb\` | \`memory_reserve_mb\` | \`2048\` | Host RAM reserve that should remain available. |
-| \`memory.runtime_overhead_reserve_mb\` | \`runtime_overhead_reserve_mb\` | \`512\` | Additional capacity reserved for graph/workspace and runtime allocations. |
+| \`memory.runtime_overhead_reserve_mb\` | \`runtime_overhead_reserve_mb\` | \`512\` | User-selected headroom subtracted from both RAM and VRAM budgets. It is not a measurement of actual runtime allocations. |
+| \`memory.estimate_safety_multiplier\` | \`estimate_safety_multiplier\` | \`1.15\` | Multiplies betterVRAMd's own estimated weights, KV, recurrent state and auxiliary memory. 1.15 adds 15%; 1.0 disables this estimate margin. It does not account for runtime buffers/graph workspace. |
 | \`memory.warm_cache_enabled\` | \`warm_cache_enabled\` | \`true\` | Allows optional model-file page warming where implemented. It does not guarantee residency. |
 | \`memory.allow_memory_locking\` | \`allow_memory_locking\` | \`false\` | Memory locking remains disabled by default. |
 | \`memory.cache_strategy\` | \`cache_strategy\` | \`mmap\` | Model-file mapping strategy. Current default is read-only mmap. |
+
+The current VRAM admission budget is calculated as max(0, min(max_vram_mb, currently_free_vram_mb - minimum_free_vram_mb) - runtime_overhead_reserve_mb). Both minimum_free_vram_mb and runtime_overhead_reserve_mb are user-selected policy reserves; set either to zero to remove that reserve. A high max_vram_mb removes the configured cap as a practical limit, but does not override physical free memory, device/driver/allocator constraints, model placement requirements, or actual runtime allocations. The same runtime-overhead reserve is also subtracted from the RAM budget.
+
+The estimate safety multiplier applies to betterVRAMd's own model-memory estimates used by placement admission. A value of 1.0 adds no estimate margin; lowering the multiplier does not make the estimate a runtime measurement and does not remove real computation buffers, graph/workspace allocations or other runtime overhead. The supplementary llama-fit-params output remains a separate estimate.
 
 The RAM budget is not a promise that Linux will retain file-backed pages. The application owns its mmap handles; the operating system owns page-cache residency and reclaim decisions.
 
