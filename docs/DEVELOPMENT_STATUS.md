@@ -165,3 +165,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 7. Projector controls have mock-browser acceptance and the persisted Qwen3.5 mmproj was used by the real worker. Dashboard-driven projector editing, model switching, and failed-recovery confirmations still need live UI acceptance.
 8. The dashboard Cancel button itself remains mock-tested; API-level active and stream cancellation passed against the real worker.
 9. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
+
+
+### Shared actionable dashboard error feedback — 2026-12-06
+
+- Local validation of the backend error contract and shared frontend formatter: Node streaming tests **3 passed**; JavaScript syntax checks passed for streaming.js and app.js; tests/test_api_server.py **100 passed in 50.40s**.
+- Extended the shared formatter to dashboard notices and model-discovery feedback, including title, original technical message, and recovery guidance. Chat interruption text now uses the same formatted explanation.
+- Normalized response-body read failures in both JSON and streaming requests, not only initial fetch() failures.
+- Added a dashboard source-contract regression test for shared error feedback. Its execution is pending.
+- Browser-level offline/server-unavailable acceptance remains pending. No model was loaded and no inference/GPU operation was performed.
