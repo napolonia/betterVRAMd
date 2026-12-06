@@ -270,3 +270,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a dashboard regression assertion and verified in headless Chrome that a cached-only model with no active worker still has projector editing disabled.
 - Dashboard feedback tests: **4 passed**; browser mock acceptance passed for cached-mapping gating, projector set/clear/cancel, and request-history pagination. No model was loaded, no inference was run, and no GPU operation was performed.
 - Implementation commits: `5b56a33` and `f4ed9bd`.
+
+
+## 2026-12-06 — Current implementation and documentation reconciliation
+
+- Reconciled the active roadmap and development status against the latest `vmm-sleep-wake` implementation, including projector-control guards, request-history ordering/pagination, and headless Chrome mock acceptance.
+- Recorded betterVRAMd source baseline `f4ed9bd` and retained llama.cpp source baseline `e21f560`; the custom fork's chat-template validation documentation is recorded at `cab85e9`.
+- Corrected the project status: the per-model worker pool with one awake model and retained sleeping workers is implemented; Thinking, projector controls, and request-history pagination have browser mock acceptance; live model/template and multimodal hardware acceptance remain outstanding.
+- Distinguished the 410-test full-suite result from later targeted tests; a full-suite rerun on `f4ed9bd` is not claimed.
+- Deprecated legacy documents were excluded from the review. No source code, configuration, local checkout, model, or GPU state was changed; this documentation-only reconciliation did not run tests or builds.
