@@ -153,3 +153,19 @@ The WebUI is a local-first, single-user AI workspace centred on Chat. Chat is th
 - Simultaneous inference with multiple models awake. The current contract is one awake model with retained sleeping workers; revisit only as a separately scoped architectural feature.
 
 Future exploratory concepts belong in FUTURE_IDEAS.md, not in the active implementation checklist.
+
+
+
+### Chat composer controls, settings clarity, and model discovery refinement
+
+The next UX slice refines the chat-first shell without changing inference semantics:
+
+- Move the model-capability-aware Thinking toggle into a compact composer control row beside the prompt. It remains hidden/disabled when the selected model does not advertise per-request thinking-toggle support.
+- Add a compact Tools menu in the composer for tool availability and opt-in selection. Until a permissioned tool execution backend exists, this must be an honest non-executable/empty state; do not imply that model tool calling works.
+- Rework Settings into vertically stacked, clearly separated rows. Each setting has a human-readable name, a concise description of its purpose/effect, and its control. Group related settings, retain the current runtime validation/locking rules, and make session-only scope explicit.
+- Make the configured `model_directory` the default model-discovery location. The Models view should scan it and present discovered main GGUF files as selectable entries for registration, excluding projector files from the main-model list and showing associated projectors where discoverable.
+- Allow the user to enter or add another directory and scan it explicitly, showing discovered files and allowing selection/registration. Keep manual full-path registration as an advanced fallback.
+- Directory discovery is a backend operation: the browser sends a user-selected directory to the local API; the backend validates that it exists and is a directory, enumerates supported GGUF files safely, and returns metadata only. It must not load a model, register files automatically, or expose arbitrary filesystem browsing.
+- Persisting additional search directories and changing the configured default model directory require an explicit configuration persistence design. Do not silently write configuration files from a session-only settings API.
+
+**Acceptance:** Thinking appears in the composer and respects model capability; Tools menu accurately reports that executable tools are not yet available; settings are readable as explanatory rows without losing existing controls or validation; configured default model directory can be scanned; alternate explicitly entered directories can be scanned; model selection registers only the chosen GGUF; projector files are not offered as standalone models; manual path entry remains available; no scan loads a model or consumes GPU resources.
