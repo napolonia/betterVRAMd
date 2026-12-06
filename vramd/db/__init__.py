@@ -1,13 +1,13 @@
 """Persistence services for betterVRAMd."""
 
-from vramd.db.database import (
+from vramd.db.attachments import (\n    AttachmentNotFoundError,\n    AttachmentStore,\n    AttachmentStoreError,\n)\nfrom vramd.db.database import (
     ConversationDatabase,
     ConversationDatabaseError,
     ConversationNotFoundError,
 )
 
 __all__ = [
-    "ConversationDatabase",
+    "AttachmentNotFoundError",\n    "AttachmentStore",\n    "AttachmentStoreError",\n    "ConversationDatabase",
     "ConversationDatabaseError",
     "ConversationNotFoundError",
 ]
