@@ -449,3 +449,35 @@ def test_discover_returns_empty_when_default_directory_is_missing(tmp_path: Path
     registry = ModelRegistry(tmp_path / "not-created", tmp_path / "registry.json")
 
     assert registry.discover() == []
+
+
+def test_discover_finds_nested_models_and_excludes_nested_projectors(tmp_path: Path):
+    root = tmp_path / "workspace"
+    nested = root / "huggingface-repo" / "model-folder"
+    nested.mkdir(parents=True)
+    model = nested / "actual-model.gguf"
+    model.write_bytes(b"model")
+    (nested / "mmproj-actual-model-BF16.gguf").write_bytes(b"projector")
+    (root / "top-level.gguf").write_bytes(b"top")
+
+    registry = ModelRegistry(tmp_path / "default", tmp_path / "registry.json")
+
+    assert registry.discover(directory=root) == [
+        (root / "top-level.gguf").resolve(),
+        model.resolve(),
+    ]
+    assert registry.models == {}
+
+
+def test_discover_does_not_follow_symlinked_files_outside_selected_root(tmp_path: Path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    outside = tmp_path / "outside.gguf"
+    outside.write_bytes(b"outside")
+    inside = root / "inside.gguf"
+    inside.write_bytes(b"inside")
+    (root / "external-link.gguf").symlink_to(outside)
+
+    registry = ModelRegistry(tmp_path / "default", tmp_path / "registry.json")
+
+    assert registry.discover(directory=root) == [inside.resolve()]
