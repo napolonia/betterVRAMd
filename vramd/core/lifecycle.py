@@ -227,13 +227,15 @@ class LifecycleController:
         """Load or wake a registered model without submitting inference."""
         with self._lock:
             self.registry.get(name)
-            return self.prepare_model_for_inference(
-                name=name,
-                budget=budget,
-                gpu=gpu,
-                force=force,
-                progress_callback=progress_callback,
-            )
+            options = {
+                "name": name,
+                "budget": budget,
+                "gpu": gpu,
+                "force": force,
+            }
+            if callable(progress_callback):
+                options["progress_callback"] = progress_callback
+            return self.prepare_model_for_inference(**options)
 
     def _cache_model(self, name: str):
         """Create a temporary read-only mapping for inference."""
