@@ -282,6 +282,8 @@ The persistent top bar should retain two clearly separated status/control column
 
 Place **Restart Application** under the Application column and **Unload** under the Active mode column when a model is loaded. Restart must confirm intent and safely handle active work; Unload must use the existing lifecycle API and reflect the real transition. Keep status text and controls visually associated with their respective columns.
 
+**Implementation note:** the top-bar two-column layout and guarded Unload action are implemented. Unload is hidden without an active model and disabled while requests are queued/running. Restart is deliberately disabled: the current application exposes no process-supervisor/restart contract, and reloading the browser or restarting only the manager would falsely claim to restart the application. A safe process-level restart requires an explicit supervisor contract and lifecycle design.
+
 ### Queue workspace
 
 - Add a Queue control that opens a right-side queue pane.
@@ -297,7 +299,7 @@ Place **Restart Application** under the Application column and **Unload** under 
 5. **Source implemented; automated validation pending:** preserve the selected Monitoring request-detail identity and expanded native `<details>` panel across background request-list refreshes. The UI now retains the selected request ID, restores only that panel after rendering, and closes it only when the user closes it or selects another request. A focused regression test was added.
 6. **Completed and browser-accepted:** safe structured Markdown rendering for assistant output, including streaming and restored history. The standalone headless Chrome fixture passed all **17 checks**, including semantic tables, Markdown elements, stream completion, and unsafe HTML/URL handling. Preserve the local-only vendored dependencies and sanitizer policy.
 7. **Partially browser-accepted; composer sizing refinement added:** the model selector sits in the bottom composer toolbar beside Tools; Thinking remains visible and is disabled with an explanation when unsupported; Enter submits and Shift+Enter inserts a newline. Browser checks confirmed these behaviours. User feedback identified that the prompt did not auto-grow and Send stretched with manual resizing; the follow-up now auto-grows the prompt to a capped height and keeps Send compact and fixed-size. Focused validation and a second browser check are pending.
-8. Implement the two-column top-bar actions with safe restart/unload behavior.
+8. **Partially implemented; local validation pending:** two-column top-bar status/control layout and guarded active-model Unload action are implemented. Restart remains disabled pending an application-supervisor contract; see the implementation note above.
 9. Add the right-side Queue pane using the existing request system.
 
 Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. Model-load progress API tests use mocks; no model load or GPU inference is required.
