@@ -1,0 +1,258 @@
+"""Tests for durable SQLite conversation and message storage."""
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from vramd.db import (
+    ConversationDatabase,
+    ConversationDatabaseError,
+    ConversationNotFoundError,
+)
+from vramd.core.config import VRAMdConfig
+
+
+def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
+    database_file = tmp_path / "state" / "db" / "conversations.sqlite3"
+
+    database = ConversationDatabase(database_file)
+
+    assert database.database_file == database_file
+    assert database_file.is_file()
+    with sqlite3.connect(database_file) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert {"conversations", "messages"} <= tables
+
+
+def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    first = ConversationDatabase(database_file)
+    conversation = first.create_conversation("Persistent chat")
+    user_message = first.append_message(
+        conversation["id"],
+        "user",
+        "Hello",
+        client_message_id="client-1",
+    )
+    first.append_message(
+        conversation["id"],
+        "assistant",
+        {"text": "Hello back", "reasoning": "A short greeting."},
+        request_id=42,
+    )
+
+    restored = ConversationDatabase(database_file).get_conversation(
+        conversation["id"]
+    )
+
+    assert restored["title"] == "Persistent chat"
+    assert [message["role"] for message in restored["messages"]] == [
+        "user",
+        "assistant",
+    ]
+    assert restored["messages"][0]["id"] == user_message["id"]
+    assert restored["messages"][1]["content"] == {
+        "text": "Hello back",
+        "reasoning": "A short greeting.",
+    }
+    assert restored["messages"][1]["request_id"] == "42"
+
+
+def test_messages_keep_structured_multimodal_content_as_json(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    content = [
+        {"type": "text", "text": "Describe this image"},
+        {
+            "type": "image_attachment",
+            "attachment_id": "attachment-1",
+            "media_type": "image/png",
+        },
+    ]
+
+    saved = database.append_message(conversation["id"], "user", content)
+    restored = database.get_conversation(conversation["id"])
+
+    assert saved["content"] == content
+    assert restored["messages"][0]["content"] == content
+
+
+def test_message_positions_are_monotonic_and_conversation_order_is_stable(
+    tmp_path: Path,
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+
+    first = database.append_message(conversation["id"], "user", "First")
+    second = database.append_message(conversation["id"], "assistant", "Second")
+    third = database.append_message(conversation["id"], "user", "Third")
+
+    assert [first["position"], second["position"], third["position"]] == [0, 1, 2]
+    assert [
+        message["id"]
+        for message in database.get_conversation(conversation["id"])["messages"]
+    ] == [first["id"], second["id"], third["id"]]
+
+
+def test_client_message_id_makes_append_idempotent(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+
+    first = database.append_message(
+        conversation["id"], "user", "Same message", client_message_id="send-1"
+    )
+    retry = database.append_message(
+        conversation["id"], "user", "Same message", client_message_id="send-1"
+    )
+
+    assert retry["id"] == first["id"]
+    assert len(database.get_conversation(conversation["id"])["messages"]) == 1
+
+
+def test_reusing_client_message_id_for_different_content_is_rejected(
+    tmp_path: Path,
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    database.append_message(
+        conversation["id"], "user", "Original", client_message_id="send-1"
+    )
+
+    with pytest.raises(ValueError, match="different content"):
+        database.append_message(
+            conversation["id"], "user", "Changed", client_message_id="send-1"
+        )
+
+
+def test_link_message_to_request_survives_reopen(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation()
+    message = database.append_message(conversation["id"], "user", "Prompt")
+
+    linked = database.link_message_to_request(
+        conversation["id"], message["id"], 123
+    )
+    restored = ConversationDatabase(database_file).get_conversation(
+        conversation["id"]
+    )
+
+    assert linked["request_id"] == "123"
+    assert restored["messages"][0]["request_id"] == "123"
+
+
+def test_conversation_list_is_updated_and_paginated(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    first = database.create_conversation("First")
+    second = database.create_conversation("Second")
+    database.append_message(second["id"], "user", "A message")
+
+    page = database.list_conversations(limit=1, offset=0)
+
+    assert page["pagination"] == {
+        "limit": 1,
+        "offset": 0,
+        "total": 2,
+        "has_more": True,
+    }
+    assert page["data"][0]["id"] == second["id"]
+    assert page["data"][0]["message_count"] == 1
+    assert first["id"] != second["id"]
+
+
+def test_title_update_persists(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation()
+
+    updated = database.update_title(conversation["id"], "Renamed")
+    restored = ConversationDatabase(database_file).get_conversation(
+        conversation["id"]
+    )
+
+    assert updated["title"] == "Renamed"
+    assert restored["title"] == "Renamed"
+
+
+def test_deleting_conversation_cascades_to_messages(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation()
+    database.append_message(conversation["id"], "user", "Will be deleted")
+
+    assert database.delete_conversation(conversation["id"]) is True
+    assert database.delete_conversation(conversation["id"]) is False
+    with pytest.raises(ConversationNotFoundError):
+        ConversationDatabase(database_file).get_conversation(conversation["id"])
+
+
+def test_missing_conversation_and_message_links_raise_not_found(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+
+    with pytest.raises(ConversationNotFoundError):
+        database.get_conversation("missing")
+    with pytest.raises(ConversationNotFoundError):
+        database.update_title("missing", "Title")
+    with pytest.raises(ConversationNotFoundError):
+        database.append_message("missing", "user", "Prompt")
+    with pytest.raises(ConversationNotFoundError):
+        database.link_message_to_request("missing", "missing", 1)
+
+
+@pytest.mark.parametrize(
+    ("role", "content"),
+    [
+        ("tool", "Not supported"),
+        ("user", object()),
+        ("user", {"value": float("nan")}),
+    ],
+)
+def test_invalid_message_role_or_content_is_rejected(
+    tmp_path: Path, role, content
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+
+    with pytest.raises((TypeError, ValueError)):
+        database.append_message(conversation["id"], role, content)
+
+
+def test_invalid_titles_and_pagination_are_rejected(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+
+    with pytest.raises(ValueError):
+        database.create_conversation(" " * 2)
+    with pytest.raises(ValueError):
+        database.update_title(conversation["id"], "x" * 201)
+    with pytest.raises(ValueError):
+        database.list_conversations(limit=0)
+    with pytest.raises(ValueError):
+        database.list_conversations(offset=-1)
+
+
+def test_newer_unknown_schema_is_not_opened_for_writes(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    with sqlite3.connect(database_file) as connection:
+        connection.execute("PRAGMA user_version = 999")
+
+    with pytest.raises(ConversationDatabaseError, match="newer than this application"):
+        ConversationDatabase(database_file)
+
+    with sqlite3.connect(database_file) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 999
+
+
+def test_default_database_path_is_in_application_data_directory():
+    config = VRAMdConfig()
+
+    assert config.conversation_database_file == (
+        Path.home() / ".local/share/vramd/conversations.sqlite3"
+    )
