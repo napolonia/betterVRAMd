@@ -13,7 +13,7 @@ from vramd.core.budget import ResourceBudgetCalculator
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.lifecycle import LifecycleController
 from vramd.core.logging import configure_logging
-from vramd.db import ConversationDatabase
+from vramd.db import AttachmentStore, ConversationDatabase
 from vramd.core.scheduler import (
     InferenceRequest,
     InferenceScheduler,
@@ -84,6 +84,7 @@ class VRAMdManager:
         self._active_cancel_callback = None
         self._conversation_database: ConversationDatabase | None = None
         self._conversation_database_lock = threading.Lock()
+        self._attachment_store: AttachmentStore | None = None
 
         self.components: dict[str, ManagedComponent] = {}
         self._started_components: list[str] = []
@@ -158,6 +159,17 @@ class VRAMdManager:
                     self.config.conversation_database_file
                 )
             return self._conversation_database
+
+    @property
+    def attachment_store(self) -> AttachmentStore:
+        """Return the lazily initialized managed image attachment store."""
+        with self._conversation_database_lock:
+            if self._attachment_store is None:
+                self._attachment_store = AttachmentStore(
+                    self.config.attachment_directory,
+                    self.conversation_database,
+                )
+            return self._attachment_store
 
     def register_component(
         self,
