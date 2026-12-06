@@ -38,13 +38,14 @@
     api_error: ["The API request failed.", "Check the application status and logs, then retry."]
   };
 
-  function makeError(code, message, status) {
+  function makeError(code, message, status, requestId) {
     const guidance = ERROR_GUIDANCE[code] || ERROR_GUIDANCE.api_error;
     const error = new Error(message || guidance[0]);
     error.code = code in ERROR_GUIDANCE ? code : "api_error";
     error.title = guidance[0];
     error.recovery = guidance[1];
     if (Number.isInteger(status)) error.status = status;
+    if (typeof requestId === "string" && requestId) error.requestId = requestId;
     return error;
   }
 
@@ -52,7 +53,7 @@
     const apiError = payload && payload.error && typeof payload.error === "object"
       ? payload.error : {};
     const code = typeof apiError.code === "string" ? apiError.code : "api_error";
-    return makeError(code, apiError.message || ("HTTP " + status), status);
+    return makeError(code, apiError.message || ("HTTP " + status), status, apiError.request_id);
   }
 
   function normalize(error) {
