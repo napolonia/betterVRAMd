@@ -25,7 +25,7 @@ The following work is implemented and has recorded validation:
 6. Automated Thinking validation: full Python suite **410 passed** at the recorded validation baseline; Node request-history/SSE suites **11 passed**; Python compileall and dashboard JavaScript syntax checks passed; custom CUDA llama-server built; `test-chat-template` passed switchable, fixed-reasoning and non-reasoning cases.
 7. Headless Chrome Thinking acceptance against a mock API: capability gating, default-off behavior, per-model preference isolation and reload persistence, request propagation, and separate reasoning/final rendering verified. No model was loaded.
 8. Headless Chrome dashboard acceptance against a stateful mock API: projector association set/clear/cancel, cached-mapping and worker-state guards, load/unload control transitions, and request-history pagination across 50 + 5 records verified. Pagination ordering is deterministic by descending `created_at`, then descending `request_id`.
-10. Live acceptance on the Qwen3.5-4B model and matching BF16 mmproj: managed text inference, SSE/browser incremental rendering, queued/active/request-scoped cancellation, Thinking separation and history restoration, fresh-load and post-WAKE image inference, repeated multimodal SLEEP/WAKE, and explicit unload were exercised. The latest full Python suite passed **419 tests**; Node request-history/SSE suites passed **11 tests**.
+9. Live acceptance on the Qwen3.5-4B model and matching BF16 mmproj: managed text inference, SSE/browser incremental rendering, queued/active/request-scoped cancellation, Thinking separation and history restoration, fresh-load and post-WAKE image inference, repeated multimodal SLEEP/WAKE, and explicit unload were exercised. The latest full Python suite passed **419 tests**; Node request-history/SSE suites passed **11 tests**.
 
 These checks include source, mock, build, estimate, live text, live Thinking, live queue/cancellation, live browser rendering, and controlled multimodal hardware evidence. Priority 2 remains partially accepted only for insufficient-VRAM projector recovery/quarantine and separate MTMD memory accounting.
 
@@ -107,11 +107,29 @@ Remaining:
 3. Exercise the dashboard Cancel control against a live worker; API-level active and stream cancellation have passed.
 4. Keep the final full-suite and Node evidence current as subsequent dashboard changes land.
 
+## Priority 5 — Local-first WebUI application experience
+
+<badge color="info">Approved; implementation not started</badge>
+
+The current dashboard is an operational console with embedded chat. The approved product direction is a cohesive, local-first AI workspace with chat-oriented navigation, dedicated management views, and a compact global operational summary. This is a product/UI initiative; it does not imply that conversation persistence, a file library, or model tool execution already exists.
+
+**Constraints:** single-user local application; no accounts or SaaS infrastructure. The browser remains a client of the betterVRAMd API/manager and must not own worker processes or bypass lifecycle/resource controls. Keep everyday chat uncluttered and expose advanced controls in dedicated views.
+
+**Implementation sequence:**
+
+1. **Application shell and navigation (first slice):** persistent frame and navigation for Chat, Models, Monitoring, and Settings; compact connection, active-model, and queue status; responsive layout; preserve all existing API semantics and operational controls.
+2. **Conversation management:** explicit conversation identity and persistence, New chat, browsable/reopenable history, and reliable continuation. Keep conversation history distinct from scheduler/request diagnostics.
+3. **Library foundation:** local file registration and browsing, attachment to conversations, explicit type/size limits, retention and deletion behavior. Retrieval/indexing is a separate capability and must not be implied by file upload.
+4. **Tools/plugins foundation:** permissioned catalog and configuration, followed by a separately designed model-to-tool execution contract with resource scheduling, SLEEP/WAKE coordination, cancellation, timeouts, and provenance. Do not expose nonfunctional mock integrations as available tools.
+5. **Polish:** accessible keyboard navigation, responsive behavior, and consistent loading/empty/error states.
+
+**Acceptance for the first slice:** all existing dashboard functions remain available; navigation switches views without losing active chat/request state; global status remains accurate; no model is loaded and no inference semantics are changed by the UI shell.
+
 ## Deferred / explicitly out of current scope
 
 - Image-bearing SSE. Keep image requests on the non-streaming path until image inference, cancellation, projector capability, and lifecycle behavior are accepted.
 - Audio/video input and transcription; these need separate transport, model-capability, and resource-accounting design.
-- Remote image URLs, tool/function calling, and full OpenAI API parity.
+- Remote image URLs, tool/function calling, and full OpenAI API parity. Tool execution is a later approved WebUI phase, not part of the first shell/navigation slice.
 - MTMD-native VMM backup/restore. The current correctness strategy destroys and reloads MTMD on WAKE.
 - Simultaneous inference with multiple models awake. The current contract is one awake model with retained sleeping workers; revisit only as a separately scoped architectural feature.
 
