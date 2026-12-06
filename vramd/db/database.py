@@ -483,6 +483,20 @@ class ConversationDatabase:
             connection.commit()
         return self._message(row)
 
+    def get_message_by_request(self, request_id: str | int) -> dict[str, Any] | None:
+        """Find the persisted user message associated with a scheduler request."""
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM messages
+                WHERE request_id = ? AND role = 'user'
+                ORDER BY position
+                LIMIT 1
+                """,
+                (str(request_id),),
+            ).fetchone()
+        return self._message(row) if row is not None else None
+
     def link_message_to_request(
         self,
         conversation_id: str,
