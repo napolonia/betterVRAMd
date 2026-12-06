@@ -247,14 +247,17 @@ def test_resource_model_queue_and_config_endpoints(api_server):
     estimate = request_json(base + "/v1/models/demo/estimate")[1]
     assert estimate["estimated_vram_mb"] == 1500
     assert request_json(base + "/v1/models/demo/inspect")[1]["architecture"] == "mock"
-    api._worker_last_error = "queue worker failed unexpectedly"
+    api._worker_last_error = "private scheduler traceback and filesystem details"
     api._worker_last_error_code = "queue_worker_execution_failed"
     api._worker_last_error_at = 123.0
     queue = request_json(base + "/v1/queue")[1]
     assert queue["queued"] == 0
     assert queue["worker_enabled"] is False
     assert queue["worker_running"] is False
-    assert queue["worker_error"] == "queue worker failed unexpectedly"
+    assert queue["worker_error"] == (
+        "Queue worker encountered an unexpected error. Check the application logs."
+    )
+    assert "private scheduler traceback" not in queue["worker_error"]
     assert queue["worker_error_code"] == "queue_worker_execution_failed"
     assert queue["worker_error_at"] == 123.0
     assert request_json(base + "/v1/requests")[1]["data"] == []
