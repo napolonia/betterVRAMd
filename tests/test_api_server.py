@@ -1708,3 +1708,51 @@ def test_model_discovery_endpoint_rejects_multiple_directory_values(api_server):
 
     assert status == 400
     assert "at most one" in payload["error"]["message"]
+
+
+
+def test_manager_operation_errors_include_domain_specific_codes(api_server):
+    manager, _, base = api_server
+
+    def fail_discovery(directory=None):
+        raise RuntimeError("discovery backend unavailable")
+
+    manager.discover_models = fail_discovery
+    status, payload = request_json(base + "/v1/models/discover")
+    assert status == 409
+    assert payload["error"]["code"] == "model_discovery_failed"
+    assert payload["error"]["message"] == "discovery backend unavailable"
+
+
+def test_model_registration_errors_include_domain_specific_codes(api_server):
+    manager, _, base = api_server
+
+    def fail_registration(path, mmproj_path=None):
+        raise FileNotFoundError("model file does not exist")
+
+    manager.register_model = fail_registration
+    status, payload = request_json(
+        base + "/v1/models",
+        method="POST",
+        payload={"path": "/models/missing.gguf"},
+    )
+    assert status == 404
+    assert payload["error"]["code"] == "model_registration_failed"
+    assert payload["error"]["message"] == "model file does not exist"
+
+
+def test_model_loading_errors_include_domain_specific_codes(api_server):
+    manager, _, base = api_server
+
+    def fail_load(name=None, gpu=None, force=False):
+        raise RuntimeError("worker failed to start")
+
+    manager.load_model = fail_load
+    status, payload = request_json(
+        base + "/v1/models/load",
+        method="POST",
+        payload={"name": "demo"},
+    )
+    assert status == 409
+    assert payload["error"]["code"] == "model_load_failed"
+    assert payload["error"]["message"] == "worker failed to start"
