@@ -286,7 +286,7 @@ Place **Restart Application** under the Application column and **Unload** under 
 
 ### Queue workspace
 
-**Source implemented; local automated validation and browser acceptance pending.**
+**Completed and browser-accepted.** The user confirmed the drawer's appearance and behavior; local validation passed `node --check vramd/web/app.js` and the focused dashboard/API suite (**144 passed**).
 
 - The top-bar Queue control opens a right-side pane with a backdrop, close button, Escape handling, and responsive sizing.
 - The pane reuses the existing polled request snapshots and request renderer. It prioritizes all queued/running requests, then shows the 10 most recent terminal requests; full paginated history remains in Monitoring.
