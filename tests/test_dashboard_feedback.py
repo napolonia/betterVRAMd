@@ -57,7 +57,9 @@ def test_dashboard_projector_actions_and_request_pagination_are_guarded():
 
     # Projector associations can only be edited when no worker/mapping remains.
     assert 'model.mmproj_path ? "Change projector" : "Set projector"' in app
-    assert "status.active_model || status.worker_running || status.worker_tracked || state === \"cleanup_required\"" in app
+    assert "model.cached" in app
+    assert "model.worker_retained" in app
+    assert "state === \"cleanup_required\"" in app
     assert 'if (nextPath === null) return;' in app
     assert "const path = nextPath.trim() || null;" in app
     assert 'method: "PATCH"' in app
