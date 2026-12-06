@@ -61,12 +61,12 @@ The earlier post-WAKE image failure has now been superseded by successful live a
 5. Explicit unload stopped the worker and returned reported GPU memory to 0 MiB.
 6. A controlled low-budget image request was rejected with HTTP 409 before worker startup; GPU use remained 0 MiB. Restoring the runtime budget allowed the same image request to succeed. This verifies admission-level fail-closed behavior and recovery, not quarantine during projector reconstruction.
 
-**Source-level regression coverage added (mock-only; execution pending):**
+**Source-level regression coverage added and executed (mock-only):**
 
 - A retained worker whose WAKE fails during the projector/MTMD reconstruction phase is quarantined. After replacement placement passes resource admission, the lifecycle now explicitly unloads that quarantined worker before starting a replacement. This closes a pool-managed recovery gap: the previous fallback only recognized workers still marked sleeping, while a failed WAKE changes the worker state to failed/quarantined.
 - `test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker` covers quarantine, process cleanup, pool removal, mapping release, and replacement-load handoff.
 - `test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping` verifies fail-closed behavior when process shutdown cannot be confirmed: worker ownership and the model mapping remain tracked, and replacement loading is blocked.
-- These mock tests do not substitute for injecting a real llama.cpp MTMD reconstruction failure on hardware.
+- Both focused tests were executed on 2026-12-06: **2 passed, 38 deselected in 3.04s**. This confirms the manager-side quarantine, cleanup, mapping ownership, and replacement gating logic under controlled mocks. It does not substitute for injecting a real llama.cpp MTMD reconstruction failure on hardware.
 
 **Still required:**
 
@@ -78,18 +78,16 @@ Observed on the tested GTX 1050 configuration: approximately 2,477 MiB device me
 
 ## Priority 3 — Validate optional CUDA temporary-pool isolation
 
-<badge color="warning">Source compiled; full validation pending</badge>
+<badge color="warning">Build and component tests passed; runtime allocation validation pending</badge>
 
 `GGML_CUDA_NO_POOL_VMM` selects the legacy temporary CUDA pool while retaining custom model-weight VMM. It must not be confused with `GGML_CUDA_NO_VMM`, which disables the model-weight VMM path.
 
-After WSL GPU-PV/DXG recovery and explicit authorization:
+**Build and component-test validation completed on 2026-12-06** in the isolated `build-cuda-no-pool-vmm` directory using CUDA 12.6, GCC 13, and `CMAKE_CUDA_ARCHITECTURES=61`, with `GGML_CUDA=ON`, `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`, and `LLAMA_BUILD_TESTS=ON`. The complete `llama-server` target and the three relevant tests built successfully; `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` all passed.
 
-1. Reconfigure and build the complete llama-server target with `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`.
-2. Run `test-cuda-vmm` and `test-cuda-vmm-fault` where the device/runtime permits.
-3. Verify ordinary temporary allocations use the legacy pool while model-weight SLEEP/WAKE still releases/restores VRAM.
-4. Record the exact CMake configuration, build result, and runtime evidence.
+**Still required:**
 
-The production CUDA objects previously compiled and the fault test linked under this option, but the test execution blocked in uninterruptible WSL DXG I/O. No runtime pass is claimed.
+1. Verify during runtime that ordinary temporary allocations use the legacy pool while model-weight SLEEP/WAKE still releases/restores VRAM.
+2. Record runtime allocation behaviour under controlled conditions. No inference/runtime allocation pass is claimed.
 
 ## Priority 4 — Finish remaining dashboard and operational acceptance
 
