@@ -201,6 +201,30 @@ class ConversationDatabase:
             raise ValueError("Message content must contain valid JSON values.") from exc
 
     @staticmethod
+    def _attachment_ids(content: Any) -> set[str]:
+        found: set[str] = set()
+
+        def visit(value: Any) -> None:
+            if isinstance(value, dict):
+                if value.get("type") == "image_attachment":
+                    attachment_id = value.get("attachment_id")
+                    if (
+                        not isinstance(attachment_id, str)
+                        or len(attachment_id) != 32
+                        or any(char not in "0123456789abcdef" for char in attachment_id)
+                    ):
+                        raise ValueError("Image attachment reference has an invalid ID.")
+                    found.add(attachment_id)
+                for item in value.values():
+                    visit(item)
+            elif isinstance(value, list):
+                for item in value:
+                    visit(item)
+
+        visit(content)
+        return found
+
+    @staticmethod
     def _conversation(row: sqlite3.Row) -> dict[str, Any]:
         return {
             "id": row["id"],
@@ -365,6 +389,20 @@ class ConversationDatabase:
                 connection.rollback()
                 raise ConversationNotFoundError("Conversation not found.")
 
+            for attachment_id in self._attachment_ids(content):
+                attachment = connection.execute(
+                    """
+                    SELECT 1 FROM attachments
+                    WHERE id = ? AND conversation_id = ?
+                    """,
+                    (attachment_id, conversation_id),
+                ).fetchone()
+                if attachment is None:
+                    connection.rollback()
+                    raise ValueError(
+                        "Message references an attachment that does not belong to this conversation."
+                    )
+
             if client_message_id is not None:
                 existing = connection.execute(
                     """
@@ -461,10 +499,8 @@ class ConversationDatabase:
         size_bytes: int,
         sha256: str,
     ) -> dict[str, Any]:
-        if not isinstance(attachment_id, str) or len(attachment_id) != 32:
-            raise ValueError("Attachment ID must be a 32-character generated ID.")
-        if not isinstance(storage_key, str) or not storage_key:
-            raise ValueError("Attachment storage key cannot be empty.")
+        if (\n            not isinstance(attachment_id, str)\n            or len(attachment_id) != 32\n            or any(char not in "0123456789abcdef" for char in attachment_id)\n        ):\n            raise ValueError("Attachment ID must be a 32-character generated ID.")
+        if (\n            not isinstance(storage_key, str)\n            or len(storage_key) != 37\n            or storage_key[2] != "/"\n            or storage_key[-4:] != ".bin"\n            or storage_key[:2] != storage_key[3:5]\n            or any(char not in "0123456789abcdef" for char in storage_key[:2] + storage_key[3:35])\n        ):\n            raise ValueError("Attachment storage key cannot be empty.")
         if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
             raise ValueError("Unsupported attachment MIME type.")
         if isinstance(size_bytes, bool) or not isinstance(size_bytes, int) or not 1 <= size_bytes <= 8 * 1024 * 1024:
