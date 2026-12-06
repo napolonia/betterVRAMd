@@ -1117,6 +1117,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="queue-summary"' in html
         assert 'id="manager-error"' in html
         assert 'id="load-older-requests"' in html
+        assert 'src="/assets/vendor/markdown-it.min.js" defer' in html
+        assert 'src="/assets/vendor/purify.min.js" defer' in html
+        assert 'src="/assets/markdown-renderer.js" defer' in html
         assert 'src="/assets/request-history.js" defer' in html
         assert 'src="/assets/streaming.js" defer' in html
         assert "<script>" not in html
@@ -1203,6 +1206,20 @@ def test_streaming_helper_asset_is_served(api_server):
         assert response.status == 200
         assert "betterVRAMdConsumeSSE" in source
         assert "response.body.getReader" in source
+
+
+def test_markdown_renderer_and_vendor_assets_are_served(api_server):
+    base = api_server[2]
+    assets = {
+        "/assets/markdown-renderer.js": "betterVRAMdMarkdownRenderer",
+        "/assets/vendor/markdown-it.min.js": "markdown-it 14.3.1",
+        "/assets/vendor/purify.min.js": "DOMPurify 3.4.17",
+    }
+    for path, marker in assets.items():
+        with urllib.request.urlopen(base + path, timeout=3) as response:
+            source = response.read().decode("utf-8")
+            assert response.status == 200
+            assert marker in source
 
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
