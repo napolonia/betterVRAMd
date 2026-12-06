@@ -48,7 +48,7 @@ Do not expose hidden/internal reasoning; display only the explicit model-emitted
 
 ## Priority 2 — Multimodal inference and SLEEP/WAKE acceptance
 
-<badge color="warning">Partially accepted; insufficient-VRAM recovery pending</badge>
+<badge color="warning">Partially accepted; projector quarantine and MTMD accounting pending</badge>
 
 The earlier post-WAKE image failure has now been superseded by successful live acceptance on the same Qwen3.5-4B Q4_K_M + BF16 mmproj pair. Image inference succeeded both after a fresh model load and on repeated requests after SLEEP 2.0 / WAKE. The worker/server log records MTMD reload from the configured mmproj path.
 
@@ -59,10 +59,11 @@ The earlier post-WAKE image failure has now been superseded by successful live a
 3. Controlled multimodal SLEEP 2.0 / WAKE cycles completed.
 4. Image inference after WAKE returned correct answers on repeated cycles.
 5. Explicit unload stopped the worker and returned reported GPU memory to 0 MiB.
+6. A controlled low-budget image request was rejected with HTTP 409 before worker startup; GPU use remained 0 MiB. Restoring the runtime budget allowed the same image request to succeed. This verifies admission-level fail-closed behavior and recovery, not quarantine during projector reconstruction.
 
 **Still required:**
 
-1. Force a controlled insufficient-VRAM projector reconstruction case and verify fail-closed behavior, quarantine, and recovery after restoring the budget.
+1. Trigger an actual projector reconstruction failure after WAKE and verify worker quarantine plus full-unload recovery after restoring the projector/budget.
 2. Measure projector/MTMD release and reconstruction separately from main-model VMM weight backup.
 3. Repeat under the optional CUDA temporary-pool configuration only after its separate Priority 3 build/runtime validation.
 
