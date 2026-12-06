@@ -443,3 +443,9 @@ def test_discover_rejects_missing_or_non_directory_paths(tmp_path):
     file_path.write_text("not a directory", encoding="utf-8")
     with pytest.raises(NotADirectoryError):
         registry.discover(directory=file_path)
+
+
+def test_discover_returns_empty_when_default_directory_is_missing(tmp_path: Path):
+    registry = ModelRegistry(tmp_path / "not-created", tmp_path / "registry.json")
+
+    assert registry.discover() == []
