@@ -181,6 +181,77 @@ def test_conversation_turn_submission_is_durable_and_idempotent(conversation_api
     assert persisted["messages"][0]["request_id"] == "100"
 
 
+def test_conversation_turn_submits_managed_image_attachment(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    _, uploaded = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+    reference = uploaded["data"]
+    content = [{"type": "text", "text": "Describe this image."}, reference]
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": content, "client_message_id": "image-turn-001"},
+    )
+
+    assert status == 200
+    assert response["data"]["duplicate"] is False
+    submitted_content = manager.submitted[0].messages[0]["content"]
+    assert submitted_content[0] == {"type": "text", "text": "Describe this image."}
+    image_part = submitted_content[1]
+    assert image_part["type"] == "image_file"
+    assert image_part["mime_type"] == "image/png"
+    assert image_part["size_bytes"] == 45
+    with open(image_part["path"], "rb") as image_file:
+        assert image_file.read() == base64.b64decode(_png_data_url().split(",", 1)[1])
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert persisted["messages"][0]["content"] == content
+
+
+def test_conversation_turn_restores_images_from_prior_messages(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    _, uploaded = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+    reference = uploaded["data"]
+    prior_content = [{"type": "text", "text": "Here is the image."}, reference]
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/messages",
+        method="POST",
+        payload={"content": prior_content, "client_message_id": "image-history-001"},
+    )
+    assert status == 200
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "What is shown?", "client_message_id": "image-history-002"},
+    )
+
+    assert status == 200
+    assert len(manager.submitted[0].messages) == 2
+    prior_part = manager.submitted[0].messages[0]["content"][1]
+    assert prior_part["type"] == "image_file"
+    assert prior_part["mime_type"] == "image/png"
+    assert manager.submitted[0].messages[1] == {
+        "role": "user", "content": "What is shown?"
+    }
+
+
 def test_queue_worker_completion_persists_assistant_message(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
