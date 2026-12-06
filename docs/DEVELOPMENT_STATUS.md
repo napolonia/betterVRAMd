@@ -199,3 +199,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Extended the operation-specific API error contract to manager status, passive resource monitoring, resource-budget calculation, and scheduler status endpoints.
 - Added matching frontend recovery guidance and parametrized API regression coverage for all four endpoint failures.
 - Local validation of this latest slice is pending. The immediately preceding API/dashboard validation passed 113 tests; streaming formatter tests passed 3 tests.
+
+
+### Operational snapshot error classification — 2026-12-06
+
+- Reviewed the generic manager-operation exception mapping and identified that read-only status/resource/scheduler endpoints could misreport internal `ValueError`, `TypeError`, or `KeyError` faults as client errors or missing resources.
+- These four operational snapshot endpoints now disable that expected-input classification: lifecycle `RuntimeError` remains HTTP 409, while other unexpected snapshot faults are logged and returned as safe HTTP 500 responses with their operation-specific error code.
+- Added regression coverage for resource-monitor `ValueError`, resource-budget `KeyError`, scheduler `TypeError`, and manager-status `KeyError`.
+- Previous checkpoint on commit `1f27399`: `tests/test_api_server.py` **107 passed**; `node --test tests/test_streaming.js` **3 passed**; syntax checks for `streaming.js` and `app.js` passed. The new strict-classification regression tests have not yet been run locally.
