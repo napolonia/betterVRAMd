@@ -835,6 +835,8 @@ class BetterVRAMdAPI:
                     if len(values) > 1:
                         raise ApiRequestError(400, "Specify at most one model directory.")
                     directory = values[0] if values else None
+                    if directory is not None and not directory.strip():
+                        raise ApiRequestError(400, "Model directory cannot be empty.")
                     return {"data": owner.manager.discover_models(directory=directory)}
                 if path == "/v1/queue":
                     queue = owner.manager.get_queue_status()
