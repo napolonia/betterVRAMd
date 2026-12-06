@@ -225,3 +225,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Verified capability gating for switchable, fixed-reasoning, and non-reasoning models; Thinking defaults off; per-model preferences remain isolated and survive a page reload.
 - Verified the selected model and `thinking: true` are sent in the chat request, explicit `reasoning_content` renders separately from the final answer, and no model-load endpoint is called.
 - This is browser/UI and request-construction acceptance only. No model was loaded, no inference was run, and no GPU operation was performed.
+
+
+## 2026-12-06 — Projector and request-history dashboard regression guards
+
+- Added source-level regression coverage for projector association controls: worker/mapping state gating, prompt cancellation, clearing via `null`, PATCH request construction, and success feedback.
+- Added regression guards for serialized model actions and request-history pagination: concurrent-load prevention, offset advancement by the number of returned rows, and `has_more` visibility.
+- Targeted dashboard/API/projector Python suite: **104 passed**; dashboard feedback suite after the new guards: **4 passed**.
+- Node request-history suite: **9 passed**. Dashboard and request-history JavaScript syntax checks passed.
+- No model was loaded, no inference was run, and no GPU operation was performed.
+- GitHub implementation commit: `e52a230`.
