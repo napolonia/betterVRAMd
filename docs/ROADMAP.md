@@ -180,7 +180,7 @@ Inspect and Estimate now replace the previous detail panel immediately with an o
 
 Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
 
-**Backend contract and shared frontend formatter implemented; domain-specific codes are being expanded:**
+**Backend contract, operation-specific codes, shared frontend formatter, and request correlation implemented; browser offline acceptance remains pending:**
 
 - HTTP error responses now include a stable broad `error.code` alongside the existing `error.message`, preserving the existing message field for compatibility.
 - Initial backend status categories include `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `not_implemented`, `internal_error`, and the generic `api_error` fallback. `ApiRequestError` accepts explicit codes for future domain-specific failures.
@@ -189,13 +189,13 @@ Replace generic browser/network messages such as `Failed to fetch` with a consis
 - Inspect/Estimate inline error panels show the formatter's title, server message, and recovery guidance.
 - Dashboard operation notices and model-discovery feedback now use the same formatter, including recovery guidance. Chat interruption text also includes the formatted explanation.
 - API response-body read failures are normalized as transport errors in both JSON and streaming request paths.
-- Local validation: Node streaming tests passed 3 tests; syntax checks passed for streaming.js and app.js; API tests passed 100 tests in 50.40s; dashboard feedback tests now pass **10 tests**. New domain-code API regression tests for manager/resource/scheduler status are pending local execution.
+- Local validation includes the latest API suite: **112 passed** on 2026-12-06. The Node streaming suite passed **3 tests**; syntax checks passed for streaming.js and app.js; Python compileall passed. The focused run did not load a model or use GPU inference.
 
 **Remaining:**
 
-- Extend domain-specific backend codes to remaining worker lifecycle and persistence paths; queue-worker execution failures now expose a stable diagnostic code and actionable dashboard recovery guidance; discovery, registration, load/unload, model lookup/inspection/estimation, default-model, projector, request submit/cancel/retry, configuration update, manager status, resource monitoring/budget, and scheduler status now have operation-specific codes. Passive status/resource/scheduler snapshots now treat malformed internal data as HTTP 500 rather than misclassifying it as a client 400/404; regression coverage added, local validation pending.
+- Continue auditing for any uncovered operation-specific error paths. Queue-worker execution failures expose a stable diagnostic code and actionable dashboard recovery guidance; discovery, registration, load/unload, model lookup/inspection/estimation, default-model, projector, request submit/cancel/retry, configuration update, manager status, resource monitoring/budget, and scheduler status have operation-specific codes. Passive status/resource/scheduler snapshots treat malformed internal data as HTTP 500. The latest API test suite passed **112 tests**.
 - Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
-- API requests now accept a constrained caller-supplied `X-Request-ID` or generate a UUID-style identifier; JSON/SSE responses return it, error payloads preserve it, and dashboard error guidance displays it. Invalid caller values are replaced rather than echoed.
+- API requests accept a constrained caller-supplied `X-Request-ID` or generate a UUID-style identifier; JSON/SSE responses return it, error payloads preserve it, and dashboard error guidance displays it. Unexpected SSE inference exceptions are logged with the ID and returned as safe messages rather than raw exception text. Invalid caller values are replaced rather than echoed.
 
 Acceptance: users can tell what failed, why it likely failed, and what action to take; technical details remain available for diagnosis without exposing internals unnecessarily.
 
