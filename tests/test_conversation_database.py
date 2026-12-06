@@ -232,6 +232,7 @@ def test_invalid_message_role_or_content_is_rejected(
         [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}],
         [{"type": "image_attachment", "base64": "AAAA"}],
         [{"type": "image", "path": "/tmp/vramd/request-1/image.upload"}],
+        [{"type": "image_url", "url": "https://example.invalid/image.png"}],
     ],
 )
 def test_ephemeral_image_payloads_and_paths_are_not_persisted(
@@ -240,7 +241,7 @@ def test_ephemeral_image_payloads_and_paths_are_not_persisted(
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
 
-    with pytest.raises(ValueError, match="(Inline image payloads|Image data URLs|image paths)"):
+    with pytest.raises(ValueError, match="(Inline image payloads|Image data URLs|managed attachments)"):
         database.append_message(conversation["id"], "user", content)
 
 
