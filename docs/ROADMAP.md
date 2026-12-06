@@ -112,6 +112,7 @@ Remaining:
 2. Validate model-switch and failed-recovery confirmations/state labels against real lifecycle transitions.
 3. Exercise the dashboard Cancel control against a live worker; API-level active and stream cancellation have passed.
 4. Keep the final full-suite and Node evidence current as subsequent dashboard changes land.
+5. Keep the Settings form lock synchronized with backend lifecycle guards; source fix and regression test are committed, with local validation pending.
 
 ## Priority 5 — Chat-first local WebUI workspace
 
