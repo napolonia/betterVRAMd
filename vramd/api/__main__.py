@@ -1,6 +1,7 @@
 """Run the standalone betterVRAMd HTTP API service."""
 
 import logging
+import signal
 import threading
 
 from vramd.api.server import BetterVRAMdAPI
@@ -30,6 +31,9 @@ def main() -> int:
     except KeyboardInterrupt:
         return 0
     finally:
+        # A second Ctrl+C must not interrupt resource cleanup once shutdown
+        # has started. This entry point runs on the main thread.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             if api is not None:
                 api.stop()
