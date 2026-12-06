@@ -1187,6 +1187,7 @@ def test_queue_worker_clears_error_after_successful_empty_poll():
 
     assert not worker.is_alive()
     assert api._worker_last_error is None
+    assert api._worker_last_error_code is None
     assert api._worker_last_error_at is None
 
 
