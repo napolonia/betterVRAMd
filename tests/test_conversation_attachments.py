@@ -70,6 +70,17 @@ def test_attachment_reference_must_belong_to_same_conversation(tmp_path: Path):
         database.append_message(second["id"], "user", [reference])
 
 
+def test_attachment_reference_metadata_cannot_be_forged(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    store = AttachmentStore(tmp_path / "attachments", database)
+    reference = store.save_image(conversation["id"], _image(tmp_path))
+    forged = {**reference, "sha256": "0" * 64}
+
+    with pytest.raises(ValueError, match="metadata does not match"):
+        database.append_message(conversation["id"], "user", [forged])
+
+
 def test_attachment_reference_must_exist(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
@@ -91,6 +102,8 @@ def test_delete_conversation_removes_attachment_metadata_and_file(tmp_path: Path
     file_path = tmp_path / "attachments" / metadata["storage_key"]
 
     assert file_path.is_file()
+    assert file_path.stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / "attachments" / metadata["storage_key"].split("/")[0]).stat().st_mode & 0o777 == 0o700
     assert store.delete_conversation(conversation["id"]) is True
     assert not file_path.exists()
     assert store.delete_conversation(conversation["id"]) is False
