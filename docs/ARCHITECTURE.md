@@ -114,7 +114,7 @@ The current llama.cpp retained-sleep strategy is coordinated teardown/reconstruc
 - On wake, the main model/context is restored first, then MTMD is reinitialized from the original mmproj path.
 - The worker is not reported awake until both the main context and MTMD state are reconstructed.
 
-Projector and MTMD auxiliary weights are released on sleep and reloaded from the projector file on wake. They are not currently backed up through the custom VMM weight-buffer mechanism. This implementation has partial hardware evidence but is not yet accepted end-to-end: post-WAKE image inference has not been successfully demonstrated.
+Projector and MTMD auxiliary weights are released on sleep and reloaded from the projector file on wake. They are not currently backed up through the custom VMM weight-buffer mechanism. Live post-WAKE image inference has been demonstrated for the tested Qwen3.5 + BF16 mmproj pair. The llama-server now emits phase-labelled, device-wide memory snapshots around MTMD release, main-context release, main-model VMM unmap, main-model/context restoration, and MTMD reconstruction, plus MTMD teardown/reconstruction timings. These samples are diagnostic deltas, not allocation-level attribution; hardware validation under controlled GPU activity remains pending.
 
 ## 7. API and browser boundaries
 
