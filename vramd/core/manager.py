@@ -815,7 +815,11 @@ class VRAMdManager:
                     generation_options["reasoning_channel"] = reasoning_channel
                     if on_token is not None:
                         generation_options["on_token"] = on_token
-                    if on_event is not None or on_token is not None:
+                    if on_event is not None or on_token is not None or reasoning_channel:
+                        # Keep an internal event stream for reasoning-capable
+                        # chat even when the caller requested a non-streaming
+                        # response. This preserves partial output if the worker
+                        # acknowledges cancellation before its final response.
                         generation_options["on_event"] = emit_partial_event
                     structured_messages = [
                         {"role": role, "content": content}
