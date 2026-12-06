@@ -369,6 +369,31 @@ def test_default_model_lookup_failure_is_sanitized(api_server):
     assert "private default-model registry details" not in json.dumps(payload)
 
 
+def test_streaming_default_model_lookup_failure_is_sanitized(api_server):
+    manager, _, base = api_server
+
+    def fail_lookup():
+        raise TypeError("private streaming default-model registry details")
+
+    manager.get_default_model = fail_lookup
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{"role": "user", "content": "hello"}],
+            "stream": True,
+        },
+    )
+
+    assert status == 500
+    assert payload["error"]["code"] == "default_model_lookup_failed"
+    assert payload["error"]["message"] == (
+        "The operation failed. Check the application logs."
+    )
+    assert "private streaming default-model registry details" not in json.dumps(payload)
+    assert manager.run_calls == []
+
+
 def test_unhandled_route_type_errors_are_internal_and_sanitized(api_server):
     manager, _, base = api_server
 
