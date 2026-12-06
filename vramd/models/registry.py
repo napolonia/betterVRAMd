@@ -375,7 +375,7 @@ class ModelRegistry:
             raise FileNotFoundError(f"Model discovery directory does not exist: {root}")
         root = root.resolve()
         if not root.is_dir():
-            raise NotADirectoryError(f"Model discovery path is not a directory: {root}")
+            raise ValueError(f"Model discovery path is not a directory: {root}")
         return sorted(
             resolved
             for path in root.glob("*.gguf")
