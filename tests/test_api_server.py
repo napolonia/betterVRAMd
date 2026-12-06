@@ -1757,3 +1757,29 @@ def test_model_loading_errors_include_domain_specific_codes(api_server):
     assert status == 409
     assert payload["error"]["code"] == "model_load_failed"
     assert payload["error"]["message"] == "worker failed to start"
+
+
+
+@pytest.mark.parametrize(
+    ("route", "manager_method", "error_code"),
+    [
+        ("/v1/resources", "get_resource_status", "resource_monitoring_failed"),
+        ("/v1/resource-budget", "get_resource_budget", "resource_budget_calculation_failed"),
+        ("/v1/queue", "get_queue_status", "scheduler_status_failed"),
+        ("/v1/status", "get_status", "manager_status_failed"),
+    ],
+)
+def test_operational_status_errors_include_domain_specific_codes(
+    api_server, route, manager_method, error_code
+):
+    manager, _, base = api_server
+
+    def fail():
+        raise RuntimeError("simulated operational failure")
+
+    setattr(manager, manager_method, fail)
+    status, payload = request_json(base + route)
+
+    assert status == 409
+    assert payload["error"]["code"] == error_code
+    assert payload["error"]["message"] == "simulated operational failure"
