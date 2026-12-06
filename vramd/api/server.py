@@ -910,7 +910,12 @@ class BetterVRAMdAPI:
                 except ApiRequestError:
                     raise
                 except RuntimeError as exc:
-                    raise ApiRequestError(409, str(exc), code) from exc
+                    if classify_expected_errors:
+                        raise ApiRequestError(409, str(exc), code) from exc
+                    logger.exception("Manager operation failed (%s)", code)
+                    raise ApiRequestError(
+                        500, "The operation failed. Check the application logs.", code
+                    ) from exc
                 except PermissionError as exc:
                     if classify_expected_errors:
                         raise ApiRequestError(403, str(exc), code) from exc
