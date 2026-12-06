@@ -309,3 +309,10 @@ Conversation persistence, a local file library/retrieval, and permissioned tool 
 - A session-only API update must not silently persist path settings. Changing the default model directory or retaining additional discovery directories requires an explicit persistent-configuration contract.
 
 The browser remains a local API client and never receives unrestricted filesystem access. Directory scanning is performed by the backend only for an explicitly supplied/configured directory.
+
+
+## Future configuration and error presentation
+
+The current Settings API applies allowlisted runtime overrides to the running manager and does not persist them to TOML. A future complete configuration workspace must audit the active schema, classify every key as user-editable, advanced/internal, secret, or restart-only, and introduce an explicit validated persistent-save contract separate from session overrides. Secrets must never be returned in plaintext. Persistent writes must be atomic and must not silently occur through the session API.
+
+The current browser API wrapper surfaces backend error messages where available, but network failures can still collapse to generic browser messages such as `Failed to fetch`. A future shared error contract should use stable error codes and a reusable frontend catalogue containing a user-facing explanation and recovery guidance. Technical exception details belong in logs/diagnostics, not in generic user-facing responses. Network-unavailable, timeout, malformed-response, HTTP, and stream failures should remain distinguishable.
