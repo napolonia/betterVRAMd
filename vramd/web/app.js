@@ -99,6 +99,39 @@
     };
   }
 
+
+  const VIEW_STORAGE_KEY = "betterVRAMd.activeView.v1";
+  const VALID_VIEWS = new Set(["chat", "models", "monitoring", "settings"]);
+
+  function activateView(viewName, persist = true) {
+    const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
+    document.querySelectorAll("[data-view-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.viewPanel !== selected;
+    });
+    document.querySelectorAll("[data-view-target]").forEach((button) => {
+      const active = button.dataset.viewTarget === selected;
+      button.classList.toggle("is-active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    if (persist) {
+      try { window.localStorage.setItem(VIEW_STORAGE_KEY, selected); }
+      catch { /* Navigation remains available when storage is disabled. */ }
+    }
+  }
+
+  function initializeNavigation() {
+    document.querySelectorAll("[data-view-target]").forEach((button) => {
+      button.addEventListener("click", () => activateView(button.dataset.viewTarget));
+    });
+    let initialView = "chat";
+    try {
+      const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      if (VALID_VIEWS.has(stored)) initialView = stored;
+    } catch { /* Use Chat as the safe default. */ }
+    activateView(initialView, false);
+  }
+
   const byId = (id) => document.getElementById(id);
   const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
   const mb = (value) => {
@@ -1282,6 +1315,7 @@
     addText(byId("chat-messages"), "div", "Conversation cleared.", "chat-empty");
   });
 
+  initializeNavigation();
   refresh();
   window.setInterval(refresh, 5000);
 })();
