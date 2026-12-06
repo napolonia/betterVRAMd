@@ -1030,3 +1030,53 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     controller._load_with_recovery.assert_called_once_with(
         name="example", budget=budget, gpu="auto"
     )
+
+
+
+def test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping(
+    controller, worker, tmp_path
+):
+    """Do not release the mapping or start a replacement if worker stop fails."""
+    from vramd.worker.pool import WorkerPool
+
+    projector = tmp_path / "mmproj-vision.gguf"
+    projector.write_bytes(b"projector")
+    controller.registry.get.return_value = SimpleNamespace(
+        mmproj_path=projector
+    )
+    controller.inspect_model.return_value = {
+        "metadata": {},
+        "mmproj_compatibility": "structurally_compatible_unverified",
+    }
+    controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
+        estimated_vram_mb=500
+    )
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True)
+    )
+    controller.cache.list_cached.return_value = [{"name": "example"}]
+
+    worker._model_state = "sleeping"
+    worker.backend.wake_model.side_effect = RuntimeError(
+        "MTMD projector reconstruction failed"
+    )
+    worker.stop = Mock(
+        side_effect=RuntimeError("process group remains tracked")
+    )
+
+    pool = WorkerPool(lambda: worker)
+    pool.add("example", worker)
+    controller.worker_pool = pool
+    controller.worker = worker
+    controller._load_with_recovery = Mock(return_value=object())
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
+
+    with pytest.raises(RuntimeError, match="process group remains tracked"):
+        controller.prepare_model_for_inference(
+            "example", budget, gpu="auto"
+        )
+
+    assert worker.is_quarantined is True
+    assert pool.get("example") is worker
+    controller.cache.unload.assert_not_called()
+    controller._load_with_recovery.assert_not_called()
