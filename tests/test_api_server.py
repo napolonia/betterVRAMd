@@ -52,6 +52,7 @@ class FakeManager:
 
     def discover_models(self, directory=None):
         self.discovered_directory = directory
+        self.registered_models = []
         return [{"name": "demo", "filename": "demo.gguf", "path": "/models/demo.gguf", "size_bytes": 1234, "mmproj_path": None, "registered": False}]
 
     def list_models(self):
@@ -1694,7 +1695,7 @@ def test_model_discovery_endpoint_lists_candidates_without_registering(api_serve
     assert status == 200
     assert payload["data"][0]["filename"] == "demo.gguf"
     assert manager.discovered_directory == "/tmp/model files"
-    assert "register_model" not in manager.__dict__
+    assert manager.registered_models == []
 
 
 def test_model_discovery_endpoint_rejects_multiple_directory_values(api_server):
