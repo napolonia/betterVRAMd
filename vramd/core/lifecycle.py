@@ -660,10 +660,10 @@ class LifecycleController:
                 worker = None
 
             try:
-                backend = self._load_with_recovery(
-                    name=name, budget=budget, gpu=gpu,
-                    progress_callback=progress_callback,
-                )
+                recovery_options = {"name": name, "budget": budget, "gpu": gpu}
+                if callable(progress_callback):
+                    recovery_options["progress_callback"] = progress_callback
+                backend = self._load_with_recovery(**recovery_options)
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
                 self._touch_model(name)
