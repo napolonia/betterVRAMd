@@ -716,7 +716,7 @@ class BetterVRAMdAPI:
                         logger.info("Streaming API inference cancelled: %s", exc)
                         write_data({"error": {
                             "code": "request_cancelled",
-                            "message": str(exc),
+                            "message": "Inference request was cancelled.",
                             "request_id": self._request_id,
                         }})
                         write_done()
