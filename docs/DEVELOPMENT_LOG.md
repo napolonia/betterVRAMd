@@ -415,3 +415,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Enter submits the form; Shift+Enter remains a newline. IME composition is respected so Enter used to confirm composed text does not submit prematurely.
 - Expanded the prompt editor height range and retained a flexible input column with a fixed-width Send control. Composer controls wrap on narrow screens.
 - Added source regression coverage. Local tests, JavaScript syntax, and browser acceptance are pending; no model load or inference is required.
+
+
+## 2026-12-06 — Chat composer auto-grow and compact Send follow-up
+
+- Updated the prompt textarea to grow automatically as content is entered, up to 220px, then use internal scrolling; clearing the prompt after submission resets it to its minimum height.
+- Removed manual resize handles to keep layout predictable.
+- Changed the Send control to a compact fixed 76px by 40px control, top-aligned independently of textarea height; the in-progress label is shortened to avoid widening it.
+- Ensured composer controls continue wrapping on narrow layouts.
+- Added source regression assertions for automatic resizing, fixed Send sizing, and the one-row initial textarea.
+- The user browser-accepted model/Thinking placement and Enter/Shift+Enter behavior, and reported the prompt/Send sizing issue. Follow-up local tests, JS syntax, and browser acceptance remain pending. No model load or inference is required.
