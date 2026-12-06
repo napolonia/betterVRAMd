@@ -19,7 +19,7 @@ This document is the current status source. A feature is not considered verified
 
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
-| WebUI application experience | Chat-first shell and refinement source implemented; focused tests/browser validation pending | Composer-level Thinking remains capability-gated; Tools menu honestly reports no executable integrations yet. Settings are vertically grouped into explanatory rows. Models view recursively scans the configured model_directory on initial load or an explicitly entered alternate directory; candidates are selectable for explicit registration, projector ambiguity is reported, symlink targets escaping the selected root are excluded, and manual path entry remains advanced fallback. Scanning does not register/load models. New discovery directories are not persisted; the runtime config endpoint remains session-only. Focused API, registry and dashboard tests are authored but unrun. See ROADMAP.md Priority 5. |
+| WebUI application experience | Chat-first shell and refinement source implemented; focused automated tests passed; browser acceptance pending | Composer-level Thinking remains capability-gated; Tools menu honestly reports no executable integrations yet. Settings are vertically grouped into explanatory rows. Models view recursively scans the configured model_directory on initial load or an explicitly entered alternate directory; candidates are selectable for explicit registration, projector ambiguity is reported, symlink targets escaping the selected root are excluded, and manual path entry remains advanced fallback. Scanning does not register/load models. New discovery directories are not persisted; the runtime config endpoint remains session-only. On 2026-12-06, `tests/test_dashboard_feedback.py`, `tests/test_model_registry_persistence.py`, and `tests/test_api_server.py` passed together (**137 passed in 50.77s**); `node --check vramd/web/app.js` passed. These are automated/source/API checks, not browser acceptance. See ROADMAP.md Priority 5. |
 | Model registry and default model | Runtime-verified | Persistent manifest and independent registration/load. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
 | Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
@@ -110,6 +110,13 @@ Still pending:
 - Optional CUDA temporary-pool configuration runtime validation remains a separate Priority 3 task.
 
 The previous 2026-12-05 failure record is superseded for the tested model/build/configuration by these successful fresh-load and post-WAKE image runs; it remains useful historical evidence of the earlier failure mode.
+
+### Chat-first WebUI focused regression validation — 2026-12-06
+
+- `tests/test_dashboard_feedback.py`, `tests/test_model_registry_persistence.py`, and `tests/test_api_server.py`: **137 passed in 50.77s**.
+- `node --check vramd/web/app.js` passed with no syntax errors.
+- This validates the current dashboard source contracts, model discovery/registry persistence, and API test coverage. It does not prove browser-level navigation state preservation or responsive sidebar behaviour; those remain pending.
+- No model was loaded and no GPU inference was run.
 
 ### Projector controls and request-history acceptance — 2026-12-06
 
