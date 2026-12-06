@@ -48,7 +48,7 @@ async function testMissingDoneMarkerIsRejected() {
   ]);
   await assert.rejects(
     consumeSSE(response, () => {}),
-    /ended before the \[DONE\] marker/,
+    (error) => error.code === "stream_interrupted",
   );
 }
 
