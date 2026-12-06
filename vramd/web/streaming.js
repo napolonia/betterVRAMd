@@ -22,6 +22,7 @@
     model_unload_failed: ["Model unload failed.", "Check worker and retained-mapping status before retrying; avoid forcing a second unload."],
     model_unregistration_failed: ["Model unregistration failed.", "Check whether a worker or retained mapping still references this model."],
     default_model_update_failed: ["Default model update failed.", "Refresh the registered model list and select an available model."],
+    default_model_lookup_failed: ["Default model could not be determined.", "Refresh the Models view, verify a default model is selected, and check the application logs."],
     request_submission_failed: ["Request could not be queued.", "Check that the model is registered and the scheduler is running."],
     request_cancellation_failed: ["Request cancellation failed.", "Refresh request status; the request may already have completed or stopped."],
     request_retry_failed: ["Request retry failed.", "Check the original request status and model availability before retrying."],
