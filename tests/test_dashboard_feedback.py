@@ -162,7 +162,7 @@ def test_dashboard_estimate_displays_auxiliary_and_aggregate_mtmd_breakdowns():
     assert "estimated_auxiliary_vram_mb" in app
     assert "Auxiliary GGUF file-size headroom (RAM / VRAM)" in app
     assert 'device.component === "mmproj"' in app
-    assert '"MTMD / projector"' in app
+    assert "MTMD / projector" in app
     assert '"Aggregate " + mb(device.total_mb)' in app
     assert '" · Main model"' in app
 
