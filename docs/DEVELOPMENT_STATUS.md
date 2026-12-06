@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** f4ed9bd (branch vmm-sleep-wake)
+**betterVRAMd source baseline reviewed:** bb2d8bc (branch fix/concurrent-queue-submission; based on vmm-sleep-wake 1482b84)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -19,22 +19,22 @@ This document is the current status source. A feature is not considered verified
 
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
-| Model registry and default model | Implemented | Persistent manifest; registration is independent of load; optional projector association is persisted. Headless Chrome mock acceptance covered load/unload actions, cached-mapping projector guards, and projector-control gating; live lifecycle behavior remains unverified. |
+| Model registry and default model | Runtime-verified | Persistent manifest and independent registration/load. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
 | Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
 | Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Runtime overhead remains incomplete. |
 | llama.cpp supplementary estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built from the current custom fork and completed Qwen3.5 + mmproj no-allocation estimates. The Python estimator reports main-model and projector totals separately; all 13 estimator tests pass. Zero GPU layers moves projector weights to Host, although the main-model compute estimate still includes CUDA compute memory. |
-| Lifecycle and worker pool | Implemented | One awake model at a time; configurable retained sleeping workers; LRU eviction only for confirmed sleeping workers. |
-| SLEEP 2.0 / WAKE orchestration | Runtime-verified for text model path | Manager-controlled worker transitions, quarantine, and full-unload recovery. |
+| Lifecycle and worker pool | Runtime-verified | One awake model at a time; retained sleeping worker reused across text and multimodal requests; explicit unload confirmed process-group exit. |
+| SLEEP 2.0 / WAKE orchestration | Runtime-verified for text and multimodal Qwen3.5 paths | Repeated text and image requests completed after WAKE; MTMD projector reloaded from mmproj; SLEEP returned device-wide VRAM to approximately 45 MiB. Insufficient-VRAM quarantine/recovery remains pending. |
 | Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
 | CLI multimodal image input | Source implemented | Repeated --image for run; /image for the next interactive chat turn. No audio/video input. |
-| HTTP API text streaming | Mock-tested | SSE completion/chat responses and cooperative cancellation; request-scoped disconnect regression covers disconnect before request-ID registration. Focused API/media/manager/worker tests and full Python suite pass. |
-| Browser text streaming and cancellation | Browser UI-tested with synthetic SSE | Headless Chrome received synthetic SSE chunks, displayed partial output, exposed Cancel, and preserved partial text with a cancelled state after abort. Live backend streaming and worker cancellation remain unverified. |
-| HTTP API image input | Mock-tested | Base64 JPEG/PNG/WebP data URLs only; non-streaming chat path. Focused media/API tests pass. |
-| Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live image inference remains unverified; image-bearing history is not restored after page reload. |
-| Request queue/history | Implemented; browser pagination mock-tested | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. Headless Chrome verified 50 + 5 record pagination, stable descending `created_at`/`request_id` ordering, no duplicates, and final-page controls against a mock API. Live queue/worker behavior remains separate. |
+| HTTP API text streaming | Runtime-verified | Live SSE completion, request-scoped disconnect cancellation, active generation cancellation, and cancellation during Thinking passed against the managed Qwen3.5 worker. |
+| Browser text streaming and cancellation | Live streaming verified; UI cancel remains mock-tested | Headless Chrome received real model SSE and observed four incremental answer updates. API-level active cancellation and request-scoped disconnect passed; the dashboard Cancel button itself has not yet been clicked against a live worker. |
+| HTTP API image input | Runtime-verified | Synthetic PNG data-URL chat requests returned correct visual descriptions both after fresh model load and after SLEEP 2.0 / WAKE. Image-bearing chat remains non-streaming. |
+| Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live API image inference is verified; live browser file attachment submission remains unverified. Image-bearing history is not restored after page reload. |
+| Request queue/history | Runtime-verified; browser pagination mock-tested | New requests are accepted while another inference owns the lifecycle lock. Live queued cancellation left the active request untouched; active and stream cancellation passed; request-history Continue restored the real conversation, model, reasoning, and answer after page reload. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
-| Model-provided reasoning channel and Thinking toggle | Implemented; automated tests passed; build-verified; browser UI mock-tested | Separate reasoning-channel and real prompt-switch capabilities flow from llama.cpp through per-model cache, manager/backend, SSE, browser rendering, and request history. At the recorded Thinking validation baseline, the full Python suite passed 410 tests and Node request-history/SSE suites passed 11 tests; llama.cpp chat-template capability tests passed for switchable, fixed-mode, and non-reasoning templates. Headless Chrome verified toggle gating, default-off behavior, per-model preference isolation and reload persistence, request propagation, and separate reasoning/final rendering against a mock API. Live model/template behavior remains pending. |
+| Model-provided reasoning channel and Thinking toggle | Runtime-verified for the switchable Qwen3.5 template | Live streaming and non-streaming responses returned separate reasoning/final fields; headless Chrome rendered both separately and restored them from request history. Cancellation during Thinking preserved partial reasoning. Fixed-reasoning and non-reasoning template capability cases remain covered by llama.cpp `test-chat-template`, not a separate live-model run. |
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
@@ -56,14 +56,14 @@ This document is the current status source. A feature is not considered verified
 
 ### betterVRAMd Python and browser tooling
 
-- Full Python suite: **410 passed** at the 2026-12-06 Thinking validation baseline, before the final projector/pagination changes recorded later that morning. The earlier streaming/image feature-slice run recorded 367 passes on 2026-12-05.
-- After the later projector/pagination changes, targeted validation recorded 104 passing dashboard/API/projector tests, 97 passing API-server tests, 4 dashboard-feedback tests, and 9 Node request-history tests. A full-suite rerun on source baseline `f4ed9bd` has not yet been recorded.
-- Focused API/media/manager/worker IPC/CLI streaming/dashboard suite: **170 passed** at the Priority 1 browser-validation milestone.
-- Node request-history and SSE parser suites: **11 passed** on 2026-12-06. Python compileall and dashboard JavaScript syntax checks passed.
-- The end-to-end mock socket regression verifies that an SSE disconnect before request-ID registration cancels only the request subsequently reported to that stream; the global cancellation path is guarded against.
-- Headless Chrome 158 loaded the dashboard with API connected, both registered models visible, and all four CSS/JavaScript assets returning HTTP 200. This exposed and verified the fix for the missing `/assets/streaming.js` GET allowlist entry.
-- Browser smoke checks verified Inspect/Estimate progress and result panels; image selection, preview/removal, mixed and image-only payload ordering; and synthetic SSE token streaming/cancellation. The chat transport was stubbed for streaming and image submission, so these checks do not imply live model inference.
-- No model weights were loaded and no inference or live worker cancellation was performed.
+- On betterVRAMd branch `fix/concurrent-queue-submission`, source baseline `bb2d8bc`: full Python suite **419 passed in 50.34s**.
+- Node request-history and SSE parser suites: **11 passed** with `node --test tests/test_request_history.js tests/test_streaming.js`.
+- `.venv/bin/python -m compileall -q vramd tests`, `node --check vramd/web/app.js`, `node --check vramd/web/request-history.js`, `node --check vramd/web/streaming.js`, and `git diff --check` passed.
+- New queue-admission regression tests verify submission does not block behind the active operation lock, stopped managers reject new submissions, and synchronous `run` claims its own request despite a higher-priority concurrent queue item.
+- Headless Chrome 158 exercised the actual dashboard against the live API and Qwen3.5 worker. It observed four incremental answer updates and the exact answer `BROWSER_STREAM_OK`.
+- A second live headless Chrome run enabled Thinking and verified separate reasoning/final DOM updates (113 reasoning updates), then reloaded the page and used Continue to restore the original model, user message, reasoning, and final answer.
+- The runtime API session used `max_vram_mb=3000` and `memory_reserve_mb=512` for the tested Qwen3.5 + BF16 mmproj placement. This was an in-memory session update only; no config file was changed.
+- No persistent dashboard preference/configuration was changed by the acceptance scripts.
 
 ### Private IPC and text inference
 
@@ -90,22 +90,24 @@ This document is the current status source. A feature is not considered verified
 - `tests/test_llama_estimator.py`: 13 passed, including CPU-only projector placement and missing projector rows remaining unknown rather than zero.
 - These are no-allocation estimates; no server, model tensor weights, or inference were started. Backend initialization can still create a small driver/device context.
 
-### Multimodal hardware acceptance
+### Multimodal hardware acceptance — 2026-12-06
 
-Tested model pair: Qwen3.5-4B-Uncensored-HauhauCS-Aggressive Q4_K_M plus its matching BF16 mmproj on a GTX 1050 under WSL2.
+Tested model pair: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` plus `mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf`, GTX 1050 4 GiB under WSL2. betterVRAMd source branch `fix/concurrent-queue-submission` at `bb2d8bc`; custom llama.cpp checkout `bettervramd-vmm` at `cab85e9`.
 
 Observed:
-- Preflight included the projector and selected 8 GPU layers.
-- GPU use reached approximately 2003 MiB while model/projector allocations were resident.
-- The automatic post-inference SLEEP completed; a later sample showed approximately 45 MiB used.
-- WAKE completed and reported approximately 2003 MiB again.
+- Explicit API unload stopped the retained sleeping worker; manager status became unloaded and `nvidia-smi` reported 0 MiB used.
+- A fresh model load then completed image inference and returned `red circle, blue square`.
+- The worker automatically completed SLEEP 2.0 after inference. Subsequent requests woke the retained worker, reloaded the matching mmproj, and completed image inference again; observed answers were `red circle, blue square` and `square`.
+- Repeated SLEEP 2.0 / WAKE cycles completed without worker exit or quarantine. Worker logs explicitly recorded loading the BF16 mmproj during WAKE.
+- With 15 GPU layers, device-wide memory was approximately 2,477 MiB while awake and approximately 45 MiB while retained sleeping. After explicit unload it returned to 0 MiB. These are device-wide samples, not per-allocation measurements.
+- The initial default runtime budget (1,800 MiB max VRAM, 2,048 MiB RAM reserve) rejected the model before load. Updating the runtime session to 3,000 MiB max VRAM and 512 MiB RAM reserve allowed safe placement; this was not persisted to config files.
 
-Not accepted:
-- The first image request returned completion tokens but empty text.
-- The post-WAKE image request did not produce a recorded completion; llama-server exited unexpectedly.
-- WSL DXG logs showed GPU virtual-address reservation/query errors and subsequent GPU diagnostic calls blocked.
-- The VRAM samples were not tightly bracketed around the SLEEP boundary; treat them as indicative hardware evidence, not a precise allocation delta.
-- Image inference after WAKE, repeated cycles, and insufficient-VRAM recovery remain unverified.
+Still pending:
+- Controlled insufficient-VRAM projector reconstruction failure, quarantine, and recovery after restoring the budget.
+- Separate measurement of projector/MTMD allocation release/reload versus main-model VMM backup/unmap.
+- Optional CUDA temporary-pool configuration runtime validation remains a separate Priority 3 task.
+
+The previous 2026-12-05 failure record is superseded for the tested model/build/configuration by these successful fresh-load and post-WAKE image runs; it remains useful historical evidence of the earlier failure mode.
 
 ### Projector controls and request-history acceptance — 2026-12-06
 
@@ -118,21 +120,33 @@ Not accepted:
 
 ### Thinking capability and reasoning-channel validation — 2026-12-06
 
-- Full betterVRAMd Python suite: **410 passed**.
-- Node request-history and SSE parser suites: **11 passed**. Python compileall and dashboard JavaScript syntax checks passed.
-- The custom CUDA llama-server built successfully from llama.cpp `e21f560` with CUDA 12.6 / SM 6.1; the chat-template test and fixture correction were subsequently committed as `cab85e9`.
-- The `test-chat-template` target built and passed. Its capability cases cover a genuinely switchable template, a fixed reasoning-channel template, and a template without reasoning support.
-- The synthetic test templates were corrected to render the `reasoning_content` message field; this makes the test exercise the actual parser-discovery contract. No production capability-detection change was needed.
-- Headless system Chrome then exercised the real dashboard scripts against a mock API: switchable/fixed/non-reasoning toggle gating, per-model preference isolation, localStorage persistence across reload, `thinking: true` request propagation, and separate reasoning/final rendering all passed. No model-load API call was made.
-- Browser validation used a mock chat response; no model was loaded, no real inference or live worker cancellation was performed, and no GPU behavior was tested.
+- The custom CUDA llama-server at llama.cpp `cab85e9` retained the earlier `test-chat-template` pass for switchable, fixed-reasoning, and non-reasoning templates.
+- Live Qwen3.5 Thinking-on streaming returned separate reasoning and final-answer channels; Thinking-off returned ordinary answer content without a reasoning channel.
+- Live non-streaming Thinking returned final answer `4` and a separate 446-character reasoning field.
+- Headless Chrome against the real API/model rendered reasoning separately from the final answer, observed 113 incremental reasoning updates, and restored both fields after page reload via request-history Continue.
+- Cancelling a live Thinking stream after 25 reasoning chunks produced a cancelled request with 82 characters of partial reasoning retained and no final answer; the worker remained alive and sleeping.
+- A separate non-streaming queued-request cancellation did not retain partial reasoning. This path does not stream internal deltas to the manager and remains a known limitation distinct from the browser's streaming chat path.
 
 ## Local checkout reconciliation
 
-- The latest recorded Commander validation includes betterVRAMd implementation commits through `f4ed9bd` on `vmm-sleep-wake` and the custom llama.cpp reasoning-capability implementation at source baseline `e21f560` (validation/documentation commit `cab85e9`).
-- The local `config/default.toml` preference `api.enabled = true` remains a local-only override; the committed default remains `false`.
+- betterVRAMd implementation and live validation were performed on feature branch `fix/concurrent-queue-submission`, source baseline `bb2d8bc`, based on `vmm-sleep-wake` `1482b84`. The branch contains the request-admission fix, scheduler request-ID claim, and regression tests.
+- The custom llama.cpp checkout remained on `bettervramd-vmm` at `cab85e9`; no llama.cpp source was changed in this task.
+- The local `config/default.toml` preference `api.enabled = true` remains a local-only override; the committed default remains `false`. The live memory-budget adjustment was session-only.
 - The original pre-sync stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch` backup remain preserved. No destructive reset, clean, or rebase was used.
 
 ## Current limitations
+
+1. Multimodal image inference after fresh load and SLEEP 2.0 / WAKE is runtime-verified for the tested Qwen3.5 + BF16 mmproj pair. Insufficient-VRAM projector reconstruction, quarantine/recovery, and separate MTMD allocation accounting remain unverified.
+2. Streaming chat cancellation during Thinking preserves partial reasoning. Cancellation of a non-streaming queued chat request does not currently retain partial reasoning emitted before cancellation.
+3. The supplementary MMProj estimate is build- and estimate-verified; no-allocation output does not replace runtime accounting.
+4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
+5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead; the tested Qwen3.5 pair required a session-only budget adjustment.
+6. Live Thinking and fixed-template component tests pass. A separate live model using a fixed-reasoning (non-switchable) template has not been exercised.
+7. Projector controls have mock-browser acceptance and the persisted Qwen3.5 mmproj was used by the real worker. Dashboard-driven projector editing, model switching, and failed-recovery confirmations still need live UI acceptance.
+8. The dashboard Cancel button itself remains mock-tested; API-level active and stream cancellation passed against the real worker.
+9. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
+
+
 
 1. Multimodal image inference after WAKE is not hardware-accepted; repeated cycles and insufficient-VRAM projector recovery remain unverified.
 2. Live backend text streaming, active worker cancellation, and live image inference remain unverified. Browser transport/controls have mock acceptance only.
