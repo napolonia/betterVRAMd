@@ -441,7 +441,7 @@ def test_discover_rejects_missing_or_non_directory_paths(tmp_path):
         registry.discover(directory=tmp_path / "missing")
     file_path = tmp_path / "not-a-directory.gguf"
     file_path.write_text("not a directory", encoding="utf-8")
-    with pytest.raises(NotADirectoryError):
+    with pytest.raises(ValueError, match="not a directory"):
         registry.discover(directory=file_path)
 
 
