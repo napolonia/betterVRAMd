@@ -668,3 +668,30 @@ def test_invalid_auxiliary_weight_size_fails_closed():
         ModelMemoryEstimator(context_size=512).estimate(
             metadata, make_budget(), gpu_layers=0
         )
+
+
+def test_estimate_safety_multiplier_is_configurable_down_to_one():
+    metadata = make_metadata()
+    budget = make_budget()
+    default = ModelMemoryEstimator(context_size=512).estimate(
+        metadata, budget, gpu_layers=1
+    )
+    uninflated = ModelMemoryEstimator(
+        context_size=512, safety_margin=1.0
+    ).estimate(metadata, budget, gpu_layers=1)
+
+    assert default.estimated_ram_mb == pytest.approx(
+        uninflated.estimated_ram_mb * 1.15, abs=0.01
+    )
+    assert default.estimated_vram_mb == pytest.approx(
+        uninflated.estimated_vram_mb * 1.15, abs=0.01
+    )
+    assert default.estimated_kv_vram_mb == pytest.approx(
+        uninflated.estimated_kv_vram_mb * 1.15, abs=0.01
+    )
+
+
+@pytest.mark.parametrize("value", [0.99, 0, -1, float("nan"), float("inf"), True])
+def test_estimate_safety_multiplier_rejects_invalid_values(value):
+    with pytest.raises(ValueError, match="safety_margin"):
+        ModelMemoryEstimator(safety_margin=value)
