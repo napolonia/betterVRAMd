@@ -180,10 +180,18 @@ Inspect and Estimate now replace the previous detail panel immediately with an o
 
 Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
 
-- Define stable error codes for expected API, validation, configuration, model discovery/registration, model loading, worker lifecycle, scheduling, resource-budget, cancellation, and persistence failures.
+**Initial backend contract implemented; validation and frontend work remain pending:**
+
+- HTTP error responses now include a stable broad `error.code` alongside the existing `error.message`, preserving the existing message field for compatibility.
+- Initial status categories include `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `not_implemented`, `internal_error`, and the generic `api_error` fallback.
+- `ApiRequestError` accepts an explicit code so domain-specific categories can be introduced incrementally without changing the HTTP response shape.
+- Regression assertions cover the not-found and unauthorized response codes. Execution of the updated API test module is pending.
+
+**Remaining:**
+
+- Define domain-specific codes for model discovery/registration, model loading, worker lifecycle, scheduling, resource-budget, cancellation, and persistence failures rather than relying only on broad HTTP status categories.
 - Keep a shared catalogue of user-facing title/message/recovery guidance, keyed by stable code rather than fragile exception text.
-- Backend responses should include a stable code, safe user-facing message, and optional structured details; retain technical exception details in logs rather than exposing stack traces or sensitive paths by default.
-- The frontend API wrapper and SSE path should use one formatter. Detect network failure, refused/unavailable API, timeout, malformed response, HTTP errors, and stream interruption separately.
+- Update the frontend API wrapper and SSE path to use one formatter. Detect network failure, refused/unavailable API, timeout, malformed response, HTTP errors, and stream interruption separately.
 - Unknown errors must retain a useful fallback and a diagnostic/request identifier where available.
 - Tests should cover both API response errors and browser-level offline/server-unavailable states.
 
