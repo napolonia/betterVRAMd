@@ -319,7 +319,7 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 
 - Added a versioned SQLite schema for conversations and ordered messages, with foreign-key cascade deletion, indexes, WAL journaling, full synchronous commits, and transactional writes.
 - Added conversation create/list/read/rename/delete operations, ordered message append, optional request association, and client-message idempotency keys.
-- Structured message content is JSON-serialized so text and managed multimodal attachment references can share one message representation. Inline base64 image payloads/data URLs and absolute temporary image paths are rejected. Binary attachment files are not yet persisted by this foundation.
+- Structured message content is JSON-serialized so text and managed multimodal attachment references can share one message representation. Image URLs and filesystem paths are rejected unless represented by managed attachment references. Binary attachment files are not yet persisted by this foundation.
 - Added the configurable `conversation_database_file` path, defaulting to `~/.local/share/vramd/conversations.sqlite3`, and exposed the database lazily through the application manager.
 - Added focused storage tests for restart persistence, ordering, idempotency, structured content, pagination, cascade deletion, schema-version protection and manager ownership.
 
