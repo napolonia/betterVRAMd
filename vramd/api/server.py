@@ -25,9 +25,15 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import VRAMdManager
-from vramd.db import ConversationDatabaseError, ConversationNotFoundError
+from vramd.db import (
+    AttachmentNotFoundError,
+    AttachmentStoreError,
+    ConversationDatabaseError,
+    ConversationNotFoundError,
+)
 from vramd.inference.base import InferenceCancelledError
 from vramd.inference.media import (
+    ImageInput,
     DEFAULT_MAX_IMAGE_BYTES,
     DEFAULT_MAX_IMAGES,
     DEFAULT_MAX_TOTAL_IMAGE_BYTES,
@@ -310,6 +316,35 @@ def _validate_chat_messages(
                 raise ApiRequestError(400, f"Message {index} content cannot be empty.")
             normalized.append({"role": role, "content": text_content})
     return normalized
+
+
+def _decode_attachment_data_url(value: Any) -> ImageInput:
+    """Decode one bounded, MIME-checked base64 image upload."""
+    allowed = {
+        "data:image/jpeg;base64": "image/jpeg",
+        "data:image/png;base64": "image/png",
+        "data:image/webp;base64": "image/webp",
+    }
+    if not isinstance(value, str):
+        raise ApiRequestError(400, "'data_url' must be a base64 image data URL.")
+    header, separator, encoded = value.partition(",")
+    mime_type = allowed.get(header)
+    if not separator or mime_type is None:
+        raise ApiRequestError(
+            400,
+            "Only base64 JPEG, PNG or WebP data URLs are supported.",
+        )
+    max_encoded = ((DEFAULT_MAX_IMAGE_BYTES + 2) // 3) * 4
+    if not encoded or len(encoded) > max_encoded:
+        raise ApiRequestError(
+            400, f"Image exceeds the {DEFAULT_MAX_IMAGE_BYTES}-byte per-image limit."
+        )
+    try:
+        data = base64.b64decode(encoded, validate=True)
+        image = ImageInput(path=Path("api-upload"), mime_type=mime_type, data=data)
+    except (ValueError, TypeError, ImageInputError) as exc:
+        raise ApiRequestError(400, f"Invalid image upload: {exc}") from exc
+    return image
 
 
 def _json_value(value: Any) -> Any:
@@ -800,6 +835,30 @@ class BetterVRAMdAPI:
                         except OSError:
                             disconnect()
 
+            def _serve_attachment(self, path: str) -> None:
+                parts = path.split("/")
+                if (
+                    len(parts) != 6
+                    or parts[1:3] != ["v1", "conversations"]
+                    or parts[4] != "attachments"
+                    or not parts[3]
+                    or not parts[5]
+                ):
+                    raise ApiRequestError(400, "Invalid attachment URL.")
+                conversation_id, attachment_id = unquote(parts[3]), unquote(parts[5])
+                if "/" in conversation_id or "/" in attachment_id:
+                    raise ApiRequestError(400, "Invalid attachment URL.")
+                try:
+                    metadata, data = owner.manager.attachment_store.get_image(attachment_id)
+                except AttachmentNotFoundError as exc:
+                    raise ApiRequestError(404, "Attachment not found.") from exc
+                except AttachmentStoreError as exc:
+                    logger.exception("Managed attachment read failed")
+                    raise ApiRequestError(500, "Stored attachment is unavailable.") from exc
+                if metadata["conversation_id"] != conversation_id:
+                    raise ApiRequestError(404, "Attachment not found.")
+                self._send_bytes(200, data, metadata["mime_type"])
+
             def _serve_static(self, path: str) -> None:
                 assets = {
                     "/": "index.html",
@@ -922,6 +981,13 @@ class BetterVRAMdAPI:
                 if not self._authorized():
                     return
                 try:
+                    if (
+                        method == "GET"
+                        and path.startswith("/v1/conversations/")
+                        and "/attachments/" in path
+                    ):
+                        self._serve_attachment(path)
+                        return
                     if method == "GET":
                         result = self._get(path, parsed.query)
                     elif method == "POST":
@@ -1168,6 +1234,30 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if (
+                    path.startswith("/v1/conversations/")
+                    and path.endswith("/attachments")
+                ):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/attachments")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    if set(payload) != {"data_url"}:
+                        raise ApiRequestError(400, "Attachment uploads require only a 'data_url' field.")
+                    image = _decode_attachment_data_url(payload.get("data_url"))
+                    try:
+                        reference = owner.manager.attachment_store.save_image(
+                            conversation_id, image
+                        )
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    except (AttachmentStoreError, OSError) as exc:
+                        logger.exception("Managed attachment upload failed")
+                        raise ApiRequestError(500, "Unable to store the image attachment.") from exc
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    return {"data": reference}
                 if path == "/v1/conversations":
                     title = payload.get("title", "New chat")
                     if not isinstance(title, str):
@@ -1587,6 +1677,40 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str) -> Any:
+                if (
+                    path.startswith("/v1/conversations/")
+                    and "/attachments/" in path
+                ):
+                    parts = path.split("/")
+                    if (
+                        len(parts) != 6
+                        or parts[1:3] != ["v1", "conversations"]
+                        or parts[4] != "attachments"
+                        or not parts[3]
+                        or not parts[5]
+                    ):
+                        raise ApiRequestError(400, "Invalid attachment URL.")
+                    conversation_id, attachment_id = unquote(parts[3]), unquote(parts[5])
+                    if "/" in conversation_id or "/" in attachment_id:
+                        raise ApiRequestError(400, "Invalid attachment URL.")
+                    try:
+                        metadata = owner.manager.conversation_database.get_attachment(
+                            attachment_id
+                        )
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Attachment not found.") from exc
+                    if metadata["conversation_id"] != conversation_id:
+                        raise ApiRequestError(404, "Attachment not found.")
+                    try:
+                        deleted = owner.manager.attachment_store.delete_attachment(
+                            attachment_id
+                        )
+                    except AttachmentStoreError as exc:
+                        logger.exception("Managed attachment deletion failed")
+                        raise ApiRequestError(500, "Unable to delete the image attachment.") from exc
+                    if not deleted:
+                        raise ApiRequestError(404, "Attachment not found.")
+                    return {"deleted_attachment": attachment_id}
                 if path.startswith("/v1/conversations/"):
                     conversation_id = unquote(path[len("/v1/conversations/"):])
                     if not conversation_id or "/" in conversation_id:

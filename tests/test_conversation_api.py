@@ -1,4 +1,5 @@
 """Mock-only HTTP tests for persistent conversation endpoints."""
+import base64
 import json
 import urllib.error
 import urllib.request
@@ -44,6 +45,14 @@ def conversation_api(tmp_path):
     host, port = api.address
     yield manager, f"http://{host}:{port}"
     api.stop()
+
+
+def _png_data_url():
+    data = bytearray(45)
+    data[:8] = b"\\x89PNG\\r\\n\\x1a\\n"
+    data[12:16] = b"IHDR"
+    data[-8:-4] = b"IEND"
+    return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
 
 
 def call(base, path, *, method="GET", payload=None):
@@ -334,3 +343,86 @@ def test_api_reconciliation_persists_terminal_scheduler_result(conversation_api)
     persisted = manager.conversation_database.get_conversation(conversation_id)
     assert persisted["messages"][-1]["role"] == "assistant"
     assert persisted["messages"][-1]["content"] == "Recovered answer"
+
+
+
+def test_attachment_http_upload_read_reference_and_delete(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+
+    status, uploaded = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+    assert status == 200
+    reference = uploaded["data"]
+    assert reference["type"] == "image_attachment"
+    assert reference["mime_type"] == "image/png"
+    assert reference["size_bytes"] == 45
+
+    status, message = call(
+        base,
+        f"/v1/conversations/{conversation_id}/messages",
+        method="POST",
+        payload={
+            "role": "user",
+            "content": [{"type": "text", "text": "Describe this"}, reference],
+            "client_message_id": "image-message-1",
+        },
+    )
+    assert status == 200
+    assert message["data"]["content"][1] == reference
+
+    request = urllib.request.Request(
+        base + f"/v1/conversations/{conversation_id}/attachments/{reference['attachment_id']}"
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        assert response.status == 200
+        assert response.headers["Content-Type"] == "image/png"
+        assert response.read() == base64.b64decode(_png_data_url().split(",", 1)[1])
+
+    other_status, _ = call(
+        base + "/v1",
+        f"/conversations/another-chat/attachments/{reference['attachment_id']}",
+    )
+    assert other_status == 404
+
+    status, deleted = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments/{reference['attachment_id']}",
+        method="DELETE",
+    )
+    assert status == 200
+    assert deleted["deleted_attachment"] == reference["attachment_id"]
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments/{reference['attachment_id']}",
+    )
+    assert status == 404
+    assert manager.conversation_database.list_attachments(conversation_id) == []
+
+
+@pytest.mark.parametrize(
+    "data_url",
+    [
+        "data:image/png;base64,not-base64!",
+        "data:image/gif;base64,R0lGODlh",
+        "data:image/jpeg;base64," + base64.b64encode(b"not-a-jpeg").decode("ascii"),
+    ],
+)
+def test_attachment_http_upload_rejects_invalid_image_data(conversation_api, data_url):
+    _, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": data_url},
+    )
+    assert status == 400
+    assert response["error"]["code"] == "invalid_request"
