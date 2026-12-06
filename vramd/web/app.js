@@ -600,6 +600,8 @@
     const workerState = status.model_state || "unloaded";
     const locked = Boolean(
       status.state !== "running" || status.worker_running || status.active_model
+      || status.worker_tracked || Number(status.retained_models || 0) > 0
+      || Number(status.cached_models || 0) > 0
       || workerState !== "unloaded" || queue.queued || queue.running
     );
     for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
