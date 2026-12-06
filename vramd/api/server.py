@@ -1254,7 +1254,7 @@ class BetterVRAMdAPI:
                             priority=priority,
                             **options,
                         )
-                        owner.manager.conversation_database.link_message_to_request(
+                        user_message = owner.manager.conversation_database.link_message_to_request(
                             conversation_id, user_message["id"], request.request_id
                         )
                     except ConversationNotFoundError as exc:
