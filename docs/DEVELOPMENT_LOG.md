@@ -317,3 +317,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a focused Python source-regression test for view coverage and retention of the existing control surfaces.
 - Implementation commits: `a0e522b` (HTML), `d7d635f` (navigation behavior), `5b59627` (styles), and `cec2310` (regression test).
 - Source implementation is committed on `vmm-sleep-wake`; the new test and browser acceptance have not been run because Desktop Commander is unavailable. No model was loaded, no inference was run, and no GPU operation occurred.
+
+## 2026-12-06 — Chat-first WebUI direction refined
+
+- Replaced the equal-weight dashboard navigation direction with a chat-first local workspace: persistent left sidebar, Chat as the default/main content area, and management destinations occupying the main workspace temporarily.
+- Confirmed the product tagline “Model Operations, without the guesswork.” remains in the persistent top bar alongside concise API, application, active-model/lifecycle, and queue status.
+- Defined sidebar structure: New chat; History reserved for saved conversations; current conversation indication when stable conversation identity exists; Models, Monitoring, Tools/Plugins, Library, and Settings.
+- Explicitly prohibited presenting scheduler/request diagnostics as conversation history. Until conversation persistence exists, New chat uses the current in-memory reset and History must show an honest empty/coming-soon state.
+- Updated Priority 5 implementation order and phase-1 acceptance. Tools/Plugins and Library remain future destinations/placeholders, not claims of implemented execution or retrieval.
+- Documentation decision only at this point; source implementation and validation are recorded separately. No model was loaded, no inference was run, and no GPU operation occurred.
