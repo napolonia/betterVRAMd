@@ -1,4 +1,5 @@
 
+import math
 import os
 import tomllib
 from pathlib import Path
@@ -46,6 +47,7 @@ class VRAMdConfig(BaseModel):
     max_ram_mb: int = Field(default=4096, ge=512)
     memory_reserve_mb: int = Field(default=2048, ge=512)
     runtime_overhead_reserve_mb: int = Field(default=512, ge=0)
+    estimate_safety_multiplier: float = Field(default=1.15, ge=1.0, allow_inf_nan=False)
     warm_cache_enabled: bool = True
     allow_memory_locking: bool = False
     cache_strategy: str = "mmap"
@@ -110,6 +112,20 @@ class VRAMdConfig(BaseModel):
             return None
         return Path(value).expanduser()
 
+    @field_validator("estimate_safety_multiplier", mode="before")
+    @classmethod
+    def validate_estimate_safety_multiplier(cls, value):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value < 1.0
+        ):
+            raise ValueError(
+                "estimate_safety_multiplier must be a finite number greater than or equal to 1.0."
+            )
+        return float(value)
+
     @field_validator("gpu_offload", mode="before")
     @classmethod
     def validate_gpu_offload(cls, value):
@@ -169,6 +185,7 @@ TOML_MAPPING = {
         "max_ram_mb": "max_ram_mb",
         "reserve_mb": "memory_reserve_mb",
         "runtime_overhead_reserve_mb": "runtime_overhead_reserve_mb",
+        "estimate_safety_multiplier": "estimate_safety_multiplier",
         "warm_cache_enabled": "warm_cache_enabled",
         "allow_memory_locking": "allow_memory_locking",
         "cache_strategy": "cache_strategy",
