@@ -1,6 +1,6 @@
 # Future ideas — betterVRAMd and llama.cpp
 
-This is a shared exploratory document for both repositories. Entries are not approved implementation requirements. Each idea identifies its project scope and must be researched and explicitly approved before promotion into architecture or roadmap.
+This is a shared exploratory and decision-history document for both repositories. Entries marked **Idea** or **Researching** are not approved implementation requirements. Approved items are moved into the owning architecture and roadmap; their entries remain here as decision history.
 
 ## Status rules
 
@@ -80,18 +80,13 @@ This is a long-term concept, not a request to add concurrent inference now.
 Explore allowing an inference model to request supported tools or external services, for example ComfyUI for image generation, while betterVRAMd coordinates scheduling and resource impact. Integration does not require betterVRAMd to own or launch the external application's process.
 
 Possible workflow:
-1. The model emits a structured tool request.
-2. betterVRAMd validates the tool and arguments.
-3. Resource requirements and concurrency policy are checked.
-4. A conflicting inference worker may be put to SLEEP 2.0 before tool execution.
-5. The tool result is returned to the conversation and inference resumes.
-
-Possible workflow:
 1. The model emits a structured tool request and arguments.
-2. betterVRAMd validates the tool and schedules it under explicit resource/concurrency limits.
-3. If tool execution conflicts with the retained model's GPU resources, betterVRAMd requests SLEEP 2.0.
-4. After the tool completes, betterVRAMd wakes the same model, returns the result to the conversation, and resumes inference.
-5. Timeouts, failures, cancellation, and result provenance are bounded and recorded.
+2. betterVRAMd validates the tool, arguments, permissions, and resource policy.
+3. Resource requirements and concurrency limits are checked.
+4. If tool execution conflicts with retained model GPU resources, betterVRAMd requests SLEEP 2.0.
+5. The tool executes under its own isolation and timeout policy.
+6. betterVRAMd wakes the same model when safe, returns the result to the conversation, and resumes inference.
+7. Failures, cancellation, timeouts, and result provenance are bounded and recorded.
 
 Questions:
 - Which tool protocol and integrations should be supported?
@@ -135,15 +130,38 @@ Before restoring retained weights, check the complete model-weight plus context/
 
 This is no longer an exploratory feature. Its active contract is documented in the architecture and implementation status documents.
 
-## 8. WebUI Upgrade
+## 8. Promoted idea — local-first WebUI experience
 
-**Scope:** betterVRAMd
-**Status:** Idea - to be approved
+**Scope:** betterVRAMd  
+**Status:** Promoted to approved project scope; implementation planned in phases
 
-A webui that matches other AI chats, such as https://lumo.proton.me/guest , or chatgpt.
-To have a new chat with current and older chats list, library for added files, plugins/tools for
-the model to have access to such things, settings in its own place, monitoring as its own menu item.
-No need to over-complicate with accounts, this is a local app, not a production environment.
-On top, a simplified frame, with status, queue, relavant things.
+The current browser dashboard is a functional management and inference surface, but the intended product experience is a cohesive local AI workspace with familiar chat-oriented navigation and a clear separation between everyday interaction and system administration.
 
-Other ideas are welcomed.
+### Product direction
+
+- A persistent application frame with clear navigation and a compact global status area.
+- **Chats:** start a new conversation, browse current and older conversations, reopen them, and manage conversation history.
+- **Library:** a dedicated place to add, browse, and manage files that can be attached to conversations. File retention, limits, and model access must be explicit.
+- **Tools / plugins:** a dedicated area to discover and configure integrations that models may be allowed to use. This is a UI and product requirement, not evidence that model tool-calling or plugin execution already exists.
+- **Monitoring:** a dedicated view for system RAM, VRAM, GPU, active/retained workers, and request queue activity.
+- **Settings:** a dedicated location for application, inference, model, and integration settings, with clear distinction between session-only and persisted values.
+- **Model operations:** registration, inspection, estimates, projector association, load/unload, and recovery remain available without overwhelming the chat experience.
+- A small global status/queue summary should keep relevant operational information visible without turning every page into a monitoring dashboard.
+
+### Product constraints
+
+- Local-first, single-user application. Do not add accounts, sign-up, multi-tenant infrastructure, or production SaaS complexity.
+- Keep the existing manager/API as the control plane; the UI must not launch or manage llama.cpp processes directly.
+- Preserve the existing lifecycle, resource-budget, queue, cancellation, and worker-ownership invariants.
+- Use progressive disclosure: everyday chat stays simple, while advanced generation, model, resource, and operational controls remain accessible in their dedicated places.
+- Do not present planned library retrieval, plugin execution, or tool calling as available until the corresponding backend contracts and safety controls exist.
+
+### Phased delivery
+
+1. **Application shell and navigation:** establish the persistent frame and separate Chat, Models, Monitoring, and Settings views; retain a compact global connection/status/queue summary. Reuse existing API capabilities and avoid changing inference semantics.
+2. **Conversation management:** introduce explicit conversation identity and persistence, a new-chat action, a browsable conversation list, and reliable restore/continue behavior. Request history is diagnostic/execution history and must not be mistaken for a complete conversation store.
+3. **Library foundation:** add local file registration, browsing, attachment, size/type limits, and lifecycle/retention rules. Do not imply retrieval-augmented generation until indexing and retrieval are implemented.
+4. **Tools and plugins foundation:** define a permissioned tool catalog and configuration model, then implement the model-to-tool execution contract, scheduling/resource coordination, cancellation, and provenance. UI-only mock integrations are not functional tool support.
+5. **Polish and accessibility:** responsive layouts, keyboard navigation, clear empty/loading/error states, and consistent visual hierarchy across the workspace.
+
+The first implementation slice is the application shell and navigation. Later phases depend on explicit backend design and must not be smuggled into the first UI refactor.
