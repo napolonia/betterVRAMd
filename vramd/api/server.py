@@ -11,7 +11,9 @@ import logging
 import math
 import mimetypes
 import os
+import re
 import tempfile
+import uuid
 import threading
 import time
 from dataclasses import asdict, is_dataclass
@@ -34,6 +36,7 @@ from vramd.inference.media import (
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 def _query_integer(
@@ -468,6 +471,9 @@ class BetterVRAMdAPI:
 
             def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
                 self.send_response(status)
+                request_id = getattr(self, "_request_id", None)
+                if request_id:
+                    self.send_header("X-Request-ID", request_id)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
@@ -483,12 +489,20 @@ class BetterVRAMdAPI:
                 self.wfile.write(body)
 
             def _send(self, status: int, payload: Any) -> None:
+                request_id = getattr(self, "_request_id", None)
+                if request_id and isinstance(payload, dict):
+                    payload = dict(payload)
+                    error = payload.get("error")
+                    if isinstance(error, dict):
+                        payload["error"] = {**error, "request_id": request_id}
                 body = json.dumps(
                     _json_value(payload),
                     ensure_ascii=False,
                     allow_nan=False,
                 ).encode("utf-8")
                 self.send_response(status)
+                if request_id:
+                    self.send_header("X-Request-ID", request_id)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
@@ -547,6 +561,7 @@ class BetterVRAMdAPI:
                 created = int(time.time())
 
                 self.send_response(200)
+                self.send_header("X-Request-ID", self._request_id)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Transfer-Encoding", "chunked")
                 self.send_header("Cache-Control", "no-cache, no-transform")
@@ -699,12 +714,23 @@ class BetterVRAMdAPI:
                         )
                     else:
                         logger.info("Streaming API inference cancelled: %s", exc)
-                        write_data({"error": {"code": "request_cancelled", "message": str(exc)}})
+                        write_data({"error": {
+                            "code": "request_cancelled",
+                            "message": str(exc),
+                            "request_id": self._request_id,
+                        }})
                         write_done()
                 except Exception as exc:
-                    logger.exception("Streaming API inference failed")
+                    logger.exception(
+                        "Streaming API inference failed (request_id=%s)",
+                        self._request_id,
+                    )
                     if not state["disconnected"]:
-                        write_data({"error": {"code": "inference_failed", "message": str(exc)}})
+                        write_data({"error": {
+                            "code": "inference_failed",
+                            "message": str(exc),
+                            "request_id": self._request_id,
+                        }})
                         write_done()
                 finally:
                     if not state["disconnected"]:
@@ -779,6 +805,13 @@ class BetterVRAMdAPI:
                 return payload
 
             def _dispatch(self, method: str) -> None:
+                supplied_ids = self.headers.get_all("X-Request-ID", [])
+                supplied_id = supplied_ids[0].strip() if len(supplied_ids) == 1 else ""
+                self._request_id = (
+                    supplied_id
+                    if _REQUEST_ID_RE.fullmatch(supplied_id)
+                    else uuid.uuid4().hex
+                )
                 with owner._request_condition:
                     stopping = owner._stopping
                     if not stopping:
@@ -850,7 +883,10 @@ class BetterVRAMdAPI:
                 except RuntimeError as exc:
                     self._send(409, _api_error_payload(409, str(exc)))
                 except Exception:
-                    logger.exception("Unhandled API request failure")
+                    logger.exception(
+                        "Unhandled API request failure (request_id=%s)",
+                        self._request_id,
+                    )
                     self._send(500, _api_error_payload(500, "Internal server error"))
 
             def _manager_operation(
