@@ -715,6 +715,58 @@
     panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  function renderModelLoadProgress(name, progress) {
+    const labels = {
+      preparing_gpu: "PREPARING GPU",
+      starting_worker: "STARTING WORKER",
+      loading_model: "LOADING MODEL",
+      waking_model: "WAKING MODEL",
+      ready: "MODEL READY",
+      failed: "MODEL LOAD FAILED",
+    };
+    const panel = renderModelDetailsHeading(
+      byId("model-details"),
+      labels[progress?.stage] || "LOADING MODEL",
+      name
+    );
+    addText(
+      panel,
+      "p",
+      progress?.message || "Waiting for backend lifecycle status…",
+      "chat-progress model-action-progress"
+    );
+  }
+
+  function startModelLoadProgressWatch(name) {
+    const control = { stopped: false };
+    const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+    const task = (async () => {
+      while (!control.stopped) {
+        try {
+          const result = await api("/v1/models/load/status");
+          const progress = result?.data;
+          if (progress?.model === name && progress.status === "running") {
+            renderModelLoadProgress(name, progress);
+          }
+        } catch {
+          // The load request remains authoritative; a transient status poll
+          // failure must not cancel or misreport the backend operation.
+        }
+        if (!control.stopped) await delay(450);
+      }
+    })();
+    return async () => {
+      control.stopped = true;
+      await task;
+      try {
+        const result = await api("/v1/models/load/status");
+        if (result?.data?.model === name) renderModelLoadProgress(name, result.data);
+      } catch {
+        // The operation's POST response supplies the final success or error.
+      }
+    };
+  }
+
   function renderModelActionError(name, action, error) {
     const panel = renderModelDetailsHeading(
       byId("model-details"),
@@ -1236,7 +1288,12 @@
           if (!window.confirm("Switch to " + name + "? The currently active model will be fully unloaded before the new model is loaded.")) return;
         }
         button.textContent = latestStatus.active_model && latestStatus.active_model !== name ? "Switching…" : "Loading…";
-        await api("/v1/models/load", { method: "POST", body: JSON.stringify({ name }) });
+        const stopProgressWatch = startModelLoadProgressWatch(name);
+        try {
+          await api("/v1/models/load", { method: "POST", body: JSON.stringify({ name }) });
+        } finally {
+          await stopProgressWatch();
+        }
         successMessage = "Model " + name + " is loaded and ready.";
       } else if (action === "unload") {
         if (!window.confirm("Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.")) return;
