@@ -348,6 +348,43 @@ def test_read_only_api_operations_return_domain_error_codes(
     assert payload["error"]["code"] == error_code
 
 
+def test_default_model_lookup_failure_is_sanitized(api_server):
+    manager, _, base = api_server
+
+    def fail_lookup():
+        raise TypeError("private default-model registry details")
+
+    manager.get_default_model = fail_lookup
+    status, payload = request_json(
+        base + "/v1/requests",
+        method="POST",
+        payload={"prompt": "hello"},
+    )
+
+    assert status == 500
+    assert payload["error"]["code"] == "default_model_lookup_failed"
+    assert payload["error"]["message"] == (
+        "The operation failed. Check the application logs."
+    )
+    assert "private default-model registry details" not in json.dumps(payload)
+
+
+def test_unhandled_route_type_errors_are_internal_and_sanitized(api_server):
+    manager, _, base = api_server
+
+    class BrokenQueue(dict):
+        def update(self, *args, **kwargs):
+            raise TypeError("private queue snapshot implementation details")
+
+    manager.get_queue_status = lambda: BrokenQueue()
+    status, payload = request_json(base + "/v1/queue")
+
+    assert status == 500
+    assert payload["error"]["code"] == "internal_error"
+    assert payload["error"]["message"] == "Internal server error"
+    assert "private queue snapshot implementation details" not in json.dumps(payload)
+
+
 def test_non_streaming_inference_errors_are_sanitized(api_server):
     manager, _, base = api_server
 
