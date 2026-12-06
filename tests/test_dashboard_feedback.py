@@ -212,6 +212,15 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert 'setAttribute("aria-expanded", "false")' in app
     assert ".sidebar-nav-item.is-active" in styles
     assert ".topbar-status" in styles
+    assert 'aria-label="Application controls"' in html
+    assert 'aria-label="Active mode controls"' in html
+    assert 'id="app-restart"' in html and 'disabled' in html
+    assert "application supervisor" in html
+    assert 'id="topbar-unload"' in html
+    assert 'byId("topbar-unload").addEventListener("click"' in app
+    assert 'api("/v1/models/unload"' in app
+    assert "queueBusy" in app
+    assert ".status-control-column" in styles
     assert ".app-shell" in styles
 
 
