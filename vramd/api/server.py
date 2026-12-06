@@ -1234,9 +1234,15 @@ class BetterVRAMdAPI:
                             if existing["content"] != content:
                                 raise ApiRequestError(409, "Client message ID was already used for different content.")
                             user_message = existing
+                        history_messages = conversation["messages"]
+                        if existing is not None:
+                            history_messages = [
+                                message for message in history_messages
+                                if message["position"] <= existing["position"]
+                            ]
                         history = [
                             {"role": message["role"], "content": message["content"]}
-                            for message in conversation["messages"]
+                            for message in history_messages
                             if message["role"] in {"system", "developer", "user", "assistant"}
                         ]
                         if existing is None:
