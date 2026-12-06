@@ -153,6 +153,20 @@ def test_dashboard_composer_settings_rows_and_model_discovery_controls():
     assert 'encodeURIComponent(directory)' in app
 
 
+def test_dashboard_estimate_displays_auxiliary_and_aggregate_mtmd_breakdowns():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "estimated_auxiliary_ram_mb" in app
+    assert "estimated_auxiliary_vram_mb" in app
+    assert "Auxiliary GGUF file-size headroom (RAM / VRAM)" in app
+    assert 'device.component === "mmproj"' in app
+    assert '"MTMD / projector"' in app
+    assert '"Aggregate " + mb(device.total_mb)' in app
+    assert '" · Main model"' in app
+
+
 def test_dashboard_inspect_and_estimate_replace_stale_results_with_progress():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
