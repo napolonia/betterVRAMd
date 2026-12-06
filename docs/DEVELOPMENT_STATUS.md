@@ -35,7 +35,7 @@ This document is the current status source. A feature is not considered verified
 | Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live API image inference is verified; live browser file attachment submission remains unverified. Image-bearing history is not restored after page reload. |
 | Request queue/history | Runtime-verified; browser pagination mock-tested | New requests are accepted while another inference owns the lifecycle lock. Live queued cancellation left the active request untouched; active and stream cancellation passed; request-history Continue restored the real conversation, model, reasoning, and answer after page reload. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
-| Model-provided reasoning channel and Thinking toggle | Runtime-verified for the switchable Qwen3.5 template; non-streaming cancellation enhancement implemented, test pending | Live streaming and non-streaming responses returned separate reasoning/final fields; headless Chrome rendered both separately and restored them from request history. Streaming cancellation preserved partial reasoning. The manager now captures internal reasoning deltas for reasoning-capable non-streaming chat so acknowledged cancellation can retain partial output; focused mock regression test is authored but not yet run. Fixed-reasoning and non-reasoning template capability cases remain covered by llama.cpp `test-chat-template`, not a separate live-model run. |
+| Model-provided reasoning channel and Thinking toggle | Runtime-verified for the switchable Qwen3.5 template; non-streaming cancellation enhancement implemented; focused regression included in the passing API suite | Live streaming and non-streaming responses returned separate reasoning/final fields; headless Chrome rendered both separately and restored them from request history. Streaming cancellation preserved partial reasoning. The manager now captures internal reasoning deltas for reasoning-capable non-streaming chat so acknowledged cancellation can retain partial output; focused mock regression test is authored but not yet run. Fixed-reasoning and non-reasoning template capability cases remain covered by llama.cpp `test-chat-template`, not a separate live-model run. |
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
@@ -314,3 +314,10 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Added regression coverage for both `None` and an empty default-model value; each must return a normal HTTP 400 response without starting inference.
 - Implementation commit `4c5be22`; tests commit `ecdd329`. Local API-suite validation is pending.
 - No model load or GPU activity is required for validation.
+
+
+### Streaming default-model validation guard — local validation — 2026-12-06
+
+- User pulled through `97f8c74` and ran `tests/test_api_server.py`: **124 passed in 61.78s**.
+- Confirms that streaming completions reject both a missing (`None`) and empty default-model value with a safe HTTP 400 before SSE headers are sent, without starting inference.
+- This run also retains coverage for the previously validated API error contract and default-model resolution/reuse paths. No model was loaded and no GPU/inference activity was performed.
