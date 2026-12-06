@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd evidence baseline:** earlier user-verified checkpoints remain recorded below (including 6dc47f8 and 0957b5a). The branch has since advanced through the chat-first WebUI, Queue workspace, API hardening, SQLite conversation storage, managed attachments, and initial conversation CRUD/message API routes. The database and attachment foundation passed local validation (33 tests); the new API route tests are pending local execution.
+**betterVRAMd evidence baseline:** earlier user-verified checkpoints remain recorded below (including 6dc47f8 and 0957b5a). The branch has since advanced through the chat-first WebUI, Queue workspace, API hardening, SQLite conversation storage, managed attachments, and initial conversation CRUD/message/text-turn routes. Database and attachment storage passed local validation (33 tests); CRUD API tests passed in the user's combined API run (163 tests total). The latest text-turn submission/completion changes are awaiting local validation.
 **llama.cpp source baseline reviewed:** c3cbdee (branch bettervramd-vmm; llama-server and test-server-component build verified, 1/1 test passed)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
