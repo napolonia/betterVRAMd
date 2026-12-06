@@ -224,12 +224,14 @@ def test_resource_model_queue_and_config_endpoints(api_server):
     assert estimate["estimated_vram_mb"] == 1500
     assert request_json(base + "/v1/models/demo/inspect")[1]["architecture"] == "mock"
     api._worker_last_error = "queue worker failed unexpectedly"
+    api._worker_last_error_code = "queue_worker_execution_failed"
     api._worker_last_error_at = 123.0
     queue = request_json(base + "/v1/queue")[1]
     assert queue["queued"] == 0
     assert queue["worker_enabled"] is False
     assert queue["worker_running"] is False
     assert queue["worker_error"] == "queue worker failed unexpectedly"
+    assert queue["worker_error_code"] == "queue_worker_execution_failed"
     assert queue["worker_error_at"] == 123.0
     assert request_json(base + "/v1/requests")[1]["data"] == []
     config = request_json(base + "/v1/config")[1]
@@ -832,6 +834,7 @@ def test_queue_worker_retains_unexpected_execution_error(api_server):
     try:
         assert failed.wait(timeout=2)
         assert api._worker_last_error == "scheduler execution path failed"
+        assert api._worker_last_error_code == "queue_worker_execution_failed"
         assert api._worker_last_error_at is not None
     finally:
         api._worker_stop.set()
@@ -869,6 +872,7 @@ def test_queue_worker_does_not_report_execution_error_after_shutdown():
 
     assert not worker.is_alive()
     assert api._worker_last_error is None
+    assert api._worker_last_error_code is None
     assert api._worker_last_error_at is None
 
 
@@ -1335,6 +1339,7 @@ def test_queue_worker_diagnostics_are_read_as_one_locked_snapshot():
 
     with api._worker_state_lock:
         api._worker_last_error = "worker failed"
+        api._worker_last_error_code = "queue_worker_execution_failed"
         api._worker_last_error_at = 123.0
         reader = threading.Thread(target=read_diagnostics)
         reader.start()
@@ -1342,7 +1347,7 @@ def test_queue_worker_diagnostics_are_read_as_one_locked_snapshot():
 
     reader.join(timeout=2)
     assert not reader.is_alive()
-    assert result["value"] == ("worker failed", 123.0)
+    assert result["value"] == ("worker failed", "queue_worker_execution_failed", 123.0)
 
 
 def test_api_rejects_new_requests_after_shutdown_admission_closes(api_server):
