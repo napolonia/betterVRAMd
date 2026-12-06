@@ -2,6 +2,10 @@
 
 (function () {
   const ERROR_GUIDANCE = {
+    manager_status_failed: ["Application status is unavailable.", "Refresh the dashboard and check whether the manager is still running."],
+    resource_monitoring_failed: ["Resource monitoring failed.", "Check system/GPU monitor availability and review the application logs."],
+    resource_budget_calculation_failed: ["Resource budget could not be calculated.", "Refresh resource measurements and verify the configured RAM/VRAM reserves."],
+    scheduler_status_failed: ["Scheduler status is unavailable.", "Refresh the queue view and check scheduler/worker health."],
     request_cancelled: ["Request cancelled.", "Submit a new request when you are ready; partial output may be retained in request history."],
     inference_failed: ["Inference failed.", "Check model and worker status, resource availability, and application logs before retrying."],
     model_discovery_failed: ["Model discovery failed.", "Check that the selected directory exists and is readable, then retry."],
