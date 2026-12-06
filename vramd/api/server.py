@@ -848,20 +848,46 @@ class BetterVRAMdAPI:
                     logger.exception("Unhandled API request failure")
                     self._send(500, _api_error_payload(500, "Internal server error"))
 
-            def _manager_operation(self, code: str, operation):
-                """Run a manager action with a stable domain-specific API error code."""
+            def _manager_operation(
+                self,
+                code: str,
+                operation,
+                *,
+                classify_expected_errors: bool = True,
+            ):
+                """Run a manager action with a stable domain-specific API error code.
+
+                Read-only operational snapshots can disable input/resource
+                classification: malformed telemetry or internal lookup failures
+                must not be reported as client errors or missing API resources.
+                """
                 try:
                     return operation()
                 except ApiRequestError:
                     raise
-                except PermissionError as exc:
-                    raise ApiRequestError(403, str(exc), code) from exc
-                except (FileNotFoundError, KeyError) as exc:
-                    raise ApiRequestError(404, str(exc), code) from exc
-                except (ValueError, TypeError) as exc:
-                    raise ApiRequestError(400, str(exc), code) from exc
                 except RuntimeError as exc:
                     raise ApiRequestError(409, str(exc), code) from exc
+                except PermissionError as exc:
+                    if classify_expected_errors:
+                        raise ApiRequestError(403, str(exc), code) from exc
+                    logger.exception("Manager operation failed (%s)", code)
+                    raise ApiRequestError(
+                        500, "The operation failed. Check the application logs.", code
+                    ) from exc
+                except (FileNotFoundError, KeyError) as exc:
+                    if classify_expected_errors:
+                        raise ApiRequestError(404, str(exc), code) from exc
+                    logger.exception("Manager operation failed (%s)", code)
+                    raise ApiRequestError(
+                        500, "The operation failed. Check the application logs.", code
+                    ) from exc
+                except (ValueError, TypeError) as exc:
+                    if classify_expected_errors:
+                        raise ApiRequestError(400, str(exc), code) from exc
+                    logger.exception("Manager operation failed (%s)", code)
+                    raise ApiRequestError(
+                        500, "The operation failed. Check the application logs.", code
+                    ) from exc
                 except Exception as exc:
                     logger.exception("Manager operation failed (%s)", code)
                     raise ApiRequestError(
@@ -873,16 +899,19 @@ class BetterVRAMdAPI:
                     return {"status": "ok"}
                 if path == "/v1/status":
                     return self._manager_operation(
-                        "manager_status_failed", owner.manager.get_status
+                        "manager_status_failed", owner.manager.get_status,
+                        classify_expected_errors=False,
                     )
                 if path == "/v1/resources":
                     return self._manager_operation(
-                        "resource_monitoring_failed", owner.manager.get_resource_status
+                        "resource_monitoring_failed", owner.manager.get_resource_status,
+                        classify_expected_errors=False,
                     )
                 if path == "/v1/resource-budget":
                     return self._manager_operation(
                         "resource_budget_calculation_failed",
                         owner.manager.get_resource_budget,
+                        classify_expected_errors=False,
                     )
                 if path == "/v1/models":
                     return {"data": owner.manager.list_models()}
@@ -900,7 +929,8 @@ class BetterVRAMdAPI:
                     return {"data": discovered}
                 if path == "/v1/queue":
                     queue = self._manager_operation(
-                        "scheduler_status_failed", owner.manager.get_queue_status
+                        "scheduler_status_failed", owner.manager.get_queue_status,
+                        classify_expected_errors=False,
                     )
                     worker_error, worker_error_at = owner._queue_worker_diagnostics()
                     queue.update({
