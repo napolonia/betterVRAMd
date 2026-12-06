@@ -37,7 +37,9 @@ VRAMD_GPU_OFFLOAD=0.5
 | `paths.cache_directory` | `cache_directory` | `~/.cache/vramd` | Application cache directory. |
 | `paths.log_directory` | `log_directory` | `~/.local/share/vramd/logs` | Application and worker logs. |
 | `paths.registry_file` | `registry_file` | `~/.local/share/vramd/models.json` | Persistent model registry. |
-| \`paths.conversation_database_file\` | \`conversation_database_file\` | \`~/.local/share/vramd/conversations.sqlite3\` | SQLite database for persistent chat conversations and messages. |\n| `paths.runtime_directory` | `runtime_directory` | `/tmp/vramd` | Runtime files. |
+| `paths.conversation_database_file` | `conversation_database_file` | `~/.local/share/vramd/conversations.sqlite3` | SQLite database for persistent chat conversations and messages. |
+| `paths.attachment_directory` | `attachment_directory` | `~/.local/share/vramd/attachments` | Managed image attachment files; outside the source checkout. |
+| `paths.runtime_directory` | `runtime_directory` | `/tmp/vramd` | Runtime files. |
 | `paths.config_directory` | `config_directory` | `~/projects/betterVRAMd/config` | Configuration directory. |
 | `paths.llama_cpp_directory` | `llama_cpp_directory` | `~/llama.cpp` | Custom llama.cpp checkout. |
 | `paths.llama_cli` | `llama_cli` | `~/llama.cpp/build-cuda/bin/llama-cli` | Optional CLI executable path. |
