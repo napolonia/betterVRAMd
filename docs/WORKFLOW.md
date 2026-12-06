@@ -18,7 +18,7 @@ Working repositories and branches:
 - betterVRAMd: napolonia/betterVRAMd, branch vmm-sleep-wake.
 - llama.cpp: napolonia/llama.cpp, branch bettervramd-vmm.
 
-Never modify main directly.
+For betterVRAMd, continue directly on the existing authorized `vmm-sleep-wake` branch. Do not create additional working branches unless the user explicitly requests them. After a temporary branch has been merged, delete it when the available GitHub tooling permits; keep the branch list minimal. Never modify main directly.
 
 ## 2. Keep repository responsibilities separate
 
