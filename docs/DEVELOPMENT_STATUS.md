@@ -291,3 +291,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - User pulled commit `6294b49` and ran `tests/test_api_server.py`: **122 passed in 60.76s**.
 - This validates the regression case proving that a failed default-model lookup returns a sanitized 500 before any inference call, alongside the full API-server test module.
 - No model was loaded and no GPU/inference activity was performed.
+
+
+### Streaming completion default-model reuse — 2026-12-06
+
+- Streaming completions now pass the model resolved before SSE headers are sent into `manager.run()`, rather than passing `None` and triggering a second default-model lookup.
+- The streaming completion regression test now asserts that the model passed to inference exactly matches the model reported in the first SSE chunk.
+- Implementation commit `6b8af3c`; regression assertion commit `46d114a`. Local API-suite validation is pending.
+- No model load or GPU activity is required for validation.
