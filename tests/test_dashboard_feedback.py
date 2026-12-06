@@ -45,6 +45,21 @@ def test_worker_startup_log_includes_model_and_projector_paths():
 
 
 
+def test_monitoring_request_details_remain_selected_across_background_refreshes():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "let selectedRequestDetailId = null;" in app
+    assert 'item.dataset.requestId = requestId;' in app
+    assert "details.open = selectedRequestDetailId === requestId;" in app
+    assert 'summary.parentElement' in app
+    assert 'selectedRequestDetailId = requestId;' in app
+    assert 'selectedRequestDetailId = null;' in app
+    assert 'querySelectorAll(".request-details[open]")' in app
+    assert "renderRequests(requestRows);" in app
+
+
 def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_output():
     root = Path(__file__).parents[1] / "vramd" / "web"
     html = (root / "index.html").read_text(encoding="utf-8")
