@@ -361,3 +361,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - For the VRAM numeric controls specifically, the current HTML inputs have a lower bound of zero but no hard-coded upper bound; the Pydantic schema likewise validates these fields as non-negative integers. The restrictive behaviour is primarily caused by conservative default budget values and the budget formula, rather than a UI maximum-value validator.
 - This is a source audit only. No configuration was changed, no model was loaded, and no GPU/inference operation was performed. Before changing policy, separately validate the intended meaning and independent configurability of the minimum-free reserve, VRAM cap, and runtime-overhead reserve, and retain genuine runtime admission safeguards.
 
+
+
+### Model-load terminal progress indicator — implementation — 2026-12-06
+
+- The load-status endpoint marks a successful operation as `status="completed"` and `stage="ready"`, with the message “The model worker is ready.”
+- The dashboard was rendering every load-stage message with the shared `.chat-progress` class. Its CSS pseudo-element always animates a spinner, including after the backend had reported the terminal ready state. This was a presentation-state bug, not evidence that the worker was still loading.
+- Updated the dashboard to render completed/ready as a static result and failed as a static error; only queued/preparing/starting/loading/waking states retain the processing spinner.
+- Commits: `402cfe9` (UI fix), `43db9d4` (source regression test). Local test and browser verification are pending. No model was loaded and no inference/GPU operation was performed.
