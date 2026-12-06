@@ -10,7 +10,7 @@ from vramd.db import (
     ConversationDatabaseError,
     ConversationNotFoundError,
 )
-from vramd.core.config import VRAMdConfig
+from vramd.core.config import DEFAULT_CONFIG, VRAMdConfig, load_config
 
 
 def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
@@ -252,7 +252,8 @@ def test_newer_unknown_schema_is_not_opened_for_writes(tmp_path: Path):
 
 def test_default_database_path_is_in_application_data_directory():
     config = VRAMdConfig()
+    loaded = load_config(DEFAULT_CONFIG)
 
-    assert config.conversation_database_file == (
-        Path.home() / ".local/share/vramd/conversations.sqlite3"
-    )
+    expected = Path.home() / ".local/share/vramd/conversations.sqlite3"
+    assert config.conversation_database_file == expected
+    assert loaded.conversation_database_file == expected
