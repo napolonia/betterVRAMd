@@ -134,3 +134,16 @@ This would require complete ownership discovery for projector weights, embedded 
 Before restoring retained weights, check the complete model-weight plus context/compute footprint against configured VRAM/RAM limits and reserves. Use one bounded retry only for states proven safe to retry; otherwise quarantine and fully unload/reload. Never report awake before restoration and context recreation succeed.
 
 This is no longer an exploratory feature. Its active contract is documented in the architecture and implementation status documents.
+
+## 8. WebUI Upgrade
+
+**Scope:** betterVRAMd
+**Status:** Idea - to be approved
+
+A webui that matches other AI chats, such as https://lumo.proton.me/guest , or chatgpt.
+To have a new chat with current and older chats list, library for added files, plugins/tools for
+the model to have access to such things, settings in its own place, monitoring as its own menu item.
+No need to over-complicate with accounts, this is a local app, not a production environment.
+On top, a simplified frame, with status, queue, relavant things.
+
+Other ideas are welcomed.
