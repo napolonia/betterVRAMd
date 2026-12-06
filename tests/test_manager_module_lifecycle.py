@@ -19,6 +19,7 @@ def manager():
     """Create a manager shell without initializing hardware components."""
     instance = VRAMdManager.__new__(VRAMdManager)
     instance._operation_lock = RLock()
+    instance._submission_lock = RLock()
     instance._active_cancel_lock = RLock()
     instance._active_cancel_request_id = None
     instance._active_cancel_callback = None
@@ -1017,7 +1018,9 @@ def test_execute_inference_notifies_caller_of_its_request_id(manager):
 
     assert returned is result
     on_request_started.assert_called_once_with(91)
-    manager.execute_next.assert_called_once_with()
+    manager.execute_next.assert_called_once_with(
+        request_id=91, on_token=None, on_event=None
+    )
 
 
 def test_request_started_callback_failure_does_not_interrupt_inference(manager):
@@ -1047,7 +1050,9 @@ def test_request_started_callback_failure_does_not_interrupt_inference(manager):
     )
 
     assert returned is result
-    manager.execute_next.assert_called_once_with()
+    manager.execute_next.assert_called_once_with(
+        request_id=92, on_token=None, on_event=None
+    )
 
 
 
