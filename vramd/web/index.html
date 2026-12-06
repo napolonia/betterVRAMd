@@ -196,6 +196,7 @@
         <div class="resource-values"><strong id="vram-used">—</strong><span id="vram-total">—</span></div>
         <p class="muted compact" id="gpu-name">GPU telemetry unavailable</p>
         <p class="muted compact" id="vram-budget">Safe allocation budget —</p>
+        <p id="vram-budget-detail" class="muted compact">VRAM budget details will appear when resource data is available.</p>
       </article>
     </section>
       <article class="panel queue-panel">
@@ -231,34 +232,38 @@
               <input id="config-gpu-ratio" type="number" min="0" max="1" step="0.05" value="0.5">
             </label>
             <label class="setting-row">
-              <span class="setting-copy"><strong>Maximum VRAM (MiB)</strong><small>Upper bound for GPU memory that betterVRAMd may allocate to model work.</small></span>
-              <input id="config-max-vram" type="number" min="0" step="128" required>
+              <span class="setting-copy"><strong>Maximum VRAM (MiB)</strong><small>User-selected cap for managed GPU memory. It may be set above physical capacity; measured free VRAM and the configured reserves still limit the effective budget.</small></span>
+              <input id="config-max-vram" type="number" min="0" step="1" required>
             </label>
             <label class="setting-row">
-              <span class="setting-copy"><strong>Minimum free VRAM (MiB)</strong><small>Keep this amount free before admitting another GPU allocation.</small></span>
-              <input id="config-min-free-vram" type="number" min="0" step="128" required>
+              <span class="setting-copy"><strong>Minimum free VRAM (MiB)</strong><small>User-selected free-VRAM headroom to preserve before model placement. Set to 0 to remove this policy reserve.</small></span>
+              <input id="config-min-free-vram" type="number" min="0" step="1" required>
             </label>
           </div>
           <div class="settings-group">
             <h3>System memory</h3>
             <label class="setting-row">
               <span class="setting-copy"><strong>Maximum RAM (MiB)</strong><small>Maximum system memory budget for model mappings and runtime work.</small></span>
-              <input id="config-max-ram" type="number" min="512" step="256" required>
+              <input id="config-max-ram" type="number" min="512" step="1" required>
             </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>RAM reserve (MiB)</strong><small>Memory to leave available to the operating system and other applications.</small></span>
-              <input id="config-memory-reserve" type="number" min="512" step="128" required>
+              <input id="config-memory-reserve" type="number" min="512" step="1" required>
             </label>
             <label class="setting-row">
-              <span class="setting-copy"><strong>Runtime overhead reserve (MiB)</strong><small>Additional headroom for worker processes, buffers and runtime allocations.</small></span>
-              <input id="config-runtime-reserve" type="number" min="0" step="128" required>
+              <span class="setting-copy"><strong>Runtime overhead reserve (MiB)</strong><small>User-selected headroom removed from both RAM and VRAM budgets. Setting this to 0 removes this policy reserve; actual runtime buffers still require memory.</small></span>
+              <input id="config-runtime-reserve" type="number" min="0" step="1" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Estimate safety multiplier</strong><small>Multiplies betterVRAMd's estimated weights, KV, recurrent state and auxiliary memory. 1.15 adds 15%; 1.00 adds no estimate margin. Runtime buffers and graph/workspace allocations are still additional and may exceed the estimate.</small></span>
+              <input id="config-estimate-safety-multiplier" type="number" min="1" step="0.01" required>
             </label>
           </div>
           <div class="settings-group">
             <h3>Inference and workers</h3>
             <label class="setting-row">
               <span class="setting-copy"><strong>Context size</strong><small>Maximum context window used for future model loads; larger contexts require more memory.</small></span>
-              <input id="config-context-size" type="number" min="512" step="256" required>
+              <input id="config-context-size" type="number" min="512" step="1" required>
             </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>CPU threads</strong><small>CPU worker threads available for inference operations.</small></span>
@@ -270,16 +275,17 @@
             </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>Worker startup timeout (seconds)</strong><small>How long to wait for a worker to become ready before treating startup as failed.</small></span>
-              <input id="config-startup-timeout" type="number" min="1" step="5" required>
+              <input id="config-startup-timeout" type="number" min="1" step="1" required>
             </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>Worker request timeout (seconds)</strong><small>Maximum time allowed for an individual worker inference request.</small></span>
-              <input id="config-request-timeout" type="number" min="1" step="10" required>
+              <input id="config-request-timeout" type="number" min="1" step="1" required>
             </label>
           </div>
         </div>
         <div class="config-actions">
           <small id="config-lock-note" class="muted">Settings can be edited while the worker is unloaded and the queue is idle.</small>
+          <small id="config-apply-status" class="muted" role="status" aria-live="polite">No changes applied yet.</small>
           <button id="config-save" class="button primary" type="submit">Apply settings</button>
         </div>
       </form>
