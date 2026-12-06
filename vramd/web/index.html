@@ -80,7 +80,6 @@
           <div><p class="eyebrow">INFERENCE</p><h2>Chat</h2></div>
           <button id="clear-chat" class="button quiet" type="button">Clear</button>
         </div>
-        <label class="model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
         <details class="chat-generation-settings">
           <summary>Generation settings</summary>
           <div class="chat-generation-grid">
@@ -114,10 +113,12 @@
             </div>
             <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
             <div class="composer-controls">
-              <label id="chat-thinking-wrap" class="composer-chip thinking-chip" hidden>
-                <input id="chat-thinking" type="checkbox">
+              <label class="composer-model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
+              <label id="chat-thinking-wrap" class="composer-chip thinking-chip" aria-describedby="chat-thinking-note">
+                <input id="chat-thinking" type="checkbox" disabled>
                 <span>Thinking</span>
               </label>
+              <span id="chat-thinking-note" class="composer-hint">Select a model that supports per-request Thinking.</span>
               <details class="composer-tools-menu">
                 <summary class="composer-chip">Tools</summary>
                 <div class="composer-tools-popover">
