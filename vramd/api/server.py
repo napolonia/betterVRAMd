@@ -1267,11 +1267,16 @@ class BetterVRAMdAPI:
                             model_name=model_name,
                             messages=history,
                             priority=priority,
+                            on_submitted=lambda submitted: owner.manager.conversation_database.link_message_to_request(
+                                conversation_id, user_message["id"], submitted.request_id
+                            ),
                             **options,
                         )
-                        user_message = owner.manager.conversation_database.link_message_to_request(
-                            conversation_id, user_message["id"], request.request_id
-                        )
+                        user_message = owner.manager.conversation_database.get_conversation(
+                            conversation_id
+                        )["messages"][
+                            user_message["position"]
+                        ]
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     except ApiRequestError:
