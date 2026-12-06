@@ -556,7 +556,11 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
                     messages = None
 
-                response_model = model or owner.manager.get_default_model()
+                response_model = model or self._manager_operation(
+                    "default_model_lookup_failed",
+                    owner.manager.get_default_model,
+                    classify_expected_errors=False,
+                )
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
 
