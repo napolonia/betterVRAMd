@@ -253,3 +253,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Verified request history loads 50 initial records and 5 older records, requests offset 50, preserves descending order without duplicates, and hides Load older after the final page.
 - Full API server test module: **97 passed**. Browser mock acceptance passed. No model was loaded, no inference was run, and no GPU operation was performed.
 - API ordering and tie-breaker commits: `1e93e73` and `6bad73c`; test evidence log commit follows.
+
+
+## 2026-12-06 — Dashboard mock lifecycle action acceptance
+
+- Extended the headless Chrome mock-API test to invoke Load model and Unload model through the real dashboard controls.
+- Verified the mock loaded state disables projector editing and exposes Unload; the mock unloaded state restores projector availability.
+- Combined browser check passed for projector set/clear/cancel, 50 + 5 request-history pagination, and mock load/unload transitions.
+- This validates dashboard controls and request construction only. It does not validate real worker startup, model loading, wake/switch/recovery, or inference; no model or GPU was used.
