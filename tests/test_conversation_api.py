@@ -2,6 +2,7 @@
 import json
 import urllib.error
 import urllib.request
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,17 @@ class ConversationManager:
         })()
         self.conversation_database = ConversationDatabase(directory / "conversations.sqlite3")
         self.attachment_store = AttachmentStore(directory / "attachments", self.conversation_database)
+        self.submitted = []
+        self._next_request_id = 100
+
+    def get_default_model(self):
+        return "test-model"
+
+    def submit_request(self, **kwargs):
+        request = SimpleNamespace(request_id=self._next_request_id, **kwargs)
+        self._next_request_id += 1
+        self.submitted.append(request)
+        return request
 
 
 @pytest.fixture
@@ -124,3 +136,80 @@ def test_conversation_routes_return_not_found_for_unknown_ids(conversation_api):
         method="DELETE",
     )
     assert status == 404
+
+def test_conversation_turn_submission_is_durable_and_idempotent(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    payload = {
+        "content": "Please explain memory mapping.",
+        "client_message_id": "turn-client-001",
+    }
+
+    first_status, first = call(
+        base, f"/v1/conversations/{conversation_id}/turns",
+        method="POST", payload=payload,
+    )
+    second_status, second = call(
+        base, f"/v1/conversations/{conversation_id}/turns",
+        method="POST", payload=payload,
+    )
+
+    assert first_status == second_status == 200
+    assert first["data"]["request_id"] == 100
+    assert first["data"]["duplicate"] is False
+    assert second["data"]["request_id"] == 100
+    assert second["data"]["duplicate"] is True
+    assert len(manager.submitted) == 1
+    assert manager.submitted[0].messages == [
+        {"role": "user", "content": "Please explain memory mapping."}
+    ]
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert len(persisted["messages"]) == 1
+    assert persisted["messages"][0]["request_id"] == "100"
+
+
+def test_queue_worker_completion_persists_assistant_message(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    user = manager.conversation_database.append_message(
+        conversation_id, "user", "Say hello", client_message_id="turn-client-002"
+    )
+    manager.conversation_database.link_message_to_request(
+        conversation_id, user["id"], 101
+    )
+    api = None
+    # The fixture exposes the HTTP endpoint; the API instance is constructed
+    # independently here to exercise the same queue-worker completion hook.
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=101,
+        status="completed",
+        result=SimpleNamespace(text="Hello!", reasoning_text=""),
+        error=None,
+    )
+
+    api._persist_conversation_request(request)
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert [message["role"] for message in persisted["messages"]] == ["user", "assistant"]
+    assert persisted["messages"][1]["content"] == "Hello!"
+    assert persisted["messages"][1]["request_id"] == "101"
+
+
+def test_conversation_turn_rejects_reuse_of_client_id_with_different_content(conversation_api):
+    _, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    first = {
+        "content": "Original",
+        "client_message_id": "turn-client-003",
+    }
+    call(base, f"/v1/conversations/{conversation_id}/turns", method="POST", payload=first)
+    changed = {**first, "content": "Changed"}
+    status, response = call(
+        base, f"/v1/conversations/{conversation_id}/turns",
+        method="POST", payload=changed,
+    )
+    assert status == 409
+    assert response["error"]["code"] == "conflict"
