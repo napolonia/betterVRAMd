@@ -486,3 +486,5 @@ footer { max-width: 1160px; margin: 0 auto; }
   .discovered-model { grid-template-columns: minmax(0,1fr); }
   .config-actions { align-items: flex-start; flex-direction: column; }
 }
+
+.setting-row[hidden] { display: none !important; }
