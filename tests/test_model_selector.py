@@ -115,7 +115,7 @@ def make_small_model_metadata():
 
 def test_max_gpu_policy_reports_estimate_and_effective_vram_budget():
     budget = make_budget()
-    budget.allocatable_vram_mb = 0.001
+    budget.allocatable_vram_mb = 0.0001
     selector = ModelLayerSelector(
         estimator=ModelMemoryEstimator(context_size=512)
     )
@@ -129,7 +129,7 @@ def test_max_gpu_policy_reports_estimate_and_effective_vram_budget():
 
 def test_auto_cpu_fallback_explains_why_gpu_placement_was_rejected():
     budget = make_budget()
-    budget.allocatable_vram_mb = 0.001
+    budget.allocatable_vram_mb = 0.0001
     selector = ModelLayerSelector(
         estimator=ModelMemoryEstimator(context_size=512)
     )
