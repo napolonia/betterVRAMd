@@ -293,6 +293,13 @@
     const scheduler = status.scheduler || {};
     byId("queue-count").textContent = number(scheduler.queued);
     byId("queue-detail").textContent = number(scheduler.running) + " running · " + number(scheduler.queued) + " queued";
+    const unloadButton = byId("topbar-unload");
+    const queueBusy = number(scheduler.running) > 0 || number(scheduler.queued) > 0;
+    unloadButton.hidden = !status.active_model;
+    unloadButton.disabled = modelActionInProgress || status.state !== "running" || queueBusy;
+    unloadButton.title = queueBusy
+      ? "Wait for queued and running requests to finish before unloading."
+      : "Unload the active model while preserving its registration.";
   }
 
   function renderResources(snapshot) {
@@ -1181,6 +1188,31 @@
       await refresh();
       if (actionError) notice(actionError);
       else notice("Retained worker cleanup completed.");
+    }
+  });
+
+  byId("topbar-unload").addEventListener("click", async () => {
+    const name = latestStatus.active_model;
+    if (!name || modelActionInProgress) return;
+    if (!window.confirm("Unload " + name + "? Its registration will be preserved, but the worker and model resources will be released.")) return;
+    modelActionInProgress = true;
+    const button = byId("topbar-unload");
+    button.disabled = true;
+    button.textContent = "Unloading…";
+    let actionError = "";
+    try {
+      await api("/v1/models/unload", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+    } catch (error) {
+      actionError = error;
+    } finally {
+      modelActionInProgress = false;
+      button.textContent = "Unload";
+      await refresh();
+      if (actionError) notice(actionError);
+      else notice("Model " + name + " unloaded. Registration was preserved.");
     }
   });
 
