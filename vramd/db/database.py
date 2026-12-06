@@ -26,7 +26,7 @@ class ConversationNotFoundError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -109,6 +109,29 @@ class ConversationDatabase:
                         """
                         CREATE INDEX conversations_updated
                         ON conversations(updated_at DESC, id)
+                        """
+                    )
+                if version < 2:
+                    connection.execute(
+                        """
+                        CREATE TABLE attachments (
+                            id TEXT PRIMARY KEY,
+                            conversation_id TEXT NOT NULL
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            storage_key TEXT NOT NULL UNIQUE,
+                            mime_type TEXT NOT NULL
+                                CHECK(mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+                            size_bytes INTEGER NOT NULL
+                                CHECK(size_bytes > 0 AND size_bytes <= 8388608),
+                            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+                            created_at REAL NOT NULL
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX attachments_conversation
+                        ON attachments(conversation_id, created_at, id)
                         """
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
@@ -427,6 +450,97 @@ class ConversationDatabase:
             )
             connection.commit()
         return self._message(row)
+
+    def create_attachment(
+        self,
+        *,
+        attachment_id: str,
+        conversation_id: str,
+        storage_key: str,
+        mime_type: str,
+        size_bytes: int,
+        sha256: str,
+    ) -> dict[str, Any]:
+        if not isinstance(attachment_id, str) or len(attachment_id) != 32:
+            raise ValueError("Attachment ID must be a 32-character generated ID.")
+        if not isinstance(storage_key, str) or not storage_key:
+            raise ValueError("Attachment storage key cannot be empty.")
+        if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise ValueError("Unsupported attachment MIME type.")
+        if isinstance(size_bytes, bool) or not isinstance(size_bytes, int) or not 1 <= size_bytes <= 8 * 1024 * 1024:
+            raise ValueError("Attachment size is outside the permitted limit.")
+        if (
+            not isinstance(sha256, str)
+            or len(sha256) != 64
+            or any(char not in "0123456789abcdef" for char in sha256)
+        ):
+            raise ValueError("Attachment SHA-256 digest is invalid.")
+        created_at = time.time()
+        with self._connection() as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    """
+                    INSERT INTO attachments(
+                        id, conversation_id, storage_key, mime_type,
+                        size_bytes, sha256, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        attachment_id, conversation_id, storage_key, mime_type,
+                        size_bytes, sha256, created_at,
+                    ),
+                )
+                row = connection.execute(
+                    "SELECT * FROM attachments WHERE id = ?", (attachment_id,)
+                ).fetchone()
+                connection.commit()
+            except sqlite3.IntegrityError as exc:
+                connection.rollback()
+                raise ValueError("Attachment ID, storage key, or conversation is invalid.") from exc
+        return self._attachment(row)
+
+    @staticmethod
+    def _attachment(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "conversation_id": row["conversation_id"],
+            "storage_key": row["storage_key"],
+            "mime_type": row["mime_type"],
+            "size_bytes": row["size_bytes"],
+            "sha256": row["sha256"],
+            "created_at": row["created_at"],
+        }
+
+    def get_attachment(self, attachment_id: str) -> dict[str, Any]:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM attachments WHERE id = ?", (attachment_id,)
+            ).fetchone()
+        if row is None:
+            raise ConversationNotFoundError("Attachment not found.")
+        return self._attachment(row)
+
+    def list_attachments(self, conversation_id: str) -> list[dict[str, Any]]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM attachments
+                WHERE conversation_id = ?
+                ORDER BY created_at, id
+                """,
+                (conversation_id,),
+            ).fetchall()
+        return [self._attachment(row) for row in rows]
+
+    def delete_attachment(self, attachment_id: str) -> bool:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM attachments WHERE id = ?", (attachment_id,)
+            )
+            connection.commit()
+        return cursor.rowcount == 1
 
     def delete_conversation(self, conversation_id: str) -> bool:
         with self._connection() as connection:
