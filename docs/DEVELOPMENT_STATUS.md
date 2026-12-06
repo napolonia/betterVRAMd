@@ -207,3 +207,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - These four operational snapshot endpoints now disable that expected-input classification: lifecycle `RuntimeError` remains HTTP 409, while other unexpected snapshot faults are logged and returned as safe HTTP 500 responses with their operation-specific error code.
 - Added regression coverage for resource-monitor `ValueError`, resource-budget `KeyError`, scheduler `TypeError`, and manager-status `KeyError`.
 - Previous checkpoint on commit `1f27399`: `tests/test_api_server.py` **107 passed**; `node --test tests/test_streaming.js` **3 passed**; syntax checks for `streaming.js` and `app.js` passed. The new strict-classification regression tests have not yet been run locally.
+
+
+### Queue worker execution diagnostics — 2026-12-06
+
+- Queue-worker exceptions now carry the stable diagnostic code `queue_worker_execution_failed` in the queue-status payload, alongside the existing error text and timestamp.
+- The worker clears the code together with the error text/timestamp after a successful scheduler poll, including an empty poll.
+- The dashboard now renders the shared title and recovery guidance for this worker error instead of showing only a raw error string.
+- Regression assertions cover code publication, locked diagnostic snapshots, and clearing the code after recovery. Local validation is pending.
+- No worker/model was started by these source changes; local validation should use the API test suite and JavaScript checks only.
