@@ -13,6 +13,7 @@ from vramd.core.budget import ResourceBudgetCalculator
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.lifecycle import LifecycleController
 from vramd.core.logging import configure_logging
+from vramd.db import ConversationDatabase
 from vramd.core.scheduler import (
     InferenceRequest,
     InferenceScheduler,
@@ -81,6 +82,8 @@ class VRAMdManager:
         self._active_cancel_lock = threading.Lock()
         self._active_cancel_request_id: int | None = None
         self._active_cancel_callback = None
+        self._conversation_database: ConversationDatabase | None = None
+        self._conversation_database_lock = threading.Lock()
 
         self.components: dict[str, ManagedComponent] = {}
         self._started_components: list[str] = []
@@ -145,6 +148,16 @@ class VRAMdManager:
         self.budget_calculator = ResourceBudgetCalculator(
             self.config
         )
+
+    @property
+    def conversation_database(self) -> ConversationDatabase:
+        """Return the lazily initialized persistent conversation store."""
+        with self._conversation_database_lock:
+            if self._conversation_database is None:
+                self._conversation_database = ConversationDatabase(
+                    self.config.conversation_database_file
+                )
+            return self._conversation_database
 
     def register_component(
         self,
