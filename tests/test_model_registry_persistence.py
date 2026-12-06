@@ -463,8 +463,8 @@ def test_discover_finds_nested_models_and_excludes_nested_projectors(tmp_path: P
     registry = ModelRegistry(tmp_path / "default", tmp_path / "registry.json")
 
     assert registry.discover(directory=root) == [
-        (root / "top-level.gguf").resolve(),
         model.resolve(),
+        (root / "top-level.gguf").resolve(),
     ]
     assert registry.models == {}
 
