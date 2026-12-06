@@ -257,3 +257,9 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Default-model lookup for queued requests and completion response metadata now uses the manager-operation boundary with `default_model_lookup_failed` and safe 500 handling.
 - Regression tests inject private default-model registry details and an unexpected queue snapshot `TypeError`, asserting neither leaks into the API response.
 - Local validation pending.
+
+### Streaming default-model lookup sanitization — 2026-12-06
+
+- Streaming chat and text completions now route an omitted-model lookup through the same `default_model_lookup_failed` manager-operation boundary as non-streaming requests.
+- A regression test verifies that a private registry exception returns a safe HTTP 500 JSON error before SSE headers are sent, with no inference started and no internal details exposed.
+- Local validation pending.
