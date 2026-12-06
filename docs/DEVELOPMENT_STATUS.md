@@ -398,7 +398,7 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 
 ## Queue workspace
 
-**Implemented in source; local validation and browser acceptance pending.**
+**Completed and browser-accepted.** Local validation passed `node --check vramd/web/app.js` and the focused dashboard/API suite (**144 passed**).
 
 - A top-bar Queue control opens a responsive right-side drawer with backdrop, explicit close control, Escape dismissal, and focus return to the opener.
 - The drawer consumes the same polled request snapshots as Monitoring and the top-bar queue summary. It displays every queued/running request followed by up to 10 recent terminal requests.
