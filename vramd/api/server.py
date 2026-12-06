@@ -874,20 +874,19 @@ class BetterVRAMdAPI:
                         exc.status,
                         _api_error_payload(exc.status, str(exc), exc.code),
                     )
-                except (ValueError, TypeError) as exc:
-                    self._send(400, _api_error_payload(400, str(exc)))
-                except FileNotFoundError as exc:
-                    self._send(404, _api_error_payload(404, str(exc)))
-                except KeyError as exc:
-                    self._send(404, _api_error_payload(404, str(exc)))
-                except RuntimeError as exc:
-                    self._send(409, _api_error_payload(409, str(exc)))
                 except Exception:
+                    # Expected client/input failures must use ApiRequestError
+                    # with an intentional, safe message. Any exception that
+                    # escapes a route or manager wrapper is an internal error;
+                    # never expose arbitrary exception text to API clients.
                     logger.exception(
                         "Unhandled API request failure (request_id=%s)",
                         self._request_id,
                     )
-                    self._send(500, _api_error_payload(500, "Internal server error"))
+                    self._send(
+                        500,
+                        _api_error_payload(500, "Internal server error"),
+                    )
 
             def _manager_operation(
                 self,
@@ -1076,7 +1075,11 @@ class BetterVRAMdAPI:
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
                 if path == "/v1/requests":
-                    model_name = payload.get("model") or owner.manager.get_default_model()
+                    model_name = payload.get("model") or self._manager_operation(
+                        "default_model_lookup_failed",
+                        owner.manager.get_default_model,
+                        classify_expected_errors=False,
+                    )
                     if not isinstance(model_name, str) or not model_name.strip():
                         raise ApiRequestError(400, "A registered model or default model is required.")
                     prompt = payload.get("prompt")
@@ -1238,7 +1241,11 @@ class BetterVRAMdAPI:
                 return {
                     "id": "bettervramd-completion",
                     "object": "chat.completion" if path.endswith("chat/completions") else "text_completion",
-                    "model": model or owner.manager.get_default_model(),
+                    "model": model or self._manager_operation(
+                        "default_model_lookup_failed",
+                        owner.manager.get_default_model,
+                        classify_expected_errors=False,
+                    ),
                     "choices": [choice],
                     "usage": {
                         "prompt_tokens": result.prompt_tokens,
