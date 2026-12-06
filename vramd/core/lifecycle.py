@@ -325,10 +325,13 @@ class LifecycleController:
             self._active_model = name
 
             try:
+                if callable(progress_callback):
+                    progress_callback("starting_worker", "Starting the model's managed worker.")
                 backend = worker.start(
                     model_path=model.path,
                     gpu_layers=selected_gpu_layers,
                     mmproj_path=model.mmproj_path,
+                    progress_callback=progress_callback,
                 )
 
                 if not worker.is_running:
