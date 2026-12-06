@@ -146,10 +146,22 @@
   };
   const percent = (used, total) => total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0;
 
+  function formatError(error) {
+    const normalized = window.betterVRAMdErrors
+      ? window.betterVRAMdErrors.normalize(error) : error;
+    const parts = [];
+    if (normalized?.title) parts.push(normalized.title);
+    if (normalized?.message) parts.push(normalized.message);
+    else if (normalized) parts.push(String(normalized));
+    if (normalized?.recovery) parts.push(normalized.recovery);
+    return parts.join(" ");
+  }
+
   function notice(message) {
     const node = byId("notice");
-    node.textContent = message;
-    node.hidden = !message;
+    node.textContent = message && typeof message === "object"
+      ? formatError(message) : String(message || "");
+    node.hidden = !node.textContent;
   }
 
   async function api(path, options = {}) {
@@ -163,7 +175,9 @@
     } catch (error) {
       throw errors ? errors.normalize(error) : error;
     }
-    const text = await response.text();
+    let text;
+    try { text = await response.text(); }
+    catch (error) { throw errors ? errors.normalize(error) : error; }
     let payload = {};
     try { payload = text ? JSON.parse(text) : {}; }
     catch { throw errors ? errors.malformedResponse() : new Error("The API returned an invalid response."); }
@@ -632,7 +646,7 @@
         : "No model files found. Projector files are excluded from the model list.";
     } catch (error) {
       byId("discovered-models").replaceChildren();
-      summary.textContent = error.message;
+      summary.textContent = formatError(error);
     } finally {
       discoveryInProgress = false;
       button.disabled = false;
@@ -830,7 +844,7 @@
       notice("");
     } catch (error) {
       setConnection(false, "API unavailable");
-      notice(error.message + (error.message === "Unauthorized" ? " · Enter the API bearer token above." : ""));
+      notice(error);
     } finally {
       refreshInProgress = false;
     }
@@ -989,7 +1003,7 @@
       pendingImages = next;
       renderPendingImages();
     } catch (error) {
-      notice(error.message);
+      notice(error);
     } finally {
       imageReadInProgress = false;
       input.value = "";
@@ -1023,7 +1037,7 @@
     try {
       await api("/v1/models/unload", { method: "POST", body: JSON.stringify({}) });
     } catch (error) {
-      actionError = error.message;
+      actionError = error;
     } finally {
       modelActionInProgress = false;
       button.disabled = false;
@@ -1116,7 +1130,7 @@
       byId("mmproj-path").value = "";
       notice("Model registered.");
       await refresh();
-    } catch (error) { notice(error.message); }
+    } catch (error) { notice(error); }
   });
 
   byId("models-body").addEventListener("click", async (event) => {
@@ -1181,7 +1195,7 @@
       if (action === "inspect" || action === "estimate") {
         renderModelActionError(name, action, error);
       } else {
-        actionError = error.message;
+        actionError = error;
       }
     } finally {
       modelActionInProgress = false;
@@ -1420,13 +1434,13 @@
         notice("Generation cancelled. Worker cleanup continues under manager control.");
       } else {
         assistantContent.textContent = streamedAnswer
-          ? streamedAnswer + "\n\n[Generation interrupted: " + error.message + "]"
-          : "Request failed: " + error.message;
+          ? streamedAnswer + "\n\n[Generation interrupted: " + formatError(error) + "]"
+          : "Request failed: " + formatError(error);
         if (thinkingContent && streamedThinking) {
           thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
           thinkingContent.parentElement.hidden = false;
         }
-        notice(error.message);
+        notice(error);
       }
     } finally {
       sendButton.disabled = false;
