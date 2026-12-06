@@ -1240,20 +1240,29 @@ class BetterVRAMdAPI:
                                 message for message in history_messages
                                 if message["position"] <= existing["position"]
                             ]
-                        history = [
-                            {"role": message["role"], "content": message["content"]}
-                            for message in history_messages
-                            if message["role"] in {"system", "developer", "user", "assistant"}
-                        ]
+                        history = []
+                        for message in history_messages:
+                            role = message["role"]
+                            if role not in {"system", "developer", "user", "assistant"}:
+                                continue
+                            saved_content = message["content"]
+                            if role == "assistant" and isinstance(saved_content, dict):
+                                if saved_content.get("status") in {"failed", "cancelled"}:
+                                    saved_content = saved_content.get("partial_text", "")
+                                elif isinstance(saved_content.get("text"), str):
+                                    saved_content = saved_content["text"]
+                            if not isinstance(saved_content, str):
+                                raise ApiRequestError(
+                                    400,
+                                    "This conversation contains managed attachments or unsupported structured messages; multimodal turn submission is not enabled yet.",
+                                )
+                            if role == "assistant" and not saved_content.strip():
+                                continue
+                            history.append({"role": role, "content": saved_content})
                         if existing is None:
                             history.append({"role": "user", "content": content})
                         elif not history or history[-1].get("content") != content:
                             history.append({"role": "user", "content": content})
-                        if any(not isinstance(message["content"], str) for message in history):
-                            raise ApiRequestError(
-                                400,
-                                "This conversation contains managed attachments or structured messages; multimodal turn submission is not enabled yet.",
-                            )
                         request = owner.manager.submit_request(
                             model_name=model_name,
                             messages=history,
