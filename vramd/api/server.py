@@ -851,10 +851,18 @@ class BetterVRAMdAPI:
             def _dispatch_active(self, method: str) -> None:
                 parsed = urlsplit(self.path)
                 path = parsed.path.rstrip("/") or "/"
-                if method == "GET" and path in {
-                    "/", "/assets/app.js", "/assets/request-history.js",
-                    "/assets/streaming.js", "/assets/style.css"
-                }:
+                if method == "GET" and (
+                    path in {
+                        "/", "/assets/app.js", "/assets/request-history.js",
+                        "/assets/streaming.js", "/assets/style.css",
+                    }
+                    or path.startswith("/assets/vendor/")
+                    and path in {
+                        "/assets/vendor/markdown-it.min.js",
+                        "/assets/vendor/purify.min.js",
+                    }
+                    or path == "/assets/markdown-renderer.js"
+                ):
                     self._serve_static(path)
                     return
                 if not self._authorized():
