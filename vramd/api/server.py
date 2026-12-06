@@ -385,6 +385,15 @@ class BetterVRAMdAPI:
         self.manager = manager
         self.config = config or manager.config
         self._lifecycle_lock = threading.RLock()
+        self._model_load_progress_lock = threading.Lock()
+        self._model_load_progress = {
+            "status": "idle",
+            "stage": "idle",
+            "model": None,
+            "message": "No model load is in progress.",
+            "error": None,
+            "updated_at": time.time(),
+        }
         self.host = host or self.config.api_host
         self.port = self.config.api_port if port is None else port
         self._server: BetterVRAMdHTTPServer | None = None
@@ -426,6 +435,49 @@ class BetterVRAMdAPI:
                 self._worker_last_error_code,
                 self._worker_last_error_at,
             )
+
+    def _begin_model_load(self, model: str | None) -> bool:
+        """Start a pollable load operation without taking the manager lifecycle lock."""
+        with self._model_load_progress_lock:
+            if self._model_load_progress["status"] == "running":
+                return False
+            self._model_load_progress = {
+                "status": "running",
+                "stage": "preparing_gpu",
+                "model": model,
+                "message": "Preparing resource admission.",
+                "error": None,
+                "updated_at": time.time(),
+            }
+            return True
+
+    def _update_model_load_progress(self, stage: str, message: str) -> None:
+        """Publish a backend-reported model lifecycle transition."""
+        with self._model_load_progress_lock:
+            if self._model_load_progress["status"] != "running":
+                return
+            self._model_load_progress.update({
+                "stage": str(stage),
+                "message": str(message),
+                "updated_at": time.time(),
+            })
+
+    def _finish_model_load(self, *, error: dict[str, str] | None = None) -> None:
+        with self._model_load_progress_lock:
+            self._model_load_progress.update({
+                "status": "failed" if error else "completed",
+                "stage": "failed" if error else "ready",
+                "message": (
+                    error["message"] if error
+                    else "The model worker is ready."
+                ),
+                "error": error,
+                "updated_at": time.time(),
+            })
+
+    def _get_model_load_progress(self) -> dict[str, Any]:
+        with self._model_load_progress_lock:
+            return dict(self._model_load_progress)
 
     @property
     def address(self) -> tuple[str, int] | None:
@@ -975,6 +1027,8 @@ class BetterVRAMdAPI:
                         owner.manager.get_resource_budget,
                         classify_expected_errors=False,
                     )
+                if path == "/v1/models/load/status":
+                    return {"data": owner._get_model_load_progress()}
                 if path == "/v1/models":
                     models = self._manager_operation(
                         "model_listing_failed", owner.manager.list_models,
@@ -1153,14 +1207,41 @@ class BetterVRAMdAPI:
                     name = payload.get("name")
                     gpu = payload.get("gpu")
                     force = payload.get("force", False)
-                    if name is not None and not isinstance(name, str):
-                        raise ApiRequestError(400, "'name' must be a string.")
+                    if name is not None and (
+                        not isinstance(name, str) or not name.strip()
+                    ):
+                        raise ApiRequestError(400, "'name' must be a non-empty string.")
                     if not isinstance(force, bool):
                         raise ApiRequestError(400, "'force' must be a boolean.")
-                    loaded_model = self._manager_operation(
-                        "model_load_failed",
-                        lambda: owner.manager.load_model(name, gpu, force=force),
-                    )
+                    if not owner._begin_model_load(name):
+                        raise ApiRequestError(
+                            409,
+                            "Another model load is already in progress.",
+                            "model_load_in_progress",
+                        )
+                    try:
+                        loaded_model = self._manager_operation(
+                            "model_load_failed",
+                            lambda: owner.manager.load_model(
+                                name,
+                                gpu,
+                                force=force,
+                                progress_callback=owner._update_model_load_progress,
+                            ),
+                        )
+                    except ApiRequestError as exc:
+                        owner._finish_model_load(error={
+                            "code": exc.code,
+                            "message": str(exc),
+                        })
+                        raise
+                    except Exception as exc:
+                        owner._finish_model_load(error={
+                            "code": "model_load_failed",
+                            "message": "Model loading failed. Check the application logs.",
+                        })
+                        raise
+                    owner._finish_model_load()
                     return {"loaded_model": loaded_model}
                 if path == "/v1/models/unload":
                     name = payload.get("name")
