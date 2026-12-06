@@ -79,6 +79,7 @@ class ModelMemoryEstimator:
         self,
         context_size: int = 2048,
         parallel_requests: int = 1,
+        safety_margin: float = SAFETY_MARGIN,
     ):
         for name, value in (
             ("context_size", context_size),
@@ -90,8 +91,18 @@ class ModelMemoryEstimator:
                 or value <= 0
             ):
                 raise ValueError(f"{name} must be a positive integer.")
+        if (
+            isinstance(safety_margin, bool)
+            or not isinstance(safety_margin, (int, float))
+            or not math.isfinite(safety_margin)
+            or safety_margin < 1.0
+        ):
+            raise ValueError(
+                "safety_margin must be a finite number greater than or equal to 1.0."
+            )
         self.context_size = context_size
         self.parallel_requests = parallel_requests
+        self.safety_margin = float(safety_margin)
 
         # llama.cpp pads n_ctx to 256, then (with non-unified KV) pads
         # each sequence's n_ctx_seq to 256 and rounds total n_ctx upward.
@@ -699,7 +710,7 @@ class ModelMemoryEstimator:
                 + kv_ram_bytes
                 + recurrent_ram_bytes
             )
-            * self.SAFETY_MARGIN
+            * self.safety_margin
             / (1024 ** 2)
         )
         estimated_vram_mb = (
@@ -708,26 +719,26 @@ class ModelMemoryEstimator:
                 + kv_gpu_bytes
                 + recurrent_gpu_bytes
             )
-            * self.SAFETY_MARGIN
+            * self.safety_margin
             / (1024 ** 2)
         )
         estimated_kv_ram_mb = (
-            kv_ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            kv_ram_bytes * self.safety_margin / (1024 ** 2)
         )
         estimated_kv_vram_mb = (
-            kv_gpu_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            kv_gpu_bytes * self.safety_margin / (1024 ** 2)
         )
         estimated_auxiliary_ram_mb = (
-            auxiliary_ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            auxiliary_ram_bytes * self.safety_margin / (1024 ** 2)
         )
         estimated_auxiliary_vram_mb = (
-            auxiliary_vram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            auxiliary_vram_bytes * self.safety_margin / (1024 ** 2)
         )
         estimated_recurrent_ram_mb = (
-            recurrent_ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            recurrent_ram_bytes * self.safety_margin / (1024 ** 2)
         )
         estimated_recurrent_vram_mb = (
-            recurrent_gpu_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+            recurrent_gpu_bytes * self.safety_margin / (1024 ** 2)
         )
 
         if gpu_layers == 0:
