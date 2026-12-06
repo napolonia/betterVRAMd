@@ -705,18 +705,25 @@
     return panel;
   }
 
+  function scrollMessageIntoView(node) {
+    if (!node || node.hidden) return;
+    node.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   function renderModelActionProgress(name, action) {
     const isInspect = action === "inspect";
     const panel = renderModelDetailsHeading(
       byId("model-details"),
-      isInspect ? "INSPECTING MODEL" : "ESTIMATING RESOURCES",
+      isInspect ? "INSPECTING MODEL" : action === "load" ? "LOADING MODEL" : "ESTIMATING RESOURCES",
       name
     );
     const message = isInspect
       ? "Reading model metadata and checking projector compatibility…"
-      : "Calculating RAM/VRAM placement and resource requirements…";
+      : action === "load"
+        ? "Requesting model load and waiting for worker readiness…"
+        : "Calculating RAM/VRAM placement and resource requirements…";
     addText(panel, "p", message, "chat-progress model-action-progress");
-    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    scrollMessageIntoView(panel);
   }
 
   function renderModelLoadProgress(name, progress) {
@@ -747,6 +754,7 @@
       progress?.message || "Waiting for backend lifecycle status…",
       messageClass
     );
+    scrollMessageIntoView(panel);
   }
 
   function startModelLoadProgressWatch(name) {
@@ -798,7 +806,7 @@
     if (normalized.title) addText(panel, "p", normalized.title, "eyebrow");
     addText(panel, "p", normalized.message || String(normalized), "request-error");
     if (normalized.recovery) addText(panel, "p", normalized.recovery, "muted");
-    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    scrollMessageIntoView(panel);
   }
 
   function renderInspection(name, inspection) {
@@ -1304,6 +1312,7 @@
         });
         successMessage = path ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
       } else if (action === "load") {
+        renderModelActionProgress(name, "load");
         if (latestStatus.active_model && latestStatus.active_model !== name) {
           if (!window.confirm("Switch to " + name + "? The currently active model will be fully unloaded before the new model is loaded.")) return;
         }
@@ -1339,6 +1348,7 @@
       await refresh();
       if (actionError) notice(actionError);
       else if (successMessage) notice(successMessage);
+      if (actionError || successMessage) scrollMessageIntoView(byId("notice"));
     }
   });
 
