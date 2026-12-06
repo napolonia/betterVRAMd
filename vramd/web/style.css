@@ -387,3 +387,20 @@ footer { max-width: 1160px; margin: 0 auto; }
   .topbar-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .status-chip { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+
+.conversation-item {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #b6c1cf;
+  background: transparent;
+  text-align: left;
+}
+.conversation-item:hover { background: #17212d; color: var(--text); }
+.conversation-item.is-active { border-color: #354354; background: #202c3a; color: var(--text); }
+.conversation-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 650; }
+.conversation-item small { color: #7d8b9b; font-size: 9px; }
