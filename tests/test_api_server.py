@@ -200,6 +200,10 @@ def test_health_and_status_endpoints(api_server):
 
     assert request_json(base + "/health") == (200, {"status": "ok"})
     assert request_json(base + "/v1/status") == (200, manager.status)
+    progress_status, progress_payload = request_json(base + "/v1/models/load/status")
+    assert progress_status == 200
+    assert progress_payload["data"]["status"] == "idle"
+    assert progress_payload["data"]["stage"] == "idle"
 
 
 def test_model_load_progress_can_be_polled_while_load_request_is_running(api_server):
