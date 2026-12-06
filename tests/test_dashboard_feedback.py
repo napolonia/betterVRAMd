@@ -123,3 +123,30 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert ".sidebar-nav-item.is-active" in styles
     assert ".topbar-status" in styles
     assert ".app-shell" in styles
+
+
+def test_dashboard_composer_settings_rows_and_model_discovery_controls():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    assert 'id="chat-thinking-wrap"' in html
+    assert html.index('id="chat-thinking-wrap"') > html.index('id="chat-form"')
+    assert 'class="composer-tools-menu"' in html
+    assert "No executable tools are available yet" in html
+    assert 'class="config-list"' in html
+    assert html.count('class="setting-row"') >= 10
+    for setting_id in (
+        "config-context-size", "config-threads", "config-max-vram",
+        "config-min-free-vram", "config-max-ram", "config-memory-reserve",
+        "config-runtime-reserve", "config-retained-workers",
+        "config-startup-timeout", "config-request-timeout",
+    ):
+        assert f'id="{setting_id}"' in html
+    assert 'id="discover-form"' in html
+    assert 'id="model-discovery-directory"' in html
+    assert 'id="discovered-models"' in html
+    assert 'id="register-form"' in html
+    assert "composer-controls" in styles and "setting-row" in styles
+    assert 'api("/v1/models/discover?' in app
