@@ -242,8 +242,38 @@ history is not restorable through the text-only browser history restore flow.
 The browser chat now exposes local JPEG, PNG and WebP attachments, enforces the
 same count/size limits before upload, and previews files in the current page.
 Image turns use the non-streaming chat route; text-only turns continue to
-stream. Attachment bytes remain in page memory only and are not written to
-browser storage or request history. Audio input remains unsupported.
+stream. This existing browser composer path still sends data URLs directly to
+chat completions and keeps attachment bytes in page memory; it is not yet
+connected to persistent conversation IDs or managed attachment storage.
+Audio input remains unsupported.
+
+## Persistent conversations and managed image attachments
+
+Conversation history is stored separately from scheduler request diagnostics.
+The authenticated API exposes:
+
+- `GET /v1/conversations?limit=50&offset=0` to list conversations.
+- `POST /v1/conversations` with an optional `title` to create one.
+- `GET /v1/conversations/{conversation_id}` to read its ordered messages.
+- `PATCH /v1/conversations/{conversation_id}` to update its title and
+  `DELETE` on the same path to delete it and its managed attachments.
+- `POST /v1/conversations/{conversation_id}/attachments` with exactly one
+  `data_url` field to store a bounded JPEG, PNG or WebP image. The response
+  contains a conversation-scoped attachment reference.
+- `GET` and `DELETE /v1/conversations/{conversation_id}/attachments/{attachment_id}`
+  to read or remove a stored image.
+- `POST /v1/conversations/{conversation_id}/turns` to persist and submit a
+  text or structured multimodal user turn. A non-empty `client_message_id`
+  is required for idempotent retry. Optional model, priority and generation
+  settings follow the normal request validation rules.
+
+A turn response includes the durable user message and scheduler `request_id`.
+The queue worker persists the terminal assistant result or failure/cancellation
+outcome. Clients can inspect the associated scheduler request through the
+existing request endpoints. Image references are validated against the
+conversation and stored metadata before they are resolved into inference
+inputs. The current browser composer has not yet been migrated to these
+persistent endpoints; that is the next UI integration stage.
 
 ## OpenAI compatibility scope
 
