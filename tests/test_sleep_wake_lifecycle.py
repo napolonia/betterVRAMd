@@ -1002,7 +1002,13 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     worker.backend.wake_model.side_effect = RuntimeError(
         "MTMD projector reconstruction failed"
     )
-    worker.stop = Mock(side_effect=worker._clear_state)
+    quarantined_at_stop = []
+
+    def stop_quarantined_worker():
+        quarantined_at_stop.append(worker.is_quarantined)
+        worker._clear_state()
+
+    worker.stop = Mock(side_effect=stop_quarantined_worker)
 
     pool = WorkerPool(lambda: worker)
     pool.add("example", worker)
@@ -1016,7 +1022,7 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     )
 
     assert backend is controller._load_with_recovery.return_value
-    assert worker.is_quarantined is True
+    assert quarantined_at_stop == [True]
     assert worker.model_state == "unloaded"
     worker.stop.assert_called_once_with()
     assert pool.get("example") is None
