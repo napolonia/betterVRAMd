@@ -193,7 +193,7 @@ Replace generic browser/network messages such as `Failed to fetch` with a consis
 
 **Remaining:**
 
-- Extend domain-specific backend codes to remaining worker lifecycle, scheduling, and persistence paths; discovery, registration, load/unload, model lookup/inspection/estimation, default-model, projector, request submit/cancel/retry, configuration update, manager status, resource monitoring/budget, and scheduler status now have operation-specific codes. Passive status/resource/scheduler snapshots now treat malformed internal data as HTTP 500 rather than misclassifying it as a client 400/404; regression coverage added, local validation pending.
+- Extend domain-specific backend codes to remaining worker lifecycle and persistence paths; queue-worker execution failures now expose a stable diagnostic code and actionable dashboard recovery guidance; discovery, registration, load/unload, model lookup/inspection/estimation, default-model, projector, request submit/cancel/retry, configuration update, manager status, resource monitoring/budget, and scheduler status now have operation-specific codes. Passive status/resource/scheduler snapshots now treat malformed internal data as HTTP 500 rather than misclassifying it as a client 400/404; regression coverage added, local validation pending.
 - Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
 - Add a diagnostic/request identifier where available; unknown errors must retain a useful fallback without exposing sensitive internals.
 
