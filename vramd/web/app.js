@@ -130,6 +130,9 @@
       if (VALID_VIEWS.has(stored)) initialView = stored;
     } catch { /* Use Chat as the safe default. */ }
     activateView(initialView, false);
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      byId("sidebar-toggle").setAttribute("aria-expanded", "false");
+    }
   }
 
   const byId = (id) => document.getElementById(id);
