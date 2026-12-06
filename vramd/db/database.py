@@ -130,6 +130,38 @@ class ConversationDatabase:
     def _serialize_content(content: Any) -> str:
         if not isinstance(content, (str, list, dict)):
             raise TypeError("Message content must be text or a JSON object/array.")
+
+        def reject_ephemeral_image_data(value: Any) -> None:
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    normalized_key = str(key).lower()
+                    if normalized_key in {"base64", "base64_data", "data_url"}:
+                        raise ValueError(
+                            "Inline image payloads must be stored as managed attachments."
+                        )
+                    if (
+                        normalized_key in {"url", "src"}
+                        and isinstance(item, str)
+                        and item.lstrip().lower().startswith("data:image/")
+                    ):
+                        raise ValueError(
+                            "Image data URLs cannot be stored in conversation messages."
+                        )
+                    if (
+                        normalized_key in {"path", "file_path", "image_path"}
+                        and isinstance(item, str)
+                        and Path(item).is_absolute()
+                    ):
+                        raise ValueError(
+                            "Temporary or external image paths cannot be stored in messages."
+                        )
+                    reject_ephemeral_image_data(item)
+            elif isinstance(value, list):
+                for item in value:
+                    reject_ephemeral_image_data(item)
+
+        if not isinstance(content, str):
+            reject_ephemeral_image_data(content)
         try:
             return json.dumps(
                 content,
