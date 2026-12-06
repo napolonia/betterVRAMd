@@ -24,6 +24,7 @@ betterVRAMd/
 │   ├── gpu_probe.py
 │   └── update_dev.py
 ├── tests/
+│   ├── browser/               # standalone headless-browser acceptance fixtures
 │   ├── Python unit and integration-mock tests
 │   └── JavaScript browser utility tests
 └── vramd/
@@ -72,6 +73,8 @@ betterVRAMd/
     │   └── system.py
     ├── web/
     │   ├── app.js
+    │   ├── markdown-renderer.js
+    │   ├── vendor/                # pinned local Markdown parser and HTML sanitizer
     │   ├── index.html
     │   ├── request-history.js
     │   ├── streaming.js
@@ -100,7 +103,7 @@ betterVRAMd/
 | \`vramd/worker/pool.py\` | Per-model worker retention and lookup. |
 | \`vramd/inference/\` | Backend contract, custom llama.cpp adapter and media normalization/input validation. |
 | \`vramd/api/\` | Optional application HTTP API. |
-| \`vramd/web/\` | Browser dashboard, chat, streaming and request-history UI. |
+| \`vramd/web/\` | Browser dashboard, chat, streaming, request-history UI, safe assistant Markdown rendering, and pinned local vendor assets. |
 | \`config/\` | Default application TOML configuration. |
 | \`tests/\` | Focused Python and JavaScript tests; test existence does not imply execution. |
 | \`scripts/\` | Development and diagnostic utilities. |
