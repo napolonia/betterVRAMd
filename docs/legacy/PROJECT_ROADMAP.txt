@@ -1,3 +1,6 @@
+ARCHIVED HISTORICAL HANDOFF — NOT THE CURRENT ROADMAP
+Current priorities and implementation status are maintained in ../ROADMAP.md and ../DEVELOPMENT_LOG.md. This file is retained for historical context; its task states and test restrictions may predate the current implementation.
+
 ===============================================================================
 betterVRAMd DEVELOPMENT ROADMAP AND HANDOFF
 ===============================================================================
