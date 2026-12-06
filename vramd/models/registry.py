@@ -366,12 +366,14 @@ class ModelRegistry:
             for model in self.models.values()
         ]
 
-    def discover(self) -> list[Path]:
-        """Find main GGUF files without registering them."""
-        if not self.model_directory.exists():
-            return []
+    def discover(self, directory: str | Path | None = None) -> list[Path]:
+        """Find main GGUF files in the configured or explicitly selected directory."""
+        root = Path(directory).expanduser() if directory is not None else self.model_directory
+        root = root.resolve(strict=True)
+        if not root.is_dir():
+            raise NotADirectoryError(f"Model discovery path is not a directory: {root}")
         return sorted(
-            path
-            for path in self.model_directory.glob("*.gguf")
-            if not path.name.lower().startswith("mmproj-")
+            path.resolve()
+            for path in root.glob("*.gguf")
+            if path.is_file() and not path.name.lower().startswith("mmproj-")
         )
