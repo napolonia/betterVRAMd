@@ -174,3 +174,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Normalized response-body read failures in both JSON and streaming requests, not only initial fetch() failures.
 - Added a dashboard source-contract regression test for shared error feedback. Its execution is pending.
 - Browser-level offline/server-unavailable acceptance remains pending. No model was loaded and no inference/GPU operation was performed.
+
+
+### Domain-specific API error codes — 2026-12-06
+
+- Added a manager-operation wrapper that preserves HTTP status semantics while attaching stable operation-specific codes. It maps expected permission, missing-file, validation, and lifecycle-conflict exceptions to 403/404/400/409; unexpected failures are logged and returned as a safe 500 message with the operation code.
+- Applied operation codes to model discovery, registration, lookup, inspection, resource estimation, load/unload, default-model changes, unregistration, projector changes, request submission/cancellation/retry, and session configuration updates.
+- Added matching frontend recovery guidance for these codes.
+- Added API regression tests for discovery, registration, and model-load failures. Local execution is pending.
+- Latest confirmed local checks: dashboard feedback **10 passed**; streaming tests **3 passed**; both frontend JavaScript syntax checks passed; API suite before these domain-code changes **100 passed**.
