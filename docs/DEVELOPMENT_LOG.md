@@ -441,3 +441,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a confirmed Unload action for the active model using the existing model-unload API. It preserves registration, hides when no model is active, and is disabled while queued/running requests exist or another model action is in progress.
 - Kept Restart Application disabled with an explicit explanation because the current app has no process-supervisor/restart contract. A browser reload or manager-only restart would not safely restart the application process.
 - Added source regression coverage. Local tests, JavaScript syntax, and browser acceptance are pending. No model was loaded, no inference was run, and no GPU operation occurred.
+
+
+## 2026-12-06 — SQLite conversation database foundation
+
+- Agreed architecture: database implementation lives under `vramd/db/`; persistent database and attachment data live outside the source checkout under `~/.local/share/vramd/` by default.
+- Added a versioned SQLite schema and a manager-owned lazy database service, separate from scheduler request history and model registry.
+- Added transactional conversation CRUD, ordered message append, optional request association, pagination, and client-message idempotency.
+- Structured message content is JSON-backed. Inline base64 image payloads/data URLs and absolute image paths are rejected so temporary request files and large encoded images are not silently retained. Managed binary attachments remain a separate implementation stage.
+- Added configurable `conversation_database_file` with default `~/.local/share/vramd/conversations.sqlite3`, plus configuration documentation.
+- Added focused storage tests. Local validation is pending; no model load, inference or GPU operation was required.
