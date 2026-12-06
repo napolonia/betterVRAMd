@@ -500,7 +500,7 @@ class ConversationDatabase:
         sha256: str,
     ) -> dict[str, Any]:
         if (\n            not isinstance(attachment_id, str)\n            or len(attachment_id) != 32\n            or any(char not in "0123456789abcdef" for char in attachment_id)\n        ):\n            raise ValueError("Attachment ID must be a 32-character generated ID.")
-        if (\n            not isinstance(storage_key, str)\n            or len(storage_key) != 37\n            or storage_key[2] != "/"\n            or storage_key[-4:] != ".bin"\n            or storage_key[:2] != storage_key[3:5]\n            or any(char not in "0123456789abcdef" for char in storage_key[:2] + storage_key[3:35])\n        ):\n            raise ValueError("Attachment storage key cannot be empty.")
+        if (\n            not isinstance(storage_key, str)\n            or len(storage_key) != 39\n            or storage_key[2] != "/"\n            or storage_key[-4:] != ".bin"\n            or storage_key[:2] != storage_key[3:5]\n            or any(char not in "0123456789abcdef" for char in storage_key[:2] + storage_key[3:35])\n        ):\n            raise ValueError("Attachment storage key cannot be empty.")
         if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
             raise ValueError("Unsupported attachment MIME type.")
         if isinstance(size_bytes, bool) or not isinstance(size_bytes, int) or not 1 <= size_bytes <= 8 * 1024 * 1024:
