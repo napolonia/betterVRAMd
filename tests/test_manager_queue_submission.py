@@ -72,3 +72,33 @@ def test_synchronous_run_can_claim_its_request_ahead_of_higher_priority_queue():
     next_request = scheduler.next_request()
     assert next_request.request_id == queued.request_id
     assert next_request.status == RequestStatus.RUNNING
+
+
+def test_request_submission_hook_runs_before_request_is_returned(manager):
+    observed = []
+
+    request = manager.submit_request(
+        "demo",
+        prompt="conversation turn",
+        on_submitted=lambda submitted: observed.append(
+            (submitted.request_id, manager.scheduler.get_request(submitted.request_id).status)
+        ),
+    )
+
+    assert observed == [(request.request_id, RequestStatus.QUEUED)]
+    assert request.status == RequestStatus.QUEUED
+
+
+def test_request_submission_cancels_queued_request_when_persistence_hook_fails(manager):
+    def fail_persistence(_request):
+        raise OSError("database unavailable")
+
+    with pytest.raises(OSError, match="database unavailable"):
+        manager.submit_request(
+            "demo",
+            prompt="conversation turn",
+            on_submitted=fail_persistence,
+        )
+
+    assert manager.get_queue_status()["queued"] == 0
+    assert manager.get_queue_status()["cancelled"] == 1
