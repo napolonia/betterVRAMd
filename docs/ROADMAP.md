@@ -232,6 +232,12 @@ This priority captures the latest hands-on WebUI feedback. These are approved UX
 
 ### Settings and resource policy
 
+Source implementation completed; focused local validation and browser acceptance pending:
+
+- The estimator safety multiplier is now a validated runtime setting (default 1.15, minimum 1.0) and is propagated to the shared estimator used for model placement. 1.0 removes only the estimator multiplier; it does not remove real runtime allocations.
+- VRAM Settings now explain the live budget formula and display its current inputs/effective result. The configured cap, minimum-free reserve, and shared runtime-overhead reserve remain independently user-controlled; no physical/device/driver/allocator or model-placement safeguards are bypassed.
+- Numeric input steps now match the schema's actual integer/ratio precision instead of imposing arbitrary increments. Apply feedback distinguishes pending, applying, applied, and failed states and explicitly identifies the runtime-session-only scope.
+
 - Audit numeric Settings controls against the actual configuration schema, API validation, and technical/runtime constraints. Do not silently impose arbitrary preferred-value restrictions. If a value is invalid, show the real permitted range or available choices before or alongside editing, and explain why it is invalid.
 - Where a setting represents a policy choice rather than a hard technical limit, leave that choice to the local user. In particular, expose VRAM headroom/reserve policy as a user-controlled setting; do not make an application-preferred reserve an unchangeable cap.
 - For a local configuration that requests maximum GPU use, allow placement to use the maximum technically available VRAM for the selected model, subject to actual device capacity, driver/allocator requirements, model placement constraints, and unavoidable runtime overhead. Clearly report the effective budget and the specific reason when placement cannot use more VRAM. Do not remove genuine admission checks or misrepresent estimates as runtime measurements.
@@ -283,8 +289,8 @@ Place **Restart Application** under the Application column and **Unload** under 
 
 ### Implementation order and acceptance
 
-1. Inspect the active configuration schema, backend validation, memory-budget calculation, estimator, and GPU placement path. Document the effective constraints before changing policy or UI.
-2. Correct Settings ranges/options and apply feedback; add focused backend/API/UI regression tests.
+1. **Completed:** inspected the active configuration schema, backend validation, memory-budget calculation, estimator, and GPU placement path; documented the effective constraints in CONFIGURATION.md.
+2. **Source implemented; validation pending:** correct Settings ranges/options, expose the estimate multiplier and effective VRAM budget, and provide explicit session-only Apply feedback; focused backend/API/UI regression tests have been added.
 3. Implement Register/Load separation and backend-derived lifecycle progress/error states.
 4. Preserve Monitoring request details across refresh.
 5. Implement safe structured Markdown rendering for assistant output, including streaming and restored history, then complete the documented browser security/rendering acceptance.
