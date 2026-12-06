@@ -337,3 +337,4 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The focused Python test and browser acceptance have not been run; Commander was unavailable for this source-only implementation. No model was loaded, no inference was run, and no GPU operation occurred.
 - Implementation commits: ae81d9e (HTML), 7b6b3f2 (navigation behavior), 4084c34 (styles), and ab7e80d (regression test).
 - Follow-up commits: b4a0451 (place the current in-memory chat under History), 422d0b8 (history entry styling), and 77c3330 (history placement regression assertions).
+- Accessibility follow-up: 7205e70 initializes the mobile drawer's aria-expanded state correctly; 5ff3289 adds a regression assertion.
