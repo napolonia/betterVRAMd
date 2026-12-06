@@ -393,10 +393,14 @@ class LifecycleController:
         name: str,
         budget: ResourceBudget,
         gpu: str | float | None,
+        progress_callback=None,
     ) -> InferenceBackend:
         """Load a model and retry cleanup if startup leaves tracked state."""
         try:
-            return self._load_model(name=name, budget=budget, gpu=gpu)
+            return self._load_model(
+                name=name, budget=budget, gpu=gpu,
+                progress_callback=progress_callback,
+            )
         except Exception as load_error:
             worker = self._worker_for(name, create=False)
             if worker is not None and (
