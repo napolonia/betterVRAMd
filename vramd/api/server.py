@@ -1386,15 +1386,7 @@ class BetterVRAMdAPI:
                         )
                         if not isinstance(model_name, str) or not model_name.strip():
                             raise ApiRequestError(400, "A registered model or default model is required.")
-                        if existing is None:
-                            user_message = owner.manager.conversation_database.append_message(
-                                conversation_id, "user", content,
-                                client_message_id=client_message_id,
-                            )
-                        else:
-                            if existing["content"] != content:
-                                raise ApiRequestError(409, "Client message ID was already used for different content.")
-                            user_message = existing
+                        user_message = existing
                         history_messages = conversation["messages"]
                         if existing is not None:
                             history_messages = [
@@ -1438,16 +1430,11 @@ class BetterVRAMdAPI:
                                     image_state=image_state,
                                 ),
                             })
-                        elif not history or history[-1].get("content") != content:
-                            history.append({
-                                "role": "user",
-                                "content": _conversation_content_for_inference(
-                                    content,
-                                    conversation_id=conversation_id,
-                                    attachment_store=owner.manager.attachment_store,
-                                    image_state=image_state,
-                                ),
-                            })
+                        if existing is None:
+                            user_message = owner.manager.conversation_database.append_message(
+                                conversation_id, "user", content,
+                                client_message_id=client_message_id,
+                            )
                         linked_messages = []
                         request = owner.manager.submit_request(
                             model_name=model_name,
