@@ -474,3 +474,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a manager submission hook that persists the scheduler request association while holding the same lock used by queue claiming. A failed association cancels the queued request before execution, closing a race where the worker could otherwise finish before the conversation link existed.
 - Added focused tests for durable submission, duplicate retries, conflicting client IDs, terminal assistant persistence, and atomic queue-admission association. These latest changes await local validation.
 - Scope limitation: this first turn endpoint accepts text-only history. Managed attachment HTTP transport and multimodal conversation turns remain separate work. In-flight turn reconciliation after an application crash/restart is not yet implemented. No model load, inference or GPU operation is required for the focused tests.
+
+
+## 2026-12-06 — Conversation API and text-turn pipeline validation
+
+- The user pulled commit `90f6ca2` and ran the conversation database, managed attachment, conversation API, manager queue submission, and API server suites together.
+- Result: **173 passed in 67.86s**. Python `compileall` completed successfully and `vramd config validate` reported a valid configuration.
+- This validates conversation CRUD, idempotent message append, text-turn submission, request/message association before queue claim, and terminal assistant outcome persistence under the covered tests.
+- Crash/restart reconciliation, managed attachment HTTP transport, multimodal conversation turns, and Chat/sidebar integration remain outstanding. No model was loaded, no inference was run, and no GPU operation occurred.
