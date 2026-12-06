@@ -255,6 +255,7 @@ class LifecycleController:
         name: str,
         budget: ResourceBudget,
         gpu: str | float | None = None,
+        progress_callback=None,
     ):
         """
         Select, cache and start one model.
