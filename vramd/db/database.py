@@ -57,16 +57,19 @@ class ConversationDatabase:
         with self._connection() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.execute("PRAGMA synchronous = FULL")
-            version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-            if version > self.SCHEMA_VERSION:
-                raise ConversationDatabaseError(
-                    "Conversation database schema is newer than this application supports."
-                )
-            if version == self.SCHEMA_VERSION:
-                return
-
             connection.execute("BEGIN IMMEDIATE")
             try:
+                version = int(
+                    connection.execute("PRAGMA user_version").fetchone()[0]
+                )
+                if version > self.SCHEMA_VERSION:
+                    raise ConversationDatabaseError(
+                        "Conversation database schema is newer than this application supports."
+                    )
+                if version == self.SCHEMA_VERSION:
+                    connection.commit()
+                    return
+
                 if version < 1:
                     connection.execute(
                         """
@@ -278,7 +281,7 @@ class ConversationDatabase:
         request_id: str | int | None = None,
         client_message_id: str | None = None,
     ) -> dict[str, Any]:
-        if role not in self.MESSAGE_ROLES:
+        if not isinstance(role, str) or role not in self.MESSAGE_ROLES:
             raise ValueError("Unsupported conversation message role.")
         content_json = self._serialize_content(content)
         if request_id is not None:
@@ -381,6 +384,10 @@ class ConversationDatabase:
                 "SELECT * FROM messages WHERE id = ?",
                 (message_id,),
             ).fetchone()
+            connection.execute(
+                "UPDATE conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+                (time.time(), conversation_id),
+            )
             connection.commit()
         return self._message(row)
 
