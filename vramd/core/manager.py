@@ -425,8 +425,13 @@ class VRAMdManager:
         gpu: str | float | None = None,
         *,
         force: bool = False,
+        progress_callback=None,
     ) -> str:
         """Load or wake a model without submitting an inference request."""
+        def report(stage: str, message: str) -> None:
+            if callable(progress_callback):
+                progress_callback(stage, message)
+
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("Model loading requires a running manager.")
@@ -443,6 +448,7 @@ class VRAMdManager:
             if gpu is None:
                 gpu = self.config.gpu_offload
 
+            report("preparing_gpu", "Releasing the previous active model and checking available resources.")
             # Release the previous worker's GPU weights before measuring the
             # budget used to admit this model.
             self.lifecycle.sleep_active_model_for_switch(model_name)
@@ -452,8 +458,10 @@ class VRAMdManager:
                 budget=budget,
                 gpu=gpu,
                 force=force,
+                progress_callback=progress_callback,
             )
             self._refresh_chat_capabilities(model_name, backend)
+            report("ready", "The model worker is ready.")
             return model_name
 
         
