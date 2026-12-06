@@ -165,6 +165,16 @@ class AttachmentStore:
             raise AttachmentStoreError("Stored attachment failed its integrity check.")
         return metadata, data
 
+    def get_image_input(self, attachment_id: str) -> tuple[dict[str, Any], ImageInput]:
+        """Return a verified image input that references its durable stored file."""
+        metadata, data = self.get_image(attachment_id)
+        image = ImageInput(
+            path=self._path(metadata["storage_key"]),
+            mime_type=metadata["mime_type"],
+            data=data,
+        )
+        return metadata, image
+
     def delete_attachment(self, attachment_id: str) -> bool:
         try:
             metadata = self.database.get_attachment(attachment_id)
