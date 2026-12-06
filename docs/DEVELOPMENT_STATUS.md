@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline verified by user:** 6dc47f8 (branch vmm-sleep-wake; focused API/dashboard/lifecycle suite 199 passed in 63.46s; `node --check vramd/web/app.js` passed). Full Python suite previously passed 472 tests on 0957b5a. Monitoring detail persistence is the next source change and awaits local validation.
+**betterVRAMd evidence baseline:** earlier user-verified checkpoints remain recorded below (including 6dc47f8 and 0957b5a). The branch has since advanced through the chat-first WebUI, Queue workspace, API hardening and the SQLite conversation database foundation; the latest conversation-database changes await local validation.
 **llama.cpp source baseline reviewed:** c3cbdee (branch bettervramd-vmm; llama-server and test-server-component build verified, 1/1 test passed)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -405,3 +405,15 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Cancel, Retry, and Continue use the same renderer and delegated handlers as Monitoring, backed by the existing request lookup, cancellation, and retry endpoints.
 - No second queue, duplicate request state, or new backend endpoint was introduced.
 - Automated regression coverage was added. No local test execution, browser acceptance, model load, or inference has yet been performed for this change.
+
+
+### Conversation database foundation — implementation — 2026-12-06
+
+- Added `vramd/db/database.py` and package exports for the SQLite conversation store.
+- The initial versioned schema stores stable conversation IDs, titles, timestamps, ordered message records, structured JSON content, optional scheduler request IDs and optional client message idempotency keys.
+- Added transactional conversation/message operations, foreign-key cascade deletion, WAL journaling, a 10-second busy timeout, full synchronous commits, and protection against opening a database created by a newer schema version.
+- Structured messages reject inline base64/data-URL image payloads and absolute image paths. Actual binary attachment management remains a separate next step.
+- Added `conversation_database_file` to `VRAMdConfig` and `config/default.toml`, defaulting to `~/.local/share/vramd/conversations.sqlite3`. Documented the path and the separation between database implementation and runtime data.
+- Exposed the store through a lazy `VRAMdManager.conversation_database` property, so manager construction and unrelated tests do not create the database until it is used.
+- Added `tests/test_conversation_database.py` covering schema creation/versioning, restart persistence, structured content, message ordering, idempotency, request correlation, pagination, rename/delete, validation, and lazy manager ownership.
+- Local tests and compile checks have not yet been run. This foundation does not yet include binary attachment file management, conversation API endpoints, or WebUI integration. No model was loaded and no GPU/inference operation was performed.
