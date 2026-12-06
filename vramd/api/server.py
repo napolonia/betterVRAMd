@@ -955,7 +955,11 @@ class BetterVRAMdAPI:
                         classify_expected_errors=False,
                     )
                 if path == "/v1/models":
-                    return {"data": owner.manager.list_models()}
+                    models = self._manager_operation(
+                        "model_listing_failed", owner.manager.list_models,
+                        classify_expected_errors=False,
+                    )
+                    return {"data": models}
                 if path == "/v1/models/discover":
                     values = parse_qs(query, keep_blank_values=True).get("directory", [])
                     if len(values) > 1:
@@ -989,11 +993,17 @@ class BetterVRAMdAPI:
                     if not raw_id or "/" in raw_id or not raw_id.isascii() or not raw_id.isdecimal():
                         raise ApiRequestError(400, "Invalid request ID.")
                     request_id = int(raw_id, 10)
-                    return owner.manager.get_request(request_id)
+                    return self._manager_operation(
+                        "request_lookup_failed",
+                        lambda: owner.manager.get_request(request_id),
+                    )
                 if path == "/v1/requests":
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
-                    requests = owner.manager.list_requests()
+                    requests = self._manager_operation(
+                        "request_history_failed", owner.manager.list_requests,
+                        classify_expected_errors=False,
+                    )
                     requests = sorted(
                         requests,
                         key=lambda item: (
@@ -1022,7 +1032,10 @@ class BetterVRAMdAPI:
                         },
                     }
                 if path == "/v1/config":
-                    config = owner.manager.get_config()
+                    config = self._manager_operation(
+                        "configuration_read_failed", owner.manager.get_config,
+                        classify_expected_errors=False,
+                    )
                     config.pop("api_api_key_file", None)
                     config.pop("server_api_key_file", None)  # legacy config compatibility
                     return config
@@ -1153,6 +1166,21 @@ class BetterVRAMdAPI:
                     return {"data": request}
                 raise ApiRequestError(404, "Endpoint not found.")
 
+            def _run_inference(self, **kwargs):
+                """Run non-streaming inference without exposing internal exceptions."""
+                try:
+                    return owner.manager.run(**kwargs)
+                except Exception as exc:
+                    logger.exception(
+                        "Non-streaming API inference failed (request_id=%s)",
+                        self._request_id,
+                    )
+                    raise ApiRequestError(
+                        500,
+                        "Inference request failed. Check the application logs.",
+                        "inference_failed",
+                    ) from exc
+
             def _completion(self, path: str, payload: dict[str, Any]) -> Any:
                 stream = payload.get("stream", False)
                 if not isinstance(stream, bool):
@@ -1174,7 +1202,7 @@ class BetterVRAMdAPI:
                             payload.get("messages"),
                             image_directory=Path(image_directory),
                         )
-                        result = owner.manager.run(
+                        result = self._run_inference(
                             model=model,
                             messages=messages,
                             **options,
@@ -1185,7 +1213,7 @@ class BetterVRAMdAPI:
                     prompt = payload.get("prompt")
                     if not isinstance(prompt, str) or not prompt.strip():
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
-                    result = owner.manager.run(
+                    result = self._run_inference(
                         model=model,
                         prompt=prompt,
                         **options,
