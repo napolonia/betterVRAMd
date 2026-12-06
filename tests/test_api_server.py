@@ -392,6 +392,27 @@ def test_non_streaming_default_model_lookup_failure_prevents_inference(api_serve
     assert manager.run_calls == []
 
 
+@pytest.mark.parametrize("default_model", [None, ""])
+def test_streaming_completion_rejects_missing_default_model_before_sse(api_server, default_model):
+    manager, _, base = api_server
+    manager.default_model = default_model
+
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{"role": "user", "content": "hello"}],
+            "stream": True,
+        },
+    )
+
+    assert status == 400
+    assert payload["error"]["message"] == (
+        "A registered model or default model is required."
+    )
+    assert manager.run_calls == []
+
+
 def test_streaming_default_model_lookup_failure_is_sanitized(api_server):
     manager, _, base = api_server
 
