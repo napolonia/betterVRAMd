@@ -74,6 +74,9 @@ class VRAMdManager:
         configure_logging(self.config)
         self.state = ManagerState.STOPPED
         self._operation_lock = threading.RLock()
+        # Request admission must remain independent of the long-held lifecycle
+        # lock used while a model is preparing, generating, and sleeping.
+        self._submission_lock = threading.RLock()
         self._active_cancel_lock = threading.Lock()
         self._active_cancel_request_id: int | None = None
         self._active_cancel_callback = None
@@ -187,7 +190,8 @@ class VRAMdManager:
                     f"Cannot start manager in state: {self.state.value}"
                 )
 
-            self.state = ManagerState.STARTING
+            with self._submission_lock:
+                self.state = ManagerState.STARTING
             self.last_error = None
 
             try:
@@ -197,13 +201,15 @@ class VRAMdManager:
                     self._started_components.append(name)
                     component.start()
 
-                self.state = ManagerState.RUNNING
+                with self._submission_lock:
+                    self.state = ManagerState.RUNNING
                 logger.info("betterVRAMd manager started")
  
             except Exception as error:
                 self.last_error = str(error)
                 logger.exception("betterVRAMd manager startup failed")
-                self.state = ManagerState.FAILED
+                with self._submission_lock:
+                    self.state = ManagerState.FAILED
 
                 cleanup_errors = self._stop_started_components()
 
@@ -233,7 +239,8 @@ class VRAMdManager:
                     self.lifecycle.shutdown()
                     self.last_error = None
                 except Exception as error:
-                    self.state = ManagerState.FAILED
+                    with self._submission_lock:
+                        self.state = ManagerState.FAILED
                     self.last_error = str(error)
 
                     raise RuntimeError(
@@ -242,7 +249,8 @@ class VRAMdManager:
 
                 return
 
-            self.state = ManagerState.STOPPING
+            with self._submission_lock:
+                self.state = ManagerState.STOPPING
 
             errors = self._stop_started_components()
 
@@ -252,14 +260,16 @@ class VRAMdManager:
                 errors.append(f"lifecycle: {error}")
 
             if errors:
-                self.state = ManagerState.FAILED
+                with self._submission_lock:
+                    self.state = ManagerState.FAILED
                 self.last_error = "; ".join(errors)
 
                 raise RuntimeError(
                     f"Shutdown encountered errors: {self.last_error}"
                 )
 
-            self.state = ManagerState.STOPPED
+            with self._submission_lock:
+                self.state = ManagerState.STOPPED
             self.last_error = None
             logger.info("betterVRAMd manager stopped")
 
@@ -595,26 +605,30 @@ class VRAMdManager:
     ) -> InferenceResult:
         """Submit and execute one synchronous inference request."""
 
-        queue_status = self.get_queue_status()
+        # Keep the synchronous run path's empty-queue check and submission
+        # atomic with respect to API/CLI request admission. Release this lock
+        # before generation so new requests can queue behind the active run.
+        with self._submission_lock:
+            queue_status = self.get_queue_status()
 
-        if queue_status["queued"] > 0 or queue_status["running"] > 0:
-            raise RuntimeError(
-                "Cannot execute run while other inference requests "
-                "are queued or running."
+            if queue_status["queued"] > 0 or queue_status["running"] > 0:
+                raise RuntimeError(
+                    "Cannot execute run while other inference requests "
+                    "are queued or running."
+                )
+
+            request = self.submit_request(
+                model_name=model_name,
+                prompt=prompt,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                stop=stop,
+                timeout=timeout,
+                thinking=thinking,
+                force=force,
             )
-
-        request = self.submit_request(
-            model_name=model_name,
-            prompt=prompt,
-            messages=messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            top_p=top_p,
-            stop=stop,
-            timeout=timeout,
-            thinking=thinking,
-            force=force,
-        )
         if on_request_started is not None:
             try:
                 on_request_started(request.request_id)
@@ -625,10 +639,10 @@ class VRAMdManager:
                 )
 
         try:
-            completed = (
-                self.execute_next(on_token=on_token, on_event=on_event)
-                if on_token is not None or on_event is not None
-                else self.execute_next()
+            completed = self.execute_next(
+                request_id=request.request_id,
+                on_token=on_token,
+                on_event=on_event,
             )
         except Exception:
             self.scheduler.cancel_if_queued(request.request_id)
@@ -681,6 +695,7 @@ class VRAMdManager:
     def execute_next(
         self,
         *,
+        request_id: int | None = None,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceRequest | None:
@@ -690,7 +705,7 @@ class VRAMdManager:
                 raise RuntimeError(
                     "VRAMDManager must be running to execute inference."
                 )
-            request = self.scheduler.next_request()
+            request = self.scheduler.next_request(request_id=request_id)
             if request is None:
                 return None
             logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
@@ -983,7 +998,11 @@ class VRAMdManager:
     ) -> InferenceRequest:
         """Submit an inference request through the scheduler."""
 
-        with self._operation_lock:
+        with self._submission_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "VRAMDManager must be running to submit inference requests."
+                )
             return self.scheduler.submit(
                 model_name=model_name,
                 prompt=prompt,
