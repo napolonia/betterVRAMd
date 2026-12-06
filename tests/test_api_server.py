@@ -632,6 +632,7 @@ def test_streaming_completion_handles_cancellation_without_error_log(api_server,
     )
     with caplog.at_level(logging.ERROR, logger="vramd.api.server"):
         with urllib.request.urlopen(request, timeout=3) as response:
+            request_id = response.headers["X-Request-ID"]
             body = response.read().decode("utf-8")
 
     data_lines = [
@@ -641,7 +642,11 @@ def test_streaming_completion_handles_cancellation_without_error_log(api_server,
     ]
     assert data_lines[-1] == "[DONE]"
     assert json.loads(data_lines[-2]) == {
-        "error": {"code": "request_cancelled", "message": "Inference request was cancelled."}
+        "error": {
+            "code": "request_cancelled",
+            "message": "Inference request was cancelled.",
+            "request_id": request_id,
+        }
     }
     assert "Streaming API inference failed" not in caplog.text
 
