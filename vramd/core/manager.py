@@ -2,6 +2,7 @@
 """Central application manager for betterVRAMd."""
 import logging
 import threading
+from dataclasses import replace
 from collections.abc import Callable
 from collections.abc import Mapping, Sequence
 from enum import Enum
@@ -810,6 +811,18 @@ class VRAMdManager:
                     result = backend.generate(
                         request.prompt,
                         **generation_options,
+                    )
+                # Some streaming backends expose deltas through callbacks but
+                # return an empty final text field. Persist the exact emitted
+                # text/reasoning in the scheduler result for history restoration.
+                if (
+                    isinstance(result, InferenceResult)
+                    and (on_token is not None or on_event is not None)
+                ):
+                    result = replace(
+                        result,
+                        text=partial_text or result.text,
+                        reasoning_text=partial_reasoning or result.reasoning_text,
                     )
                 if self.scheduler.is_cancel_requested(request.request_id):
                     raise InferenceCancelledError("Inference request was cancelled.")

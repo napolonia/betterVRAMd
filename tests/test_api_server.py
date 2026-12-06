@@ -910,7 +910,14 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert '"projector"' in script
         assert '"/projector"' in script
         assert 'function renderModels(models, status = {})' in script
-        assert 'status.active_model || status.worker_running || status.worker_tracked || state === "cleanup_required"' in script
+        assert (
+            "status.active_model\n"
+            "        || status.worker_running\n"
+            "        || status.worker_tracked\n"
+            "        || model.cached\n"
+            "        || model.worker_retained\n"
+            "        || state === \"cleanup_required\"" in script
+        )
         assert 'Switch to this' in script
         assert 'let modelActionInProgress = false' in script
         assert 'if (!button || modelActionInProgress) return' in script

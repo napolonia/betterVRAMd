@@ -1130,6 +1130,57 @@ def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
 
 
 
+def test_streamed_chat_request_persists_emitted_text_when_final_result_is_empty(manager):
+    request = InferenceRequest(
+        request_id=54,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.complete.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": False,
+        "supports_thinking_toggle": False,
+    }
+    manager.lifecycle.backend.get_chat_capabilities.return_value = None
+
+    def generate_messages(messages, **kwargs):
+        kwargs["on_event"]("content", "streamed answer")
+        return InferenceResult(text="")
+
+    manager.lifecycle.backend.generate_messages.side_effect = generate_messages
+
+    manager.execute_next(on_event=lambda channel, text: None)
+
+    result = manager.scheduler.complete.call_args.args[1]
+    assert result.text == "streamed answer"
+    assert result.reasoning_text == ""
+
+
+def test_streamed_completion_persists_emitted_text_when_final_result_is_empty(manager):
+    request = InferenceRequest(
+        request_id=55,
+        model_name="example",
+        prompt="Question",
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.complete.return_value = object()
+    manager.lifecycle.backend.get_chat_capabilities.return_value = None
+
+    def generate(prompt, **kwargs):
+        kwargs["on_token"]("streamed ")
+        kwargs["on_token"]("answer")
+        return InferenceResult(text="")
+
+    manager.lifecycle.backend.generate.side_effect = generate
+
+    manager.execute_next(on_token=lambda text: None)
+
+    result = manager.scheduler.complete.call_args.args[1]
+    assert result.text == "streamed answer"
+
+
 def test_known_unsupported_thinking_mode_is_rejected_before_model_load(manager):
     request = InferenceRequest(
         request_id=61,
