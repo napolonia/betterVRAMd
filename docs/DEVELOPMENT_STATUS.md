@@ -56,7 +56,7 @@ This document is the current status source. A feature is not considered verified
 
 ### betterVRAMd Python and browser tooling
 
-- On betterVRAMd branch `fix/concurrent-queue-submission`, source baseline `bb2d8bc`: full Python suite **419 passed in 50.34s**.
+- On betterVRAMd branch `fix/concurrent-queue-submission`, source baseline `bb2d8bc`: full Python suite **419 passed in 53.78s**.
 - Node request-history and SSE parser suites: **11 passed** with `node --test tests/test_request_history.js tests/test_streaming.js`.
 - `.venv/bin/python -m compileall -q vramd tests`, `node --check vramd/web/app.js`, `node --check vramd/web/request-history.js`, `node --check vramd/web/streaming.js`, and `git diff --check` passed.
 - New queue-admission regression tests verify submission does not block behind the active operation lock, stopped managers reject new submissions, and synchronous `run` claims its own request despite a higher-priority concurrent queue item.
