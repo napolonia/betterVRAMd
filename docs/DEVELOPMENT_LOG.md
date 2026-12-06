@@ -294,3 +294,8 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The runtime session used `max_vram_mb=3000` and `memory_reserve_mb=512`; this was not persisted to config files. The user's existing local `config/default.toml` modification was preserved.
 - Remaining Priority 2 work: controlled insufficient-VRAM projector reconstruction/quarantine/recovery and separate MTMD allocation accounting. Priority 3 CUDA temporary-pool validation remains separate.
 - A controlled low-budget multimodal request (1,800 MiB max VRAM / 2,048 MiB RAM reserve) was rejected with HTTP 409 before worker startup; device memory remained 0 MiB. Restoring the session budget to 3,000/512 allowed the same image request to succeed. This verifies preflight fail-closed/recovery, not a projector reconstruction quarantine path.
+
+### Queue-admission fix consolidated — 2026-12-06
+
+- The request-admission lock, request-ID-specific synchronous dispatch, and regression tests were squash-merged from PR #5 into the authorized `vmm-sleep-wake` branch.
+- Consolidation commit: `84cde6a3429c7c2429a2aed564b5325b9a2d1a68`. Future implementation should continue directly on `vmm-sleep-wake`; no new working branch is required.
