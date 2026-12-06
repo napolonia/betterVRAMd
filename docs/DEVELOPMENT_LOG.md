@@ -216,3 +216,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Ran the focused dashboard feedback tests on Commander: **3 passed**.
 - Attempted a no-model browser acceptance run using the available Puppeteer package, but its configured Chrome 158 binary was absent from the Puppeteer cache. No browser acceptance result is claimed; the model-free browser check remains pending until a browser executable is available.
 - No model was loaded, no inference was run, and no GPU operation was performed.
+
+
+## 2026-12-06 — Thinking dashboard headless browser acceptance
+
+- Reused the system Chrome executable through WSL after the Puppeteer-managed Chrome cache was found to be empty; the headless browser successfully executed the dashboard.
+- Served the actual dashboard HTML and JavaScript with a mock API and a synthetic non-streaming chat response.
+- Verified capability gating for switchable, fixed-reasoning, and non-reasoning models; Thinking defaults off; per-model preferences remain isolated and survive a page reload.
+- Verified the selected model and `thinking: true` are sent in the chat request, explicit `reasoning_content` renders separately from the final answer, and no model-load endpoint is called.
+- This is browser/UI and request-construction acceptance only. No model was loaded, no inference was run, and no GPU operation was performed.
