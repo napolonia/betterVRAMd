@@ -501,6 +501,7 @@ class BetterVRAMdAPI:
                     "wait for it to exit before restarting the API."
                 )
             self._worker_thread = None
+        self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
         owner = self
@@ -1659,6 +1660,46 @@ class BetterVRAMdAPI:
                 self._worker_thread = None
             raise
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
+
+    def _reconcile_conversation_turns(self) -> None:
+        """Resolve durable turns whose scheduler outcome was lost or not persisted."""
+        database = self.manager.conversation_database
+        pending = database.list_pending_turns()
+        if not pending:
+            return
+
+        list_requests = getattr(self.manager, "list_requests", None)
+        runtime_requests = {}
+        if callable(list_requests):
+            runtime_requests = {
+                str(request.request_id): request
+                for request in list_requests()
+            }
+
+        terminal = {"completed", "failed", "cancelled"}
+        for user_message in pending:
+            request_id = str(user_message["request_id"])
+            request = runtime_requests.get(request_id)
+            if request is not None:
+                status = getattr(request, "status", None)
+                status = getattr(status, "value", status)
+                if status in terminal:
+                    self._persist_conversation_request(request)
+                # Queued/running requests remain owned by the live scheduler.
+                continue
+
+            database.append_message(
+                user_message["conversation_id"],
+                "assistant",
+                {
+                    "status": "interrupted",
+                    "error": "The application restarted before this turn completed.",
+                    "partial_text": "",
+                    "reasoning_content": "",
+                },
+                request_id=request_id,
+                client_message_id=f"assistant-request-{request_id}",
+            )
 
     def _persist_conversation_request(self, request: Any) -> None:
         """Persist the terminal assistant outcome for a conversation-backed request."""
