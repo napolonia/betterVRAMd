@@ -698,6 +698,14 @@
       ["KV cache VRAM", mb(estimate.estimated_kv_vram_mb)],
       ["Feasible", estimate.feasible ? "Yes" : "No"],
     ];
+    if (number(estimate.estimated_auxiliary_ram_mb) > 0
+      || number(estimate.estimated_auxiliary_vram_mb) > 0) {
+      values.splice(values.length - 1, 0, [
+        "Auxiliary GGUF file-size headroom (RAM / VRAM)",
+        mb(estimate.estimated_auxiliary_ram_mb) + " / "
+          + mb(estimate.estimated_auxiliary_vram_mb),
+      ]);
+    }
     for (const [label, value] of values) {
       const item = addText(grid, "div", "", "estimate-item");
       addText(item, "small", label);
