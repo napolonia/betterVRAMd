@@ -161,6 +161,37 @@ This approved UX slice refines the chat-first shell without changing inference s
 
 **Acceptance:** Thinking appears in the composer and respects model capability; Tools menu accurately reports that executable tools are not yet available; settings are readable as explanatory rows without losing existing controls or validation; configured default model directory can be scanned; alternate explicitly entered directories can be scanned; model selection registers only the chosen GGUF; projector files are not offered as standalone models; manual path entry remains available; no scan loads a model or consumes GPU resources.
 
+## Post-core usability — centralized errors and complete configuration management
+
+These are deliberate follow-up tasks after the current core lifecycle, inference, and dashboard acceptance work. They are not prerequisites for recursive model discovery.
+
+### Centralized, actionable error messages
+
+Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
+
+- Define stable error codes for expected API, validation, configuration, model discovery/registration, model loading, worker lifecycle, scheduling, resource-budget, cancellation, and persistence failures.
+- Keep a shared catalogue of user-facing title/message/recovery guidance, keyed by stable code rather than fragile exception text.
+- Backend responses should include a stable code, safe user-facing message, and optional structured details; retain technical exception details in logs rather than exposing stack traces or sensitive paths by default.
+- The frontend API wrapper and SSE path should use one formatter. Detect network failure, refused/unavailable API, timeout, malformed response, HTTP errors, and stream interruption separately.
+- Unknown errors must retain a useful fallback and a diagnostic/request identifier where available.
+- Tests should cover both API response errors and browser-level offline/server-unavailable states.
+
+Acceptance: users can tell what failed, why it likely failed, and what action to take; technical details remain available for diagnosis without exposing internals unnecessarily.
+
+### Complete configuration workspace
+
+Consolidate the supported configuration surface in Settings so routine configuration does not require manually editing the TOML file.
+
+- Audit every supported key in the active configuration schema and account for each in Settings: expose it with a suitable control, mark it as advanced/internal, or explicitly document why it is not user-editable.
+- Each setting needs a human-readable label, concise description, valid range/options, default/current value, and clear restart/runtime applicability.
+- Group settings by subsystem (API/security, model paths and registry, GPU/memory policy, system memory, inference/context, workers/lifecycle, logging/diagnostics).
+- Treat credentials and secrets separately: never return or render secret values in plaintext; support safe replacement/clear semantics if editable.
+- Separate session-only runtime overrides from persistent configuration. Provide explicit Apply/Save and validation feedback for persistent changes; do not make a session-only API silently write TOML.
+- Persistent updates must be schema-validated and atomic, preserve comments/unknown supported fields where practical, and clearly identify settings that require restart.
+- Keep TOML editing as an advanced/manual escape hatch, not the normal configuration workflow.
+
+Acceptance: every active config key has an intentional Settings disposition; users can inspect and change supported settings safely, understand whether changes are temporary or persistent, and know when a restart is required.
+
 ## Deferred / explicitly out of current scope
 
 - Image-bearing SSE. Keep image requests on the non-streaming path until image inference, cancellation, projector capability, and lifecycle behavior are accepted.
