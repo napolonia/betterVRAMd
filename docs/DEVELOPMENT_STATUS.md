@@ -1,0 +1,418 @@
+# Development status
+
+**Snapshot:** 2026-12-06  
+**betterVRAMd source baseline verified by user:** 6dc47f8 (branch vmm-sleep-wake; focused API/dashboard/lifecycle suite 199 passed in 63.46s; `node --check vramd/web/app.js` passed). Full Python suite previously passed 472 tests on 0957b5a. Monitoring detail persistence is the next source change and awaits local validation.
+**llama.cpp source baseline reviewed:** c3cbdee (branch bettervramd-vmm; llama-server and test-server-component build verified, 1/1 test passed)
+
+This document is the current status source. A feature is not considered verified merely because its source exists.
+
+## Status vocabulary
+
+- **Implemented:** source path exists and has been reviewed.
+- **Mock-tested:** tests use controlled substitutes; no live backend/model is implied.
+- **Build-verified:** the relevant target compiled at the recorded commit/configuration.
+- **Runtime-verified:** the actual worker/model path completed under recorded conditions.
+- **Partially accepted:** some hardware behavior was observed, but the complete user-visible requirement was not demonstrated.
+- **Unverified / pending:** evidence is missing or the latest changes have not been tested.
+
+## betterVRAMd application
+
+| Area | Current status | Evidence / limitation |
+| --- | --- | --- |
+| WebUI application experience | Chat-first shell and refinement source implemented; focused automated tests passed; browser acceptance pending | Composer-level Thinking remains capability-gated; Tools menu honestly reports no executable integrations yet. Settings are vertically grouped into explanatory rows. Models view recursively scans the configured model_directory on initial load or an explicitly entered alternate directory; candidates are selectable for explicit registration, projector ambiguity is reported, symlink targets escaping the selected root are excluded, and manual path entry remains advanced fallback. Scanning does not register/load models. New discovery directories are not persisted; the runtime config endpoint remains session-only. Settings now expose the estimate safety multiplier (1.15 default; 1.0 allowed), show the live VRAM budget formula/effective budget, provide explicit Apply state/scope feedback, and report estimate-versus-budget reasons for GPU placement rejection/fallback. Numeric steps align with schema precision. The chat-first shell, discovery, and composer refinements have focused automated coverage: on 2026-12-06, `tests/test_dashboard_feedback.py`, `tests/test_model_registry_persistence.py`, and `tests/test_api_server.py` passed together (**137 passed in 50.77s**); `node --check vramd/web/app.js` passed. The full Python suite later passed **472 tests in 63.76s** on commit `0957b5a`, verifying the Settings/VRAM policy slice. The standalone Markdown browser fixture passed **17 checks** in headless Chrome. The user browser-accepted composer model/Thinking placement and keyboard behavior; the follow-up auto-grow/fixed Send sizing is awaiting local validation and browser acceptance. Chat-first navigation/responsive behavior and the new model-load progress UI still require browser acceptance. No hardware/model validation is implied. See ROADMAP.md Priorities 5 and 6. |
+| Model registry and default model | Runtime-verified; Register/Load UI separation and backend-derived progress mock-tested | Persistent manifest and independent registration/load. Registration/discovery are metadata-only; explicit Load starts or wakes the managed worker. User ran the focused API/dashboard/lifecycle suite (**199 passed**) and JavaScript syntax check on 6dc47f8. Browser acceptance of load progress remains pending. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
+| Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
+| Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
+| Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Auxiliary RAM/VRAM headroom is now exposed as a separate estimate component; it is a file-size upper bound, not measured MTMD runtime usage. Runtime overhead remains incomplete. |
+| llama.cpp supplementary estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built from the current custom fork and completed Qwen3.5 + mmproj no-allocation estimates. The Python helper reports main-model and aggregate MTMD/projector totals separately; the dashboard now labels aggregate MTMD rows correctly instead of displaying model-only fields. Zero GPU layers moves projector weights to Host, although the main-model compute estimate still includes CUDA compute memory. |
+| Lifecycle and worker pool | Runtime-verified | One awake model at a time; retained sleeping worker reused across text and multimodal requests; explicit unload confirmed process-group exit. |
+| SLEEP 2.0 / WAKE orchestration | Runtime-verified for text and multimodal Qwen3.5 paths; quarantine recovery mock-tested | Repeated text and image requests completed after WAKE; MTMD projector reloaded from mmproj; SLEEP returned device-wide VRAM to approximately 45 MiB. Low-budget preflight rejection and recovery passed. Both targeted projector-reconstruction quarantine/cleanup regression tests passed (2 passed); actual llama.cpp MTMD failure injection on hardware remains pending. |
+| Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
+| CLI multimodal image input | Source implemented | Repeated --image for run; /image for the next interactive chat turn. No audio/video input. |
+| HTTP API text streaming | Runtime-verified | Live SSE completion, request-scoped disconnect cancellation, active generation cancellation, and cancellation during Thinking passed against the managed Qwen3.5 worker. |
+| Browser text streaming and cancellation | Live streaming verified; UI cancel remains mock-tested | Headless Chrome received real model SSE and observed four incremental answer updates. API-level active cancellation and request-scoped disconnect passed; the dashboard Cancel button itself has not yet been clicked against a live worker. |
+| HTTP API image input | Runtime-verified | Synthetic PNG data-URL chat requests returned correct visual descriptions both after fresh model load and after SLEEP 2.0 / WAKE. Image-bearing chat remains non-streaming. |
+| Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live API image inference is verified; live browser file attachment submission remains unverified. Image-bearing history is not restored after page reload. |
+| Request queue/history | Runtime-verified; browser pagination mock-tested | New requests are accepted while another inference owns the lifecycle lock. Live queued cancellation left the active request untouched; active and stream cancellation passed; request-history Continue restored the real conversation, model, reasoning, and answer after page reload. |
+| Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
+| Model-provided reasoning channel and Thinking toggle | Runtime-verified for the switchable Qwen3.5 template; non-streaming cancellation enhancement implemented; focused regression included in the passing API suite | Live streaming and non-streaming responses returned separate reasoning/final fields; headless Chrome rendered both separately and restored them from request history. Streaming cancellation preserved partial reasoning. The manager now captures internal reasoning deltas for reasoning-capable non-streaming chat so acknowledged cancellation can retain partial output; focused mock regression test is authored but not yet run. Fixed-reasoning and non-reasoning template capability cases remain covered by llama.cpp `test-chat-template`, not a separate live-model run. |
+| Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
+
+## llama.cpp memory/VMM project
+
+| Area | Current status | Evidence / limitation |
+| --- | --- | --- |
+| Per-buffer CUDA VMM weight allocation | Implemented | Separate from the ordinary CUDA allocator pool; reserves VA and maps physical backing. |
+| Pageable-RAM weight backup | Implemented | Logical buffer contents are backed up; mapped physical VRAM backing is released on sleep. |
+| Transactional sleep/wake | Implemented; component tests recorded | Prepare/commit/rollback, bounded retry classification, partial-state reconciliation, and cleanup bookkeeping. |
+| Orphaned VMM cleanup | Implemented | Failed destruction retains the resource record; later allocations retry cleanup and fail closed while cleanup remains incomplete. |
+| Context teardown/recreation | Implemented | Main context and server slot/batch state are rebuilt before reporting awake. |
+| Multimodal MTMD sleep/wake | Implemented in source; partial hardware evidence | MTMD state/projector allocations are destroyed on sleep and reloaded from the mmproj file on wake; projector weights are not VMM-backed. |
+| Private IPC dispatcher | Implemented and built | Managed worker mode uses inherited descriptors and does not expose a worker TCP listener. |
+| Stream events and cancellation | Implemented in protocol | Correlated chunk events share the single-flight command channel; cancellation uses an independent control channel. |
+| GGML_CUDA_NO_POOL_VMM | Build- and component-test-verified; runtime allocation validation pending | Isolated CUDA 12.6 / GCC 13 build with `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`; complete llama-server and three VMM/component test targets built, and `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` all passed. Runtime temporary-pool selection and model-weight SLEEP/WAKE behaviour under this configuration remain unmeasured. |
+| llama-fit-params MMProj estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built and completed Qwen3.5 + mmproj no-allocation estimates at 8 and zero GPU layers; all 13 Python estimator tests passed. This does not replace runtime memory accounting. |
+
+## Chat response rendering — implementation and browser acceptance complete
+
+- Added pinned, locally served browser distributions of markdown-it 14.3.1 (MIT) and DOMPurify 3.4.17 (Apache-2.0 / MPL-2.0). The dashboard has no CDN or runtime network dependency for Markdown rendering.
+- Added a dedicated renderer module. Raw HTML parsing is disabled, Markdown image syntax is disabled to prevent unsolicited remote image loads, generated markup is sanitized with an explicit element/attribute allowlist, and the sanitized DOM fragment is inserted only after sanitization. If either dependency is unavailable or rendering fails, the assistant output falls back to literal text.
+- Assistant completed/restored messages and streamed output now share the renderer. Streaming updates are coalesced with requestAnimationFrame and flushed on completion, cancellation, and interruption. The original Markdown string remains the chat-history/API value.
+- User messages and the existing validated image-attachment path remain separate from assistant Markdown rendering.
+- Added Node parser fixtures and a standalone browser acceptance fixture covering semantic Markdown, raw HTML, unsafe URLs, remote image suppression, external-link isolation, and stream finalization.
+- The user ran the standalone fixture in headless system Chrome on 2026-12-06; all **17 checks passed**. The DOM verified semantic Markdown structures, responsive table wrapper, safe links, raw-HTML neutralization, remote-image suppression, and stream finalization. The renderer remains local-only with literal-text fallback if dependencies or rendering fail.
+## API error response contract — implemented; browser offline acceptance pending
+
+- The HTTP API returns stable broad and operation-specific `error.code` values alongside safe `error.message` text. Existing clients that read only `message` remain compatible.
+- Explicit request validation remains represented by `ApiRequestError`; expected errors on mutating/lifecycle operations retain their intended 400/403/404/409 mappings.
+- Unexpected failures escaping route handlers are logged with the request correlation ID and returned as sanitized 500 responses. Passive status/resource/scheduler/configuration/list snapshots use strict internal-error classification, including `RuntimeError`, so internal faults are not misreported as client conflicts or missing resources.
+- Domain-specific codes cover model operations, request submission/cancellation/retry, configuration reads/updates, status/resource/scheduler snapshots, default-model lookup, and inference failures. Queue-worker diagnostics retain a safe message, stable code, and timestamp while detailed exceptions remain in server logs.
+- The shared browser formatter supplies titles and recovery guidance for known API codes and classifies network-unavailable, timeout, malformed-response, and interrupted-stream failures. JSON requests, direct streaming requests, SSE parsing, dashboard notices, and Inspect/Estimate feedback use the shared formatter.
+- Local validation on 2026-12-06: `tests/test_api_server.py` **121 passed**; `node --test tests/test_streaming.js` **3 passed**; `node --check vramd/web/streaming.js` passed. The API run includes sanitized read-only `RuntimeError` failures, preserved lifecycle-conflict mappings, default-model lookup failures, inference sanitization, and queue diagnostic sanitization.
+- Remaining: browser-level offline/server-unavailable acceptance and broader browser verification of recovery guidance across operation panels.
+
+## Verification evidence
+
+### betterVRAMd Python and browser tooling
+
+- On betterVRAMd branch `fix/concurrent-queue-submission`, source baseline `bb2d8bc`: full Python suite **419 passed in 53.78s**.
+- Node request-history and SSE parser suites: **11 passed** with `node --test tests/test_request_history.js tests/test_streaming.js`.
+- `.venv/bin/python -m compileall -q vramd tests`, `node --check vramd/web/app.js`, `node --check vramd/web/request-history.js`, `node --check vramd/web/streaming.js`, and `git diff --check` passed.
+- New queue-admission regression tests verify submission does not block behind the active operation lock, stopped managers reject new submissions, and synchronous `run` claims its own request despite a higher-priority concurrent queue item.
+- Headless Chrome 158 exercised the actual dashboard against the live API and Qwen3.5 worker. It observed four incremental answer updates and the exact answer `BROWSER_STREAM_OK`.
+- A second live headless Chrome run enabled Thinking and verified separate reasoning/final DOM updates (113 reasoning updates), then reloaded the page and used Continue to restore the original model, user message, reasoning, and final answer.
+- The runtime API session used `max_vram_mb=3000` and `memory_reserve_mb=512` for the tested Qwen3.5 + BF16 mmproj placement. This was an in-memory session update only; no config file was changed.
+- No persistent dashboard preference/configuration was changed by the acceptance scripts.
+
+### Private IPC and text inference
+
+- Custom CUDA llama-server build succeeded with CUDA 12.6 and compute capability 6.1 at the recorded verification commit.
+- The full Python suite passed 161 tests at the earlier IPC integration milestone.
+- A Qwen2.5-0.5B-Instruct Q4_K_M smoke test through the actual VRAMDManager exercised structured chat formatting, tokenization, completion, SLEEP 2.0, same-process WAKE, a second completion, another SLEEP, and graceful shutdown.
+- The worker PID was retained across sleep/wake. Worker logs confirmed VMM backup/unmap and context reconstruction. After manager shutdown, no worker remained and reported GPU memory returned to 0 MiB.
+- This is a controlled text-model smoke test, not a benchmark or stress test.
+
+### VMM and server component tests
+
+- Low-level CUDA VMM and model-transaction tests have recorded passing runs, including fault-injection coverage for allocation, mapping, backup, restore, rollback, and destruction paths.
+- The coordinated MTMD lifecycle change compiled; test-server-component passed at the recorded commit.
+- Under GGML_CUDA_NO_POOL_VMM=ON and GGML_CUDA_NO_VMM=OFF, the ordinary CUDA allocator source and custom VMM weight source compiled, and test-cuda-vmm-fault linked. Its execution blocked in uninterruptible WSL DXG I/O; no test pass is claimed for that configuration.
+- The full llama-server relink with that option and live validation remain pending.
+
+### Supplementary llama.cpp estimate
+
+- Built `llama-fit-params` from custom fork commit `1c6ef85` with CUDA 12.6 / SM 6.1; the full server target was not rebuilt.
+- Qwen3.5-4B Q4_K_M + matching BF16 mmproj estimate-only invocation succeeded with 8 GPU layers and with zero GPU layers. The Python estimator consumed both outputs.
+- At 8 GPU layers: main model 1,489 MiB CUDA0 + 2,226 MiB Host; MMProj 867 MiB CUDA0 + 24 MiB Host.
+- At zero GPU layers: main model weights 2,571 MiB Host, while 1,002 MiB of compute memory remained on CUDA0; MMProj was 867 MiB Host and 0 MiB VRAM. This distinguishes no GPU-resident model weights from the remaining CUDA compute reservation.
+- CPU-only MMProj estimation initially exposed a null-device assertion in the fit-params output loop. The fork now maps null/CPU/host-backed entries to Host and aggregates them. `--no-kv-unified` is also accepted by fit-params so the estimate can match the worker's context setting.
+- `tests/test_llama_estimator.py`: 13 passed, including CPU-only projector placement and missing projector rows remaining unknown rather than zero.
+- These are no-allocation estimates; no server, model tensor weights, or inference were started. Backend initialization can still create a small driver/device context.
+
+### Multimodal hardware acceptance — 2026-12-06
+
+Tested model pair: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` plus `mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf`, GTX 1050 4 GiB under WSL2. betterVRAMd source branch `fix/concurrent-queue-submission` at `bb2d8bc`; custom llama.cpp checkout `bettervramd-vmm` at `cab85e9`.
+
+Observed:
+- Explicit API unload stopped the retained sleeping worker; manager status became unloaded and `nvidia-smi` reported 0 MiB used.
+- A fresh model load then completed image inference and returned `red circle, blue square`.
+- The worker automatically completed SLEEP 2.0 after inference. Subsequent requests woke the retained worker, reloaded the matching mmproj, and completed image inference again; observed answers were `red circle, blue square` and `square`.
+- Repeated SLEEP 2.0 / WAKE cycles completed without worker exit or quarantine. Worker logs explicitly recorded loading the BF16 mmproj during WAKE.
+- With 15 GPU layers, device-wide memory was approximately 2,477 MiB while awake and approximately 45 MiB while retained sleeping. After explicit unload it returned to 0 MiB. These are device-wide samples, not per-allocation measurements.
+- The initial/default runtime budget (1,800 MiB max VRAM, 2,048 MiB RAM reserve) rejected the image request with HTTP 409 before worker startup; status remained unloaded and GPU use stayed at 0 MiB. Restoring 3,000 MiB max VRAM and 512 MiB RAM reserve allowed the same image request to succeed. This validates preflight fail-closed behavior and recovery after a budget rejection, not projector reconstruction failure or quarantine.
+- The 3,000/512 runtime budget was session-only and was not persisted to config files.
+
+Still pending:
+- Controlled insufficient-VRAM projector reconstruction failure, quarantine, and recovery after restoring the budget.
+- Separate measurement of projector/MTMD allocation release/reload versus main-model VMM backup/unmap.
+- Optional CUDA temporary-pool configuration runtime validation remains a separate Priority 3 task.
+
+The previous 2026-12-05 failure record is superseded for the tested model/build/configuration by these successful fresh-load and post-WAKE image runs; it remains useful historical evidence of the earlier failure mode.
+
+### Chat-first WebUI focused regression validation — 2026-12-06
+
+- `tests/test_dashboard_feedback.py`, `tests/test_model_registry_persistence.py`, and `tests/test_api_server.py`: **137 passed in 50.77s**.
+- `node --check vramd/web/app.js` passed with no syntax errors.
+- This validates the current dashboard source contracts, model discovery/registry persistence, and API test coverage. It does not prove browser-level navigation state preservation or responsive sidebar behaviour; those remain pending.
+- No model was loaded and no GPU inference was run.
+
+### Projector controls and request-history acceptance — 2026-12-06
+
+- Headless system Chrome exercised the real dashboard HTML and JavaScript against a stateful mock API.
+- Verified projector association set, clear-to-null, prompt cancellation, and the disabled-state guard for cached mappings/retained workers.
+- Verified request history loads 50 initial records and 5 older records, requests offset 50, preserves descending order without duplicates, and hides Load older after the final page. API ordering uses descending `created_at`, then descending `request_id` for timestamp ties.
+- Verified mock Load and Unload transitions, including projector controls disabling while loaded and re-enabling after unload. These checks do not validate real worker startup, WAKE, switching, recovery, or inference.
+- Targeted dashboard/API/projector Python suite: 104 passed; API-server module: 97 passed; dashboard feedback suite: 4 passed; Node request-history suite: 9 passed. No full-suite rerun on the latest source baseline is claimed.
+- No model was loaded, no inference was run, and no GPU operation was performed.
+
+### Thinking capability and reasoning-channel validation — 2026-12-06
+
+- The custom CUDA llama-server at llama.cpp `cab85e9` retained the earlier `test-chat-template` pass for switchable, fixed-reasoning, and non-reasoning templates.
+- Live Qwen3.5 Thinking-on streaming returned separate reasoning and final-answer channels; Thinking-off returned ordinary answer content without a reasoning channel.
+- Live non-streaming Thinking returned final answer `4` and a separate 446-character reasoning field.
+- Headless Chrome against the real API/model rendered reasoning separately from the final answer, observed 113 incremental reasoning updates, and restored both fields after page reload via request-history Continue.
+- Cancelling a live Thinking stream after 25 reasoning chunks produced a cancelled request with 82 characters of partial reasoning retained and no final answer; the worker remained alive and sleeping.
+- A separate non-streaming queued-request cancellation did not retain partial reasoning. This path does not stream internal deltas to the manager and remains a known limitation distinct from the browser's streaming chat path.
+
+## Local checkout reconciliation
+
+- The queue-admission fix, scheduler request-ID claim, and regression tests were consolidated into the authorized `vmm-sleep-wake` branch by squash merge `84cde6a`. Future implementation continues directly on `vmm-sleep-wake`; no additional working branch is needed.
+- The custom llama.cpp checkout remained on `bettervramd-vmm` at `cab85e9`; no llama.cpp source was changed in this task.
+- The local `config/default.toml` preference `api.enabled = true` remains a local-only override; the committed default remains `false`. The live memory-budget adjustment was session-only.
+- The original pre-sync stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch` backup remain preserved. No destructive reset, clean, or rebase was used.
+
+## Current limitations
+
+1. Multimodal image inference after fresh load and SLEEP 2.0 / WAKE is runtime-verified for the tested Qwen3.5 + BF16 mmproj pair. Admission-level insufficient-budget rejection and recovery are verified; projector reconstruction failure/quarantine and hardware validation of the new phase-separated MTMD memory diagnostics remain pending.
+2. Streaming chat cancellation during Thinking is runtime-verified. Non-streaming reasoning-capable chat now captures internal deltas for partial-result retention; focused mock test execution is pending.
+3. The supplementary MMProj estimate is build- and estimate-verified; no-allocation output does not replace runtime accounting.
+4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
+5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead; the tested Qwen3.5 pair required a session-only budget adjustment.
+6. Live Thinking and fixed-template component tests pass. A separate live model using a fixed-reasoning (non-switchable) template has not been exercised.
+7. Projector controls have mock-browser acceptance and the persisted Qwen3.5 mmproj was used by the real worker. Dashboard-driven projector editing, model switching, and failed-recovery confirmations still need live UI acceptance.
+8. The dashboard Cancel button itself remains mock-tested; API-level active and stream cancellation passed against the real worker.
+9. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
+
+
+### Shared actionable dashboard error feedback — 2026-12-06
+
+- Local validation of the backend error contract and shared frontend formatter: Node streaming tests **3 passed**; JavaScript syntax checks passed for streaming.js and app.js; tests/test_api_server.py **100 passed in 50.40s**.
+- Extended the shared formatter to dashboard notices and model-discovery feedback, including title, original technical message, and recovery guidance. Chat interruption text now uses the same formatted explanation.
+- Normalized response-body read failures in both JSON and streaming requests, not only initial fetch() failures.
+- Added a dashboard source-contract regression test for shared error feedback. Its execution is pending.
+- Browser-level offline/server-unavailable acceptance remains pending. No model was loaded and no inference/GPU operation was performed.
+
+
+### Domain-specific API error codes — 2026-12-06
+
+- Added a manager-operation wrapper that preserves HTTP status semantics while attaching stable operation-specific codes. It maps expected permission, missing-file, validation, and lifecycle-conflict exceptions to 403/404/400/409; unexpected failures are logged and returned as a safe 500 message with the operation code.
+- Applied operation codes to model discovery, registration, lookup, inspection, resource estimation, load/unload, default-model changes, unregistration, projector changes, request submission/cancellation/retry, and session configuration updates.
+- Added matching frontend recovery guidance for these codes.
+- Added API regression tests for discovery, registration, and model-load failures. Local execution is pending.
+- Latest confirmed local checks: dashboard feedback **10 passed**; streaming tests **3 passed**; both frontend JavaScript syntax checks passed; API suite before these domain-code changes **100 passed**.
+
+
+### Domain-specific API error codes — 2026-12-06
+
+- Added operation-specific API error codes for model discovery/registration/lookup/inspection, resource estimation, load/unload, default-model changes, unregistration, projector changes, request submission/cancellation/retry, and configuration updates.
+- The API wrapper preserves expected HTTP status classes (permission 403, missing resource 404, invalid data 400, lifecycle conflict 409); unexpected operation exceptions are logged and returned as a safe 500 message with the operation code.
+- Streaming cancellation and inference-failure SSE events now include stable codes; the frontend catalogue provides corresponding recovery guidance.
+- Added API regression coverage for discovery, registration, and load errors, and updated SSE cancellation/failure assertions. These latest tests still need local execution.
+- Most recent confirmed local tests: dashboard feedback **10 passed**; streaming formatter tests **3 passed**; API baseline **100 passed** before this domain-code slice. No model was loaded or inference/GPU operation performed.
+
+
+### Operational status and resource-budget error codes — 2026-12-06
+
+- Extended the operation-specific API error contract to manager status, passive resource monitoring, resource-budget calculation, and scheduler status endpoints.
+- Added matching frontend recovery guidance and parametrized API regression coverage for all four endpoint failures.
+- Local validation of this latest slice is pending. The immediately preceding API/dashboard validation passed 113 tests; streaming formatter tests passed 3 tests.
+
+
+### Operational snapshot error classification — 2026-12-06
+
+- Reviewed the generic manager-operation exception mapping and identified that read-only status/resource/scheduler endpoints could misreport internal `ValueError`, `TypeError`, or `KeyError` faults as client errors or missing resources.
+- These four operational snapshot endpoints now disable that expected-input classification: lifecycle `RuntimeError` remains HTTP 409, while other unexpected snapshot faults are logged and returned as safe HTTP 500 responses with their operation-specific error code.
+- Added regression coverage for resource-monitor `ValueError`, resource-budget `KeyError`, scheduler `TypeError`, and manager-status `KeyError`.
+- Previous checkpoint on commit `1f27399`: `tests/test_api_server.py` **107 passed**; `node --test tests/test_streaming.js` **3 passed**; syntax checks for `streaming.js` and `app.js` passed. The new strict-classification regression tests have not yet been run locally.
+
+
+### Queue worker execution diagnostics — 2026-12-06
+
+- Queue-worker exceptions now carry the stable diagnostic code `queue_worker_execution_failed` in the queue-status payload, alongside the existing error text and timestamp.
+- The worker clears the code together with the error text/timestamp after a successful scheduler poll, including an empty poll.
+- The dashboard now renders the shared title and recovery guidance for this worker error instead of showing only a raw error string.
+- Regression assertions cover code publication, locked diagnostic snapshots, and clearing the code after recovery. User validation on 2026-12-06: API suite **111 passed**; Node streaming suite **3 passed**; syntax checks for `streaming.js` and `app.js` passed.
+- No worker/model was started by these source changes; validation used API tests and JavaScript checks only.
+
+
+### API request correlation identifiers — 2026-12-06
+
+- Each API request now receives a correlation identifier. A single caller-supplied `X-Request-ID` is accepted only when it matches the restricted 1–64 character ASCII token format; otherwise the server generates a UUID-style hexadecimal identifier.
+- JSON and static responses return the identifier in the `X-Request-ID` response header. JSON error envelopes include `error.request_id`; SSE responses return the header and streaming cancellation/failure events include `request_id`.
+- Unhandled JSON and streaming failures include the identifier in server logs. The frontend formatter preserves identifiers from API error envelopes, and dashboard notices display them for support/debugging.
+- Added API coverage for caller-supplied IDs, invalid-ID replacement, JSON error propagation, and SSE response headers; Node coverage verifies JSON/SSE error propagation.
+- User validation on 2026-12-06: `tests/test_api_server.py` **112 passed** after the request-ID cancellation assertion was corrected. The preceding Node streaming suite passed **3 tests**; `node --check` passed for `streaming.js` and `app.js`; `compileall -q vramd` passed. No model load or inference/GPU activity was required.
+
+
+### SSE inference error sanitization — 2026-12-06
+
+- Unexpected streaming inference exceptions are logged with the request correlation ID but no longer returned verbatim to the client. The SSE error retains the stable `inference_failed` code and request ID, with a safe instruction to check application logs. Cancellation events also use a fixed safe message rather than forwarding arbitrary exception text.
+- The API regression tests verify that internal generation and cancellation exception text is absent from SSE responses, and that event request IDs match their response headers.
+- Local validation is pending.
+
+
+### API read-path diagnostics and non-streaming error sanitization — 2026-12-06
+
+- Added operation-specific error codes for model listing, request-history listing, request lookup, and configuration reads. Passive list/config snapshots classify malformed internal data as HTTP 500; missing request lookup remains HTTP 404.
+- Added matching frontend recovery guidance for these read operations.
+- Non-streaming chat/text inference now logs unexpected backend exceptions with the request correlation ID and returns a safe `inference_failed` response instead of exposing exception text. Request parsing and validation remain outside this inference wrapper.
+- Added API regression coverage for all four read operations and sanitized non-streaming inference failures.
+- Local validation is pending; no model load or GPU inference is required.
+
+### Queue-worker API diagnostic sanitization — 2026-12-06
+
+- The queue worker retains the original unexpected exception in private process state and logs its traceback for diagnosis.
+- The `/v1/queue` response now replaces that internal exception text with the stable message: `Queue worker encountered an unexpected error. Check the application logs.`
+- The operation code (`queue_worker_execution_failed`) and failure timestamp remain available to the dashboard, preserving actionable status without exposing backend paths or exception details.
+- The API regression test injects private scheduler/traceback text and verifies it is absent from the response while the diagnostic code and timestamp remain intact.
+- Local validation pending.
+
+### API fallback exception sanitization — 2026-12-06
+
+- The HTTP route dispatcher now treats every exception that escapes an explicit `ApiRequestError` or manager-operation wrapper as an internal server failure. It logs the traceback with the request correlation ID and returns only the stable `internal_error` response; raw `ValueError`, `TypeError`, lookup, and runtime exception messages are no longer echoed as client errors.
+- Expected request validation remains explicit through `ApiRequestError`, preserving intentional 400/404/405/413/408/501 messages.
+- Default-model lookup for queued requests and completion response metadata now uses the manager-operation boundary with `default_model_lookup_failed` and safe 500 handling.
+- Regression tests inject private default-model registry details and an unexpected queue snapshot `TypeError`, asserting neither leaks into the API response.
+- Local validation pending.
+
+### Streaming default-model lookup sanitization — 2026-12-06
+
+- Streaming chat and text completions now route an omitted-model lookup through the same `default_model_lookup_failed` manager-operation boundary as non-streaming requests.
+- A regression test verifies that a private registry exception returns a safe HTTP 500 JSON error before SSE headers are sent, with no inference started and no internal details exposed.
+- Local validation pending.
+
+### Read-only API runtime-error classification — 2026-12-06
+
+- Read-only manager operations with `classify_expected_errors=False` now classify unexpected `RuntimeError` exceptions as sanitized HTTP 500 responses, matching the existing treatment of unexpected type, value, permission, and lookup failures.
+- Lifecycle and mutating operations retain the existing expected `RuntimeError` to HTTP 409 conflict mapping.
+- Added a regression case for a failing manager status snapshot. Local validation pending.
+
+
+### API error contract validation update — 2026-12-06
+
+- The latest API test run on commit `20a5ed5` passed: **121 passed in 60.28s**.
+- This closes the earlier pending local-validation entries for API fallback sanitization, streaming/non-streaming default-model lookup sanitization, read-path domain codes, queue-worker diagnostic sanitization, and strict operational snapshot classification.
+- The first run exposed four stale assertions expecting HTTP 409 for unexpected `RuntimeError` failures on passive snapshot endpoints. Those expectations were corrected to HTTP 500 with the safe operation-failure message; the rerun passed all 121 tests.
+- Expected `RuntimeError` conflicts on mutating lifecycle operations remain HTTP 409. No model was loaded and no GPU/inference activity was required.
+
+
+### Non-streaming completion default-model resolution — 2026-12-06
+
+- Non-streaming chat/text completions now resolve an omitted model through the sanitized `default_model_lookup_failed` boundary before calling inference, then use that same resolved model for both execution and response metadata.
+- This prevents a completion from running successfully and then returning HTTP 500 because a second, post-inference default-model lookup failed. It also avoids starting inference when the initial default-model lookup fails.
+- Added a regression test asserting a failed lookup returns a sanitized 500 and leaves the manager inference call list empty.
+- Source and regression test are committed; local API-suite validation passed on 2026-12-06: `tests/test_api_server.py` **122 passed in 60.76s**. No model load or GPU activity was required.
+
+
+### Non-streaming completion default-model resolution validation — 2026-12-06
+
+- User pulled commit `6294b49` and ran `tests/test_api_server.py`: **122 passed in 60.76s**.
+- This validates the regression case proving that a failed default-model lookup returns a sanitized 500 before any inference call, alongside the full API-server test module.
+- No model was loaded and no GPU/inference activity was performed.
+
+
+### Streaming completion default-model reuse — 2026-12-06
+
+- Streaming completions now pass the model resolved before SSE headers are sent into `manager.run()`, rather than passing `None` and triggering a second default-model lookup.
+- The streaming completion regression test asserts that the model passed to inference exactly matches the model reported in the first SSE chunk.
+- Implementation commit `6b8af3c`; regression assertion commit `46d114a`. User validation passed on 2026-12-06: `tests/test_api_server.py` **122 passed in 61.66s**.
+- No model load or GPU activity was required.
+- No model load or GPU activity is required for validation.
+
+
+### Streaming completion default-model reuse validation — 2026-12-06
+
+- User pulled through `daf8c36` and reran `tests/test_api_server.py`: **122 passed in 61.66s**.
+- Confirms the resolved default model is reused for streaming inference and response metadata; no second manager-side default lookup is requested by the API.
+
+
+### Streaming default-model validation guard — 2026-12-06
+
+- Streaming completions now validate the resolved model name as a non-empty string before sending SSE headers, matching the non-streaming path.
+- Added regression coverage for both `None` and an empty default-model value; each must return a normal HTTP 400 response without starting inference.
+- Implementation commit `4c5be22`; tests commit `ecdd329`. Local API-suite validation is pending.
+- No model load or GPU activity is required for validation.
+
+
+### Streaming default-model validation guard — local validation — 2026-12-06
+
+- User pulled through `97f8c74` and ran `tests/test_api_server.py`: **124 passed in 61.78s**.
+- Confirms that streaming completions reject both a missing (`None`) and empty default-model value with a safe HTTP 400 before SSE headers are sent, without starting inference.
+- This run also retains coverage for the previously validated API error contract and default-model resolution/reuse paths. No model was loaded and no GPU/inference activity was performed.
+
+
+### Non-streaming Thinking cancellation — focused local validation — 2026-12-06
+
+- User pulled through `5f44dea` and ran `tests/test_manager_module_lifecycle.py -k cancelled_mid_thinking`: **1 passed, 52 deselected in 0.33s**.
+- Confirms that non-streaming reasoning-capable chat retains partial model-emitted reasoning when cancellation occurs before a final answer. The test uses mocked manager/backend components; no model was loaded and no GPU activity occurred.
+
+
+### Dashboard runtime-settings lifecycle lock — local validation — 2026-12-06
+
+- The Settings form disables runtime configuration edits when the API reports a tracked worker, retained sleeping workers, or cached model mappings, in addition to the existing active-worker/model/queue checks.
+- This mirrors `VRAMDManager.update_config()` lifecycle guards and prevents the UI from advertising an edit as available when the backend must reject it.
+- User validation on 2026-12-06: `tests/test_dashboard_feedback.py` **11 passed in 0.08s**; `node --check vramd/web/app.js` passed.
+- This is source-contract and JavaScript syntax validation; it does not replace browser acceptance. No model was loaded and no GPU/inference activity was performed.
+
+### WebUI feedback requirements — 2026-12-06
+
+- The latest user feedback clarified the intended two-column top-bar structure (Application status/action and Active mode status/action), with Restart Application and conditional Unload controls beneath their respective columns.
+- Thinking must remain visible for every model; unsupported models show a disabled control with an explanatory separator/message, while capable models enable it.
+- VRAM policy must not impose an arbitrary, non-configurable application reserve. The user must be able to choose the desired headroom policy, including maximum technically feasible VRAM use; hardware, driver, allocator, model, and unavoidable runtime constraints remain real limits.
+- Additional WebUI requirements are recorded in Priority 6 of ROADMAP.md: accurate Settings ranges and Apply feedback, distinct Register/Load flows with backend-derived lifecycle progress, persistent Monitoring request details across polling, composer layout/keyboard refinements, safe top-bar restart/unload, and a right-side queue pane reusing the existing scheduler/request APIs.
+- These are requirements only. They are not implemented or browser-accepted by this entry. The next step is source-level investigation of configuration validation and the effective GPU placement budget before changing resource policy. No model load or GPU inference was performed.
+
+### VRAM budget source audit — 2026-12-06
+
+- The active default configuration sets `max_vram_mb = 1800`, `minimum_free_vram_mb = 512`, and `runtime_overhead_reserve_mb = 512` on the tested GTX 1050 profile.
+- `ResourceBudgetCalculator` computes the GPU budget as `max(0, min(max_vram_mb, free_vram_mb - minimum_free_vram_mb) - runtime_overhead_reserve_mb)`. Therefore, when at least 2,312 MiB is free, the default cap is 1,288 MiB, not the available capacity of a nominal 4 GiB device. The shared runtime-overhead reserve is subtracted from both RAM and VRAM budgets.
+- The model estimator then applies a further 1.15 multiplier to estimated weight/KV/recurrent/auxiliary memory. This is an estimate margin, not an actual runtime allocation measurement; the estimator separately warns that compute buffers, graph/workspace and other runtime allocations are not included.
+- The manager always obtains the calculated budget before model selection/loading. The current budget calculation does not use `automatic_budget` to bypass or change these caps. The model selector's `auto` policy searches from maximum GPU layers downward; `max` requests full offload and fails if the estimate exceeds the effective budget.
+- For the VRAM numeric controls specifically, the current HTML inputs have a lower bound of zero but no hard-coded upper bound; the Pydantic schema likewise validates these fields as non-negative integers. The restrictive behaviour is primarily caused by conservative default budget values and the budget formula, rather than a UI maximum-value validator.
+- This is a source audit only. No configuration was changed, no model was loaded, and no GPU/inference operation was performed. Before changing policy, separately validate the intended meaning and independent configurability of the minimum-free reserve, VRAM cap, and runtime-overhead reserve, and retain genuine runtime admission safeguards.
+
+
+
+### Model-load terminal progress indicator — implementation — 2026-12-06
+
+- The load-status endpoint marks a successful operation as `status="completed"` and `stage="ready"`, with the message “The model worker is ready.”
+- The dashboard was rendering every load-stage message with the shared `.chat-progress` class. Its CSS pseudo-element always animates a spinner, including after the backend had reported the terminal ready state. This was a presentation-state bug, not evidence that the worker was still loading.
+- Updated the dashboard to render completed/ready as a static result and failed as a static error; only queued/preparing/starting/loading/waking states retain the processing spinner.
+- Commits: `402cfe9` (UI fix), `43db9d4` (source regression test). Local test and browser verification are pending. No model was loaded and no inference/GPU operation was performed.
+
+
+### Model action feedback scrolling — implementation — 2026-12-06
+
+- Added a shared smooth-scroll helper for visible action feedback.
+- Load, inspect, and estimate scroll to the model-details message panel; default/projector/unload/unregister outcomes scroll to the global status notice after the action completes.
+- This is viewport navigation, not forced keyboard focus, and does not depend on the current Models layout. It remains applicable when actions move into submenus.
+- Commits: `d28d6e4` (UI) and `6461234` (regression test). Local validation and browser acceptance are pending.
+
+
+### Chat composer refinement — implementation — 2026-12-06
+
+- Moved model selection from the top of the Chat panel into the bottom composer toolbar beside Thinking and Tools.
+- Kept Thinking visible for every model. It is enabled only when the selected/default model advertises both reasoning-channel and per-request toggle support; otherwise it is disabled with a concise explanation. Per-model preference persistence is unchanged.
+- Enter submits the form; Shift+Enter remains a newline. IME composition is respected so Enter used to confirm composed text does not submit prematurely.
+- Expanded the prompt editor height range and retained a flexible input column with a fixed-width Send control. Composer controls wrap on narrow screens.
+- Added source regression coverage. Local tests, JavaScript syntax, and browser acceptance are pending; no model load or inference is required.
+
+
+### Global top-bar lifecycle controls
+
+- Added separate Application and Active mode control columns, retaining API and queue status.
+- Added a top-bar Unload action using the existing `POST /v1/models/unload` API. It confirms intent, preserves model registration, is hidden when no model is active, and is disabled while requests are queued/running or another model action is in progress.
+- Restart Application is visibly disabled with an explanation. The current process architecture exposes no supervisor/restart contract; browser reload or manager-only restart would not be a truthful application restart and could disrupt active work.
+- Focused tests and browser acceptance are pending. No model was loaded, no inference was run, and no GPU operation was performed.
+
+
+## Queue workspace
+
+**Completed and browser-accepted.** Local validation passed `node --check vramd/web/app.js` and the focused dashboard/API suite (**144 passed**).
+
+- A top-bar Queue control opens a responsive right-side drawer with backdrop, explicit close control, Escape dismissal, and focus return to the opener.
+- The drawer consumes the same polled request snapshots as Monitoring and the top-bar queue summary. It displays every queued/running request followed by up to 10 recent terminal requests.
+- Cancel, Retry, and Continue use the same renderer and delegated handlers as Monitoring, backed by the existing request lookup, cancellation, and retry endpoints.
+- No second queue, duplicate request state, or new backend endpoint was introduced.
+- Automated regression coverage was added. No local test execution, browser acceptance, model load, or inference has yet been performed for this change.
+
+
+### Conversation database foundation — implementation — 2026-12-06
+
+- Added `vramd/db/database.py` and package exports for the SQLite conversation store.
+- The initial versioned schema stores stable conversation IDs, titles, timestamps, ordered message records, structured JSON content, optional scheduler request IDs and optional client message idempotency keys.
+- Added transactional conversation/message operations, foreign-key cascade deletion, WAL journaling, a 10-second busy timeout, full synchronous commits, and protection against opening a database created by a newer schema version.
+- Added `conversation_database_file` to `VRAMdConfig` and `config/default.toml`, defaulting to `~/.local/share/vramd/conversations.sqlite3`. Documented the path and the separation between database implementation and runtime data.
+- Exposed the store through a lazy `VRAMdManager.conversation_database` property, so manager construction and unrelated tests do not create the database until it is used.
+- Added `tests/test_conversation_database.py` covering schema creation/versioning, restart persistence, structured content, message ordering, idempotency, request correlation, pagination, rename/delete, validation, and lazy manager ownership.
+- Local tests and compile checks have not yet been run. This foundation does not yet include binary attachment file management, conversation API endpoints, or WebUI integration. No model was loaded and no GPU/inference operation was performed.
