@@ -63,7 +63,9 @@ The earlier post-WAKE image failure has now been superseded by successful live a
 **Source-level regression coverage added (mock-only; execution pending):**
 
 - A retained worker whose WAKE fails during the projector/MTMD reconstruction phase is quarantined. After replacement placement passes resource admission, the lifecycle now explicitly unloads that quarantined worker before starting a replacement. This closes a pool-managed recovery gap: the previous fallback only recognized workers still marked sleeping, while a failed WAKE changes the worker state to failed/quarantined.
-- `test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker` covers quarantine, process cleanup, pool removal, mapping release, and replacement-load handoff. This does not substitute for injecting a real llama.cpp MTMD reconstruction failure on hardware.
+- `test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker` covers quarantine, process cleanup, pool removal, mapping release, and replacement-load handoff.
+- `test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping` verifies fail-closed behavior when process shutdown cannot be confirmed: worker ownership and the model mapping remain tracked, and replacement loading is blocked.
+- These mock tests do not substitute for injecting a real llama.cpp MTMD reconstruction failure on hardware.
 
 **Still required:**
 
