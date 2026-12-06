@@ -327,3 +327,10 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 
 - User pulled through `5f44dea` and ran `tests/test_manager_module_lifecycle.py -k cancelled_mid_thinking`: **1 passed, 52 deselected in 0.33s**.
 - Confirms that non-streaming reasoning-capable chat retains partial model-emitted reasoning when cancellation occurs before a final answer. The test uses mocked manager/backend components; no model was loaded and no GPU activity occurred.
+
+
+### Dashboard runtime-settings lifecycle lock — implementation pending local validation — 2026-12-06
+
+- The Settings form now disables runtime configuration edits when the API reports a tracked worker, retained sleeping workers, or cached model mappings, in addition to the existing active-worker/model/queue checks.
+- This mirrors `VRAMDManager.update_config()` lifecycle guards and prevents the UI from advertising an edit as available when the backend must reject it.
+- The lock guidance now explicitly calls out retained sleeping workers and cached mappings. Added a dashboard source-contract regression test; local pytest and JavaScript syntax validation are pending.
