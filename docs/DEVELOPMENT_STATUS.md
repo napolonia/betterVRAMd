@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-06  
 **betterVRAMd source baseline reviewed:** f4ed9bd (branch vmm-sleep-wake)
-**llama.cpp source baseline reviewed:** cab85e9 (branch bettervramd-vmm)
+**llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -128,19 +128,17 @@ Not accepted:
 
 ## Local checkout reconciliation
 
-The Commander checkouts were safely fast-forwarded on 2026-12-06:
-
-- betterVRAMd `vmm-sleep-wake` is synchronized with GitHub through `c36511c`.
-- llama.cpp `bettervramd-vmm` is synchronized with GitHub through `cab85e9`, including the corrected chat-template fixtures.
-- The local `config/default.toml` preference `api.enabled = true` remains an uncommitted local-only override; the committed default remains `false`.
-- The original stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch` backup remain untouched.
+- The latest recorded Commander validation includes betterVRAMd implementation commits through `f4ed9bd` on `vmm-sleep-wake` and the custom llama.cpp reasoning-capability implementation at source baseline `e21f560` (validation/documentation commit `cab85e9`).
+- The local `config/default.toml` preference `api.enabled = true` remains a local-only override; the committed default remains `false`.
+- The original pre-sync stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch` backup remain preserved. No destructive reset, clean, or rebase was used.
 
 ## Current limitations
 
-1. Multimodal image inference after WAKE is not hardware-accepted.
-2. Live backend streaming, active worker cancellation, and image inference remain unverified; browser UI paths were exercised with synthetic transport.
-3. The supplementary MMProj estimate is build- and estimate-verified; the no-allocation output does not replace runtime accounting.
+1. Multimodal image inference after WAKE is not hardware-accepted; repeated cycles and insufficient-VRAM projector recovery remain unverified.
+2. Live backend text streaming, active worker cancellation, and live image inference remain unverified. Browser transport/controls have mock acceptance only.
+3. The supplementary MMProj estimate is build- and estimate-verified; no-allocation output does not replace runtime accounting.
 4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
 5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead.
-6. Priority 6 reasoning/toggle automated tests and the custom llama-server build pass; browser preference acceptance and live-model behavior remain pending.
-7. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
+6. Thinking automated tests, custom llama-server build, and headless browser preference acceptance pass. Actual model/template prompt switching, live reasoning output, streaming/history restoration, and cancellation mid-thinking remain pending.
+7. Projector UI and request-history pagination have mock-browser acceptance; real mmproj association compatibility and real wake/switch/recover lifecycle labels still need validation.
+8. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
