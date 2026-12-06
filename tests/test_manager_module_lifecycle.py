@@ -1106,16 +1106,20 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
 
     manager.execute_next()
 
-    manager.lifecycle.backend.generate_messages.assert_called_once_with(
+    call_kwargs = manager.lifecycle.backend.generate_messages.call_args.kwargs
+    assert manager.lifecycle.backend.generate_messages.call_args.args == (
         [{"role": "user", "content": "Question"}],
-        max_tokens=512,
-        temperature=0.7,
-        top_p=0.95,
-        stop=None,
-        timeout=None,
-        thinking=True,
-        reasoning_channel=True,
     )
+    assert call_kwargs == {
+        "max_tokens": 512,
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "stop": None,
+        "timeout": None,
+        "thinking": True,
+        "reasoning_channel": True,
+    } | {"on_event": call_kwargs["on_event"]}
+    assert callable(call_kwargs["on_event"])
 
 
 
@@ -1150,6 +1154,42 @@ def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
     assert kwargs["result"].text == "partial answer"
     assert kwargs["result"].reasoning_text == "partial thought"
 
+
+
+def test_non_streaming_cancelled_chat_retains_partial_reasoning(manager):
+    request = InferenceRequest(
+        request_id=56,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+        thinking=True,
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.mark_cancelled.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+    manager.scheduler.is_cancel_requested.side_effect = [False, False]
+
+    def cancel_after_partial_reasoning(messages, **kwargs):
+        # The API caller supplied no streaming callback. The manager still
+        # captures the worker's internal reasoning events for cancellation.
+        kwargs["on_event"]("thinking", "partial non-streaming thought")
+        raise InferenceCancelledError("Inference request was cancelled.")
+
+    manager.lifecycle.backend.generate_messages.side_effect = (
+        cancel_after_partial_reasoning
+    )
+
+    manager.execute_next()
+
+    call_kwargs = manager.lifecycle.backend.generate_messages.call_args.kwargs
+    assert callable(call_kwargs["on_event"])
+    manager.scheduler.mark_cancelled.assert_called_once()
+    partial = manager.scheduler.mark_cancelled.call_args.kwargs["result"]
+    assert partial.text == ""
+    assert partial.reasoning_text == "partial non-streaming thought"
 
 
 def test_streamed_chat_request_persists_emitted_text_when_final_result_is_empty(manager):
