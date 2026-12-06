@@ -222,6 +222,7 @@ class LifecycleController:
         gpu: str | float | None = None,
         *,
         force: bool = False,
+        progress_callback=None,
     ) -> InferenceBackend:
         """Load or wake a registered model without submitting inference."""
         with self._lock:
@@ -231,6 +232,7 @@ class LifecycleController:
                 budget=budget,
                 gpu=gpu,
                 force=force,
+                progress_callback=progress_callback,
             )
 
     def _cache_model(self, name: str):
