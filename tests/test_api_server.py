@@ -427,6 +427,7 @@ def test_unknown_endpoint_returns_not_found(api_server):
     status, payload = request_json(api_server[2] + "/not-a-route")
 
     assert status == 404
+    assert payload["error"]["code"] == "not_found"
     assert payload["error"]["message"] == "Endpoint not found."
 
 
@@ -440,7 +441,9 @@ def test_bearer_authentication_rejects_missing_and_accepts_valid_token(tmp_path)
     api.start()
     try:
         base = f"http://{api.address[0]}:{api.address[1]}"
-        assert request_json(base + "/health")[0] == 401
+        status, unauthorized = request_json(base + "/health")
+        assert status == 401
+        assert unauthorized["error"]["code"] == "unauthorized"
         status, payload = request_json(
             base + "/health",
             headers={"Authorization": "Bearer test-secret"},
