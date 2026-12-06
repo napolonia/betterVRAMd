@@ -506,3 +506,16 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Combined conversation/database/attachment/API/queue/API-server validation — **176 passed in 70.78s**.
 - `.venv/bin/python -m compileall -q vramd tests` completed successfully; `vramd config validate` reported `Configuration is valid.`
 - This validates orphaned-turn interruption, preservation of live queued turns, terminal-result reconciliation, and compatibility with managers that do not enable conversation storage. No model was loaded, no inference was run, and no GPU operation occurred.
+
+## 2026-12-06 — Managed attachment transport and multimodal conversation turns validated
+
+- Added authenticated conversation-scoped image upload, raw-byte read, and deletion routes for bounded JPEG, PNG and WebP files.
+- Added durable multimodal turn submission. The API validates attachment IDs, conversation ownership, stored MIME/size/hash metadata, and request-level image limits before resolving references to the inference message format. Prior user-turn image references are restored into later inference history.
+- The user pulled the changes and ran `tests/test_conversation_api.py`, `tests/test_conversation_attachments.py`, and `tests/test_api_server.py`: **155 passed in 73.30s**. Python compileall passed. No model was loaded, no inference was run, and no GPU operation occurred.
+- Updated the active roadmap, development status, and HTTP API documentation. The browser composer still uses its existing stateless chat-completions path; persistent conversation IDs, managed uploads, and sidebar history remain the next UI integration stage.
+
+## 2026-12-06 — Protect standalone API cleanup from repeated Ctrl+C
+
+- The standalone API entry point now changes SIGINT handling to ignore further Ctrl+C signals once cleanup begins, preventing a second interrupt from aborting API or manager teardown.
+- Added focused entrypoint regression coverage asserting SIGINT is ignored before API and manager cleanup, alongside the existing test that ensures manager cleanup still runs if API shutdown raises.
+- Source and test commits are present on `vmm-sleep-wake`; local validation is pending. This change affects only standalone API shutdown and does not change manager or worker lifecycle policy.
