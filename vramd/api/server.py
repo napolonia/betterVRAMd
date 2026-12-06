@@ -712,14 +712,14 @@ class BetterVRAMdAPI:
                 }
                 filename = assets.get(path)
                 if filename is None:
-                    self._send(404, {"error": {"message": "Endpoint not found."}})
+                    self._send(404, _api_error_payload(404, "Endpoint not found."))
                     return
                 asset_path = Path(__file__).resolve().parents[1] / "web" / filename
                 try:
                     body = asset_path.read_bytes()
                 except OSError:
                     logger.exception("Unable to read web asset %s", filename)
-                    self._send(500, {"error": {"message": "Web interface asset unavailable"}})
+                    self._send(500, _api_error_payload(500, "Web interface asset unavailable"))
                     return
                 content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
                 if content_type.startswith("text/") or content_type in {
@@ -735,7 +735,7 @@ class BetterVRAMdAPI:
                 expected = f"Bearer {owner._token}"
                 import hmac
                 if not hmac.compare_digest(supplied, expected):
-                    self._send(401, {"error": {"message": "Unauthorized"}})
+                    self._send(401, _api_error_payload(401, "Unauthorized"))
                     return False
                 return True
 
@@ -831,7 +831,7 @@ class BetterVRAMdAPI:
                 except FileNotFoundError as exc:
                     self._send(404, _api_error_payload(404, str(exc)))
                 except KeyError as exc:
-                    self._send(404, {"error": {"message": str(exc)}})
+                    self._send(404, _api_error_payload(404, str(exc)))
                 except RuntimeError as exc:
                     self._send(409, _api_error_payload(409, str(exc)))
                 except Exception:
