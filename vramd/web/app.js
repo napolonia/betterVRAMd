@@ -14,6 +14,7 @@
   let configDirty = false;
   let discoveryDirectoryDirty = false;
   let discoveryInProgress = false;
+  let discoveryInitialScanDone = false;
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
@@ -766,6 +767,10 @@
       byId("load-older-requests").textContent = "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
       renderQueue(queue);
       renderConfig(config, status, queue, forceConfig);
+      if (!discoveryInitialScanDone && config.model_directory) {
+        discoveryInitialScanDone = true;
+        void scanModelDirectory(String(config.model_directory));
+      }
       byId("queue-count").textContent = number(queue.queued);
       byId("queue-detail").textContent = number(queue.running) + " running · " + number(queue.queued) + " queued";
       byId("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
