@@ -680,7 +680,7 @@ class BetterVRAMdAPI:
 
                 try:
                     run_options = dict(options)
-                    run_options["model"] = model
+                    run_options["model"] = response_model
                     if is_chat:
                         run_options["on_event"] = emit_event
                         run_options["messages"] = messages
