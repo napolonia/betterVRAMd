@@ -180,19 +180,21 @@ Inspect and Estimate now replace the previous detail panel immediately with an o
 
 Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
 
-**Backend contract and initial shared frontend formatter implemented; current changes await local validation:**
+**Backend contract and shared frontend formatter implemented and locally validated on 2026-12-06:**
 
 - HTTP error responses now include a stable broad `error.code` alongside the existing `error.message`, preserving the existing message field for compatibility.
 - Initial backend status categories include `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `not_implemented`, `internal_error`, and the generic `api_error` fallback. `ApiRequestError` accepts explicit codes for future domain-specific failures.
 - A shared browser formatter now maps known codes to a concise title and recovery instruction, and classifies network-unavailable, timeout, malformed-response, and interrupted-stream failures.
 - The regular JSON API wrapper and direct streaming chat request use the shared formatter. The SSE parser uses the same error contract for HTTP errors, error events, malformed events, and missing completion markers.
-- Inspect/Estimate inline error panels now show the formatter's title, server message, and recovery guidance.
-- Node regression coverage was added for HTTP/network/timeout/malformed categories and the stable interrupted-stream code. The latest local validation is pending.
+- Inspect/Estimate inline error panels show the formatter's title, server message, and recovery guidance.
+- Dashboard operation notices and model-discovery feedback now use the same formatter, including recovery guidance. Chat interruption text also includes the formatted explanation.
+- API response-body read failures are normalized as transport errors in both JSON and streaming request paths.
+- Local validation: Node streaming tests passed 3 tests; syntax checks passed for streaming.js and app.js; API tests passed 100 tests in 50.40s. The expanded dashboard source-contract test for shared operation feedback is newly added and still needs execution.
 
 **Remaining:**
 
 - Introduce domain-specific backend codes for model discovery/registration, model loading, worker lifecycle, scheduling, resource-budget, cancellation, and persistence failures instead of relying only on broad HTTP status categories.
-- Apply consistent title/message/recovery rendering to all user-facing operation panels and notices, not only Inspect/Estimate and chat failures.
+- Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
 - Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
 - Add a diagnostic/request identifier where available; unknown errors must retain a useful fallback without exposing sensitive internals.
 
