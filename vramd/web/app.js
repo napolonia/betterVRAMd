@@ -730,13 +730,21 @@
         }
         for (const device of llama.devices || []) {
           const item = addText(llamaGrid, "div", "", "estimate-item");
-          addText(item, "small", device.device);
+          addText(
+            item,
+            "small",
+            device.component === "mmproj"
+              ? device.device + " · MTMD / projector"
+              : device.device + " · Main model"
+          );
           addText(
             item,
             "strong",
-            "Weights " + mb(device.model_mb) +
-            " · Context " + mb(device.context_mb) +
-            " · Compute " + mb(device.compute_mb)
+            device.component === "mmproj"
+              ? "Aggregate " + mb(device.total_mb)
+              : "Weights " + mb(device.model_mb) +
+                " · Context " + mb(device.context_mb) +
+                " · Compute " + mb(device.compute_mb)
           );
         }
       } else {
