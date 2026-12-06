@@ -482,3 +482,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Result: **173 passed in 67.86s**. Python `compileall` completed successfully and `vramd config validate` reported a valid configuration.
 - This validates conversation CRUD, idempotent message append, text-turn submission, request/message association before queue claim, and terminal assistant outcome persistence under the covered tests.
 - Crash/restart reconciliation, managed attachment HTTP transport, multimodal conversation turns, and Chat/sidebar integration remain outstanding. No model was loaded, no inference was run, and no GPU operation occurred.
+
+
+## 2026-12-06 — Conversation turn restart reconciliation implemented
+
+- Added a database query for submitted user turns that do not yet have a persisted assistant outcome.
+- API startup now reconciles these turns against the manager's in-memory scheduler snapshot: queued/running requests remain pending, terminal requests have their assistant result persisted, and requests absent after restart receive a durable `interrupted` outcome.
+- Added mock API regression coverage for orphaned, still-queued, and already-completed requests. Local validation is pending.
+- This is metadata/state recovery only; it does not automatically resubmit inference or load a model. No model was loaded, no inference was run, and no GPU operation occurred.
