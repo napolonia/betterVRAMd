@@ -19,6 +19,7 @@
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
+  let selectedRequestDetailId = null;
   let latestStatus = {};
   let modelActionInProgress = false;
   let chatContextSize = 2048;
@@ -556,7 +557,9 @@
       return;
     }
     for (const request of requests) {
+      const requestId = String(request.request_id);
       const item = addText(list, "article", "", "request-item");
+      item.dataset.requestId = requestId;
       const header = addText(item, "div", "", "request-header");
       const info = addText(header, "div", "", "request-info");
       addText(info, "strong", "#" + request.request_id + " · " + (request.model_name || "model"));
@@ -579,6 +582,7 @@
       }
 
       const details = addText(item, "details", "", "request-details");
+      details.open = selectedRequestDetailId === requestId;
       addText(details, "summary", "Request details");
       const detailBody = addText(details, "div", "", "request-detail-body");
       const input = request.prompt || (Array.isArray(request.messages)
@@ -1354,6 +1358,24 @@
     } finally {
       requestPageLoading = false;
       button.disabled = false;
+    }
+  });
+
+  byId("requests-list").addEventListener("click", (event) => {
+    const summary = event.target.closest(".request-details > summary");
+    if (!summary) return;
+    const details = summary.parentElement;
+    const item = details.closest(".request-item");
+    const requestId = item?.dataset.requestId;
+    if (!requestId) return;
+
+    if (details.open) {
+      selectedRequestDetailId = null;
+    } else {
+      selectedRequestDetailId = requestId;
+      byId("requests-list").querySelectorAll(".request-details[open]").forEach((other) => {
+        if (other !== details) other.open = false;
+      });
     }
   });
 
