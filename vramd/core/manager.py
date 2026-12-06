@@ -743,7 +743,11 @@ class VRAMdManager:
                 raise RuntimeError(
                     "VRAMDManager must be running to execute inference."
                 )
-            request = self.scheduler.next_request(request_id=request_id)
+            # Admission and durable request association are atomic with
+            # respect to queue claiming: a worker cannot claim a newly
+            # enqueued request before its caller finishes the submission hook.
+            with self._submission_lock:
+                request = self.scheduler.next_request(request_id=request_id)
             if request is None:
                 return None
             logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
@@ -1059,20 +1063,34 @@ class VRAMdManager:
         self,
         model_name: str,
         prompt: str | None = None,
+        *,
+        on_submitted: Callable[[InferenceRequest], None] | None = None,
         **kwargs: Any,
     ) -> InferenceRequest:
-        """Submit an inference request through the scheduler."""
+        """Submit a request and optionally persist its ID before queue claim."""
 
+        if on_submitted is not None and not callable(on_submitted):
+            raise TypeError("on_submitted must be callable.")
         with self._submission_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "VRAMDManager must be running to submit inference requests."
                 )
-            return self.scheduler.submit(
+            request = self.scheduler.submit(
                 model_name=model_name,
                 prompt=prompt,
                 **kwargs,
             )
+            if on_submitted is not None:
+                try:
+                    on_submitted(request)
+                except Exception:
+                    # The worker cannot claim this request while the
+                    # submission lock is held, so failed persistence can
+                    # safely cancel it before it becomes executable.
+                    self.scheduler.cancel_if_queued(request.request_id)
+                    raise
+            return request
 
     def get_queue_status(self) -> dict:
         """Return inference queue statistics."""
