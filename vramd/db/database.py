@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 
-class ConversationDatabaseError(RuntimeError):
+class ConversationDatabaseError(Exception):
     """Base error for conversation database operations."""
 
 
