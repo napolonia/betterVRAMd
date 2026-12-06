@@ -830,6 +830,12 @@ class BetterVRAMdAPI:
                     return owner.manager.get_resource_budget()
                 if path == "/v1/models":
                     return {"data": owner.manager.list_models()}
+                if path == "/v1/models/discover":
+                    values = parse_qs(query, keep_blank_values=True).get("directory", [])
+                    if len(values) > 1:
+                        raise ApiRequestError(400, "Specify at most one model directory.")
+                    directory = values[0] if values else None
+                    return {"data": owner.manager.discover_models(directory=directory)}
                 if path == "/v1/queue":
                     queue = owner.manager.get_queue_status()
                     worker_error, worker_error_at = owner._queue_worker_diagnostics()
