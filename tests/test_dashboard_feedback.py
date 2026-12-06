@@ -341,3 +341,31 @@ def test_dashboard_settings_explain_vram_policy_and_apply_scope():
     assert "Budgets update immediately" in app
     assert "Not saved to config/default.toml" in app
     assert "estimate_safety_multiplier:" in app
+
+
+def test_dashboard_queue_drawer_reuses_live_request_history_and_actions():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    assert 'id="queue-toggle"' in html
+    assert 'aria-controls="queue-drawer"' in html
+    assert 'id="queue-drawer"' in html
+    assert 'id="queue-backdrop"' in html
+    assert 'id="queue-close"' in html
+    assert 'id="queue-drawer-summary"' in html
+    assert 'id="queue-drawer-list"' in html
+    assert "Full request history remains in Monitoring" in html
+    assert "function renderQueueDrawer(requests, queue)" in app
+    assert 'renderQueueDrawer(requestRows, queue)' in app
+    assert 'renderRequests(visible, "queue-drawer-list", "queue-drawer-count")' in app
+    assert 'bindRequestList("requests-list")' in app
+    assert 'bindRequestList("queue-drawer-list")' in app
+    assert 'api("/v1/requests/" + requestId + "/" + action' in app
+    assert 'api("/v1/requests/" + requestId)' in app
+    assert 'event.key === "Escape"' in app
+    assert 'aria-expanded", "true"' in app
+    assert ".queue-drawer" in styles
+    assert ".queue-backdrop" in styles
+    assert ".queue-drawer-list" in styles
