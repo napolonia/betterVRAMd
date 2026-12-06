@@ -376,10 +376,11 @@ class ModelRegistry:
         root = root.resolve()
         if not root.is_dir():
             raise ValueError(f"Model discovery path is not a directory: {root}")
-        return sorted(
-            resolved
-            for path in root.glob("*.gguf")
-            if path.is_file()
-            and not path.name.lower().startswith("mmproj-")
-            and (resolved := path.resolve()).parent == root
-        )
+        discovered = []
+        for path in root.glob("*.gguf"):
+            if not path.is_file() or path.name.lower().startswith("mmproj-"):
+                continue
+            resolved = path.resolve()
+            if resolved.parent == root:
+                discovered.append(resolved)
+        return sorted(discovered)
