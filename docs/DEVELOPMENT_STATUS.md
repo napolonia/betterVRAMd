@@ -1,8 +1,8 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** ee354d3 (includes quarantined-worker recovery, separate auxiliary GGUF estimate fields, and MTMD estimate UI rendering; focused tests authored, execution pending) (branch vmm-sleep-wake; includes composer controls, explanatory Settings rows, recursive backend GGUF discovery, and the chat-first sidebar/top-bar shell)
-**llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
+**betterVRAMd source baseline reviewed:** b73fc38 (branch vmm-sleep-wake; includes non-streaming partial-reasoning capture, auxiliary memory estimate/UI, quarantined-worker recovery, recursive discovery, and the chat-first shell; focused test execution pending)
+**llama.cpp source baseline reviewed:** c3cbdee (branch bettervramd-vmm; llama-server and test-server-component build verified, 1/1 test passed)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -35,7 +35,7 @@ This document is the current status source. A feature is not considered verified
 | Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live API image inference is verified; live browser file attachment submission remains unverified. Image-bearing history is not restored after page reload. |
 | Request queue/history | Runtime-verified; browser pagination mock-tested | New requests are accepted while another inference owns the lifecycle lock. Live queued cancellation left the active request untouched; active and stream cancellation passed; request-history Continue restored the real conversation, model, reasoning, and answer after page reload. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
-| Model-provided reasoning channel and Thinking toggle | Runtime-verified for the switchable Qwen3.5 template | Live streaming and non-streaming responses returned separate reasoning/final fields; headless Chrome rendered both separately and restored them from request history. Cancellation during Thinking preserved partial reasoning. Fixed-reasoning and non-reasoning template capability cases remain covered by llama.cpp `test-chat-template`, not a separate live-model run. |
+| Model-provided reasoning channel and Thinking toggle | Runtime-verified for the switchable Qwen3.5 template; non-streaming cancellation enhancement implemented, test pending | Live streaming and non-streaming responses returned separate reasoning/final fields; headless Chrome rendered both separately and restored them from request history. Streaming cancellation preserved partial reasoning. The manager now captures internal reasoning deltas for reasoning-capable non-streaming chat so acknowledged cancellation can retain partial output; focused mock regression test is authored but not yet run. Fixed-reasoning and non-reasoning template capability cases remain covered by llama.cpp `test-chat-template`, not a separate live-model run. |
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
@@ -139,7 +139,7 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 ## Current limitations
 
 1. Multimodal image inference after fresh load and SLEEP 2.0 / WAKE is runtime-verified for the tested Qwen3.5 + BF16 mmproj pair. Admission-level insufficient-budget rejection and recovery are verified; projector reconstruction failure/quarantine and hardware validation of the new phase-separated MTMD memory diagnostics remain pending.
-2. Streaming chat cancellation during Thinking preserves partial reasoning. Cancellation of a non-streaming queued chat request does not currently retain partial reasoning emitted before cancellation.
+2. Streaming chat cancellation during Thinking is runtime-verified. Non-streaming reasoning-capable chat now captures internal deltas for partial-result retention; focused mock test execution is pending.
 3. The supplementary MMProj estimate is build- and estimate-verified; no-allocation output does not replace runtime accounting.
 4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
 5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead; the tested Qwen3.5 pair required a session-only budget adjustment.
