@@ -37,7 +37,7 @@ VRAMD_GPU_OFFLOAD=0.5
 | \`paths.cache_directory\` | \`cache_directory\` | \`~/.cache/vramd\` | Application cache directory. |
 | \`paths.log_directory\` | \`log_directory\` | \`~/.local/share/vramd/logs\` | Application and worker logs. |
 | \`paths.registry_file\` | \`registry_file\` | \`~/.local/share/vramd/models.json\` | Persistent model registry. |
-| \`paths.runtime_directory\` | \`runtime_directory\` | \`/tmp/vramd\` | Runtime files. |
+| \\`paths.conversation_database_file\\` | \\`conversation_database_file\\` | \\`~/.local/share/vramd/conversations.sqlite3\\` | SQLite database for persistent chat conversations and messages. |\n| \`paths.runtime_directory\` | \`runtime_directory\` | \`/tmp/vramd\` | Runtime files. |
 | \`paths.config_directory\` | \`config_directory\` | \`~/projects/betterVRAMd/config\` | Configuration directory. |
 | \`paths.llama_cpp_directory\` | \`llama_cpp_directory\` | \`~/llama.cpp\` | Custom llama.cpp checkout. |
 | \`paths.llama_cli\` | \`llama_cli\` | \`~/llama.cpp/build-cuda/bin/llama-cli\` | Optional CLI executable path. |
@@ -146,3 +146,10 @@ The application also supports allowlisted runtime configuration changes through 
 - A restart reloads the TOML file and environment overrides.
 
 Do not document a runtime setting as persistent unless the persistence implementation explicitly changes.
+
+
+## Conversation persistence
+
+Conversation database implementation lives in \`vramd/db/\`; the database file is runtime data, not source-controlled application state. The default is \`~/.local/share/vramd/conversations.sqlite3\`, configurable through \`paths.conversation_database_file\` or \`VRAMD_CONVERSATION_DATABASE_FILE\`.
+
+The database is independent of scheduler request history. Conversation IDs and ordered message history remain durable across application restarts and scheduler pruning. Request IDs are optional message metadata, not conversation identity. The initial SQLite schema is versioned and uses transactions, foreign keys, WAL journaling, and idempotent client message IDs. Multimodal message content is represented as structured JSON; binary attachment storage and API/WebUI integration are separate implementation steps and are not yet enabled by this foundation.
