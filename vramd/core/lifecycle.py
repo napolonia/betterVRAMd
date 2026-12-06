@@ -606,6 +606,8 @@ class LifecycleController:
                     ):
                         try:
                             logger.info("Requesting WAKE for retained model %s", name)
+                            if callable(progress_callback):
+                                progress_callback("waking_model", "Waking the retained model worker.")
                             worker.wake_model()
                             logger.info("WAKE completed for retained model %s", name)
                             self.worker = worker
