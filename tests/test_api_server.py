@@ -1133,6 +1133,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'api("/v1/requests/"' in script
         assert "streamChatCompletion" in script
         assert "betterVRAMdConsumeSSE" in script
+        assert 'renderer.render(markdownNode, content)' in script
+        assert "createStreamRenderer(assistantContent)" in script
+        assert "streamedMarkdownRenderer.flush(streamedAnswer)" in script
         assert "activeChatAbortController.abort()" in script
         assert "Disconnecting stream and requesting worker cancellation" in script
         assert 'actionButton("Retry", "retry", String(request.request_id)' in script
