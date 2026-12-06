@@ -1027,6 +1027,29 @@ def test_request_list_is_paginated_newest_first(api_server):
     }
 
 
+def test_request_list_uses_request_id_as_stable_timestamp_tiebreaker(api_server):
+    manager, _, base = api_server
+    manager.requests = [
+        {"request_id": 11, "created_at": 100.0},
+        {"request_id": 14, "created_at": 100.0},
+        {"request_id": 12, "created_at": 100.0},
+        {"request_id": 13, "created_at": 100.0},
+    ]
+
+    first_status, first_page = request_json(
+        base + "/v1/requests?limit=2&offset=0"
+    )
+    second_status, second_page = request_json(
+        base + "/v1/requests?limit=2&offset=2"
+    )
+
+    assert first_status == second_status == 200
+    assert [item["request_id"] for item in first_page["data"]] == [14, 13]
+    assert [item["request_id"] for item in second_page["data"]] == [12, 11]
+    assert first_page["pagination"]["has_more"] is True
+    assert second_page["pagination"]["has_more"] is False
+
+
 @pytest.mark.parametrize(
     "query",
     ["limit=0", "limit=201", "limit=nope", "offset=-1", "limit=1&limit=2"],
