@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** 1fe39b5 (branch vmm-sleep-wake; includes composer controls, explanatory Settings rows, backend GGUF discovery, and the chat-first sidebar/top-bar shell)
+**betterVRAMd source baseline reviewed:** 6343e16 (branch vmm-sleep-wake; includes composer controls, explanatory Settings rows, recursive backend GGUF discovery, and the chat-first sidebar/top-bar shell)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -19,7 +19,7 @@ This document is the current status source. A feature is not considered verified
 
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
-| WebUI application experience | Chat-first shell and refinement source implemented; focused tests/browser validation pending | Composer-level Thinking remains capability-gated; Tools menu honestly reports no executable integrations yet. Settings are vertically grouped into explanatory rows. Models view scans the configured model_directory on initial load or an explicitly entered alternate directory; candidates are selectable for explicit registration, projector ambiguity is reported, and manual path entry remains advanced fallback. Scanning does not register/load models. New discovery directories are not persisted; the runtime config endpoint remains session-only. Focused API, registry and dashboard tests are authored but unrun. See ROADMAP.md Priority 5. |
+| WebUI application experience | Chat-first shell and refinement source implemented; focused tests/browser validation pending | Composer-level Thinking remains capability-gated; Tools menu honestly reports no executable integrations yet. Settings are vertically grouped into explanatory rows. Models view recursively scans the configured model_directory on initial load or an explicitly entered alternate directory; candidates are selectable for explicit registration, projector ambiguity is reported, symlink targets escaping the selected root are excluded, and manual path entry remains advanced fallback. Scanning does not register/load models. New discovery directories are not persisted; the runtime config endpoint remains session-only. Focused API, registry and dashboard tests are authored but unrun. See ROADMAP.md Priority 5. |
 | Model registry and default model | Runtime-verified | Persistent manifest and independent registration/load. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
 | Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
