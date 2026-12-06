@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from vramd.inference.media import DEFAULT_MAX_IMAGE_BYTES, ImageInput
+from vramd.db.database import ConversationNotFoundError
 
 
 class AttachmentStoreError(Exception):
@@ -132,7 +133,10 @@ class AttachmentStore:
         }
 
     def get_image(self, attachment_id: str) -> tuple[dict[str, Any], bytes]:
-        metadata = self.database.get_attachment(attachment_id)
+        try:
+            metadata = self.database.get_attachment(attachment_id)
+        except ConversationNotFoundError as exc:
+            raise AttachmentNotFoundError("Attachment not found.") from exc
         path = self._path(metadata["storage_key"])
         flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
         try:
@@ -161,7 +165,10 @@ class AttachmentStore:
         return metadata, data
 
     def delete_attachment(self, attachment_id: str) -> bool:
-        metadata = self.database.get_attachment(attachment_id)
+        try:
+            metadata = self.database.get_attachment(attachment_id)
+        except ConversationNotFoundError as exc:
+            raise AttachmentNotFoundError("Attachment not found.") from exc
         if not self.database.delete_attachment(attachment_id):
             return False
         self._path(metadata["storage_key"]).unlink(missing_ok=True)
