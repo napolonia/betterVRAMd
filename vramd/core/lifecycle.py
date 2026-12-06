@@ -657,7 +657,8 @@ class LifecycleController:
 
             try:
                 backend = self._load_with_recovery(
-                    name=name, budget=budget, gpu=gpu
+                    name=name, budget=budget, gpu=gpu,
+                    progress_callback=progress_callback,
                 )
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
