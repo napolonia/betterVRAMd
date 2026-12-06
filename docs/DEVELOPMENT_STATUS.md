@@ -394,3 +394,14 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Added a top-bar Unload action using the existing `POST /v1/models/unload` API. It confirms intent, preserves model registration, is hidden when no model is active, and is disabled while requests are queued/running or another model action is in progress.
 - Restart Application is visibly disabled with an explanation. The current process architecture exposes no supervisor/restart contract; browser reload or manager-only restart would not be a truthful application restart and could disrupt active work.
 - Focused tests and browser acceptance are pending. No model was loaded, no inference was run, and no GPU operation was performed.
+
+
+## Queue workspace
+
+**Implemented in source; local validation and browser acceptance pending.**
+
+- A top-bar Queue control opens a responsive right-side drawer with backdrop, explicit close control, Escape dismissal, and focus return to the opener.
+- The drawer consumes the same polled request snapshots as Monitoring and the top-bar queue summary. It displays every queued/running request followed by up to 10 recent terminal requests.
+- Cancel, Retry, and Continue use the same renderer and delegated handlers as Monitoring, backed by the existing request lookup, cancellation, and retry endpoints.
+- No second queue, duplicate request state, or new backend endpoint was introduced.
+- Automated regression coverage was added. No local test execution, browser acceptance, model load, or inference has yet been performed for this change.
