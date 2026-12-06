@@ -341,8 +341,15 @@ def _api_error_code(status: int) -> str:
     }.get(status, "api_error")
 
 
-def _api_error_payload(status: int, message: str, code: str | None = None) -> dict[str, Any]:
-    return {"error": {"code": code or _api_error_code(status), "message": message}}
+def _api_error_payload(
+    status: int, message: str, code: str | None = None
+) -> dict[str, Any]:
+    return {
+        "error": {
+            "code": code or _api_error_code(status),
+            "message": message,
+        }
+    }
 
 
 class ApiRequestError(Exception):
@@ -825,7 +832,10 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(405, "Method not allowed.")
                     self._send(200, result)
                 except ApiRequestError as exc:
-                    self._send(exc.status, _api_error_payload(exc.status, str(exc), exc.code))
+                    self._send(
+                        exc.status,
+                        _api_error_payload(exc.status, str(exc), exc.code),
+                    )
                 except (ValueError, TypeError) as exc:
                     self._send(400, _api_error_payload(400, str(exc)))
                 except FileNotFoundError as exc:
