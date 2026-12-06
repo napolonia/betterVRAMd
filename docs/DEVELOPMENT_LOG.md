@@ -299,3 +299,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - The request-admission lock, request-ID-specific synchronous dispatch, and regression tests were squash-merged from PR #5 into the authorized `vmm-sleep-wake` branch.
 - Consolidation commit: `84cde6a3429c7c2429a2aed564b5325b9a2d1a68`. Future implementation should continue directly on `vmm-sleep-wake`; no new working branch is required.
+
+
+## 2026-12-06 — Local-first WebUI direction approved
+
+- Promoted Future Ideas section 8 into approved betterVRAMd project scope and added the phased initiative to the active roadmap and architecture.
+- The target is a single-user local AI workspace with Chat, Models, Monitoring, Settings, a compact global status/queue summary, and later Library and permissioned Tools/Plugins areas.
+- Delivery is explicitly phased: application shell/navigation first; conversation persistence second; local file library third; permissioned tool execution fourth; accessibility and polish thereafter.
+- Clarified that scheduler request history is not a conversation store, file upload is not retrieval, and a tools/plugins UI is not evidence of executable integrations.
+- No source code or runtime behavior changed in this documentation decision. No tests, builds, model loads, inference, or GPU activity were performed.
