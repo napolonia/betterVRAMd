@@ -78,10 +78,6 @@
           <button id="clear-chat" class="button quiet" type="button">Clear</button>
         </div>
         <label class="model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
-        <label id="chat-thinking-wrap" class="chat-thinking-toggle" hidden>
-          <input id="chat-thinking" type="checkbox">
-          <span>Thinking</span>
-        </label>
         <details class="chat-generation-settings">
           <summary>Generation settings</summary>
           <div class="chat-generation-grid">
@@ -114,6 +110,19 @@
               <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
             </div>
             <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
+            <div class="composer-controls">
+              <label id="chat-thinking-wrap" class="composer-chip thinking-chip" hidden>
+                <input id="chat-thinking" type="checkbox">
+                <span>Thinking</span>
+              </label>
+              <details class="composer-tools-menu">
+                <summary class="composer-chip">Tools</summary>
+                <div class="composer-tools-popover">
+                  <strong>Tools</strong>
+                  <p>No executable tools are available yet. Tool integrations will appear here when permissioned execution is implemented.</p>
+                </div>
+              </details>
+            </div>
           </div>
           <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
         </form>
@@ -131,11 +140,27 @@
           <button id="refresh-button" class="button secondary" type="button">Refresh</button>
         </div>
       </div>
-      <form id="register-form" class="register-form">
-        <label>GGUF model path<input id="model-path" required placeholder="/path/to/model.gguf"></label>
-        <label>Multimodal projector <span class="muted">(optional)</span><input id="mmproj-path" placeholder="/path/to/mmproj.gguf"></label>
-        <button class="button primary" type="submit">Register model</button>
-      </form>
+      <section class="model-discovery panel-subsection">
+        <div class="section-heading">
+          <div><h3>Find models</h3><p class="muted compact">Scan the configured model directory or enter another directory. Scanning never loads or registers a model.</p></div>
+        </div>
+        <form id="discover-form" class="discover-form">
+          <label>Model directory
+            <input id="model-discovery-directory" type="text" placeholder="Configured model directory">
+          </label>
+          <button class="button secondary" type="submit">Scan directory</button>
+        </form>
+        <p id="discovery-summary" class="muted compact" role="status">Use the configured model directory or enter another path to find GGUF files.</p>
+        <div id="discovered-models" class="discovered-models" aria-live="polite"></div>
+      </section>
+      <details class="manual-registration">
+        <summary>Advanced: register by full file path</summary>
+        <form id="register-form" class="register-form">
+          <label>GGUF model path<input id="model-path" required placeholder="/path/to/model.gguf"></label>
+          <label>Multimodal projector <span class="muted">(optional)</span><input id="mmproj-path" placeholder="/path/to/mmproj.gguf"></label>
+          <button class="button primary" type="submit">Register model</button>
+        </form>
+      </details>
       <div class="table-wrap">
         <table>
           <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
@@ -191,48 +216,64 @@
       </div>
       <p class="muted compact config-note">These settings are validated and apply to future model loads. They are not written to config/default.toml.</p>
       <form id="config-form">
-        <div class="config-grid">
-          <label>GPU offload policy
-            <select id="config-gpu-offload">
-              <option value="auto">Automatic</option>
-              <option value="off">CPU only</option>
-              <option value="max">Maximum feasible</option>
-              <option value="ratio">Layer ratio</option>
-            </select>
-          </label>
-          <label id="config-gpu-ratio-wrap" hidden>GPU layer ratio
-            <input id="config-gpu-ratio" type="number" min="0" max="1" step="0.05" value="0.5">
-          </label>
-          <label>Context size
-            <input id="config-context-size" type="number" min="512" step="256" required>
-          </label>
-          <label>CPU threads
-            <input id="config-threads" type="number" min="1" step="1" required>
-          </label>
-          <label>Maximum VRAM (MiB)
-            <input id="config-max-vram" type="number" min="0" step="128" required>
-          </label>
-          <label>Minimum free VRAM (MiB)
-            <input id="config-min-free-vram" type="number" min="0" step="128" required>
-          </label>
-          <label>Maximum RAM (MiB)
-            <input id="config-max-ram" type="number" min="512" step="256" required>
-          </label>
-          <label>RAM reserve (MiB)
-            <input id="config-memory-reserve" type="number" min="512" step="128" required>
-          </label>
-          <label>Runtime overhead reserve (MiB)
-            <input id="config-runtime-reserve" type="number" min="0" step="128" required>
-          </label>
-          <label>Maximum retained sleeping workers
-            <input id="config-retained-workers" type="number" min="0" step="1" required>
-          </label>
-          <label>Worker startup timeout (s)
-            <input id="config-startup-timeout" type="number" min="1" step="5" required>
-          </label>
-          <label>Worker request timeout (s)
-            <input id="config-request-timeout" type="number" min="1" step="10" required>
-          </label>
+        <div class="config-list">
+          <div class="settings-group">
+            <h3>GPU and memory</h3>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>GPU offload policy</strong><small>Choose whether model layers are placed on the GPU, kept on the CPU, or automatically fitted to available resources.</small></span>
+              <select id="config-gpu-offload"><option value="auto">Automatic</option><option value="off">CPU only</option><option value="max">Maximum feasible</option><option value="ratio">Layer ratio</option></select>
+            </label>
+            <label id="config-gpu-ratio-wrap" class="setting-row" hidden>
+              <span class="setting-copy"><strong>GPU layer ratio</strong><small>Fraction of eligible model layers to offload when using the layer-ratio policy.</small></span>
+              <input id="config-gpu-ratio" type="number" min="0" max="1" step="0.05" value="0.5">
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Maximum VRAM (MiB)</strong><small>Upper bound for GPU memory that betterVRAMd may allocate to model work.</small></span>
+              <input id="config-max-vram" type="number" min="0" step="128" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Minimum free VRAM (MiB)</strong><small>Keep this amount free before admitting another GPU allocation.</small></span>
+              <input id="config-min-free-vram" type="number" min="0" step="128" required>
+            </label>
+          </div>
+          <div class="settings-group">
+            <h3>System memory</h3>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Maximum RAM (MiB)</strong><small>Maximum system memory budget for model mappings and runtime work.</small></span>
+              <input id="config-max-ram" type="number" min="512" step="256" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>RAM reserve (MiB)</strong><small>Memory to leave available to the operating system and other applications.</small></span>
+              <input id="config-memory-reserve" type="number" min="512" step="128" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Runtime overhead reserve (MiB)</strong><small>Additional headroom for worker processes, buffers and runtime allocations.</small></span>
+              <input id="config-runtime-reserve" type="number" min="0" step="128" required>
+            </label>
+          </div>
+          <div class="settings-group">
+            <h3>Inference and workers</h3>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Context size</strong><small>Maximum context window used for future model loads; larger contexts require more memory.</small></span>
+              <input id="config-context-size" type="number" min="512" step="256" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>CPU threads</strong><small>CPU worker threads available for inference operations.</small></span>
+              <input id="config-threads" type="number" min="1" step="1" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Maximum retained sleeping workers</strong><small>Number of sleeping model workers that may be retained for faster wake-up.</small></span>
+              <input id="config-retained-workers" type="number" min="0" step="1" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Worker startup timeout (seconds)</strong><small>How long to wait for a worker to become ready before treating startup as failed.</small></span>
+              <input id="config-startup-timeout" type="number" min="1" step="5" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Worker request timeout (seconds)</strong><small>Maximum time allowed for an individual worker inference request.</small></span>
+              <input id="config-request-timeout" type="number" min="1" step="10" required>
+            </label>
+          </div>
         </div>
         <div class="config-actions">
           <small id="config-lock-note" class="muted">Settings can be edited while the worker is unloaded and the queue is idle.</small>
