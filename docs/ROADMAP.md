@@ -70,7 +70,7 @@ The earlier post-WAKE image failure has now been superseded by successful live a
 **Still required:**
 
 1. Trigger an actual projector reconstruction failure after WAKE and verify worker quarantine plus full-unload recovery after restoring the projector/budget.
-2. Measure projector/MTMD release and reconstruction separately from main-model VMM weight backup.
+2. **Instrumentation implemented; hardware measurement pending:** llama-server now logs device-wide free/used/total VRAM snapshots before and after MTMD release, after main-context release, after main-model VMM unmap, after main-model/context restoration, and after MTMD reconstruction. It also logs MTMD teardown/reconstruction duration. These samples distinguish lifecycle phases but are not allocation-level attribution; validate on hardware and record deltas with other GPU activity controlled.
 3. Repeat under the optional CUDA temporary-pool configuration only after its separate Priority 3 build/runtime validation.
 
 Observed on the tested GTX 1050 configuration: approximately 2,477 MiB device memory while the model/projector worker was awake with 15 GPU layers, approximately 45 MiB while retained sleeping, and 0 MiB after explicit unload. These are device-wide samples, not per-allocation accounting. Projector/MTMD allocations are destroyed and reconstructed from the mmproj file on WAKE; they are not preserved through custom VMM.
