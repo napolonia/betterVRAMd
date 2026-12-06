@@ -327,12 +327,31 @@ def _json_value(value: Any) -> Any:
     return value
 
 
-class ApiRequestError(Exception):
-    """An HTTP error with a safe, user-facing message."""
+def _api_error_code(status: int) -> str:
+    """Return a stable broad error category for an HTTP status."""
+    return {
+        400: "invalid_request",
+        401: "unauthorized",
+        403: "forbidden",
+        404: "not_found",
+        405: "method_not_allowed",
+        409: "conflict",
+        501: "not_implemented",
+        500: "internal_error",
+    }.get(status, "api_error")
 
-    def __init__(self, status: int, message: str):
+
+def _api_error_payload(status: int, message: str, code: str | None = None) -> dict[str, Any]:
+    return {"error": {"code": code or _api_error_code(status), "message": message}}
+
+
+class ApiRequestError(Exception):
+    """An HTTP error with a safe, user-facing message and stable code."""
+
+    def __init__(self, status: int, message: str, code: str | None = None):
         super().__init__(message)
         self.status = status
+        self.code = code or _api_error_code(status)
 
 
 class BetterVRAMdHTTPServer(ThreadingHTTPServer):
@@ -806,18 +825,18 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(405, "Method not allowed.")
                     self._send(200, result)
                 except ApiRequestError as exc:
-                    self._send(exc.status, {"error": {"message": str(exc)}})
+                    self._send(exc.status, _api_error_payload(exc.status, str(exc), exc.code))
                 except (ValueError, TypeError) as exc:
-                    self._send(400, {"error": {"message": str(exc)}})
+                    self._send(400, _api_error_payload(400, str(exc)))
                 except FileNotFoundError as exc:
-                    self._send(404, {"error": {"message": str(exc)}})
+                    self._send(404, _api_error_payload(404, str(exc)))
                 except KeyError as exc:
                     self._send(404, {"error": {"message": str(exc)}})
                 except RuntimeError as exc:
-                    self._send(409, {"error": {"message": str(exc)}})
+                    self._send(409, _api_error_payload(409, str(exc)))
                 except Exception:
                     logger.exception("Unhandled API request failure")
-                    self._send(500, {"error": {"message": "Internal server error"}})
+                    self._send(500, _api_error_payload(500, "Internal server error"))
 
             def _get(self, path: str, query: str = "") -> Any:
                 if path in {"/health", "/v1/health"}:
