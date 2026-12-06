@@ -268,7 +268,8 @@ def test_newer_unknown_schema_is_not_opened_for_writes(tmp_path: Path):
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 999
 
 
-def test_default_database_path_is_in_application_data_directory():
+def test_default_database_path_is_in_application_data_directory(monkeypatch):
+    monkeypatch.delenv("VRAMD_CONVERSATION_DATABASE_FILE", raising=False)
     config = VRAMdConfig()
     loaded = load_config(DEFAULT_CONFIG)
 
