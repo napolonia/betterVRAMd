@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** 84cde6a (branch vmm-sleep-wake; includes the queue-admission fix)
+**betterVRAMd source baseline reviewed:** 91e2750 (branch vmm-sleep-wake; includes the approved WebUI shell/navigation slice)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
