@@ -315,19 +315,21 @@ Acceptance requires focused automated tests and JavaScript syntax checks, follow
 
 The conversation store owns stable conversation IDs, titles, timestamps, ordered messages and optional scheduler request associations. Scheduler request history remains temporary execution/diagnostic state and must never be the source of truth for chat history.
 
-**SQLite foundation, managed attachment storage, conversation CRUD API, and initial text-turn API locally validated:**
+**SQLite conversation storage, managed image storage/transport, conversation CRUD, multimodal turn submission, and startup reconciliation are implemented; the API-focused changes have local test evidence:**
 
-- Added a versioned SQLite schema for conversations, ordered messages and managed attachment metadata, with foreign-key cascade deletion, indexes, WAL journaling, full synchronous commits, and transactional writes.
-- Added conversation create/list/read/rename/delete operations, ordered message append, optional request association, and client-message idempotency keys.
-- Structured message content is JSON-serialized. Image URLs, filesystem paths and inline base64 are rejected. Image attachment references are validated against the owning conversation. The SQLite schema migrates from version 1 to version 2 without dropping conversation/message data.
-- Added configurable `conversation_database_file` and `attachment_directory` paths, defaulting to `~/.local/share/vramd/conversations.sqlite3` and `~/.local/share/vramd/attachments`, and exposed both services lazily through the application manager.
-- Added focused tests for restart persistence, ordering, idempotency, structured content, pagination, schema migration, attachment ownership, file integrity, deletion cleanup and manager ownership.
+- Added a versioned SQLite schema for stable conversations, ordered messages, managed attachment metadata, transactional writes, foreign-key cleanup, WAL journaling, and schema migration.
+- Added conversation create/list/read/rename/delete, ordered message append, scheduler request association, and client-message idempotency.
+- Added bounded JPEG/PNG/WebP attachment upload, read, and deletion routes. Stored message content uses conversation-scoped attachment references; binary data and inline base64 are not stored in SQLite.
+- Added multimodal turn submission that validates attachment ownership and stored metadata, resolves durable image files into the inference message format, and restores prior image references in later turns.
+- Added startup reconciliation for queued/running, terminal, and orphaned turns. The manager skips reconciliation when a lightweight API integration has no conversation database.
+- Added focused tests for restart persistence, ordering, idempotency, CRUD, attachment integrity/ownership, HTTP transport, multimodal history resolution, turn outcomes, and startup reconciliation.
+- On 2026-12-06, the user locally validated the API server + conversation API + attachment suites: **155 passed in 73.30s**; Python compileall passed. The wider conversation/database/attachment/API/queue/API-server suite had previously passed **176 tests in 70.78s**, with configuration validation also passing.
 
 **Remaining implementation stages:**
 
-1. Validate the managed attachment implementation locally and correct any failures before expanding the surface.
-2. Add conversation API operations for list/create/read/rename/delete and durable message submission/completion lifecycle.
-3. Integrate the Chat composer and sidebar history with persistent conversation IDs, including recovery after page refresh/application restart.
+1. Integrate persistent conversation IDs and managed attachment uploads into the Chat composer while preserving the existing text-streaming experience.
+2. Add sidebar conversation history, selection, rename/delete, and restore after page refresh/application restart.
+3. Define and implement a browser turn-delivery path that preserves incremental text rendering while using durable turn submission; do not silently replace accepted SSE behavior with a non-streaming path.
 4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages.
 
-Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
+The current browser composer still sends image data URLs through the stateless chat-completions route. Its image previews and in-page chat state are not yet connected to the managed conversation store, so image-bearing browser history is not restored after reload. Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
