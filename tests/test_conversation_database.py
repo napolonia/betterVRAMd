@@ -224,6 +224,24 @@ def test_invalid_message_role_or_content_is_rejected(
         database.append_message(conversation["id"], role, content)
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}],
+        [{"type": "image_attachment", "base64": "AAAA"}],
+        [{"type": "image", "path": "/tmp/vramd/request-1/image.upload"}],
+    ],
+)
+def test_ephemeral_image_payloads_and_paths_are_not_persisted(
+    tmp_path: Path, content
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+
+    with pytest.raises(ValueError, match="(Inline image payloads|Image data URLs|image paths)"):
+        database.append_message(conversation["id"], "user", content)
+
+
 def test_invalid_titles_and_pagination_are_rejected(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
