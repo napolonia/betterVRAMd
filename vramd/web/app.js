@@ -585,12 +585,13 @@
       addText(details, "small", model.path);
       addText(details, "small", mb(model.size_bytes) + (model.mmproj_path
         ? " · Projector found: " + model.mmproj_path : " · No matching projector found"));
-      const status = addText(row, "span", model.registered ? "Already registered" : "Ready to register", "pill");
+      if (model.projector_error) addText(details, "small", model.projector_error + " Use advanced registration to choose a projector.", "request-error");
+      const status = addText(row, "span", model.registered ? "Already registered" : model.projector_error ? "Projector choice needed" : "Ready to register", "pill");
       const button = document.createElement("button");
       button.type = "button";
       button.className = "button small primary";
-      button.textContent = model.registered ? "Registered" : "Register";
-      button.disabled = Boolean(model.registered);
+      button.textContent = model.registered ? "Registered" : model.projector_error ? "Choose projector manually" : "Register";
+      button.disabled = Boolean(model.registered || model.projector_error);
       button.dataset.discoveredPath = model.path;
       if (model.mmproj_path) button.dataset.discoveredMmproj = model.mmproj_path;
       row.appendChild(button);
