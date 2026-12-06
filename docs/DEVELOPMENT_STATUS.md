@@ -263,3 +263,9 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Streaming chat and text completions now route an omitted-model lookup through the same `default_model_lookup_failed` manager-operation boundary as non-streaming requests.
 - A regression test verifies that a private registry exception returns a safe HTTP 500 JSON error before SSE headers are sent, with no inference started and no internal details exposed.
 - Local validation pending.
+
+### Read-only API runtime-error classification — 2026-12-06
+
+- Read-only manager operations with `classify_expected_errors=False` now classify unexpected `RuntimeError` exceptions as sanitized HTTP 500 responses, matching the existing treatment of unexpected type, value, permission, and lookup failures.
+- Lifecycle and mutating operations retain the existing expected `RuntimeError` to HTTP 409 conflict mapping.
+- Added a regression case for a failing manager status snapshot. Local validation pending.
