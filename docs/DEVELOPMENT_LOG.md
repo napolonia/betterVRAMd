@@ -338,3 +338,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Implementation commits: ae81d9e (HTML), 7b6b3f2 (navigation behavior), 4084c34 (styles), and ab7e80d (regression test).
 - Follow-up commits: b4a0451 (place the current in-memory chat under History), 422d0b8 (history entry styling), and 77c3330 (history placement regression assertions).
 - Accessibility follow-up: 7205e70 initializes the mobile drawer's aria-expanded state correctly; 5ff3289 adds a regression assertion.
+
+## 2026-12-06 — Chat composer, settings, and model discovery refinement approved
+
+- Approved moving Thinking into the prompt composer control row while retaining model-capability gating.
+- Approved a compact Tools menu in the composer, with an explicit unavailable state until permissioned tool execution exists.
+- Approved vertically stacked Settings rows with concise purpose/effect descriptions and clear session-only scope.
+- Approved default GGUF discovery from the configured model_directory, plus explicit alternate-directory scanning and selectable registration results. Manual full-path entry remains an advanced fallback.
+- Defined the backend boundary: scan only an explicitly selected/configured directory, return supported GGUF metadata, exclude mmproj files as standalone models, and never register/load during scanning.
+- Additional discovery-path persistence and changing model_directory require a deliberate persistent configuration contract; the runtime-session settings endpoint must not silently write config files.
+- Documentation decision recorded; source implementation follows separately.
