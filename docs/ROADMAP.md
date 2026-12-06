@@ -76,9 +76,9 @@ Completed browser smoke checks using headless Chrome 158 and the running API ser
 
 Remaining:
 
-- Headless Chrome mock-API acceptance verified projector association set, clear, prompt cancellation, and request-history pagination across 50 + 5 records with stable ordering and correct Load older visibility.
+- Headless Chrome mock-API acceptance verified projector association set/clear and prompt cancellation; request-history pagination across 50 + 5 records with stable ordering; and mock load/unload state transitions, including projector controls disabling while loaded and re-enabling after unload.
 - Validate projector association persistence and compatibility against a real mmproj association.
-- Validate load, wake, switch, recover, and unload confirmations/state labels, plus queue diagnostics.
+- Validate wake, switch, and recover confirmations/state labels, plus queue diagnostics. Mock load/unload controls are covered; real lifecycle behavior remains subject to live acceptance.
 - Live backend streaming, actual worker cancellation, and image inference remain separate model/runtime acceptance tests.
 
 No model was loaded for the browser checks. The synthetic transport checks exercise browser behavior, not actual inference completion.
