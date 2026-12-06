@@ -1,0 +1,395 @@
+"""SQLite persistence for chat conversations and ordered messages.
+
+The database is deliberately independent of the inference scheduler. Scheduler
+request IDs are optional diagnostics and never define conversation identity.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+
+class ConversationDatabaseError(RuntimeError):
+    """Base error for conversation database operations."""
+
+
+class ConversationNotFoundError(ConversationDatabaseError):
+    """Raised when a requested conversation or message does not exist."""
+
+
+class ConversationDatabase:
+    """Persist conversations independently of volatile scheduler history."""
+
+    SCHEMA_VERSION = 1
+    MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
+
+    def __init__(self, database_file: Path | str):
+        self.database_file = Path(database_file).expanduser()
+        self._initialize()
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        self.database_file.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(
+            self.database_file,
+            timeout=10.0,
+            isolation_level=None,
+        )
+        connection.row_factory = sqlite3.Row
+        try:
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA busy_timeout = 10000")
+            yield connection
+        except sqlite3.Error as exc:
+            raise ConversationDatabaseError(
+                f"Conversation database operation failed: {exc}"
+            ) from exc
+        finally:
+            connection.close()
+
+    def _initialize(self) -> None:
+        with self._connection() as connection:
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute("PRAGMA synchronous = FULL")
+            version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if version > self.SCHEMA_VERSION:
+                raise ConversationDatabaseError(
+                    "Conversation database schema is newer than this application supports."
+                )
+            if version == self.SCHEMA_VERSION:
+                return
+
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                if version < 1:
+                    connection.execute(
+                        """
+                        CREATE TABLE conversations (
+                            id TEXT PRIMARY KEY,
+                            title TEXT NOT NULL,
+                            created_at REAL NOT NULL,
+                            updated_at REAL NOT NULL
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE TABLE messages (
+                            id TEXT PRIMARY KEY,
+                            conversation_id TEXT NOT NULL
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            position INTEGER NOT NULL CHECK(position >= 0),
+                            role TEXT NOT NULL
+                                CHECK(role IN ('system', 'developer', 'user', 'assistant')),
+                            content_json TEXT NOT NULL,
+                            created_at REAL NOT NULL,
+                            request_id TEXT,
+                            client_message_id TEXT,
+                            UNIQUE(conversation_id, position),
+                            UNIQUE(conversation_id, client_message_id)
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX messages_conversation_order
+                        ON messages(conversation_id, position)
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX conversations_updated
+                        ON conversations(updated_at DESC, id)
+                        """
+                    )
+                connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+
+    @staticmethod
+    def _validate_title(title: str) -> str:
+        if not isinstance(title, str):
+            raise TypeError("Conversation title must be a string.")
+        title = title.strip()
+        if not title or len(title) > 200:
+            raise ValueError("Conversation title must contain 1 to 200 characters.")
+        return title
+
+    @staticmethod
+    def _serialize_content(content: Any) -> str:
+        if not isinstance(content, (str, list, dict)):
+            raise TypeError("Message content must be text or a JSON object/array.")
+        try:
+            return json.dumps(
+                content,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Message content must contain valid JSON values.") from exc
+
+    @staticmethod
+    def _conversation(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "title": row["title"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            **(
+                {"message_count": row["message_count"]}
+                if "message_count" in row.keys()
+                else {}
+            ),
+        }
+
+    @staticmethod
+    def _message(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "conversation_id": row["conversation_id"],
+            "position": row["position"],
+            "role": row["role"],
+            "content": json.loads(row["content_json"]),
+            "created_at": row["created_at"],
+            "request_id": row["request_id"],
+            "client_message_id": row["client_message_id"],
+        }
+
+    def create_conversation(
+        self,
+        title: str = "New chat",
+        *,
+        conversation_id: str | None = None,
+    ) -> dict[str, Any]:
+        title = self._validate_title(title)
+        conversation_id = conversation_id or uuid.uuid4().hex
+        if not isinstance(conversation_id, str) or not conversation_id.strip():
+            raise ValueError("Conversation ID must be a non-empty string.")
+        now = time.time()
+        with self._connection() as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    """
+                    INSERT INTO conversations(id, title, created_at, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (conversation_id, title, now, now),
+                )
+                connection.commit()
+            except sqlite3.IntegrityError as exc:
+                connection.rollback()
+                raise ValueError("Conversation ID already exists.") from exc
+        return {
+            "id": conversation_id,
+            "title": title,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    def list_conversations(self, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("Conversation limit must be between 1 and 200.")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("Conversation offset must be a non-negative integer.")
+        with self._connection() as connection:
+            total = connection.execute(
+                "SELECT COUNT(*) FROM conversations"
+            ).fetchone()[0]
+            rows = connection.execute(
+                """
+                SELECT c.*, (
+                    SELECT COUNT(*) FROM messages m
+                    WHERE m.conversation_id = c.id
+                ) AS message_count
+                FROM conversations c
+                ORDER BY c.updated_at DESC, c.id
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return {
+            "data": [self._conversation(row) for row in rows],
+            "pagination": {
+                "limit": limit,
+                "offset": offset,
+                "total": total,
+                "has_more": offset + len(rows) < total,
+            },
+        }
+
+    def get_conversation(self, conversation_id: str) -> dict[str, Any]:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if row is None:
+                raise ConversationNotFoundError("Conversation not found.")
+            messages = connection.execute(
+                """
+                SELECT * FROM messages
+                WHERE conversation_id = ?
+                ORDER BY position ASC
+                """,
+                (conversation_id,),
+            ).fetchall()
+        result = self._conversation(row)
+        result["messages"] = [self._message(message) for message in messages]
+        return result
+
+    def update_title(self, conversation_id: str, title: str) -> dict[str, Any]:
+        title = self._validate_title(title)
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE conversations
+                SET title = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (title, time.time(), conversation_id),
+            )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                raise ConversationNotFoundError("Conversation not found.")
+            row = connection.execute(
+                "SELECT * FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            connection.commit()
+        return self._conversation(row)
+
+    def append_message(
+        self,
+        conversation_id: str,
+        role: str,
+        content: Any,
+        *,
+        request_id: str | int | None = None,
+        client_message_id: str | None = None,
+    ) -> dict[str, Any]:
+        if role not in self.MESSAGE_ROLES:
+            raise ValueError("Unsupported conversation message role.")
+        content_json = self._serialize_content(content)
+        if request_id is not None:
+            request_id = str(request_id)
+            if not request_id:
+                raise ValueError("Request ID cannot be empty.")
+        if client_message_id is not None and (
+            not isinstance(client_message_id, str)
+            or not client_message_id.strip()
+            or len(client_message_id) > 128
+        ):
+            raise ValueError("Client message ID must contain 1 to 128 characters.")
+
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            conversation = connection.execute(
+                "SELECT updated_at FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if conversation is None:
+                connection.rollback()
+                raise ConversationNotFoundError("Conversation not found.")
+
+            if client_message_id is not None:
+                existing = connection.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE conversation_id = ? AND client_message_id = ?
+                    """,
+                    (conversation_id, client_message_id),
+                ).fetchone()
+                if existing is not None:
+                    if existing["role"] != role or existing["content_json"] != content_json:
+                        connection.rollback()
+                        raise ValueError(
+                            "Client message ID was already used for different content."
+                        )
+                    connection.commit()
+                    return self._message(existing)
+
+            position = connection.execute(
+                """
+                SELECT COALESCE(MAX(position), -1) + 1
+                FROM messages WHERE conversation_id = ?
+                """,
+                (conversation_id,),
+            ).fetchone()[0]
+            message_id = uuid.uuid4().hex
+            created_at = time.time()
+            connection.execute(
+                """
+                INSERT INTO messages(
+                    id, conversation_id, position, role, content_json,
+                    created_at, request_id, client_message_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    message_id,
+                    conversation_id,
+                    position,
+                    role,
+                    content_json,
+                    created_at,
+                    request_id,
+                    client_message_id,
+                ),
+            )
+            connection.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (max(created_at, conversation["updated_at"]), conversation_id),
+            )
+            row = connection.execute(
+                "SELECT * FROM messages WHERE id = ?",
+                (message_id,),
+            ).fetchone()
+            connection.commit()
+        return self._message(row)
+
+    def link_message_to_request(
+        self,
+        conversation_id: str,
+        message_id: str,
+        request_id: str | int,
+    ) -> dict[str, Any]:
+        if request_id is None or not str(request_id):
+            raise ValueError("Request ID cannot be empty.")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE messages SET request_id = ?
+                WHERE id = ? AND conversation_id = ?
+                """,
+                (str(request_id), message_id, conversation_id),
+            )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                raise ConversationNotFoundError("Conversation message not found.")
+            row = connection.execute(
+                "SELECT * FROM messages WHERE id = ?",
+                (message_id,),
+            ).fetchone()
+            connection.commit()
+        return self._message(row)
+
+    def delete_conversation(self, conversation_id: str) -> bool:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM conversations WHERE id = ?",
+                (conversation_id,),
+            )
+            connection.commit()
+        return cursor.rowcount == 1
