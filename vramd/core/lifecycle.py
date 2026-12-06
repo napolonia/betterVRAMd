@@ -627,7 +627,8 @@ class LifecycleController:
                 # Compatibility path for legacy single-worker controller shells.
                 self.shutdown()
                 return self._load_with_recovery(
-                    name=name, budget=budget, gpu=gpu
+                    name=name, budget=budget, gpu=gpu,
+                    progress_callback=progress_callback,
                 )
 
             estimate = self.select_model_configuration(
