@@ -906,6 +906,7 @@ def test_queue_worker_retries_after_unexpected_error_without_new_submission():
     assert not worker.is_alive()
     assert attempts == 2
     assert api._worker_last_error is None
+    assert api._worker_last_error_code is None
     assert api._worker_last_error_at is None
 
 
@@ -1164,6 +1165,7 @@ def test_queue_worker_clears_error_after_successful_empty_poll():
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
     api._worker_last_error = "previous worker failure"
+    api._worker_last_error_code = "queue_worker_execution_failed"
     api._worker_last_error_at = 123.0
 
     def empty_poll():
