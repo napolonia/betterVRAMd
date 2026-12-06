@@ -1967,7 +1967,9 @@ def test_model_registration_errors_include_domain_specific_codes(api_server):
 def test_model_loading_errors_include_domain_specific_codes(api_server):
     manager, _, base = api_server
 
-    def fail_load(name=None, gpu=None, force=False):
+    def fail_load(name=None, gpu=None, force=False, progress_callback=None):
+        if callable(progress_callback):
+            progress_callback("loading_model", "Waiting for model readiness.")
         raise RuntimeError("worker failed to start")
 
     manager.load_model = fail_load
@@ -1979,6 +1981,11 @@ def test_model_loading_errors_include_domain_specific_codes(api_server):
     assert status == 409
     assert payload["error"]["code"] == "model_load_failed"
     assert payload["error"]["message"] == "worker failed to start"
+    progress_status, progress_payload = request_json(base + "/v1/models/load/status")
+    assert progress_status == 200
+    assert progress_payload["data"]["status"] == "failed"
+    assert progress_payload["data"]["stage"] == "failed"
+    assert progress_payload["data"]["error"]["code"] == "model_load_failed"
 
 
 
