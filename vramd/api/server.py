@@ -978,6 +978,13 @@ class BetterVRAMdAPI:
                         classify_expected_errors=False,
                     )
                     worker_error, worker_error_code, worker_error_at = owner._queue_worker_diagnostics()
+                    if worker_error is not None:
+                        # Keep detailed exception text in the server logs and
+                        # private worker state, not in the dashboard/API payload.
+                        worker_error = (
+                            "Queue worker encountered an unexpected error. "
+                            "Check the application logs."
+                        )
                     queue.update({
                         "worker_enabled": owner._worker_enabled,
                         "worker_running": bool(
