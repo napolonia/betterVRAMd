@@ -625,9 +625,14 @@ class LifecycleController:
                 )
 
             # Only discard a retained process after the replacement placement
-            # has passed resource admission. If it is already sleeping, this
-            # does not release any other model's resources.
-            if worker is not None and worker.is_running and worker.is_asleep:
+            # has passed resource admission. A failed WAKE leaves the worker
+            # quarantined (not asleep), so it must also be fully unloaded before
+            # a replacement worker can be created.
+            if (
+                worker is not None
+                and worker.is_running
+                and (worker.is_asleep or wake_failed or worker.is_quarantined)
+            ):
                 if wake_failed and getattr(self, "worker_pool", None) is None:
                     self.shutdown()
                 else:
