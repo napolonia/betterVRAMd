@@ -951,6 +951,26 @@ class VRAMdManager:
                 )
             return self.model_registry.set_default(name)
 
+    def discover_models(self, directory: str | Path | None = None) -> list[dict]:
+        """List GGUF candidates in one explicitly selected directory without registering or loading them."""
+        with self._operation_lock:
+            paths = self.model_registry.discover(directory=directory)
+            discovered = []
+            for path in paths:
+                discovered.append({
+                    "name": path.stem,
+                    "filename": path.name,
+                    "path": str(path),
+                    "size_bytes": path.stat().st_size,
+                    "mmproj_path": (
+                        str(self.model_registry._find_projector(path))
+                        if self.model_registry._find_projector(path) is not None
+                        else None
+                    ),
+                    "registered": path.stem in self.model_registry.models,
+                })
+            return discovered
+
     def list_models(self) -> list[dict]:
         """List registered models, residency states and default selection."""
 
