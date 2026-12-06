@@ -614,7 +614,7 @@ def test_streaming_completion_handles_cancellation_without_error_log(api_server,
     ]
     assert data_lines[-1] == "[DONE]"
     assert json.loads(data_lines[-2]) == {
-        "error": {"message": "Inference request was cancelled."}
+        "error": {"code": "request_cancelled", "message": "Inference request was cancelled."}
     }
     assert "Streaming API inference failed" not in caplog.text
 
@@ -646,6 +646,7 @@ def test_streaming_completion_reports_generation_errors_as_sse(api_server):
     ]
     assert data_lines[-1] == "[DONE]"
     error = json.loads(data_lines[-2])
+    assert error["error"]["code"] == "inference_failed"
     assert error["error"]["message"] == "mock generation failure"
 
 
