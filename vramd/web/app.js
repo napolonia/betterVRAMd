@@ -717,6 +717,7 @@
 
   function renderModelLoadProgress(name, progress) {
     const labels = {
+      queued: "QUEUED",
       preparing_gpu: "PREPARING GPU",
       starting_worker: "STARTING WORKER",
       loading_model: "LOADING MODEL",
