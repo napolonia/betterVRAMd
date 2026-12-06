@@ -198,3 +198,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added strict backend validation so a per-request mode cannot be requested without explicit reasoning-channel support. The manager rejects known unsupported models before loading; if capability is first discovered after worker startup, it sleeps the healthy worker rather than unnecessarily unloading it.
 - Captured partial answer and reasoning deltas during streaming. Scheduler cancellation and failure snapshots now retain partial InferenceResult values, and browser request history can restore cancelled/failed conversations with interruption labels.
 - Added regression coverage for unsupported toggle rejection, safe sleep, reasoning-only/answer-only output, split SSE chunks, malformed SSE, literal/unclosed think markers, partial cancellation/failure results, and history restoration. These tests are authored but not executed.
+
+
+## 2026-12-06 — Thinking capability automated validation
+
+- Safely fast-forwarded the Commander betterVRAMd and llama.cpp checkouts to their current feature-branch heads, preserving the local API-enabled preference and the pre-sync stash/patch backup.
+- Corrected stale test expectations for request payload construction, capability refresh after load, per-request Thinking propagation, and restoration of partial failed chat output.
+- Corrected the synthetic chat-template fixtures to render `reasoning_content`, so capability detection tests exercise the same field the production parser consumes. No production capability-detection change was required.
+- Full betterVRAMd Python suite: 410 passed. Node request-history/SSE suite: 11 passed. Python compileall and dashboard JavaScript syntax checks passed.
+- Custom CUDA llama-server built with CUDA 12.6 / SM 6.1; the llama.cpp chat-template capability target passed switchable, fixed-mode, and non-reasoning cases.
+- Browser preference acceptance and live-model behavior remain pending; no model was loaded and no inference or GPU acceptance was attempted.

@@ -92,7 +92,7 @@ No model was loaded for the browser checks. The synthetic transport checks exerc
 
 ## Priority 6 — Separate model-provided thinking from the final answer
 
-<badge color="warning">Source implemented; validation pending</badge>
+<badge color="success">Automated validation passed; live acceptance pending</badge>
 
 The implementation now covers the full source path for explicit model-emitted reasoning channels and a capability-aware per-request Thinking toggle.
 
@@ -107,20 +107,20 @@ The implementation now covers the full source path for explicit model-emitted re
 - Browser chat has a per-model saved preference, defaults to Thinking off, and displays only explicitly emitted reasoning in a collapsible section.
 - Request results preserve reasoning and final text separately. Partial output is retained on cancellation/failure and can be restored from request history. Unsupported toggle requests are rejected before loading when capability metadata is known; if discovered after worker startup, the healthy worker is safely returned to sleep.
 
-### Authored validation coverage — not yet executed
+### Automated validation completed — 2026-12-06
 
-- llama.cpp chat-template capability detection for switchable, fixed-mode, and non-reasoning templates.
-- betterVRAMd capability parsing/persistence, manager validation/propagation, request option validation, and retry persistence.
-- Reasoning-only, answer-only, thinking-then-answer, split SSE chunks, malformed SSE, and literal/unclosed <think> text that must not be reclassified as a reasoning channel.
-- API non-streaming and SSE exposure, browser capability gating and preference persistence, history restoration, and partial cancellation/failure output.
-- Cancellation during reasoning must retain partial reasoning and answer in the request snapshot.
+- Full betterVRAMd Python suite: **410 passed**, including capability parsing/persistence, manager validation/propagation, request option validation, retries, cancellation snapshots, and API exposure.
+- Node request-history and SSE parser suites: **11 passed**, including separate reasoning/answer deltas, interrupted reasoning restoration, and partial failed output restoration.
+- Python compileall and dashboard JavaScript syntax checks passed.
+- Custom llama-server built successfully with CUDA 12.6 / SM 6.1.
+- `test-chat-template` built and passed switchable, fixed-mode, and non-reasoning capability detection cases. Test templates explicitly render `reasoning_content`, matching the parser-discovery contract.
+- No model was loaded and no inference or live browser/GPU acceptance was performed.
 
 ### Remaining acceptance
 
-1. Run all new Python and Node tests and the llama.cpp chat-template test target.
-2. Build the custom llama-server with the new capability metadata and IPC props command.
-3. Browser-test the toggle on a genuinely switchable template, verify Thinking off/on changes actual model behavior, and confirm fixed-mode and non-reasoning templates hide the toggle.
-4. Verify streaming and non-streaming output, history restoration, and cancellation mid-thinking.
-5. Keep live model/GPU acceptance separate; no model was loaded or inference performed during this implementation pass.
+1. Browser-test the capability-gated toggle and per-model preference persistence; verify fixed-mode and non-reasoning templates hide the toggle.
+2. With a genuinely switchable model/template, verify Thinking off/on changes actual prompt behavior and model-emitted reasoning is separated from final output.
+3. Verify live streaming/non-streaming output, history restoration, and cancellation mid-thinking.
+4. Keep live model/GPU acceptance separate from automated tests; no model was loaded or inference performed during this validation pass.
 
 Only an explicit reasoning channel emitted by the selected model/template is displayed. Hidden internal reasoning is not exposed.

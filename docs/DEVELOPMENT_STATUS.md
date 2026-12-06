@@ -1,8 +1,8 @@
 # Development status
 
-**Snapshot:** 2026-12-05  
-**betterVRAMd source baseline reviewed:** 7c2f506 (branch vmm-sleep-wake)
-**llama.cpp source baseline reviewed:** 5cdaad1 (branch bettervramd-vmm)
+**Snapshot:** 2026-12-06  
+**betterVRAMd source baseline reviewed:** 2354981 (branch vmm-sleep-wake)
+**llama.cpp source baseline reviewed:** cab85e9 (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -34,7 +34,7 @@ This document is the current status source. A feature is not considered verified
 | Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live image inference remains unverified; image-bearing history is not restored after page reload. |
 | Request queue/history | Implemented and tested in earlier baseline | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
-| Model-provided reasoning channel and Thinking toggle | Implemented in source; validation pending | llama.cpp reports separate reasoning-channel and real prompt-switch capability flags; betterVRAMd caches them per model, passes the selected mode through manager/backend, emits separate SSE channels, displays collapsible reasoning, and retains partial output in request history. Tests are authored but not executed; browser/model validation remains pending. | 
+| Model-provided reasoning channel and Thinking toggle | Implemented; automated tests passed; build-verified | Separate reasoning-channel and real prompt-switch capabilities flow from llama.cpp through per-model cache, manager/backend, SSE, browser rendering, and request history. Full Python suite: 410 passed; Node request-history/SSE suite: 11 passed; llama.cpp chat-template capability tests passed for switchable, fixed-mode, and non-reasoning templates. Browser preference and live-model behavior remain pending. |
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
@@ -106,15 +106,23 @@ Not accepted:
 - The VRAM samples were not tightly bracketed around the SLEEP boundary; treat them as indicative hardware evidence, not a precise allocation delta.
 - Image inference after WAKE, repeated cycles, and insufficient-VRAM recovery remain unverified.
 
+### Thinking capability and reasoning-channel validation — 2026-12-06
+
+- Full betterVRAMd Python suite: **410 passed**.
+- Node request-history and SSE parser suites: **11 passed**. Python compileall and dashboard JavaScript syntax checks passed.
+- The custom CUDA llama-server built successfully from llama.cpp `e21f560` with CUDA 12.6 / SM 6.1.
+- The `test-chat-template` target built and passed. Its capability cases cover a genuinely switchable template, a fixed reasoning-channel template, and a template without reasoning support.
+- The synthetic test templates were corrected to render the `reasoning_content` message field; this makes the test exercise the actual parser-discovery contract. No production capability-detection change was needed.
+- These are automated/source/build checks only. No model was loaded and no inference, browser preference acceptance, or GPU behavior was tested.
+
 ## Local checkout reconciliation
 
-The Commander checkout was safely fast-forwarded on 2026-12-05:
+The Commander checkouts were safely fast-forwarded on 2026-12-06:
 
-- The branch was first synchronized from `b14ebdd` to `e29911b`, preserving all eight pre-sync local modifications in the named stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch`.
-- The local Commander checkout was subsequently fast-forwarded to `75b5c9ad`; it has not yet been synchronized with the newer GitHub-only Priority 6 commits through `7c2f506297a9a7d8bbfef2ed91719afd2590292a`. No reset, clean, merge, or rebase was used.
-- The local custom llama.cpp checkout was last observed at `918a9758`; its remote branch has advanced to `5cdaad1` and also needs a safe fast-forward before local validation.
+- betterVRAMd `vmm-sleep-wake` is synchronized with GitHub through `2354981`.
+- llama.cpp `bettervramd-vmm` is synchronized with GitHub through `e21f560`; the current local chat-template test adjustment is being recorded with the validation update.
 - The local `config/default.toml` preference `api.enabled = true` remains an uncommitted local-only override; the committed default remains `false`.
-- The original stash and patch backup remain untouched.
+- The original stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch` backup remain untouched.
 
 ## Current limitations
 
@@ -123,5 +131,5 @@ The Commander checkout was safely fast-forwarded on 2026-12-05:
 3. The supplementary MMProj estimate is build- and estimate-verified; the no-allocation output does not replace runtime accounting.
 4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
 5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead.
-6. Priority 6 reasoning/toggle implementation is present in source; its new tests and browser/model acceptance remain pending.
+6. Priority 6 reasoning/toggle automated tests and the custom llama-server build pass; browser preference acceptance and live-model behavior remain pending.
 7. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
