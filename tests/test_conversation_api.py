@@ -27,8 +27,11 @@ class ConversationManager:
         return "test-model"
 
     def submit_request(self, **kwargs):
+        on_submitted = kwargs.pop("on_submitted", None)
         request = SimpleNamespace(request_id=self._next_request_id, **kwargs)
         self._next_request_id += 1
+        if on_submitted is not None:
+            on_submitted(request)
         self.submitted.append(request)
         return request
 
