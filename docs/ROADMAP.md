@@ -255,6 +255,13 @@ This priority captures the latest hands-on WebUI feedback. These are approved UX
 - Enter sends; Shift+Enter inserts a newline.
 - Expand the prompt editor to use available horizontal space while keeping Send a stable, fixed-size control. Improve ordinary Markdown editing conveniences without unexpectedly rewriting user text.
 
+### Assistant response rendering
+
+- Render assistant output as structured browser content, not as plain text with Markdown/ASCII approximations. A Markdown table must become a semantic HTML table with readable cells and responsive horizontal overflow where needed; headings, paragraphs, ordered/unordered lists, emphasis, links, blockquotes, inline code, and fenced code blocks must also render correctly.
+- Use a maintained, lightweight Markdown renderer compatible with the existing vanilla-JavaScript WebUI unless a concrete compatibility/security reason justifies another approach. Sanitize generated HTML before insertion; raw model HTML must not execute scripts, event handlers, or unsafe URLs. Code blocks must remain escaped text, not executable markup.
+- Apply the same rendering path to completed messages, restored conversation/history content, and incrementally streamed assistant output. Streaming must remain readable while Markdown constructs are incomplete and settle into the correct final structure when generation completes.
+- Preserve the original Markdown text in chat history and API requests; rendering must not rewrite the model output or user-authored prompt text. Keep user messages and multimodal image attachments correct.
+- Browser acceptance must include a known Markdown fixture containing a table, headings, lists, emphasis, a link, inline/fenced code, and blockquote; verify semantic DOM elements, readable table layout, streaming completion, history restoration, and rejection/neutralization of unsafe HTML/URLs. Include a plain-text/ASCII table case to ensure it is not falsely treated as a Markdown table.
 ### Global top bar controls
 
 The persistent top bar should retain two clearly separated status/control columns, each with its own label, current value, and action beneath it. The intended structure is:
