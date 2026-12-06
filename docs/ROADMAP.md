@@ -60,6 +60,11 @@ The earlier post-WAKE image failure has now been superseded by successful live a
 5. Explicit unload stopped the worker and returned reported GPU memory to 0 MiB.
 6. A controlled low-budget image request was rejected with HTTP 409 before worker startup; GPU use remained 0 MiB. Restoring the runtime budget allowed the same image request to succeed. This verifies admission-level fail-closed behavior and recovery, not quarantine during projector reconstruction.
 
+**Source-level regression coverage added (mock-only; execution pending):**
+
+- A retained worker whose WAKE fails during the projector/MTMD reconstruction phase is quarantined. After replacement placement passes resource admission, the lifecycle now explicitly unloads that quarantined worker before starting a replacement. This closes a pool-managed recovery gap: the previous fallback only recognized workers still marked sleeping, while a failed WAKE changes the worker state to failed/quarantined.
+- `test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker` covers quarantine, process cleanup, pool removal, mapping release, and replacement-load handoff. This does not substitute for injecting a real llama.cpp MTMD reconstruction failure on hardware.
+
 **Still required:**
 
 1. Trigger an actual projector reconstruction failure after WAKE and verify worker quarantine plus full-unload recovery after restoring the projector/budget.
