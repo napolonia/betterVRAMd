@@ -107,23 +107,42 @@ Remaining:
 3. Exercise the dashboard Cancel control against a live worker; API-level active and stream cancellation have passed.
 4. Keep the final full-suite and Node evidence current as subsequent dashboard changes land.
 
-## Priority 5 — Local-first WebUI application experience
+## Priority 5 — Chat-first local WebUI workspace
 
-<badge color="warning">Approved; first shell slice implemented, validation pending</badge>
+<badge color="warning">Approved; sidebar/top-bar redesign in implementation</badge>
 
-The current dashboard is an operational console with embedded chat. The approved product direction is a cohesive, local-first AI workspace with chat-oriented navigation, dedicated management views, and a compact global operational summary. This is a product/UI initiative; it does not imply that conversation persistence, a file library, or model tool execution already exists.
+The WebUI is a local-first, single-user AI workspace centred on Chat. Chat is the default and primary surface; Models, Monitoring, Tools/Plugins, Library, and Settings temporarily occupy the main workspace area when selected from a persistent sidebar. The design is not a dashboard with several equally prominent destinations.
 
-**Constraints:** single-user local application; no accounts or SaaS infrastructure. The browser remains a client of the betterVRAMd API/manager and must not own worker processes or bypass lifecycle/resource controls. Keep everyday chat uncluttered and expose advanced controls in dedicated views.
+**Global application shell:**
+- A persistent left sidebar provides chat creation/history navigation and workspace destinations.
+- A compact, persistent top bar contains the betterVRAMd brand and the tagline **“Model Operations, without the guesswork.”**
+- The same top bar presents API connectivity, application running state, active model/lifecycle state, and queue summary. These are concise status indicators, not a second monitoring dashboard.
+- The main workspace uses the remaining width. Chat is the initial/default destination and receives the available space.
+- On narrow screens, the sidebar may collapse into an accessible drawer or compact navigation surface without changing the information architecture.
+
+**Sidebar information architecture:**
+1. **New chat** — starts a fresh in-memory conversation using the existing chat reset behavior.
+2. **History** — reserved for saved conversations; the current implementation must not mislabel scheduler/request diagnostics as conversation history. Until persistent conversation storage exists, show an honest empty/coming-soon state.
+3. **Current conversation** — identify the active chat when the conversation-management layer supports stable conversation identity.
+4. **Workspace:** Models, Monitoring, Tools / Plugins, Library, Settings.
+5. Future destinations may be added when their user-facing capability and backend contract are approved.
+
+**Main workspace destinations:**
+- **Chat:** existing model selection, generation controls, streaming, cancellation, and supported image attachments. Keep everyday chat uncluttered; place advanced generation options behind progressive disclosure.
+- **Models:** registration, inspection/estimation, projector association, load/unload, and recovery controls.
+- **Monitoring:** detailed system RAM/VRAM, GPU telemetry, worker state, and scheduler/request diagnostics.
+- **Settings:** application/inference configuration and API access.
+- **Tools / Plugins:** a future permissioned catalog and configuration surface. Do not present nonfunctional integrations as executable.
+- **Library:** a future local file registration/browsing and attachment surface with explicit type, size, retention, and deletion policy.
 
 **Implementation sequence:**
+1. **Chat-first application shell:** replace horizontal/equal-weight navigation with a persistent left sidebar; move the tagline and concise API/app/model/queue status into the top bar; make Chat the default full-width workspace; move existing Models, Monitoring, and Settings content into workspace destinations; add honest placeholders for future destinations. Preserve existing controls and API/inference semantics.
+2. **Conversation management:** introduce explicit conversation identity and persistence, New chat, browsable/reopenable history, current-chat indication, rename/delete, and reliable continuation. Conversation history is distinct from scheduler/request diagnostics. Until this phase is implemented, New chat may use the existing in-memory reset and History must clearly indicate that saved conversations are not yet available.
+3. **Library foundation:** local file registration/browsing, attachment to conversations, explicit type/size limits, retention and deletion behavior. Retrieval/indexing is a separate capability and must not be implied by file upload.
+4. **Tools/plugins foundation:** permissioned catalog and configuration, followed by a separately designed model-to-tool execution contract with resource scheduling, SLEEP/WAKE coordination, cancellation, timeouts, and provenance.
+5. **Polish:** accessible keyboard navigation, responsive sidebar behavior, and consistent loading/empty/error states.
 
-1. **Application shell and navigation (first slice):** implemented the persistent navigation and separate Chat, Models, Monitoring, and Settings views; retained the existing global connection/model/queue summary; added responsive navigation styling and a focused regression test. The test and browser acceptance remain unrun. Next, validate the shell and refine layout without changing API or inference semantics.
-2. **Conversation management:** explicit conversation identity and persistence, New chat, browsable/reopenable history, and reliable continuation. Keep conversation history distinct from scheduler/request diagnostics.
-3. **Library foundation:** local file registration and browsing, attachment to conversations, explicit type/size limits, retention and deletion behavior. Retrieval/indexing is a separate capability and must not be implied by file upload.
-4. **Tools/plugins foundation:** permissioned catalog and configuration, followed by a separately designed model-to-tool execution contract with resource scheduling, SLEEP/WAKE coordination, cancellation, timeouts, and provenance. Do not expose nonfunctional mock integrations as available tools.
-5. **Polish:** accessible keyboard navigation, responsive behavior, and consistent loading/empty/error states.
-
-**Acceptance for the first slice:** all existing dashboard functions remain available; navigation switches views without losing active chat/request state; global status remains accurate; no model is loaded and no inference semantics are changed by the UI shell.
+**Acceptance for phase 1:** Chat opens by default and occupies the primary workspace; sidebar navigation replaces only the main workspace content; the top bar consistently displays the tagline and live API/app/model/queue status; New chat safely resets the current in-memory chat; no request diagnostics are presented as saved conversations; existing model, monitoring, settings, chat, queue, and cancellation controls remain available; navigation does not discard in-progress DOM/request state; no model is loaded and no inference semantics are changed by the UI shell.
 
 ## Deferred / explicitly out of current scope
 
