@@ -910,6 +910,7 @@
       thinkingNode = addText(details, "div", thinking, "chat-thinking-content");
     }
     const contentNode = addText(node, "div", "", "message-content");
+    let markdownNode = null;
     if (Array.isArray(content)) {
       for (const part of content) {
         if (part?.type === "text") {
@@ -927,6 +928,13 @@
           contentNode.appendChild(image);
         }
       }
+    } else if (role === "assistant") {
+      markdownNode = document.createElement("div");
+      markdownNode.className = "chat-markdown";
+      contentNode.appendChild(markdownNode);
+      const renderer = window.betterVRAMdMarkdownRenderer;
+      if (renderer) renderer.render(markdownNode, content);
+      else markdownNode.textContent = content == null ? "" : String(content);
     } else {
       contentNode.textContent = content == null ? "" : String(content);
     }
@@ -936,7 +944,7 @@
         "chat-interruption");
     }
     area.scrollTop = area.scrollHeight;
-    return {contentNode, thinkingNode};
+    return {contentNode, markdownNode: markdownNode || contentNode, thinkingNode};
   }
 
   function readImageAsDataUrl(file) {
@@ -1322,8 +1330,11 @@
     contextNote.textContent = contextWarnings.join(" ");
     appendMessage("user", userContent);
     const assistantNodes = appendMessage("assistant", "");
-    const assistantContent = assistantNodes.contentNode;
+    const assistantContent = assistantNodes.markdownNode;
     const thinkingContent = assistantNodes.thinkingNode;
+    const streamedMarkdownRenderer = window.betterVRAMdMarkdownRenderer
+      ? window.betterVRAMdMarkdownRenderer.createStreamRenderer(assistantContent)
+      : null;
     let streamedAnswer = "";
     let streamedThinking = "";
     input.value = "";
@@ -1400,7 +1411,8 @@
         top_p: topP,
       }, controller?.signal, (token) => {
         streamedAnswer += token;
-        assistantContent.textContent = streamedAnswer;
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.update(streamedAnswer);
+        else assistantContent.textContent = streamedAnswer;
         const area = byId("chat-messages");
         area.scrollTop = area.scrollHeight;
       }, (channel, token) => {
@@ -1415,6 +1427,7 @@
         area.scrollTop = area.scrollHeight;
       });
 
+      if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(streamedAnswer);
       if (thinkingContent && streamedThinking) {
         thinkingContent.parentElement.open = false;
       }
@@ -1435,18 +1448,22 @@
       chatOmittedMessageCount = previousOmitted;
       const cancelled = Boolean(activeChatAbortController?.signal.aborted);
       if (cancelled) {
-        assistantContent.textContent = streamedAnswer
+        const cancelledAnswer = streamedAnswer
           ? streamedAnswer + "\n\n[Generation cancelled]"
           : "Generation cancelled.";
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(cancelledAnswer);
+        else assistantContent.textContent = cancelledAnswer;
         if (thinkingContent && streamedThinking) {
           thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
           thinkingContent.parentElement.hidden = false;
         }
         notice("Generation cancelled. Worker cleanup continues under manager control.");
       } else {
-        assistantContent.textContent = streamedAnswer
+        const interruptedAnswer = streamedAnswer
           ? streamedAnswer + "\n\n[Generation interrupted: " + formatError(error) + "]"
           : "Request failed: " + formatError(error);
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(interruptedAnswer);
+        else assistantContent.textContent = interruptedAnswer;
         if (thinkingContent && streamedThinking) {
           thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
           thinkingContent.parentElement.hidden = false;
