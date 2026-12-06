@@ -261,3 +261,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Verified the mock loaded state disables projector editing and exposes Unload; the mock unloaded state restores projector availability.
 - Combined browser check passed for projector set/clear/cancel, 50 + 5 request-history pagination, and mock load/unload transitions.
 - This validates dashboard controls and request construction only. It does not validate real worker startup, model loading, wake/switch/recovery, or inference; no model or GPU was used.
+
+
+## 2026-12-06 — Cached-mapping projector control guard
+
+- Backend lifecycle review confirmed projector association changes are rejected while a model remains in the RAM mapping cache, even when no active worker is reported.
+- Updated the dashboard disabled-state guard to include `model.cached` and `model.worker_retained`, matching the lifecycle safety contract.
+- Added a dashboard regression assertion and verified in headless Chrome that a cached-only model with no active worker still has projector editing disabled.
+- Dashboard feedback tests: **4 passed**; browser mock acceptance passed for cached-mapping gating, projector set/clear/cancel, and request-history pagination. No model was loaded, no inference was run, and no GPU operation was performed.
+- Implementation commits: `5b56a33` and `f4ed9bd`.
