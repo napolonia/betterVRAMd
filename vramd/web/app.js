@@ -12,6 +12,7 @@
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
+  let configLocked = false;
   let discoveryDirectoryDirty = false;
   let discoveryInProgress = false;
   let discoveryInitialScanDone = false;
@@ -332,11 +333,28 @@
     return button;
   }
 
-  function renderBudget(budget) {
+  function renderBudget(budget, config = {}) {
     byId("ram-budget").textContent = "Safe allocation budget " + mb(budget.allocatable_ram_mb);
     byId("vram-budget").textContent = budget.gpu_allowed
       ? "Safe allocation budget " + mb(budget.allocatable_vram_mb)
       : "Safe GPU allocation unavailable";
+
+    const detail = byId("vram-budget-detail");
+    if (!detail) return;
+    if (!config.gpu_enabled || number(budget.total_vram_mb) <= 0) {
+      detail.textContent = "GPU use is disabled or no supported GPU is currently available.";
+      return;
+    }
+    const free = Math.max(0, number(budget.available_vram_mb));
+    const cap = Math.max(0, number(config.max_vram_mb));
+    const freeReserve = Math.max(0, number(config.minimum_free_vram_mb));
+    const runtimeReserve = Math.max(0, number(config.runtime_overhead_reserve_mb));
+    detail.textContent =
+      "Effective budget = max(0, min(" + mb(cap) + " configured cap, "
+      + mb(free) + " currently free − " + mb(freeReserve)
+      + " free-VRAM reserve) − " + mb(runtimeReserve)
+      + " runtime headroom) = " + mb(budget.allocatable_vram_mb)
+      + ". Reduce the user-controlled reserves or raise the cap to request more GPU use; device, driver, allocator, model placement and unestimated runtime allocations remain real limits.";
   }
 
   function renderModels(models, status = {}) {
@@ -592,6 +610,7 @@
       byId("config-max-ram").value = config.max_ram_mb ?? 4096;
       byId("config-memory-reserve").value = config.memory_reserve_mb ?? 2048;
       byId("config-runtime-reserve").value = config.runtime_overhead_reserve_mb ?? 512;
+      byId("config-estimate-safety-multiplier").value = config.estimate_safety_multiplier ?? 1.15;
       byId("config-retained-workers").value = config.max_retained_sleeping_workers ?? 2;
       byId("config-startup-timeout").value = config.worker_startup_timeout_seconds ?? 60;
       byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
@@ -604,6 +623,7 @@
       || Number(status.cached_models || 0) > 0
       || workerState !== "unloaded" || queue.queued || queue.running
     );
+    configLocked = locked;
     for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
     byId("config-lock-note").textContent = locked
       ? "Stop the worker, unload active and retained sleeping workers, release cached mappings, and clear queued/running requests before editing worker settings."
@@ -833,7 +853,7 @@
       chatContextSize = Math.max(512, number(config.context_size) || 2048);
       renderStatus(status);
       renderResources(resources);
-      renderBudget(budget);
+      renderBudget(budget, config);
       renderModels(models.data || [], status);
       const newestRequests = requests.data || [];
       requestRows = window.mergeRequestHistory(requestRows, newestRequests);
@@ -1069,9 +1089,13 @@
 
   byId("refresh-button").addEventListener("click", () => refresh());
 
-  byId("config-form").addEventListener("input", () => { configDirty = true; });
+  byId("config-form").addEventListener("input", () => {
+    configDirty = true;
+    byId("config-apply-status").textContent = "Changes pending. Apply to use them for future model loads; settings remain session-only.";
+  });
   byId("config-form").addEventListener("change", (event) => {
     configDirty = true;
+    byId("config-apply-status").textContent = "Changes pending. Apply to use them for future model loads; settings remain session-only.";
     if (event.target.id === "config-gpu-offload") {
       byId("config-gpu-ratio-wrap").hidden = event.target.value !== "ratio";
     }
@@ -1088,21 +1112,30 @@
       max_ram_mb: Number(byId("config-max-ram").value),
       memory_reserve_mb: Number(byId("config-memory-reserve").value),
       runtime_overhead_reserve_mb: Number(byId("config-runtime-reserve").value),
+      estimate_safety_multiplier: Number(byId("config-estimate-safety-multiplier").value),
       max_retained_sleeping_workers: Number(byId("config-retained-workers").value),
       worker_startup_timeout_seconds: Number(byId("config-startup-timeout").value),
       worker_request_timeout_seconds: Number(byId("config-request-timeout").value),
     };
     const button = byId("config-save");
+    const originalLabel = button.textContent;
     button.disabled = true;
+    button.textContent = "Applying…";
+    byId("config-apply-status").textContent = "Applying session-only settings…";
     try {
       await api("/v1/config", { method: "PATCH", body: JSON.stringify(settings) });
       configDirty = false;
-      notice("Runtime settings updated for this session.");
+      byId("config-apply-status").textContent =
+        "Applied for this session. Changes affect future model loads and are not saved to config/default.toml.";
+      notice("");
       await refresh(true);
     } catch (error) {
+      byId("config-apply-status").textContent =
+        "Apply failed: " + (formatError(error) || "The settings were not changed.");
       notice(error);
     } finally {
-      button.disabled = false;
+      button.textContent = originalLabel;
+      button.disabled = configLocked;
     }
   });
 
