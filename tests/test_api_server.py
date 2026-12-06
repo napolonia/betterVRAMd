@@ -50,6 +50,10 @@ class FakeManager:
     def get_resource_budget(self):
         return {"max_ram_mb": 4096, "max_vram_mb": 1800}
 
+    def discover_models(self, directory=None):
+        self.discovered_directory = directory
+        return [{"name": "demo", "filename": "demo.gguf", "path": "/models/demo.gguf", "size_bytes": 1234, "mmproj_path": None, "registered": False}]
+
     def list_models(self):
         return [{
             "name": "demo",
@@ -1678,3 +1682,25 @@ def test_chat_completion_sse_keeps_reasoning_and_answer_deltas_separate(api_serv
     assert {"reasoning_content": "model reasoning"} in deltas
     assert {"content": "final answer"} in deltas
     assert manager.run_calls[0]["thinking"] is True
+
+
+def test_model_discovery_endpoint_lists_candidates_without_registering(api_server):
+    manager, _, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/discover?directory=%2Ftmp%2Fmodel%20files"
+    )
+
+    assert status == 200
+    assert payload["data"][0]["filename"] == "demo.gguf"
+    assert manager.discovered_directory == "/tmp/model files"
+    assert "register_model" not in manager.__dict__
+
+
+def test_model_discovery_endpoint_rejects_multiple_directory_values(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/models/discover?directory=%2Fone&directory=%2Ftwo"
+    )
+
+    assert status == 400
+    assert "at most one" in payload["error"]["message"]
