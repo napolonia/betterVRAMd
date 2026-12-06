@@ -163,11 +163,12 @@ class VRAMdManager:
     @property
     def attachment_store(self) -> AttachmentStore:
         """Return the lazily initialized managed image attachment store."""
+        database = self.conversation_database
         with self._conversation_database_lock:
             if self._attachment_store is None:
                 self._attachment_store = AttachmentStore(
                     self.config.attachment_directory,
-                    self.conversation_database,
+                    database,
                 )
             return self._attachment_store
 
