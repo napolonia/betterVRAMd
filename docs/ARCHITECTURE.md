@@ -296,3 +296,16 @@ The browser UI is a client of the betterVRAMd application API and manager. Its a
 The first shell implementation must preserve existing controls and DOM/request state while switching workspace destinations. The browser remains a client of the API and must not launch workers or bypass manager-owned lifecycle, scheduling, resource admission, or cancellation.
 
 Conversation persistence, a local file library/retrieval, and permissioned tool execution remain separate later phases. The full phased plan and acceptance criteria are maintained in [ROADMAP.md](ROADMAP.md#priority-5--chat-first-local-webui-workspace).
+
+
+## 14. Composer controls, settings presentation, and model discovery
+
+- Thinking is a compact composer-level control, shown only when the selected model's capability metadata permits the per-request toggle.
+- Tools are presented in a composer menu, but the menu must reflect actual backend tool availability. Until permissioned model-to-tool execution is implemented, show an explicit unavailable/empty state rather than a working-looking toggle.
+- Settings use vertically stacked rows with a setting name, concise explanatory copy, and its control. Existing runtime-only scope, request/worker locks, validation, and API boundaries remain authoritative.
+- The configured `model_directory` is the default source for GGUF discovery. The Models view can request a scan and show selectable main GGUF files; associated `mmproj` files are metadata/associations, not independent models.
+- Users may explicitly enter another directory and request a scan. The API validates the directory and returns only supported model-file metadata. Discovery never registers or loads a model by itself; the user explicitly selects a discovered file to register.
+- Keep manual full-path registration as an advanced fallback.
+- A session-only API update must not silently persist path settings. Changing the default model directory or retaining additional discovery directories requires an explicit persistent-configuration contract.
+
+The browser remains a local API client and never receives unrestricted filesystem access. Directory scanning is performed by the backend only for an explicitly supplied/configured directory.
