@@ -463,8 +463,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 ## 2026-12-06 — Initial persistent conversation API
 
-- Added authenticated-by-existing-API-policy endpoints for paginated conversation listing, conversation retrieval, creation, title updates, deletion, and user-message append.
-- User-message append accepts a client-generated message ID so retries with identical content return the existing durable message instead of creating duplicates; conflicting reuse is rejected by the database layer.
-- Conversation deletion is routed through `AttachmentStore` so database rows and associated binary files are cleaned up together.
-- Added mock HTTP tests for CRUD, idempotent append, invalid roles, and missing conversations. These API tests have not yet been run locally.
-- Durable user-message-to-scheduler submission/completion tracking, attachment upload/read routes, and Chat/sidebar integration remain the next stages. No model load, inference or GPU operation is required.
+- Added endpoints under the existing API authentication policy for paginated listing, retrieval, creation, title updates, deletion, and idempotent user-message append. Conversation deletion uses `AttachmentStore` so associated files are cleaned up.
+- User validation on 2026-12-06: database + attachment suites **33 passed**; combined CRUD API and existing API server suite **163 passed**; Python compileall passed.
+
+## 2026-12-06 — Persistent text-turn submission and outcome capture
+
+- Added `POST /v1/conversations/{id}/turns` for text-only conversation turns. The user message is committed before scheduler submission, and its durable message ID is linked to the independent scheduler request ID.
+- Client-generated message IDs make retries idempotent. Reusing an ID with different content returns a conflict rather than silently reusing the earlier turn.
+- The API queue worker now writes the terminal assistant result to the conversation after execution. Failed and cancelled requests are retained as structured assistant outcome records, including any partial text/reasoning available from the scheduler result.
+- Added focused tests for durable submission, duplicate retries, conflicting client IDs, and terminal assistant persistence. These latest changes await local validation.
+- Scope limitation: this first turn endpoint accepts text-only history. Managed attachment HTTP transport and multimodal conversation turns remain separate work. In-flight turn reconciliation after an application crash/restart is not yet implemented. No model load, inference or GPU operation is required for the focused tests.
