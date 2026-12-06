@@ -326,3 +326,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Explicitly prohibited presenting scheduler/request diagnostics as conversation history. Until conversation persistence exists, New chat uses the current in-memory reset and History must show an honest empty/coming-soon state.
 - Updated Priority 5 implementation order and phase-1 acceptance. Tools/Plugins and Library remain future destinations/placeholders, not claims of implemented execution or retrieval.
 - Documentation decision only at this point; source implementation and validation are recorded separately. No model was loaded, no inference was run, and no GPU operation occurred.
+
+## 2026-12-06 — Chat-first WebUI shell implementation
+
+- Replaced the horizontal dashboard navigation with a persistent left sidebar containing New chat, an honest not-yet-available saved-history area, Current chat, Models, Monitoring, Tools/Plugins, Library, and Settings.
+- Made Chat the default primary workspace. Existing Models, Monitoring, and Settings content remains available as temporary main-workspace destinations; Tools/Plugins and Library display explicit future-state descriptions.
+- Moved “Model Operations, without the guesswork.” into the top bar and placed API connectivity, application state/version, active model/lifecycle state, and queue summary alongside it.
+- Added a guarded New chat action using the existing in-memory reset, desktop sidebar collapse, and a mobile navigation drawer. Existing chat/model/monitoring/settings controls remain in the document.
+- Added a focused source-regression test. Static GitHub source inspection found no duplicate HTML IDs, matching navigation targets and panels, balanced section/main/div tags, and preserved key control IDs.
+- The focused Python test and browser acceptance have not been run; Commander was unavailable for this source-only implementation. No model was loaded, no inference was run, and no GPU operation occurred.
+- Implementation commits: ae81d9e (HTML), 7b6b3f2 (navigation behavior), 4084c34 (styles), and ab7e80d (regression test).
