@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** 843b0cb (includes immediate Inspect/Estimate progress feedback; focused test pending) (branch vmm-sleep-wake; includes composer controls, explanatory Settings rows, recursive backend GGUF discovery, and the chat-first sidebar/top-bar shell)
+**betterVRAMd source baseline reviewed:** da3dc81 (includes safe unload of quarantined retained workers before replacement after WAKE failure; focused regression test authored, execution pending) (branch vmm-sleep-wake; includes composer controls, explanatory Settings rows, recursive backend GGUF discovery, and the chat-first sidebar/top-bar shell)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
