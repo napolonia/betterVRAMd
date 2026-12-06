@@ -306,3 +306,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 
 - User pulled through `daf8c36` and reran `tests/test_api_server.py`: **122 passed in 61.66s**.
 - Confirms the resolved default model is reused for streaming inference and response metadata; no second manager-side default lookup is requested by the API.
+
+
+### Streaming default-model validation guard — 2026-12-06
+
+- Streaming completions now validate the resolved model name as a non-empty string before sending SSE headers, matching the non-streaming path.
+- Added regression coverage for both `None` and an empty default-model value; each must return a normal HTTP 400 response without starting inference.
+- Implementation commit `4c5be22`; tests commit `ecdd329`. Local API-suite validation is pending.
+- No model load or GPU activity is required for validation.
