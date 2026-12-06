@@ -188,6 +188,21 @@ def test_dashboard_inspect_and_estimate_replace_stale_results_with_progress():
 
 
 
+
+def test_dashboard_config_lock_matches_retained_worker_and_mapping_guards():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    lock_start = app.index('const locked = Boolean(', app.index('function renderConfig('))
+    lock_end = app.index(');', lock_start)
+    lock = app[lock_start:lock_end]
+    assert "status.worker_tracked" in lock
+    assert "status.retained_models" in lock
+    assert "status.cached_models" in lock
+    assert "workerState !== \\"unloaded\\"" in lock
+    assert "queue.queued || queue.running" in lock
+
 def test_dashboard_operation_notices_use_shared_actionable_error_guidance():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
