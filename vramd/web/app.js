@@ -156,13 +156,21 @@
     const headers = { "Accept": "application/json", ...(options.headers || {}) };
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
     if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
-    const response = await fetch(path, { ...options, headers });
+    const errors = window.betterVRAMdErrors;
+    let response;
+    try {
+      response = await fetch(path, { ...options, headers });
+    } catch (error) {
+      throw errors ? errors.normalize(error) : error;
+    }
     const text = await response.text();
     let payload = {};
     try { payload = text ? JSON.parse(text) : {}; }
-    catch { throw new Error("The API returned an invalid response."); }
+    catch { throw errors ? errors.malformedResponse() : new Error("The API returned an invalid response."); }
     if (!response.ok) {
-      throw new Error(payload?.error?.message || ("HTTP " + response.status));
+      throw errors
+        ? errors.fromResponse(response.status, payload)
+        : new Error(payload?.error?.message || ("HTTP " + response.status));
     }
     return payload;
   }
