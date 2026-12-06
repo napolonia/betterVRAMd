@@ -235,3 +235,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Node request-history suite: **9 passed**. Dashboard and request-history JavaScript syntax checks passed.
 - No model was loaded, no inference was run, and no GPU operation was performed.
 - GitHub implementation commit: `e52a230`.
+
+
+## 2026-12-06 — Stable request-history pagination ordering
+
+- Aligned the API request-history sort with the browser's ordering contract: descending `created_at`, then descending `request_id` for timestamp ties.
+- Added an API regression test that checks both pages of a tied-timestamp result set, ensuring deterministic page boundaries.
+- Commander pull and targeted API pagination tests: **7 passed, 90 deselected**.
+- No model was loaded, no inference was run, and no GPU operation was performed.
+- Implementation commits: `1e93e73` (API ordering) and `6bad73c` (regression test).
