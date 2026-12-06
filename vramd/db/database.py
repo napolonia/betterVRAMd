@@ -591,12 +591,23 @@ class ConversationDatabase:
             connection.commit()
         return cursor.rowcount == 1
 
-    def delete_conversation(self, conversation_id: str) -> bool:
+    def delete_conversation_with_attachments(
+        self, conversation_id: str
+    ) -> tuple[bool, list[dict[str, Any]]]:
+        """Delete a conversation and atomically return its attachment metadata."""
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                "SELECT * FROM attachments WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchall()
             cursor = connection.execute(
                 "DELETE FROM conversations WHERE id = ?",
                 (conversation_id,),
             )
             connection.commit()
-        return cursor.rowcount == 1
+        return cursor.rowcount == 1, [self._attachment(row) for row in rows]
+
+    def delete_conversation(self, conversation_id: str) -> bool:
+        deleted, _ = self.delete_conversation_with_attachments(conversation_id)
+        return deleted
