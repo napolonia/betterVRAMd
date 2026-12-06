@@ -336,3 +336,4 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a focused source-regression test. Static GitHub source inspection found no duplicate HTML IDs, matching navigation targets and panels, balanced section/main/div tags, and preserved key control IDs.
 - The focused Python test and browser acceptance have not been run; Commander was unavailable for this source-only implementation. No model was loaded, no inference was run, and no GPU operation occurred.
 - Implementation commits: ae81d9e (HTML), 7b6b3f2 (navigation behavior), 4084c34 (styles), and ab7e80d (regression test).
+- Follow-up commits: b4a0451 (place the current in-memory chat under History), 422d0b8 (history entry styling), and 77c3330 (history placement regression assertions).
