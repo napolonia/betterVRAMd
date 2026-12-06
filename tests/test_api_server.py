@@ -202,6 +202,49 @@ def test_health_and_status_endpoints(api_server):
     assert request_json(base + "/v1/status") == (200, manager.status)
 
 
+def test_model_load_progress_can_be_polled_while_load_request_is_running(api_server):
+    manager, _, base = api_server
+    entered = threading.Event()
+    release = threading.Event()
+    response = {}
+
+    def blocking_load(name=None, gpu=None, force=False, progress_callback=None):
+        if callable(progress_callback):
+            progress_callback("loading_model", "Waiting for llama.cpp model readiness.")
+        entered.set()
+        release.wait(timeout=2)
+        return name
+
+    manager.load_model = blocking_load
+
+    def submit_load():
+        response["result"] = request_json(
+            base + "/v1/models/load",
+            method="POST",
+            payload={"name": "demo"},
+        )
+
+    thread = threading.Thread(target=submit_load)
+    thread.start()
+    try:
+        assert entered.wait(timeout=2)
+        status, payload = request_json(base + "/v1/models/load/status")
+        assert status == 200
+        assert payload["data"]["status"] == "running"
+        assert payload["data"]["stage"] == "loading_model"
+        assert payload["data"]["model"] == "demo"
+        assert "readiness" in payload["data"]["message"]
+    finally:
+        release.set()
+        thread.join(timeout=3)
+
+    assert not thread.is_alive()
+    assert response["result"] == (200, {"loaded_model": "demo"})
+    status, payload = request_json(base + "/v1/models/load/status")
+    assert payload["data"]["status"] == "completed"
+    assert payload["data"]["stage"] == "ready"
+
+
 def test_request_id_is_returned_and_propagated_to_error_payload(api_server):
     _, _, base = api_server
 
