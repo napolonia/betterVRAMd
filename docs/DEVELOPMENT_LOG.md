@@ -490,3 +490,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - API startup now reconciles these turns against the manager's in-memory scheduler snapshot: queued/running requests remain pending, terminal requests have their assistant result persisted, and requests absent after restart receive a durable `interrupted` outcome.
 - Added mock API regression coverage for orphaned, still-queued, and already-completed requests. Local validation is pending.
 - This is metadata/state recovery only; it does not automatically resubmit inference or load a model. No model was loaded, no inference was run, and no GPU operation occurred.
+
+
+## 2026-12-06 — Fix API startup when conversation storage is unavailable
+
+- Follow-up to restart reconciliation: API startup now treats conversation persistence as optional and skips reconciliation when the manager does not expose `conversation_database`.
+- This preserves compatibility with lightweight managers and integrations that use the HTTP API without persistent conversation storage.
+- Regression was identified from the user's local `test_api_server.py` run; the fix is committed but awaits local revalidation.
