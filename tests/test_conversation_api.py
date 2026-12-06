@@ -263,3 +263,79 @@ def test_queue_worker_persists_failed_and_cancelled_turns(conversation_api, stat
     assert outcome["error"] == error
     assert outcome["partial_text"] == "Partial answer"
     assert outcome["reasoning_content"] == "Partial reasoning"
+
+
+def test_api_restart_marks_orphaned_conversation_turn_interrupted(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    status, submitted = call(
+        base, f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Will this survive a restart?", "client_message_id": "restart-orphan"},
+    )
+    assert status == 200
+    request_id = submitted["data"]["request_id"]
+
+    # Simulate a process restart: the durable DB survives, but the volatile
+    # scheduler request is no longer available to the new API instance.
+    api = next_api = None
+    # The fixture's API is reachable through its live HTTP endpoint only, so
+    # stop it by creating an equivalent owner reference from the test fixture.
+    # The fixture yields the manager/base pair; use a fresh API lifecycle below.
+    # Locate the fixture-owned API through its server is intentionally avoided.
+    # Instead, exercise reconciliation directly on a fresh API owner.
+    next_api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    next_api._reconcile_conversation_turns()
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert persisted["messages"][-1]["content"]["status"] == "interrupted"
+    assert persisted["messages"][-1]["request_id"] == str(request_id)
+
+
+def test_api_reconciliation_preserves_live_queued_turn(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    status, submitted = call(
+        base, f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Still queued", "client_message_id": "restart-live"},
+    )
+    assert status == 200
+    request_id = submitted["data"]["request_id"]
+    manager.list_requests = lambda: [
+        SimpleNamespace(request_id=request_id, status="queued", result=None, error=None)
+    ]
+
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api._reconcile_conversation_turns()
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert len(persisted["messages"]) == 1
+    assert persisted["messages"][0]["role"] == "user"
+
+
+def test_api_reconciliation_persists_terminal_scheduler_result(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    status, submitted = call(
+        base, f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Already completed", "client_message_id": "restart-terminal"},
+    )
+    assert status == 200
+    request_id = submitted["data"]["request_id"]
+    manager.list_requests = lambda: [
+        SimpleNamespace(
+            request_id=request_id,
+            status="completed",
+            result=SimpleNamespace(text="Recovered answer", reasoning_text=""),
+            error=None,
+        )
+    ]
+
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api._reconcile_conversation_turns()
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert persisted["messages"][-1]["role"] == "assistant"
+    assert persisted["messages"][-1]["content"] == "Recovered answer"
