@@ -174,7 +174,7 @@ These are deliberate follow-up tasks after the current core lifecycle, inference
 
 ### Dashboard operation feedback
 
-Inspect and Estimate now replace the previous detail panel immediately with an operation-specific progress state before the API request starts. The panel then renders the new result or an error. Focused test execution is pending.
+Inspect and Estimate now replace the previous detail panel immediately with an operation-specific progress state before the API request starts. The panel then renders the new result or an error. The regression test `test_dashboard_inspect_and_estimate_actions_show_progress_and_inline_errors` passed as part of the 2026-12-06 focused dashboard/API/registry run (**137 passed in 50.77s**); `node --check vramd/web/app.js` also passed.
 
 ### Centralized, actionable error messages
 
