@@ -90,3 +90,17 @@ def test_runtime_config_update_rejects_queued_requests(manager, monkeypatch):
 
     with pytest.raises(RuntimeError, match="queued or running"):
         manager.update_config({"threads": 8})
+
+
+def test_estimate_safety_multiplier_is_runtime_editable_and_propagated(manager):
+    updated = manager.update_config({"estimate_safety_multiplier": 1.0})
+
+    assert updated["estimate_safety_multiplier"] == 1.0
+    assert manager.config.estimate_safety_multiplier == 1.0
+    assert manager.memory_estimator.safety_margin == 1.0
+
+    with pytest.raises(ValueError, match="estimate_safety_multiplier"):
+        manager.update_config({"estimate_safety_multiplier": 0.99})
+
+    assert manager.config.estimate_safety_multiplier == 1.0
+    assert manager.memory_estimator.safety_margin == 1.0
