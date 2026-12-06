@@ -141,6 +141,16 @@
   }
 
   const byId = (id) => document.getElementById(id);
+
+  function resizeChatInput() {
+    const input = byId("chat-input");
+    if (!input) return;
+    const maxHeight = Number.parseFloat(window.getComputedStyle(input).maxHeight) || 220;
+    input.style.height = "auto";
+    input.style.height = Math.min(Math.max(input.scrollHeight, 56), maxHeight) + "px";
+    input.style.overflowY = input.scrollHeight > maxHeight ? "auto" : "hidden";
+  }
+
   const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
   const mb = (value) => {
     const n = number(value);
@@ -1438,6 +1448,9 @@
     activeChatAbortController.abort();
   });
 
+  byId("chat-input").addEventListener("input", resizeChatInput);
+  resizeChatInput();
+
   byId("chat-input").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();
@@ -1489,6 +1502,7 @@
     let streamedAnswer = "";
     let streamedThinking = "";
     input.value = "";
+    resizeChatInput();
     const sendButton = byId("send-button");
     const modelPicker = byId("chat-model");
     const clearButton = byId("clear-chat");
@@ -1496,7 +1510,7 @@
     const imageInput = byId("chat-image-input");
     const chatStatus = byId("chat-status");
     sendButton.disabled = true;
-    sendButton.textContent = "Generating…";
+    sendButton.textContent = "Working…";
     input.disabled = true;
     modelPicker.disabled = true;
     clearButton.disabled = true;
