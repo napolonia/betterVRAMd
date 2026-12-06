@@ -1,18 +1,18 @@
 # Configuration reference
 
-This document describes the committed defaults in \`config/default.toml\` and the corresponding \`VRAMdConfig\` fields in \`vramd/core/config.py\`.
+This document describes the committed defaults in `config/default.toml` and the corresponding `VRAMdConfig` fields in `vramd/core/config.py`.
 
 The TOML file is the default configuration source. Environment variables override TOML values. Runtime session configuration updates are a separate mechanism: they are allowlisted, validated, require an idle lifecycle, and are not written back to the TOML file.
 
-> The local Commander checkout currently has an uncommitted change setting \`api.enabled = true\`. The committed feature-branch default remains \`false\` until that local change is reconciled and committed.
+> The local Commander checkout currently has an uncommitted change setting `api.enabled = true`. The committed feature-branch default remains `false` until that local change is reconciled and committed.
 
 ## Configuration loading
 
-- Default file: \`config/default.toml\`.
-- Path values are expanded with \`Path.expanduser()\`.
+- Default file: `config/default.toml`.
+- Path values are expanded with `Path.expanduser()`.
 - Unknown TOML keys are ignored by the current Pydantic configuration model.
 - Environment variables are applied after TOML and therefore take precedence.
-- Environment variable names are generated from the Python field name: \`VRAMD_<FIELD_NAME_IN_UPPERCASE>\`. This uses the Python field name, not necessarily the TOML key.
+- Environment variable names are generated from the Python field name: `VRAMD_<FIELD_NAME_IN_UPPERCASE>`. This uses the Python field name, not necessarily the TOML key.
 
 Examples:
 
@@ -27,41 +27,41 @@ VRAMD_GPU_OFFLOAD=0.5
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| \`application.name\` | \`app_name\` | \`betterVRAMd\` | Application name. |
-| \`application.version\` | \`version\` | \`0.1.0\` | Application version. |
-| \`application.interface\` | \`interface\` | \`cli\` | \`cli\` or \`gui\`. |
-| \`application.log_level\` | \`log_level\` | \`INFO\` | Logging level. |
-| \`application.debug\` | \`debug\` | \`false\` | Enables debug behavior/logging. |
-| \`paths.project_root\` | \`project_root\` | \`~/projects/betterVRAMd\` | Application checkout. |
-| \`paths.model_directory\` | \`model_directory\` | \`~/models-tmp\` | Default model discovery/registration directory. |
-| \`paths.cache_directory\` | \`cache_directory\` | \`~/.cache/vramd\` | Application cache directory. |
-| \`paths.log_directory\` | \`log_directory\` | \`~/.local/share/vramd/logs\` | Application and worker logs. |
-| \`paths.registry_file\` | \`registry_file\` | \`~/.local/share/vramd/models.json\` | Persistent model registry. |
-| \\`paths.conversation_database_file\\` | \\`conversation_database_file\\` | \\`~/.local/share/vramd/conversations.sqlite3\\` | SQLite database for persistent chat conversations and messages. |\n| \`paths.runtime_directory\` | \`runtime_directory\` | \`/tmp/vramd\` | Runtime files. |
-| \`paths.config_directory\` | \`config_directory\` | \`~/projects/betterVRAMd/config\` | Configuration directory. |
-| \`paths.llama_cpp_directory\` | \`llama_cpp_directory\` | \`~/llama.cpp\` | Custom llama.cpp checkout. |
-| \`paths.llama_cli\` | \`llama_cli\` | \`~/llama.cpp/build-cuda/bin/llama-cli\` | Optional CLI executable path. |
-| \`paths.llama_server\` | \`llama_server\` | \`~/llama.cpp/build-cuda/bin/llama-server\` | Managed worker executable. |
-| Optional \`paths.llama_fit_params\` | \`llama_fit_params\` | unset | Optional estimate-only helper executable. |
+| `application.name` | `app_name` | `betterVRAMd` | Application name. |
+| `application.version` | `version` | `0.1.0` | Application version. |
+| `application.interface` | `interface` | `cli` | `cli` or `gui`. |
+| `application.log_level` | `log_level` | `INFO` | Logging level. |
+| `application.debug` | `debug` | `false` | Enables debug behavior/logging. |
+| `paths.project_root` | `project_root` | `~/projects/betterVRAMd` | Application checkout. |
+| `paths.model_directory` | `model_directory` | `~/models-tmp` | Default model discovery/registration directory. |
+| `paths.cache_directory` | `cache_directory` | `~/.cache/vramd` | Application cache directory. |
+| `paths.log_directory` | `log_directory` | `~/.local/share/vramd/logs` | Application and worker logs. |
+| `paths.registry_file` | `registry_file` | `~/.local/share/vramd/models.json` | Persistent model registry. |
+| \`paths.conversation_database_file\` | \`conversation_database_file\` | \`~/.local/share/vramd/conversations.sqlite3\` | SQLite database for persistent chat conversations and messages. |\n| `paths.runtime_directory` | `runtime_directory` | `/tmp/vramd` | Runtime files. |
+| `paths.config_directory` | `config_directory` | `~/projects/betterVRAMd/config` | Configuration directory. |
+| `paths.llama_cpp_directory` | `llama_cpp_directory` | `~/llama.cpp` | Custom llama.cpp checkout. |
+| `paths.llama_cli` | `llama_cli` | `~/llama.cpp/build-cuda/bin/llama-cli` | Optional CLI executable path. |
+| `paths.llama_server` | `llama_server` | `~/llama.cpp/build-cuda/bin/llama-server` | Managed worker executable. |
+| Optional `paths.llama_fit_params` | `llama_fit_params` | unset | Optional estimate-only helper executable. |
 
 ## GPU and system memory
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| \`gpu.enabled\` | \`gpu_enabled\` | \`true\` | Enables GPU monitoring/use. |
-| \`gpu.device_index\` | \`device_index\` | \`0\` | Selected CUDA/NVML device index. |
-| \`gpu.max_vram_mb\` | \`max_vram_mb\` | \`1800\` | Configured maximum managed VRAM budget. |
-| \`gpu.monitor_interval_seconds\` | \`monitor_interval_seconds\` | \`1\` | GPU monitoring interval. |
-| \`gpu.verify_memory_release\` | \`verify_memory_release\` | \`true\` | Enables post-release memory verification where available. |
-| \`gpu.automatic_budget\` | \`automatic_budget\` | \`true\` | Calculates available budget from current measurements and limits. |
-| \`gpu.minimum_free_vram_mb\` | \`minimum_free_vram_mb\` | \`512\` | Minimum free VRAM reserve. |
-| \`memory.max_ram_mb\` | \`max_ram_mb\` | \`4096\` | Maximum managed RAM budget. |
-| \`memory.reserve_mb\` | \`memory_reserve_mb\` | \`2048\` | Host RAM reserve that should remain available. |
-| \`memory.runtime_overhead_reserve_mb\` | \`runtime_overhead_reserve_mb\` | \`512\` | User-selected headroom subtracted from both RAM and VRAM budgets. It is not a measurement of actual runtime allocations. |
-| \`memory.estimate_safety_multiplier\` | \`estimate_safety_multiplier\` | \`1.15\` | Multiplies betterVRAMd's own estimated weights, KV, recurrent state and auxiliary memory. 1.15 adds 15%; 1.0 disables this estimate margin. It does not account for runtime buffers/graph workspace. |
-| \`memory.warm_cache_enabled\` | \`warm_cache_enabled\` | \`true\` | Allows optional model-file page warming where implemented. It does not guarantee residency. |
-| \`memory.allow_memory_locking\` | \`allow_memory_locking\` | \`false\` | Memory locking remains disabled by default. |
-| \`memory.cache_strategy\` | \`cache_strategy\` | \`mmap\` | Model-file mapping strategy. Current default is read-only mmap. |
+| `gpu.enabled` | `gpu_enabled` | `true` | Enables GPU monitoring/use. |
+| `gpu.device_index` | `device_index` | `0` | Selected CUDA/NVML device index. |
+| `gpu.max_vram_mb` | `max_vram_mb` | `1800` | Configured maximum managed VRAM budget. |
+| `gpu.monitor_interval_seconds` | `monitor_interval_seconds` | `1` | GPU monitoring interval. |
+| `gpu.verify_memory_release` | `verify_memory_release` | `true` | Enables post-release memory verification where available. |
+| `gpu.automatic_budget` | `automatic_budget` | `true` | Calculates available budget from current measurements and limits. |
+| `gpu.minimum_free_vram_mb` | `minimum_free_vram_mb` | `512` | Minimum free VRAM reserve. |
+| `memory.max_ram_mb` | `max_ram_mb` | `4096` | Maximum managed RAM budget. |
+| `memory.reserve_mb` | `memory_reserve_mb` | `2048` | Host RAM reserve that should remain available. |
+| `memory.runtime_overhead_reserve_mb` | `runtime_overhead_reserve_mb` | `512` | User-selected headroom subtracted from both RAM and VRAM budgets. It is not a measurement of actual runtime allocations. |
+| `memory.estimate_safety_multiplier` | `estimate_safety_multiplier` | `1.15` | Multiplies betterVRAMd's own estimated weights, KV, recurrent state and auxiliary memory. 1.15 adds 15%; 1.0 disables this estimate margin. It does not account for runtime buffers/graph workspace. |
+| `memory.warm_cache_enabled` | `warm_cache_enabled` | `true` | Allows optional model-file page warming where implemented. It does not guarantee residency. |
+| `memory.allow_memory_locking` | `allow_memory_locking` | `false` | Memory locking remains disabled by default. |
+| `memory.cache_strategy` | `cache_strategy` | `mmap` | Model-file mapping strategy. Current default is read-only mmap. |
 
 The current VRAM admission budget is calculated as max(0, min(max_vram_mb, currently_free_vram_mb - minimum_free_vram_mb) - runtime_overhead_reserve_mb). Both minimum_free_vram_mb and runtime_overhead_reserve_mb are user-selected policy reserves; set either to zero to remove that reserve. A high max_vram_mb removes the configured cap as a practical limit, but does not override physical free memory, device/driver/allocator constraints, model placement requirements, or actual runtime allocations. The same runtime-overhead reserve is also subtracted from the RAM budget. When a requested GPU placement exceeds the available estimate budget, the selector reports the estimated RAM/VRAM requirement and the corresponding effective budget; automatic CPU fallback includes the highest attempted GPU placement's rejection reason where measurable.
 
@@ -73,18 +73,18 @@ The RAM budget is not a promise that Linux will retain file-backed pages. The ap
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| \`inference.default_backend\` | \`default_backend\` | \`llama.cpp\` | Selected inference backend. |
-| \`inference.default_mode\` | \`default_mode\` | \`hybrid\` | Default placement mode. |
-| \`inference.max_workers\` | \`max_workers\` | \`1\` | Hard constrained to one active inference worker. |
-| \`inference.max_retained_sleeping_workers\` | \`max_retained_sleeping_workers\` | \`2\` | Maximum confirmed sleeping workers retained in the pool; excess sleepers are evicted LRU. |
-| \`inference.worker_timeout_seconds\` | \`worker_timeout_seconds\` | \`300\` | General inference worker timeout. |
-| \`inference.context_size\` | \`context_size\` | \`2048\` | Default context size used for estimation/launch. |
-| \`inference.default_gpu_layers\` | \`default_gpu_layers\` | \`10\` | Legacy/default layer value; the current selector can derive placement from \`gpu_offload\`. |
-| \`inference.threads\` | \`threads\` | \`4\` | CPU thread setting. |
-| \`inference.gpu_offload\` | \`gpu_offload\` | \`auto\` | Accepts \`auto\`, \`off\`, \`max\`, or a numeric ratio from 0.0 to 1.0. |
-| \`inference.worker_startup_timeout_seconds\` | \`worker_startup_timeout_seconds\` | \`60\` | Private IPC ready-event timeout. |
-| \`inference.worker_request_timeout_seconds\` | \`worker_request_timeout_seconds\` | \`300\` | Worker command/inference request timeout. |
-| \`inference.worker_max_parallel_requests\` | \`worker_max_parallel_requests\` | \`1\` | Worker command/inference parallelism setting; the current private IPC command channel is single-flight. |
+| `inference.default_backend` | `default_backend` | `llama.cpp` | Selected inference backend. |
+| `inference.default_mode` | `default_mode` | `hybrid` | Default placement mode. |
+| `inference.max_workers` | `max_workers` | `1` | Hard constrained to one active inference worker. |
+| `inference.max_retained_sleeping_workers` | `max_retained_sleeping_workers` | `2` | Maximum confirmed sleeping workers retained in the pool; excess sleepers are evicted LRU. |
+| `inference.worker_timeout_seconds` | `worker_timeout_seconds` | `300` | General inference worker timeout. |
+| `inference.context_size` | `context_size` | `2048` | Default context size used for estimation/launch. |
+| `inference.default_gpu_layers` | `default_gpu_layers` | `10` | Legacy/default layer value; the current selector can derive placement from `gpu_offload`. |
+| `inference.threads` | `threads` | `4` | CPU thread setting. |
+| `inference.gpu_offload` | `gpu_offload` | `auto` | Accepts `auto`, `off`, `max`, or a numeric ratio from 0.0 to 1.0. |
+| `inference.worker_startup_timeout_seconds` | `worker_startup_timeout_seconds` | `60` | Private IPC ready-event timeout. |
+| `inference.worker_request_timeout_seconds` | `worker_request_timeout_seconds` | `300` | Worker command/inference request timeout. |
+| `inference.worker_max_parallel_requests` | `worker_max_parallel_requests` | `1` | Worker command/inference parallelism setting; the current private IPC command channel is single-flight. |
 
 The one-active-worker limit and retained-sleeping-worker limit are different controls. The latter does not authorize concurrent inference.
 
@@ -92,10 +92,10 @@ The one-active-worker limit and retained-sleeping-worker limit are different con
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| \`worker.use_separate_process\` | \`use_separate_process\` | \`true\` | Use an owned worker process. |
-| \`worker.shutdown_timeout_seconds\` | \`shutdown_timeout_seconds\` | \`10\` | Timeout for each shutdown stage. |
-| \`worker.force_termination\` | \`force_termination\` | \`true\` | Permit process-group SIGKILL escalation after graceful and SIGTERM timeouts. |
-| \`worker.restart_on_crash\` | \`restart_on_crash\` | \`false\` | Crash restart policy; disabled by default. |
+| `worker.use_separate_process` | `use_separate_process` | `true` | Use an owned worker process. |
+| `worker.shutdown_timeout_seconds` | `shutdown_timeout_seconds` | `10` | Timeout for each shutdown stage. |
+| `worker.force_termination` | `force_termination` | `true` | Permit process-group SIGKILL escalation after graceful and SIGTERM timeouts. |
+| `worker.restart_on_crash` | `restart_on_crash` | `false` | Crash restart policy; disabled by default. |
 
 The worker receives the configured RAM/VRAM limits and reserves through its environment at startup. See [worker IPC](worker-ipc.md) for process and protocol ownership.
 
@@ -103,14 +103,14 @@ The worker receives the configured RAM/VRAM limits and reserves through its envi
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| \`scheduler.enabled\` | \`scheduler_enabled\` | \`true\` | Enables scheduler tracking/coordination. |
-| \`scheduler.queue_enabled\` | \`queue_enabled\` | \`true\` | Enables queued requests. |
-| \`scheduler.max_queue_size\` | \`max_queue_size\` | \`10\` | Maximum queued requests. |
-| \`scheduler.priority_enabled\` | \`priority_enabled\` | \`false\` | Enables request priorities. |
-| \`scheduler.history_limit\` | \`scheduler_history_limit\` | \`1000\` | Maximum retained request-history entries. |
-| \`registry.enabled\` | \`registry_enabled\` | \`true\` | Enables persistent model registration. |
-| \`registry.auto_discover\` | \`auto_discover\` | \`false\` | Automatic discovery; disabled by default. |
-| \`registry.supported_formats\` | \`supported_formats\` | \`["gguf"]\` | Accepted model formats. |
+| `scheduler.enabled` | `scheduler_enabled` | `true` | Enables scheduler tracking/coordination. |
+| `scheduler.queue_enabled` | `queue_enabled` | `true` | Enables queued requests. |
+| `scheduler.max_queue_size` | `max_queue_size` | `10` | Maximum queued requests. |
+| `scheduler.priority_enabled` | `priority_enabled` | `false` | Enables request priorities. |
+| `scheduler.history_limit` | `scheduler_history_limit` | `1000` | Maximum retained request-history entries. |
+| `registry.enabled` | `registry_enabled` | `true` | Enables persistent model registration. |
+| `registry.auto_discover` | `auto_discover` | `false` | Automatic discovery; disabled by default. |
+| `registry.supported_formats` | `supported_formats` | `["gguf"]` | Accepted model formats. |
 
 Registration is metadata/persistence only. It does not load a model or reserve VRAM.
 
@@ -118,11 +118,11 @@ Registration is metadata/persistence only. It does not load a model or reserve V
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| \`api.enabled\` | \`api_enabled\` | \`false\` | Optional public application API; opt-in in the committed default. |
-| \`api.host\` | \`api_host\` | \`127.0.0.1\` | Bind address. |
-| \`api.port\` | \`api_port\` | \`8765\` | Bind port. |
-| \`api.authentication\` | \`api_authentication\` | \`false\` | Enables bearer authentication when configured. |
-| Optional \`api.api_key_file\` | \`api_api_key_file\` | unset | Path to bearer token file. |
+| `api.enabled` | `api_enabled` | `false` | Optional public application API; opt-in in the committed default. |
+| `api.host` | `api_host` | `127.0.0.1` | Bind address. |
+| `api.port` | `api_port` | `8765` | Bind port. |
+| `api.authentication` | `api_authentication` | `false` | Enables bearer authentication when configured. |
+| Optional `api.api_key_file` | `api_api_key_file` | unset | Path to bearer token file. |
 
 This API is the application-facing interface and is distinct from the private worker IPC channel. The managed llama.cpp worker does not need a TCP listener.
 
@@ -130,11 +130,11 @@ This API is the application-facing interface and is distinct from the private wo
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| \`logging.enabled\` | \`logging_enabled\` | \`true\` | Enables application logging. |
-| \`logging.file_logging\` | \`file_logging\` | \`true\` | Writes application/worker logs to files. |
-| \`logging.console_logging\` | \`console_logging\` | \`true\` | Writes logs to the console. |
-| \`logging.max_file_size_mb\` | \`max_log_file_size_mb\` | \`10\` | Maximum log file size before rotation. |
-| \`logging.backup_count\` | \`log_backup_count\` | \`3\` | Number of rotated backups retained. |
+| `logging.enabled` | `logging_enabled` | `true` | Enables application logging. |
+| `logging.file_logging` | `file_logging` | `true` | Writes application/worker logs to files. |
+| `logging.console_logging` | `console_logging` | `true` | Writes logs to the console. |
+| `logging.max_file_size_mb` | `max_log_file_size_mb` | `10` | Maximum log file size before rotation. |
+| `logging.backup_count` | `log_backup_count` | `3` | Number of rotated backups retained. |
 
 ## Runtime session configuration
 
@@ -142,7 +142,7 @@ The application also supports allowlisted runtime configuration changes through 
 
 - Changes are validated against the same configuration model.
 - Changes are rejected while a model/worker is active or while queued/running requests make the change unsafe.
-- Session changes are not persisted to \`config/default.toml\`.
+- Session changes are not persisted to `config/default.toml`.
 - A restart reloads the TOML file and environment overrides.
 
 Do not document a runtime setting as persistent unless the persistence implementation explicitly changes.
@@ -150,6 +150,8 @@ Do not document a runtime setting as persistent unless the persistence implement
 
 ## Conversation persistence
 
-Conversation database implementation lives in \`vramd/db/\`; the database file is runtime data, not source-controlled application state. The default is \`~/.local/share/vramd/conversations.sqlite3\`, configurable through \`paths.conversation_database_file\` or \`VRAMD_CONVERSATION_DATABASE_FILE\`.
+Conversation database implementation lives in `vramd/db/`; the database file is runtime data, not source-controlled application state. The default is `~/.local/share/vramd/conversations.sqlite3`, configurable through `paths.conversation_database_file` or `VRAMD_CONVERSATION_DATABASE_FILE`.
 
-The database is independent of scheduler request history. Conversation IDs and ordered message history remain durable across application restarts and scheduler pruning. Request IDs are optional message metadata, not conversation identity. The initial SQLite schema is versioned and uses transactions, foreign keys, WAL journaling, and idempotent client message IDs. Multimodal message content is represented as structured JSON; binary attachment storage and API/WebUI integration are separate implementation steps and are not yet enabled by this foundation.
+The database is independent of scheduler request history. Conversation IDs and ordered message history remain durable across application restarts and scheduler pruning. Request IDs are optional message metadata, not conversation identity. The versioned SQLite schema uses transactions, foreign keys, WAL journaling, idempotent client message IDs, and conversation-scoped attachment metadata. Schema version 2 migrates the original conversation/message schema without discarding data.
+
+Managed image bytes are stored under `paths.attachment_directory`, defaulting to `~/.local/share/vramd/attachments`, configurable through `VRAMD_ATTACHMENT_DIRECTORY`. The store accepts already validated JPEG, PNG and WebP image inputs within the existing 8 MiB per-image limit. It generates opaque filenames, writes files atomically with private permissions, records SHA-256 integrity metadata, and returns JSON-safe attachment references. Message insertion validates that every reference belongs to the same conversation. Use the attachment store's conversation-deletion operation to remove both metadata and files; deleting a conversation directly through the database only cascades metadata and is not the file-cleanup API. Conversation API and WebUI integration are still pending.
