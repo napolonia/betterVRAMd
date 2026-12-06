@@ -240,5 +240,5 @@ def test_dashboard_settings_explain_vram_policy_and_apply_scope():
     assert "Applying session-only settings" in app
     assert "Applied for this session" in app
     assert "Budgets update immediately" in app
-    assert "not saved to config/default.toml" in app
+    assert "Not saved to config/default.toml" in app
     assert "estimate_safety_multiplier:" in app
