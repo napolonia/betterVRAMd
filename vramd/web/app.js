@@ -339,22 +339,28 @@
       ? "Safe allocation budget " + mb(budget.allocatable_vram_mb)
       : "Safe GPU allocation unavailable";
 
-    const detail = byId("vram-budget-detail");
-    if (!detail) return;
+    const details = [
+      byId("vram-budget-detail"),
+      byId("settings-vram-budget-detail"),
+    ].filter(Boolean);
+    if (!details.length) return;
     if (!config.gpu_enabled || number(budget.total_vram_mb) <= 0) {
-      detail.textContent = "GPU use is disabled or no supported GPU is currently available.";
+      for (const detail of details) {
+        detail.textContent = "GPU use is disabled or no supported GPU is currently available.";
+      }
       return;
     }
     const free = Math.max(0, number(budget.available_vram_mb));
     const cap = Math.max(0, number(config.max_vram_mb));
     const freeReserve = Math.max(0, number(config.minimum_free_vram_mb));
     const runtimeReserve = Math.max(0, number(config.runtime_overhead_reserve_mb));
-    detail.textContent =
+    const detailText =
       "Effective budget = max(0, min(" + mb(cap) + " configured cap, "
       + mb(free) + " currently free − " + mb(freeReserve)
       + " free-VRAM reserve) − " + mb(runtimeReserve)
       + " runtime headroom) = " + mb(budget.allocatable_vram_mb)
       + ". Reduce the user-controlled reserves or raise the cap to request more GPU use; device, driver, allocator, model placement and unestimated runtime allocations remain real limits.";
+    for (const detail of details) detail.textContent = detailText;
   }
 
   function renderModels(models, status = {}) {
