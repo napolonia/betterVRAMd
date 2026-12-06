@@ -740,15 +740,23 @@
 
   function startModelLoadProgressWatch(name) {
     const control = { stopped: false };
+    let lastSignature = "";
     const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+    const renderIfChanged = (progress) => {
+      if (progress?.model !== name) return;
+      const signature = [
+        progress.status, progress.stage, progress.message,
+      ].join("\\u0000");
+      if (signature === lastSignature) return;
+      lastSignature = signature;
+      renderModelLoadProgress(name, progress);
+    };
     const task = (async () => {
       while (!control.stopped) {
         try {
           const result = await api("/v1/models/load/status");
           const progress = result?.data;
-          if (progress?.model === name && progress.status === "running") {
-            renderModelLoadProgress(name, progress);
-          }
+          if (progress?.status === "running") renderIfChanged(progress);
         } catch {
           // The load request remains authoritative; a transient status poll
           // failure must not cancel or misreport the backend operation.
@@ -761,7 +769,7 @@
       await task;
       try {
         const result = await api("/v1/models/load/status");
-        if (result?.data?.model === name) renderModelLoadProgress(name, result.data);
+        renderIfChanged(result?.data);
       } catch {
         // The operation's POST response supplies the final success or error.
       }
