@@ -5,7 +5,7 @@
 - Added a top-bar Queue control that opens a responsive right-side drawer with backdrop dismissal, close control, Escape handling, and focus return.
 - Reused the existing request snapshots, request renderer, and Cancel/Retry/Continue handlers. The drawer prioritizes active requests and includes up to 10 recent terminal requests; full paginated history remains in Monitoring.
 - Kept the drawer synchronized with the existing status/request polling cycle. No second queue or new backend API was introduced.
-- Added dashboard source regression coverage. Local automated validation and browser acceptance remain pending; no model was loaded and no inference was run.
+- Added dashboard source regression coverage. On 2026-12-06, the user ran `node --check vramd/web/app.js` and the focused dashboard/API suite: **144 passed**. The user also confirmed the drawer's visual acceptance. No model was loaded and no inference was run.
 
 
 This is a concise milestone history, not a copy of every exploratory note. Exact current status belongs in DEVELOPMENT_STATUS.md; active work belongs in ROADMAP.md.
