@@ -49,6 +49,8 @@
         <strong id="queue-count" class="status-value">0</strong>
         <small id="queue-detail" class="status-detail">0 running · 0 queued</small>
       </div>
+      <button id="queue-toggle" class="button small secondary queue-toggle" type="button"
+        aria-controls="queue-drawer" aria-expanded="false">Open Queue</button>
     </div>
   </header>
 
@@ -79,6 +81,25 @@
     <main class="layout">
       <div id="notice" class="notice" role="status" hidden></div>
       <div id="manager-error" class="notice error" role="alert" hidden></div>
+      <button id="queue-backdrop" class="queue-backdrop" type="button" aria-label="Close queue" hidden></button>
+      <aside id="queue-drawer" class="queue-drawer" aria-label="Request queue" hidden>
+        <div class="queue-drawer-header">
+          <div>
+            <p class="eyebrow">SCHEDULER</p>
+            <h2>Queue</h2>
+            <p id="queue-drawer-summary" class="muted compact">0 running · 0 queued</p>
+          </div>
+          <button id="queue-close" class="button quiet compact-button" type="button" aria-label="Close queue">Close</button>
+        </div>
+        <div class="queue-drawer-list-heading">
+          <strong>Active and recent requests</strong>
+          <span id="queue-drawer-count" class="pill">0 requests</span>
+        </div>
+        <div id="queue-drawer-list" class="requests-list queue-drawer-list">
+          <p class="empty">No requests yet.</p>
+        </div>
+        <p class="muted compact queue-drawer-note">Showing active requests and the 10 most recent finished requests. Full request history remains in Monitoring.</p>
+      </aside>
 
     <section id="view-chat" class="view-panel" data-view-panel="chat">
       <section class="workspace-grid">
