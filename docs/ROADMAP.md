@@ -327,7 +327,7 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 
 1. Validate the managed attachment implementation locally and correct any failures before expanding the surface.
 2. Add conversation API operations for list/create/read/rename/delete and durable message submission/completion lifecycle.
-4. Integrate the Chat composer and sidebar history with persistent conversation IDs, including recovery after page refresh/application restart.
-5. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages.
+3. Integrate the Chat composer and sidebar history with persistent conversation IDs, including recovery after page refresh/application restart.
+4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages.
 
 Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
