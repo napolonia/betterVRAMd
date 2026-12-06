@@ -372,6 +372,7 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - Exposed the betterVRAMd estimator safety multiplier as a validated session runtime setting, retaining the 1.15 default and allowing 1.0 for an uninflated estimate. The setting is propagated to the shared estimator used by model placement.
 - Kept the configured VRAM cap, minimum-free reserve, and runtime-overhead reserve independent and user-controlled. Settings now display the live budget calculation and effective safe allocation budget; hardware, driver, allocator, model-placement, and actual runtime constraints remain in force.
+- GPU placement rejection and automatic CPU fallback now include estimated RAM/VRAM requirements compared with the effective budget when a measurable resource limit explains the decision.
 - Corrected numeric input steps to reflect the actual schema instead of imposing arbitrary increments.
 - Added explicit pending/applying/applied/failed feedback for Settings Apply and stated that changes are session-only and affect future model loads; no TOML persistence was introduced.
 - Added focused estimator, manager, API, and dashboard regression coverage. Local execution and browser acceptance are pending. No model was loaded and no GPU inference was performed.
