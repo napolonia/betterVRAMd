@@ -653,7 +653,7 @@ def test_auxiliary_weights_are_budgeted_on_the_selected_device():
     assert hybrid.estimated_auxiliary_ram_mb == 0
     assert hybrid.estimated_auxiliary_vram_mb == expected_mb
     assert any(
-        "Auxiliary GGUF weights are included in the VRAM" in warning
+        "Auxiliary GGUF file-size headroom is included separately" in warning
         for warning in hybrid.warnings
     )
 
