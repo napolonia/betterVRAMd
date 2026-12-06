@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import VRAMdManager
+from vramd.db import ConversationDatabaseError, ConversationNotFoundError
 from vramd.inference.base import InferenceCancelledError
 from vramd.inference.media import (
     DEFAULT_MAX_IMAGE_BYTES,
@@ -1009,6 +1010,22 @@ class BetterVRAMdAPI:
                     ) from exc
 
             def _get(self, path: str, query: str = "") -> Any:
+                if path == "/v1/conversations":
+                    limit = _query_integer(query, "limit", 50, 1, 200)
+                    offset = _query_integer(query, "offset", 0, 0)
+                    return owner.manager.conversation_database.list_conversations(
+                        limit=limit, offset=offset
+                    )
+                if path.startswith("/v1/conversations/"):
+                    conversation_id = unquote(path[len("/v1/conversations/"):])
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    try:
+                        return {"data": owner.manager.conversation_database.get_conversation(
+                            conversation_id
+                        )}
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
                 if path in {"/health", "/v1/health"}:
                     return {"status": "ok"}
                 if path == "/v1/status":
@@ -1150,6 +1167,39 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/conversations":
+                    title = payload.get("title", "New chat")
+                    if not isinstance(title, str):
+                        raise ApiRequestError(400, "'title' must be a string.")
+                    try:
+                        conversation = owner.manager.conversation_database.create_conversation(title)
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    return {"data": conversation}
+                if path.startswith("/v1/conversations/") and path.endswith("/messages"):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/messages")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    role = payload.get("role", "user")
+                    if role != "user":
+                        raise ApiRequestError(400, "Only user messages can be submitted through this endpoint.")
+                    if "content" not in payload:
+                        raise ApiRequestError(400, "'content' is required.")
+                    client_message_id = payload.get("client_message_id")
+                    if client_message_id is not None and not isinstance(client_message_id, str):
+                        raise ApiRequestError(400, "'client_message_id' must be a string.")
+                    try:
+                        message = owner.manager.conversation_database.append_message(
+                            conversation_id, "user", payload["content"],
+                            client_message_id=client_message_id,
+                        )
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    return {"data": message}
                 if path == "/v1/requests":
                     model_name = payload.get("model") or self._manager_operation(
                         "default_model_lookup_failed",
@@ -1367,6 +1417,21 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _patch(self, path: str, payload: dict[str, Any]) -> Any:
+                if path.startswith("/v1/conversations/"):
+                    conversation_id = unquote(path[len("/v1/conversations/"):])
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    title = payload.get("title")
+                    if not isinstance(title, str):
+                        raise ApiRequestError(400, "'title' must be a string.")
+                    try:
+                        return {"data": owner.manager.conversation_database.update_title(
+                            conversation_id, title
+                        )}
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
                 if path.startswith("/v1/models/") and path.endswith("/projector"):
                     name = unquote(path[len("/v1/models/"):-len("/projector")])
                     if not name or "/" in name:
@@ -1400,6 +1465,20 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str) -> Any:
+                if path.startswith("/v1/conversations/"):
+                    conversation_id = unquote(path[len("/v1/conversations/"):])
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    try:
+                        deleted = owner.manager.attachment_store.delete_conversation(
+                            conversation_id
+                        )
+                    except ConversationDatabaseError as exc:
+                        logger.exception("Conversation deletion failed")
+                        raise ApiRequestError(500, "Conversation deletion failed.") from exc
+                    if not deleted:
+                        raise ApiRequestError(404, "Conversation not found.")
+                    return {"deleted_conversation": conversation_id}
                 if path.startswith("/v1/models/"):
                     name = unquote(path[len("/v1/models/"):])
                     if not name or "/" in name:
