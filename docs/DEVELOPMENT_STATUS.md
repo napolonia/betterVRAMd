@@ -229,6 +229,6 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 
 ### SSE inference error sanitization — 2026-12-06
 
-- Unexpected streaming inference exceptions are logged with the request correlation ID but no longer returned verbatim to the client. The SSE error retains the stable `inference_failed` code and request ID, with a safe instruction to check application logs.
-- The API regression test now verifies that the internal exception text is absent from the SSE response and that the event request ID matches the response header.
+- Unexpected streaming inference exceptions are logged with the request correlation ID but no longer returned verbatim to the client. The SSE error retains the stable `inference_failed` code and request ID, with a safe instruction to check application logs. Cancellation events also use a fixed safe message rather than forwarding arbitrary exception text.
+- The API regression tests verify that internal generation and cancellation exception text is absent from SSE responses, and that event request IDs match their response headers.
 - Local validation is pending.
