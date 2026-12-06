@@ -728,7 +728,7 @@ class BetterVRAMdAPI:
                     if not state["disconnected"]:
                         write_data({"error": {
                             "code": "inference_failed",
-                            "message": str(exc),
+                            "message": "Inference request failed. Check the application logs.",
                             "request_id": self._request_id,
                         }})
                         write_done()
