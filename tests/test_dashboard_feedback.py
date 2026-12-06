@@ -14,6 +14,27 @@ def test_dashboard_inspect_and_estimate_actions_show_progress_and_inline_errors(
     assert "MODEL INSPECTION FAILED" in script
 
 
+def test_model_load_progress_uses_backend_stages_without_fake_percentages():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    server = (
+        Path(__file__).parents[1] / "vramd" / "api" / "server.py"
+    ).read_text(encoding="utf-8")
+    manager = (
+        Path(__file__).parents[1] / "vramd" / "core" / "manager.py"
+    ).read_text(encoding="utf-8")
+
+    assert 'function renderModelLoadProgress(name, progress)' in app
+    assert 'startModelLoadProgressWatch(name)' in app
+    assert '"/v1/models/load/status"' in app
+    for stage in ("preparing_gpu", "starting_worker", "loading_model", "waking_model", "ready", "failed"):
+        assert stage in app or stage in server or stage in manager
+    assert "progress_callback=owner._update_model_load_progress" in server
+    assert 'progress_callback("loading_model"' in manager or "progress_callback" in manager
+    assert "100%" not in app
+
+
 def test_worker_startup_log_includes_model_and_projector_paths():
     worker = (
         Path(__file__).parents[1] / "vramd" / "worker" / "process.py"
