@@ -34,7 +34,7 @@ This document is the current status source. A feature is not considered verified
 | Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live image inference remains unverified; image-bearing history is not restored after page reload. |
 | Request queue/history | Implemented and tested in earlier baseline | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
-| Model-provided reasoning channel and Thinking toggle | Implemented; automated tests passed; build-verified | Separate reasoning-channel and real prompt-switch capabilities flow from llama.cpp through per-model cache, manager/backend, SSE, browser rendering, and request history. Full Python suite: 410 passed; Node request-history/SSE suite: 11 passed; llama.cpp chat-template capability tests passed for switchable, fixed-mode, and non-reasoning templates. Browser preference and live-model behavior remain pending. |
+| Model-provided reasoning channel and Thinking toggle | Implemented; automated tests passed; build-verified; browser UI mock-tested | Separate reasoning-channel and real prompt-switch capabilities flow from llama.cpp through per-model cache, manager/backend, SSE, browser rendering, and request history. Full Python suite: 410 passed; Node request-history/SSE suite: 11 passed; llama.cpp chat-template capability tests passed for switchable, fixed-mode, and non-reasoning templates. Headless Chrome verified toggle gating, per-model preference isolation and reload persistence, request propagation, and separate reasoning/final rendering against a mock API. Live-model behavior remains pending. |
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
@@ -113,7 +113,8 @@ Not accepted:
 - The custom CUDA llama-server built successfully from llama.cpp `e21f560` with CUDA 12.6 / SM 6.1; the chat-template test and fixture correction were subsequently committed as `cab85e9`.
 - The `test-chat-template` target built and passed. Its capability cases cover a genuinely switchable template, a fixed reasoning-channel template, and a template without reasoning support.
 - The synthetic test templates were corrected to render the `reasoning_content` message field; this makes the test exercise the actual parser-discovery contract. No production capability-detection change was needed.
-- These are automated/source/build checks only. No model was loaded and no inference, browser preference acceptance, or GPU behavior was tested.
+- Headless system Chrome then exercised the real dashboard scripts against a mock API: switchable/fixed/non-reasoning toggle gating, per-model preference isolation, localStorage persistence across reload, `thinking: true` request propagation, and separate reasoning/final rendering all passed. No model-load API call was made.
+- Browser validation used a mock chat response; no model was loaded, no real inference or live worker cancellation was performed, and no GPU behavior was tested.
 
 ## Local checkout reconciliation
 
