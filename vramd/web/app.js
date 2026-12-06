@@ -510,7 +510,13 @@
       addText(item, "small", "API queue worker");
     }
     if (queue.worker_error) {
-      addText(summary, "p", "Queue worker error: " + queue.worker_error, "request-error");
+      const workerError = window.betterVRAMdErrors?.makeError
+        ? window.betterVRAMdErrors.makeError(
+          queue.worker_error_code || "api_error", queue.worker_error
+        ) : null;
+      if (workerError?.title) addText(summary, "p", workerError.title, "eyebrow");
+      addText(summary, "p", workerError?.message || ("Queue worker error: " + queue.worker_error), "request-error");
+      if (workerError?.recovery) addText(summary, "p", workerError.recovery, "muted");
     }
   }
 
