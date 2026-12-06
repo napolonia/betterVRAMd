@@ -279,14 +279,9 @@ def test_api_restart_marks_orphaned_conversation_turn_interrupted(conversation_a
 
     # Simulate a process restart: the durable DB survives, but the volatile
     # scheduler request is no longer available to the new API instance.
-    api = next_api = None
-    # The fixture's API is reachable through its live HTTP endpoint only, so
-    # stop it by creating an equivalent owner reference from the test fixture.
-    # The fixture yields the manager/base pair; use a fresh API lifecycle below.
-    # Locate the fixture-owned API through its server is intentionally avoided.
-    # Instead, exercise reconciliation directly on a fresh API owner.
-    next_api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
-    next_api._reconcile_conversation_turns()
+    restarted_api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    restarted_api.start()
+    restarted_api.stop()
     persisted = manager.conversation_database.get_conversation(conversation_id)
     assert persisted["messages"][-1]["content"]["status"] == "interrupted"
     assert persisted["messages"][-1]["request_id"] == str(request_id)
