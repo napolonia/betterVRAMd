@@ -361,7 +361,12 @@
       );
       projectorButton.dataset.projector = model.mmproj_path || "";
       projectorButton.disabled = Boolean(
-        status.active_model || status.worker_running || status.worker_tracked || state === "cleanup_required"
+        status.active_model
+        || status.worker_running
+        || status.worker_tracked
+        || model.cached
+        || model.worker_retained
+        || state === "cleanup_required"
       );
       projectorButton.title = projectorButton.disabled
         ? "Unload the worker and release model mappings before changing this association."
