@@ -296,6 +296,13 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 ### Streaming completion default-model reuse — 2026-12-06
 
 - Streaming completions now pass the model resolved before SSE headers are sent into `manager.run()`, rather than passing `None` and triggering a second default-model lookup.
-- The streaming completion regression test now asserts that the model passed to inference exactly matches the model reported in the first SSE chunk.
-- Implementation commit `6b8af3c`; regression assertion commit `46d114a`. Local API-suite validation is pending.
+- The streaming completion regression test asserts that the model passed to inference exactly matches the model reported in the first SSE chunk.
+- Implementation commit `6b8af3c`; regression assertion commit `46d114a`. User validation passed on 2026-12-06: `tests/test_api_server.py` **122 passed in 61.66s**.
+- No model load or GPU activity was required.
 - No model load or GPU activity is required for validation.
+
+
+### Streaming completion default-model reuse validation — 2026-12-06
+
+- User pulled through `daf8c36` and reran `tests/test_api_server.py`: **122 passed in 61.66s**.
+- Confirms the resolved default model is reused for streaming inference and response metadata; no second manager-side default lookup is requested by the API.
