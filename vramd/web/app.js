@@ -633,7 +633,7 @@
     for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
     byId("config-lock-note").textContent = locked
       ? "Stop the worker, unload active and retained sleeping workers, release cached mappings, and clear queued/running requests before editing worker settings."
-      : "Ready to edit. Changes are session-only and apply to future model loads.";
+      : "Ready to edit. Changes are session-only; resource budgets update immediately and worker placement settings apply to future model loads.";
   }
 
 
@@ -1097,11 +1097,11 @@
 
   byId("config-form").addEventListener("input", () => {
     configDirty = true;
-    byId("config-apply-status").textContent = "Changes pending. Apply to use them for future model loads; settings remain session-only.";
+    byId("config-apply-status").textContent = "Changes pending. Apply to activate session-only settings; budgets update immediately and worker placement uses the new policy on the next load.";
   });
   byId("config-form").addEventListener("change", (event) => {
     configDirty = true;
-    byId("config-apply-status").textContent = "Changes pending. Apply to use them for future model loads; settings remain session-only.";
+    byId("config-apply-status").textContent = "Changes pending. Apply to activate session-only settings; budgets update immediately and worker placement uses the new policy on the next load.";
     if (event.target.id === "config-gpu-offload") {
       byId("config-gpu-ratio-wrap").hidden = event.target.value !== "ratio";
     }
@@ -1132,7 +1132,7 @@
       await api("/v1/config", { method: "PATCH", body: JSON.stringify(settings) });
       configDirty = false;
       byId("config-apply-status").textContent =
-        "Applied for this session. Changes affect future model loads and are not saved to config/default.toml.";
+        "Applied for this session. Budgets update immediately; worker placement uses the new policy on the next load. Not saved to config/default.toml.";
       notice("");
       await refresh(true);
     } catch (error) {
