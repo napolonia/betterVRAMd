@@ -1176,6 +1176,106 @@ class BetterVRAMdAPI:
                     except (ValueError, TypeError) as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     return {"data": conversation}
+                if path.startswith("/v1/conversations/") and path.endswith("/turns"):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/turns")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    content = payload.get("content")
+                    if not isinstance(content, str) or not content.strip():
+                        raise ApiRequestError(400, "'content' must be a non-empty string.")
+                    client_message_id = payload.get("client_message_id")
+                    if (
+                        not isinstance(client_message_id, str)
+                        or not client_message_id.strip()
+                        or len(client_message_id) > 128
+                    ):
+                        raise ApiRequestError(400, "'client_message_id' must contain 1 to 128 characters.")
+                    try:
+                        conversation = owner.manager.conversation_database.get_conversation(
+                            conversation_id
+                        )
+                        existing = next(
+                            (
+                                message for message in conversation["messages"]
+                                if message["role"] == "user"
+                                and message["client_message_id"] == client_message_id
+                            ),
+                            None,
+                        )
+                        if existing is not None and existing["request_id"] is not None:
+                            return {
+                                "data": {
+                                    "message": existing,
+                                    "request_id": int(existing["request_id"]),
+                                    "duplicate": True,
+                                }
+                            }
+                        options = _generation_options(payload)
+                        priority = payload.get("priority", 0)
+                        if isinstance(priority, bool) or not isinstance(priority, int):
+                            raise ApiRequestError(400, "'priority' must be an integer.")
+                        model_name = payload.get("model") or self._manager_operation(
+                            "default_model_lookup_failed",
+                            owner.manager.get_default_model,
+                            classify_expected_errors=False,
+                        )
+                        if not isinstance(model_name, str) or not model_name.strip():
+                            raise ApiRequestError(400, "A registered model or default model is required.")
+                        if existing is None:
+                            user_message = owner.manager.conversation_database.append_message(
+                                conversation_id, "user", content,
+                                client_message_id=client_message_id,
+                            )
+                        else:
+                            if existing["content"] != content:
+                                raise ApiRequestError(409, "Client message ID was already used for different content.")
+                            user_message = existing
+                        history = [
+                            {"role": message["role"], "content": message["content"]}
+                            for message in conversation["messages"]
+                            if message["role"] in {"system", "developer", "user", "assistant"}
+                        ]
+                        if existing is None:
+                            history.append({"role": "user", "content": content})
+                        elif not history or history[-1].get("content") != content:
+                            history.append({"role": "user", "content": content})
+                        if any(not isinstance(message["content"], str) for message in history):
+                            raise ApiRequestError(
+                                400,
+                                "This conversation contains managed attachments or structured messages; multimodal turn submission is not enabled yet.",
+                            )
+                        request = owner.manager.submit_request(
+                            model_name=model_name,
+                            messages=history,
+                            priority=priority,
+                            **options,
+                        )
+                        owner.manager.conversation_database.link_message_to_request(
+                            conversation_id, user_message["id"], request.request_id
+                        )
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    except ApiRequestError:
+                        raise
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except Exception as exc:
+                        logger.exception("Conversation turn submission failed")
+                        raise ApiRequestError(
+                            409,
+                            "The user message was saved, but inference could not be queued. Retry with the same client_message_id.",
+                            "conversation_submission_failed",
+                        ) from exc
+                    owner._queue_wakeup.set()
+                    return {
+                        "data": {
+                            "message": user_message,
+                            "request_id": request.request_id,
+                            "duplicate": False,
+                        }
+                    }
                 if path.startswith("/v1/conversations/") and path.endswith("/messages"):
                     conversation_id = unquote(
                         path[len("/v1/conversations/"):-len("/messages")].rstrip("/")
@@ -1539,6 +1639,48 @@ class BetterVRAMdAPI:
             raise
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
+    def _persist_conversation_request(self, request: Any) -> None:
+        """Persist the terminal assistant outcome for a conversation-backed request."""
+        request_id = getattr(request, "request_id", None)
+        if request_id is None:
+            return
+        try:
+            database = self.manager.conversation_database
+            user_message = database.get_message_by_request(request_id)
+            if user_message is None:
+                return
+            status = getattr(request, "status", None)
+            status = getattr(status, "value", status)
+            if status not in {"completed", "failed", "cancelled"}:
+                return
+            result = getattr(request, "result", None)
+            result_text = getattr(result, "text", "") if result is not None else ""
+            reasoning_text = getattr(result, "reasoning_text", "") if result is not None else ""
+            if status == "completed":
+                content = (
+                    {"text": result_text, "reasoning_content": reasoning_text}
+                    if reasoning_text else result_text
+                )
+            else:
+                content = {
+                    "status": status,
+                    "error": getattr(request, "error", None),
+                    "partial_text": result_text,
+                    "reasoning_content": reasoning_text,
+                }
+            database.append_message(
+                user_message["conversation_id"],
+                "assistant",
+                content,
+                request_id=request_id,
+                client_message_id=f"assistant-request-{request_id}",
+            )
+        except Exception:
+            logger.exception(
+                "Could not persist conversation outcome for inference request %s",
+                request_id,
+            )
+
     def _run_queue_worker(self) -> None:
         """Execute queued requests through the manager's serialized path."""
         while not self._worker_stop.is_set():
@@ -1577,7 +1719,8 @@ class BetterVRAMdAPI:
                     self._worker_last_error_at = None
                 if request is None:
                     break
-                if getattr(request, "status", None) == "failed":
+                self._persist_conversation_request(request)
+                if getattr(getattr(request, "status", None), "value", getattr(request, "status", None)) == "failed":
                     logger.error(
                         "Queued API request %s failed: %s",
                         getattr(request, "request_id", "unknown"),
