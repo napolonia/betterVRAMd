@@ -223,13 +223,14 @@
         <div class="config-list">
           <div class="settings-group">
             <h3>GPU and memory</h3>
+            <p id="settings-vram-budget-detail" class="muted compact">Effective VRAM budget details will appear when resource data is available.</p>
             <label class="setting-row">
               <span class="setting-copy"><strong>GPU offload policy</strong><small>Choose whether model layers are placed on the GPU, kept on the CPU, or automatically fitted to available resources.</small></span>
               <select id="config-gpu-offload"><option value="auto">Automatic</option><option value="off">CPU only</option><option value="max">Maximum feasible</option><option value="ratio">Layer ratio</option></select>
             </label>
             <label id="config-gpu-ratio-wrap" class="setting-row" hidden>
               <span class="setting-copy"><strong>GPU layer ratio</strong><small>Fraction of eligible model layers to offload when using the layer-ratio policy.</small></span>
-              <input id="config-gpu-ratio" type="number" min="0" max="1" step="0.05" value="0.5">
+              <input id="config-gpu-ratio" type="number" min="0" max="1" step="any" value="0.5">
             </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>Maximum VRAM (MiB)</strong><small>User-selected cap for managed GPU memory. It may be set above physical capacity; measured free VRAM and the configured reserves still limit the effective budget.</small></span>
@@ -256,7 +257,7 @@
             </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>Estimate safety multiplier</strong><small>Multiplies betterVRAMd's estimated weights, KV, recurrent state and auxiliary memory. 1.15 adds 15%; 1.00 adds no estimate margin. Runtime buffers and graph/workspace allocations are still additional and may exceed the estimate.</small></span>
-              <input id="config-estimate-safety-multiplier" type="number" min="1" step="0.01" required>
+              <input id="config-estimate-safety-multiplier" type="number" min="1" step="any" required>
             </label>
           </div>
           <div class="settings-group">
