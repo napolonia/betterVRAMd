@@ -412,7 +412,7 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Added `vramd/db/database.py` and package exports for the SQLite conversation store.
 - The initial versioned schema stores stable conversation IDs, titles, timestamps, ordered message records, structured JSON content, optional scheduler request IDs and optional client message idempotency keys.
 - Added transactional conversation/message operations, foreign-key cascade deletion, WAL journaling, a 10-second busy timeout, full synchronous commits, and protection against opening a database created by a newer schema version.
-- Structured messages reject inline base64/data-URL image payloads and absolute image paths. Actual binary attachment management remains a separate next step.
+- Structured messages reject image URLs and filesystem paths unless represented by managed attachment references. Actual binary attachment management remains a separate next step.
 - Added `conversation_database_file` to `VRAMdConfig` and `config/default.toml`, defaulting to `~/.local/share/vramd/conversations.sqlite3`. Documented the path and the separation between database implementation and runtime data.
 - Exposed the store through a lazy `VRAMdManager.conversation_database` property, so manager construction and unrelated tests do not create the database until it is used.
 - Added `tests/test_conversation_database.py` covering schema creation/versioning, restart persistence, structured content, message ordering, idempotency, request correlation, pagination, rename/delete, validation, and lazy manager ownership.
