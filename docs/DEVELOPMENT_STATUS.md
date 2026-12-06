@@ -377,3 +377,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Load, inspect, and estimate scroll to the model-details message panel; default/projector/unload/unregister outcomes scroll to the global status notice after the action completes.
 - This is viewport navigation, not forced keyboard focus, and does not depend on the current Models layout. It remains applicable when actions move into submenus.
 - Commits: `d28d6e4` (UI) and `6461234` (regression test). Local validation and browser acceptance are pending.
+
+
+### Chat composer refinement — implementation — 2026-12-06
+
+- Moved model selection from the top of the Chat panel into the bottom composer toolbar beside Thinking and Tools.
+- Kept Thinking visible for every model. It is enabled only when the selected/default model advertises both reasoning-channel and per-request toggle support; otherwise it is disabled with a concise explanation. Per-model preference persistence is unchanged.
+- Enter submits the form; Shift+Enter remains a newline. IME composition is respected so Enter used to confirm composed text does not submit prematurely.
+- Expanded the prompt editor height range and retained a flexible input column with a fixed-width Send control. Composer controls wrap on narrow screens.
+- Added source regression coverage. Local tests, JavaScript syntax, and browser acceptance are pending; no model load or inference is required.
