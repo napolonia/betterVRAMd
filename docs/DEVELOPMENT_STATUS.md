@@ -329,8 +329,9 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Confirms that non-streaming reasoning-capable chat retains partial model-emitted reasoning when cancellation occurs before a final answer. The test uses mocked manager/backend components; no model was loaded and no GPU activity occurred.
 
 
-### Dashboard runtime-settings lifecycle lock — implementation pending local validation — 2026-12-06
+### Dashboard runtime-settings lifecycle lock — local validation — 2026-12-06
 
-- The Settings form now disables runtime configuration edits when the API reports a tracked worker, retained sleeping workers, or cached model mappings, in addition to the existing active-worker/model/queue checks.
+- The Settings form disables runtime configuration edits when the API reports a tracked worker, retained sleeping workers, or cached model mappings, in addition to the existing active-worker/model/queue checks.
 - This mirrors `VRAMDManager.update_config()` lifecycle guards and prevents the UI from advertising an edit as available when the backend must reject it.
-- The lock guidance now explicitly calls out retained sleeping workers and cached mappings. Added a dashboard source-contract regression test; local pytest and JavaScript syntax validation are pending.
+- User validation on 2026-12-06: `tests/test_dashboard_feedback.py` **11 passed in 0.08s**; `node --check vramd/web/app.js` passed.
+- This is source-contract and JavaScript syntax validation; it does not replace browser acceptance. No model was loaded and no GPU/inference activity was performed.
