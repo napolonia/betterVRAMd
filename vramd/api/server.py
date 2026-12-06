@@ -1206,7 +1206,13 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(400, "'stream' must be a boolean.")
                 if stream:
                     raise ApiRequestError(400, "Streaming requests must use the SSE response path.")
-                model = payload.get("model")
+                model = payload.get("model") or self._manager_operation(
+                    "default_model_lookup_failed",
+                    owner.manager.get_default_model,
+                    classify_expected_errors=False,
+                )
+                if not isinstance(model, str) or not model.strip():
+                    raise ApiRequestError(400, "A registered model or default model is required.")
                 options = _generation_options(
                     payload, accept_max_completion_tokens=True
                 )
@@ -1250,11 +1256,7 @@ class BetterVRAMdAPI:
                 return {
                     "id": "bettervramd-completion",
                     "object": "chat.completion" if path.endswith("chat/completions") else "text_completion",
-                    "model": model or self._manager_operation(
-                        "default_model_lookup_failed",
-                        owner.manager.get_default_model,
-                        classify_expected_errors=False,
-                    ),
+                    "model": model,
                     "choices": [choice],
                     "usage": {
                         "prompt_tokens": result.prompt_tokens,
