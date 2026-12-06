@@ -398,3 +398,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Changed the progress renderer so successful completion is displayed as a static ready result, failure as a static error, and only active lifecycle stages retain the spinner.
 - Added a dashboard source-regression test for terminal-state styling.
 - Commits: `402cfe9` and `43db9d4`. Local validation and browser acceptance remain pending. No model was loaded and no inference/GPU operation was performed.
+
+
+## 2026-12-06 — Model action feedback scrolling
+
+- Added smooth scrolling to action-generated feedback so users are taken to the message rather than having to search below the registered-model list.
+- Load, inspect, and estimate bring the model-details panel into view when progress/results are rendered. Other model actions bring the global status notice into view after completion or failure.
+- Kept the behavior independent of the current layout so it remains useful when model actions are moved into submenus.
+- Commits: `d28d6e4` and `6461234`. Local validation and browser acceptance pending.
