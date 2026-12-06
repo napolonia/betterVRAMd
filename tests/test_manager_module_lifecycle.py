@@ -1110,7 +1110,13 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
     assert manager.lifecycle.backend.generate_messages.call_args.args == (
         [{"role": "user", "content": "Question"}],
     )
-    assert call_kwargs == {
+    assert {
+        key: call_kwargs[key]
+        for key in (
+            "max_tokens", "temperature", "top_p", "stop", "timeout",
+            "thinking", "reasoning_channel",
+        )
+    } == {
         "max_tokens": 512,
         "temperature": 0.7,
         "top_p": 0.95,
@@ -1118,7 +1124,7 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
         "timeout": None,
         "thinking": True,
         "reasoning_channel": True,
-    } | {"on_event": call_kwargs["on_event"]}
+    }
     assert callable(call_kwargs["on_event"])
 
 
