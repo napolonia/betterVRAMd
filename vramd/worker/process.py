@@ -80,6 +80,7 @@ class WorkerProcess:
         model_path: str | Path,
         gpu_layers: int,
         mmproj_path: str | Path | None = None,
+        progress_callback=None,
     ) -> LlamaCppBackend:
         """Start the owned worker and wait for its private ready event."""
 
@@ -190,6 +191,11 @@ class WorkerProcess:
                 cancel_child = None
 
             self._model_state = "starting"
+            if callable(progress_callback):
+                progress_callback(
+                    "loading_model",
+                    "Worker process started; waiting for llama.cpp model readiness.",
+                )
             self._wait_until_ready()
             self._model_state = "awake"
 
