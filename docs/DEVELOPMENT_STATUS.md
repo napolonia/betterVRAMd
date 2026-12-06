@@ -19,7 +19,7 @@ This document is the current status source. A feature is not considered verified
 
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
-| Model registry and default model | Implemented | Persistent manifest; registration is independent of load; optional projector association is persisted. Headless Chrome mock acceptance also covered load/unload actions and projector-control gating across those states; live lifecycle behavior remains unverified. |
+| Model registry and default model | Implemented | Persistent manifest; registration is independent of load; optional projector association is persisted. Headless Chrome mock acceptance covered load/unload actions, cached-mapping projector guards, and projector-control gating; live lifecycle behavior remains unverified. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
 | Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
 | Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Runtime overhead remains incomplete. |
