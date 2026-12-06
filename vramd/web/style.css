@@ -404,3 +404,85 @@ footer { max-width: 1160px; margin: 0 auto; }
 .conversation-item.is-active { border-color: #354354; background: #202c3a; color: var(--text); }
 .conversation-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 650; }
 .conversation-item small { color: #7d8b9b; font-size: 9px; }
+
+
+/* Compact composer controls */
+.composer-controls { display: flex; align-items: center; gap: 8px; padding-top: 9px; }
+.composer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #b8c5d4;
+  background: #141d28;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.composer-chip::-webkit-details-marker { display: none; }
+.composer-chip:hover { border-color: #53677d; color: var(--text); }
+.thinking-chip[hidden] { display: none; }
+.thinking-chip input { margin: 0; accent-color: var(--accent); }
+.composer-tools-menu { position: relative; }
+.composer-tools-popover {
+  position: absolute;
+  z-index: 15;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(300px, calc(100vw - 48px));
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #111923;
+  box-shadow: 0 16px 42px rgba(0,0,0,.38);
+}
+.composer-tools-popover strong { font-size: 11px; }
+.composer-tools-popover p { margin: 7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+
+/* Explanatory settings rows */
+.config-list { display: grid; gap: 22px; }
+.settings-group { display: grid; gap: 0; }
+.settings-group h3 { margin: 0; padding: 0 0 8px; border-bottom: 1px solid var(--line); color: #aab8c8; font-size: 11px; letter-spacing: .04em; }
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(170px, 250px);
+  align-items: center;
+  gap: 18px;
+  padding: 13px 2px;
+  border-bottom: 1px solid rgba(47,61,78,.58);
+}
+.setting-copy { display: grid; gap: 4px; }
+.setting-copy strong { color: var(--text); font-size: 11px; font-weight: 700; }
+.setting-copy small { max-width: 650px; color: var(--muted); font-size: 10px; line-height: 1.5; font-weight: 400; }
+.setting-row input, .setting-row select { width: 100%; min-width: 0; }
+.config-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; }
+.panel-subsection { margin: 0 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(15,22,31,.45); }
+.discover-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; }
+.discover-form label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.discovered-models { display: grid; gap: 7px; margin-top: 12px; }
+.discovered-model {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(18,27,38,.72);
+}
+.discovered-model strong { display: block; overflow-wrap: anywhere; color: var(--text); font-size: 11px; }
+.discovered-model small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }
+.manual-registration { margin: 10px 0 18px; }
+.manual-registration summary { color: #9eacbd; font-size: 10px; cursor: pointer; }
+.manual-registration .register-form { margin-top: 12px; }
+@media (max-width: 760px) {
+  .setting-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .setting-row input, .setting-row select { max-width: none; }
+  .discover-form { grid-template-columns: minmax(0,1fr); }
+  .discovered-model { grid-template-columns: minmax(0,1fr); }
+  .config-actions { align-items: flex-start; flex-direction: column; }
+}
