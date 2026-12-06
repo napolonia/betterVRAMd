@@ -201,20 +201,21 @@ class ConversationDatabase:
             raise ValueError("Message content must contain valid JSON values.") from exc
 
     @staticmethod
-    def _find_attachment_reference(content: Any, attachment_id: str) -> dict[str, Any] | None:
-        if isinstance(content, dict):
-            if content.get("type") == "image_attachment" and content.get("attachment_id") == attachment_id:
-                return content
-            for value in content.values():
-                found = ConversationDatabase._find_attachment_reference(value, attachment_id)
-                if found is not None:
-                    return found
-        elif isinstance(content, list):
-            for value in content:
-                found = ConversationDatabase._find_attachment_reference(value, attachment_id)
-                if found is not None:
-                    return found
-        return None
+    def _attachment_references(content: Any, attachment_id: str) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+
+        def visit(value: Any) -> None:
+            if isinstance(value, dict):
+                if value.get("type") == "image_attachment" and value.get("attachment_id") == attachment_id:
+                    found.append(value)
+                for item in value.values():
+                    visit(item)
+            elif isinstance(value, list):
+                for item in value:
+                    visit(item)
+
+        visit(content)
+        return found
 
     @staticmethod
     def _attachment_ids(content: Any) -> set[str]:
@@ -418,9 +419,10 @@ class ConversationDatabase:
                     raise ValueError(
                         "Message references an attachment that does not belong to this conversation."
                     )
-                reference = self._find_attachment_reference(content, attachment_id)
-                if reference is None or any(
+                references = self._attachment_references(content, attachment_id)
+                if not references or any(
                     reference.get(field) != attachment[field]
+                    for reference in references
                     for field in ("mime_type", "size_bytes", "sha256")
                 ):
                     connection.rollback()
