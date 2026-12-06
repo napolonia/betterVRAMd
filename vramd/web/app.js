@@ -610,8 +610,9 @@
       const result = await api("/v1/models/discover" + suffix);
       const models = result.data || [];
       renderDiscoveredModels(models);
+      const available = models.filter((model) => !model.registered && !model.projector_error).length;
       summary.textContent = models.length
-        ? models.length + " GGUF model" + (models.length === 1 ? "" : "s") + " found. Select Register for the files you want to add."
+        ? models.length + " GGUF model" + (models.length === 1 ? "" : "s") + " found · " + available + " available to register."
         : "No model files found. Projector files are excluded from the model list.";
     } catch (error) {
       byId("discovered-models").replaceChildren();
