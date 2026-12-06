@@ -886,7 +886,11 @@ class BetterVRAMdAPI:
                     directory = values[0] if values else None
                     if directory is not None and not directory.strip():
                         raise ApiRequestError(400, "Model directory cannot be empty.")
-                    return {"data": self._manager_operation("model_discovery_failed", lambda: owner.manager.discover_models(directory=directory))}
+                    discovered = self._manager_operation(
+                        "model_discovery_failed",
+                        lambda: owner.manager.discover_models(directory=directory),
+                    )
+                    return {"data": discovered}
                 if path == "/v1/queue":
                     queue = owner.manager.get_queue_status()
                     worker_error, worker_error_at = owner._queue_worker_diagnostics()
@@ -954,10 +958,19 @@ class BetterVRAMdAPI:
                     if not name or "/" in name:
                         raise ApiRequestError(400, "Invalid model name.")
                     if suffix == "estimate":
-                        return self._manager_operation("resource_estimation_failed", lambda: owner.manager.estimate_model_memory(name))
+                        return self._manager_operation(
+                        "resource_estimation_failed",
+                        lambda: owner.manager.estimate_model_memory(name),
+                    )
                     if suffix == "inspect":
-                        return self._manager_operation("model_inspection_failed", lambda: owner.manager.inspect_model(name))
-                    return self._manager_operation("model_lookup_failed", lambda: owner.manager.get_model_info(name))
+                        return self._manager_operation(
+                        "model_inspection_failed",
+                        lambda: owner.manager.inspect_model(name),
+                    )
+                    return self._manager_operation(
+                        "model_lookup_failed",
+                        lambda: owner.manager.get_model_info(name),
+                    )
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
@@ -1005,7 +1018,11 @@ class BetterVRAMdAPI:
                     name = payload.get("name")
                     if not isinstance(name, str) or not name.strip():
                         raise ApiRequestError(400, "'name' must be a non-empty string.")
-                    return {"default_model": self._manager_operation("default_model_update_failed", lambda: owner.manager.set_default_model(name))}
+                    default_model = self._manager_operation(
+                        "default_model_update_failed",
+                        lambda: owner.manager.set_default_model(name),
+                    )
+                    return {"default_model": default_model}
                 if path == "/v1/models/load":
                     name = payload.get("name")
                     gpu = payload.get("gpu")
@@ -1014,12 +1031,20 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'name' must be a string.")
                     if not isinstance(force, bool):
                         raise ApiRequestError(400, "'force' must be a boolean.")
-                    return {"loaded_model": self._manager_operation("model_load_failed", lambda: owner.manager.load_model(name, gpu, force=force))}
+                    loaded_model = self._manager_operation(
+                        "model_load_failed",
+                        lambda: owner.manager.load_model(name, gpu, force=force),
+                    )
+                    return {"loaded_model": loaded_model}
                 if path == "/v1/models/unload":
                     name = payload.get("name")
                     if name is not None and not isinstance(name, str):
                         raise ApiRequestError(400, "'name' must be a string.")
-                    return {"unloaded_model": self._manager_operation("model_unload_failed", lambda: owner.manager.unload_model(name))}
+                    unloaded_model = self._manager_operation(
+                        "model_unload_failed",
+                        lambda: owner.manager.unload_model(name),
+                    )
+                    return {"unloaded_model": unloaded_model}
                 if path in {"/v1/chat/completions", "/v1/completions"}:
                     return self._completion(path, payload)
                 if path.startswith("/v1/requests/") and path.endswith("/cancel"):
@@ -1027,7 +1052,10 @@ class BetterVRAMdAPI:
                     if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
                         raise ApiRequestError(400, "Invalid request ID.")
                     request_id = int(raw_id, 10)
-                    outcome = self._manager_operation("request_cancellation_failed", lambda: owner.manager.cancel_request(request_id))
+                    outcome = self._manager_operation(
+                        "request_cancellation_failed",
+                        lambda: owner.manager.cancel_request(request_id),
+                    )
                     if outcome == "requested":
                         return {"cancellation_requested": request_id}
                     return {"cancelled": request_id}
@@ -1036,7 +1064,10 @@ class BetterVRAMdAPI:
                     if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
                         raise ApiRequestError(400, "Invalid request ID.")
                     request_id = int(raw_id, 10)
-                    request = self._manager_operation("request_retry_failed", lambda: owner.manager.retry_request(request_id))
+                    request = self._manager_operation(
+                        "request_retry_failed",
+                        lambda: owner.manager.retry_request(request_id),
+                    )
                     owner._queue_wakeup.set()
                     return {"data": request}
                 raise ApiRequestError(404, "Endpoint not found.")
@@ -1131,7 +1162,10 @@ class BetterVRAMdAPI:
                         "mmproj_path": str(model.mmproj_path) if model.mmproj_path else None,
                     }
                 if path == "/v1/config":
-                    config = self._manager_operation("configuration_update_failed", lambda: owner.manager.update_config(payload))
+                    config = self._manager_operation(
+                        "configuration_update_failed",
+                        lambda: owner.manager.update_config(payload),
+                    )
                     config.pop("api_api_key_file", None)
                     config.pop("server_api_key_file", None)  # legacy config compatibility
                     return {"data": config, "scope": "runtime_session"}
