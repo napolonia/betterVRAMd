@@ -186,15 +186,30 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
     request = SimpleNamespace(
         request_id=101,
         status="completed",
-        result=SimpleNamespace(text="Hello!", reasoning_text=""),
+        result=SimpleNamespace(text="Hello!", reasoning_text="Because it is a greeting."),
         error=None,
     )
 
     api._persist_conversation_request(request)
     persisted = manager.conversation_database.get_conversation(conversation_id)
     assert [message["role"] for message in persisted["messages"]] == ["user", "assistant"]
-    assert persisted["messages"][1]["content"] == "Hello!"
+    assert persisted["messages"][1]["content"] == {
+        "text": "Hello!",
+        "reasoning_content": "Because it is a greeting.",
+    }
     assert persisted["messages"][1]["request_id"] == "101"
+
+    status, response = call(
+        base, f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Continue", "client_message_id": "turn-client-004"},
+    )
+    assert status == 200
+    assert manager.submitted[-1].messages == [
+        {"role": "user", "content": "Say hello"},
+        {"role": "assistant", "content": "Hello!"},
+        {"role": "user", "content": "Continue"},
+    ]
 
 
 def test_conversation_turn_rejects_reuse_of_client_id_with_different_content(conversation_api):
