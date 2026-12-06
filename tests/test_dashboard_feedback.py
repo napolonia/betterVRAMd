@@ -185,3 +185,19 @@ def test_dashboard_inspect_and_estimate_replace_stale_results_with_progress():
     request_call = app.index('await api("/v1/models/" + encodeURIComponent(name) + "/inspect")', action_start)
     assert progress_call < request_call
     assert ".model-action-progress" in styles
+
+
+
+def test_dashboard_operation_notices_use_shared_actionable_error_guidance():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "function formatError(error)" in app
+    assert "window.betterVRAMdErrors.normalize(error)" in app
+    assert "if (normalized.title) parts.push(normalized.title);" in app
+    assert "if (normalized.recovery) parts.push(normalized.recovery);" in app
+    assert "typeof message ===" in app
+    assert "summary.textContent = formatError(error);" in app
+    assert "notice(error);" in app
+    assert "errors.normalize(error)" in app
