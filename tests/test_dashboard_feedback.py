@@ -1,6 +1,23 @@
 from pathlib import Path
 
 
+def test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports_enter_send():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    css = (root / "style.css").read_text(encoding="utf-8")
+
+    assert html.index('id="chat-model"') > html.index('class="composer-controls"')
+    assert 'id="chat-thinking-wrap" class="composer-chip thinking-chip"' in html
+    assert 'id="chat-thinking-note"' in html
+    assert "wrap.hidden = false;" in app
+    assert "toggle.disabled = !supported;" in app
+    assert 'event.key !== "Enter" || event.shiftKey || event.isComposing' in app
+    assert 'byId("chat-form").requestSubmit();' in app
+    assert ".composer-model-picker" in css
+    assert ".chat-form > button { flex: 0 0 92px;" in css
+
+
 def test_dashboard_inspect_and_estimate_actions_show_progress_and_inline_errors():
     script = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
