@@ -35,6 +35,21 @@ def test_model_load_progress_uses_backend_stages_without_fake_percentages():
     assert "100%" not in app
 
 
+def test_model_load_terminal_progress_does_not_keep_the_processing_spinner():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    styles = (
+        Path(__file__).parents[1] / "vramd" / "web" / "style.css"
+    ).read_text(encoding="utf-8")
+
+    assert 'progress?.status === "completed" || progress?.stage === "ready"' in app
+    assert 'progress?.status === "failed" || progress?.stage === "failed"' in app
+    assert '"model-action-progress model-action-result"' in app
+    assert '"chat-progress model-action-progress"' in app
+    assert ".chat-progress::before" in styles
+
+
 def test_worker_startup_log_includes_model_and_projector_paths():
     worker = (
         Path(__file__).parents[1] / "vramd" / "worker" / "process.py"
