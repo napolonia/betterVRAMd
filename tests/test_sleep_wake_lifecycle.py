@@ -972,3 +972,55 @@ def test_worker_stop_closes_busy_ipc_channel_without_waiting(worker):
     backend.shutdown.assert_called_once_with()
     backend.close.assert_called()
     assert worker.process is None
+
+
+
+def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
+    controller, worker, tmp_path
+):
+    """A retained MTMD/projector reconstruction failure must replace its worker."""
+    from vramd.worker.pool import WorkerPool
+
+    projector = tmp_path / "mmproj-vision.gguf"
+    projector.write_bytes(b"projector")
+    controller.registry.get.return_value = SimpleNamespace(
+        mmproj_path=projector
+    )
+    controller.inspect_model.return_value = {
+        "metadata": {},
+        "mmproj_compatibility": "structurally_compatible_unverified",
+    }
+    controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
+        estimated_vram_mb=500
+    )
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True)
+    )
+    controller.cache.list_cached.return_value = [{"name": "example"}]
+
+    worker._model_state = "sleeping"
+    worker.backend.wake_model.side_effect = RuntimeError(
+        "MTMD projector reconstruction failed"
+    )
+    worker.stop = Mock(side_effect=worker._clear_state)
+
+    pool = WorkerPool(lambda: worker)
+    pool.add("example", worker)
+    controller.worker_pool = pool
+    controller.worker = worker
+    controller._load_with_recovery = Mock(return_value=object())
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
+
+    backend = controller.prepare_model_for_inference(
+        "example", budget, gpu="auto"
+    )
+
+    assert backend is controller._load_with_recovery.return_value
+    assert worker.is_quarantined is True
+    assert worker.model_state == "unloaded"
+    worker.stop.assert_called_once_with()
+    assert pool.get("example") is None
+    controller.cache.unload.assert_called_once_with("example")
+    controller._load_with_recovery.assert_called_once_with(
+        name="example", budget=budget, gpu="auto"
+    )
