@@ -271,15 +271,29 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
   color: var(--muted);
   background: #141d28;
 }
-.topbar-status { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.topbar-status { display: flex; align-items: stretch; justify-content: flex-end; gap: 8px; min-width: 0; }
 .status-chip {
   display: grid;
   grid-template-columns: auto;
+  align-content: center;
   gap: 2px;
   min-width: 82px;
   padding: 5px 10px;
   border-left: 1px solid var(--line);
 }
+.status-control-column {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 190px;
+  padding: 5px 10px;
+  border-left: 1px solid var(--line);
+}
+.status-control-column > div { display: grid; min-width: 0; gap: 2px; }
+.status-control-column .button { flex: 0 0 auto; white-space: nowrap; }
+.status-control-column .button:disabled { opacity: .48; cursor: not-allowed; }
+.active-mode-column { min-width: 210px; }
 .status-label { color: #748397; font-size: 8px; font-weight: 800; letter-spacing: .12em; }
 .status-value { display: block; max-width: 180px; color: var(--text); font-size: 11px; font-weight: 750; }
 .status-detail { display: block; max-width: 190px; color: var(--muted); font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -363,6 +377,8 @@ footer { max-width: 1160px; margin: 0 auto; }
   .topbar-brand { min-width: 0; }
   .topbar-status { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
   .status-chip { min-width: 70px; padding-left: 8px; }
+  .status-control-column { min-width: 0; flex: 1 1 220px; padding: 5px 8px; }
+  .active-mode-column { min-width: 0; }
   .sidebar { top: 112px; height: calc(100vh - 112px); }
 }
 @media (max-width: 760px) {
@@ -371,6 +387,8 @@ footer { max-width: 1160px; margin: 0 auto; }
   .brand small { font-size: 9px; }
   .topbar-status { gap: 4px; }
   .status-chip { min-width: 0; padding: 3px 7px; }
+  .status-control-column { flex: 1 1 100%; padding: 6px 7px; }
+  .status-control-column .button { font-size: 9px; padding: 6px 8px; }
   .status-value { max-width: 112px; font-size: 10px; }
   .status-detail { max-width: 112px; font-size: 8px; }
   .sidebar {
@@ -392,6 +410,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 @media (max-width: 430px) {
   .topbar-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .status-chip { border-left: 0; border-top: 1px solid var(--line); }
+  .status-control-column { border-left: 0; border-top: 1px solid var(--line); }
 }
 
 
