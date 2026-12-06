@@ -23,6 +23,7 @@ def test_manager_cleanup_runs_when_api_shutdown_raises(monkeypatch):
     monkeypatch.setattr(api_main, "create_application", lambda config: manager)
     monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda manager, config: api)
     monkeypatch.setattr(api_main.threading, "Event", InterruptingEvent)
+    monkeypatch.setattr(api_main.signal, "signal", lambda *_args: None)
 
     with pytest.raises(RuntimeError, match="API shutdown failed"):
         api_main.main()
@@ -47,7 +48,7 @@ def test_repeated_sigint_is_ignored_before_api_and_manager_cleanup(monkeypatch):
 
     def stop_api():
         events.append(("api_stop",))
-    
+
     def stop_manager():
         events.append(("manager_stop",))
 
