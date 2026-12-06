@@ -493,8 +493,9 @@
       && capabilities?.supports_thinking_toggle === true;
     const wrap = byId("chat-thinking-wrap");
     const toggle = byId("chat-thinking");
-    wrap.hidden = !supported;
+    wrap.hidden = false;
     toggle.disabled = !supported;
+    byId("chat-thinking-note").hidden = supported;
     if (supported) {
       toggle.checked = typeof thinkingPreferences[selectedName] === "boolean"
         ? thinkingPreferences[selectedName] : false;
@@ -1435,6 +1436,12 @@
     button.textContent = "Cancelling…";
     byId("chat-status").textContent = "Disconnecting stream and requesting worker cancellation…";
     activeChatAbortController.abort();
+  });
+
+  byId("chat-input").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    byId("chat-form").requestSubmit();
   });
 
   byId("chat-form").addEventListener("submit", async (event) => {
