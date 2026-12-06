@@ -203,3 +203,39 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 @media (max-width: 850px) {
   .models-panel table { min-width: 900px; }
 }
+
+
+/* Local-first workspace navigation */
+.view-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  margin: 0 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #101720;
+}
+.view-nav-item {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 9px 16px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.view-nav-item:hover { color: var(--text); background: #1b2633; }
+.view-nav-item.is-active {
+  color: var(--text);
+  border-color: #3a4b5e;
+  background: #263545;
+}
+.view-panel[hidden] { display: none !important; }
+.auth-settings-panel { margin-top: 14px; }
+@media (max-width: 620px) {
+  .view-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .view-nav-item { padding: 10px 8px; }
+}
