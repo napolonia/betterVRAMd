@@ -327,7 +327,7 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
         ("/v1/models", "list_models", TypeError("broken model snapshot"), 500, "model_listing_failed"),
         ("/v1/requests", "list_requests", ValueError("broken request snapshot"), 500, "request_history_failed"),
         ("/v1/requests/123", "get_request", KeyError("missing request"), 404, "request_lookup_failed"),
-        ("/v1/config", "get_config", RuntimeError("config backend unavailable"), 409, "configuration_read_failed"),
+        ("/v1/config", "get_config", TypeError("broken config snapshot"), 500, "configuration_read_failed"),
     ],
 )
 def test_read_only_api_operations_return_domain_error_codes(
