@@ -195,8 +195,8 @@ def test_dashboard_operation_notices_use_shared_actionable_error_guidance():
 
     assert "function formatError(error)" in app
     assert "window.betterVRAMdErrors.normalize(error)" in app
-    assert "if (normalized.title) parts.push(normalized.title);" in app
-    assert "if (normalized.recovery) parts.push(normalized.recovery);" in app
+    assert "if (normalized?.title) parts.push(normalized.title);" in app
+    assert "if (normalized?.recovery) parts.push(normalized.recovery);" in app
     assert "typeof message ===" in app
     assert "summary.textContent = formatError(error);" in app
     assert "notice(error);" in app
