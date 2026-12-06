@@ -386,3 +386,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Enter submits the form; Shift+Enter remains a newline. IME composition is respected so Enter used to confirm composed text does not submit prematurely.
 - Expanded the prompt editor height range and retained a flexible input column with a fixed-width Send control. Composer controls wrap on narrow screens.
 - Added source regression coverage. Local tests, JavaScript syntax, and browser acceptance are pending; no model load or inference is required.
+
+
+### Global top-bar lifecycle controls
+
+- Added separate Application and Active mode control columns, retaining API and queue status.
+- Added a top-bar Unload action using the existing `POST /v1/models/unload` API. It confirms intent, preserves model registration, is hidden when no model is active, and is disabled while requests are queued/running or another model action is in progress.
+- Restart Application is visibly disabled with an explanation. The current process architecture exposes no supervisor/restart contract; browser reload or manager-only restart would not be a truthful application restart and could disrupt active work.
+- Focused tests and browser acceptance are pending. No model was loaded, no inference was run, and no GPU operation was performed.
