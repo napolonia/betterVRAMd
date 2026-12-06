@@ -459,4 +459,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added SQLite schema version 2 with conversation-scoped attachment metadata and a non-destructive migration from schema version 1.
 - Attachment files use generated opaque IDs, private directory/file permissions, atomic writes, bounded reads, SHA-256 integrity verification, and no client-supplied filenames or persisted base64 data URLs.
 - Message insertion validates that attachment references exist and belong to the same conversation. The attachment service exposes single-file deletion and conversation deletion with associated file cleanup.
-- Added focused tests for restart persistence, schema migration, attachment ownership, tamper detection, deletion and lazy manager ownership. Local validation is pending. No model load, inference or GPU operation is required.
+- User validation on 2026-12-06: database + attachment suites **33 passed**; `compileall` and configuration validation passed. No model load, inference or GPU operation was required.
+
+## 2026-12-06 — Initial persistent conversation API
+
+- Added authenticated-by-existing-API-policy endpoints for paginated conversation listing, conversation retrieval, creation, title updates, deletion, and user-message append.
+- User-message append accepts a client-generated message ID so retries with identical content return the existing durable message instead of creating duplicates; conflicting reuse is rejected by the database layer.
+- Conversation deletion is routed through `AttachmentStore` so database rows and associated binary files are cleaned up together.
+- Added mock HTTP tests for CRUD, idempotent append, invalid roles, and missing conversations. These API tests have not yet been run locally.
+- Durable user-message-to-scheduler submission/completion tracking, attachment upload/read routes, and Chat/sidebar integration remain the next stages. No model load, inference or GPU operation is required.
