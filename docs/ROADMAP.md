@@ -223,3 +223,63 @@ Acceptance: every active config key has an intentional Settings disposition; use
 - Simultaneous inference with multiple models awake. The current contract is one awake model with retained sleeping workers; revisit only as a separately scoped architectural feature.
 
 Future exploratory concepts belong in FUTURE_IDEAS.md, not in the active implementation checklist.
+
+## Priority 6 — WebUI usability feedback and operational controls
+
+<badge color="warning">Requirements clarified; implementation and browser acceptance pending</badge>
+
+This priority captures the latest hands-on WebUI feedback. These are approved UX requirements, not claims about existing implementation. Preserve the current chat-first information architecture and backend lifecycle/API contracts.
+
+### Settings and resource policy
+
+- Audit numeric Settings controls against the actual configuration schema, API validation, and technical/runtime constraints. Do not silently impose arbitrary preferred-value restrictions. If a value is invalid, show the real permitted range or available choices before or alongside editing, and explain why it is invalid.
+- Where a setting represents a policy choice rather than a hard technical limit, leave that choice to the local user. In particular, expose VRAM headroom/reserve policy as a user-controlled setting; do not make an application-preferred reserve an unchangeable cap.
+- For a local configuration that requests maximum GPU use, allow placement to use the maximum technically available VRAM for the selected model, subject to actual device capacity, driver/allocator requirements, model placement constraints, and unavoidable runtime overhead. Clearly report the effective budget and the specific reason when placement cannot use more VRAM. Do not remove genuine admission checks or misrepresent estimates as runtime measurements.
+- Settings Apply must provide explicit Applying, Applied, or actionable failure feedback and identify whether the change is session-only, persisted, or restart-required.
+
+### Models and lifecycle feedback
+
+- Split model actions into clearly distinct **Register** and **Load** destinations/actions. Register discovers/selects and adds a model to the registry without loading weights; Load selects a registered model and starts its worker/load lifecycle.
+- Loading feedback must reflect actual backend lifecycle state, including queued/starting worker/loading model/preparing GPU/ready/failure. Do not invent percentage progress when the backend cannot report it. Failures must include the shared actionable explanation and recovery guidance.
+- Keep existing explicit unload semantics and model registration separate from loading.
+
+### Monitoring
+
+- Polling must not dismiss, replace, or reset an open request-detail view. Preserve the selected request identity and keep its detail readable while background refresh updates the surrounding monitoring data. Close only when the user closes it or selects another request.
+
+### Chat composer
+
+- Place model selection in the bottom composer toolbar beside Tools.
+- Keep the Thinking control in a stable visible position for every selected model. When the model does not support per-request Thinking control, render it disabled and show a short separator/explanation above or adjacent to it; do not hide the control. Enable it when switching to a model that advertises support. Continue to honor the model's actual capability.
+- Enter sends; Shift+Enter inserts a newline.
+- Expand the prompt editor to use available horizontal space while keeping Send a stable, fixed-size control. Improve ordinary Markdown editing conveniences without unexpectedly rewriting user text.
+
+### Global top bar controls
+
+The persistent top bar should retain two clearly separated status/control columns, each with its own label, current value, and action beneath it. The intended structure is:
+
+| Application | Active mode |
+| --- | --- |
+| Running | Current model/mode name |
+| Application action button | Active-mode action button |
+
+Place **Restart Application** under the Application column and **Unload** under the Active mode column when a model is loaded. Restart must confirm intent and safely handle active work; Unload must use the existing lifecycle API and reflect the real transition. Keep status text and controls visually associated with their respective columns.
+
+### Queue workspace
+
+- Add a Queue control that opens a right-side queue pane.
+- Reuse the existing scheduler/request queue and request APIs. Support only actions backed by existing contracts, such as inspect, cancel, and retry where valid; do not create a second queue or duplicate lifecycle state.
+- Keep queue state and actions synchronized with polling and request status.
+
+### Implementation order and acceptance
+
+1. Inspect the active configuration schema, backend validation, memory-budget calculation, estimator, and GPU placement path. Document the effective constraints before changing policy or UI.
+2. Correct Settings ranges/options and apply feedback; add focused backend/API/UI regression tests.
+3. Implement Register/Load separation and backend-derived lifecycle progress/error states.
+4. Preserve Monitoring request details across refresh.
+5. Refine the Chat composer, including persistent capability-aware Thinking, model selector placement, keyboard behavior, and sizing.
+6. Implement the two-column top-bar actions with safe restart/unload behavior.
+7. Add the right-side Queue pane using the existing request system.
+
+Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. No model load or GPU inference is required for the initial source-level investigation and UI implementation.
+
