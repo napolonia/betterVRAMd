@@ -238,6 +238,18 @@ def test_model_load_progress_can_be_polled_while_load_request_is_running(api_ser
         assert payload["data"]["stage"] == "loading_model"
         assert payload["data"]["model"] == "demo"
         assert "readiness" in payload["data"]["message"]
+
+        duplicate_status, duplicate_payload = request_json(
+            base + "/v1/models/load",
+            method="POST",
+            payload={"name": "other"},
+        )
+        assert duplicate_status == 409
+        assert duplicate_payload["error"]["code"] == "model_load_in_progress"
+        current_status, current_payload = request_json(base + "/v1/models/load/status")
+        assert current_status == 200
+        assert current_payload["data"]["model"] == "demo"
+        assert current_payload["data"]["status"] == "running"
     finally:
         release.set()
         thread.join(timeout=3)
