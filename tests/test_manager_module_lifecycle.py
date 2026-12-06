@@ -661,6 +661,7 @@ def test_component_registration_is_serialized_with_manager_startup():
 
     manager = VRAMdManager.__new__(VRAMdManager)
     manager._operation_lock = RLock()
+    manager._submission_lock = RLock()
     manager.state = ManagerState.STOPPED
     manager.components = {}
     manager._started_components = []
@@ -725,6 +726,7 @@ def test_resource_snapshot_is_serialized_with_manager_shutdown():
 
     manager = VRAMdManager.__new__(VRAMdManager)
     manager._operation_lock = RLock()
+    manager._submission_lock = RLock()
     manager.state = ManagerState.RUNNING
     manager.system_monitor = Mock()
     manager.gpu_monitor = None
@@ -785,6 +787,7 @@ def test_resource_budget_calculation_is_serialized_with_manager_shutdown():
 
     manager = VRAMdManager.__new__(VRAMdManager)
     manager._operation_lock = RLock()
+    manager._submission_lock = RLock()
     manager.state = ManagerState.RUNNING
     manager.system_monitor = Mock()
     manager.system_monitor.get_status.return_value = {"available_ram_mb": 1024}
@@ -841,6 +844,7 @@ def test_model_inspection_is_serialized_with_manager_shutdown():
 
     manager = VRAMdManager.__new__(VRAMdManager)
     manager._operation_lock = RLock()
+    manager._submission_lock = RLock()
     manager.state = ManagerState.RUNNING
     manager.lifecycle = Mock()
     manager.components = {}
@@ -893,6 +897,7 @@ def test_cache_snapshot_is_serialized_with_manager_shutdown():
 
     manager = VRAMdManager.__new__(VRAMdManager)
     manager._operation_lock = RLock()
+    manager._submission_lock = RLock()
     manager.state = ManagerState.RUNNING
     manager.lifecycle = Mock()
     manager.components = {}
