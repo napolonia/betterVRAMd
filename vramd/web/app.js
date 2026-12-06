@@ -12,6 +12,8 @@
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
+  let discoveryDirectoryDirty = false;
+  let discoveryInProgress = false;
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
@@ -533,6 +535,10 @@
 
   function renderConfig(config, status, queue, force = false) {
     const form = byId("config-form");
+    const directoryInput = byId("model-discovery-directory");
+    if (!discoveryDirectoryDirty && document.activeElement !== directoryInput) {
+      directoryInput.value = config.model_directory || "";
+    }
     if (force || !configDirty) {
       const policy = config.gpu_offload ?? "auto";
       const ratio = typeof policy === "number";
@@ -560,6 +566,58 @@
     byId("config-lock-note").textContent = locked
       ? "Stop the worker, unload its model and clear queued/running requests before editing worker settings."
       : "Ready to edit. Changes are session-only and apply to future model loads.";
+  }
+
+
+
+  function renderDiscoveredModels(models) {
+    const container = byId("discovered-models");
+    container.replaceChildren();
+    if (!models.length) {
+      addText(container, "p", "No unregistered GGUF models were found in this directory.", "muted compact");
+      return;
+    }
+    for (const model of models) {
+      const row = addText(container, "div", "", "discovered-model");
+      const details = addText(row, "div", "");
+      addText(details, "strong", model.filename || model.name);
+      addText(details, "small", model.path);
+      addText(details, "small", mb(model.size_bytes) + (model.mmproj_path
+        ? " · Projector found: " + model.mmproj_path : " · No matching projector found"));
+      const status = addText(row, "span", model.registered ? "Already registered" : "Ready to register", "pill");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button small primary";
+      button.textContent = model.registered ? "Registered" : "Register";
+      button.disabled = Boolean(model.registered);
+      button.dataset.discoveredPath = model.path;
+      if (model.mmproj_path) button.dataset.discoveredMmproj = model.mmproj_path;
+      row.appendChild(button);
+    }
+  }
+
+  async function scanModelDirectory(directory = "") {
+    if (discoveryInProgress) return;
+    discoveryInProgress = true;
+    const button = byId("discover-form").querySelector('button[type="submit"]');
+    const summary = byId("discovery-summary");
+    button.disabled = true;
+    summary.textContent = "Scanning directory…";
+    try {
+      const suffix = directory ? "?directory=" + encodeURIComponent(directory) : "";
+      const result = await api("/v1/models/discover" + suffix);
+      const models = result.data || [];
+      renderDiscoveredModels(models);
+      summary.textContent = models.length
+        ? models.length + " GGUF model" + (models.length === 1 ? "" : "s") + " found. Select Register for the files you want to add."
+        : "No model files found. Projector files are excluded from the model list.";
+    } catch (error) {
+      byId("discovered-models").replaceChildren();
+      summary.textContent = error.message;
+    } finally {
+      discoveryInProgress = false;
+      button.disabled = false;
+    }
   }
 
   function renderModelDetailsHeading(panel, eyebrow, name) {
@@ -954,6 +1012,36 @@
     } catch (error) {
       notice(error.message);
     } finally {
+      button.disabled = false;
+    }
+  });
+
+  byId("model-discovery-directory").addEventListener("input", () => {
+    discoveryDirectoryDirty = true;
+  });
+  byId("discover-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    discoveryDirectoryDirty = true;
+    await scanModelDirectory(byId("model-discovery-directory").value.trim());
+  });
+  byId("discovered-models").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-discovered-path]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+      await api("/v1/models", {
+        method: "POST",
+        body: JSON.stringify({
+          path: button.dataset.discoveredPath,
+          ...(button.dataset.discoveredMmproj
+            ? { mmproj_path: button.dataset.discoveredMmproj } : {}),
+        }),
+      });
+      notice("Model registered without loading it.");
+      await refresh();
+      await scanModelDirectory(byId("model-discovery-directory").value.trim());
+    } catch (error) {
+      notice(error.message);
       button.disabled = false;
     }
   });
