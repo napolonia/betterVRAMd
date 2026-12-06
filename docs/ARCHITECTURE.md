@@ -272,23 +272,27 @@ Model registration persists independently of inference. The first inference requ
 Application shutdown asks all retained/active workers to stop, verifies process-group exit, and only then clears model mappings. A shutdown error must remain visible; the manager must not discard ownership references to a process that may still be alive.
 
 
-## 8. WebUI product direction
+## 13. WebUI application shell and navigation
 
-The browser UI is a client of the betterVRAMd application API and manager. Its approved product direction is a local-first, single-user AI workspace rather than a production multi-tenant service.
+The browser UI is a client of the betterVRAMd application API and manager. Its approved product direction is a local-first, single-user AI workspace centred on Chat, not a dashboard with equally prominent sections.
 
-The target information architecture separates everyday interaction from operational administration:
+### Global shell
 
-- **Chat:** new and existing conversations, model selection, generation controls, streaming, cancellation, and supported attachments.
-- **Models:** registry, inspection/estimation, projector association, load/unload, and recovery controls.
-- **Monitoring:** system RAM/VRAM, GPU telemetry, active/retained worker state, and scheduler/request activity.
-- **Settings:** application and inference configuration, with session-only and persisted values clearly distinguished.
-- **Library:** local file registration, browsing, attachment, and explicit retention/size/type policy.
-- **Tools / plugins:** a permissioned catalog and configuration surface for integrations available to the model.
+- A persistent left sidebar provides New chat, conversation-history navigation, and workspace destinations.
+- The top bar retains the product tagline **“Model Operations, without the guesswork.”** alongside compact API connection, application running, active-model/lifecycle, and queue indicators.
+- Chat is the default destination and owns the primary workspace area.
+- Selecting Models, Monitoring, Tools/Plugins, Library, or Settings temporarily replaces the main workspace content; the application shell and global status remain present.
+- The sidebar must adapt to narrow viewports through an accessible collapsed/drawer treatment.
 
-A compact global status area should expose API connection, active model/lifecycle state, and queue summary across views. Detailed monitoring belongs in its own view. Everyday chat should remain uncluttered; advanced controls should be progressively disclosed or placed in their relevant management views.
+### Navigation and feature boundaries
 
-The current implementation does not yet provide a first-class persistent conversation store, general file library/retrieval, or model tool execution. Scheduler request history is execution diagnostics, not a substitute for conversation persistence. File upload is not equivalent to retrieval-augmented generation. A tools/plugins page must not imply executable integrations until the backend permission, execution, resource-scheduling, cancellation, and provenance contracts are implemented.
+- **New chat** starts a fresh conversation. Before persistent conversation management is implemented, this is limited to the existing in-memory chat reset.
+- **History** is reserved for actual saved conversations. Scheduler/request diagnostics are operational records and must never be presented as conversation history.
+- **Models** owns registration, inspection/estimation, projector association, load/unload, and recovery controls.
+- **Monitoring** owns detailed resource telemetry, worker state, and scheduler/request diagnostics.
+- **Settings** owns application/inference configuration and API access.
+- **Library** and **Tools/Plugins** are approved future destinations, but their UI must not imply that file retrieval or executable model tool calling already exists.
 
-Delivery is phased: (1) application shell and Chat/Models/Monitoring/Settings navigation using existing API capabilities; (2) explicit conversation persistence and history management; (3) local library and attachment lifecycle; (4) permissioned tool/plugin execution; (5) accessibility and visual polish. No account system or SaaS infrastructure is in scope.
+The first shell implementation must preserve existing controls and DOM/request state while switching workspace destinations. The browser remains a client of the API and must not launch workers or bypass manager-owned lifecycle, scheduling, resource admission, or cancellation.
 
-The browser must continue to delegate all model lifecycle, scheduling, resource admission, worker ownership, and cancellation decisions to the manager/API. It must never launch or control llama.cpp workers directly.
+Conversation persistence, a local file library/retrieval, and permissioned tool execution remain separate later phases. The full phased plan and acceptance criteria are maintained in [ROADMAP.md](ROADMAP.md#priority-5--chat-first-local-webui-workspace).
