@@ -228,3 +228,35 @@ def test_conversation_turn_rejects_reuse_of_client_id_with_different_content(con
     )
     assert status == 409
     assert response["error"]["code"] == "conflict"
+
+@pytest.mark.parametrize(
+    ("status_value", "error"),
+    [("failed", "worker failed"), ("cancelled", None)],
+)
+def test_queue_worker_persists_failed_and_cancelled_turns(conversation_api, status_value, error):
+    manager, _ = conversation_api
+    conversation = manager.conversation_database.create_conversation()
+    user = manager.conversation_database.append_message(
+        conversation["id"], "user", "Run a task",
+        client_message_id=f"client-{status_value}",
+    )
+    manager.conversation_database.link_message_to_request(
+        conversation["id"], user["id"], 200
+    )
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=200,
+        status=status_value,
+        result=SimpleNamespace(text="Partial answer", reasoning_text="Partial reasoning"),
+        error=error,
+    )
+
+    api._persist_conversation_request(request)
+    api._persist_conversation_request(request)
+    persisted = manager.conversation_database.get_conversation(conversation["id"])
+    assert len(persisted["messages"]) == 2
+    outcome = persisted["messages"][1]["content"]
+    assert outcome["status"] == status_value
+    assert outcome["error"] == error
+    assert outcome["partial_text"] == "Partial answer"
+    assert outcome["reasoning_content"] == "Partial reasoning"
