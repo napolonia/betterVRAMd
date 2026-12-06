@@ -29,10 +29,11 @@ class AttachmentStore:
 
     def __init__(self, directory: Path | str, database: Any):
         self.directory = Path(directory).expanduser()
-        self.database = database
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not self.directory.is_dir():
-            raise AttachmentStoreError("Attachment storage path is not a directory.")
+        if self.directory.is_symlink() or not self.directory.is_dir():
+            raise AttachmentStoreError("Attachment storage path must be a real directory.")
+        self.directory = self.directory.resolve()
+        self.database = database
         try:
             os.chmod(self.directory, 0o700)
         except OSError:
@@ -67,6 +68,8 @@ class AttachmentStore:
     def _write_atomic(self, storage_key: str, data: bytes) -> Path:
         target = self._path(storage_key)
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if target.parent.is_symlink() or target.parent.resolve().parent != self.directory:
+            raise AttachmentStoreError("Attachment storage directory is unsafe.")
         temporary = target.with_name(f".{uuid.uuid4().hex}.tmp")
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(temporary, flags, 0o600)
