@@ -561,6 +561,8 @@ class BetterVRAMdAPI:
                     owner.manager.get_default_model,
                     classify_expected_errors=False,
                 )
+                if not isinstance(response_model, str) or not response_model.strip():
+                    raise ApiRequestError(400, "A registered model or default model is required.")
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
 
