@@ -241,3 +241,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Non-streaming chat/text inference now logs unexpected backend exceptions with the request correlation ID and returns a safe `inference_failed` response instead of exposing exception text. Request parsing and validation remain outside this inference wrapper.
 - Added API regression coverage for all four read operations and sanitized non-streaming inference failures.
 - Local validation is pending; no model load or GPU inference is required.
+
+### Queue-worker API diagnostic sanitization — 2026-12-06
+
+- The queue worker retains the original unexpected exception in private process state and logs its traceback for diagnosis.
+- The `/v1/queue` response now replaces that internal exception text with the stable message: `Queue worker encountered an unexpected error. Check the application logs.`
+- The operation code (`queue_worker_execution_failed`) and failure timestamp remain available to the dashboard, preserving actionable status without exposing backend paths or exception details.
+- The API regression test injects private scheduler/traceback text and verifies it is absent from the response while the diagnostic code and timestamp remain intact.
+- Local validation pending.
