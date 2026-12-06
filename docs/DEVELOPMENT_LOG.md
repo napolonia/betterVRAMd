@@ -390,3 +390,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Corrected numeric input steps to reflect the actual schema instead of imposing arbitrary increments.
 - Added explicit pending/applying/applied/failed feedback for Settings Apply and stated that changes are session-only and affect future model loads; no TOML persistence was introduced.
 - Added focused estimator, manager, API, and dashboard regression coverage. Local execution and browser acceptance are pending. No model was loaded and no GPU inference was performed.
+
+
+## 2026-12-06 — Model-load terminal progress indicator fix
+
+- Traced the “The model worker is ready” message with a persistent processing spinner to the dashboard's shared `.chat-progress` class. That class always renders an animated spinner, even when the API progress snapshot is already terminal (`completed/ready`).
+- Changed the progress renderer so successful completion is displayed as a static ready result, failure as a static error, and only active lifecycle stages retain the spinner.
+- Added a dashboard source-regression test for terminal-state styling.
+- Commits: `402cfe9` and `43db9d4`. Local validation and browser acceptance remain pending. No model was loaded and no inference/GPU operation was performed.
