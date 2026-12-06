@@ -260,7 +260,7 @@ Source implementation completed; focused local validation and browser acceptance
 - Place model selection in the bottom composer toolbar beside Tools.
 - Keep the Thinking control in a stable visible position for every selected model. When the model does not support per-request Thinking control, render it disabled and show a short separator/explanation above or adjacent to it; do not hide the control. Enable it when switching to a model that advertises support. Continue to honor the model's actual capability.
 - Enter sends; Shift+Enter inserts a newline.
-- Expand the prompt editor to use available horizontal space while keeping Send a stable, fixed-size control. Improve ordinary Markdown editing conveniences without unexpectedly rewriting user text.
+- Auto-grow the prompt editor as text is entered, capped at a readable maximum height with internal scrolling beyond that point. Keep Send compact, fixed-size, and top-aligned so it never stretches with the editor.
 
 ### Assistant response rendering
 
@@ -296,7 +296,7 @@ Place **Restart Application** under the Application column and **Unload** under 
 4. **Implemented; local validation pending:** model action feedback now scrolls into view. Load, inspect, and estimate focus the model-details message panel; successful/failed model actions that use the global notice also scroll that message into view. This is smooth scrolling rather than forced keyboard focus, and will remain useful when model actions move into submenus. Regression coverage added.
 5. **Source implemented; automated validation pending:** preserve the selected Monitoring request-detail identity and expanded native `<details>` panel across background request-list refreshes. The UI now retains the selected request ID, restores only that panel after rendering, and closes it only when the user closes it or selects another request. A focused regression test was added.
 6. **Completed and browser-accepted:** safe structured Markdown rendering for assistant output, including streaming and restored history. The standalone headless Chrome fixture passed all **17 checks**, including semantic tables, Markdown elements, stream completion, and unsafe HTML/URL handling. Preserve the local-only vendored dependencies and sanitizer policy.
-7. **Source implemented; local validation and browser acceptance pending:** the model selector now sits in the bottom composer toolbar beside Tools; Thinking remains visible and is disabled with an explanation when unsupported; Enter submits and Shift+Enter inserts a newline; the prompt expands while Send remains fixed-size. Regression coverage added.
+7. **Partially browser-accepted; composer sizing refinement added:** the model selector sits in the bottom composer toolbar beside Tools; Thinking remains visible and is disabled with an explanation when unsupported; Enter submits and Shift+Enter inserts a newline. Browser checks confirmed these behaviours. User feedback identified that the prompt did not auto-grow and Send stretched with manual resizing; the follow-up now auto-grows the prompt to a capped height and keeps Send compact and fixed-size. Focused validation and a second browser check are pending.
 8. Implement the two-column top-bar actions with safe restart/unload behavior.
 9. Add the right-side Queue pane using the existing request system.
 
