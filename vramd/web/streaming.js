@@ -119,7 +119,7 @@
         if (!completed && buffer.trim()) dispatch(buffer);
       } catch (error) {
         try { await reader.cancel(); } catch {}
-        throw error;
+        throw normalize(error);
       }
     }
 
