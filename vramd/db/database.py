@@ -483,6 +483,26 @@ class ConversationDatabase:
             connection.commit()
         return self._message(row)
 
+    def list_pending_turns(self) -> list[dict[str, Any]]:
+        """Return submitted user turns without a persisted assistant outcome."""
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT user_message.*
+                FROM messages AS user_message
+                WHERE user_message.role = 'user'
+                  AND user_message.request_id IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM messages AS assistant_message
+                      WHERE assistant_message.conversation_id = user_message.conversation_id
+                        AND assistant_message.role = 'assistant'
+                        AND assistant_message.request_id = user_message.request_id
+                  )
+                ORDER BY user_message.created_at, user_message.id
+                """
+            ).fetchall()
+        return [self._message(row) for row in rows]
+
     def get_message_by_request(self, request_id: str | int) -> dict[str, Any] | None:
         """Find the persisted user message associated with a scheduler request."""
         with self._connection() as connection:
