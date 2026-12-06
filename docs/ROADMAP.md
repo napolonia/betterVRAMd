@@ -286,9 +286,12 @@ Place **Restart Application** under the Application column and **Unload** under 
 
 ### Queue workspace
 
-- Add a Queue control that opens a right-side queue pane.
-- Reuse the existing scheduler/request queue and request APIs. Support only actions backed by existing contracts, such as inspect, cancel, and retry where valid; do not create a second queue or duplicate lifecycle state.
-- Keep queue state and actions synchronized with polling and request status.
+**Source implemented; local automated validation and browser acceptance pending.**
+
+- The top-bar Queue control opens a right-side pane with a backdrop, close button, Escape handling, and responsive sizing.
+- The pane reuses the existing polled request snapshots and request renderer. It prioritizes all queued/running requests, then shows the 10 most recent terminal requests; full paginated history remains in Monitoring.
+- Cancel, Retry, and Continue reuse the same request-list handlers and existing /v1/requests/{id} APIs. No second queue, local request state, or new backend endpoint was introduced.
+- The drawer is refreshed from the same /v1/requests and /v1/queue polling cycle as Monitoring and the top-bar counts.
 
 ### Implementation order and acceptance
 
@@ -300,7 +303,7 @@ Place **Restart Application** under the Application column and **Unload** under 
 6. **Completed and browser-accepted:** safe structured Markdown rendering for assistant output, including streaming and restored history. The standalone headless Chrome fixture passed all **17 checks**, including semantic tables, Markdown elements, stream completion, and unsafe HTML/URL handling. Preserve the local-only vendored dependencies and sanitizer policy.
 7. **Partially browser-accepted; composer sizing refinement added:** the model selector sits in the bottom composer toolbar beside Tools; Thinking remains visible and is disabled with an explanation when unsupported; Enter submits and Shift+Enter inserts a newline. Browser checks confirmed these behaviours. User feedback identified that the prompt did not auto-grow and Send stretched with manual resizing; the follow-up now auto-grows the prompt to a capped height and keeps Send compact and fixed-size. Focused validation and a second browser check are pending.
 8. **Partially implemented; local validation pending:** two-column top-bar status/control layout and guarded active-model Unload action are implemented. Restart remains disabled pending an application-supervisor contract; see the implementation note above.
-9. Add the right-side Queue pane using the existing request system.
+9. **Source implemented; local validation pending:** add the right-side Queue pane using the existing request polling, renderer, and Cancel/Retry/Continue API actions.
 
 Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. Model-load progress API tests use mocks; no model load or GPU inference is required.
 
