@@ -1263,20 +1263,19 @@ class BetterVRAMdAPI:
                             history.append({"role": "user", "content": content})
                         elif not history or history[-1].get("content") != content:
                             history.append({"role": "user", "content": content})
+                        linked_messages = []
                         request = owner.manager.submit_request(
                             model_name=model_name,
                             messages=history,
                             priority=priority,
-                            on_submitted=lambda submitted: owner.manager.conversation_database.link_message_to_request(
-                                conversation_id, user_message["id"], submitted.request_id
+                            on_submitted=lambda submitted: linked_messages.append(
+                                owner.manager.conversation_database.link_message_to_request(
+                                    conversation_id, user_message["id"], submitted.request_id
+                                )
                             ),
                             **options,
                         )
-                        user_message = owner.manager.conversation_database.get_conversation(
-                            conversation_id
-                        )["messages"][
-                            user_message["position"]
-                        ]
+                        user_message = linked_messages[0]
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     except ApiRequestError:
