@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** bb2d8bc (branch fix/concurrent-queue-submission; based on vmm-sleep-wake 1482b84)
+**betterVRAMd source baseline reviewed:** 84cde6a (branch vmm-sleep-wake; includes the queue-admission fix)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -130,7 +130,7 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 
 ## Local checkout reconciliation
 
-- betterVRAMd implementation and live validation were performed on feature branch `fix/concurrent-queue-submission`, source baseline `bb2d8bc`, based on `vmm-sleep-wake` `1482b84`. The branch contains the request-admission fix, scheduler request-ID claim, and regression tests.
+- The queue-admission fix, scheduler request-ID claim, and regression tests were consolidated into the authorized `vmm-sleep-wake` branch by squash merge `84cde6a`. Future implementation continues directly on `vmm-sleep-wake`; no additional working branch is needed.
 - The custom llama.cpp checkout remained on `bettervramd-vmm` at `cab85e9`; no llama.cpp source was changed in this task.
 - The local `config/default.toml` preference `api.enabled = true` remains a local-only override; the committed default remains `false`. The live memory-budget adjustment was session-only.
 - The original pre-sync stash and `/tmp/betterVRAMd-pre-sync-b14ebdd.patch` backup remain preserved. No destructive reset, clean, or rebase was used.
