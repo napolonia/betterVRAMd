@@ -71,6 +71,7 @@ class AttachmentStore:
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if target.parent.is_symlink() or target.parent.resolve().parent != self.directory:
             raise AttachmentStoreError("Attachment storage directory is unsafe.")
+        os.chmod(target.parent, 0o700)
         temporary = target.with_name(f".{uuid.uuid4().hex}.tmp")
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(temporary, flags, 0o600)
