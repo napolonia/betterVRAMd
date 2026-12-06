@@ -351,6 +351,7 @@ def test_load_model_delegates_to_lifecycle_without_inference(manager):
             gpu="auto",
             force=False,
         ),
+        call.load().get_chat_capabilities(),
     ]
     manager.lifecycle.backend.generate.assert_not_called()
 

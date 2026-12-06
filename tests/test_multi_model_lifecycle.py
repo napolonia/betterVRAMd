@@ -219,6 +219,7 @@ def test_model_list_exposes_worker_placement_and_cache_diagnostics(tmp_path: Pat
         name="alpha",
         path=model_path,
         mmproj_path=None,
+        chat_capabilities=None,
         size_bytes=model_path.stat().st_size,
         size_mb=0.01,
     )

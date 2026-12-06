@@ -183,6 +183,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
 
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         thinking=True,
         reasoning_channel=True,
         on_event=lambda channel, text: events.append((channel, text)),
@@ -223,6 +224,7 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
 
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         thinking=False,
         reasoning_channel=True,
         on_event=lambda channel, text: events.append((channel, text)),
@@ -251,6 +253,7 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
 
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         thinking=True,
         reasoning_channel=True,
     )
@@ -282,6 +285,7 @@ def test_reasoning_channel_without_toggle_uses_native_chat_parser(backend):
 
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         reasoning_channel=True,
         on_event=lambda channel, text: events.append((channel, text)),
     )
@@ -312,6 +316,7 @@ def test_reasoning_and_answer_channel_boundary_can_split_across_ipc_chunks(backe
     ]
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         reasoning_channel=True,
         on_event=lambda channel, text: events.append((channel, text)),
     )
@@ -333,6 +338,7 @@ def test_answer_only_stream_does_not_create_thinking_output(backend):
     ]
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         thinking=True,
         reasoning_channel=True,
         on_event=lambda channel, text: None,
@@ -355,6 +361,7 @@ def test_thinking_only_stream_retains_reasoning_without_answer(backend):
     ]
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         thinking=True,
         reasoning_channel=True,
         on_event=lambda channel, text: None,
@@ -377,6 +384,7 @@ def test_literal_or_unclosed_think_markers_in_answer_are_not_reclassified(backen
     ]
     result = backend.generate_messages(
         [{"role": "user", "content": "Question"}],
+        max_tokens=20,
         thinking=True,
         reasoning_channel=True,
         on_event=lambda channel, text: None,
@@ -400,6 +408,7 @@ def test_malformed_chat_sse_event_fails_without_fabricating_reasoning(backend):
     with pytest.raises(InferenceRequestError, match="invalid chat streaming event"):
         backend.generate_messages(
             [{"role": "user", "content": "Question"}],
+            max_tokens=20,
             reasoning_channel=True,
             on_event=lambda channel, text: None,
         )
@@ -471,6 +480,7 @@ def test_multimodal_chat_applies_thinking_mode_and_separates_reasoning(backend, 
                 image.to_message_part(),
             ],
         }],
+        max_tokens=20,
         thinking=True,
         reasoning_channel=True,
     )

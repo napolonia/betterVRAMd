@@ -65,13 +65,16 @@ test("restores a completed chat with its original transcript and answer", () => 
   ]);
 });
 
-test("does not restore failed, malformed, or plain-completion requests as chat", () => {
+test("restores partial failed chat output but rejects malformed or plain-completion requests", () => {
   const request = {
     status: "completed",
     messages: [["user", "Hello"]],
     result: { text: "Hi" },
   };
-  assert.equal(buildConversationFromRequest({ ...request, status: "failed" }), null);
+  assert.deepEqual(buildConversationFromRequest({ ...request, status: "failed" }), [
+    { role: "user", content: "Hello" },
+    { role: "assistant", content: "Hi", interruption: "failed" },
+  ]);
   assert.equal(buildConversationFromRequest({
     ...request, messages: [["tool", "not supported"]],
   }), null);

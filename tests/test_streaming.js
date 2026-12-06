@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { test } = require("node:test");
 const { consumeSSE } = require("../vramd/web/streaming.js");
 
 function responseFromChunks(chunks, status = 200) {
@@ -59,15 +60,11 @@ async function testHTTPErrorUsesAPIErrorEnvelope() {
   await assert.rejects(consumeSSE(response, () => {}), /queue is busy/);
 }
 
-(async () => {
+test("SSE parser handles chunking, error events, missing DONE, and HTTP errors", async () => {
   await testIncrementalSSEParsingAcrossArbitraryChunks();
   await testSSEErrorEventIsRaised();
   await testMissingDoneMarkerIsRejected();
   await testHTTPErrorUsesAPIErrorEnvelope();
-  process.stdout.write("Streaming parser mock tests passed.\n");
-})().catch((error) => {
-  process.stderr.write(String(error.stack || error) + "\n");
-  process.exitCode = 1;
 });
 
 
