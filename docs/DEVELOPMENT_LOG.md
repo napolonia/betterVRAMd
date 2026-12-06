@@ -244,3 +244,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Commander pull and targeted API pagination tests: **7 passed, 90 deselected**.
 - No model was loaded, no inference was run, and no GPU operation was performed.
 - Implementation commits: `1e93e73` (API ordering) and `6bad73c` (regression test).
+
+
+## 2026-12-06 — Projector editing and request-history browser acceptance
+
+- Headless system Chrome exercised the real dashboard HTML and JavaScript against a stateful mock API.
+- Verified projector association set, clear-to-null, and prompt cancellation; each action completed its serialized refresh cycle before the next action.
+- Verified request history loads 50 initial records and 5 older records, requests offset 50, preserves descending order without duplicates, and hides Load older after the final page.
+- Full API server test module: **97 passed**. Browser mock acceptance passed. No model was loaded, no inference was run, and no GPU operation was performed.
+- API ordering and tie-breaker commits: `1e93e73` and `6bad73c`; test evidence log commit follows.
