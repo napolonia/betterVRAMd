@@ -53,6 +53,14 @@ This document is the current status source. A feature is not considered verified
 | GGML_CUDA_NO_POOL_VMM | Build- and component-test-verified; runtime allocation validation pending | Isolated CUDA 12.6 / GCC 13 build with `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`; complete llama-server and three VMM/component test targets built, and `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` all passed. Runtime temporary-pool selection and model-weight SLEEP/WAKE behaviour under this configuration remain unmeasured. |
 | llama-fit-params MMProj estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built and completed Qwen3.5 + mmproj no-allocation estimates at 8 and zero GPU layers; all 13 Python estimator tests passed. This does not replace runtime memory accounting. |
 
+## API error response contract — implementation in progress
+
+- The HTTP API now includes a stable broad `error.code` alongside the existing safe `error.message` for handled error responses. Existing clients that read only `message` remain compatible.
+- Initial codes cover invalid requests, authentication/authorization, not found, method not allowed, conflicts, not implemented, internal errors, and a generic API fallback.
+- `ApiRequestError` supports explicit codes for future domain-specific failures.
+- Regression assertions were added for unauthorized and not-found responses. The updated API test module has not yet been executed.
+- Frontend error normalization, actionable recovery guidance, SSE error consistency, and browser offline/server-unavailable handling are not implemented yet.
+
 ## Verification evidence
 
 ### betterVRAMd Python and browser tooling
