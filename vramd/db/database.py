@@ -201,6 +201,22 @@ class ConversationDatabase:
             raise ValueError("Message content must contain valid JSON values.") from exc
 
     @staticmethod
+    def _find_attachment_reference(content: Any, attachment_id: str) -> dict[str, Any] | None:
+        if isinstance(content, dict):
+            if content.get("type") == "image_attachment" and content.get("attachment_id") == attachment_id:
+                return content
+            for value in content.values():
+                found = ConversationDatabase._find_attachment_reference(value, attachment_id)
+                if found is not None:
+                    return found
+        elif isinstance(content, list):
+            for value in content:
+                found = ConversationDatabase._find_attachment_reference(value, attachment_id)
+                if found is not None:
+                    return found
+        return None
+
+    @staticmethod
     def _attachment_ids(content: Any) -> set[str]:
         found: set[str] = set()
 
@@ -392,7 +408,7 @@ class ConversationDatabase:
             for attachment_id in self._attachment_ids(content):
                 attachment = connection.execute(
                     """
-                    SELECT 1 FROM attachments
+                    SELECT mime_type, size_bytes, sha256 FROM attachments
                     WHERE id = ? AND conversation_id = ?
                     """,
                     (attachment_id, conversation_id),
@@ -402,6 +418,13 @@ class ConversationDatabase:
                     raise ValueError(
                         "Message references an attachment that does not belong to this conversation."
                     )
+                reference = self._find_attachment_reference(content, attachment_id)
+                if reference is None or any(
+                    reference.get(field) != attachment[field]
+                    for field in ("mime_type", "size_bytes", "sha256")
+                ):
+                    connection.rollback()
+                    raise ValueError("Message attachment metadata does not match stored metadata.")
 
             if client_message_id is not None:
                 existing = connection.execute(
