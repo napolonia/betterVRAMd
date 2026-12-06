@@ -167,8 +167,8 @@ class AttachmentStore:
     def delete_attachment(self, attachment_id: str) -> bool:
         try:
             metadata = self.database.get_attachment(attachment_id)
-        except ConversationNotFoundError as exc:
-            raise AttachmentNotFoundError("Attachment not found.") from exc
+        except ConversationNotFoundError:
+            return False
         if not self.database.delete_attachment(attachment_id):
             return False
         self._path(metadata["storage_key"]).unlink(missing_ok=True)
