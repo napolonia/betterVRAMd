@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** c36511c (branch vmm-sleep-wake)
+**betterVRAMd source baseline reviewed:** f4ed9bd (branch vmm-sleep-wake)
 **llama.cpp source baseline reviewed:** cab85e9 (branch bettervramd-vmm)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -32,9 +32,9 @@ This document is the current status source. A feature is not considered verified
 | Browser text streaming and cancellation | Browser UI-tested with synthetic SSE | Headless Chrome received synthetic SSE chunks, displayed partial output, exposed Cancel, and preserved partial text with a cancelled state after abort. Live backend streaming and worker cancellation remain unverified. |
 | HTTP API image input | Mock-tested | Base64 JPEG/PNG/WebP data URLs only; non-streaming chat path. Focused media/API tests pass. |
 | Browser image attachments | Browser UI-tested with synthetic transport | Headless Chrome verified PNG selection, preview/removal, mixed text-plus-image ordering, image-only turns, and non-streaming request selection. Live image inference remains unverified; image-bearing history is not restored after page reload. |
-| Request queue/history | Implemented; browser pagination mock-tested | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. Headless Chrome verified 50 + 5 page loading, deterministic order, no duplicates, and correct final-page button visibility against a mock API. |
+| Request queue/history | Implemented; browser pagination mock-tested | Pagination, priority, retry, queued and active cancellation, distinct cancelled outcome, detailed status and bounded history. Headless Chrome verified 50 + 5 record pagination, stable descending `created_at`/`request_id` ordering, no duplicates, and final-page controls against a mock API. Live queue/worker behavior remains separate. |
 | Session configuration | Implemented | Allowlisted settings, full config validation, no active worker/model or queued/running requests; not persisted to config file. |
-| Model-provided reasoning channel and Thinking toggle | Implemented; automated tests passed; build-verified; browser UI mock-tested | Separate reasoning-channel and real prompt-switch capabilities flow from llama.cpp through per-model cache, manager/backend, SSE, browser rendering, and request history. Full Python suite: 410 passed; Node request-history/SSE suite: 11 passed; llama.cpp chat-template capability tests passed for switchable, fixed-mode, and non-reasoning templates. Headless Chrome verified toggle gating, per-model preference isolation and reload persistence, request propagation, and separate reasoning/final rendering against a mock API. Live-model behavior remains pending. |
+| Model-provided reasoning channel and Thinking toggle | Implemented; automated tests passed; build-verified; browser UI mock-tested | Separate reasoning-channel and real prompt-switch capabilities flow from llama.cpp through per-model cache, manager/backend, SSE, browser rendering, and request history. At the recorded Thinking validation baseline, the full Python suite passed 410 tests and Node request-history/SSE suites passed 11 tests; llama.cpp chat-template capability tests passed for switchable, fixed-mode, and non-reasoning templates. Headless Chrome verified toggle gating, default-off behavior, per-model preference isolation and reload persistence, request propagation, and separate reasoning/final rendering against a mock API. Live model/template behavior remains pending. |
 | Audio/video, remote image URLs, tool calls | Not implemented | Deferred. |
 
 ## llama.cpp memory/VMM project
@@ -56,7 +56,8 @@ This document is the current status source. A feature is not considered verified
 
 ### betterVRAMd Python and browser tooling
 
-- Latest full Python suite: **410 passed** on 2026-12-06. The earlier Priority 1 feature-slice run recorded 367 passes on 2026-12-05.
+- Full Python suite: **410 passed** at the 2026-12-06 Thinking validation baseline, before the final projector/pagination changes recorded later that morning. The earlier streaming/image feature-slice run recorded 367 passes on 2026-12-05.
+- After the later projector/pagination changes, targeted validation recorded 104 passing dashboard/API/projector tests, 97 passing API-server tests, 4 dashboard-feedback tests, and 9 Node request-history tests. A full-suite rerun on source baseline `f4ed9bd` has not yet been recorded.
 - Focused API/media/manager/worker IPC/CLI streaming/dashboard suite: **170 passed** at the Priority 1 browser-validation milestone.
 - Node request-history and SSE parser suites: **11 passed** on 2026-12-06. Python compileall and dashboard JavaScript syntax checks passed.
 - The end-to-end mock socket regression verifies that an SSE disconnect before request-ID registration cancels only the request subsequently reported to that stream; the global cancellation path is guarded against.
@@ -105,6 +106,15 @@ Not accepted:
 - WSL DXG logs showed GPU virtual-address reservation/query errors and subsequent GPU diagnostic calls blocked.
 - The VRAM samples were not tightly bracketed around the SLEEP boundary; treat them as indicative hardware evidence, not a precise allocation delta.
 - Image inference after WAKE, repeated cycles, and insufficient-VRAM recovery remain unverified.
+
+### Projector controls and request-history acceptance — 2026-12-06
+
+- Headless system Chrome exercised the real dashboard HTML and JavaScript against a stateful mock API.
+- Verified projector association set, clear-to-null, prompt cancellation, and the disabled-state guard for cached mappings/retained workers.
+- Verified request history loads 50 initial records and 5 older records, requests offset 50, preserves descending order without duplicates, and hides Load older after the final page. API ordering uses descending `created_at`, then descending `request_id` for timestamp ties.
+- Verified mock Load and Unload transitions, including projector controls disabling while loaded and re-enabling after unload. These checks do not validate real worker startup, WAKE, switching, recovery, or inference.
+- Targeted dashboard/API/projector Python suite: 104 passed; API-server module: 97 passed; dashboard feedback suite: 4 passed; Node request-history suite: 9 passed. No full-suite rerun on the latest source baseline is claimed.
+- No model was loaded, no inference was run, and no GPU operation was performed.
 
 ### Thinking capability and reasoning-channel validation — 2026-12-06
 
