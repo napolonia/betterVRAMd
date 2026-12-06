@@ -119,6 +119,7 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert "function resetCurrentChat()" in app
     assert 'byId("new-chat").addEventListener("click"' in app
     assert "sidebar-collapsed" in app and "sidebar-open" in app
+    assert 'setAttribute("aria-expanded", "false")' in app
     assert ".sidebar-nav-item.is-active" in styles
     assert ".topbar-status" in styles
     assert ".app-shell" in styles
