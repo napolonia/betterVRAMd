@@ -674,11 +674,11 @@ def test_estimate_safety_multiplier_is_configurable_down_to_one():
     metadata = make_metadata()
     budget = make_budget()
     default = ModelMemoryEstimator(context_size=512).estimate(
-        metadata, budget, gpu_layers=1
+        metadata, budget, gpu_layers=2
     )
     uninflated = ModelMemoryEstimator(
         context_size=512, safety_margin=1.0
-    ).estimate(metadata, budget, gpu_layers=1)
+    ).estimate(metadata, budget, gpu_layers=2)
 
     assert default.estimated_ram_mb == pytest.approx(
         uninflated.estimated_ram_mb * 1.15, abs=0.01
