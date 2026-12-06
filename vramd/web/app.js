@@ -564,10 +564,10 @@
     }
   }
 
-  function renderRequests(requests) {
-    const list = byId("requests-list");
+  function renderRequests(requests, listId = "requests-list", countId = "queue-pill") {
+    const list = byId(listId);
     list.replaceChildren();
-    byId("queue-pill").textContent = requests.length < requestTotal
+    byId(countId).textContent = listId === "requests-list" && requests.length < requestTotal
       ? requests.length + " shown · " + requestTotal + " total"
       : requests.length + (requests.length === 1 ? " request" : " requests");
     if (!requests.length) {
@@ -617,6 +617,83 @@
       if (request.phase_updated_at) addText(detailBody, "small", "Last phase update " + formatTimestamp(request.phase_updated_at));
       if (request.finished_at) addText(detailBody, "small", "Finished " + formatTimestamp(request.finished_at));
     }
+  }
+
+  function renderQueueDrawer(requests, queue) {
+    const active = requests.filter((request) =>
+      request.status === "queued" || request.status === "running"
+    );
+    const recent = requests.filter((request) =>
+      !["queued", "running"].includes(request.status)
+    );
+    const visible = active.concat(recent.slice(0, Math.max(0, 10 - active.length)));
+    byId("queue-drawer-summary").textContent =
+      number(queue.running) + " running · " + number(queue.queued) + " queued";
+    renderRequests(visible, "queue-drawer-list", "queue-drawer-count");
+    if (!visible.length) {
+      addText(byId("queue-drawer-list"), "p", "No requests yet.", "empty");
+    }
+  }
+
+  function openQueueDrawer() {
+    const drawer = byId("queue-drawer");
+    drawer.hidden = false;
+    byId("queue-backdrop").hidden = false;
+    byId("queue-toggle").setAttribute("aria-expanded", "true");
+    byId("queue-close").focus();
+  }
+
+  function closeQueueDrawer({ restoreFocus = true } = {}) {
+    byId("queue-drawer").hidden = true;
+    byId("queue-backdrop").hidden = true;
+    byId("queue-toggle").setAttribute("aria-expanded", "false");
+    if (restoreFocus) byId("queue-toggle").focus();
+  }
+
+  function bindRequestList(listId) {
+    const list = byId(listId);
+    list.addEventListener("click", (event) => {
+      const summary = event.target.closest(".request-details > summary");
+      if (!summary) return;
+      const details = summary.parentElement;
+      const item = details.closest(".request-item");
+      const requestId = item?.dataset.requestId;
+      if (!requestId) return;
+
+      if (details.open) {
+        selectedRequestDetailId = null;
+      } else {
+        selectedRequestDetailId = requestId;
+        list.querySelectorAll(".request-details[open]").forEach((other) => {
+          if (other !== details) other.open = false;
+        });
+      }
+    });
+
+    list.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const action = button.dataset.action;
+      if (!["cancel", "retry", "continue"].includes(action)) return;
+      button.disabled = true;
+      try {
+        const requestId = encodeURIComponent(button.dataset.name);
+        if (action === "continue") {
+          const request = await api("/v1/requests/" + requestId);
+          restoreConversation(request);
+          closeQueueDrawer({ restoreFocus: false });
+          return;
+        }
+        const result = await api("/v1/requests/" + requestId + "/" + action, {
+          method: "POST",
+        });
+        await refresh();
+        if (action === "retry") {
+          notice("Request #" + button.dataset.name + " re-enqueued as #" + result.data.request_id + ".");
+        }
+      } catch (error) { notice(error); }
+      finally { button.disabled = false; }
+    });
   }
 
   function renderConfig(config, status, queue, force = false) {
@@ -964,6 +1041,7 @@
       requestOffset = requestRows.length;
       requestTotal = requests.pagination?.total ?? requestRows.length;
       renderRequests(requestRows);
+      renderQueueDrawer(requestRows, queue);
       byId("load-older-requests").hidden = !requests.pagination?.has_more;
       byId("load-older-requests").textContent = "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
       renderQueue(queue);
@@ -1421,46 +1499,19 @@
     }
   });
 
-  byId("requests-list").addEventListener("click", (event) => {
-    const summary = event.target.closest(".request-details > summary");
-    if (!summary) return;
-    const details = summary.parentElement;
-    const item = details.closest(".request-item");
-    const requestId = item?.dataset.requestId;
-    if (!requestId) return;
+  bindRequestList("requests-list");
+  bindRequestList("queue-drawer-list");
 
-    if (details.open) {
-      selectedRequestDetailId = null;
-    } else {
-      selectedRequestDetailId = requestId;
-      byId("requests-list").querySelectorAll(".request-details[open]").forEach((other) => {
-        if (other !== details) other.open = false;
-      });
-    }
+  byId("queue-toggle").addEventListener("click", () => {
+    if (byId("queue-drawer").hidden) openQueueDrawer();
+    else closeQueueDrawer();
   });
-
-  byId("requests-list").addEventListener("click", async (event) => {
-    const button = event.target.closest("button[data-action]");
-    if (!button) return;
-    const action = button.dataset.action;
-    if (!["cancel", "retry", "continue"].includes(action)) return;
-    button.disabled = true;
-    try {
-      const requestId = encodeURIComponent(button.dataset.name);
-      if (action === "continue") {
-        const request = await api("/v1/requests/" + requestId);
-        restoreConversation(request);
-        return;
-      }
-      const result = await api("/v1/requests/" + requestId + "/" + action, {
-        method: "POST",
-      });
-      await refresh();
-      if (action === "retry") {
-        notice("Request #" + button.dataset.name + " re-enqueued as #" + result.data.request_id + ".");
-      }
-    } catch (error) { notice(error); }
-    finally { button.disabled = false; }
+  byId("queue-close").addEventListener("click", () => closeQueueDrawer());
+  byId("queue-backdrop").addEventListener("click", () => closeQueueDrawer());
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !byId("queue-drawer").hidden) {
+      closeQueueDrawer();
+    }
   });
 
   byId("chat-model").addEventListener("change", updateThinkingControl);
