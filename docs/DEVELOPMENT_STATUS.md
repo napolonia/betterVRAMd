@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** 77c3330 (branch vmm-sleep-wake; includes the chat-first sidebar/top-bar shell implementation and current-chat history entry)
+**betterVRAMd source baseline reviewed:** 5ff3289 (branch vmm-sleep-wake; includes the chat-first sidebar/top-bar shell implementation, current-chat history entry, and mobile sidebar accessibility state)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
