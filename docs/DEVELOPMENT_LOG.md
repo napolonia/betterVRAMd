@@ -2,6 +2,14 @@
 
 This is a concise milestone history, not a copy of every exploratory note. Exact current status belongs in DEVELOPMENT_STATUS.md; active work belongs in ROADMAP.md.
 
+## 2026-12-06 — Backend-derived model-load progress
+
+- Kept the existing Register/Load separation: discovery and registration remain metadata-only; loading remains an explicit managed-worker lifecycle operation.
+- Added a lock-independent API progress snapshot so the dashboard can poll while the synchronous load request holds the manager lifecycle lock.
+- Added backend-reported stages for queued admission, resource/GPU preparation, worker startup, llama.cpp model readiness, retained-worker WAKE, ready, and failure. No synthetic percentage is presented.
+- The Models view now polls the progress endpoint during Load and displays the actual backend stage/message; the final POST response remains authoritative for success/failure.
+- Added mock API coverage for polling during an in-flight load and for failure-state reporting, plus dashboard source regression checks. Local test execution and browser acceptance are pending. No model was loaded and no GPU inference was run.
+
 ## 2026-12-06 — Assistant Markdown renderer foundation
 
 - Added locally vendored markdown-it 14.3.1 and DOMPurify 3.4.17 with their license texts; no CDN dependency is introduced.
