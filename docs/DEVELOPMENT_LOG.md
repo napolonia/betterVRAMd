@@ -497,3 +497,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Follow-up to restart reconciliation: API startup now treats conversation persistence as optional and skips reconciliation when the manager does not expose `conversation_database`.
 - This preserves compatibility with lightweight managers and integrations that use the HTTP API without persistent conversation storage.
 - Regression was identified from the user's local `test_api_server.py` run; the fix is committed but awaits local revalidation.
+
+
+## 2026-12-06 — Conversation turn restart reconciliation validated
+
+- The user pulled the compatibility fix for API startup when a lightweight manager has no persistent conversation database.
+- Focused validation: `tests/test_api_server.py` + `tests/test_conversation_api.py` — **138 passed in 67.68s**.
+- Combined conversation/database/attachment/API/queue/API-server validation — **176 passed in 70.78s**.
+- `.venv/bin/python -m compileall -q vramd tests` completed successfully; `vramd config validate` reported `Configuration is valid.`
+- This validates orphaned-turn interruption, preservation of live queued turns, terminal-result reconciliation, and compatibility with managers that do not enable conversation storage. No model was loaded, no inference was run, and no GPU operation occurred.
