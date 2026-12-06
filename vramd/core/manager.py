@@ -618,17 +618,17 @@ class VRAMdManager:
                 )
 
             request = self.submit_request(
-            model_name=model_name,
-            prompt=prompt,
-            messages=messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            top_p=top_p,
-            stop=stop,
-            timeout=timeout,
-            thinking=thinking,
-            force=force,
-        )
+                model_name=model_name,
+                prompt=prompt,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                stop=stop,
+                timeout=timeout,
+                thinking=thinking,
+                force=force,
+            )
         if on_request_started is not None:
             try:
                 on_request_started(request.request_id)
