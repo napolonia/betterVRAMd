@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** da3dc81 (includes safe unload of quarantined retained workers before replacement after WAKE failure; focused regression test authored, execution pending) (branch vmm-sleep-wake; includes composer controls, explanatory Settings rows, recursive backend GGUF discovery, and the chat-first sidebar/top-bar shell)
+**betterVRAMd source baseline reviewed:** ee354d3 (includes quarantined-worker recovery, separate auxiliary GGUF estimate fields, and MTMD estimate UI rendering; focused tests authored, execution pending) (branch vmm-sleep-wake; includes composer controls, explanatory Settings rows, recursive backend GGUF discovery, and the chat-first sidebar/top-bar shell)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -23,8 +23,8 @@ This document is the current status source. A feature is not considered verified
 | Model registry and default model | Runtime-verified | Persistent manifest and independent registration/load. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
 | Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
-| Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Runtime overhead remains incomplete. |
-| llama.cpp supplementary estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built from the current custom fork and completed Qwen3.5 + mmproj no-allocation estimates. The Python estimator reports main-model and projector totals separately; all 13 estimator tests pass. Zero GPU layers moves projector weights to Host, although the main-model compute estimate still includes CUDA compute memory. |
+| Initial resource estimate | Implemented; conservative | Accounts for weights, supported KV layouts, Qwen3.5 recurrent state, and auxiliary projector file-size headroom. Auxiliary RAM/VRAM headroom is now exposed as a separate estimate component; it is a file-size upper bound, not measured MTMD runtime usage. Runtime overhead remains incomplete. |
+| llama.cpp supplementary estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built from the current custom fork and completed Qwen3.5 + mmproj no-allocation estimates. The Python helper reports main-model and aggregate MTMD/projector totals separately; the dashboard now labels aggregate MTMD rows correctly instead of displaying model-only fields. Zero GPU layers moves projector weights to Host, although the main-model compute estimate still includes CUDA compute memory. |
 | Lifecycle and worker pool | Runtime-verified | One awake model at a time; retained sleeping worker reused across text and multimodal requests; explicit unload confirmed process-group exit. |
 | SLEEP 2.0 / WAKE orchestration | Runtime-verified for text and multimodal Qwen3.5 paths | Repeated text and image requests completed after WAKE; MTMD projector reloaded from mmproj; SLEEP returned device-wide VRAM to approximately 45 MiB. Low-budget preflight rejection and recovery passed; actual projector-reconstruction quarantine remains pending. |
 | Private worker IPC | Implemented and runtime-smoke-tested | Inherited AF_UNIX command channel plus independent cancellation channel; protocol v1. |
@@ -138,7 +138,7 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 
 ## Current limitations
 
-1. Multimodal image inference after fresh load and SLEEP 2.0 / WAKE is runtime-verified for the tested Qwen3.5 + BF16 mmproj pair. Admission-level insufficient-budget rejection and recovery are verified; projector reconstruction failure/quarantine and separate MTMD allocation accounting remain unverified.
+1. Multimodal image inference after fresh load and SLEEP 2.0 / WAKE is runtime-verified for the tested Qwen3.5 + BF16 mmproj pair. Admission-level insufficient-budget rejection and recovery are verified; projector reconstruction failure/quarantine and hardware validation of the new phase-separated MTMD memory diagnostics remain pending.
 2. Streaming chat cancellation during Thinking preserves partial reasoning. Cancellation of a non-streaming queued chat request does not currently retain partial reasoning emitted before cancellation.
 3. The supplementary MMProj estimate is build- and estimate-verified; no-allocation output does not replace runtime accounting.
 4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
