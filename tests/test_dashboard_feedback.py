@@ -151,3 +151,23 @@ def test_dashboard_composer_settings_rows_and_model_discovery_controls():
     assert "composer-controls" in styles and "setting-row" in styles
     assert 'api("/v1/models/discover" + suffix)' in app
     assert 'encodeURIComponent(directory)' in app
+
+
+def test_dashboard_inspect_and_estimate_replace_stale_results_with_progress():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    styles = (
+        Path(__file__).parents[1] / "vramd" / "web" / "style.css"
+    ).read_text(encoding="utf-8")
+
+    assert "function renderModelActionProgress(name, action)" in app
+    assert "INSPECTING MODEL" in app
+    assert "ESTIMATING RESOURCES" in app
+    assert "panel.replaceChildren();" in app
+    assert "chat-progress model-action-progress" in app
+    action_start = app.index('if (action === "inspect" || action === "estimate") {', app.index('byId("models-body").addEventListener("click"'))
+    progress_call = app.index("renderModelActionProgress(name, action);", action_start)
+    request_call = app.index('await api("/v1/models/" + encodeURIComponent(name) + "/inspect")', action_start)
+    assert progress_call < request_call
+    assert ".model-action-progress" in styles
