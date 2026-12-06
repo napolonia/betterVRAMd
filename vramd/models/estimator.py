@@ -17,6 +17,8 @@ class ModelMemoryEstimate:
     estimated_vram_mb: float
     estimated_kv_ram_mb: float
     estimated_kv_vram_mb: float
+    estimated_auxiliary_ram_mb: float
+    estimated_auxiliary_vram_mb: float
     estimated_recurrent_ram_mb: float
     estimated_recurrent_vram_mb: float
     kv_cache_estimated: bool
@@ -671,15 +673,21 @@ class ModelMemoryEstimator:
         # Auxiliary GGUF weights (currently mmproj) are placed with the
         # main model: GPU when GPU layers are requested, CPU otherwise.
         # The file size is a conservative upper bound including GGUF metadata.
+        auxiliary_ram_bytes = 0
+        auxiliary_vram_bytes = 0
         if auxiliary_weight_bytes:
             if gpu_layers > 0:
+                auxiliary_vram_bytes = auxiliary_weight_bytes
                 gpu_bytes += auxiliary_weight_bytes
                 warnings.append(
-                    "Auxiliary GGUF weights are included in the VRAM estimate."
+                    "Auxiliary GGUF file-size headroom is included separately "
+                    "in the VRAM estimate; this is not measured MTMD runtime usage."
                 )
             else:
+                auxiliary_ram_bytes = auxiliary_weight_bytes
                 warnings.append(
-                    "Auxiliary GGUF weights are included in the RAM estimate."
+                    "Auxiliary GGUF file-size headroom is included separately "
+                    "in the RAM estimate; this is not measured MTMD runtime usage."
                 )
 
         ram_weight_bytes = max(0, total_tensor_bytes - gpu_weight_bytes)
@@ -708,6 +716,12 @@ class ModelMemoryEstimator:
         )
         estimated_kv_vram_mb = (
             kv_gpu_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+        )
+        estimated_auxiliary_ram_mb = (
+            auxiliary_ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
+        )
+        estimated_auxiliary_vram_mb = (
+            auxiliary_vram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
         )
         estimated_recurrent_ram_mb = (
             recurrent_ram_bytes * self.SAFETY_MARGIN / (1024 ** 2)
@@ -763,6 +777,8 @@ class ModelMemoryEstimator:
             estimated_vram_mb=round(estimated_vram_mb, 2),
             estimated_kv_ram_mb=round(estimated_kv_ram_mb, 2),
             estimated_kv_vram_mb=round(estimated_kv_vram_mb, 2),
+            estimated_auxiliary_ram_mb=round(estimated_auxiliary_ram_mb, 2),
+            estimated_auxiliary_vram_mb=round(estimated_auxiliary_vram_mb, 2),
             kv_cache_estimated=kv_cache_estimated,
             recurrent_state_estimated=recurrent_state_estimated,
             estimated_recurrent_ram_mb=round(estimated_recurrent_ram_mb, 2),
