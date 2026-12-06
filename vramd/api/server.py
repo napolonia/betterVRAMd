@@ -750,6 +750,9 @@ class BetterVRAMdAPI:
                 assets = {
                     "/": "index.html",
                     "/assets/app.js": "app.js",
+                    "/assets/markdown-renderer.js": "markdown-renderer.js",
+                    "/assets/vendor/markdown-it.min.js": "vendor/markdown-it.min.js",
+                    "/assets/vendor/purify.min.js": "vendor/purify.min.js",
                     "/assets/request-history.js": "request-history.js",
                     "/assets/streaming.js": "streaming.js",
                     "/assets/style.css": "style.css",
