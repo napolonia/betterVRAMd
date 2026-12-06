@@ -228,11 +228,17 @@ def test_dashboard_settings_explain_vram_policy_and_apply_scope():
     assert 'id="vram-budget-detail"' in html
     assert 'id="settings-vram-budget-detail"' in html
     assert 'min="1" step="any"' in html
+    assert 'id="config-gpu-ratio" type="number" min="0" max="1" step="any"' in html
+    for setting_id in ("config-max-vram", "config-min-free-vram", "config-max-ram", "config-memory-reserve", "config-runtime-reserve", "config-context-size", "config-threads", "config-retained-workers", "config-startup-timeout", "config-request-timeout"):
+        assert f'id="{setting_id}" type="number"' in html
+        field = html.split(f'id="{setting_id}"', 1)[1].split(">", 1)[0]
+        assert 'step="1"' in field
     assert "1.00 adds no estimate margin" in html
     assert "actual runtime buffers still require memory" in html
     assert "renderBudget(budget, config)" in app
     assert "currently free" in app
     assert "Applying session-only settings" in app
     assert "Applied for this session" in app
+    assert "Budgets update immediately" in app
     assert "not saved to config/default.toml" in app
     assert "estimate_safety_multiplier:" in app
