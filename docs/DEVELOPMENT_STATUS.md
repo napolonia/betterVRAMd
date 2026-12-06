@@ -20,9 +20,6 @@ This document is the current status source. A feature is not considered verified
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
 | WebUI application experience | Existing operational dashboard; approved redesign planned | Current page combines chat, model registry, runtime configuration, resource meters, and request queue. A local-first navigable workspace is approved; conversation persistence, a file library, and model tool execution are not yet implemented. See ROADMAP.md Priority 5. |
-
-| Area | Current status | Evidence / limitation |
-| --- | --- | --- |
 | Model registry and default model | Runtime-verified | Persistent manifest and independent registration/load. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
 | Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
