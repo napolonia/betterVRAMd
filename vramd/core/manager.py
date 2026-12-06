@@ -957,16 +957,13 @@ class VRAMdManager:
             paths = self.model_registry.discover(directory=directory)
             discovered = []
             for path in paths:
+                projector = self.model_registry._find_projector(path)
                 discovered.append({
                     "name": path.stem,
                     "filename": path.name,
                     "path": str(path),
                     "size_bytes": path.stat().st_size,
-                    "mmproj_path": (
-                        str(self.model_registry._find_projector(path))
-                        if self.model_registry._find_projector(path) is not None
-                        else None
-                    ),
+                    "mmproj_path": str(projector) if projector is not None else None,
                     "registered": path.stem in self.model_registry.models,
                 })
             return discovered
