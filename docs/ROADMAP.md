@@ -180,7 +180,7 @@ Inspect and Estimate now replace the previous detail panel immediately with an o
 
 Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
 
-**Backend contract and shared frontend formatter implemented and locally validated on 2026-12-06:**
+**Backend contract and shared frontend formatter implemented; domain-specific codes are being expanded:**
 
 - HTTP error responses now include a stable broad `error.code` alongside the existing `error.message`, preserving the existing message field for compatibility.
 - Initial backend status categories include `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `not_implemented`, `internal_error`, and the generic `api_error` fallback. `ApiRequestError` accepts explicit codes for future domain-specific failures.
