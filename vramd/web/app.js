@@ -234,7 +234,9 @@
       throw errors ? errors.normalize(error) : error;
     }
     if (!response.ok) {
-      const text = await response.text();
+      let text;
+      try { text = await response.text(); }
+      catch (error) { throw errors ? errors.normalize(error) : error; }
       let errorPayload = {};
       try { errorPayload = text ? JSON.parse(text) : {}; } catch {}
       throw errors
@@ -1081,7 +1083,7 @@
       notice("Runtime settings updated for this session.");
       await refresh(true);
     } catch (error) {
-      notice(error.message);
+      notice(error);
     } finally {
       button.disabled = false;
     }
@@ -1112,7 +1114,7 @@
       await refresh();
       await scanModelDirectory(byId("model-discovery-directory").value.trim());
     } catch (error) {
-      notice(error.message);
+      notice(error);
       button.disabled = false;
     }
   });
@@ -1226,7 +1228,7 @@
       button.hidden = !page.pagination?.has_more;
       button.textContent = "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
     } catch (error) {
-      notice(error.message);
+      notice(error);
     } finally {
       requestPageLoading = false;
       button.disabled = false;
@@ -1253,7 +1255,7 @@
       if (action === "retry") {
         notice("Request #" + button.dataset.name + " re-enqueued as #" + result.data.request_id + ".");
       }
-    } catch (error) { notice(error.message); }
+    } catch (error) { notice(error); }
     finally { button.disabled = false; }
   });
 
