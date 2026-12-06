@@ -49,7 +49,7 @@ def conversation_api(tmp_path):
 
 def _png_data_url():
     data = bytearray(45)
-    data[:8] = b"\\x89PNG\\r\\n\\x1a\\n"
+    data[:8] = bytes([137, 80, 78, 71, 13, 10, 26, 10])
     data[12:16] = b"IHDR"
     data[-8:-4] = b"IEND"
     return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
