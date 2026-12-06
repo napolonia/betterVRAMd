@@ -183,3 +183,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Added matching frontend recovery guidance for these codes.
 - Added API regression tests for discovery, registration, and model-load failures. Local execution is pending.
 - Latest confirmed local checks: dashboard feedback **10 passed**; streaming tests **3 passed**; both frontend JavaScript syntax checks passed; API suite before these domain-code changes **100 passed**.
+
+
+### Domain-specific API error codes — 2026-12-06
+
+- Added operation-specific API error codes for model discovery/registration/lookup/inspection, resource estimation, load/unload, default-model changes, unregistration, projector changes, request submission/cancellation/retry, and configuration updates.
+- The API wrapper preserves expected HTTP status classes (permission 403, missing resource 404, invalid data 400, lifecycle conflict 409); unexpected operation exceptions are logged and returned as a safe 500 message with the operation code.
+- Streaming cancellation and inference-failure SSE events now include stable codes; the frontend catalogue provides corresponding recovery guidance.
+- Added API regression coverage for discovery, registration, and load errors, and updated SSE cancellation/failure assertions. These latest tests still need local execution.
+- Most recent confirmed local tests: dashboard feedback **10 passed**; streaming formatter tests **3 passed**; API baseline **100 passed** before this domain-code slice. No model was loaded or inference/GPU operation performed.
