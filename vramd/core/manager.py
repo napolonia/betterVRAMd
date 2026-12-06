@@ -644,6 +644,11 @@ class VRAMdManager:
                 "The scheduler executed an unexpected request."
             )
 
+        if completed.status == RequestStatus.CANCELLED:
+            raise InferenceCancelledError(
+                "Inference request was cancelled."
+            )
+
         if completed.status == RequestStatus.FAILED:
             raise RuntimeError(
                 f"Inference failed: {completed.error}"

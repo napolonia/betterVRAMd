@@ -3,6 +3,7 @@
 The tests bind only to an ephemeral loopback port and never load a model.
 """
 import json
+import logging
 import re
 import socket
 import threading
@@ -15,7 +16,7 @@ import pytest
 
 from vramd.api.server import BetterVRAMdAPI
 from vramd.core.config import load_config
-from vramd.inference.base import InferenceResult
+from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 
 
@@ -575,6 +576,39 @@ def test_streaming_completion_emits_sse_chunks(
         assert streamed == ["mock ", "answer"]
         assert chunks[-1]["choices"][0]["text"] == ""
     assert chunks[-1]["choices"][0]["finish_reason"] == "stop"
+
+
+def test_streaming_completion_handles_cancellation_without_error_log(api_server, caplog):
+    manager, _, base_url = api_server
+
+    def cancel_run(**kwargs):
+        manager.run_calls.append(kwargs)
+        raise InferenceCancelledError("Inference request was cancelled.")
+
+    manager.run = cancel_run
+    request = urllib.request.Request(
+        base_url + "/v1/chat/completions",
+        data=json.dumps({
+            "messages": [{"role": "user", "content": "Hello"}],
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with caplog.at_level(logging.ERROR, logger="vramd.api.server"):
+        with urllib.request.urlopen(request, timeout=3) as response:
+            body = response.read().decode("utf-8")
+
+    data_lines = [
+        line[6:]
+        for line in body.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert data_lines[-1] == "[DONE]"
+    assert json.loads(data_lines[-2]) == {
+        "error": {"message": "Inference request was cancelled."}
+    }
+    assert "Streaming API inference failed" not in caplog.text
 
 
 def test_streaming_completion_reports_generation_errors_as_sse(api_server):

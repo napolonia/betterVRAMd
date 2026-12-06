@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import VRAMdManager
+from vramd.inference.base import InferenceCancelledError
 from vramd.inference.media import (
     DEFAULT_MAX_IMAGE_BYTES,
     DEFAULT_MAX_IMAGES,
@@ -658,6 +659,16 @@ class BetterVRAMdAPI:
                             "model": response_model,
                             "choices": [final_choice],
                         })
+                        write_done()
+                except InferenceCancelledError as exc:
+                    if state["disconnected"]:
+                        logger.debug(
+                            "Streaming API request %s cancelled after client disconnect",
+                            state["request_id"],
+                        )
+                    else:
+                        logger.info("Streaming API inference cancelled: %s", exc)
+                        write_data({"error": {"message": str(exc)}})
                         write_done()
                 except Exception as exc:
                     logger.exception("Streaming API inference failed")

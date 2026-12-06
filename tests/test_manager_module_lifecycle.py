@@ -954,6 +954,18 @@ def test_cancelled_generation_runs_sleep_cleanup_without_aborting_worker(manager
     manager.scheduler.mark_cancelled.assert_called_once_with(7)
 
 
+def test_run_raises_typed_cancellation_for_cancelled_request(manager):
+    manager.get_queue_status = Mock(return_value={"queued": 0, "running": 0})
+    manager.submit_request = Mock(return_value=SimpleNamespace(request_id=7))
+    manager.execute_next = Mock(return_value=SimpleNamespace(
+        request_id=7,
+        status=RequestStatus.CANCELLED,
+    ))
+
+    with pytest.raises(InferenceCancelledError, match="cancelled"):
+        manager._execute_inference("example", prompt="hello")
+
+
 def test_cancel_active_request_delegates_to_current_request(manager):
     manager._active_cancel_request_id = 42
     manager.cancel_request = Mock(return_value="requested")
