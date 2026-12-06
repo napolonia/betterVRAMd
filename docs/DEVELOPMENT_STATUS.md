@@ -214,5 +214,14 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Queue-worker exceptions now carry the stable diagnostic code `queue_worker_execution_failed` in the queue-status payload, alongside the existing error text and timestamp.
 - The worker clears the code together with the error text/timestamp after a successful scheduler poll, including an empty poll.
 - The dashboard now renders the shared title and recovery guidance for this worker error instead of showing only a raw error string.
-- Regression assertions cover code publication, locked diagnostic snapshots, and clearing the code after recovery. Local validation is pending.
-- No worker/model was started by these source changes; local validation should use the API test suite and JavaScript checks only.
+- Regression assertions cover code publication, locked diagnostic snapshots, and clearing the code after recovery. User validation on 2026-12-06: API suite **111 passed**; Node streaming suite **3 passed**; syntax checks for `streaming.js` and `app.js` passed.
+- No worker/model was started by these source changes; validation used API tests and JavaScript checks only.
+
+
+### API request correlation identifiers — 2026-12-06
+
+- Each API request now receives a correlation identifier. A single caller-supplied `X-Request-ID` is accepted only when it matches the restricted 1–64 character ASCII token format; otherwise the server generates a UUID-style hexadecimal identifier.
+- JSON and static responses return the identifier in the `X-Request-ID` response header. JSON error envelopes include `error.request_id`; SSE responses return the header and streaming cancellation/failure events include `request_id`.
+- Unhandled JSON and streaming failures include the identifier in server logs. The frontend formatter preserves identifiers from API error envelopes, and dashboard notices display them for support/debugging.
+- Added API coverage for caller-supplied IDs, invalid-ID replacement, JSON error propagation, and SSE response headers; Node coverage verifies JSON/SSE error propagation.
+- Local validation of this request-correlation slice is pending. No model load or inference/GPU activity is required.
