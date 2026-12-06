@@ -178,7 +178,7 @@ def api_server():
     api.stop()
 
 
-def request_json(url, *, method="GET", payload=None, headers=None):
+def request_json(url, *, method="GET", payload=None, headers=None, include_headers=False):
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
         url,
@@ -188,9 +188,11 @@ def request_json(url, *, method="GET", payload=None, headers=None):
     )
     try:
         with urllib.request.urlopen(request, timeout=3) as response:
-            return response.status, json.loads(response.read())
+            result = (response.status, json.loads(response.read()))
+            return (*result, dict(response.headers)) if include_headers else result
     except urllib.error.HTTPError as exc:
-        return exc.code, json.loads(exc.read())
+        result = (exc.code, json.loads(exc.read()))
+        return (*result, dict(exc.headers)) if include_headers else result
 
 
 def test_health_and_status_endpoints(api_server):
@@ -198,6 +200,28 @@ def test_health_and_status_endpoints(api_server):
 
     assert request_json(base + "/health") == (200, {"status": "ok"})
     assert request_json(base + "/v1/status") == (200, manager.status)
+
+
+def test_request_id_is_returned_and_propagated_to_error_payload(api_server):
+    _, _, base = api_server
+
+    status, payload, headers = request_json(
+        base + "/v1/status",
+        headers={"X-Request-ID": "client-trace_42"},
+        include_headers=True,
+    )
+    assert status == 200
+    assert headers["X-Request-ID"] == "client-trace_42"
+
+    status, payload, headers = request_json(
+        base + "/missing",
+        headers={"X-Request-ID": "invalid request id"},
+        include_headers=True,
+    )
+    assert status == 404
+    request_id = headers["X-Request-ID"]
+    assert re.fullmatch(r"[0-9a-f]{32}", request_id)
+    assert payload["error"]["request_id"] == request_id
 
 
 def test_status_endpoint_exposes_retained_workers(api_server):
@@ -558,6 +582,7 @@ def test_streaming_completion_emits_sse_chunks(
         assert response.status == 200
         assert response.headers.get_content_type() == "text/event-stream"
         assert response.headers.get("Transfer-Encoding") == "chunked"
+        assert re.fullmatch(r"[0-9a-f]{32}", response.headers.get("X-Request-ID", ""))
 
     data_lines = [
         line[6:]
