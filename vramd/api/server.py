@@ -1204,6 +1204,8 @@ class BetterVRAMdAPI:
                             ),
                             None,
                         )
+                        if existing is not None and existing["content"] != content:
+                            raise ApiRequestError(409, "Client message ID was already used for different content.")
                         if existing is not None and existing["request_id"] is not None:
                             return {
                                 "data": {
