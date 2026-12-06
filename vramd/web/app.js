@@ -154,6 +154,7 @@
     if (normalized?.message) parts.push(normalized.message);
     else if (normalized) parts.push(String(normalized));
     if (normalized?.recovery) parts.push(normalized.recovery);
+    if (normalized?.requestId) parts.push("Request ID: " + normalized.requestId);
     return parts.join(" ");
   }
 
