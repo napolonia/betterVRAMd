@@ -451,3 +451,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Structured message content is JSON-backed. Image URLs and filesystem paths are rejected unless represented by managed attachment references so temporary request files and large encoded images are not silently retained. Managed binary attachments remain a separate implementation stage.
 - Added configurable `conversation_database_file` with default `~/.local/share/vramd/conversations.sqlite3`, plus configuration documentation.
 - Added focused storage tests. Local validation is pending; no model load, inference or GPU operation was required.
+
+
+## 2026-12-06 — Managed conversation image attachment storage
+
+- Added `vramd/db/attachments.py`, a manager-owned lazy attachment store using the existing validated image-input contract (JPEG, PNG and WebP; 8 MiB per image).
+- Added SQLite schema version 2 with conversation-scoped attachment metadata and a non-destructive migration from schema version 1.
+- Attachment files use generated opaque IDs, private directory/file permissions, atomic writes, bounded reads, SHA-256 integrity verification, and no client-supplied filenames or persisted base64 data URLs.
+- Message insertion validates that attachment references exist and belong to the same conversation. The attachment service exposes single-file deletion and conversation deletion with associated file cleanup.
+- Added focused tests for restart persistence, schema migration, attachment ownership, tamper detection, deletion and lazy manager ownership. Local validation is pending. No model load, inference or GPU operation is required.
