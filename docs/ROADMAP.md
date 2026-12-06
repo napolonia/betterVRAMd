@@ -226,7 +226,7 @@ Future exploratory concepts belong in FUTURE_IDEAS.md, not in the active impleme
 
 ## Priority 6 — WebUI usability feedback and operational controls
 
-<badge color="warning">Requirements clarified; implementation and browser acceptance pending</badge>
+<badge color="warning">Settings verified; model-load progress source implemented; remaining acceptance pending</badge>
 
 This priority captures the latest hands-on WebUI feedback. These are approved UX requirements, not claims about existing implementation. Preserve the current chat-first information architecture and backend lifecycle/API contracts.
 
@@ -291,13 +291,13 @@ Place **Restart Application** under the Application column and **Unload** under 
 ### Implementation order and acceptance
 
 1. **Completed:** inspected the active configuration schema, backend validation, memory-budget calculation, estimator, and GPU placement path; documented the effective constraints in CONFIGURATION.md.
-2. **Source implemented; validation pending:** correct Settings ranges/options, expose the estimate multiplier and effective VRAM budget, and provide explicit session-only Apply feedback; focused backend/API/UI regression tests have been added.
-3. Implement Register/Load separation and backend-derived lifecycle progress/error states.
+2. **Verified:** correct Settings ranges/options, expose the estimate multiplier and effective VRAM budget, and provide explicit session-only Apply feedback. The complete local Python suite passed **472 tests** on commit `0957b5a`; this result predates the model-load progress changes below.
+3. **Register/Load separation already implemented; backend-derived lifecycle feedback source implemented, local validation pending:** keep Register metadata-only and Load as the explicit worker lifecycle action. The API now exposes a lock-independent pollable operation snapshot; the manager/lifecycle/worker publish queued, resource preparation, worker start, model readiness wait, retained-worker wake, ready, and failure states. The dashboard polls and renders the backend's stage/message without inventing percentage progress.
 4. Preserve Monitoring request details across refresh.
 5. Implement safe structured Markdown rendering for assistant output, including streaming and restored history, then complete the documented browser security/rendering acceptance.
 6. Refine the Chat composer, including persistent capability-aware Thinking, model selector placement, keyboard behavior, and sizing.
 7. Implement the two-column top-bar actions with safe restart/unload behavior.
 8. Add the right-side Queue pane using the existing request system.
 
-Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. No model load or GPU inference is required for the initial source-level investigation and UI implementation.
+Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. The initial progress implementation is designed for mock-only validation; no model load or GPU inference is required.
 
