@@ -369,3 +369,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - The dashboard was rendering every load-stage message with the shared `.chat-progress` class. Its CSS pseudo-element always animates a spinner, including after the backend had reported the terminal ready state. This was a presentation-state bug, not evidence that the worker was still loading.
 - Updated the dashboard to render completed/ready as a static result and failed as a static error; only queued/preparing/starting/loading/waking states retain the processing spinner.
 - Commits: `402cfe9` (UI fix), `43db9d4` (source regression test). Local test and browser verification are pending. No model was loaded and no inference/GPU operation was performed.
+
+
+### Model action feedback scrolling — implementation — 2026-12-06
+
+- Added a shared smooth-scroll helper for visible action feedback.
+- Load, inspect, and estimate scroll to the model-details message panel; default/projector/unload/unregister outcomes scroll to the global status notice after the action completes.
+- This is viewport navigation, not forced keyboard focus, and does not depend on the current Models layout. It remains applicable when actions move into submenus.
+- Commits: `d28d6e4` (UI) and `6461234` (regression test). Local validation and browser acceptance are pending.
