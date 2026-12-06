@@ -226,7 +226,8 @@ def test_dashboard_settings_explain_vram_policy_and_apply_scope():
     assert 'id="config-estimate-safety-multiplier"' in html
     assert 'id="config-apply-status"' in html
     assert 'id="vram-budget-detail"' in html
-    assert 'min="1" step="0.01"' in html
+    assert 'id="settings-vram-budget-detail"' in html
+    assert 'min="1" step="any"' in html
     assert "1.00 adds no estimate margin" in html
     assert "actual runtime buffers still require memory" in html
     assert "renderBudget(budget, config)" in app
