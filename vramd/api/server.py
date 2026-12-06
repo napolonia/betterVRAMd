@@ -977,12 +977,15 @@ class BetterVRAMdAPI:
                     priority = payload.get("priority", 0)
                     if isinstance(priority, bool) or not isinstance(priority, int):
                         raise ApiRequestError(400, "'priority' must be an integer.")
-                    request = owner.manager.submit_request(
-                        model_name=model_name,
-                        prompt=prompt,
-                        messages=messages,
-                        priority=priority,
-                        **options,
+                    request = self._manager_operation(
+                        "request_submission_failed",
+                        lambda: owner.manager.submit_request(
+                            model_name=model_name,
+                            prompt=prompt,
+                            messages=messages,
+                            priority=priority,
+                            **options,
+                        ),
                     )
                     owner._queue_wakeup.set()
                     return {"data": request}
@@ -990,9 +993,12 @@ class BetterVRAMdAPI:
                     model_path = payload.get("path")
                     if not isinstance(model_path, str) or not model_path.strip():
                         raise ApiRequestError(400, "'path' must be a non-empty string.")
-                    model = owner.manager.register_model(
-                        model_path,
-                        mmproj_path=payload.get("mmproj_path"),
+                    model = self._manager_operation(
+                        "model_registration_failed",
+                        lambda: owner.manager.register_model(
+                            model_path,
+                            mmproj_path=payload.get("mmproj_path"),
+                        ),
                     )
                     return {"data": model}
                 if path == "/v1/models/default":
@@ -1113,8 +1119,12 @@ class BetterVRAMdAPI:
                         not isinstance(projector_path, str) or not projector_path.strip()
                     ):
                         raise ApiRequestError(400, "'path' must be a non-empty string or null.")
-                    model = owner.manager.set_model_projector(
-                        name, projector_path.strip() if isinstance(projector_path, str) else None
+                    model = self._manager_operation(
+                        "projector_update_failed",
+                        lambda: owner.manager.set_model_projector(
+                            name,
+                            projector_path.strip() if isinstance(projector_path, str) else None,
+                        ),
                     )
                     return {
                         "model": model.name,
