@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { consumeSSE } = require("../vramd/web/streaming.js");
+const { consumeSSE, fromResponse, normalize, malformedResponse } = require("../vramd/web/streaming.js");
 
 function responseFromChunks(chunks, status = 200) {
   const encoder = new TextEncoder();
@@ -68,6 +68,31 @@ test("SSE parser handles chunking, error events, missing DONE, and HTTP errors",
 });
 
 
+
+
+test("shared API error formatter classifies HTTP, network, timeout, and malformed responses", () => {
+  const conflict = fromResponse(409, {
+    error: { code: "conflict", message: "worker is retained" },
+  });
+  assert.equal(conflict.code, "conflict");
+  assert.equal(conflict.message, "worker is retained");
+  assert.match(conflict.recovery, /current status/);
+
+  const unauthorized = fromResponse(401, {
+    error: { code: "unauthorized", message: "Unauthorized" },
+  });
+  assert.equal(unauthorized.title, "The API rejected the access token.");
+
+  const offline = normalize(new TypeError("Failed to fetch"));
+  assert.equal(offline.code, "network_unavailable");
+  assert.match(offline.recovery, /betterVRAMd is running/);
+
+  const timeout = normalize(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
+  assert.equal(timeout.code, "request_timeout");
+
+  assert.equal(malformedResponse().code, "malformed_response");
+  assert.equal(normalize(Object.assign(new Error("cancelled"), { name: "AbortError" })).name, "AbortError");
+});
 
 test("consumeSSE preserves separate reasoning and answer deltas", async () => {
   const events = [];
