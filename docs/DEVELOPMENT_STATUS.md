@@ -55,14 +55,13 @@ This document is the current status source. A feature is not considered verified
 
 ## API error response contract — implemented; browser offline acceptance pending
 
-- The HTTP API now includes a stable broad `error.code` alongside the existing safe `error.message` for handled error responses. Existing clients that read only `message` remain compatible.
-- Initial codes cover invalid requests, authentication/authorization, not found, method not allowed, conflicts, not implemented, internal errors, and a generic API fallback.
-- `ApiRequestError` supports explicit codes for future domain-specific failures.
-- Unauthorized and not-found response-code assertions passed in the user's local API test run on 2026-12-06: **100 passed in 50.21s**; `.venv/bin/python -m compileall -q vramd/api/server.py` also passed.
-- A shared browser error formatter now supplies titles and recovery guidance for known API codes and classifies network-unavailable, timeout, malformed-response, and interrupted-stream failures.
-- The JSON API wrapper, direct streaming chat request, and SSE parser use the shared formatter. Inspect/Estimate inline error panels show title, server message, and recovery guidance.
-- Node regression tests cover formatter categories and the stable interrupted-stream code; the latest frontend changes still require local test execution.
-- Remaining: domain-specific backend codes, consistent recovery rendering across all operation panels, and browser-level offline/server-unavailable acceptance.
+- The HTTP API returns stable broad and operation-specific `error.code` values alongside safe `error.message` text. Existing clients that read only `message` remain compatible.
+- Explicit request validation remains represented by `ApiRequestError`; expected errors on mutating/lifecycle operations retain their intended 400/403/404/409 mappings.
+- Unexpected failures escaping route handlers are logged with the request correlation ID and returned as sanitized 500 responses. Passive status/resource/scheduler/configuration/list snapshots use strict internal-error classification, including `RuntimeError`, so internal faults are not misreported as client conflicts or missing resources.
+- Domain-specific codes cover model operations, request submission/cancellation/retry, configuration reads/updates, status/resource/scheduler snapshots, default-model lookup, and inference failures. Queue-worker diagnostics retain a safe message, stable code, and timestamp while detailed exceptions remain in server logs.
+- The shared browser formatter supplies titles and recovery guidance for known API codes and classifies network-unavailable, timeout, malformed-response, and interrupted-stream failures. JSON requests, direct streaming requests, SSE parsing, dashboard notices, and Inspect/Estimate feedback use the shared formatter.
+- Local validation on 2026-12-06: `tests/test_api_server.py` **121 passed**; `node --test tests/test_streaming.js` **3 passed**; `node --check vramd/web/streaming.js` passed. The API run includes sanitized read-only `RuntimeError` failures, preserved lifecycle-conflict mappings, default-model lookup failures, inference sanitization, and queue diagnostic sanitization.
+- Remaining: browser-level offline/server-unavailable acceptance and broader browser verification of recovery guidance across operation panels.
 
 ## Verification evidence
 
@@ -269,3 +268,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Read-only manager operations with `classify_expected_errors=False` now classify unexpected `RuntimeError` exceptions as sanitized HTTP 500 responses, matching the existing treatment of unexpected type, value, permission, and lookup failures.
 - Lifecycle and mutating operations retain the existing expected `RuntimeError` to HTTP 409 conflict mapping.
 - Added a regression case for a failing manager status snapshot. Local validation pending.
+
+
+### API error contract validation update — 2026-12-06
+
+- The latest API test run on commit `20a5ed5` passed: **121 passed in 60.28s**.
+- This closes the earlier pending local-validation entries for API fallback sanitization, streaming/non-streaming default-model lookup sanitization, read-path domain codes, queue-worker diagnostic sanitization, and strict operational snapshot classification.
+- The first run exposed four stale assertions expecting HTTP 409 for unexpected `RuntimeError` failures on passive snapshot endpoints. Those expectations were corrected to HTTP 500 with the safe operation-failure message; the rerun passed all 121 tests.
+- Expected `RuntimeError` conflicts on mutating lifecycle operations remain HTTP 409. No model was loaded and no GPU/inference activity was required.
