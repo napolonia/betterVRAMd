@@ -369,11 +369,17 @@ class ModelRegistry:
     def discover(self, directory: str | Path | None = None) -> list[Path]:
         """Find main GGUF files in the configured or explicitly selected directory."""
         root = Path(directory).expanduser() if directory is not None else self.model_directory
-        root = root.resolve(strict=True)
+        if not root.exists():
+            if directory is None:
+                return []
+            raise FileNotFoundError(f"Model discovery directory does not exist: {root}")
+        root = root.resolve()
         if not root.is_dir():
             raise NotADirectoryError(f"Model discovery path is not a directory: {root}")
         return sorted(
-            path.resolve()
+            resolved
             for path in root.glob("*.gguf")
-            if path.is_file() and not path.name.lower().startswith("mmproj-")
+            if path.is_file()
+            and not path.name.lower().startswith("mmproj-")
+            and (resolved := path.resolve()).parent == root
         )
