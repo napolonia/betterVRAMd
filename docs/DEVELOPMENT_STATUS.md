@@ -283,4 +283,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Non-streaming chat/text completions now resolve an omitted model through the sanitized `default_model_lookup_failed` boundary before calling inference, then use that same resolved model for both execution and response metadata.
 - This prevents a completion from running successfully and then returning HTTP 500 because a second, post-inference default-model lookup failed. It also avoids starting inference when the initial default-model lookup fails.
 - Added a regression test asserting a failed lookup returns a sanitized 500 and leaves the manager inference call list empty.
-- Source and regression test are committed; local API-suite validation is pending. No model load or GPU activity is required.
+- Source and regression test are committed; local API-suite validation passed on 2026-12-06: `tests/test_api_server.py` **122 passed in 60.76s**. No model load or GPU activity was required.
+
+
+### Non-streaming completion default-model resolution validation — 2026-12-06
+
+- User pulled commit `6294b49` and ran `tests/test_api_server.py`: **122 passed in 60.76s**.
+- This validates the regression case proving that a failed default-model lookup returns a sanitized 500 before any inference call, alongside the full API-server test module.
+- No model was loaded and no GPU/inference activity was performed.
