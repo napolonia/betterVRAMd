@@ -1663,7 +1663,11 @@ class BetterVRAMdAPI:
 
     def _reconcile_conversation_turns(self) -> None:
         """Resolve durable turns whose scheduler outcome was lost or not persisted."""
-        database = self.manager.conversation_database
+        # The API is also used with lightweight managers that do not enable
+        # persistent conversations (including integrations and test doubles).
+        database = getattr(self.manager, "conversation_database", None)
+        if database is None:
+            return
         pending = database.list_pending_turns()
         if not pending:
             return
