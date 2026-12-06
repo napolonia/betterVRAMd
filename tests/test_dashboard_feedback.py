@@ -149,4 +149,5 @@ def test_dashboard_composer_settings_rows_and_model_discovery_controls():
     assert 'id="discovered-models"' in html
     assert 'id="register-form"' in html
     assert "composer-controls" in styles and "setting-row" in styles
-    assert 'api("/v1/models/discover?' in app
+    assert 'api("/v1/models/discover" + suffix)' in app
+    assert 'encodeURIComponent(directory)' in app
