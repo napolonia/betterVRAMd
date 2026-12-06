@@ -74,3 +74,24 @@ def test_dashboard_projector_actions_and_request_pagination_are_guarded():
     assert '"/v1/requests?limit=" + requestPageSize + "&offset=" + requestOffset' in app
     assert "requestOffset += (page.data || []).length;" in app
     assert "button.hidden = !page.pagination?.has_more;" in app
+
+
+def test_dashboard_navigation_separates_workspace_views_without_removing_existing_controls():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    for view in ("chat", "models", "monitoring", "settings"):
+        assert f'data-view-target="{view}"' in html
+        assert f'data-view-panel="{view}"' in html
+    assert 'id="chat-form"' in html
+    assert 'id="models-body"' in html
+    assert 'id="ram-meter"' in html
+    assert 'id="config-form"' in html
+    assert 'id="auth-form"' in html
+    assert "function initializeNavigation()" in app
+    assert "function activateView(viewName, persist = true)" in app
+    assert "betterVRAMd.activeView.v1" in app
+    assert "initializeNavigation();" in app
+    assert '.view-panel[hidden] { display: none !important; }' in styles
