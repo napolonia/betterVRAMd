@@ -425,3 +425,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Ensured composer controls continue wrapping on narrow layouts.
 - Added source regression assertions for automatic resizing, fixed Send sizing, and the one-row initial textarea.
 - The user browser-accepted model/Thinking placement and Enter/Shift+Enter behavior, and reported the prompt/Send sizing issue. Follow-up local tests, JS syntax, and browser acceptance remain pending. No model load or inference is required.
+
+
+## 2026-12-06 — Global top-bar lifecycle controls
+
+- Added distinct Application and Active mode columns to the persistent top bar, with their own status values and action positions; API connectivity and queue summary remain visible.
+- Added a confirmed Unload action for the active model using the existing model-unload API. It preserves registration, hides when no model is active, and is disabled while queued/running requests exist or another model action is in progress.
+- Kept Restart Application disabled with an explicit explanation because the current app has no process-supervisor/restart contract. A browser reload or manager-only restart would not safely restart the application process.
+- Added source regression coverage. Local tests, JavaScript syntax, and browser acceptance are pending. No model was loaded, no inference was run, and no GPU operation occurred.
