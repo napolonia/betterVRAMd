@@ -232,3 +232,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Unexpected streaming inference exceptions are logged with the request correlation ID but no longer returned verbatim to the client. The SSE error retains the stable `inference_failed` code and request ID, with a safe instruction to check application logs. Cancellation events also use a fixed safe message rather than forwarding arbitrary exception text.
 - The API regression tests verify that internal generation and cancellation exception text is absent from SSE responses, and that event request IDs match their response headers.
 - Local validation is pending.
+
+
+### API read-path diagnostics and non-streaming error sanitization — 2026-12-06
+
+- Added operation-specific error codes for model listing, request-history listing, request lookup, and configuration reads. Passive list/config snapshots classify malformed internal data as HTTP 500; missing request lookup remains HTTP 404.
+- Added matching frontend recovery guidance for these read operations.
+- Non-streaming chat/text inference now logs unexpected backend exceptions with the request correlation ID and returns a safe `inference_failed` response instead of exposing exception text. Request parsing and validation remain outside this inference wrapper.
+- Added API regression coverage for all four read operations and sanitized non-streaming inference failures.
+- Local validation is pending; no model load or GPU inference is required.
