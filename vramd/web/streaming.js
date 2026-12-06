@@ -2,6 +2,20 @@
 
 (function () {
   const ERROR_GUIDANCE = {
+    model_discovery_failed: ["Model discovery failed.", "Check that the selected directory exists and is readable, then retry."],
+    model_registration_failed: ["Model registration failed.", "Check the model and projector paths, file permissions, and model metadata."],
+    model_lookup_failed: ["Model lookup failed.", "Refresh the model list and verify that the model is still registered."],
+    model_inspection_failed: ["Model inspection failed.", "Verify the registered model file is accessible and check the application logs."],
+    resource_estimation_failed: ["Resource estimation failed.", "Verify the model metadata and refresh GPU/system resource information."],
+    model_load_failed: ["Model loading failed.", "Check available RAM/VRAM, model paths, worker status, and the application logs before retrying."],
+    model_unload_failed: ["Model unload failed.", "Check worker and retained-mapping status before retrying; avoid forcing a second unload."],
+    model_unregistration_failed: ["Model unregistration failed.", "Check whether a worker or retained mapping still references this model."],
+    default_model_update_failed: ["Default model update failed.", "Refresh the registered model list and select an available model."],
+    request_submission_failed: ["Request could not be queued.", "Check that the model is registered and the scheduler is running."],
+    request_cancellation_failed: ["Request cancellation failed.", "Refresh request status; the request may already have completed or stopped."],
+    request_retry_failed: ["Request retry failed.", "Check the original request status and model availability before retrying."],
+    projector_update_failed: ["Projector association update failed.", "Check the projector file and ensure no active or retained worker prevents editing."],
+    configuration_update_failed: ["Configuration update failed.", "Review the setting values and current manager state, then retry."],
     invalid_request: ["Check the submitted values and try again.", "Review the highlighted fields or request parameters."],
     unauthorized: ["The API rejected the access token.", "Check the API token in Settings and try again."],
     forbidden: ["The API does not permit this operation.", "Check the configured API permissions."],
