@@ -166,6 +166,10 @@ This approved UX slice refines the chat-first shell without changing inference s
 
 These are deliberate follow-up tasks after the current core lifecycle, inference, and dashboard acceptance work. They are not prerequisites for recursive model discovery.
 
+### Dashboard operation feedback
+
+Inspect and Estimate now replace the previous detail panel immediately with an operation-specific progress state before the API request starts. The panel then renders the new result or an error. Focused test execution is pending.
+
 ### Centralized, actionable error messages
 
 Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
