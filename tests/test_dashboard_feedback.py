@@ -15,7 +15,17 @@ def test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports
     assert 'event.key !== "Enter" || event.shiftKey || event.isComposing' in app
     assert 'byId("chat-form").requestSubmit();' in app
     assert ".composer-model-picker" in css
-    assert ".chat-form > button { flex: 0 0 92px;" in css
+    assert "function resizeChatInput()" in app
+    assert 'byId("chat-input").addEventListener("input", resizeChatInput);' in app
+    assert "resizeChatInput();" in app
+    assert 'input.style.height = "auto";' in app
+    assert "input.scrollHeight" in app
+    assert 'rows="1"' in html
+    assert "resize: none;" in css
+    assert ".chat-form { display: flex; align-items: flex-start;" in css
+    assert ".chat-form > button { box-sizing: border-box; flex: 0 0 76px;" in css
+    assert "height: 40px; align-self: flex-start;" in css
+    assert 'sendButton.textContent = "Working…";' in app
 
 
 def test_dashboard_inspect_and_estimate_actions_show_progress_and_inline_errors():
