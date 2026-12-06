@@ -95,3 +95,28 @@ def test_dashboard_navigation_separates_workspace_views_without_removing_existin
     assert "betterVRAMd.activeView.v1" in app
     assert "initializeNavigation();" in app
     assert '.view-panel[hidden] { display: none !important; }' in styles
+
+
+def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    assert 'id="app-sidebar"' in html
+    assert 'id="new-chat"' in html
+    assert 'id="conversation-history"' in html
+    assert "Saved conversations will appear here" in html
+    assert 'data-view-target="chat"' in html
+    for view in ("models", "monitoring", "tools", "library", "settings"):
+        assert f'data-view-target="{view}"' in html
+        assert f'data-view-panel="{view}"' in html
+    assert "Model Operations, without the guesswork." in html
+    for status_id in ("connection-label", "app-state", "active-model", "queue-count"):
+        assert f'id="{status_id}"' in html
+    assert "function resetCurrentChat()" in app
+    assert 'byId("new-chat").addEventListener("click"' in app
+    assert "sidebar-collapsed" in app and "sidebar-open" in app
+    assert ".sidebar-nav-item.is-active" in styles
+    assert ".topbar-status" in styles
+    assert ".app-shell" in styles
