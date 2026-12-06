@@ -53,10 +53,14 @@ This document is the current status source. A feature is not considered verified
 | GGML_CUDA_NO_POOL_VMM | Build- and component-test-verified; runtime allocation validation pending | Isolated CUDA 12.6 / GCC 13 build with `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`; complete llama-server and three VMM/component test targets built, and `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` all passed. Runtime temporary-pool selection and model-weight SLEEP/WAKE behaviour under this configuration remain unmeasured. |
 | llama-fit-params MMProj estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built and completed Qwen3.5 + mmproj no-allocation estimates at 8 and zero GPU layers; all 13 Python estimator tests passed. This does not replace runtime memory accounting. |
 
-## Chat response rendering — implementation gap
+## Chat response rendering — implementation committed; acceptance pending
 
-- Current dashboard chat output is inserted as plain text through textContent for both restored/completed messages and streamed answer updates. Markdown tables and other Markdown structures are therefore not currently guaranteed to render as browser elements.
-- The roadmap now requires safe Markdown rendering for assistant output, including semantic tables, common Markdown constructs, streaming, history restoration, and HTML/URL sanitization. This remains pending implementation and browser acceptance; no claim of Markdown-rendering support should be made until those checks pass.
+- Added pinned, locally served browser distributions of markdown-it 14.3.1 (MIT) and DOMPurify 3.4.17 (Apache-2.0 / MPL-2.0). The dashboard has no CDN or runtime network dependency for Markdown rendering.
+- Added a dedicated renderer module. Raw HTML parsing is disabled, Markdown image syntax is disabled to prevent unsolicited remote image loads, generated markup is sanitized with an explicit element/attribute allowlist, and the sanitized DOM fragment is inserted only after sanitization. If either dependency is unavailable or rendering fails, the assistant output falls back to literal text.
+- Assistant completed/restored messages and streamed output now share the renderer. Streaming updates are coalesced with requestAnimationFrame and flushed on completion, cancellation, and interruption. The original Markdown string remains the chat-history/API value.
+- User messages and the existing validated image-attachment path remain separate from assistant Markdown rendering.
+- Added Node parser fixtures and a standalone browser acceptance fixture covering semantic Markdown, raw HTML, unsafe URLs, remote image suppression, external-link isolation, and stream finalization.
+- Automated and headless-browser execution is not yet recorded. Do not treat Markdown rendering or sanitizer acceptance as complete until the focused local tests and browser fixture pass.
 ## API error response contract — implemented; browser offline acceptance pending
 
 - The HTTP API returns stable broad and operation-specific `error.code` values alongside safe `error.message` text. Existing clients that read only `message` remain compatible.
