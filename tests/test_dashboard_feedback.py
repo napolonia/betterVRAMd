@@ -48,3 +48,27 @@ def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_out
     assert "reasoning_content" in streaming
     assert "result.reasoning_text" in history
     assert ".chat-thinking-content" in styles
+
+
+def test_dashboard_projector_actions_and_request_pagination_are_guarded():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    # Projector associations can only be edited when no worker/mapping remains.
+    assert 'model.mmproj_path ? "Change projector" : "Set projector"' in app
+    assert "status.active_model || status.worker_running || status.worker_tracked || state === \"cleanup_required\"" in app
+    assert 'if (nextPath === null) return;' in app
+    assert "const path = nextPath.trim() || null;" in app
+    assert 'method: "PATCH"' in app
+    assert 'body: JSON.stringify({ path })' in app
+    assert "Projector association cleared." in app
+
+    # Model actions are serialized, and older request pages advance by rows returned.
+    assert "if (!button || modelActionInProgress) return;" in app
+    assert "modelActionInProgress = true;" in app
+    assert "modelActionInProgress = false;" in app
+    assert "if (requestPageLoading || refreshInProgress) return;" in app
+    assert '"/v1/requests?limit=" + requestPageSize + "&offset=" + requestOffset' in app
+    assert "requestOffset += (page.data || []).length;" in app
+    assert "button.hidden = !page.pagination?.has_more;" in app
