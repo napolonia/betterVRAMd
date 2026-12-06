@@ -176,8 +176,10 @@ class AttachmentStore:
 
     def delete_conversation(self, conversation_id: str) -> bool:
         """Delete a conversation and its files; orphan cleanup is best-effort."""
-        attachments = self.database.list_attachments(conversation_id)
-        if not self.database.delete_conversation(conversation_id):
+        deleted, attachments = self.database.delete_conversation_with_attachments(
+            conversation_id
+        )
+        if not deleted:
             return False
         for metadata in attachments:
             try:
