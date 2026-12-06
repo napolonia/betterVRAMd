@@ -1252,6 +1252,7 @@ def test_runtime_config_patch_delegates_to_manager(api_server):
             "context_size": 4096,
             "gpu_offload": "auto",
             "max_retained_sleeping_workers": 0,
+            "estimate_safety_multiplier": 1.0,
         },
     )
 
@@ -1264,6 +1265,7 @@ def test_runtime_config_patch_delegates_to_manager(api_server):
         "context_size": 4096,
         "gpu_offload": "auto",
         "max_retained_sleeping_workers": 0,
+        "estimate_safety_multiplier": 1.0,
     }
 
 
