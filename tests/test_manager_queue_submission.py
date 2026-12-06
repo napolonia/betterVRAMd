@@ -1,0 +1,74 @@
+"""Regression tests for concurrent inference request admission."""
+
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from vramd.core.config import VRAMdConfig
+from vramd.core.manager import ManagerState, VRAMdManager
+from vramd.core.scheduler import InferenceScheduler, RequestStatus
+
+
+@pytest.fixture
+def manager(tmp_path):
+    config = VRAMdConfig(
+        gpu_enabled=False,
+        model_directory=tmp_path / "models",
+        registry_file=tmp_path / "registry.json",
+        cache_directory=tmp_path / "cache",
+        log_directory=tmp_path / "logs",
+    )
+    instance = VRAMdManager(config)
+    instance.state = ManagerState.RUNNING
+    return instance
+
+
+def test_request_submission_does_not_wait_for_active_operation_lock(manager):
+    submitted = threading.Event()
+    result = []
+
+    def submit():
+        result.append(manager.submit_request("demo", prompt="queued work"))
+        submitted.set()
+
+    with manager._operation_lock:
+        thread = threading.Thread(target=submit)
+        thread.start()
+        assert submitted.wait(timeout=1), (
+            "request admission must not block behind active inference"
+        )
+
+    thread.join(timeout=1)
+    assert not thread.is_alive()
+    assert result[0].status == RequestStatus.QUEUED
+    assert manager.get_queue_status()["queued"] == 1
+
+
+def test_request_submission_rejects_a_stopped_manager(manager):
+    manager.state = ManagerState.STOPPED
+
+    with pytest.raises(RuntimeError, match="must be running"):
+        manager.submit_request("demo", prompt="not accepted")
+
+
+def test_synchronous_run_can_claim_its_request_ahead_of_higher_priority_queue():
+    scheduler = InferenceScheduler(SimpleNamespace(
+        scheduler_enabled=True,
+        queue_enabled=True,
+        max_queue_size=8,
+        priority_enabled=True,
+        scheduler_history_limit=10,
+    ))
+    direct = scheduler.submit("demo", prompt="direct run", priority=0)
+    queued = scheduler.submit("demo", prompt="queued API work", priority=10)
+
+    claimed = scheduler.next_request(request_id=direct.request_id)
+
+    assert claimed.request_id == direct.request_id
+    assert claimed.status == RequestStatus.RUNNING
+    scheduler.complete(direct.request_id, result="done")
+
+    next_request = scheduler.next_request()
+    assert next_request.request_id == queued.request_id
+    assert next_request.status == RequestStatus.RUNNING
