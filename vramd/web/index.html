@@ -22,21 +22,28 @@
         <span><strong>betterVRAMd</strong><small>Model Operations, without the guesswork.</small></span>
       </a>
     </div>
-    <div class="topbar-status" aria-label="Application status">
+    <div class="topbar-status" aria-label="Application status and controls">
       <div class="status-chip api-status">
         <span class="status-label">API</span>
         <span class="connection"><span id="connection-dot" class="dot"></span><span id="connection-label">Connecting…</span></span>
       </div>
-      <div class="status-chip">
-        <span class="status-label">APP</span>
-        <strong id="app-state" class="status-value">—</strong>
-        <small id="app-version" class="status-detail">Waiting for API</small>
-      </div>
-      <div class="status-chip model-status">
-        <span class="status-label">ACTIVE MODEL</span>
-        <strong id="active-model" class="status-value truncate">None</strong>
-        <small id="model-state" class="status-detail">No model active</small>
-      </div>
+      <section class="status-control-column" aria-label="Application controls">
+        <div>
+          <span class="status-label">APPLICATION</span>
+          <strong id="app-state" class="status-value">—</strong>
+          <small id="app-version" class="status-detail">Waiting for API</small>
+        </div>
+        <button id="app-restart" class="button small secondary" type="button" disabled
+          title="Safe process restart is not available until betterVRAMd has an application supervisor.">Restart Application</button>
+      </section>
+      <section class="status-control-column active-mode-column" aria-label="Active mode controls">
+        <div>
+          <span class="status-label">ACTIVE MODE</span>
+          <strong id="active-model" class="status-value truncate">None</strong>
+          <small id="model-state" class="status-detail">No model active</small>
+        </div>
+        <button id="topbar-unload" class="button small secondary" type="button" hidden>Unload</button>
+      </section>
       <div class="status-chip queue-status">
         <span class="status-label">QUEUE</span>
         <strong id="queue-count" class="status-value">0</strong>
