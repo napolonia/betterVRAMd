@@ -226,7 +226,7 @@ Future exploratory concepts belong in FUTURE_IDEAS.md, not in the active impleme
 
 ## Priority 6 — WebUI usability feedback and operational controls
 
-<badge color="warning">Settings verified; model-load progress source implemented; remaining acceptance pending</badge>
+<badge color="warning">Settings and model-load API verified; Monitoring state preservation implemented; browser acceptance pending</badge>
 
 This priority captures the latest hands-on WebUI feedback. These are approved UX requirements, not claims about existing implementation. Preserve the current chat-first information architecture and backend lifecycle/API contracts.
 
@@ -292,12 +292,12 @@ Place **Restart Application** under the Application column and **Unload** under 
 
 1. **Completed:** inspected the active configuration schema, backend validation, memory-budget calculation, estimator, and GPU placement path; documented the effective constraints in CONFIGURATION.md.
 2. **Verified:** correct Settings ranges/options, expose the estimate multiplier and effective VRAM budget, and provide explicit session-only Apply feedback. The complete local Python suite passed **472 tests** on commit `0957b5a`; this result predates the model-load progress changes below.
-3. **Register/Load separation already implemented; backend-derived lifecycle feedback source implemented, local validation pending:** keep Register metadata-only and Load as the explicit worker lifecycle action. The API now exposes a lock-independent pollable operation snapshot; the manager/lifecycle/worker publish queued, resource preparation, worker start, model readiness wait, retained-worker wake, ready, and failure states. The dashboard polls and renders the backend's stage/message without inventing percentage progress.
-4. Preserve Monitoring request details across refresh.
+3. **Verified by focused tests:** Register remains metadata-only and Load remains the explicit worker lifecycle action. Backend-derived queued, resource preparation, worker start, model readiness wait, retained-worker wake, ready, and failure stages are exposed through a lock-independent pollable API snapshot and rendered by the dashboard without invented percentage progress. On 2026-12-06, the user ran `node --check vramd/web/app.js` and the focused API/dashboard/lifecycle suite: **199 passed in 63.46s** on commit `6dc47f8`. Browser acceptance remains pending; no model was loaded.
+4. **Source implemented; automated validation pending:** preserve the selected Monitoring request-detail identity and expanded native `<details>` panel across background request-list refreshes. The UI now retains the selected request ID, restores only that panel after rendering, and closes it only when the user closes it or selects another request. A focused regression test was added.
 5. **Completed and browser-accepted:** safe structured Markdown rendering for assistant output, including streaming and restored history. The standalone headless Chrome fixture passed all **17 checks**, including semantic tables, Markdown elements, stream completion, and unsafe HTML/URL handling. Preserve the local-only vendored dependencies and sanitizer policy.
 6. Refine the Chat composer, including persistent capability-aware Thinking, model selector placement, keyboard behavior, and sizing.
 7. Implement the two-column top-bar actions with safe restart/unload behavior.
 8. Add the right-side Queue pane using the existing request system.
 
-Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. The initial progress implementation is designed for mock-only validation; no model load or GPU inference is required.
+Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. Model-load progress API tests use mocks; no model load or GPU inference is required.
 
