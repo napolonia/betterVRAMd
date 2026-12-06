@@ -53,6 +53,10 @@ This document is the current status source. A feature is not considered verified
 | GGML_CUDA_NO_POOL_VMM | Build- and component-test-verified; runtime allocation validation pending | Isolated CUDA 12.6 / GCC 13 build with `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`; complete llama-server and three VMM/component test targets built, and `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` all passed. Runtime temporary-pool selection and model-weight SLEEP/WAKE behaviour under this configuration remain unmeasured. |
 | llama-fit-params MMProj estimate | Build- and estimate-verified; mock-tested | `llama-fit-params` built and completed Qwen3.5 + mmproj no-allocation estimates at 8 and zero GPU layers; all 13 Python estimator tests passed. This does not replace runtime memory accounting. |
 
+## Chat response rendering — implementation gap
+
+- Current dashboard chat output is inserted as plain text through textContent for both restored/completed messages and streamed answer updates. Markdown tables and other Markdown structures are therefore not currently guaranteed to render as browser elements.
+- The roadmap now requires safe Markdown rendering for assistant output, including semantic tables, common Markdown constructs, streaming, history restoration, and HTML/URL sanitization. This remains pending implementation and browser acceptance; no claim of Markdown-rendering support should be made until those checks pass.
 ## API error response contract — implemented; browser offline acceptance pending
 
 - The HTTP API returns stable broad and operation-specific `error.code` values alongside safe `error.message` text. Existing clients that read only `message` remain compatible.
