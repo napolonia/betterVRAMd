@@ -630,9 +630,6 @@
     byId("queue-drawer-summary").textContent =
       number(queue.running) + " running · " + number(queue.queued) + " queued";
     renderRequests(visible, "queue-drawer-list", "queue-drawer-count");
-    if (!visible.length) {
-      addText(byId("queue-drawer-list"), "p", "No requests yet.", "empty");
-    }
   }
 
   function openQueueDrawer() {
