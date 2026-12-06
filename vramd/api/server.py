@@ -872,11 +872,18 @@ class BetterVRAMdAPI:
                 if path in {"/health", "/v1/health"}:
                     return {"status": "ok"}
                 if path == "/v1/status":
-                    return owner.manager.get_status()
+                    return self._manager_operation(
+                        "manager_status_failed", owner.manager.get_status
+                    )
                 if path == "/v1/resources":
-                    return owner.manager.get_resource_status()
+                    return self._manager_operation(
+                        "resource_monitoring_failed", owner.manager.get_resource_status
+                    )
                 if path == "/v1/resource-budget":
-                    return owner.manager.get_resource_budget()
+                    return self._manager_operation(
+                        "resource_budget_calculation_failed",
+                        owner.manager.get_resource_budget,
+                    )
                 if path == "/v1/models":
                     return {"data": owner.manager.list_models()}
                 if path == "/v1/models/discover":
@@ -892,7 +899,9 @@ class BetterVRAMdAPI:
                     )
                     return {"data": discovered}
                 if path == "/v1/queue":
-                    queue = owner.manager.get_queue_status()
+                    queue = self._manager_operation(
+                        "scheduler_status_failed", owner.manager.get_queue_status
+                    )
                     worker_error, worker_error_at = owner._queue_worker_diagnostics()
                     queue.update({
                         "worker_enabled": owner._worker_enabled,
