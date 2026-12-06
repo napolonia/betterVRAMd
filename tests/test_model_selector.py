@@ -1,5 +1,7 @@
 """Unit tests for safe GPU-layer selection fallbacks."""
 
+import pytest
+
 from vramd.core.budget import ResourceBudget
 from vramd.models.estimator import ModelMemoryEstimator
 from vramd.models.selector import ModelLayerSelector
@@ -87,3 +89,58 @@ def test_small_positive_gpu_ratio_selects_at_least_output_layer():
 
     assert estimate.gpu_layers == 1
     assert estimate.mode == "hybrid"
+
+
+def make_small_model_metadata():
+    return {
+        "architecture": "test",
+        "tensor_bytes": 4100,
+        "metadata": {
+            "test.block_count": 2,
+            "test.embedding_length": 512,
+            "test.attention.head_count": 8,
+            "test.attention.head_count_kv": 2,
+            "test.attention.key_length": 64,
+            "test.attention.value_length": 64,
+        },
+        "tensors": [
+            {"name": "blk.0.attn.weight", "size_bytes": 1000},
+            {"name": "blk.1.attn.weight", "size_bytes": 2000},
+            {"name": "output.weight", "size_bytes": 500},
+            {"name": "output_norm.weight", "size_bytes": 100},
+            {"name": "token_embd.weight", "size_bytes": 500},
+        ],
+    }
+
+
+def test_max_gpu_policy_reports_estimate_and_effective_vram_budget():
+    budget = make_budget()
+    budget.allocatable_vram_mb = 0.001
+    selector = ModelLayerSelector(
+        estimator=ModelMemoryEstimator(context_size=512)
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match=r"estimated VRAM .* effective budget",
+    ):
+        selector.select(make_small_model_metadata(), budget, gpu="max")
+
+
+def test_auto_cpu_fallback_explains_why_gpu_placement_was_rejected():
+    budget = make_budget()
+    budget.allocatable_vram_mb = 0.001
+    selector = ModelLayerSelector(
+        estimator=ModelMemoryEstimator(context_size=512)
+    )
+
+    estimate = selector.select(
+        make_small_model_metadata(), budget, gpu="auto"
+    )
+
+    assert estimate.mode == "cpu"
+    assert any(
+        "Highest GPU placement rejected" in warning
+        and "effective budget" in warning
+        for warning in estimate.warnings
+    )
