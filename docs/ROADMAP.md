@@ -25,40 +25,48 @@ The following work is implemented and has recorded validation:
 6. Automated Thinking validation: full Python suite **410 passed** at the recorded validation baseline; Node request-history/SSE suites **11 passed**; Python compileall and dashboard JavaScript syntax checks passed; custom CUDA llama-server built; `test-chat-template` passed switchable, fixed-reasoning and non-reasoning cases.
 7. Headless Chrome Thinking acceptance against a mock API: capability gating, default-off behavior, per-model preference isolation and reload persistence, request propagation, and separate reasoning/final rendering verified. No model was loaded.
 8. Headless Chrome dashboard acceptance against a stateful mock API: projector association set/clear/cancel, cached-mapping and worker-state guards, load/unload control transitions, and request-history pagination across 50 + 5 records verified. Pagination ordering is deterministic by descending `created_at`, then descending `request_id`.
-9. The latest recorded targeted validation after the dashboard/API changes includes 104 passing targeted dashboard/API/projector tests, 97 passing API-server tests, 4 dashboard-feedback tests, and 9 Node request-history tests. These targeted results do not replace a full-suite rerun on the latest source commit.
+9. Headless Chrome dashboard acceptance against a stateful mock API: projector association set/clear/cancel, cached-mapping and worker-state guards, load/unload control transitions, and request-history pagination across 50 + 5 records verified. Pagination ordering is deterministic by descending `created_at`, then descending `request_id`.
+10. Live acceptance on the Qwen3.5-4B model and matching BF16 mmproj: managed text inference, SSE/browser incremental rendering, queued/active/request-scoped cancellation, Thinking separation and history restoration, fresh-load and post-WAKE image inference, repeated multimodal SLEEP/WAKE, and explicit unload were exercised. The latest full Python suite passed **419 tests**; Node request-history/SSE suites passed **11 tests**.
 
-These checks establish source, mock, browser, build, and estimate behavior only where explicitly stated. They do not imply live Thinking behavior, live SSE completion, live image inference, or complete multimodal SLEEP/WAKE acceptance.
+These checks include source, mock, build, estimate, live text, live Thinking, live queue/cancellation, live browser rendering, and controlled multimodal hardware evidence. Priority 2 remains partially accepted only for insufficient-VRAM projector recovery/quarantine and separate MTMD memory accounting.
 
 ## Priority 1 — Live inference acceptance: streaming, cancellation, and Thinking
 
-<badge color="warning">Pending live-model validation</badge>
+<badge color="success">Accepted for the live switchable Qwen3.5 template</badge>
 
-The source path and automated/browser mock coverage are implemented. Validate the real worker/model path when the local environment is available and the user has authorized model/GPU testing.
+The real worker/model path has been exercised on Qwen3.5-4B-Uncensored-HauhauCS-Aggressive Q4_K_M with its matching BF16 mmproj. Live switchable Thinking, streaming, cancellation, history restoration, and browser incremental rendering passed. The fixed-reasoning template remains covered by the llama.cpp chat-template component test, not a separate live-model run.
 
-1. Run a normal text chat through the managed worker and confirm the final answer is returned.
-2. Verify live text SSE completion and browser incremental rendering against the real inference backend.
-3. Cancel a queued request and an active generation. Confirm the active request is cancelled through its request ID without killing the worker or unloading the model.
-4. Disconnect an SSE client and confirm only the request owned by that stream is cancelled.
-5. With a genuinely switchable chat template, verify Thinking off/on changes the rendered prompt and model behavior; verify a fixed-reasoning template exposes reasoning without a non-functional toggle.
-6. Verify reasoning and final-answer separation for streaming and non-streaming responses, history restoration, and cancellation during reasoning.
-7. Record model, template, build, configuration, and observed results. Do not expose hidden/internal reasoning; display only an explicit model-emitted reasoning channel.
+1. **Passed:** managed text inference returned the expected answer.
+2. **Passed:** live SSE completed and headless Chrome observed four incremental answer updates.
+3. **Passed:** a queued request was accepted while another request was running; queued cancellation left the active request untouched. Active generation cancellation stopped only its request and retained the worker.
+4. **Passed:** closing an SSE client cancelled only the stream-owned request after the active worker operation completed.
+5. **Passed:** the Qwen3.5 switchable template produced separate reasoning/final channels with Thinking on; Thinking off produced the ordinary answer path. The browser rendered both separately.
+6. **Passed:** streaming and non-streaming responses separated reasoning from the final answer; reloading the dashboard and using Continue restored the conversation, reasoning, answer, and model. Cancellation during Thinking preserved partial reasoning.
+7. **Passed:** Python full suite **419 passed**, Node request-history/SSE suites **11 passed**, compileall and JavaScript syntax checks passed.
+
+Do not expose hidden/internal reasoning; display only the explicit model-emitted reasoning channel.
 
 ## Priority 2 — Multimodal inference and SLEEP/WAKE acceptance
 
-<badge color="warning">Partially accepted; recovery validation pending</badge>
+<badge color="warning">Partially accepted; insufficient-VRAM recovery pending</badge>
 
-The coordinated MTMD teardown/reconstruction implementation exists. A Qwen3.5 + mmproj run observed SLEEP VRAM reclamation and WAKE allocation restoration, but image inference did not complete successfully after WAKE. The WSL GPU-PV/DXG interface subsequently became unhealthy.
+The earlier post-WAKE image failure has now been superseded by successful live acceptance on the same Qwen3.5-4B Q4_K_M + BF16 mmproj pair. Image inference succeeded both after a fresh model load and on repeated requests after SLEEP 2.0 / WAKE. The worker/server log records MTMD reload from the configured mmproj path.
 
-After environment recovery and explicit authorization:
+**Completed:**
 
-1. Verify image inference without a SLEEP/WAKE transition.
-2. Capture worker/server logs to files.
-3. Run one controlled multimodal SLEEP/WAKE cycle.
-4. Confirm a valid image response after WAKE.
-5. Repeat cycles and test insufficient-VRAM projector reconstruction, quarantine, and recovery.
-6. Measure projector/MTMD release and reload separately from main-model VMM weight backup.
+1. Image inference after explicit unload and fresh model load returned the expected image description.
+2. Worker/server output was captured in the configured log files.
+3. Controlled multimodal SLEEP 2.0 / WAKE cycles completed.
+4. Image inference after WAKE returned correct answers on repeated cycles.
+5. Explicit unload stopped the worker and returned reported GPU memory to 0 MiB.
 
-Do not mark multimodal SLEEP/WAKE accepted until post-WAKE image inference succeeds. Projector/MTMD allocations are currently destroyed and reconstructed from the mmproj file; they are not preserved through custom VMM.
+**Still required:**
+
+1. Force a controlled insufficient-VRAM projector reconstruction case and verify fail-closed behavior, quarantine, and recovery after restoring the budget.
+2. Measure projector/MTMD release and reconstruction separately from main-model VMM weight backup.
+3. Repeat under the optional CUDA temporary-pool configuration only after its separate Priority 3 build/runtime validation.
+
+Observed on the tested GTX 1050 configuration: approximately 2,477 MiB device memory while the model/projector worker was awake with 15 GPU layers, approximately 45 MiB while retained sleeping, and 0 MiB after explicit unload. These are device-wide samples, not per-allocation accounting. Projector/MTMD allocations are destroyed and reconstructed from the mmproj file on WAKE; they are not preserved through custom VMM.
 
 ## Priority 3 — Validate optional CUDA temporary-pool isolation
 
@@ -77,9 +85,9 @@ The production CUDA objects previously compiled and the fault test linked under 
 
 ## Priority 4 — Finish remaining dashboard and operational acceptance
 
-<badge color="warning">Mock acceptance mostly complete</badge>
+<badge color="warning">Mock and live chat/queue checks passed; lifecycle UI polish remains</badge>
 
-Completed in headless Chrome with a mock API:
+Completed:
 
 - Inspect/Estimate progress and result panels.
 - Image preview/removal and synthetic image request construction.
@@ -89,15 +97,15 @@ Completed in headless Chrome with a mock API:
 - Load/unload mock transitions and projector-control re-enablement after unload.
 - Request-history pagination, stable ordering, no duplicates, and final-page behavior.
 - Thinking capability gating, per-model preference persistence, request propagation, and separate reasoning/final rendering.
+- Live dashboard chat streaming, Thinking display, and Continue/history restoration against the real API and model.
+- Live queue diagnostics for queued/running/cancelled/completed requests.
 
 Remaining:
 
-1. Validate projector association persistence and compatibility against an actual mmproj registration.
-2. Validate wake, switch, and recover confirmations/state labels against the real API and worker lifecycle.
-3. Validate queue diagnostics and status refresh under real queued/running requests.
-4. Re-run the complete Python and Node suites after the latest dashboard/API changes; the 410-pass full-suite result predates the final projector/pagination commits.
-
-No model/GPU activity is required for the remaining mock-only checks. Keep real lifecycle and inference acceptance separate.
+1. Validate projector association edits and persistence through the dashboard against a real registered model.
+2. Validate model-switch and failed-recovery confirmations/state labels against real lifecycle transitions.
+3. Exercise the dashboard Cancel control against a live worker; API-level active and stream cancellation have passed.
+4. Keep the final full-suite and Node evidence current as subsequent dashboard changes land.
 
 ## Deferred / explicitly out of current scope
 
