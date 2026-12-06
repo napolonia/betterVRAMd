@@ -169,15 +169,26 @@ def test_attachment_database_schema_migrates_from_version_one(tmp_path: Path):
             )
             """
         )
+        connection.execute(
+            "INSERT INTO conversations VALUES (?, ?, ?, ?)",
+            ("legacy-chat", "Legacy chat", 1.0, 1.0),
+        )
+        connection.execute(
+            "INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("legacy-message", "legacy-chat", 0, "user", '"Still here"', 1.0, None, None),
+        )
         connection.execute("PRAGMA user_version = 1")
 
-    ConversationDatabase(database_file)
+    migrated = ConversationDatabase(database_file)
+    restored = migrated.get_conversation("legacy-chat")
 
     with sqlite3.connect(database_file) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         assert connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='attachments'"
         ).fetchone() is not None
+    assert restored["messages"][0]["id"] == "legacy-message"
+    assert restored["messages"][0]["content"] == "Still here"
 
 
 def test_attachment_directory_default_is_outside_checkout(monkeypatch):
