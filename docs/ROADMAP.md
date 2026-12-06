@@ -236,6 +236,7 @@ Source implementation completed; focused local validation and browser acceptance
 
 - The estimator safety multiplier is now a validated runtime setting (default 1.15, minimum 1.0) and is propagated to the shared estimator used for model placement. 1.0 removes only the estimator multiplier; it does not remove real runtime allocations.
 - VRAM Settings now explain the live budget formula and display its current inputs/effective result. The configured cap, minimum-free reserve, and shared runtime-overhead reserve remain independently user-controlled; no physical/device/driver/allocator or model-placement safeguards are bypassed.
+- GPU placement failures and automatic CPU fallbacks now report the estimated RAM/VRAM requirement against the effective budget when a measurable resource limit is the reason for rejection.
 - Numeric input steps now match the schema's actual integer/ratio precision instead of imposing arbitrary increments. Apply feedback distinguishes pending, applying, applied, and failed states and explicitly identifies the runtime-session-only scope.
 
 - Audit numeric Settings controls against the actual configuration schema, API validation, and technical/runtime constraints. Do not silently impose arbitrary preferred-value restrictions. If a value is invalid, show the real permitted range or available choices before or alongside editing, and explain why it is invalid.
