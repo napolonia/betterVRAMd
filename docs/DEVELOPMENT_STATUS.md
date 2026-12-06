@@ -58,8 +58,11 @@ This document is the current status source. A feature is not considered verified
 - The HTTP API now includes a stable broad `error.code` alongside the existing safe `error.message` for handled error responses. Existing clients that read only `message` remain compatible.
 - Initial codes cover invalid requests, authentication/authorization, not found, method not allowed, conflicts, not implemented, internal errors, and a generic API fallback.
 - `ApiRequestError` supports explicit codes for future domain-specific failures.
-- Regression assertions were added for unauthorized and not-found responses. The updated API test module has not yet been executed.
-- Frontend error normalization, actionable recovery guidance, SSE error consistency, and browser offline/server-unavailable handling are not implemented yet.
+- Unauthorized and not-found response-code assertions passed in the user's local API test run on 2026-12-06: **100 passed in 50.21s**; `.venv/bin/python -m compileall -q vramd/api/server.py` also passed.
+- A shared browser error formatter now supplies titles and recovery guidance for known API codes and classifies network-unavailable, timeout, malformed-response, and interrupted-stream failures.
+- The JSON API wrapper, direct streaming chat request, and SSE parser use the shared formatter. Inspect/Estimate inline error panels show title, server message, and recovery guidance.
+- Node regression tests cover formatter categories and the stable interrupted-stream code; the latest frontend changes still require local test execution.
+- Remaining: domain-specific backend codes, consistent recovery rendering across all operation panels, and browser-level offline/server-unavailable acceptance.
 
 ## Verification evidence
 
