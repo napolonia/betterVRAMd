@@ -2,6 +2,14 @@
 
 This is a concise milestone history, not a copy of every exploratory note. Exact current status belongs in DEVELOPMENT_STATUS.md; active work belongs in ROADMAP.md.
 
+## 2026-12-06 — Assistant Markdown renderer foundation
+
+- Added locally vendored markdown-it 14.3.1 and DOMPurify 3.4.17 with their license texts; no CDN dependency is introduced.
+- Added an isolated assistant Markdown renderer with raw HTML and Markdown images disabled, explicit DOMPurify allowlists, safe text fallback, and requestAnimationFrame-coalesced streaming updates.
+- Integrated the renderer with completed/restored assistant messages and streamed answer updates while preserving raw Markdown in conversation history. User messages and validated image attachments remain on their existing paths.
+- Added parser regression fixtures, a standalone browser security/streaming acceptance fixture, local static-asset serving, and roadmap/status documentation.
+- Automated execution and browser acceptance remain pending at this log entry; no model load or GPU inference is required.
+
 ## 2026-11-30 — Architecture and feasibility
 
 - Established the separation between persistent model registration, temporary model placement, inference, and OS-managed file/page cache.
