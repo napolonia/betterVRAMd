@@ -443,9 +443,9 @@ class BetterVRAMdAPI:
                 return False
             self._model_load_progress = {
                 "status": "running",
-                "stage": "preparing_gpu",
+                "stage": "queued",
                 "model": model,
-                "message": "Preparing resource admission.",
+                "message": "Waiting for the lifecycle manager to begin loading.",
                 "error": None,
                 "updated_at": time.time(),
             }
