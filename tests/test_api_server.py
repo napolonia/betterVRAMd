@@ -1783,3 +1783,35 @@ def test_operational_status_errors_include_domain_specific_codes(
     assert status == 409
     assert payload["error"]["code"] == error_code
     assert payload["error"]["message"] == "simulated operational failure"
+
+
+@pytest.mark.parametrize(
+    ("route", "manager_method", "error"),
+    [
+        ("/v1/resources", "get_resource_status", ValueError("invalid telemetry")),
+        ("/v1/resource-budget", "get_resource_budget", KeyError("available_ram_mb")),
+        ("/v1/queue", "get_queue_status", TypeError("invalid scheduler snapshot")),
+        ("/v1/status", "get_status", KeyError("manager_state")),
+    ],
+)
+def test_operational_snapshot_faults_are_internal_errors(
+    api_server, route, manager_method, error
+):
+    manager, _, base = api_server
+
+    def fail():
+        raise error
+
+    setattr(manager, manager_method, fail)
+    status, payload = request_json(base + route)
+
+    assert status == 500
+    assert payload["error"]["code"] == {
+        "/v1/resources": "resource_monitoring_failed",
+        "/v1/resource-budget": "resource_budget_calculation_failed",
+        "/v1/queue": "scheduler_status_failed",
+        "/v1/status": "manager_status_failed",
+    }[route]
+    assert payload["error"]["message"] == (
+        "The operation failed. Check the application logs."
+    )
