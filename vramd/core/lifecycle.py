@@ -502,9 +502,12 @@ class LifecycleController:
         gpu: str | float | None = None,
         *,
         force: bool = False,
+        progress_callback=None,
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
         with self._lock:
+            if callable(progress_callback):
+                progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
             if gpu is None and self.config is not None:
                 gpu = self.config.gpu_offload
