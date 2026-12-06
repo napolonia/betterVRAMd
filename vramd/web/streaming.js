@@ -1,11 +1,62 @@
 "use strict";
 
 (function () {
+  const ERROR_GUIDANCE = {
+    invalid_request: ["Check the submitted values and try again.", "Review the highlighted fields or request parameters."],
+    unauthorized: ["The API rejected the access token.", "Check the API token in Settings and try again."],
+    forbidden: ["The API does not permit this operation.", "Check the configured API permissions."],
+    not_found: ["The requested resource could not be found.", "Refresh the view and check that the model or request still exists."],
+    method_not_allowed: ["This operation is not supported by the API endpoint.", "Refresh the application; if it persists, check the client/API versions."],
+    conflict: ["The operation conflicts with the current model or worker state.", "Check the current status and retry when the conflicting operation has finished."],
+    not_implemented: ["This operation is not supported yet.", "Use an available operation or update betterVRAMd when support is released."],
+    internal_error: ["The API encountered an internal error.", "Check the application logs for details, then retry."],
+    network_unavailable: ["The betterVRAMd API could not be reached.", "Check that betterVRAMd is running and that this page is still connected to it."],
+    request_timeout: ["The request took too long to complete.", "Check the application status and retry; a long-running operation may still be active."],
+    malformed_response: ["The API returned a response the application could not read.", "Refresh the page and check the application logs if this continues."],
+    stream_interrupted: ["The response stream ended unexpectedly.", "Check worker and API status before retrying the request."],
+    api_error: ["The API request failed.", "Check the application status and logs, then retry."]
+  };
+
+  function makeError(code, message, status) {
+    const guidance = ERROR_GUIDANCE[code] || ERROR_GUIDANCE.api_error;
+    const error = new Error(message || guidance[0]);
+    error.code = code in ERROR_GUIDANCE ? code : "api_error";
+    error.title = guidance[0];
+    error.recovery = guidance[1];
+    if (Number.isInteger(status)) error.status = status;
+    return error;
+  }
+
+  function fromResponse(status, payload) {
+    const apiError = payload && payload.error && typeof payload.error === "object"
+      ? payload.error : {};
+    const code = typeof apiError.code === "string" ? apiError.code : "api_error";
+    return makeError(code, apiError.message || ("HTTP " + status), status);
+  }
+
+  function normalize(error) {
+    if (error && (error.name === "AbortError" || error.name === "TimeoutError")) {
+      return error;
+    }
+    if (error && error.code && error.recovery) return error;
+    if (error && error.name === "TimeoutError") {
+      return makeError("request_timeout");
+    }
+    if (error instanceof TypeError) {
+      return makeError("network_unavailable");
+    }
+    return makeError("api_error", error && error.message ? error.message : String(error));
+  }
+
+  function malformedResponse() {
+    return makeError("malformed_response");
+  }
+
   async function consumeSSE(response, onToken, onEvent) {
     if (!response || !response.ok) {
       let payload = {};
       try { payload = await response.json(); } catch {}
-      throw new Error(payload?.error?.message || ("HTTP " + (response?.status || "error")));
+      throw fromResponse(response?.status || 0, payload);
     }
     if (typeof onToken !== "function") {
       throw new TypeError("onToken must be a function.");
@@ -26,9 +77,9 @@
       }
       let payload;
       try { payload = JSON.parse(data); }
-      catch { throw new Error("The API returned an invalid SSE event."); }
+      catch { throw malformedResponse(); }
       if (payload?.error) {
-        throw new Error(payload.error.message || "Streaming inference failed.");
+        throw fromResponse(200, payload);
       }
       lastPayload = payload;
       const choice = payload?.choices?.[0];
@@ -75,14 +126,15 @@
     }
 
     if (!completed) {
-      throw new Error("The streaming response ended before the [DONE] marker.");
+      throw makeError("stream_interrupted");
     }
     return lastPayload;
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { consumeSSE };
+    module.exports = { consumeSSE, fromResponse, normalize, malformedResponse };
   } else if (typeof window !== "undefined") {
     window.betterVRAMdConsumeSSE = consumeSSE;
+    window.betterVRAMdErrors = { fromResponse, normalize, malformedResponse };
   }
 })();
