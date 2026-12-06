@@ -249,3 +249,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - The operation code (`queue_worker_execution_failed`) and failure timestamp remain available to the dashboard, preserving actionable status without exposing backend paths or exception details.
 - The API regression test injects private scheduler/traceback text and verifies it is absent from the response while the diagnostic code and timestamp remain intact.
 - Local validation pending.
+
+### API fallback exception sanitization — 2026-12-06
+
+- The HTTP route dispatcher now treats every exception that escapes an explicit `ApiRequestError` or manager-operation wrapper as an internal server failure. It logs the traceback with the request correlation ID and returns only the stable `internal_error` response; raw `ValueError`, `TypeError`, lookup, and runtime exception messages are no longer echoed as client errors.
+- Expected request validation remains explicit through `ApiRequestError`, preserving intentional 400/404/405/413/408/501 messages.
+- Default-model lookup for queued requests and completion response metadata now uses the manager-operation boundary with `default_model_lookup_failed` and safe 500 handling.
+- Regression tests inject private default-model registry details and an unexpected queue snapshot `TypeError`, asserting neither leaks into the API response.
+- Local validation pending.
