@@ -1,7 +1,7 @@
 # Development status
 
 **Snapshot:** 2026-12-06  
-**betterVRAMd source baseline reviewed:** 91e2750 (branch vmm-sleep-wake; includes the approved WebUI shell/navigation slice)
+**betterVRAMd source baseline reviewed:** ab7e80d (branch vmm-sleep-wake; includes the chat-first sidebar/top-bar shell implementation)
 **llama.cpp source baseline reviewed:** e21f560 (branch bettervramd-vmm; validation record cab85e9)
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
@@ -19,7 +19,7 @@ This document is the current status source. A feature is not considered verified
 
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
-| WebUI application experience | Chat-first shell redesign in implementation; browser/runtime validation pending | Target is a persistent sidebar, Chat as the default full-width workspace, and the tagline plus concise API/app/model/queue status in the top bar. Existing Models, Monitoring, and Settings remain workspace destinations; Tools/Plugins and Library are future placeholders. New chat uses the current in-memory reset; saved conversation history is not implemented and request diagnostics are not conversation history. See ROADMAP.md Priority 5. |
+| WebUI application experience | Chat-first shell implemented; focused test and browser validation pending | Persistent left sidebar, Chat as the default primary workspace, tagline plus compact API/app/model/queue status in the top bar, Models/Monitoring/Settings destinations, and future-state Tools/Plugins and Library placeholders are implemented. New chat uses a guarded in-memory reset; saved conversation history is not implemented and request diagnostics are not conversation history. Static source checks found matching navigation targets/panels, unique IDs, balanced section/main/div tags, and preserved key controls. The focused regression test is authored but unrun; no browser acceptance is claimed. See ROADMAP.md Priority 5. |
 | Model registry and default model | Runtime-verified | Persistent manifest and independent registration/load. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
 | Dashboard Inspect/Estimate feedback | Browser smoke-tested | Headless Chrome verified Inspect and Estimate actions, progress labels, populated result panels, and API connection without loading model weights. |
