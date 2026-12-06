@@ -144,21 +144,12 @@ The WebUI is a local-first, single-user AI workspace centred on Chat. Chat is th
 
 **Acceptance for phase 1:** Chat opens by default and occupies the primary workspace; sidebar navigation replaces only the main workspace content; the top bar consistently displays the tagline and live API/app/model/queue status; New chat safely resets the current in-memory chat; no request diagnostics are presented as saved conversations; existing model, monitoring, settings, chat, queue, and cancellation controls remain available; navigation does not discard in-progress DOM/request state; no model is loaded and no inference semantics are changed by the UI shell.
 
-## Deferred / explicitly out of current scope
-
-- Image-bearing SSE. Keep image requests on the non-streaming path until image inference, cancellation, projector capability, and lifecycle behavior are accepted.
-- Audio/video input and transcription; these need separate transport, model-capability, and resource-accounting design.
-- Remote image URLs, tool/function calling, and full OpenAI API parity. Tool execution is a later approved WebUI phase, not part of the first shell/navigation slice.
-- MTMD-native VMM backup/restore. The current correctness strategy destroys and reloads MTMD on WAKE.
-- Simultaneous inference with multiple models awake. The current contract is one awake model with retained sleeping workers; revisit only as a separately scoped architectural feature.
-
-Future exploratory concepts belong in FUTURE_IDEAS.md, not in the active implementation checklist.
 
 
 
 ### Chat composer controls, settings clarity, and model discovery refinement
 
-The next UX slice refines the chat-first shell without changing inference semantics:
+This approved UX slice refines the chat-first shell without changing inference semantics. Source implementation is committed; focused tests and browser acceptance remain pending:
 
 - Move the model-capability-aware Thinking toggle into a compact composer control row beside the prompt. It remains hidden/disabled when the selected model does not advertise per-request thinking-toggle support.
 - Add a compact Tools menu in the composer for tool availability and opt-in selection. Until a permissioned tool execution backend exists, this must be an honest non-executable/empty state; do not imply that model tool calling works.
@@ -169,3 +160,13 @@ The next UX slice refines the chat-first shell without changing inference semant
 - Persisting additional search directories and changing the configured default model directory require an explicit configuration persistence design. Do not silently write configuration files from a session-only settings API.
 
 **Acceptance:** Thinking appears in the composer and respects model capability; Tools menu accurately reports that executable tools are not yet available; settings are readable as explanatory rows without losing existing controls or validation; configured default model directory can be scanned; alternate explicitly entered directories can be scanned; model selection registers only the chosen GGUF; projector files are not offered as standalone models; manual path entry remains available; no scan loads a model or consumes GPU resources.
+
+## Deferred / explicitly out of current scope
+
+- Image-bearing SSE. Keep image requests on the non-streaming path until image inference, cancellation, projector capability, and lifecycle behavior are accepted.
+- Audio/video input and transcription; these need separate transport, model-capability, and resource-accounting design.
+- Remote image URLs, tool/function calling, and full OpenAI API parity. Tool execution is a later approved WebUI phase, not part of the first shell/navigation slice.
+- MTMD-native VMM backup/restore. The current correctness strategy destroys and reloads MTMD on WAKE.
+- Simultaneous inference with multiple models awake. The current contract is one awake model with retained sleeping workers; revisit only as a separately scoped architectural feature.
+
+Future exploratory concepts belong in FUTURE_IDEAS.md, not in the active implementation checklist.
