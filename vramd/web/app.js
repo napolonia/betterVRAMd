@@ -101,7 +101,7 @@
 
 
   const VIEW_STORAGE_KEY = "betterVRAMd.activeView.v1";
-  const VALID_VIEWS = new Set(["chat", "models", "monitoring", "settings"]);
+  const VALID_VIEWS = new Set(["chat", "models", "monitoring", "tools", "library", "settings"]);
 
   function activateView(viewName, persist = true) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
@@ -1299,10 +1299,14 @@
     }
   });
 
-  byId("clear-chat").addEventListener("click", () => {
+  function resetCurrentChat() {
+    if (chatRequestInProgress) {
+      notice("Wait for the current response to finish before starting a new chat.");
+      return false;
+    }
     if (imageReadInProgress) {
-      notice("Wait for image attachments to finish reading before clearing the conversation.");
-      return;
+      notice("Wait for image attachments to finish reading before starting a new chat.");
+      return false;
     }
     chatHistory = [];
     chatOmittedMessageCount = 0;
@@ -1312,7 +1316,33 @@
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     byId("chat-messages").replaceChildren();
-    addText(byId("chat-messages"), "div", "Conversation cleared.", "chat-empty");
+    addText(byId("chat-messages"), "div", "New conversation. Select a model, then send a message to begin.", "chat-empty");
+    notice("");
+    return true;
+  }
+
+  byId("clear-chat").addEventListener("click", () => resetCurrentChat());
+  byId("new-chat").addEventListener("click", () => {
+    if (!resetCurrentChat()) return;
+    activateView("chat");
+    byId("chat-input").focus();
+  });
+  byId("sidebar-toggle").addEventListener("click", () => {
+    const shell = byId("app-shell");
+    const isNarrow = window.matchMedia("(max-width: 760px)").matches;
+    const className = isNarrow ? "sidebar-open" : "sidebar-collapsed";
+    shell.classList.toggle(className);
+    byId("sidebar-toggle").setAttribute("aria-expanded", String(
+      isNarrow ? shell.classList.contains("sidebar-open") : !shell.classList.contains("sidebar-collapsed")
+    ));
+  });
+  document.querySelectorAll(".sidebar-nav-item").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (window.matchMedia("(max-width: 760px)").matches) {
+        byId("app-shell").classList.remove("sidebar-open");
+        byId("sidebar-toggle").setAttribute("aria-expanded", "false");
+      }
+    });
   });
 
   initializeNavigation();
