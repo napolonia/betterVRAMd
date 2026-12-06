@@ -453,13 +453,15 @@ class VRAMdManager:
             # budget used to admit this model.
             self.lifecycle.sleep_active_model_for_switch(model_name)
             budget = self.get_resource_budget()
-            backend = self.lifecycle.load_model(
-                name=model_name,
-                budget=budget,
-                gpu=gpu,
-                force=force,
-                progress_callback=progress_callback,
-            )
+            load_options = {
+                "name": model_name,
+                "budget": budget,
+                "gpu": gpu,
+                "force": force,
+            }
+            if callable(progress_callback):
+                load_options["progress_callback"] = progress_callback
+            backend = self.lifecycle.load_model(**load_options)
             self._refresh_chat_capabilities(model_name, backend)
             report("ready", "The model worker is ready.")
             return model_name
