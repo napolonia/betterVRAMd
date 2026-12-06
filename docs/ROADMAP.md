@@ -307,3 +307,28 @@ Place **Restart Application** under the Application column and **Unload** under 
 
 Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. Model-load progress API tests use mocks; no model load or GPU inference is required.
 
+
+
+## Priority 7 — Persistent conversations and chat history
+
+**Approved architecture:** conversation persistence is a separate application service under `vramd/db/`, backed by the Python standard-library SQLite module. Runtime data remains outside the source tree at `~/.local/share/vramd/` by default. The database path is configurable independently of the model registry.
+
+The conversation store owns stable conversation IDs, titles, timestamps, ordered messages and optional scheduler request associations. Scheduler request history remains temporary execution/diagnostic state and must never be the source of truth for chat history.
+
+**Foundation implemented; local validation pending:**
+
+- Added a versioned SQLite schema for conversations and ordered messages, with foreign-key cascade deletion, indexes, WAL journaling, full synchronous commits, and transactional writes.
+- Added conversation create/list/read/rename/delete operations, ordered message append, optional request association, and client-message idempotency keys.
+- Structured message content is JSON-serialized so text and managed multimodal attachment references can share one message representation. Inline base64 image payloads/data URLs and absolute temporary image paths are rejected. Binary attachment files are not yet persisted by this foundation.
+- Added the configurable `conversation_database_file` path, defaulting to `~/.local/share/vramd/conversations.sqlite3`, and exposed the database lazily through the application manager.
+- Added focused storage tests for restart persistence, ordering, idempotency, structured content, pagination, cascade deletion, schema-version protection and manager ownership.
+
+**Remaining implementation stages:**
+
+1. Validate the storage foundation locally and correct any failures before expanding the surface.
+2. Add managed attachment storage with bounded file sizes, content hashes, safe generated paths and cleanup on message/conversation deletion. Do not persist base64 data URLs or temporary scheduler paths.
+3. Add conversation API operations for list/create/read/rename/delete and durable message submission/completion lifecycle.
+4. Integrate the Chat composer and sidebar history with persistent conversation IDs, including recovery after page refresh/application restart.
+5. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages.
+
+Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
