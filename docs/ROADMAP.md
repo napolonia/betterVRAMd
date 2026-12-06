@@ -315,7 +315,7 @@ Acceptance requires focused automated tests and JavaScript syntax checks, follow
 
 The conversation store owns stable conversation IDs, titles, timestamps, ordered messages and optional scheduler request associations. Scheduler request history remains temporary execution/diagnostic state and must never be the source of truth for chat history.
 
-**SQLite foundation locally validated; managed attachment source implemented, local validation pending:**
+**SQLite foundation, managed attachment storage, conversation CRUD API, and initial text-turn API locally validated:**
 
 - Added a versioned SQLite schema for conversations, ordered messages and managed attachment metadata, with foreign-key cascade deletion, indexes, WAL journaling, full synchronous commits, and transactional writes.
 - Added conversation create/list/read/rename/delete operations, ordered message append, optional request association, and client-message idempotency keys.
