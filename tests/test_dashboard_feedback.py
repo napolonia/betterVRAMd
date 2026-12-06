@@ -107,6 +107,8 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert 'id="new-chat"' in html
     assert 'id="conversation-history"' in html
     assert "Saved conversations will appear here" in html
+    assert '>Current chat</span>' in html
+    assert "Not saved yet" in html
     assert 'data-view-target="chat"' in html
     for view in ("models", "monitoring", "tools", "library", "settings"):
         assert f'data-view-target="{view}"' in html
