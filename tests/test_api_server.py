@@ -321,6 +321,52 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
     assert manager.run_calls[0]["thinking"] is None
 
 
+@pytest.mark.parametrize(
+    ("route", "manager_method", "error", "expected_status", "error_code"),
+    [
+        ("/v1/models", "list_models", TypeError("broken model snapshot"), 500, "model_listing_failed"),
+        ("/v1/requests", "list_requests", ValueError("broken request snapshot"), 500, "request_history_failed"),
+        ("/v1/requests/123", "get_request", KeyError("missing request"), 404, "request_lookup_failed"),
+        ("/v1/config", "get_config", RuntimeError("config backend unavailable"), 409, "configuration_read_failed"),
+    ],
+)
+def test_read_only_api_operations_return_domain_error_codes(
+    api_server, route, manager_method, error, expected_status, error_code
+):
+    manager, _, base = api_server
+
+    def fail(*args, **kwargs):
+        raise error
+
+    setattr(manager, manager_method, fail)
+    status, payload = request_json(base + route)
+
+    assert status == expected_status
+    assert payload["error"]["code"] == error_code
+
+
+def test_non_streaming_inference_errors_are_sanitized(api_server):
+    manager, _, base = api_server
+
+    def fail_run(**kwargs):
+        manager.run_calls.append(kwargs)
+        raise RuntimeError("private backend exception details")
+
+    manager.run = fail_run
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={"messages": [{"role": "user", "content": "Hello"}]},
+    )
+
+    assert status == 500
+    assert payload["error"]["code"] == "inference_failed"
+    assert payload["error"]["message"] == (
+        "Inference request failed. Check the application logs."
+    )
+    assert "private backend exception details" not in json.dumps(payload)
+
+
 def test_chat_completion_returns_model_emitted_reasoning_separately(api_server):
     manager, _, base = api_server
     def run(**kwargs):
