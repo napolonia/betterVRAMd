@@ -669,6 +669,7 @@ def test_streaming_completion_reports_generation_errors_as_sse(api_server):
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=3) as response:
+        request_id = response.headers["X-Request-ID"]
         body = response.read().decode("utf-8")
 
     data_lines = [
@@ -678,8 +679,12 @@ def test_streaming_completion_reports_generation_errors_as_sse(api_server):
     ]
     assert data_lines[-1] == "[DONE]"
     error = json.loads(data_lines[-2])
-    assert error["error"]["code"] == "inference_failed"
-    assert error["error"]["message"] == "mock generation failure"
+    assert error["error"] == {
+        "code": "inference_failed",
+        "message": "Inference request failed. Check the application logs.",
+        "request_id": request_id,
+    }
+    assert "mock generation failure" not in body
 
 
 def test_stream_flag_must_be_boolean(api_server):
