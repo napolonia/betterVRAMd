@@ -140,7 +140,7 @@ class ConversationDatabase:
                             "Inline image payloads must be stored as managed attachments."
                         )
                     if (
-                        normalized_key in {"url", "src"}
+                        normalized_key in {"url", "src", "image_url"}
                         and isinstance(item, str)
                         and item.lstrip().lower().startswith("data:image/")
                     ):
@@ -148,7 +148,8 @@ class ConversationDatabase:
                             "Image data URLs cannot be stored in conversation messages."
                         )
                     if (
-                        normalized_key in {"path", "file_path", "image_path"}
+                        value.get("type") in {"image", "image_url", "image_attachment"}
+                        and normalized_key in {"path", "file_path", "image_path"}
                         and isinstance(item, str)
                         and Path(item).is_absolute()
                     ):
