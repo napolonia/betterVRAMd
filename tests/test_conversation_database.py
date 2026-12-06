@@ -22,14 +22,14 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"conversations", "messages"} <= tables
+    assert {"conversations", "messages", "attachments"} <= tables
 
 
 def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
@@ -69,12 +69,23 @@ def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
 def test_messages_keep_structured_multimodal_content_as_json(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
+    attachment_id = "a" * 32
+    database.create_attachment(
+        attachment_id=attachment_id,
+        conversation_id=conversation["id"],
+        storage_key="aa/" + attachment_id + ".bin",
+        mime_type="image/png",
+        size_bytes=45,
+        sha256="b" * 64,
+    )
     content = [
         {"type": "text", "text": "Describe this image"},
         {
             "type": "image_attachment",
-            "attachment_id": "attachment-1",
-            "media_type": "image/png",
+            "attachment_id": attachment_id,
+            "mime_type": "image/png",
+            "size_bytes": 45,
+            "sha256": "b" * 64,
         },
     ]
 
