@@ -37,6 +37,23 @@ class ModelLayerSelector:
     ):
         self.estimator = estimator or ModelMemoryEstimator()
 
+    @staticmethod
+    def _resource_limit_reasons(estimate, budget) -> list[str]:
+        reasons = []
+        if not estimate.kv_cache_estimated or not estimate.recurrent_state_estimated:
+            reasons.append("KV/recurrent cache memory could not be estimated safely")
+        if estimate.estimated_vram_mb > budget.allocatable_vram_mb:
+            reasons.append(
+                f"estimated VRAM {estimate.estimated_vram_mb:.2f} MiB exceeds "
+                f"the effective budget {budget.allocatable_vram_mb:.2f} MiB"
+            )
+        if estimate.estimated_ram_mb > budget.allocatable_ram_mb:
+            reasons.append(
+                f"estimated RAM {estimate.estimated_ram_mb:.2f} MiB exceeds "
+                f"the effective budget {budget.allocatable_ram_mb:.2f} MiB"
+            )
+        return reasons
+
     def select(
         self,
         metadata: dict,
@@ -130,10 +147,13 @@ class ModelLayerSelector:
                         "Requested GPU configuration cannot be selected "
                         "safely because KV/recurrent cache memory is unavailable."
                     )
+                reasons = self._resource_limit_reasons(estimate, budget)
+                reason_text = "; ".join(reasons) or "the estimator could not establish a safe fit"
                 raise RuntimeError(
                     f"Requested GPU configuration "
                     f"({target_layers}/{total_layers} layers) "
-                    "is not feasible under the current resource budget."
+                    "is not feasible under the current resource budget: "
+                    f"{reason_text}."
                 )
 
             return estimate
@@ -150,6 +170,7 @@ class ModelLayerSelector:
             raise NoFeasibleConfigurationError(cpu_estimate)
 
         gpu_estimation_errors = []
+        highest_gpu_rejection = None
         for gpu_layers in range(total_layers, 0, -1):
             try:
                 estimate = self.estimator.estimate(
@@ -162,7 +183,18 @@ class ModelLayerSelector:
                 continue
 
             if estimate.feasible:
+                if highest_gpu_rejection is not None:
+                    reasons = self._resource_limit_reasons(
+                        highest_gpu_rejection, budget
+                    )
+                    if reasons:
+                        estimate.warnings.append(
+                            "Higher GPU offload was rejected: "
+                            + "; ".join(reasons) + "."
+                        )
                 return estimate
+            if highest_gpu_rejection is None:
+                highest_gpu_rejection = estimate
 
         if cpu_estimate.feasible:
             if gpu_estimation_errors:
@@ -178,6 +210,15 @@ class ModelLayerSelector:
                     "No GPU configuration was feasible; "
                     "selected CPU-only operation."
                 )
+                if highest_gpu_rejection is not None:
+                    reasons = self._resource_limit_reasons(
+                        highest_gpu_rejection, budget
+                    )
+                    if reasons:
+                        cpu_estimate.warnings.append(
+                            "Highest GPU placement rejected: "
+                            + "; ".join(reasons) + "."
+                        )
             return cpu_estimate
 
         raise NoFeasibleConfigurationError(cpu_estimate)
