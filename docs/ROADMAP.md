@@ -116,11 +116,18 @@ The implementation now covers the full source path for explicit model-emitted re
 - `test-chat-template` built and passed switchable, fixed-mode, and non-reasoning capability detection cases. Test templates explicitly render `reasoning_content`, matching the parser-discovery contract.
 - No model was loaded and no inference or live browser/GPU acceptance was performed.
 
+### Browser UI acceptance completed — 2026-12-06
+
+- Ran the real dashboard JavaScript in headless system Chrome against a mock API, without loading a model.
+- Verified that switchable templates show the toggle while fixed-reasoning and non-reasoning templates hide it.
+- Verified Thinking defaults off, preferences are isolated per model, and saved preferences survive a page reload.
+- Submitted a mock chat request and verified the selected `thinking: true` value, separate rendering of explicit reasoning and final answer, and zero model-load API calls.
+- This validates browser behavior and request construction only; it does not demonstrate a real template changing its prompt or actual model reasoning output.
+
 ### Remaining acceptance
 
-1. Browser-test the capability-gated toggle and per-model preference persistence; verify fixed-mode and non-reasoning templates hide the toggle.
-2. With a genuinely switchable model/template, verify Thinking off/on changes actual prompt behavior and model-emitted reasoning is separated from final output.
-3. Verify live streaming/non-streaming output, history restoration, and cancellation mid-thinking.
-4. Keep live model/GPU acceptance separate from automated tests; no model was loaded or inference performed during this validation pass.
+1. With a genuinely switchable model/template, verify Thinking off/on changes actual prompt behavior and model-emitted reasoning is separated from final output.
+2. Verify live streaming/non-streaming output, history restoration, and cancellation mid-thinking.
+3. Keep live model/GPU acceptance separate from automated tests; no model was loaded or inference performed during this validation pass.
 
 Only an explicit reasoning channel emitted by the selected model/template is displayed. Hidden internal reasoning is not exposed.
