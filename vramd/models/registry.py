@@ -376,11 +376,13 @@ class ModelRegistry:
         root = root.resolve()
         if not root.is_dir():
             raise ValueError(f"Model discovery path is not a directory: {root}")
-        discovered = []
-        for path in root.glob("*.gguf"):
+        discovered = set()
+        for path in root.rglob("*.gguf"):
             if not path.is_file() or path.name.lower().startswith("mmproj-"):
                 continue
             resolved = path.resolve()
-            if resolved.parent == root:
-                discovered.append(resolved)
+            # Accept nested files and in-root symlinks, but never expose files
+            # reached through a symlink that escapes the selected directory.
+            if resolved.is_relative_to(root):
+                discovered.add(resolved)
         return sorted(discovered)
