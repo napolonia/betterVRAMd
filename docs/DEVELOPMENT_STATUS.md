@@ -145,14 +145,3 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 7. Projector controls have mock-browser acceptance and the persisted Qwen3.5 mmproj was used by the real worker. Dashboard-driven projector editing, model switching, and failed-recovery confirmations still need live UI acceptance.
 8. The dashboard Cancel button itself remains mock-tested; API-level active and stream cancellation passed against the real worker.
 9. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
-
-
-
-1. Multimodal image inference after WAKE is not hardware-accepted; repeated cycles and insufficient-VRAM projector recovery remain unverified.
-2. Live backend text streaming, active worker cancellation, and live image inference remain unverified. Browser transport/controls have mock acceptance only.
-3. The supplementary MMProj estimate is build- and estimate-verified; no-allocation output does not replace runtime accounting.
-4. The optional ordinary-pool VMM switch needs a complete server relink and CUDA validation after WSL GPU-PV recovery.
-5. The Python initial-placement estimate remains conservative and does not fully predict compute/graph/runtime overhead.
-6. Thinking automated tests, custom llama-server build, and headless browser preference acceptance pass. Actual model/template prompt switching, live reasoning output, streaming/history restoration, and cancellation mid-thinking remain pending.
-7. Projector UI and request-history pagination have mock-browser acceptance; real mmproj association compatibility and real wake/switch/recover lifecycle labels still need validation.
-8. Audio/video, remote image URLs, image streaming, tools, and full OpenAI API parity remain out of scope.
