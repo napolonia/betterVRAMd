@@ -196,4 +196,4 @@ def test_manager_owns_attachment_store_lazily(tmp_path: Path):
 
     assert store.directory == attachment_directory
     assert attachment_directory.is_dir()
-    assert not manager.conversation_database.database_file.exists() is False
+    assert manager.conversation_database.database_file.is_file()
