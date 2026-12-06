@@ -406,3 +406,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Load, inspect, and estimate bring the model-details panel into view when progress/results are rendered. Other model actions bring the global status notice into view after completion or failure.
 - Kept the behavior independent of the current layout so it remains useful when model actions are moved into submenus.
 - Commits: `d28d6e4` and `6461234`. Local validation and browser acceptance pending.
+
+
+### Chat composer refinement — implementation — 2026-12-06
+
+- Moved model selection from the top of the Chat panel into the bottom composer toolbar beside Thinking and Tools.
+- Kept Thinking visible for every model. It is enabled only when the selected/default model advertises both reasoning-channel and per-request toggle support; otherwise it is disabled with a concise explanation. Per-model preference persistence is unchanged.
+- Enter submits the form; Shift+Enter remains a newline. IME composition is respected so Enter used to confirm composed text does not submit prematurely.
+- Expanded the prompt editor height range and retained a flexible input column with a fixed-width Send control. Composer controls wrap on narrow screens.
+- Added source regression coverage. Local tests, JavaScript syntax, and browser acceptance are pending; no model load or inference is required.
