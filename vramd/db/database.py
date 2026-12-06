@@ -133,11 +133,24 @@ class ConversationDatabase:
 
         def reject_ephemeral_image_data(value: Any) -> None:
             if isinstance(value, dict):
+                image_part = value.get("type") in {
+                    "image", "image_url", "image_attachment"
+                }
                 for key, item in value.items():
                     normalized_key = str(key).lower()
                     if normalized_key in {"base64", "base64_data", "data_url"}:
                         raise ValueError(
                             "Inline image payloads must be stored as managed attachments."
+                        )
+                    if (
+                        image_part
+                        and normalized_key in {
+                            "url", "src", "image_url", "path", "file_path", "image_path"
+                        }
+                        and isinstance(item, str)
+                    ):
+                        raise ValueError(
+                            "Image messages must reference managed attachments, not URLs or filesystem paths."
                         )
                     if (
                         normalized_key in {"url", "src", "image_url"}
@@ -146,15 +159,6 @@ class ConversationDatabase:
                     ):
                         raise ValueError(
                             "Image data URLs cannot be stored in conversation messages."
-                        )
-                    if (
-                        value.get("type") in {"image", "image_url", "image_attachment"}
-                        and normalized_key in {"path", "file_path", "image_path"}
-                        and isinstance(item, str)
-                        and Path(item).is_absolute()
-                    ):
-                        raise ValueError(
-                            "Temporary or external image paths cannot be stored in messages."
                         )
                     reject_ephemeral_image_data(item)
             elif isinstance(value, list):
