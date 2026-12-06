@@ -200,7 +200,7 @@ def test_dashboard_config_lock_matches_retained_worker_and_mapping_guards():
     assert "status.worker_tracked" in lock
     assert "status.retained_models" in lock
     assert "status.cached_models" in lock
-    assert "workerState !== \\"unloaded\\"" in lock
+    assert 'workerState !== "unloaded"' in lock
     assert "queue.queued || queue.running" in lock
 
 def test_dashboard_operation_notices_use_shared_actionable_error_guidance():
