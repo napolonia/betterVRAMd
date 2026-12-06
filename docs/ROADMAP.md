@@ -40,8 +40,9 @@ The real worker/model path has been exercised on Qwen3.5-4B-Uncensored-HauhauCS-
 3. **Passed:** a queued request was accepted while another request was running; queued cancellation left the active request untouched. Active generation cancellation stopped only its request and retained the worker.
 4. **Passed:** closing an SSE client cancelled only the stream-owned request after the active worker operation completed.
 5. **Passed:** the Qwen3.5 switchable template produced separate reasoning/final channels with Thinking on; Thinking off produced the ordinary answer path. The browser rendered both separately.
-6. **Passed:** streaming and non-streaming responses separated reasoning from the final answer; reloading the dashboard and using Continue restored the conversation, reasoning, answer, and model. Cancellation during Thinking preserved partial reasoning.
-7. **Passed:** Python full suite **419 passed**, Node request-history/SSE suites **11 passed**, compileall and JavaScript syntax checks passed.
+6. **Passed:** streaming and non-streaming responses separated reasoning from the final answer; reloading the dashboard and using Continue restored the conversation, reasoning, answer, and model. Streaming cancellation during Thinking preserved partial reasoning.
+7. **Source improvement; mock validation pending:** reasoning-capable non-streaming chat now collects internal worker deltas without changing the caller's non-streaming response contract, so cancellation can retain partial reasoning/answer text. A focused regression test covers cancellation after partial reasoning arrives.
+8. **Passed at the recorded baseline:** Python full suite **419 passed**, Node request-history/SSE suites **11 passed**, compileall and JavaScript syntax checks passed.
 
 Do not expose hidden/internal reasoning; display only the explicit model-emitted reasoning channel.
 
