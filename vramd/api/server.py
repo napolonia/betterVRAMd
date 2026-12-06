@@ -383,8 +383,15 @@ def _conversation_content_for_inference(
             raise ApiRequestError(400, "Image attachment reference has an invalid shape.")
         if image_state["count"] >= DEFAULT_MAX_IMAGES:
             raise ApiRequestError(400, f"At most {DEFAULT_MAX_IMAGES} images are allowed per request.")
+        attachment_id = part.get("attachment_id")
+        if (
+            not isinstance(attachment_id, str)
+            or len(attachment_id) != 32
+            or any(char not in "0123456789abcdef" for char in attachment_id)
+        ):
+            raise ApiRequestError(400, "Image attachment reference has an invalid ID.")
         try:
-            metadata, image = attachment_store.get_image_input(part["attachment_id"])
+            metadata, image = attachment_store.get_image_input(attachment_id)
         except (AttachmentNotFoundError, AttachmentStoreError, KeyError, TypeError, ValueError) as exc:
             raise ApiRequestError(400, "A referenced image attachment is unavailable or invalid.") from exc
         if metadata["conversation_id"] != conversation_id:
