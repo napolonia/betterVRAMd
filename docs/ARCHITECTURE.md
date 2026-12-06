@@ -41,7 +41,7 @@ betterVRAMd does not manipulate CUDA VMM allocations directly. It requests worke
 - LlamaCppMemoryEstimator invokes llama-fit-params in estimate-only mode for supplementary backend memory information, including optional aggregate MMProj rows.
 - ResourceBudgetCalculator converts current RAM/VRAM measurements and configured limits/reserves into admission budgets.
 - LifecycleController coordinates model placement, worker reuse, SLEEP/WAKE, worker-pool retention, and full unload/recovery.
-- InferenceScheduler tracks queued/running/terminal requests and cancellation state.
+- InferenceScheduler tracks queued/running/terminal requests and cancellation state. Request admission is synchronized separately from the long-held lifecycle/operation lock, so requests can enter the queue during active inference. The synchronous `run` path claims its own submitted request by ID, preventing concurrent higher-priority queue entries from stealing its execution slot.
 - WorkerProcess owns the llama.cpp subprocess and its process group.
 - LlamaCppBackend and WorkerIPCClient implement the private worker command protocol.
 - The optional HTTP API delegates to VRAMDManager. It does not create or control llama-server processes directly.
