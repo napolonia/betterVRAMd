@@ -279,3 +279,17 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Corrected the project status: the per-model worker pool with one awake model and retained sleeping workers is implemented; Thinking, projector controls, and request-history pagination have browser mock acceptance; live model/template and multimodal hardware acceptance remain outstanding.
 - Distinguished the 410-test full-suite result from later targeted tests; a full-suite rerun on `f4ed9bd` is not claimed.
 - Deprecated legacy documents were excluded from the review. No source code, configuration, local checkout, model, or GPU state was changed; this documentation-only reconciliation did not run tests or builds.
+
+
+## 2026-12-06 — Live text, Thinking, queue, and multimodal acceptance
+
+- Fixed a live queue-admission defect: request submission previously waited on the manager operation lock held throughout inference. Added a dedicated request-admission lock and request-ID-specific scheduler claiming for synchronous `run`, preserving queue admission while protecting direct-run ordering.
+- Added regression coverage for concurrent submission, stopped-manager rejection, and synchronous request-ID claiming.
+- betterVRAMd branch `fix/concurrent-queue-submission`, source baseline `bb2d8bc`; Python full suite **419 passed**, Node request-history/SSE suites **11 passed**, compileall, JavaScript syntax checks, and diff checks passed.
+- Live Qwen3.5-4B Q4_K_M managed inference passed. Headless Chrome against the real API/model observed incremental text output and separate Thinking/final channels; request-history Continue restored the conversation and reasoning after page reload.
+- Live queued cancellation, active-generation cancellation, request-scoped SSE disconnect cancellation, and cancellation during Thinking passed. The active worker remained alive and returned to sleeping state.
+- Live non-streaming Thinking returned a separate final answer and reasoning field. A non-streaming queued-request cancellation did not retain partial reasoning; this limitation is recorded in DEVELOPMENT_STATUS.md.
+- Live multimodal acceptance now succeeds on the Qwen3.5-4B Q4_K_M + matching BF16 mmproj pair: image inference passed after fresh load and after repeated SLEEP 2.0 / WAKE cycles. The worker log records projector reload from mmproj on WAKE.
+- Explicit unload stopped the worker process group and returned device-wide VRAM to 0 MiB. With 15 GPU layers, observed device-wide use was approximately 2,477 MiB awake and 45 MiB sleeping.
+- The runtime session used `max_vram_mb=3000` and `memory_reserve_mb=512`; this was not persisted to config files. The user's existing local `config/default.toml` modification was preserved.
+- Remaining Priority 2 work: controlled insufficient-VRAM projector reconstruction/quarantine/recovery and separate MTMD allocation accounting. Priority 3 CUDA temporary-pool validation remains separate.
