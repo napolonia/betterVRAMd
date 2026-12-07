@@ -15,6 +15,10 @@ This document is the current status source. A feature is not considered verified
 - **Partially accepted:** some hardware behavior was observed, but the complete user-visible requirement was not demonstrated.
 - **Unverified / pending:** evidence is missing or the latest changes have not been tested.
 
+## GPU budget overcommit
+
+The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off by default. When enabled and GPU telemetry is present, model placement may exceed betterVRAMd's effective VRAM budget, including the configured VRAM cap and free-memory reserves. RAM admission and KV/recurrent-state estimation safeguards remain enforced. The reported estimate and effective budget are not falsified; the estimate carries a warning that CUDA allocation may fail if physical free VRAM is insufficient. Source and regression coverage are implemented, but this change has not been tested, browser-accepted or exercised on hardware.
+
 ## betterVRAMd application
 
 | Area | Current status | Evidence / limitation |
