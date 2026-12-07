@@ -9,6 +9,8 @@
   let pendingImages = [];
   let pendingLibraryDocs = [];
   let chatLibraryRows = [];
+  let chatLibraryPickerSequence = 0;
+  let chatLibraryPickerAppendInProgress = false;
   let activeConversationId = null;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
@@ -1827,6 +1829,9 @@
   });
 
   async function refreshChatLibraryPicker(append = false) {
+    if (append && chatLibraryPickerAppendInProgress) return;
+    if (append) chatLibraryPickerAppendInProgress = true;
+    const requestId = ++chatLibraryPickerSequence;
     const select = byId("chat-library-select");
     const note = byId("chat-library-note");
     const loadMore = byId("chat-library-load-more");
@@ -1838,9 +1843,11 @@
     note.textContent = "Loading Library documents…";
     loadMore.disabled = true;
     try {
+      const offset = append ? chatLibraryRows.length : 0;
       const result = await api(
-        "/v1/library?limit=200&offset=" + chatLibraryRows.length
+        "/v1/library?limit=200&offset=" + offset
       );
+      if (requestId !== chatLibraryPickerSequence) return;
       const page = Array.isArray(result.data) ? result.data : [];
       chatLibraryRows = append ? chatLibraryRows.concat(page) : page;
       for (const file of page) {
@@ -1859,9 +1866,12 @@
           + " PDF extraction is not yet supported."
         : "Your Library is empty. Add documents in the Library workspace first.";
     } catch (error) {
-      note.textContent = "Could not load Library: " + formatError(error);
+      if (requestId === chatLibraryPickerSequence) {
+        note.textContent = "Could not load Library: " + formatError(error);
+      }
     } finally {
-      loadMore.disabled = false;
+      if (append) chatLibraryPickerAppendInProgress = false;
+      if (requestId === chatLibraryPickerSequence) loadMore.disabled = false;
     }
   }
 
