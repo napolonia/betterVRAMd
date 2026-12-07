@@ -1,0 +1,119 @@
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from vramd.cli.config import handle_list, handle_reset, handle_save, handle_set
+from vramd.cli.main import create_parser
+
+
+class ConfigManager:
+    config = SimpleNamespace(debug=False)
+
+    def __init__(self):
+        self.values = {"context_size": 2048, "threads": 4, "gpu_offload": "auto"}
+
+    def get_config(self):
+        return dict(self.values)
+
+    def update_config(self, updates):
+        self.values.update(updates)
+        return self.get_config()
+
+
+def test_config_parser_exposes_editing_commands():
+    parser = create_parser()
+    for command in (
+        ["config", "list"],
+        ["config", "set", "context_size", "4096"],
+        ["config", "set", "threads", "8", "--persist"],
+        ["config", "save", "context_size", "threads"],
+        ["config", "reset", "threads"],
+    ):
+        assert parser.parse_args(command).config_command in {"list", "set", "save", "reset"}
+
+
+def test_config_set_updates_session_value_and_parses_numbers(capsys):
+    manager = ConfigManager()
+    args = create_parser().parse_args(["config", "set", "context_size", "4096"])
+
+    assert handle_set(args, manager) == 0
+    assert manager.values["context_size"] == 4096
+    result = json.loads(capsys.readouterr().out)
+    assert result["scope"] == "current_session"
+
+
+def test_config_set_rejects_non_runtime_field_without_persist(capsys):
+    manager = ConfigManager()
+    args = create_parser().parse_args(["config", "set", "api_port", "9000"])
+
+    with pytest.raises(ValueError, match="--persist"):
+        handle_set(args, manager)
+    assert manager.values == {"context_size": 2048, "threads": 4, "gpu_offload": "auto"}
+
+
+def test_config_set_persist_writes_override_without_mutating_session(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+
+    manager = ConfigManager()
+    saved = {}
+    monkeypatch.setattr(
+        cli_config,
+        "save_user_config_overrides",
+        lambda updates: saved.update(updates) or {"settings": updates, "path": "/tmp/overrides.json"},
+    )
+    args = create_parser().parse_args(
+        ["config", "set", "threads", "8", "--persist"]
+    )
+
+    assert handle_set(args, manager) == 0
+    assert saved == {"threads": 8}
+    assert manager.values["threads"] == 4
+    assert json.loads(capsys.readouterr().out)["restart_required"] is True
+
+
+def test_config_save_persists_current_values(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+
+    manager = ConfigManager()
+    saved = {}
+    monkeypatch.setattr(
+        cli_config,
+        "save_user_config_overrides",
+        lambda updates: saved.update(updates) or {"settings": updates, "path": "/tmp/overrides.json"},
+    )
+    args = create_parser().parse_args(["config", "save", "threads", "context_size"])
+
+    assert handle_save(args, manager) == 0
+    assert saved == {"threads": 4, "context_size": 2048}
+    assert json.loads(capsys.readouterr().out)["restart_required"] is True
+
+
+def test_config_reset_reports_removed_overrides(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+
+    monkeypatch.setattr(
+        cli_config,
+        "reset_user_config_overrides",
+        lambda names: {"reset": names, "settings": {}, "path": "/tmp/overrides.json"},
+    )
+    args = create_parser().parse_args(["config", "reset", "threads"])
+
+    assert handle_reset(args, ConfigManager()) == 0
+    assert json.loads(capsys.readouterr().out)["reset"] == ["threads"]
+
+
+def test_config_list_includes_current_values_and_editability(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+
+    monkeypatch.setattr(
+        cli_config,
+        "get_config_field_inventory",
+        lambda: [{"name": "context_size", "editable": True, "persisted": False}],
+    )
+    args = create_parser().parse_args(["config", "list", "--json"])
+
+    assert handle_list(args, ConfigManager()) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data[0]["current"] == 2048
+    assert data[0]["editable"] is True
