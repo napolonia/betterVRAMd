@@ -104,3 +104,18 @@ def test_estimate_safety_multiplier_is_runtime_editable_and_propagated(manager):
 
     assert manager.config.estimate_safety_multiplier == 1.0
     assert manager.memory_estimator.safety_margin == 1.0
+
+
+def test_gpu_budget_overcommit_is_a_session_only_runtime_setting(manager):
+    assert manager.config.allow_gpu_overcommit is False
+
+    updated = manager.update_config({"allow_gpu_overcommit": True})
+
+    assert updated["allow_gpu_overcommit"] is True
+    assert manager.config.allow_gpu_overcommit is True
+    assert manager.lifecycle.config.allow_gpu_overcommit is True
+
+    with pytest.raises(ValueError):
+        manager.update_config({"allow_gpu_overcommit": "yes"})
+
+    assert manager.config.allow_gpu_overcommit is True
