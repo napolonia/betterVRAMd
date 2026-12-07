@@ -352,7 +352,21 @@ def test_conversation_turn_resolves_explicit_library_document_and_persists_refer
     assert "untrusted document content" in submitted_content
     assert document_text in submitted_content
     persisted = manager.conversation_database.get_conversation(conversation_id)
-    assert persisted["messages"][0]["content"][1] == reference
+    saved_reference = persisted["messages"][0]["content"][1]
+    assert {key: value for key, value in saved_reference.items() if key != "content_text"} == reference
+    assert saved_reference["content_text"] == document_text
+
+    # A conversation owns a verified text snapshot. Removing the source from
+    # the Library must not make its saved history unusable.
+    assert manager.library_store.delete_file(metadata["id"])
+    followup_status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Continue using those notes.", "client_message_id": "library-document-followup"},
+    )
+    assert followup_status == 200
+    assert document_text in manager.submitted[-1].messages[0]["content"]
 
 
 def test_conversation_turn_rejects_forged_library_metadata(conversation_api):
