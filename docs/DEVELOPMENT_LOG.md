@@ -596,3 +596,19 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Updated all five affected call sites (save, list, metadata, read and delete)
   to use the existing helper. Commit: `eb66ed4`.
 - Library and full regression validation remain pending.
+
+### Configuration inventory — implementation in progress — 2026-12-07
+
+- Centralized the runtime-editable Settings allowlist in the configuration
+  module so the manager and UI metadata share one source of truth.
+- Added `GET /v1/config/schema`, which inventories every active configuration
+  field, maps it to its TOML section, and marks it session-editable,
+  restart-required, or application-internal. The API omits the API key file
+  path and never exposes credential contents.
+- Added a collapsed, read-only Advanced and service configuration section to
+  Settings. It groups non-editable values and explains whether they require a
+  restart or are application-managed. The schema is cached in the browser rather
+  than fetched on every status refresh.
+- Added API and source-contract regression coverage. Local validation is
+  pending; this does not add persistent config writes or change the runtime
+  editable allowlist.
