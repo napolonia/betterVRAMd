@@ -237,6 +237,7 @@ def handle_load(args, manager=None) -> int:
         operation,
         manager,
         debug=getattr(args, "debug", None),
+        suppress_console_logs=getattr(args, "quiet", False),
     )
 
 
