@@ -12,7 +12,8 @@ from vramd.db.pdf import (
     PDFExtractionError,
     PDFExtractionUnavailableError,
     extract_pdf_text,
-)\nfrom vramd.db.library import (
+)
+from vramd.db.library import (
     MAX_LIBRARY_FILE_BYTES,
     LibraryFileNotFoundError,
     LibraryStore,
