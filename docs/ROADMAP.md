@@ -16,7 +16,7 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
-Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
+Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown/PDF text Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
 
 Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image inference after fresh load and repeated SLEEP/WAKE, Thinking separation, streaming, request cancellation, conversation restoration, and explicit unload. This does not imply every dashboard control or every failure path has live browser/hardware acceptance.
 
@@ -26,7 +26,7 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 
 1. Browser-accept persistent conversations: create and submit multiple turns, refresh/reopen, switch conversations rapidly, rename/delete, and verify failed/cancelled turns remain recoverable.
 2. Browser-accept managed image attachment upload, preview/removal, persisted restoration, and failure handling.
-3. Browser-accept explicit Library TXT/Markdown attachment, document chips, saved snapshots, and continuation after the Library source is deleted. PDF attachment remains disabled.
+3. Browser-accept explicit Library TXT/Markdown/PDF attachment, document chips, extracted-text limits/errors, saved snapshots, and continuation after the source Library file is deleted.
 4. Exercise dashboard Cancel against a live worker; API-level active and stream cancellation have already passed.
 5. Exercise dashboard projector edits, model switching, and failed-recovery feedback against real lifecycle transitions.
 6. Verify Settings session Apply versus persistent Save/reset, restart-required notices, token-file path metadata, and configuration inventory refresh.
@@ -85,11 +85,13 @@ No model-initiated tool execution or automatic permission grants should be added
 
 ## Priority 7 — Library document capabilities
 
-The Library stores and manages TXT, Markdown, and PDF files. Explicit chat attachment currently supports bounded TXT/Markdown text only, with verified durable snapshots in conversation history.
+The Library stores and manages TXT, Markdown, and PDF files. Explicit chat attachment supports bounded TXT/Markdown text and text-based PDF extraction, with verified durable snapshots in conversation history. PDF extraction is opt-in per attachment and uses the optional pypdf dependency, a 10 MiB source cap, 100-page limit and 128 KiB extracted-text cap. The parser is in-process and does not provide hard CPU/memory isolation.
 
-1. Add PDF text extraction with explicit size/page/resource limits and clear extraction errors.
-2. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
-3. Preserve provenance, source identity, integrity metadata, and bounded context when retrieval is eventually introduced.
+1. Consolidated-validate PDF parsing, page/text limits, encrypted/malformed/scanned-file errors, API snapshots and follow-up after source deletion.
+2. Browser-accept PDF selection, extraction feedback, text-budget accounting, and saved conversation restoration.
+3. If stronger protection against hostile PDFs is required, isolate parsing in a resource-limited subprocess before broadening exposure.
+4. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
+5. Preserve provenance, source identity, integrity metadata, and bounded context when retrieval is eventually introduced.
 
 ## Deferred / out of current scope
 
