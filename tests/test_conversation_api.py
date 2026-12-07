@@ -3,11 +3,13 @@ import base64
 import json
 import urllib.error
 import urllib.request
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
 
-from vramd.api.server import BetterVRAMdAPI
+from vramd.api.server import ApiRequestError, BetterVRAMdAPI
 from vramd.db import AttachmentStore, ConversationDatabase
 from vramd.inference.base import InferenceResult
 
@@ -623,3 +625,33 @@ def test_non_streaming_multimodal_conversation_turn_persists_attachment_referenc
     assert saved[0]["request_id"] == "200"
     assert saved[1]["content"] == "persisted answer"
     assert saved[1]["request_id"] == "200"
+
+
+def test_concurrent_persistent_turn_submission_is_claimed_once(conversation_api):
+    manager, _ = conversation_api
+    conversation = manager.conversation_database.create_conversation("Concurrent")
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    payload = {
+        "conversation_id": conversation["id"],
+        "client_message_id": "same-client-turn",
+        "conversation_content": "Submit this exactly once.",
+    }
+    barrier = threading.Barrier(2)
+
+    def prepare():
+        barrier.wait()
+        try:
+            return api._prepare_persistent_conversation_turn(payload)
+        except ApiRequestError as exc:
+            return exc.status
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _: prepare(), range(2)))
+
+    turns = [result for result in results if isinstance(result, dict)]
+    conflicts = [result for result in results if result == 409]
+    assert len(turns) == 1
+    assert len(conflicts) == 1
+    persisted = manager.conversation_database.get_conversation(conversation["id"])
+    assert len(persisted["messages"]) == 1
+    assert persisted["messages"][0]["request_id"].startswith("pending:")
