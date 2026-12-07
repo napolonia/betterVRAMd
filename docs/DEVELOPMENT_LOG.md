@@ -1,3 +1,11 @@
+## 2026-12-07 — Chat model routing and follow-up investigation
+
+- Changed implicit inference model resolution to prefer the currently active/loaded model, falling back to the persisted default only when no model is active. Applied to manager-level inference, streaming and non-streaming completion routes, and queued API request submission.
+- Updated the Chat model picker hint and capability selection to reflect the active model when no explicit model is selected.
+- Added API regression coverage for active-model preference and default fallback. Tests, JavaScript checks, and browser validation were not run.
+- Qwen Aggressive failure with Thinking disabled remains under investigation. The WebUI/API deliberately sanitize backend exceptions; the request ID must be correlated with the application log to identify whether the failure occurs during template application, tokenization, or generation. No speculative backend workaround was applied.
+- Recorded a future idea for a bounded thinking-token budget with reserved final-answer capacity in FUTURE_IDEAS.md. A naive reduction of max_tokens is explicitly not considered sufficient.
+
 ## 2026-12-07 — Add opt-in GPU budget overcommit
 
 - Added a session-only WebUI setting, **Allow GPU budget overcommit**, disabled by default. When enabled with GPU telemetry available, explicit maximum GPU offload and automatic placement may exceed betterVRAMd's effective VRAM admission budget.
