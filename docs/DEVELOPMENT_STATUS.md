@@ -614,7 +614,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - Controls are selected from the current JSON-safe value and inventory constraints: booleans use checkboxes, numeric values use number inputs with schema bounds, enum fields use selects, arrays use JSON textareas, and paths/strings use text inputs. gpu_offload accepts its documented keywords or a numeric ratio.
 - Each field displays its current value, schema default, constraints/options, and session-editable versus restart-required scope.
 - Each field can be independently validated and saved through the existing atomic user-override API; existing overrides can be reset individually. Session Apply remains a separate idle-lifecycle operation and does not silently persist.
-- Secret API-key file configuration remains excluded; internal identity fields remain read-only. No credentials are rendered.
+- The API key-file path is exposed as ordinary path metadata with safe clear semantics; token contents are never returned or rendered. Internal identity fields remain read-only. No credentials are rendered.
 - Added source regression coverage. Tests, JavaScript syntax checks, and browser acceptance are deferred to the consolidated validation session. No model or GPU operations were performed.
 
 
@@ -633,3 +633,11 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - Successful per-field save, reset, and Save settings above operations now refresh the configuration inventory and update its in-memory cache, so saved override values and reset state remain visible across later polling refreshes.
 - A failed inventory refresh is reported separately from the already-successful persistence operation; it no longer falsely tells the user that a saved override failed. Failed inventory reads remain retryable on subsequent refreshes.
 - Added source regression assertions. Consolidated validation remains deferred.
+
+
+
+### API token-file path in Settings — implementation — 2026-12-07
+
+- Exposed the configured API bearer-token file path in the advanced Settings inventory. The path is configuration metadata, not the credential; the token contents remain outside the API configuration response and are never rendered.
+- The path can be saved as a validated persistent override or cleared with an empty value. This makes the authentication toggle configurable without requiring manual TOML edits for the path.
+- Updated API/schema and persistence regression coverage. Tests remain deferred to the consolidated validation session.

@@ -146,7 +146,7 @@ The application also supports allowlisted runtime configuration changes through 
 - A restart reloads the TOML file, private user-level JSON overrides, and environment overrides in that precedence order (environment variables take final precedence).
 - Settings exposes a schema-driven advanced editor for every non-secret, non-internal configuration field. It shows the current value, schema default, available constraints/options, and whether the field is session-editable or restart-required.
 - **Save override** validates one field against the same Pydantic configuration model and atomically stores it in the private user override file. **Reset override** removes only that field's saved override. Both actions affect future launches, not the current runtime.
-- Internal identity fields and the project root remain read-only. The API key-file path is excluded from the inventory; bearer-token input remains memory-only and is never returned as a configuration value.
+- Internal identity fields and the project root remain read-only. The API key-file path is editable as ordinary path metadata; token contents are never returned, displayed, or stored in the user override file. Leave the path blank to clear it. The bearer-token input in the dashboard remains memory-only.
 - The regular Apply form remains limited to the explicit runtime-editable allowlist and is rejected unless the manager lifecycle is idle.
 
 Do not document a runtime setting as persistent unless the persistence implementation explicitly changes.

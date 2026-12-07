@@ -1007,3 +1007,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Refresh and cache the advanced configuration inventory after persistent save/reset operations.
 - Separate a successful settings mutation from a subsequent inventory-refresh failure to avoid misleading failure feedback.
 - Added source regression assertions; tests remain deferred to the collective validation session.
+
+
+
+### 2026-12-07 — Safe API token-file path configuration
+
+- Exposed the API bearer-token file path as editable configuration metadata while keeping token contents entirely out of API responses and Settings rendering.
+- Added persistent path override and clear semantics, plus updated API/configuration source regression tests.
+- Consolidated validation remains pending.
