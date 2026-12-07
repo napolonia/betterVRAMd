@@ -1071,8 +1071,7 @@
   }
 
   function createAdvancedConfigEditor(field, config) {
-    const runtimeValue = config[field.name];
-    const raw = field.persisted ? field.persisted_value : runtimeValue;
+    const raw = config[field.name];
     const constraints = field.constraints || {};
     let control;
 
@@ -1128,7 +1127,7 @@
   }
 
   function readAdvancedConfigEditor(field, control, config) {
-    const raw = field.persisted ? field.persisted_value : config[field.name];
+    const raw = config[field.name];
     if (field.name === "gpu_offload") {
       const value = control.value.trim();
       if (!value) throw new Error("Enter auto, off, max, or a ratio from 0 to 1.");
@@ -1192,14 +1191,7 @@
       const value = raw === undefined || raw === null
         ? (raw === null ? "Not configured" : "Unavailable")
         : (Array.isArray(raw) ? JSON.stringify(raw) : String(raw));
-      addText(copy, "small", "Current runtime: " + value);
-      if (field.persisted) {
-        const savedValue = field.persisted_value === null
-          ? "null" : (Array.isArray(field.persisted_value)
-            ? JSON.stringify(field.persisted_value) : String(field.persisted_value));
-        addText(copy, "small", "Saved override: " + savedValue
-          + " · Environment variables take precedence at launch.");
-      }
+      addText(copy, "small", "Current: " + value);
 
       const disposition = field.disposition === "internal"
         ? "Internal" : (field.editable ? "Session editable" : "Restart required");
@@ -2298,11 +2290,6 @@
       });
       status.textContent = result.message
         || "Saved for future launches. Restart betterVRAMd to apply these settings.";
-      const [nextConfig, nextSchema] = await Promise.all([
-        api("/v1/config"),
-        api("/v1/config/schema"),
-      ]);
-      renderAdvancedConfig(nextConfig, nextSchema.data || []);
       notice("");
     } catch (error) {
       status.textContent = "Save failed: " + (formatError(error) || "Persistent settings were not changed.");

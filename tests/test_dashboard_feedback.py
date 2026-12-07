@@ -486,5 +486,6 @@ def test_advanced_settings_workspace_edits_and_persists_non_secret_fields():
     assert 'if (field.disposition !== "internal")' in app
     assert "_CONFIG_HIDDEN_FIELDS" in config
     assert "get_config_field_inventory" in config
+    assert '"persisted_value": (' in config
     assert "config-advanced-editor" in styles
     assert "@media (max-width: 900px)" in styles
