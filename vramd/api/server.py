@@ -1210,7 +1210,7 @@ class BetterVRAMdAPI:
                     if not file_id or "/" in file_id:
                         raise ApiRequestError(400, "Invalid Library file ID.")
                     try:
-                        metadata, _ = owner.manager.library_store.get_file(file_id)
+                        metadata = owner.manager.library_store.get_metadata(file_id)
                     except LibraryFileNotFoundError as exc:
                         raise ApiRequestError(404, "Library file not found.") from exc
                     except LibraryStoreError as exc:
