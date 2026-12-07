@@ -390,10 +390,9 @@ Do not merge scheduler history into the conversation database or remove existing
   after individual failures, clear the input after attempts, and report files
   that need retrying. Concurrent list requests are guarded so stale responses
   cannot overwrite a newer refresh; duplicate Load more requests are blocked.
-- The user validated `tests/test_library.py` (**20 passed in 4.36s**),
-  `compileall`, and JavaScript syntax on the batch-upload commit. The subsequent
-  list-request concurrency guard still needs local validation. Browser acceptance
-  remains pending.
+- The user validated the batch-upload and subsequent list-request concurrency
+  changes with `tests/test_library.py` (**20 passed in 4.37s**), `compileall`,
+  and `node --check vramd/web/app.js`. Browser acceptance remains pending.
 
 **Backend and automated validation passed on 2026-12-07:** the consolidated Library, conversation, attachment, API and entrypoint suites passed **195 tests**; compileall, config validation, JavaScript syntax and all 14 Node tests passed. The next acceptance batch is browser verification of upload, refresh, TXT/Markdown preview, PDF download, deletion, invalid-file handling, and responsive/accessibility behavior. No model or GPU activity is required.
 
