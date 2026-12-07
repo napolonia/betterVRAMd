@@ -471,5 +471,6 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - The claim is replaced by the real scheduler request ID after submission.
   Startup reconciliation can identify a process interrupted before that link
   and persist an interrupted outcome.
-- Added SQLite claim/link tests and a concurrent API regression test. Local
-  validation remains pending.
+- Added SQLite claim/link tests and a concurrent API regression test. An SSE
+  disconnect before inference starts now also closes the pending claim with a
+  persisted cancelled outcome. Local validation remains pending.
