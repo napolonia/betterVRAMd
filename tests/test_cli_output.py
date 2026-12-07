@@ -152,3 +152,14 @@ def test_quiet_inference_stream_keeps_channel_labels_without_decoration():
 
     assert stream.getvalue() == "Reasoning:\nReasoning text\nResponse:\nFinal answer\n"
     assert "----" not in stream.getvalue()
+
+
+
+def test_emit_json_sorts_sets_for_deterministic_script_output():
+    stream = io.StringIO()
+
+    emit({"models": {"gamma", "alpha", "beta"}}, json_output=True, stream=stream)
+
+    assert json.loads(stream.getvalue()) == {
+        "models": ["alpha", "beta", "gamma"],
+    }
