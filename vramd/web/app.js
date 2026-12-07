@@ -1388,6 +1388,7 @@
       byId("config-threads").value = config.threads ?? 4;
       byId("config-max-vram").value = config.max_vram_mb ?? 1800;
       byId("config-min-free-vram").value = config.minimum_free_vram_mb ?? 512;
+      byId("config-allow-gpu-overcommit").checked = config.allow_gpu_overcommit === true;
       byId("config-max-ram").value = config.max_ram_mb ?? 4096;
       byId("config-memory-reserve").value = config.memory_reserve_mb ?? 2048;
       byId("config-runtime-reserve").value = config.runtime_overhead_reserve_mb ?? 512;
@@ -2466,6 +2467,7 @@
       threads: Number(byId("config-threads").value),
       max_vram_mb: Number(byId("config-max-vram").value),
       minimum_free_vram_mb: Number(byId("config-min-free-vram").value),
+      allow_gpu_overcommit: byId("config-allow-gpu-overcommit").checked,
       max_ram_mb: Number(byId("config-max-ram").value),
       memory_reserve_mb: Number(byId("config-memory-reserve").value),
       runtime_overhead_reserve_mb: Number(byId("config-runtime-reserve").value),
