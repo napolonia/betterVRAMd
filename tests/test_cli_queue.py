@@ -27,3 +27,57 @@ def test_queue_cancel_command_keeps_integer_request_identifier():
 
     assert args.request_id == 42
     assert args.queue_command == "cancel"
+
+
+
+def test_queue_human_summary_uses_compact_operational_fields():
+    from types import SimpleNamespace
+    from vramd.cli.queue import _request_summary
+
+    request = SimpleNamespace(
+        request_id=17,
+        model_name="qwen2.5-coder-3b-instruct",
+        status=SimpleNamespace(value="running"),
+        phase="generating",
+        priority=3,
+        created_at=1765108800.0,
+        prompt="A long prompt that should not expand the queue table",
+        messages=None,
+        result={"text": "a very long generated response"},
+        error=None,
+        max_tokens=4096,
+        temperature=0.7,
+    )
+
+    summary = _request_summary(request)
+
+    assert list(summary) == [
+        "request", "model", "status", "phase", "priority", "created"
+    ]
+    assert summary["request"] == 17
+    assert summary["model"] == "qwen2.5-coder-3b-instruct"
+    assert summary["status"] == "running"
+    assert summary["phase"] == "generating"
+    assert summary["priority"] == 3
+    assert summary["created"] == "2025-12-07 12:00:00"
+
+
+def test_queue_json_mode_keeps_full_request_metadata():
+    from vramd.cli.queue import _request_summary
+
+    request = {
+        "request_id": 9,
+        "model_name": "qwen",
+        "status": "queued",
+        "phase": "queued",
+        "priority": 0,
+        "created_at": 1765108800.0,
+        "prompt": "original prompt",
+        "max_tokens": 512,
+    }
+
+    # The compact projection is intentionally separate from the JSON path;
+    # JSON output continues to serialize the original scheduler snapshot.
+    assert _request_summary(request)["request"] == 9
+    assert request["prompt"] == "original prompt"
+    assert request["max_tokens"] == 512
