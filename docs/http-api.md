@@ -287,6 +287,27 @@ conversation and stored metadata before they are resolved into inference
 inputs. The current browser composer has not yet been migrated to these
 persistent endpoints; that is the next UI integration stage.
 
+## Local document Library
+
+The Library stores user-selected documents separately from conversation image
+attachments. Its storage directory defaults to
+`~/.local/share/vramd/library` and can be changed with
+`paths.library_directory`. The directory and stored files are private to the
+local user. Supported uploads are UTF-8 TXT/Markdown and PDF, up to 10 MiB per
+file. The API accepts only base64 file data, never arbitrary filesystem paths.
+
+- `GET /v1/library?limit=50&offset=0` lists document metadata.
+- `POST /v1/library` accepts exactly `filename`, `mime_type` and
+  `data_base64`; it stores the file and returns its ID and integrity metadata.
+- `GET /v1/library/{file_id}` returns metadata only.
+- `GET /v1/library/{file_id}/content` returns the verified original bytes.
+- `DELETE /v1/library/{file_id}` deletes the document and its stored bytes.
+
+The initial Library stage does not parse PDF content, extract text, index,
+embed, retrieve, or automatically add documents to model context. Files are
+not sent to inference. Retrieval and model access require a separate explicit
+design and permission boundary.
+
 ## OpenAI compatibility scope
 
 The `/v1/chat/completions` and `/v1/completions` routes provide synchronous
