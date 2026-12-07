@@ -711,6 +711,17 @@ class BetterVRAMdAPI:
                     messages = _validate_chat_messages(payload.get("messages"))
                     prompt = None
                 else:
+                    if any(
+                        field in payload
+                        for field in (
+                            "conversation_id",
+                            "client_message_id",
+                            "conversation_content",
+                        )
+                    ):
+                        raise ApiRequestError(
+                            400, "Persistent conversation metadata is supported only for chat completions."
+                        )
                     if options.get("thinking") is not None:
                         raise ApiRequestError(400, "'thinking' is supported only for chat completions.")
                     prompt = payload.get("prompt")
@@ -727,6 +738,10 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(400, "A registered model or default model is required.")
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
+                conversation_turn = (
+                    owner._prepare_streamed_conversation_turn(payload)
+                    if is_chat else None
+                )
 
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
@@ -756,6 +771,10 @@ class BetterVRAMdAPI:
 
                 def request_started(request_id: int) -> None:
                     state["request_id"] = request_id
+                    if conversation_turn is not None:
+                        owner._link_streamed_conversation_request(
+                            conversation_turn, request_id
+                        )
                     if state["disconnected"]:
                         cancel_started_request(request_id)
 
@@ -853,6 +872,9 @@ class BetterVRAMdAPI:
                         run_options["prompt"] = prompt
                     run_options["on_request_started"] = request_started
                     result = owner.manager.run(**run_options)
+                    owner._finish_streamed_conversation_turn(
+                        conversation_turn, status="completed", result=result
+                    )
                     if not state["disconnected"]:
                         if is_chat:
                             final_choice = {
@@ -875,6 +897,11 @@ class BetterVRAMdAPI:
                         })
                         write_done()
                 except InferenceCancelledError as exc:
+                    owner._finish_streamed_conversation_turn(
+                        conversation_turn,
+                        status="cancelled",
+                        error=str(exc),
+                    )
                     if state["disconnected"]:
                         logger.debug(
                             "Streaming API request %s cancelled after client disconnect",
@@ -889,6 +916,11 @@ class BetterVRAMdAPI:
                         }})
                         write_done()
                 except Exception as exc:
+                    owner._finish_streamed_conversation_turn(
+                        conversation_turn,
+                        status="failed",
+                        error="Inference request failed.",
+                    )
                     logger.exception(
                         "Streaming API inference failed (request_id=%s)",
                         self._request_id,
