@@ -16,7 +16,7 @@ Vibe-coded with chatgpt.
 - Queued requests, request history and pagination, retries, cooperative cancellation, text SSE streaming, bounded image input, and capability-aware Thinking with separate model-emitted reasoning and final-answer channels.
 - Image attachments in browser chat and image input through CLI/API. Image-bearing requests are non-streaming.
 
-See the status document for validation boundaries. In particular, multimodal SLEEP/WAKE has only partial hardware acceptance; a successful image response after WAKE has not yet been established.
+See the status document and roadmap for validation boundaries. Multimodal image inference after fresh load and repeated SLEEP/WAKE has been demonstrated on the tested Qwen3.5 + matching BF16 mmproj pair. Projector-failure injection, phase-separated MTMD memory measurements, and broader browser acceptance remain pending.
 
 ## Documentation
 
