@@ -33,6 +33,9 @@
   let configFieldInventory = null;
   let configFieldInventoryUnavailable = false;
   let latestStatus = {};
+  let latestConfig = null;
+  let latestQueue = null;
+  let latestBudget = null;
   let modelActionInProgress = false;
   let chatContextSize = 2048;
   let requestPageLoading = false;
@@ -1634,8 +1637,12 @@
   async function refresh(forceConfig = false) {
     if (refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
+    const labels = [
+      "application status", "RAM/VRAM telemetry", "resource budget",
+      "models", "request queue", "request history", "configuration",
+    ];
     try {
-      const [status, resources, budget, models, queue, requests, config] = await Promise.all([
+      const results = await Promise.allSettled([
         api("/v1/status"),
         api("/v1/resources"),
         api("/v1/resource-budget"),
@@ -1644,35 +1651,83 @@
         api("/v1/requests"),
         api("/v1/config"),
       ]);
-      const configSchema = await loadConfigFieldInventory();
-      latestStatus = status;
-      chatContextSize = Math.max(512, number(config.context_size) || 2048);
-      renderStatus(status);
-      renderResources(resources);
-      renderBudget(budget, config);
-      renderModels(models.data || [], status);
-      const newestRequests = requests.data || [];
-      requestRows = window.mergeRequestHistory(requestRows, newestRequests);
-      requestOffset = requestRows.length;
-      requestTotal = requests.pagination?.total ?? requestRows.length;
-      renderRequests(requestRows);
-      renderQueueDrawer(requestRows, queue);
-      byId("load-older-requests").hidden = !requests.pagination?.has_more;
-      byId("load-older-requests").textContent = "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
-      renderQueue(queue);
-      renderConfig(config, status, queue, configSchema, forceConfig);
-      if (!discoveryInitialScanDone && config.model_directory) {
-        discoveryInitialScanDone = true;
-        void scanModelDirectory(String(config.model_directory));
+      const failures = [];
+      let succeeded = 0;
+      const values = results.map((result, index) => {
+        if (result.status === "fulfilled") {
+          succeeded += 1;
+          return result.value;
+        }
+        failures.push(labels[index] + ": " + formatError(result.reason));
+        return null;
+      });
+
+      const [status, resources, budget, models, queue, requests, config] = values;
+      if (status !== null) latestStatus = status;
+      if (config !== null) latestConfig = config;
+      if (queue !== null) latestQueue = queue;
+      if (budget !== null) latestBudget = budget;
+
+      if (status !== null) renderStatus(latestStatus);
+      if (resources !== null) renderResources(resources);
+      if (latestBudget !== null && latestConfig !== null && (budget !== null || config !== null)) {
+        renderBudget(latestBudget, latestConfig);
       }
-      byId("queue-count").textContent = number(queue.queued);
-      byId("queue-detail").textContent = number(queue.running) + " running · " + number(queue.queued) + " queued";
-      byId("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
-      setConnection(true, "API connected");
-      notice("");
-      if (!conversationHistoryLoaded) void refreshConversationHistory();
+      if (models !== null) renderModels(models.data || [], latestStatus);
+      if (requests !== null) {
+        requestRows = window.mergeRequestHistory(requestRows, requests.data || []);
+        requestOffset = requestRows.length;
+        requestTotal = requests.pagination?.total ?? requestRows.length;
+        renderRequests(requestRows);
+        byId("load-older-requests").hidden = !requests.pagination?.has_more;
+        byId("load-older-requests").textContent =
+          "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
+      }
+      if (latestQueue !== null && (queue !== null || requests !== null)) {
+        renderQueueDrawer(requestRows, latestQueue);
+      }
+      if (queue !== null) renderQueue(latestQueue);
+      if (latestQueue !== null) {
+        byId("queue-count").textContent = number(latestQueue.queued);
+        byId("queue-detail").textContent =
+          number(latestQueue.running) + " running · " + number(latestQueue.queued) + " queued";
+      }
+      if (config !== null) {
+        chatContextSize = Math.max(512, number(latestConfig.context_size) || 2048);
+        const configSchema = await loadConfigFieldInventory();
+        renderConfig(latestConfig, latestStatus, latestQueue || {}, configSchema, forceConfig);
+        if (!discoveryInitialScanDone && latestConfig.model_directory) {
+          discoveryInitialScanDone = true;
+          void scanModelDirectory(String(latestConfig.model_directory));
+        }
+      }
+
+      if (succeeded > 0) {
+        const updatedAt = new Date().toLocaleTimeString();
+        byId("last-updated").textContent = "Updated " + updatedAt;
+        setConnection(true, failures.length ? "API partially available" : "API connected");
+        if (!conversationHistoryLoaded) void refreshConversationHistory();
+      } else {
+        setConnection(false, "API unavailable");
+      }
+
+      const freshness = byId("monitoring-refresh-status");
+      if (freshness) {
+        freshness.textContent = failures.length
+          ? (succeeded ? "Partially updated · stale: " : "Refresh unavailable · ")
+            + failures.join(" | ")
+          : "All monitoring and operational data updated at " + new Date().toLocaleTimeString() + ".";
+        freshness.classList.toggle("request-error", failures.length > 0);
+      }
+      if (failures.length && succeeded === 0) notice(failures.join(" | "));
+      else if (!failures.length) notice("");
     } catch (error) {
       setConnection(false, "API unavailable");
+      const freshness = byId("monitoring-refresh-status");
+      if (freshness) {
+        freshness.textContent = "Refresh failed: " + formatError(error);
+        freshness.classList.add("request-error");
+      }
       notice(error);
     } finally {
       refreshInProgress = false;
@@ -2901,6 +2956,8 @@
       button.disabled = false;
     }
   });
+
+  byId("monitoring-refresh").addEventListener("click", () => refresh());
 
   initializeNavigation();
   refresh();
