@@ -343,7 +343,7 @@ Do not merge scheduler history into the conversation database or remove existing
 
 ## Priority 8 — Local document Library foundation
 
-**Implemented; focused local validation passed; browser acceptance pending.**
+**Library storage implemented and locally validated; explicit chat attachment source implemented, local validation and browser acceptance pending.**
 
 - Added a lazy-managed local Library store with private filesystem permissions,
   a separate SQLite metadata database, generated opaque storage keys, bounded
