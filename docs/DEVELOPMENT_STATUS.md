@@ -486,6 +486,6 @@ from the default user's overrides. `POST /v1/config/persist` validates and
 atomically saves user-managed settings with owner-only permissions; it does not
 modify `config/default.toml`. The existing `PATCH /v1/config` remains
 session-only. Internal identity fields and the hidden API key-file path are
-excluded. The browser does not yet expose a persistent-save control; this
-capability is currently available through the API. Focused core/API tests are
-added but have not yet been run locally.
+excluded. The advanced Settings panel now exposes a separate persistent-save action
+for the current runtime-editable settings, distinct from session Apply.
+Focused core/API/UI tests are added but have not yet been run locally.
