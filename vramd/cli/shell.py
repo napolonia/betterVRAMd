@@ -126,10 +126,12 @@ def handle_shell(args: argparse.Namespace) -> int:
     config = load_config()
     debug_override = getattr(args, "debug", None)
 
+    updates = {"console_logging": False}
     if debug_override is not None:
-        config = config.model_copy(
-            update={"debug": debug_override}
-        )
+        updates["debug"] = debug_override
+    # Keep console output reserved for shell commands. Diagnostics continue
+    # to be written to the configured log file.
+    config = config.model_copy(update=updates)
 
     debug = config.debug
 
