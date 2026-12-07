@@ -1,3 +1,11 @@
+## 2026-12-07 — Simplify model list and interactive inference output
+
+- Replaced the full 19-column human-readable model registry table with a focused four-column summary: name, size (MB), state, and default selection. Full metadata remains available through `model info` and `model list --json`.
+- Removed the oversized chat panel and horizontal response separators. Chat now starts with one concise instruction line and renders `You>` / `Assistant:` labels around the conversation.
+- Removed the one-shot inference request banner; generated content is now the primary CLI output.
+- Disabled console logging for CLI-managed run/chat sessions and the interactive management shell. Existing file logging remains enabled, preserving lifecycle diagnostics without interleaving INFO messages with the response.
+- Added regression coverage for compact model listing, preservation of full JSON metadata, and console-log isolation. **No tests or compilation were run**; validation remains deferred to the agreed consolidated session.
+
 ## 2026-12-07 — CLI cache output consistency
 
 - Migrated `cache status` and `cache clear` from direct object printing to the shared ASCII output helper.
