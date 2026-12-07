@@ -389,3 +389,16 @@ def test_settings_exposes_read_only_advanced_configuration_inventory():
     assert "configFieldInventory" in app
     assert ".config-advanced-row" in styles
     assert "api_api_key_file" not in app
+
+
+def test_advanced_config_schema_failure_does_not_block_dashboard_refresh():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "async function loadConfigFieldInventory()" in app
+    assert 'api("/v1/config/schema")' in app
+    assert "configFieldInventoryUnavailable = true;" in app
+    assert "The regular Settings controls remain usable" in app
+    assert "const configSchema = await loadConfigFieldInventory();" in app
+    assert 'api("/v1/config/schema").then' not in app
