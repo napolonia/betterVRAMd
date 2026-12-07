@@ -470,6 +470,10 @@ def get_config_field_inventory() -> list[dict]:
             "group": _CONFIG_GROUP_LABELS.get(section, section.title()),
             "editable": editable,
             "persisted": name in persisted_overrides,
+            "persisted_value": (
+                _config_inventory_json_value(persisted_overrides[name])
+                if name in persisted_overrides else None
+            ),
             "disposition": disposition,
             "description": description,
             "default": _config_inventory_json_value(default),
