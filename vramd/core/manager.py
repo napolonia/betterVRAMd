@@ -13,7 +13,7 @@ from vramd.core.budget import ResourceBudgetCalculator
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.lifecycle import LifecycleController
 from vramd.core.logging import configure_logging
-from vramd.db import AttachmentStore, ConversationDatabase
+from vramd.db import AttachmentStore, ConversationDatabase, LibraryStore
 from vramd.core.scheduler import (
     InferenceRequest,
     InferenceScheduler,
@@ -85,6 +85,7 @@ class VRAMdManager:
         self._conversation_database: ConversationDatabase | None = None
         self._conversation_database_lock = threading.Lock()
         self._attachment_store: AttachmentStore | None = None
+        self._library_store: LibraryStore | None = None
 
         self.components: dict[str, ManagedComponent] = {}
         self._started_components: list[str] = []
@@ -171,6 +172,14 @@ class VRAMdManager:
                     database,
                 )
             return self._attachment_store
+
+    @property
+    def library_store(self) -> LibraryStore:
+        """Return the lazily initialized managed document Library."""
+        with self._conversation_database_lock:
+            if self._library_store is None:
+                self._library_store = LibraryStore(self.config.library_directory)
+            return self._library_store
 
     def register_component(
         self,
