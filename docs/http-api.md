@@ -378,3 +378,10 @@ scheduler submission. Concurrent requests reusing a client message ID cannot
 both start inference; the losing submission receives HTTP 409. A process restart
 before scheduler linkage is reconciled as an interrupted turn. If an SSE client
 disconnects before inference starts, the pending turn is persisted as cancelled.
+
+
+Library operations use the following additional stable error codes:
+`library_listing_failed`, `library_read_failed`,
+`library_upload_failed`, and `library_delete_failed`. These codes identify
+the failed operation while keeping internal filesystem/database details out of
+the public message.
