@@ -369,6 +369,44 @@ def test_conversation_turn_resolves_explicit_library_document_and_persists_refer
     assert document_text in manager.submitted[-1].messages[0]["content"]
 
 
+def test_chat_completion_persists_verified_library_snapshot(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    source_text = "A persistent Library context."
+    metadata = manager.library_store.save_file(
+        "completion-context.txt", "text/plain", source_text.encode("utf-8")
+    )
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": metadata["sha256"],
+    }
+
+    status, response = call(
+        base,
+        "/v1/chat/completions",
+        method="POST",
+        payload={
+            "stream": False,
+            "messages": [{"role": "user", "content": "Summarize this document."}],
+            "conversation_id": conversation_id,
+            "client_message_id": "library-completion-turn",
+            "conversation_content": [reference],
+        },
+    )
+
+    assert status == 200
+    assert response["choices"][0]["message"]["content"] == "persisted answer"
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    saved_reference = persisted["messages"][0]["content"][0]
+    assert saved_reference["content_text"] == source_text
+    assert saved_reference["sha256"] == metadata["sha256"]
+
+
 def test_conversation_turn_rejects_forged_library_metadata(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
