@@ -186,3 +186,43 @@ def test_manager_owns_library_store_lazily(tmp_path):
     assert store.directory == directory
     assert store.database_file.is_file()
     assert manager.library_store is store
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload", "expected_code"),
+    [
+        ("GET", "/v1/library", None, "library_listing_failed"),
+        ("GET", "/v1/library/file-id", None, "library_read_failed"),
+        ("GET", "/v1/library/file-id/content", None, "library_read_failed"),
+        (
+            "POST",
+            "/v1/library",
+            {
+                "filename": "notes.txt",
+                "mime_type": "text/plain",
+                "data_base64": base64.b64encode(b"notes").decode("ascii"),
+            },
+            "library_upload_failed",
+        ),
+        ("DELETE", "/v1/library/file-id", None, "library_delete_failed"),
+    ],
+)
+def test_library_storage_failures_have_actionable_error_codes(
+    library_api, method, path, payload, expected_code
+):
+    manager, base = library_api
+
+    class BrokenLibrary:
+        def __getattr__(self, name):
+            def fail(*args, **kwargs):
+                raise LibraryStoreError("private storage detail")
+            return fail
+
+    manager.library_store = BrokenLibrary()
+    status, response = _request(
+        base, path, method=method, payload=payload
+    )
+
+    assert status == 500
+    assert response["error"]["code"] == expected_code
+    assert "private storage detail" not in response["error"]["message"]
