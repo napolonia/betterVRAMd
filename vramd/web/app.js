@@ -95,7 +95,7 @@
       const itemContentChars = Array.isArray(item.content)
         ? parts.reduce((total, part) => total + (
           part?.type === "text" ? String(part.text || "").length
-            : part?.type === "library_document" ? Math.max(256, Number(part.size_bytes) || 256) : 256
+            : part?.type === "library_document" ? Math.max(256, String(part.content_text || "").length) : 256
         ), 0)
         : String(item.content || "").length;
       const itemChars = itemContentChars + String(item.role || "").length + 8;
@@ -2175,6 +2175,13 @@
     }
   });
 
+  async function sha256Text(value) {
+    if (!window.crypto?.subtle) throw new Error("Secure text verification is unavailable in this browser.");
+    const bytes = new TextEncoder().encode(value);
+    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
   async function refreshChatLibraryPicker(append = false) {
     if (append && chatLibraryPickerAppendInProgress) return;
     if (append) chatLibraryPickerAppendInProgress = true;
@@ -2202,15 +2209,14 @@
         option.value = file.id;
         option.textContent = file.filename + " · " + file.extension.toUpperCase().replace(".", "")
           + " · " + librarySize(file.size_bytes);
-        option.disabled = ![".txt", ".md", ".markdown"].includes(file.extension);
+        option.disabled = ![".txt", ".md", ".markdown", ".pdf"].includes(file.extension);
         select.append(option);
       }
       loadMore.hidden = result.pagination?.has_more !== true;
       note.textContent = chatLibraryRows.length
         ? "Showing " + chatLibraryRows.length + " documents. Select up to "
-          + MAX_CHAT_LIBRARY_DOCUMENTS + " TXT/Markdown documents ("
-          + Math.round(MAX_CHAT_LIBRARY_BYTES / 1024) + " KiB combined) and add them explicitly."
-          + " PDF extraction is not yet supported."
+          + MAX_CHAT_LIBRARY_DOCUMENTS + " TXT/Markdown or text-based PDF documents ("
+          + Math.round(MAX_CHAT_LIBRARY_BYTES / 1024) + " KiB extracted text combined). PDFs are limited to 100 pages; scanned PDFs need OCR and are not supported."
         : "Your Library is empty. Add documents in the Library workspace first.";
     } catch (error) {
       if (requestId === chatLibraryPickerSequence) {
@@ -2233,7 +2239,7 @@
     const button = byId("chat-library-add");
     const selected = Array.from(select.selectedOptions)
       .map((option) => chatLibraryRows.find((file) => file.id === option.value))
-      .filter((file) => file && [".txt", ".md", ".markdown"].includes(file.extension));
+      .filter((file) => file && [".txt", ".md", ".markdown", ".pdf"].includes(file.extension));
     const combined = [...pendingLibraryDocs, ...selected.filter((file) =>
       !pendingLibraryDocs.some((item) => item.id === file.id)
     )];
@@ -2241,23 +2247,41 @@
       notice("A maximum of " + MAX_CHAT_LIBRARY_DOCUMENTS + " Library documents can be attached.");
       return;
     }
-    const total = combined.reduce((sum, file) => sum + Number(file.size_bytes || 0), 0);
-    if (total > MAX_CHAT_LIBRARY_BYTES) {
-      notice("Combined Library document text cannot exceed 128 KiB per request.");
-      return;
-    }
+    const pendingBytes = pendingLibraryDocs.reduce(
+      (sum, file) => sum + new TextEncoder().encode(String(file.content_text || "")).length, 0
+    );
     button.disabled = true;
     button.textContent = "Reading…";
     libraryReadInProgress = true;
     try {
       const additions = [];
+      let totalBytes = pendingBytes;
       for (const file of selected) {
         if (pendingLibraryDocs.some((item) => item.id === file.id)) continue;
-        const response = await fetchLibraryContent(file.id);
-        const contentText = await response.text();
-        if (new TextEncoder().encode(contentText).length !== Number(file.size_bytes)) {
-          throw new Error(file.filename + " changed while it was being attached. Refresh the Library and try again.");
+        let contentText;
+        if (file.extension === ".pdf") {
+          const extracted = await api("/v1/library/" + encodeURIComponent(file.id) + "/extract");
+          contentText = extracted?.data?.text;
+          const extractedBytes = new TextEncoder().encode(String(contentText || "")).length;
+          if (
+            typeof contentText !== "string"
+            || extractedBytes !== Number(extracted?.data?.size_bytes)
+            || extracted?.data?.sha256 !== await sha256Text(contentText)
+          ) {
+            throw new Error(file.filename + " returned invalid extracted text. Refresh the Library and try again.");
+          }
+        } else {
+          const response = await fetchLibraryContent(file.id);
+          contentText = await response.text();
+          if (new TextEncoder().encode(contentText).length !== Number(file.size_bytes)) {
+            throw new Error(file.filename + " changed while it was being attached. Refresh the Library and try again.");
+          }
         }
+        const contentBytes = new TextEncoder().encode(contentText).length;
+        if (totalBytes + contentBytes > MAX_CHAT_LIBRARY_BYTES) {
+          throw new Error("Combined extracted Library document text cannot exceed 128 KiB per request.");
+        }
+        totalBytes += contentBytes;
         additions.push({...file, content_text: contentText});
       }
       pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
