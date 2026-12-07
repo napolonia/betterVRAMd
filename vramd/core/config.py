@@ -312,6 +312,19 @@ def get_config_field_inventory() -> list[dict]:
         else:
             disposition = "restart_required"
             description = "Advanced setting; edit the TOML configuration and restart the application."
+        default = field_schema.get(
+            "default", field.get_default(call_default_factory=True)
+        )
+
+        def json_safe(value):
+            if isinstance(value, Path):
+                return str(value)
+            if isinstance(value, (list, tuple)):
+                return [json_safe(item) for item in value]
+            if isinstance(value, dict):
+                return {str(key): json_safe(item) for key, item in value.items()}
+            return value
+
         inventory.append({
             "name": name,
             "label": name.replace("_", " ").title(),
@@ -319,7 +332,7 @@ def get_config_field_inventory() -> list[dict]:
             "editable": editable,
             "disposition": disposition,
             "description": description,
-            "default": field_schema.get("default"),
+            "default": json_safe(default),
             "constraints": constraints,
             "type": getattr(field.annotation, "__name__", str(field.annotation)),
         })
