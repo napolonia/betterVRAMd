@@ -133,8 +133,9 @@ def handle_inspect(args, manager=None) -> int:
 
 def handle_load(args, manager=None) -> int:
     def operation(app):
-        progress = LifecycleReporter()
-        progress.update("prepare", "Preparing model load")
+        progress = LifecycleReporter(enabled=not getattr(args, "quiet", False))
+        if progress.enabled:
+            progress.update("prepare", "Preparing model load")
         try:
             loaded = app.load_model(
                 args.name,
