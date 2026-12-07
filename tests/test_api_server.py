@@ -427,6 +427,22 @@ def test_request_history_exposes_execution_phase_and_cleanup_diagnostics(api_ser
     assert request["result"]["reasoning_text"] == "partial thought"
 
 
+def test_chat_model_resolution_falls_back_to_default_when_no_model_is_active(api_server):
+    manager, _, base = api_server
+    manager.status["active_model"] = None
+    manager.default_model = "demo"
+
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={"messages": [{"role": "user", "content": "Use the default"}]},
+    )
+
+    assert status == 200
+    assert payload["model"] == "demo"
+    assert manager.run_calls[0]["model"] == "demo"
+
+
 def test_chat_completion_prefers_active_model_over_default(api_server):
     manager, _, base = api_server
     manager.default_model = "demo"
