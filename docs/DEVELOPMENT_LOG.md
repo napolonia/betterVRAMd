@@ -615,3 +615,6 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - The roadmap and current implementation status now track the configuration
   inventory slice as source-complete but awaiting local and browser validation.
+- The inventory also exposes each field's declared default and applicable
+  validation constraints, and the advanced Settings rows display those beside
+  the current value. The schema endpoint remains read-only.
