@@ -1,0 +1,2 @@
+# Optional dependency for explicitly attaching Library PDFs to chat.
+pypdf>=5.0,<7
