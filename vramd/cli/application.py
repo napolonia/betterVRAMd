@@ -1,14 +1,16 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
-from vramd.cli.output import emit
+from vramd.cli.output import add_output_options, emit
 
 
 def register_commands(subparsers) -> None:
-    subparsers.add_parser(
+    status = subparsers.add_parser(
         "status",
         help="Show application and resource status.",
-    ).set_defaults(handler=handle_status)
+    )
+    add_output_options(status, json_output=True)
+    status.set_defaults(handler=handle_status)
 
     subparsers.add_parser(
         "version",
