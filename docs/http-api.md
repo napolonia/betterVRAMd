@@ -366,12 +366,18 @@ file. The API accepts only base64 file data, never arbitrary filesystem paths.
   `data_base64`; it stores the file and returns its ID and integrity metadata.
 - `GET /v1/library/{file_id}` returns metadata only.
 - `GET /v1/library/{file_id}/content` returns the verified original bytes.
+- `GET /v1/library/{file_id}/extract` extracts bounded UTF-8 text from a PDF
+  and returns its byte count and SHA-256 digest. It rejects non-PDF files.
 - `DELETE /v1/library/{file_id}` deletes the document and its stored bytes.
 
-The initial Library stage does not parse PDF content, extract text, index,
-embed, retrieve, or automatically add documents to model context. Files are
-not sent to inference. Retrieval and model access require a separate explicit
-design and permission boundary.
+PDF extraction is performed only after explicit user selection. The extractor
+limits the source to the Library's 10 MiB file cap, 100 pages and 128 KiB of
+UTF-8 text. It does not OCR scanned pages. The optional pypdf parser runs
+in-process; these limits bound input, pages and returned text, but do not
+provide a hard CPU-time or memory sandbox for a malicious PDF. Automatic
+indexing, embeddings, retrieval and background prompt injection remain
+unimplemented. Retrieval requires a separate explicit design and permission
+boundary.
 
 ## OpenAI compatibility scope
 
