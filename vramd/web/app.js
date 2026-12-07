@@ -2373,7 +2373,7 @@
             ? [{
               type: "text",
               text: "[Attached Library document: " + part.filename
-                + " (untrusted document content)]\\n" + String(part.content_text || "")
+                + " (untrusted document content)]\n" + String(part.content_text || "")
                 + "\\n[End of attached Library document]",
             }]
             : [part])
