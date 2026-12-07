@@ -1826,15 +1826,24 @@
     }
   });
 
-  async function refreshChatLibraryPicker() {
+  async function refreshChatLibraryPicker(append = false) {
     const select = byId("chat-library-select");
     const note = byId("chat-library-note");
-    select.replaceChildren();
+    const loadMore = byId("chat-library-load-more");
+    if (!append) {
+      chatLibraryRows = [];
+      select.replaceChildren();
+      loadMore.hidden = true;
+    }
     note.textContent = "Loading Library documents…";
+    loadMore.disabled = true;
     try {
-      const result = await api("/v1/library?limit=200&offset=0");
-      chatLibraryRows = Array.isArray(result.data) ? result.data : [];
-      for (const file of chatLibraryRows) {
+      const result = await api(
+        "/v1/library?limit=200&offset=" + chatLibraryRows.length
+      );
+      const page = Array.isArray(result.data) ? result.data : [];
+      chatLibraryRows = append ? chatLibraryRows.concat(page) : page;
+      for (const file of page) {
         const option = document.createElement("option");
         option.value = file.id;
         option.textContent = file.filename + " · " + file.extension.toUpperCase().replace(".", "")
@@ -1842,21 +1851,25 @@
         option.disabled = ![".txt", ".md", ".markdown"].includes(file.extension);
         select.append(option);
       }
-      const more = result.pagination?.has_more === true
-        ? " Only the first 200 are shown; open Library and load more to browse older entries."
-        : "";
+      loadMore.hidden = result.pagination?.has_more !== true;
       note.textContent = chatLibraryRows.length
-        ? "Select up to " + MAX_CHAT_LIBRARY_DOCUMENTS + " TXT/Markdown documents ("
+        ? "Showing " + chatLibraryRows.length + " documents. Select up to "
+          + MAX_CHAT_LIBRARY_DOCUMENTS + " TXT/Markdown documents ("
           + Math.round(MAX_CHAT_LIBRARY_BYTES / 1024) + " KiB combined) and add them explicitly."
-          + " PDF extraction is not yet supported." + more
+          + " PDF extraction is not yet supported."
         : "Your Library is empty. Add documents in the Library workspace first.";
     } catch (error) {
       note.textContent = "Could not load Library: " + formatError(error);
+    } finally {
+      loadMore.disabled = false;
     }
   }
 
   byId("chat-library-picker").addEventListener("toggle", () => {
     if (byId("chat-library-picker").open) void refreshChatLibraryPicker();
+  });
+  byId("chat-library-load-more").addEventListener("click", () => {
+    void refreshChatLibraryPicker(true);
   });
   byId("chat-library-add").addEventListener("click", async () => {
     const select = byId("chat-library-select");
