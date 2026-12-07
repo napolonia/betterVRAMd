@@ -469,9 +469,6 @@ class VRAMdManager:
                     )
             else:
                 model_name = self._resolve_model(model)
-            if gpu is None:
-                gpu = self.config.gpu_offload
-
             load_updates = {}
             if context_size is not None:
                 load_updates["context_size"] = context_size
