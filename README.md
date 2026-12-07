@@ -14,6 +14,11 @@ Vibe-coded with chatgpt.
 - Private inherited-descriptor IPC between betterVRAMd and its custom llama.cpp worker.
 - CLI, optional application HTTP API, and browser dashboard.
 - Queued requests, request history and pagination, retries, cooperative cancellation, text SSE streaming, bounded image input, and capability-aware Thinking with separate model-emitted reasoning and final-answer channels.
+- Persistent conversations with managed image attachments, startup reconciliation, rename/delete, and restored chat history.
+- A local document Library for TXT, Markdown, and PDF storage; explicit bounded TXT/Markdown chat attachments are snapshotted into conversation history. PDF extraction and automatic retrieval are not implemented.
+- Persistent user configuration overrides, session-versus-restart-aware Settings, and a schema-driven advanced configuration editor.
+- A permissioned Tools/Plugins descriptor catalog with dormant grants. Catalog entries are metadata only; plugin installation, external connections, and execution are unavailable.
+- An ASCII-oriented CLI with JSON/quiet output, interactive shell history/completion, configuration editing, and per-model load overrides.
 - Image attachments in browser chat and image input through CLI/API. Image-bearing requests are non-streaming.
 
 See the status document and roadmap for validation boundaries. Multimodal image inference after fresh load and repeated SLEEP/WAKE has been demonstrated on the tested Qwen3.5 + matching BF16 mmproj pair. Projector-failure injection, phase-separated MTMD memory measurements, and broader browser acceptance remain pending.
