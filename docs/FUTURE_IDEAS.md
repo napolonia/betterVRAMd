@@ -75,7 +75,7 @@ This is a long-term concept, not a request to add concurrent inference now.
 ## 4. Resource-aware tool orchestration
 
 **Scope:** both  
-**Status:** Idea — not approved
+**Status:** Idea — not approved. The separate WebUI roadmap approves a permissioned catalog/configuration foundation only; it does not approve model-initiated execution or resource-aware orchestration.
 
 Explore allowing an inference model to request supported tools or external services, for example ComfyUI for image generation, while betterVRAMd coordinates scheduling and resource impact. Integration does not require betterVRAMd to own or launch the external application's process.
 
