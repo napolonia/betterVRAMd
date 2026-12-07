@@ -67,6 +67,19 @@ def register_commands(subparsers) -> None:
         default=None,
         help="GPU offload policy for this load: auto, off, max, or a ratio from 0 to 1.",
     )
+    load.add_argument(
+        "--context",
+        dest="context_size",
+        type=int,
+        default=None,
+        help="Context size for this model worker; retained workers keep their original context.",
+    )
+    load.add_argument(
+        "--threads",
+        type=int,
+        default=None,
+        help="CPU thread count for this model worker; retained workers keep their original count.",
+    )
     add_output_options(load, json_output=True)
     load.set_defaults(handler=handle_load)
 
@@ -166,6 +179,8 @@ def handle_load(args, manager=None) -> int:
             loaded = app.load_model(
                 args.name,
                 gpu=getattr(args, "gpu", None),
+                context_size=getattr(args, "context_size", None),
+                threads=getattr(args, "threads", None),
                 force=args.force,
                 progress_callback=progress.update,
             )
