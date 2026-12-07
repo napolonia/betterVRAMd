@@ -1166,3 +1166,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Updated the management-shell welcome panel to list every command available inside the shell, including `version`, `run`, `chat`, and `cache`, which were previously omitted.
 - Added a source regression test to prevent the welcome command summary from drifting away from the registered CLI surface.
 - Validation remains pending under the project validation policy; no local tests or GPU operations were run.
+
+## 2026-12-07 — Expand Monitoring worker diagnostics
+
+- Monitoring now lists each retained worker by registered model name, lifecycle state, process-running/tracked status, sleeping state, and quarantine status.
+- The worker summary now includes the configured retained-sleeping-worker limit, so the pool count has operational context.
+- Added regression assertions for the new fields and status rendering. Validation and browser acceptance remain pending; no model/GPU work was performed.
