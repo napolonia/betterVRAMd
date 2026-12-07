@@ -40,8 +40,8 @@ def test_cli_run_prints_incremental_output(capsys):
 
     assert handle_run(args, app) == 0
     output = capsys.readouterr().out
-    assert "Inference request" in output
-    assert "Response" in output
+    assert "Inference request" not in output
+    assert "Response:" in output
     assert "hello world" in output
     assert len(app.calls) == 1
     assert callable(app.calls[0]["on_token"])
@@ -62,8 +62,10 @@ def test_cli_chat_prints_incremental_output_and_keeps_final_transcript(
 
     assert handle_chat(args, app) == 0
     output = capsys.readouterr().out
-    assert "Assistant" in output
+    assert "Chatting with default model." in output
+    assert "Assistant:" in output
     assert "hello world" in output
+    assert "------------------------------------------------------------------------" not in output
     assert callable(app.calls[0]["on_event"])
     assert app.calls[0]["messages"] == [{"role": "user", "content": "Hi"}]
 
@@ -85,7 +87,7 @@ def test_cli_run_attaches_local_images_without_changing_text_only_arguments(tmp_
 
     assert handle_run(args, app) == 0
     output = capsys.readouterr().out
-    assert "Inference request" in output
+    assert "Inference request" not in output
     assert "hello world" in output
     assert app.calls[0]["messages"][0]["content"][0] == {
         "type": "text",
