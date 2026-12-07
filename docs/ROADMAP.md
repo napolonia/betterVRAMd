@@ -1,4 +1,4 @@
-# Roadmap
+
 
 This is the active implementation and acceptance plan. Current implementation facts and evidence belong in DEVELOPMENT_STATUS.md; dated milestones belong in DEVELOPMENT_LOG.md; speculative ideas belong in FUTURE_IDEAS.md.
 
@@ -352,7 +352,7 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 - Added startup reconciliation for queued/running, terminal, and orphaned turns. The manager skips reconciliation when a lightweight API integration has no conversation database.
 - Persistent turn submission atomically claims the user-message row before scheduler submission, preventing concurrent requests with the same client message ID from launching duplicate inference. A claim interrupted before scheduler linkage is reconciled as an interrupted turn; an SSE client disconnect before inference starts is persisted as cancelled.
 - Added focused tests for restart persistence, ordering, idempotency, CRUD, attachment integrity/ownership, HTTP transport, multimodal history resolution, turn outcomes, and startup reconciliation.
-- On 2026-12-07, the user locally validated the conversation/API/attachment suites: **158 passed in 78.41s**. The user subsequently pulled the failed/cancelled-turn context fix and passed `node --check vramd/web/app.js` plus the Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) suites (**14 Node tests total**). On 2026-12-07, after race-safe conversation restoration landed, the user ran `tests/test_dashboard_feedback.py`, `tests/test_conversation_api.py`, and `tests/test_conversation_attachments.py`: **56 passed in 12.78s**; Python `compileall`, `node --check vramd/web/app.js`, and all 14 Node tests (request history, streaming, Markdown renderer) passed.
+- On 2026-12-07, the user locally validated the conversation/API/attachment suites: **158 passed in 78.41s**. The user subsequently pulled the failed/cancelled-turn context fix and passed `node --check vramd/web/app.js` plus the Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) suites (**14 Node tests total**). On 2026-12-07, after race-safe conversation restoration landed, the user ran `tests/test_dashboard_feedback.py`, `tests/test_conversation_api.py`, and `tests/test_conversation_attachments.py`: **56 passed in 12.78s**; Python `compileall`, `node --check vramd/web/app.js`, and all 14 Node tests (request history, streaming, Markdown renderer) passed. On 2026-12-07, after race-safe conversation restoration landed, the user ran `tests/test_dashboard_feedback.py`, `tests/test_conversation_api.py`, and `tests/test_conversation_attachments.py`: **56 passed in 12.78s**; Python `compileall`, `node --check vramd/web/app.js`, and all 14 Node tests (request history, streaming, Markdown renderer) passed.
 
 **Current implementation: browser persistence bridge and sidebar history are committed; local acceptance is pending.**
 
