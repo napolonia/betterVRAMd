@@ -447,6 +447,8 @@ class VRAMdManager:
         gpu: str | float | None = None,
         *,
         force: bool = False,
+        context_size: int | None = None,
+        threads: int | None = None,
         progress_callback=None,
     ) -> str:
         """Load or wake a model without submitting an inference request."""
@@ -470,6 +472,19 @@ class VRAMdManager:
             if gpu is None:
                 gpu = self.config.gpu_offload
 
+            load_updates = {}
+            if context_size is not None:
+                load_updates["context_size"] = context_size
+            if threads is not None:
+                load_updates["threads"] = threads
+            if load_updates:
+                # Validate per-model launch settings without mutating the
+                # application's global configuration.
+                VRAMdConfig.model_validate({
+                    **self.config.model_dump(mode="python"),
+                    **load_updates,
+                })
+
             report("preparing_gpu", "Releasing the previous active model and checking available resources.")
             # Release the previous worker's GPU weights before measuring the
             # budget used to admit this model.
@@ -480,6 +495,8 @@ class VRAMdManager:
                 "budget": budget,
                 "gpu": gpu,
                 "force": force,
+                "context_size": context_size,
+                "threads": threads,
             }
             if callable(progress_callback):
                 load_options["progress_callback"] = progress_callback
