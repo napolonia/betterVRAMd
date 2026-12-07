@@ -1,3 +1,11 @@
+## 2026-12-07 — Explicit PDF text extraction for Library attachments
+
+- Added an optional `pypdf` dependency in `requirements-pdf.txt` and a dedicated extraction service. PDF input remains capped by the Library's 10 MiB source limit; extraction is limited to 100 pages and 128 KiB of UTF-8 output.
+- Added explicit API extraction at `GET /v1/library/{file_id}/extract`. The browser Library picker now permits TXT, Markdown and PDF attachments, verifies extracted text size and SHA-256, and accounts for extracted text—not compressed PDF file size—against the combined chat budget.
+- The conversation API independently extracts the verified source PDF, treats extracted text as untrusted context, and stores a server-generated text snapshot with its own digest and extraction method. Follow-up turns can use that snapshot after the original Library file is deleted. Client-supplied snapshots remain rejected.
+- Password-protected, malformed, empty and scanned/image-only PDFs are rejected; OCR is not implemented. The pypdf parser runs in-process, so input/page/output bounds are not a hard CPU/memory sandbox for malicious PDFs. The roadmap records subprocess isolation as a possible hardening step.
+- Added unit, API/conversation and dashboard source regression coverage. **No tests, syntax checks, builds or browser validation were run**; all new coverage remains reserved for the user's consolidated validation session. No model or GPU activity occurred.
+
 ## 2026-12-07 — Simplify model list and interactive inference output
 
 - Replaced the full 19-column human-readable model registry table with a focused four-column summary: name, size (MB), state, and default selection. Full metadata remains available through `model info` and `model list --json`.
