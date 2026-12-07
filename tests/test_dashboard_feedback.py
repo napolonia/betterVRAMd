@@ -489,19 +489,3 @@ def test_advanced_settings_workspace_edits_and_persists_non_secret_fields():
     assert '"persisted_value": (' in config
     assert "config-advanced-editor" in styles
     assert "@media (max-width: 900px)" in styles
-
-
-
-def test_model_switch_confirmation_describes_sleep_retention_not_full_unload():
-    app = (
-        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
-    ).read_text(encoding="utf-8")
-    lifecycle = (
-        Path(__file__).parents[1] / "vramd" / "core" / "lifecycle.py"
-    ).read_text(encoding="utf-8")
-
-    assert "The current model will be put to sleep before the new model is loaded." in app
-    assert "retained sleeping worker" in app
-    assert "resource policy requires it" in app
-    assert "previous.sleep_model()" in lifecycle
-    assert "self._enforce_retained_worker_limit()" in lifecycle

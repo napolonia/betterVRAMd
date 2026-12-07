@@ -2400,6 +2400,7 @@
         });
         successMessage = path ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
       } else if (action === "load") {
+        const previousName = latestStatus.active_model;
         renderModelActionProgress(name, "load");
         if (latestStatus.active_model && latestStatus.active_model !== name) {
           if (!window.confirm(
@@ -2413,7 +2414,6 @@
         } finally {
           await stopProgressWatch();
         }
-        const previousName = latestStatus.active_model;
         successMessage = previousName && previousName !== name
           ? "Model " + name + " is loaded and ready. " + previousName
             + " was transitioned out of active use according to lifecycle policy."
