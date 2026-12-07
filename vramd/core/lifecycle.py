@@ -655,11 +655,25 @@ class LifecycleController:
                     and retained_layers > 0
                     and self.layer_selector is not None
                 ):
-                    current_estimate = self.layer_selector.estimator.estimate(
-                        metadata=self.inspect_model(name),
-                        budget=budget,
-                        gpu_layers=retained_layers,
-                    )
+                    selector = self.layer_selector
+                    original_estimator = selector.estimator
+                    if (
+                        effective_context_size is not None
+                        and effective_context_size != original_estimator.context_size
+                    ):
+                        selector.estimator = ModelMemoryEstimator(
+                            context_size=effective_context_size,
+                            parallel_requests=original_estimator.parallel_requests,
+                            safety_margin=original_estimator.safety_margin,
+                        )
+                    try:
+                        current_estimate = selector.estimator.estimate(
+                            metadata=self.inspect_model(name),
+                            budget=budget,
+                            gpu_layers=retained_layers,
+                        )
+                    finally:
+                        selector.estimator = original_estimator
                     if (
                         budget.gpu_allowed
                         and current_estimate.estimated_vram_mb
