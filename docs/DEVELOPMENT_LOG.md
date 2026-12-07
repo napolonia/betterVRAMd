@@ -519,3 +519,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The standalone API entry point now changes SIGINT handling to ignore further Ctrl+C signals once cleanup begins, preventing a second interrupt from aborting API or manager teardown.
 - Added focused entrypoint regression coverage asserting SIGINT is ignored before API and manager cleanup, alongside the existing test that ensures manager cleanup still runs if API shutdown raises.
 - Source and test commits are present on `vmm-sleep-wake`; local validation is pending. This change affects only standalone API shutdown and does not change manager or worker lifecycle policy.
+
+## 2026-12-07 — Repeated-interrupt shutdown protection validated
+
+- The user pulled the SIGINT cleanup protection and ran `tests/test_api_entrypoint.py`, `tests/test_api_server.py`, `tests/test_conversation_api.py`, and `tests/test_conversation_attachments.py`: **157 passed in 75.66s**.
+- Python compileall and `node --check vramd/web/app.js` both passed.
+- The user also started the standalone API and sent two Ctrl+C interrupts. The manager stopped cleanly without a traceback, confirming the additional SIGINT is ignored during teardown.
+- No model was loaded, no inference was run, and no GPU operation occurred.
