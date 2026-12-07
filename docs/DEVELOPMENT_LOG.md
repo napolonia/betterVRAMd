@@ -556,3 +556,23 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - Follow-up hardening: when a persistent turn has been submitted and then fails or is cancelled, the browser now clears its composer-side pending image list. The submitted images are already represented by durable attachment references in the conversation; leaving them queued would silently attach the same files again to the next user turn.
 - The change is committed as `d7e3bd9`; local JavaScript and browser validation are pending. No model load or inference is needed.
+
+
+## 2026-12-07 — Local document Library foundation implemented; validation pending
+
+- Added a standalone managed Library store with SQLite metadata and private
+  local file storage, configured independently at
+  `~/.local/share/vramd/library` by default.
+- Implemented bounded TXT/Markdown/PDF registration, safe generated storage
+  keys, filename and MIME validation, UTF-8 and PDF-signature checks, and
+  SHA-256 verification when reading stored bytes.
+- Added authenticated API routes for upload, paginated listing, metadata,
+  original-content retrieval and deletion. The API does not accept arbitrary
+  local filesystem paths.
+- Replaced the Library placeholder with a browser workspace supporting
+  multi-file upload, metadata listing, text/Markdown preview, download and
+  deletion.
+- The stored documents remain opaque. No text extraction, PDF parsing,
+  indexing, embedding, retrieval or inference-context integration was added.
+- Consolidated local validation and browser acceptance are pending. No model
+  was loaded and no GPU/inference operation was performed.
