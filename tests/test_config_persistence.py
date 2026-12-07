@@ -1,8 +1,6 @@
 """Tests for private, persistent user configuration overrides."""
 
 import json
-import os
-
 import pytest
 
 import vramd.core.config as config_module
@@ -24,12 +22,12 @@ def test_persistent_overrides_are_loaded_before_environment(monkeypatch, tmp_pat
         "model_directory": str(tmp_path / "user-models"),
     }, override)
 
-    loaded = load_config()
+    loaded = load_config(base)
     assert loaded.max_vram_mb == 2400
     assert loaded.model_directory == tmp_path / "user-models"
 
     monkeypatch.setenv("VRAMD_MAX_VRAM_MB", "3000")
-    assert load_config().max_vram_mb == 3000
+    assert load_config(base).max_vram_mb == 3000
 
 
 def test_persistent_overrides_merge_without_losing_existing_values(tmp_path):
