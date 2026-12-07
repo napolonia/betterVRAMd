@@ -2083,6 +2083,17 @@ class BetterVRAMdAPI:
                 content,
                 client_message_id=client_message_id,
             )
+            claim_id = f"pending:{uuid.uuid4().hex}"
+            claimed_message = database.claim_message_for_request(
+                conversation_id,
+                user_message["id"],
+                claim_id,
+            )
+            if claimed_message is None:
+                raise ApiRequestError(
+                    409, "This conversation turn is already being submitted."
+                )
+            user_message = claimed_message
         except ApiRequestError:
             raise
         except ConversationNotFoundError as exc:
@@ -2093,7 +2104,8 @@ class BetterVRAMdAPI:
             "database": database,
             "user_message": user_message,
             "client_message_id": client_message_id,
-            "request_id": None,
+            "claim_id": claim_id,
+            "request_id": claim_id,
         }
 
     @staticmethod
@@ -2102,12 +2114,13 @@ class BetterVRAMdAPI:
     ) -> None:
         if turn is None:
             return
-        turn["request_id"] = request_id
         turn["database"].link_message_to_request(
             turn["user_message"]["conversation_id"],
             turn["user_message"]["id"],
             request_id,
+            expected_request_id=turn["claim_id"],
         )
+        turn["request_id"] = request_id
 
     def _finish_persistent_conversation_turn(
         self,
