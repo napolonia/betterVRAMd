@@ -960,7 +960,6 @@
     }));
     const selectedName = picker.value || (
       latestStatus.active_model
-      || status.active_model
       || records.find((item) => item.is_default)?.name
       || latestStatus.default_model
       || ""
