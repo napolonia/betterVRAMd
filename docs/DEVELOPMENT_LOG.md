@@ -934,3 +934,14 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The test uses temporary placeholder GGUF files and a GPU-disabled manager;
   it does not start monitors or workers and does not load model weights.
 - Automated execution remains deferred to the consolidated validation session.
+
+
+## 2026-12-07 — Harden interactive shell history permissions
+
+- Ensured an existing shell history file is restricted to owner-only access
+  before readline loads it.
+- Missing history files are created with mode 0600; the containing state
+  directory remains mode 0700.
+- Added tests for both first-run creation and tightening permissions on an
+  existing history file.
+- No tests or compilation were run; validation remains consolidated.
