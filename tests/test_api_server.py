@@ -389,7 +389,7 @@ def test_resource_model_queue_and_config_endpoints(api_server):
     assert queue["worker_error_at"] == 123.0
     assert request_json(base + "/v1/requests")[1]["data"] == []
     config = request_json(base + "/v1/config")[1]
-    assert "api_api_key_file" not in config
+    assert config["api_api_key_file"] == "/private/key"
     assert "server_api_key_file" not in config
 
 
@@ -1387,9 +1387,9 @@ def test_config_schema_covers_non_secret_fields_and_marks_runtime_editability(ap
     assert status == 200
     fields = payload["data"]
     names = {field["name"] for field in fields}
-    expected = set(VRAMdConfig.model_fields) - {"api_api_key_file"}
+    expected = set(VRAMdConfig.model_fields)
     assert names == expected
-    assert "api_api_key_file" not in names
+    assert "api_api_key_file" in names
     assert {field["name"] for field in fields if field["editable"]} == CONFIG_RUNTIME_EDITABLE_FIELDS
     assert all(field["group"] and field["label"] and field["disposition"] for field in fields)
     assert all("default" in field and isinstance(field["constraints"], dict) for field in fields)
@@ -1398,6 +1398,7 @@ def test_config_schema_covers_non_secret_fields_and_marks_runtime_editability(ap
     assert defaults["supported_formats"] == ["gguf"]
     assert isinstance(defaults["model_directory"], str)
     assert defaults["llama_fit_params"] is None
+    assert defaults["api_api_key_file"] is None
     assert all(field["disposition"] == "session_only" for field in fields if field["editable"])
     assert all(field["disposition"] in {"restart_required", "internal"} for field in fields if not field["editable"])
 

@@ -488,6 +488,7 @@ def test_advanced_settings_workspace_edits_and_persists_non_secret_fields():
     assert '"/v1/config/persist/reset"' in app
     assert 'if (field.disposition !== "internal")' in app
     assert "_CONFIG_HIDDEN_FIELDS" in config
+    assert 'if name == "api_api_key_file":' in config
     assert "get_config_field_inventory" in config
     assert "Editable in advanced Settings" in config
     assert '"persisted_value": (' in config

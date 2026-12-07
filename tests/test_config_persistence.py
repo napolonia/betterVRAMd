@@ -101,11 +101,11 @@ def test_override_reader_rejects_symbolic_links(tmp_path):
         config_module._read_user_config_overrides(link)
 
 
-def test_persistent_field_allowlist_excludes_internal_and_secret_fields():
+def test_persistent_field_allowlist_excludes_internal_fields_but_allows_token_file_path():
     assert "max_vram_mb" in config_module._CONFIG_PERSISTENT_FIELDS
     assert "project_root" not in config_module._CONFIG_PERSISTENT_FIELDS
     assert "app_name" not in config_module._CONFIG_PERSISTENT_FIELDS
-    assert "api_api_key_file" not in config_module._CONFIG_PERSISTENT_FIELDS
+    assert "api_api_key_file" in config_module._CONFIG_PERSISTENT_FIELDS
 
 
 
@@ -157,7 +157,11 @@ def test_reset_rejects_empty_or_internal_field_selection(tmp_path):
 def test_config_inventory_marks_only_saved_persistent_overrides(monkeypatch, tmp_path):
     path = tmp_path / "config-overrides.json"
     monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", path)
-    save_user_config_overrides({"threads": 8, "api_port": 9000}, path)
+    save_user_config_overrides({
+        "threads": 8,
+        "api_port": 9000,
+        "api_api_key_file": str(tmp_path / "api-key"),
+    }, path)
 
     inventory = {
         field["name"]: field
@@ -168,3 +172,6 @@ def test_config_inventory_marks_only_saved_persistent_overrides(monkeypatch, tmp
     assert inventory["api_port"]["persisted"] is True
     assert inventory["max_vram_mb"]["persisted"] is False
     assert inventory["project_root"]["persisted"] is False
+    assert inventory["api_api_key_file"]["persisted"] is True
+    assert inventory["api_api_key_file"]["persisted_value"] == str(tmp_path / "api-key")
+    assert "token contents are never returned or rendered" in inventory["api_api_key_file"]["description"]
