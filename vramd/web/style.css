@@ -628,3 +628,16 @@ footer { max-width: 1160px; margin: 0 auto; }
 .library-preview pre { max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #d7e1ed; font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .library-file-name { font-weight: 650; overflow-wrap: anywhere; }
 .library-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+
+/* Read-only inventory for advanced configuration fields. */
+.advanced-config-panel details { display: grid; gap: 12px; }
+.advanced-config-panel summary { cursor: pointer; color: var(--text); font-weight: 650; }
+.config-advanced-list { display: grid; gap: 18px; padding-top: 12px; }
+.config-advanced-group { display: grid; gap: 8px; }
+.config-advanced-group h3 { margin: 0; padding-bottom: 7px; border-bottom: 1px solid var(--line); color: #aab8c8; font-size: 11px; letter-spacing: .04em; }
+.config-advanced-row { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(140px, 1fr) auto; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.config-advanced-value { overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+@media (max-width: 720px) {
+  .config-advanced-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
