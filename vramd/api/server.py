@@ -739,7 +739,7 @@ class BetterVRAMdAPI:
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
                 conversation_turn = (
-                    owner._prepare_streamed_conversation_turn(payload)
+                    owner._prepare_persistent_conversation_turn(payload)
                     if is_chat else None
                 )
 
@@ -772,7 +772,7 @@ class BetterVRAMdAPI:
                 def request_started(request_id: int) -> None:
                     state["request_id"] = request_id
                     if conversation_turn is not None:
-                        owner._link_streamed_conversation_request(
+                        owner._link_persistent_conversation_request(
                             conversation_turn, request_id
                         )
                     if state["disconnected"]:
@@ -872,7 +872,7 @@ class BetterVRAMdAPI:
                         run_options["prompt"] = prompt
                     run_options["on_request_started"] = request_started
                     result = owner.manager.run(**run_options)
-                    owner._finish_streamed_conversation_turn(
+                    owner._finish_persistent_conversation_turn(
                         conversation_turn, status="completed", result=result
                     )
                     if not state["disconnected"]:
@@ -897,7 +897,7 @@ class BetterVRAMdAPI:
                         })
                         write_done()
                 except InferenceCancelledError as exc:
-                    owner._finish_streamed_conversation_turn(
+                    owner._finish_persistent_conversation_turn(
                         conversation_turn,
                         status="cancelled",
                         error=str(exc),
@@ -916,7 +916,7 @@ class BetterVRAMdAPI:
                         }})
                         write_done()
                 except Exception as exc:
-                    owner._finish_streamed_conversation_turn(
+                    owner._finish_persistent_conversation_turn(
                         conversation_turn,
                         status="failed",
                         error="Inference request failed.",
@@ -1703,13 +1703,13 @@ class BetterVRAMdAPI:
                             payload.get("messages"),
                             image_directory=Path(image_directory),
                         )
-                        conversation_turn = owner._prepare_streamed_conversation_turn(
+                        conversation_turn = owner._prepare_persistent_conversation_turn(
                             payload
                         )
                         run_options = dict(options)
                         if conversation_turn is not None:
                             run_options["on_request_started"] = (
-                                lambda request_id: owner._link_streamed_conversation_request(
+                                lambda request_id: owner._link_persistent_conversation_request(
                                     conversation_turn, request_id
                                 )
                             )
@@ -1720,13 +1720,13 @@ class BetterVRAMdAPI:
                                 **run_options,
                             )
                         except Exception:
-                            owner._finish_streamed_conversation_turn(
+                            owner._finish_persistent_conversation_turn(
                                 conversation_turn,
                                 status="failed",
                                 error="Inference request failed.",
                             )
                             raise
-                        owner._finish_streamed_conversation_turn(
+                        owner._finish_persistent_conversation_turn(
                             conversation_turn, status="completed", result=result
                         )
                 else:
@@ -1937,7 +1937,7 @@ class BetterVRAMdAPI:
             raise
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
-    def _prepare_streamed_conversation_turn(
+    def _prepare_persistent_conversation_turn(
         self, payload: dict[str, Any]
     ) -> dict[str, Any] | None:
         """Validate and durably append the user message for a streamed turn."""
@@ -2023,7 +2023,7 @@ class BetterVRAMdAPI:
         }
 
     @staticmethod
-    def _link_streamed_conversation_request(
+    def _link_persistent_conversation_request(
         turn: dict[str, Any] | None, request_id: int
     ) -> None:
         if turn is None:
@@ -2035,7 +2035,7 @@ class BetterVRAMdAPI:
             request_id,
         )
 
-    def _finish_streamed_conversation_turn(
+    def _finish_persistent_conversation_turn(
         self,
         turn: dict[str, Any] | None,
         *,
