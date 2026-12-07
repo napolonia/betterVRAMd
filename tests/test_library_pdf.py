@@ -12,7 +12,7 @@ from vramd.db.pdf import (
 def _install_reader(monkeypatch, pages, *, encrypted=False):
     class Reader:
         def __init__(self, stream, strict=True):
-            assert strict is True
+            assert strict is False
             assert stream.read(5) == b"%PDF-"
             self.pages = pages
             self.is_encrypted = encrypted
