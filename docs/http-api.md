@@ -78,7 +78,8 @@ are limited to 24 MiB to accommodate bounded base64 image requests.
 | POST | `/v1/completions` | Synchronous plain-prompt completion |
 | POST | `/v1/chat/completions` | Synchronous structured chat completion |
 | GET | `/v1/config` | Active configuration, with API/backend key-file paths redacted |
-| PATCH | `/v1/config` | Apply allowlisted session-only runtime settings; requires no active worker/model or queued requests |\n| POST | `/v1/config/persist` | Atomically save validated user-level configuration overrides; restart required |
+| PATCH | `/v1/config` | Apply allowlisted session-only runtime settings; requires no active worker/model or queued requests |
+| POST | `/v1/config/persist` | Atomically save validated user-level configuration overrides; restart required |
 
 Configuration PATCH accepts only `gpu_offload`, `context_size`, `threads`,
 `max_vram_mb`, `minimum_free_vram_mb`, `max_ram_mb`, `memory_reserve_mb`,
