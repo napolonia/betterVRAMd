@@ -1075,3 +1075,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The list includes an explicit cancel option. Invalid entries are re-prompted; EOF and cancellation stop safely without loading a model.
 - JSON and non-interactive invocations do not prompt, preserving scriptability and returning the existing ambiguity guidance.
 - Added regression coverage for selection, cancellation, and JSON non-interactive behavior. Tests remain deferred to the consolidated validation session.
+
+
+## 2026-12-07 — Improve WebUI lifecycle failure guidance
+
+- Model load, unload, and retained-worker recovery failures now remain visible in the model details panel with operation-specific headings, normalized error text, and recovery guidance.
+- Load failures explain that registration is preserved and direct the user to check worker state before retrying. Recovery failures explain that registration remains intact and cleanup state should be refreshed before another attempt.
+- Successful unload/recovery clears stale lifecycle failure details. Added source regression coverage for all three failure paths. Browser and automated validation remain deferred to the consolidated session.
