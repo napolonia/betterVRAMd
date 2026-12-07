@@ -395,6 +395,18 @@ inference is needed.
   Settings controls in the browser. Local validation is pending.
 
 
+### CLI configuration and per-load controls — source implementation underway
+
+- Added interactive-shell configuration commands: `config list`, `config set`,
+  `config save`, and `config reset`. Session-editable values use the
+  manager's validated runtime update path; persistent overrides use the
+  existing private atomic override store and clearly report restart scope.
+- Added `model load --gpu auto|off|max|RATIO` so placement policy can be
+  selected for an individual load without changing the global default.
+- Remaining: add and validate per-load context/thread overrides with retained
+  worker semantics, then complete consolidated CLI acceptance. Focused tests
+  have been added but are not run yet.
+
 ## Priority 9 — First-class ASCII-oriented CLI experience
 
 **In progress; shared output foundation implemented, local validation deferred to the consolidated test session.** The CLI is a first-class product interface alongside the WebUI, not merely a backend launcher or a test harness. Both interfaces must expose the same supported backend capabilities while using interaction patterns appropriate to terminals and browsers.
