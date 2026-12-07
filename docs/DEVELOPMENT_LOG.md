@@ -1023,3 +1023,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Changed the browser state to keep the selected request independently for each list. Refreshing either view now restores only that view's expanded request and cannot implicitly open or close the same request in the other view.
 - Extended the existing source regression test to cover both list renderers and their independent selection state.
 - Tests and browser acceptance remain deferred to the consolidated validation session. No model or GPU operation was performed.
+
+
+## 2026-12-07 — Improve CLI command-group help
+
+- Running a command group without a subcommand (for example, `vramd model` or `vramd config`) previously fell back to the top-level help, which did not explain the commands available inside that group.
+- The parser now retains the most specific parser for incomplete command groups and displays that parser's help without starting the manager.
+- Added regression coverage for the model and config command groups.
+- Tests remain deferred to the consolidated validation session.
