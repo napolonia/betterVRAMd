@@ -804,5 +804,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   configuration foundation is approved; model-initiated tool execution and
   resource-aware orchestration remain an unapproved future design, consistent
   with `docs/FUTURE_IDEAS.md`.
+- Created merge commit `a944257f695531c91788681e8ca3a13206eb9239` with the
+  reconciled `vmm-sleep-wake` tree and the `main` head as its second parent.
+  The branch now contains the three main-only commits in its ancestry; the
+  resolved branch tree retains the newer implementation and documentation.
 - No source code was merged from `main`, no branch ref was force-moved, and no
   local machine/Commander operation was performed.
