@@ -265,4 +265,4 @@ def test_cli_run_quiet_suppresses_banner_but_preserves_answer(capsys):
     assert "Inference request" not in output
     assert "Response:" in output
     assert "hello world" in output
-    assert output.endswith("\\n")
+    assert output.endswith("\n")
