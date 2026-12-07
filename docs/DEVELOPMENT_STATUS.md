@@ -585,3 +585,19 @@ Focused core/API/UI tests are added but have not yet been run locally.
   Tests and compilation remain deferred to the consolidated validation
   session. No plugin code is imported or executed, and no external service,
   model, or GPU is used.
+
+
+### Interactive CLI configuration and per-load GPU policy — implementation — 2026-12-07
+
+- Added `config list` to show current values, saved-override status, and
+  whether each setting is session-editable or restart-required.
+- Added `config set NAME VALUE` for validated session-only settings,
+  `config set NAME VALUE --persist` for future-launch overrides,
+  `config save NAME...` to persist current values, and
+  `config reset NAME...` to remove saved overrides.
+- Added `model load NAME --gpu auto|off|max|RATIO` for a load-specific
+  placement policy. Omission retains the configured global GPU policy.
+- Added CLI parser/handler regression tests. Tests and compilation remain
+  deferred to the consolidated validation session. Per-load context and
+  thread overrides remain to be implemented; no GPU or model operations were
+  performed.
