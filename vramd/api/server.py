@@ -49,6 +49,7 @@ from vramd.inference.media import (
     ImageInputError,
     load_image,
 )
+from vramd.plugins import PluginCatalog, PluginCatalogError
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
@@ -604,6 +605,7 @@ class BetterVRAMdAPI:
     ):
         self.manager = manager
         self.config = config or manager.config
+        self.plugin_catalog = PluginCatalog()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -1394,6 +1396,12 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.discover_models(directory=directory),
                     )
                     return {"data": discovered}
+                if path == "/v1/plugins":
+                    try:
+                        return self.plugin_catalog.list_plugins()
+                    except PluginCatalogError as exc:
+                        logger.exception("Plugin catalog read failed")
+                        raise ApiRequestError(500, str(exc), "plugin_catalog_unavailable") from exc
                 if path == "/v1/queue":
                     queue = self._manager_operation(
                         "scheduler_status_failed", owner.manager.get_queue_status,
@@ -1499,6 +1507,14 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins":
+                    try:
+                        return {"data": self.plugin_catalog.add_plugin(payload)}
+                    except PluginCatalogError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except OSError as exc:
+                        logger.exception("Plugin catalog write failed")
+                        raise ApiRequestError(500, "Unable to save the plugin catalog.", "plugin_catalog_write_failed") from exc
                 if path == "/v1/config/persist/reset":
                     if set(payload) != {"settings"} or not isinstance(payload.get("settings"), list):
                         raise ApiRequestError(
@@ -2026,6 +2042,19 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _patch(self, path: str, payload: dict[str, Any]) -> Any:
+                if path.startswith("/v1/plugins/"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):])
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        return {"data": self.plugin_catalog.update_plugin(plugin_id, payload)}
+                    except KeyError as exc:
+                        raise ApiRequestError(404, "Plugin catalog entry not found.") from exc
+                    except PluginCatalogError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except OSError as exc:
+                        logger.exception("Plugin catalog update failed")
+                        raise ApiRequestError(500, "Unable to save plugin permissions.", "plugin_catalog_write_failed") from exc
                 if path.startswith("/v1/conversations/"):
                     conversation_id = unquote(path[len("/v1/conversations/"):])
                     if not conversation_id or "/" in conversation_id:
@@ -2074,6 +2103,20 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str) -> Any:
+                if path.startswith("/v1/plugins/"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):])
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        deleted = self.plugin_catalog.delete_plugin(plugin_id)
+                    except PluginCatalogError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except OSError as exc:
+                        logger.exception("Plugin catalog deletion failed")
+                        raise ApiRequestError(500, "Unable to update the plugin catalog.", "plugin_catalog_write_failed") from exc
+                    if not deleted:
+                        raise ApiRequestError(404, "Plugin catalog entry not found.")
+                    return {"deleted_plugin": plugin_id}
                 if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
                     if not file_id or "/" in file_id:
