@@ -1059,3 +1059,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Removed the duplicate GPU policy parser from `model` and reused the shared `parse_gpu_policy` implementation already used by resource estimates.
 - Model load and resource estimate now share identical accepted values, range checks, and argument errors.
 - Added regression coverage for out-of-range ratios in both command groups. Validation remains deferred to the consolidated session.
+
+
+## 2026-12-07 — Improve model-name resolution in the CLI
+
+- Model loading now accepts a unique case-insensitive prefix of a registered model name, so a short input such as `qwen` can resolve to its sole matching registration.
+- Ambiguous prefixes fail safely and list only the matching model names. Unknown names list registered choices, or explain how to register the first model when the registry is empty.
+- Exact registered names continue to take precedence, and GGUF file-path loading remains supported.
+- Added focused regression coverage for unique prefixes, exact-name precedence, ambiguity, and unknown-name guidance. Tests remain deferred to the consolidated validation session.
