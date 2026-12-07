@@ -364,3 +364,11 @@ def test_message_submission_claim_cannot_overwrite_another_request(tmp_path: Pat
             expected_request_id="pending:second",
         )
     assert database.get_conversation(conversation["id"])["messages"][0]["request_id"] == "pending:first"
+
+
+def test_link_message_to_request_preserves_missing_message_error(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+
+    with pytest.raises(ConversationNotFoundError, match="message not found"):
+        database.link_message_to_request(conversation["id"], "missing", 123)
