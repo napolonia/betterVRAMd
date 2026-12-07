@@ -130,20 +130,218 @@
 
   function initializeNavigation() {
     document.querySelectorAll("[data-view-target]").forEach((button) => {
-      button.addEventListener("click", () => activateView(button.dataset.viewTarget));
+      button.addEventListener("click", () => {\n        activateView(button.dataset.viewTarget);\n        if (button.dataset.viewTarget === "library") refreshLibrary();\n      });
     });
     let initialView = "chat";
     try {
       const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
       if (VALID_VIEWS.has(stored)) initialView = stored;
     } catch { /* Use Chat as the safe default. */ }
-    activateView(initialView, false);
+    activateView(initialView, false);\n    if (initialView === "library") refreshLibrary();
     if (window.matchMedia("(max-width: 760px)").matches) {
       byId("sidebar-toggle").setAttribute("aria-expanded", "false");
     }
   }
 
   const byId = (id) => document.getElementById(id);
+
+  let libraryRows = [];
+
+  function librarySize(bytes) {
+    const value = Number(bytes) || 0;
+    return value >= 1024 * 1024
+      ? (value / (1024 * 1024)).toFixed(2) + " MiB"
+      : (value / 1024).toFixed(1) + " KiB";
+  }
+
+  function renderLibraryFiles() {
+    const body = byId("library-files-body");
+    body.replaceChildren();
+    if (!libraryRows.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.className = "empty";
+      cell.textContent = "Your Library is empty. Add a TXT, Markdown or PDF document above.";
+      row.append(cell);
+      body.append(row);
+      return;
+    }
+    for (const file of libraryRows) {
+      const row = document.createElement("tr");
+      const name = document.createElement("td");
+      name.className = "library-file-name";
+      name.textContent = file.filename;
+      const type = document.createElement("td");
+      type.textContent = file.extension.toUpperCase().replace(".", "");
+      const size = document.createElement("td");
+      size.textContent = librarySize(file.size_bytes);
+      const added = document.createElement("td");
+      added.textContent = new Date(Number(file.created_at) * 1000).toLocaleString();
+      const actions = document.createElement("td");
+      const group = document.createElement("div");
+      group.className = "library-actions";
+      if (file.mime_type !== "application/pdf") {
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "button quiet compact-button";
+        preview.textContent = "Preview";
+        preview.dataset.libraryPreview = file.id;
+        group.append(preview);
+      }
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "button secondary compact-button";
+      download.textContent = "Download";
+      download.dataset.libraryDownload = file.id;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button danger compact-button";
+      remove.textContent = "Delete";
+      remove.dataset.libraryDelete = file.id;
+      group.append(download, remove);
+      actions.append(group);
+      row.append(name, type, size, added, actions);
+      body.append(row);
+    }
+  }
+
+  async function refreshLibrary() {
+    const status = byId("library-status");
+    status.textContent = "Loading Library…";
+    try {
+      const result = await api("/v1/library?limit=200&offset=0");
+      libraryRows = Array.isArray(result.data) ? result.data : [];
+      renderLibraryFiles();
+      const total = Number(result.pagination?.total ?? libraryRows.length);
+      status.textContent = total + " document" + (total === 1 ? "" : "s")
+        + " stored locally. Documents are not automatically indexed or sent to inference.";
+    } catch (error) {
+      status.textContent = "Could not load Library: " + formatError(error);
+    }
+  }
+
+  function readLibraryFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read " + file.name + "."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function fetchLibraryContent(fileId) {
+    const headers = {};
+    if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
+    const response = await fetch("/v1/library/" + encodeURIComponent(fileId) + "/content", {headers});
+    if (!response.ok) {
+      let message = "Could not retrieve Library file (HTTP " + response.status + ").";
+      try {
+        const payload = await response.json();
+        message = payload?.error?.message || message;
+      } catch {}
+      throw new Error(message);
+    }
+    return response;
+  }
+
+  async function downloadLibraryFile(fileId) {
+    const file = libraryRows.find((item) => item.id === fileId);
+    if (!file) return;
+    const response = await fetchLibraryContent(fileId);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function previewLibraryFile(fileId) {
+    const file = libraryRows.find((item) => item.id === fileId);
+    if (!file || file.mime_type === "application/pdf") return;
+    const response = await fetchLibraryContent(fileId);
+    const text = await response.text();
+    byId("library-preview-title").textContent = file.filename;
+    byId("library-preview-content").textContent = text;
+    byId("library-preview").hidden = false;
+    byId("library-preview").scrollIntoView({behavior: "smooth", block: "nearest"});
+  }
+
+  byId("library-refresh").addEventListener("click", refreshLibrary);
+  byId("library-preview-close").addEventListener("click", () => {
+    byId("library-preview").hidden = true;
+    byId("library-preview-content").textContent = "";
+  });
+  byId("library-files-body").addEventListener("click", async (event) => {
+    const preview = event.target.closest("button[data-library-preview]");
+    const download = event.target.closest("button[data-library-download]");
+    const remove = event.target.closest("button[data-library-delete]");
+    try {
+      if (preview) await previewLibraryFile(preview.dataset.libraryPreview);
+      else if (download) await downloadLibraryFile(download.dataset.libraryDownload);
+      else if (remove) {
+        const file = libraryRows.find((item) => item.id === remove.dataset.libraryDelete);
+        if (!file || !window.confirm("Delete " + file.filename + " from the Library?")) return;
+        await api("/v1/library/" + encodeURIComponent(file.id), {method: "DELETE"});
+        byId("library-preview").hidden = true;
+        await refreshLibrary();
+      }
+    } catch (error) {
+      notice("Library action failed: " + formatError(error));
+    }
+  });
+  byId("library-upload-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = byId("library-file-input");
+    const files = Array.from(input.files || []);
+    if (!files.length) {
+      notice("Choose at least one document to add.");
+      return;
+    }
+    const button = byId("library-upload");
+    button.disabled = true;
+    button.textContent = "Adding…";
+    let added = 0;
+    try {
+      for (const file of files) {
+        if (!file.size || file.size > 10 * 1024 * 1024) {
+          throw new Error(file.name + " must be between 1 byte and 10 MiB.");
+        }
+        const extension = file.name.split(".").pop().toLowerCase();
+        const types = {
+          txt: "text/plain", md: "text/markdown",
+          markdown: "text/markdown", pdf: "application/pdf",
+        };
+        const mimeType = types[extension];
+        if (!mimeType) throw new Error(file.name + " is not a supported TXT, Markdown or PDF file.");
+        const dataUrl = await readLibraryFile(file);
+        const separator = dataUrl.indexOf(",");
+        if (separator < 0) throw new Error("Could not encode " + file.name + ".");
+        await api("/v1/library", {
+          method: "POST",
+          body: JSON.stringify({
+            filename: file.name,
+            mime_type: mimeType,
+            data_base64: dataUrl.slice(separator + 1),
+          }),
+        });
+        added += 1;
+      }
+      input.value = "";
+      notice(added + " document" + (added === 1 ? "" : "s") + " added to the Library.");
+      await refreshLibrary();
+    } catch (error) {
+      notice("Library upload stopped after " + added + " file(s): " + formatError(error));
+      await refreshLibrary();
+    } finally {
+      button.disabled = false;
+      button.textContent = "Add to Library";
+    }
+  });
 
   function resizeChatInput() {
     const input = byId("chat-input");
