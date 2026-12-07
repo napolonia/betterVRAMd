@@ -925,3 +925,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   operation, reports the all-resource scope, and keeps every model registered.
 - Updated help text and added a JSON output regression test.
 - No tests, compilation, model loading, or GPU operations were performed.
+
+
+## 2026-12-07 — Add manager-level projector persistence integration coverage
+
+- Added a public-API integration test for projector association persistence
+  across manager reconstruction, backed by the real on-disk model registry.
+- The test uses temporary placeholder GGUF files and a GPU-disabled manager;
+  it does not start monitors or workers and does not load model weights.
+- Automated execution remains deferred to the consolidated validation session.
