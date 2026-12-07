@@ -324,6 +324,10 @@
         <details id="config-advanced">
           <summary>Advanced and service configuration</summary>
           <p class="muted compact">Read-only inventory of every non-secret setting. Session-editable values are listed separately above; user-managed values can be persisted through the configuration API or TOML and require an application restart, while internal values are managed by betterVRAMd.</p>
+          <div class="config-persist-actions">
+            <button id="config-persist-save" class="button secondary" type="button">Save current settings for future launches</button>
+            <small id="config-persist-status" class="muted" role="status" aria-live="polite">Persistent settings are separate from session Apply and require an application restart.</small>
+          </div>
           <div id="config-advanced-list" class="config-advanced-list">
             <p class="muted compact">Loading configuration inventory…</p>
           </div>
