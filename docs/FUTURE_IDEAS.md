@@ -39,7 +39,6 @@ Current baseline remains model-weight SLEEP 2.0 with context/KV/compute recreati
 Explore coordinated model roles such as reasoning/planning and acting/execution, with multiple registered models available without simultaneous VRAM residency.
 
 Current implementation already supports a bounded pool of retained sleeping workers. Future exploration is broader:
-
 - Model-role routing and handoff.
 - RAM-aware residency and eviction under memory pressure.
 - Priority/fairness between models and tasks.
@@ -121,27 +120,29 @@ The current multimodal sleep implementation destroys MTMD state and reloads the 
 
 This would require complete ownership discovery for projector weights, embedded audio-generation models, MTMD schedulers, compute buffers, streams, and per-sequence state. Do not simply extend main-model VMM enumeration or remove lifecycle guards without a complete transaction and tests.
 
-## 7. Bounded thinking budget with reserved answer capacity
+## 7. Promoted — bounded thinking budget with reserved answer capacity
 
 **Scope:** betterVRAMd and the llama.cpp inference contract  
-**Status:** Idea — recorded from user feedback; not yet approved for implementation
+**Status:** Promoted to approved implementation scope; tracked as Priority 0 in ROADMAP.md
 
-Explore an optional per-request or per-model maximum budget for model-emitted thinking/reasoning, with an explicit reserve for the final answer.
+The user approved prioritizing this after identifying a Chat failure mode in which Thinking/reasoning can consume the available context or generation capacity before a final answer is produced. The resulting incomplete inference was treated as a failure and could leave the existing conversation unable to accept further prompts.
 
-Desired behavior:
+Implementation requirements:
 - Bound the number of generated reasoning tokens independently of the overall context window.
 - Preserve a configurable minimum answer budget so reasoning cannot consume the entire generation allowance.
 - Stop or transition out of the thinking phase cleanly when its budget is reached, then allow final-answer generation where the model/template supports that distinction.
-- Keep the total context and max_tokens limits authoritative; the thinking cap must not increase the overall generation budget.
+- Keep the total context and `max_tokens` limits authoritative; the thinking cap must not increase the overall generation budget.
 - Expose the limit clearly in Chat and retain it with request metadata/history.
+- Treat reasoning-only/context-exhausted output as an incomplete, recoverable turn rather than closing or poisoning the conversation.
+- Preserve partial reasoning/output and define whether incomplete assistant turns are included in subsequent model context.
 
-Research questions:
+Research and implementation questions:
 - Can the active chat template and llama.cpp response format enforce a separate reasoning budget, or would this require a two-phase generation strategy?
 - How can a transition to final answer be requested without relying on model-specific hidden tokens or unsafe prompt assumptions?
 - What should happen when a model emits no explicit reasoning channel or cannot switch thinking mode?
 - How should streaming, cancellation, token accounting and context trimming behave at the boundary?
 
-A token cap alone may simply truncate generation before an answer. Do not implement this as a naive max_tokens reduction; the design must preserve a path to the final answer.
+A token cap alone may simply truncate generation before an answer. Do not implement this as a naive `max_tokens` reduction; the design must preserve a path to the final answer.
 
 ## 8. Promoted idea — safe retained wake preflight
 
