@@ -563,8 +563,11 @@ class LifecycleController:
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
+            worker_config = (
+                getattr(worker, "config", self.config)
+                if worker is not None else self.config
+            )
             if worker is not None and worker.is_running:
-                worker_config = worker.config
                 if context_size is not None and context_size != worker_config.context_size:
                     raise RuntimeError(
                         f"Model '{name}' is retained with context_size={worker_config.context_size}; "
@@ -576,9 +579,10 @@ class LifecycleController:
                         "unload it before changing its thread count."
                     )
             effective_context_size = (
-                worker.config.context_size
-                if worker is not None and worker.is_running
-                else context_size
+                worker_config.context_size if worker is not None else context_size
+            )
+            effective_threads = (
+                worker_config.threads if worker is not None else threads
             )
 
             # The manager normally performs this before taking its resource
@@ -705,8 +709,8 @@ class LifecycleController:
                     "name": name,
                     "budget": budget,
                     "gpu": gpu,
-                    "context_size": context_size,
-                    "threads": threads,
+                    "context_size": effective_context_size,
+                    "threads": effective_threads,
                 }
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
