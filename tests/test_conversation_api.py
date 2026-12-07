@@ -575,3 +575,51 @@ def test_streamed_conversation_turn_rejects_replayed_client_message_id(conversat
     saved = manager.conversation_database.get_conversation(conversation_id)["messages"]
     assert len(saved) == 2
     assert len(manager.submitted) == 0
+
+def test_non_streaming_multimodal_conversation_turn_persists_attachment_reference(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    status, uploaded = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+    assert status == 200
+    attachment = uploaded["data"]
+    content = [
+        {"type": "text", "text": "Describe this image"},
+        {
+            "type": "image_attachment",
+            "attachment_id": attachment["id"],
+            "mime_type": attachment["mime_type"],
+            "size_bytes": attachment["size_bytes"],
+            "sha256": attachment["sha256"],
+        },
+    ]
+    payload = {
+        "model": "test-model",
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Describe this image"},
+                {"type": "image_url", "image_url": {"url": _png_data_url()}},
+            ],
+        }],
+        "stream": False,
+        "conversation_id": conversation_id,
+        "client_message_id": "image-turn-1",
+        "conversation_content": content,
+    }
+    status, result = call(
+        base, "/v1/chat/completions", method="POST", payload=payload
+    )
+    assert status == 200
+    assert result["choices"][0]["message"]["content"] == "persisted answer"
+    saved = manager.conversation_database.get_conversation(conversation_id)["messages"]
+    assert [message["role"] for message in saved] == ["user", "assistant"]
+    assert saved[0]["content"] == content
+    assert saved[0]["request_id"] == "200"
+    assert saved[1]["content"] == "persisted answer"
+    assert saved[1]["request_id"] == "200"
