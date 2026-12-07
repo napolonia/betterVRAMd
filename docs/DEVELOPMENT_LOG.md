@@ -550,3 +550,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Requests rejected before persistent turn submission still restore the prior in-memory history.
 - The user pulled commit `1e76daa` and ran `node --check vramd/web/app.js`, `node tests/test_streaming.js`, `node tests/test_markdown_renderer.js`, and `node tests/test_request_history.js`: all passed (**14 Node tests total**).
 - This validates syntax and existing JavaScript unit suites, not browser-level conversation workflows. New/multi-turn conversation creation, refresh/reopen, rename/delete, image upload/restore, and interrupted-turn display still require browser acceptance. No model was loaded, no inference was run, and no GPU operation occurred.
+
+
+## 2026-12-07 — Clear submitted image attachments after interrupted turns
+
+- Follow-up hardening: when a persistent turn has been submitted and then fails or is cancelled, the browser now clears its composer-side pending image list. The submitted images are already represented by durable attachment references in the conversation; leaving them queued would silently attach the same files again to the next user turn.
+- The change is committed as `d7e3bd9`; local JavaScript and browser validation are pending. No model load or inference is needed.
