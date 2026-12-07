@@ -592,7 +592,7 @@ def test_non_streaming_multimodal_conversation_turn_persists_attachment_referenc
         {"type": "text", "text": "Describe this image"},
         {
             "type": "image_attachment",
-            "attachment_id": attachment["id"],
+            "attachment_id": attachment["attachment_id"],
             "mime_type": attachment["mime_type"],
             "size_bytes": attachment["size_bytes"],
             "sha256": attachment["sha256"],
