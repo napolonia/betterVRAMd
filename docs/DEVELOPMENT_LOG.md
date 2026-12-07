@@ -1039,3 +1039,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Successful sections now update even when another endpoint fails; failed sections retain their last valid data. The API connection indicator distinguishes fully available, partially available, and unavailable states.
 - Added a Monitoring freshness/status line that identifies failed endpoints and an explicit Refresh now control.
 - Added source regression coverage for partial refresh handling and the new controls. Validation remains deferred to the user's consolidated session.
+
+
+## 2026-12-07 — Make CLI set serialization deterministic
+
+- The shared CLI serializer now sorts set values before converting them to JSON or human-readable output. This avoids run-to-run ordering changes in script-facing output while preserving list and tuple order.
+- Added regression coverage for JSON serialization of set-valued fields. Validation remains deferred to the consolidated session.
