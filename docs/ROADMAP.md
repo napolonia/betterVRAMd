@@ -323,7 +323,7 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 - Added multimodal turn submission that validates attachment ownership and stored metadata, resolves durable image files into the inference message format, and restores prior image references in later turns.
 - Added startup reconciliation for queued/running, terminal, and orphaned turns. The manager skips reconciliation when a lightweight API integration has no conversation database.
 - Added focused tests for restart persistence, ordering, idempotency, CRUD, attachment integrity/ownership, HTTP transport, multimodal history resolution, turn outcomes, and startup reconciliation.
-- On 2026-12-06, the user locally validated the API server + conversation API + attachment suites: **155 passed in 73.30s**; Python compileall passed. The wider conversation/database/attachment/API/queue/API-server suite had previously passed **176 tests in 70.78s**, with configuration validation also passing.
+- On 2026-12-07, the user locally validated the conversation/API/attachment suites: **158 passed in 78.41s**. The user subsequently pulled the failed/cancelled-turn context fix and passed `node --check vramd/web/app.js` plus the Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) suites (**14 Node tests total**).
 
 **Current implementation: browser persistence bridge and sidebar history are committed; local acceptance is pending.**
 
@@ -336,6 +336,6 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 1. Run the focused API, conversation, JavaScript syntax, and compile checks for this integration; correct any regressions before treating the UI work as validated.
 2. Exercise browser workflows for new chat, multi-turn continuation, refresh/reopen, rename/delete, image upload/restore, failed/cancelled turns, and retry behavior.
 3. Add automated browser-level coverage for the persistent composer/sidebar flows where the existing test infrastructure permits.
-4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages.
+4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages. The composer now retains a submitted user message in memory after a failed/cancelled turn so the next prompt context stays aligned with the saved transcript; the UI regression is syntax-checked, but browser behavior remains unverified.
 
 Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
