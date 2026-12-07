@@ -18,7 +18,7 @@ from vramd.core.config import (
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(
         "config",
-        help="Inspect and validate application configuration.",
+        help="Inspect, edit, persist, and validate application configuration.",
     )
     commands = parser.add_subparsers(dest="config_command")
 
