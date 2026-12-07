@@ -106,3 +106,48 @@ def test_persistent_field_allowlist_excludes_internal_and_secret_fields():
     assert "project_root" not in config_module._CONFIG_PERSISTENT_FIELDS
     assert "app_name" not in config_module._CONFIG_PERSISTENT_FIELDS
     assert "api_api_key_file" not in config_module._CONFIG_PERSISTENT_FIELDS
+
+
+
+def test_reset_selected_override_preserves_other_settings_and_is_idempotent(tmp_path):
+    path = tmp_path / "config-overrides.json"
+    save_user_config_overrides(
+        {"max_vram_mb": 2200, "threads": 8, "model_directory": "/models/custom"},
+        path,
+    )
+
+    result = config_module.reset_user_config_overrides(["threads"], path)
+
+    assert result["reset"] == ["threads"]
+    assert result["settings"] == {
+        "max_vram_mb": 2200,
+        "model_directory": "/models/custom",
+    }
+    assert json.loads(path.read_text(encoding="utf-8")) == result["settings"]
+
+    repeated = config_module.reset_user_config_overrides(["threads"], path)
+    assert repeated["reset"] == []
+    assert repeated["settings"] == result["settings"]
+
+
+def test_reset_last_override_removes_private_file(tmp_path):
+    path = tmp_path / "config-overrides.json"
+    save_user_config_overrides({"threads": 8}, path)
+
+    result = config_module.reset_user_config_overrides(["threads"], path)
+
+    assert result["reset"] == ["threads"]
+    assert result["settings"] == {}
+    assert not path.exists()
+
+
+def test_reset_rejects_empty_or_internal_field_selection(tmp_path):
+    path = tmp_path / "config-overrides.json"
+    save_user_config_overrides({"threads": 8}, path)
+
+    with pytest.raises(ValueError, match="must be selected"):
+        config_module.reset_user_config_overrides([], path)
+    with pytest.raises(ValueError, match="cannot be reset"):
+        config_module.reset_user_config_overrides(["project_root"], path)
+
+    assert json.loads(path.read_text(encoding="utf-8")) == {"threads": 8}
