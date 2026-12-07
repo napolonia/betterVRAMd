@@ -573,28 +573,36 @@ class LifecycleController:
                 getattr(worker, "config", self.config)
                 if worker is not None else self.config
             )
+            retained_context = getattr(worker_config, "context_size", None)
+            retained_threads = getattr(worker_config, "threads", None)
+            if (
+                isinstance(retained_context, bool)
+                or not isinstance(retained_context, int)
+                or retained_context <= 0
+            ):
+                retained_context = None
+            if (
+                isinstance(retained_threads, bool)
+                or not isinstance(retained_threads, int)
+                or retained_threads <= 0
+            ):
+                retained_threads = None
             if worker is not None and worker.is_running:
-                if context_size is not None and context_size != worker_config.context_size:
+                if context_size is not None and retained_context is not None and context_size != retained_context:
                     raise RuntimeError(
-                        f"Model '{name}' is retained with context_size={worker_config.context_size}; "
+                        f"Model '{name}' is retained with context_size={retained_context}; "
                         "unload it before changing its context size."
                     )
-                if threads is not None and threads != worker_config.threads:
+                if threads is not None and retained_threads is not None and threads != retained_threads:
                     raise RuntimeError(
-                        f"Model '{name}' is retained with threads={worker_config.threads}; "
+                        f"Model '{name}' is retained with threads={retained_threads}; "
                         "unload it before changing its thread count."
                     )
             effective_context_size = (
-                context_size
-                if context_size is not None
-                else getattr(worker_config, "context_size", None)
-                if worker is not None else None
+                context_size if context_size is not None else retained_context
             )
             effective_threads = (
-                threads
-                if threads is not None
-                else getattr(worker_config, "threads", None)
-                if worker is not None else None
+                threads if threads is not None else retained_threads
             )
 
             # The manager normally performs this before taking its resource
