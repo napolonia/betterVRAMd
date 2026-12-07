@@ -655,3 +655,25 @@ def test_concurrent_persistent_turn_submission_is_claimed_once(conversation_api)
     persisted = manager.conversation_database.get_conversation(conversation["id"])
     assert len(persisted["messages"]) == 1
     assert persisted["messages"][0]["request_id"].startswith("pending:")
+
+
+def test_failed_persistent_turn_closes_its_pending_submission_claim(conversation_api):
+    manager, _ = conversation_api
+    conversation = manager.conversation_database.create_conversation("Failed turn")
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    turn = api._prepare_persistent_conversation_turn({
+        "conversation_id": conversation["id"],
+        "client_message_id": "failed-client-turn",
+        "conversation_content": "This request will fail.",
+    })
+
+    api._finish_persistent_conversation_turn(
+        turn, status="failed", error="Inference request failed."
+    )
+
+    persisted = manager.conversation_database.get_conversation(conversation["id"])
+    assert len(persisted["messages"]) == 2
+    assert persisted["messages"][0]["request_id"].startswith("pending:")
+    assert persisted["messages"][1]["request_id"] == persisted["messages"][0]["request_id"]
+    assert persisted["messages"][1]["content"]["status"] == "failed"
+    assert manager.conversation_database.list_pending_turns() == []
