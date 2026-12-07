@@ -558,3 +558,12 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - The test disables GPU monitoring and does not start manager components,
   workers, model loading, or inference. Execution is deferred to the
   consolidated validation session.
+
+
+### Interactive shell history permissions — 2026-12-07
+
+- The shell now creates a missing history file with mode 0600 and enforces
+  private permissions on an existing history file before reading it. The
+  containing state directory remains mode 0700.
+- Added regression coverage for new and pre-existing history files.
+- Tests remain deferred to the consolidated validation session.
