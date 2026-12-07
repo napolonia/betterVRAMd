@@ -1015,3 +1015,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Exposed the API bearer-token file path as editable configuration metadata while keeping token contents entirely out of API responses and Settings rendering.
 - Added persistent path override and clear semantics, plus updated API/configuration source regression tests.
 - Consolidated validation remains pending.
+
+
+## 2026-12-07 — Isolate request-detail selection by workspace list
+
+- Request detail expansion was already restored after background refreshes, but a single shared selected-request ID was used by both the Monitoring request list and the queue drawer.
+- Changed the browser state to keep the selected request independently for each list. Refreshing either view now restores only that view's expanded request and cannot implicitly open or close the same request in the other view.
+- Extended the existing source regression test to cover both list renderers and their independent selection state.
+- Tests and browser acceptance remain deferred to the consolidated validation session. No model or GPU operation was performed.
