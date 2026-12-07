@@ -891,7 +891,7 @@ class BetterVRAMdAPI:
 
                 response_model = model or self._manager_operation(
                     "default_model_lookup_failed",
-                    owner.manager.get_default_model,
+                    owner.manager.get_inference_model,
                     classify_expected_errors=False,
                 )
                 if not isinstance(response_model, str) or not response_model.strip():
@@ -1753,7 +1753,7 @@ class BetterVRAMdAPI:
                             raise ApiRequestError(400, "'priority' must be an integer.")
                         model_name = payload.get("model") or self._manager_operation(
                             "default_model_lookup_failed",
-                            owner.manager.get_default_model,
+                            owner.manager.get_inference_model,
                             classify_expected_errors=False,
                         )
                         if not isinstance(model_name, str) or not model_name.strip():
@@ -1874,7 +1874,7 @@ class BetterVRAMdAPI:
                 if path == "/v1/requests":
                     model_name = payload.get("model") or self._manager_operation(
                         "default_model_lookup_failed",
-                        owner.manager.get_default_model,
+                        owner.manager.get_inference_model,
                         classify_expected_errors=False,
                     )
                     if not isinstance(model_name, str) or not model_name.strip():
@@ -2023,7 +2023,7 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(400, "Streaming requests must use the SSE response path.")
                 model = payload.get("model") or self._manager_operation(
                     "default_model_lookup_failed",
-                    owner.manager.get_default_model,
+                    owner.manager.get_inference_model,
                     classify_expected_errors=False,
                 )
                 if not isinstance(model, str) or not model.strip():
