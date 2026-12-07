@@ -383,6 +383,7 @@ def test_settings_exposes_read_only_advanced_configuration_inventory():
     assert '"/v1/config/schema"' in app
     assert "function renderAdvancedConfig(config, inventory)" in app
     assert 'field.disposition === "internal"' in app
+    assert "field.persisted" in app
     assert 'field.editable' in app
     assert '"Default: "' in app
     assert "field.constraints" in app
