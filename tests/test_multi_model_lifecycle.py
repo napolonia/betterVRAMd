@@ -575,3 +575,31 @@ def test_eviction_failure_does_not_unload_the_worker_just_slept():
     assert controller.worker_pool.get("alpha") is alpha
     assert controller.worker_pool.get("beta") is beta
     assert beta.process is not None
+
+
+
+def test_unload_without_name_releases_all_workers_and_mappings_but_keeps_registry():
+    controller, _ = make_controller()
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    alpha.running = True
+    alpha.process = object()
+    beta.running = True
+    beta.process = object()
+    beta.is_asleep = True
+    controller._active_model = "beta"
+    controller.worker = beta
+    controller.cache.list_cached.return_value = [
+        {"name": "alpha"}, {"name": "beta"}
+    ]
+    controller.registry.models = {"alpha": object(), "beta": object()}
+
+    result = controller.unload_model()
+
+    assert result is None
+    assert alpha.stop_calls == 1
+    assert beta.stop_calls == 1
+    assert controller.worker_pool.models() == ()
+    controller.cache.clear.assert_called_once_with()
+    assert set(controller.registry.models) == {"alpha", "beta"}
+    assert controller.active_model is None
