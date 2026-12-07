@@ -522,21 +522,76 @@ class ConversationDatabase:
         conversation_id: str,
         message_id: str,
         request_id: str | int,
+        *,
+        expected_request_id: str | None = None,
     ) -> dict[str, Any]:
         if request_id is None or not str(request_id):
             raise ValueError("Request ID cannot be empty.")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if expected_request_id is None:
+                cursor = connection.execute(
+                    """
+                    UPDATE messages SET request_id = ?
+                    WHERE id = ? AND conversation_id = ?
+                    """,
+                    (str(request_id), message_id, conversation_id),
+                )
+            else:
+                cursor = connection.execute(
+                    """
+                    UPDATE messages SET request_id = ?
+                    WHERE id = ? AND conversation_id = ? AND request_id = ?
+                    """,
+                    (str(request_id), message_id, conversation_id, expected_request_id),
+                )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                raise ConversationNotFoundError("Conversation message claim is no longer active.")
+            row = connection.execute(
+                "SELECT * FROM messages WHERE id = ?",
+                (message_id,),
+            ).fetchone()
+            connection.execute(
+                "UPDATE conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+                (time.time(), conversation_id),
+            )
+            connection.commit()
+        return self._message(row)
+
+    def claim_message_for_request(
+        self,
+        conversation_id: str,
+        message_id: str,
+        claim_id: str,
+    ) -> dict[str, Any] | None:
+        """Atomically claim an unlinked user message for one inference submission.
+
+        Returns None when another request has already claimed the message.
+        The claim is stored in the existing request_id column so a process
+        restart can reconcile a submission interrupted before scheduler linkage.
+        """
+        if not isinstance(claim_id, str) or not claim_id:
+            raise ValueError("Request claim ID cannot be empty.")
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """
                 UPDATE messages SET request_id = ?
                 WHERE id = ? AND conversation_id = ?
+                  AND role = 'user' AND request_id IS NULL
                 """,
-                (str(request_id), message_id, conversation_id),
+                (claim_id, message_id, conversation_id),
             )
             if cursor.rowcount != 1:
                 connection.rollback()
-                raise ConversationNotFoundError("Conversation message not found.")
+                exists = connection.execute(
+                    "SELECT 1 FROM messages WHERE id = ? AND conversation_id = ?",
+                    (message_id, conversation_id),
+                ).fetchone()
+                if exists is None:
+                    raise ConversationNotFoundError("Conversation message not found.")
+                return None
             row = connection.execute(
                 "SELECT * FROM messages WHERE id = ?",
                 (message_id,),
