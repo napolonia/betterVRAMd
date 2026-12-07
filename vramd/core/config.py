@@ -171,7 +171,6 @@ TOML_MAPPING = {
         "conversation_database_file": "conversation_database_file",
         "attachment_directory": "attachment_directory",
         "library_directory": "library_directory",
-        "library_directory": "library_directory",
         "runtime_directory": "runtime_directory",
         "config_directory": "config_directory",
         "llama_cpp_directory": "llama_cpp_directory",
