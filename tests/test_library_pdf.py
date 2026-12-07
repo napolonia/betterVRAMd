@@ -85,7 +85,7 @@ def test_pdf_extraction_rejects_invalid_signatures(data):
         extract_pdf_text(data)
 
 
-def test_pdf_extraction_rejects_source_over_limit(monkeypatch):
+def test_pdf_extraction_rejects_source_over_limit():
     from vramd.db.pdf import MAX_PDF_SOURCE_BYTES
 
     with pytest.raises(PDFExtractionError, match="source limit"):
