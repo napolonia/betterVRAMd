@@ -45,6 +45,11 @@ def add_debug_options_to_leaf_parsers(
             action="store_true",
             help="Disable terminal colors (plain output is the default).",
         )
+        parser.add_argument(
+            "--quiet",
+            action="store_true",
+            help="Suppress banners and lifecycle progress; keep results and errors.",
+        )
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
