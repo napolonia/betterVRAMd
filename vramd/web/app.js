@@ -2141,31 +2141,23 @@
       const cancelled = Boolean(activeChatAbortController?.signal.aborted);
       if (cancelled) {
         const cancelledAnswer = streamedAnswer
-          ? streamedAnswer + "
-
-[Generation cancelled]"
+          ? streamedAnswer + "\n\n[Generation cancelled]"
           : "Generation cancelled.";
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(cancelledAnswer);
         else assistantContent.textContent = cancelledAnswer;
         if (thinkingContent && streamedThinking) {
-          thinkingContent.textContent = streamedThinking + "
-
-[Thinking interrupted]";
+          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
           thinkingContent.parentElement.hidden = false;
         }
         notice("Generation cancelled. Worker cleanup continues under manager control.");
       } else {
         const interruptedAnswer = streamedAnswer
-          ? streamedAnswer + "
-
-[Generation interrupted: " + formatError(error) + "]"
+          ? streamedAnswer + "\n\n[Generation interrupted: " + formatError(error) + "]"
           : "Request failed: " + formatError(error);
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(interruptedAnswer);
         else assistantContent.textContent = interruptedAnswer;
         if (thinkingContent && streamedThinking) {
-          thinkingContent.textContent = streamedThinking + "
-
-[Thinking interrupted]";
+          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
           thinkingContent.parentElement.hidden = false;
         }
         notice(error);
