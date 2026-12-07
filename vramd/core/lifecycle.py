@@ -226,10 +226,16 @@ class LifecycleController:
                 )
                 selector.estimator = estimator
             try:
+                allow_gpu_overcommit = bool(
+                    getattr(self.config, "allow_gpu_overcommit", False)
+                    and getattr(self.config, "gpu_enabled", False)
+                    and budget.total_vram_mb > 0
+                )
                 return selector.select(
                     metadata=metadata,
                     budget=budget,
                     gpu=gpu,
+                    allow_gpu_overcommit=allow_gpu_overcommit,
                 )
             finally:
                 selector.estimator = original_estimator
@@ -700,14 +706,15 @@ class LifecycleController:
                             metadata=self.inspect_model(name),
                             budget=budget,
                             gpu_layers=retained_layers,
+                            allow_gpu_overcommit=bool(
+                                getattr(self.config, "allow_gpu_overcommit", False)
+                                and getattr(self.config, "gpu_enabled", False)
+                                and budget.total_vram_mb > 0
+                            ),
                         )
                     finally:
                         selector.estimator = original_estimator
-                    if (
-                        budget.gpu_allowed
-                        and current_estimate.estimated_vram_mb
-                        <= budget.allocatable_vram_mb
-                    ):
+                    if current_estimate.feasible:
                         try:
                             logger.info("Requesting WAKE for retained model %s", name)
                             if callable(progress_callback):
