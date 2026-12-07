@@ -25,3 +25,11 @@ def test_readline_features_are_disabled_for_non_tty(monkeypatch):
     monkeypatch.setattr(shell.sys, "stdin", NonInteractiveInput())
 
     assert shell._configure_readline(create_parser()) is None
+
+
+def test_completion_candidates_follow_argparse_command_tree():
+    parser = create_parser()
+
+    assert "model" in shell._completion_candidates(parser, [], "mo")
+    assert "list" in shell._completion_candidates(parser, ["model"], "li")
+    assert "--json" in shell._completion_candidates(parser, ["model", "list"], "--j")
