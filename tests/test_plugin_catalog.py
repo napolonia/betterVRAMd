@@ -77,3 +77,25 @@ def test_corrupt_catalog_fails_closed(tmp_path: Path):
     path.write_text(json.dumps({"version": 99, "plugins": []}), encoding="utf-8")
     with pytest.raises(PluginCatalogError):
         PluginCatalog(path).list_plugins()
+
+def test_catalog_rejects_oversized_storage_file(tmp_path: Path):
+    path = tmp_path / "plugins.json"
+    path.write_text(" " * (1024 * 1024 + 1), encoding="utf-8")
+    with pytest.raises(PluginCatalogError, match="1 MiB"):
+        PluginCatalog(path).list_plugins()
+
+
+def test_catalog_file_is_written_with_private_permissions(tmp_path: Path):
+    import os
+    import stat
+
+    if os.name != "posix":
+        pytest.skip("POSIX file mode semantics required")
+    path = tmp_path / "plugins.json"
+    PluginCatalog(path).add_plugin({
+        "id": "sample",
+        "name": "Sample",
+        "description": "",
+        "requested_permissions": [],
+    })
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
