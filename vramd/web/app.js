@@ -212,18 +212,28 @@
     }
   }
 
-  async function refreshLibrary() {
+  const LIBRARY_PAGE_SIZE = 50;
+
+  async function refreshLibrary(append = false) {
     const status = byId("library-status");
+    const loadMore = byId("library-load-more");
+    const offset = append ? libraryRows.length : 0;
     status.textContent = "Loading Library…";
+    loadMore.disabled = true;
     try {
-      const result = await api("/v1/library?limit=200&offset=0");
-      libraryRows = Array.isArray(result.data) ? result.data : [];
+      const result = await api("/v1/library?limit=" + LIBRARY_PAGE_SIZE + "&offset=" + offset);
+      const page = Array.isArray(result.data) ? result.data : [];
+      libraryRows = append ? libraryRows.concat(page) : page;
       renderLibraryFiles();
       const total = Number(result.pagination?.total ?? libraryRows.length);
-      status.textContent = total + " document" + (total === 1 ? "" : "s")
-        + " stored locally. Documents are not automatically indexed or sent to inference.";
+      loadMore.hidden = result.pagination?.has_more !== true;
+      status.textContent = "Showing " + libraryRows.length + " of " + total + " document"
+        + (total === 1 ? "" : "s") + " stored locally. Documents are not automatically indexed or sent to inference.";
     } catch (error) {
       status.textContent = "Could not load Library: " + formatError(error);
+      if (!append) loadMore.hidden = true;
+    } finally {
+      loadMore.disabled = false;
     }
   }
 
@@ -278,6 +288,7 @@
   }
 
   byId("library-refresh").addEventListener("click", refreshLibrary);
+  byId("library-load-more").addEventListener("click", () => refreshLibrary(true));
   byId("library-preview-close").addEventListener("click", () => {
     byId("library-preview").hidden = true;
     byId("library-preview-content").textContent = "";
