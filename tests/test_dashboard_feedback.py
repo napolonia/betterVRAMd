@@ -400,6 +400,9 @@ def test_settings_exposes_separate_persistent_configuration_save():
     assert 'id="config-persist-save"' in html
     assert 'id="config-persist-status"' in html
     assert 'api("/v1/config/persist"' in app
+    assert 'api("/v1/config/persist/reset"' in app
+    assert 'resetButton.textContent = "Reset override"' in app
+    assert "base TOML value will apply after restarting" in app
     assert 'method: "POST"' in app
     assert 'JSON.stringify({ settings })' in app
     assert "Restart betterVRAMd" in app
