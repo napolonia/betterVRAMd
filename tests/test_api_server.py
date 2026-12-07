@@ -1307,6 +1307,23 @@ def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
         api.stop()
 
 
+def test_config_schema_covers_non_secret_fields_and_marks_runtime_editability(api_server):
+    from vramd.core.config import CONFIG_RUNTIME_EDITABLE_FIELDS, VRAMdConfig
+
+    status, payload = request_json(api_server[2] + "/v1/config/schema")
+
+    assert status == 200
+    fields = payload["data"]
+    names = {field["name"] for field in fields}
+    expected = set(VRAMdConfig.model_fields) - {"api_api_key_file"}
+    assert names == expected
+    assert "api_api_key_file" not in names
+    assert {field["name"] for field in fields if field["editable"]} == CONFIG_RUNTIME_EDITABLE_FIELDS
+    assert all(field["group"] and field["label"] and field["disposition"] for field in fields)
+    assert all(field["disposition"] == "session_only" for field in fields if field["editable"])
+    assert all(field["disposition"] in {"restart_required", "internal"} for field in fields if not field["editable"])
+
+
 def test_runtime_config_patch_delegates_to_manager(api_server):
     manager, api, base = api_server
 
