@@ -1,7 +1,7 @@
 import io
 import json
 
-from vramd.cli.output import emit, render_panel
+from vramd.cli.output import emit, render_panel, render_table
 
 
 def test_render_panel_uses_ascii_structure_and_formats_nested_sections():
@@ -41,8 +41,6 @@ def test_emit_empty_sequence_is_explicit():
 
 
 def test_render_table_formats_mapping_rows():
-    from vramd.cli.output import render_table
-
     rendered = render_table(
         [
             {"name": "alpha", "is_default": True},
@@ -55,3 +53,26 @@ def test_render_table_formats_mapping_rows():
     assert "| Name  | Is Default |" in rendered
     assert "| alpha | Yes        |" in rendered
     assert "| beta  | No         |" in rendered
+
+
+
+def test_render_table_truncates_long_cells_to_requested_width():
+    rendered = render_table(
+        [
+            {"model_name": "a-very-long-model-name-that-would-overflow", "state": "sleeping"},
+            {"model_name": "another-long-model-name-that-would-overflow", "state": "ready"},
+        ],
+        title="Registered models",
+        width=40,
+    )
+
+    table_lines = rendered.splitlines()[1:]
+    assert all(len(line) <= 40 for line in table_lines)
+    assert "…" in rendered
+
+
+def test_render_table_keeps_full_values_when_width_is_not_limited():
+    long_name = "a-very-long-model-name-that-must-remain-intact"
+    rendered = render_table([{"model_name": long_name}], title="Models")
+
+    assert long_name in rendered
