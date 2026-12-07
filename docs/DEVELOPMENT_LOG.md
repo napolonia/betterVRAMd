@@ -810,3 +810,27 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   resolved branch tree retains the newer implementation and documentation.
 - No source code was merged from `main`, no branch ref was force-moved, and no
   local machine/Commander operation was performed.
+
+
+## 2026-12-07 — Permissioned plugin catalog foundation
+
+- Added a persistent, local plugin descriptor catalog under the user's
+  `~/.config/bettervramd/plugins.json` path (respecting
+  `XDG_CONFIG_HOME`), using atomic writes and owner-only file permissions.
+- Descriptors declare an ID, display name, description, and requested
+  permissions. Entries default disabled; granted permissions are restricted to
+  a fixed allowlist and must be a subset of the descriptor's request.
+- Added authenticated API routes to list, add, update and remove descriptors.
+  The API explicitly reports `execution_available: false`.
+- Replaced the Tools/Plugins placeholder with catalog management UI. Users can
+  add descriptors, enable/disable them, grant/revoke requested permissions and
+  remove entries. The composer Tools menu links to this workspace while
+  continuing to state that executable tools are unavailable.
+- The catalog is metadata/configuration only. No plugin code is installed,
+  imported or executed; no external service is contacted; permission grants
+  remain dormant. Model-initiated tool calls and resource-aware scheduling
+  remain outside the approved scope.
+- Added catalog unit tests and HTTP API regression tests. They have not yet
+  been run; validation is deferred to the consolidated final test session.
+  No model loading, inference or GPU operation was performed.
+
