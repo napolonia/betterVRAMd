@@ -338,15 +338,19 @@ conversation and stored metadata before they are resolved into inference
 inputs. A user may also include explicit Library document references in a
 conversation turn using a content part with type `library_document` and the
 fields `library_file_id`, `filename`, `mime_type`, `size_bytes`, and
-`sha256`. Only TXT and Markdown documents are accepted for chat context; up to
-four documents and 128 KiB combined are allowed per request. The API verifies
-the reference against the Library store and snapshots the verified UTF-8 text
-into the conversation record, so later Library deletion does not break saved
-chat history. Snapshot content is server-managed and cannot be supplied by the
-client. Attached document text is treated as untrusted context. PDFs remain
-downloadable Library files but cannot yet be attached to chat. Documents are
-never automatically added to prompts; the browser composer requires explicit
-selection.
+`sha256`. TXT, Markdown and text-based PDF documents are accepted for chat context;
+up to four documents and 128 KiB of extracted UTF-8 text combined are allowed
+per request. PDF source files remain subject to the 10 MiB Library file limit
+and a 100-page extraction limit. PDF text is extracted on explicit attachment
+using the optional `pypdf` dependency; password-protected, malformed, empty,
+and scanned/image-only PDFs are rejected. OCR is not provided. Install the
+optional dependency with `pip install -r requirements-pdf.txt`. The API
+verifies the reference against the Library store and snapshots the verified
+text (plus an extracted-text digest for PDFs) into the conversation record, so
+later Library deletion does not break saved chat history. Snapshot content is
+server-managed and cannot be supplied by the client. Attached document text is
+treated as untrusted context. Documents are never automatically added to
+prompts; the browser composer requires explicit selection.
 
 ## Local document Library
 
