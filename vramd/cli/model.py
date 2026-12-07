@@ -61,6 +61,12 @@ def register_commands(subparsers) -> None:
         action="store_true",
         help="Attempt the load despite definite model/projector metadata mismatches; resource limits still apply.",
     )
+    load.add_argument(
+        "--gpu",
+        dest="gpu",
+        default=None,
+        help="GPU offload policy for this load: auto, off, max, or a ratio from 0 to 1.",
+    )
     add_output_options(load, json_output=True)
     load.set_defaults(handler=handle_load)
 
@@ -159,6 +165,7 @@ def handle_load(args, manager=None) -> int:
         try:
             loaded = app.load_model(
                 args.name,
+                gpu=getattr(args, "gpu", None),
                 force=args.force,
                 progress_callback=progress.update,
             )
