@@ -982,7 +982,9 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(404, "Library file not found.") from exc
                 except (LibraryStoreError, OSError) as exc:
                     logger.exception("Library content read failed")
-                    raise ApiRequestError(500, "Stored Library file is unavailable.") from exc
+                    raise ApiRequestError(
+                            500, "Stored Library file is unavailable.", "library_read_failed"
+                        ) from exc
                 self._send_bytes(200, data, metadata["mime_type"])
 
             def _serve_static(self, path: str) -> None:
@@ -1209,7 +1211,13 @@ class BetterVRAMdAPI:
                 if path == "/v1/library":
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
-                    return owner.manager.library_store.list_files(limit=limit, offset=offset)
+                    return self._manager_operation(
+                        "library_listing_failed",
+                        lambda: owner.manager.library_store.list_files(
+                            limit=limit, offset=offset
+                        ),
+                        classify_expected_errors=False,
+                    )
                 if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
                     if not file_id or "/" in file_id:
@@ -1220,7 +1228,9 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(404, "Library file not found.") from exc
                     except LibraryStoreError as exc:
                         logger.exception("Library file verification failed")
-                        raise ApiRequestError(500, "Stored Library file is unavailable.") from exc
+                        raise ApiRequestError(
+                        500, "Stored Library file is unavailable.", "library_read_failed"
+                    ) from exc
                     return {"data": metadata}
                 if path == "/v1/conversations":
                     limit = _query_integer(query, "limit", 50, 1, 200)
@@ -1404,7 +1414,9 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, str(exc)) from exc
                     except (LibraryStoreError, OSError) as exc:
                         logger.exception("Library file upload failed")
-                        raise ApiRequestError(500, "Unable to store the Library file.") from exc
+                        raise ApiRequestError(
+                            500, "Unable to store the Library file.", "library_upload_failed"
+                        ) from exc
                     return {"data": metadata}
                 if (
                     path.startswith("/v1/conversations/")
@@ -1904,7 +1916,9 @@ class BetterVRAMdAPI:
                         deleted = owner.manager.library_store.delete_file(file_id)
                     except LibraryStoreError as exc:
                         logger.exception("Library file deletion failed")
-                        raise ApiRequestError(500, "Unable to delete the Library file.") from exc
+                        raise ApiRequestError(
+                            500, "Unable to delete the Library file.", "library_delete_failed"
+                        ) from exc
                     if not deleted:
                         raise ApiRequestError(404, "Library file not found.")
                     return {"deleted_file": file_id}
