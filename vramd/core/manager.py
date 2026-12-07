@@ -495,9 +495,11 @@ class VRAMdManager:
                 "budget": budget,
                 "gpu": gpu,
                 "force": force,
-                "context_size": context_size,
-                "threads": threads,
             }
+            if context_size is not None:
+                load_options["context_size"] = context_size
+            if threads is not None:
+                load_options["threads"] = threads
             if callable(progress_callback):
                 load_options["progress_callback"] = progress_callback
             backend = self.lifecycle.load_model(**load_options)
