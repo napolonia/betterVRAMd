@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from io import BytesIO
 
+MAX_PDF_SOURCE_BYTES = 10 * 1024 * 1024
 MAX_PDF_PAGES = 100
 MAX_PDF_EXTRACTED_TEXT_BYTES = 128 * 1024
 
@@ -41,6 +42,10 @@ def extract_pdf_text(
         or max_text_bytes < 1
     ):
         raise ValueError("max_text_bytes must be a positive integer.")
+    if len(data) > MAX_PDF_SOURCE_BYTES:
+        raise PDFExtractionError(
+            f"The PDF exceeds the {MAX_PDF_SOURCE_BYTES // (1024 * 1024)} MiB source limit."
+        )
     if not data.startswith(b"%PDF-"):
         raise PDFExtractionError("The file does not have a valid PDF signature.")
 
