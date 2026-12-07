@@ -914,7 +914,7 @@
     }
     const groups = new Map();
     for (const field of inventory || []) {
-      if (field.editable) continue;
+      if (field.editable && !field.persisted) continue;
       if (!groups.has(field.group)) {
         const section = addText(container, "section", "", "config-advanced-group");
         addText(section, "h3", field.group);
@@ -938,9 +938,9 @@
         : (Array.isArray(raw) ? raw.join(", ") : String(raw));
       addText(row, "code", value, "config-advanced-value");
       const scope = field.disposition === "internal"
-        ? "Internal" : "Restart required";
+        ? "Internal" : (field.editable ? "Session editable" : "Restart required");
       addText(row, "span", scope, "pill");
-      if (field.disposition === "restart_required") {
+      if (field.persisted) {
         const resetButton = document.createElement("button");
         resetButton.type = "button";
         resetButton.className = "button quiet compact-button";
