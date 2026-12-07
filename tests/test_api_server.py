@@ -195,6 +195,74 @@ def request_json(url, *, method="GET", payload=None, headers=None, include_heade
         return (*result, dict(exc.headers)) if include_headers else result
 
 
+def test_plugin_catalog_api_manages_dormant_permissions(api_server, tmp_path):
+    _, api, base = api_server
+    from vramd.plugins import PluginCatalog
+
+    api.plugin_catalog = PluginCatalog(tmp_path / "plugins.json")
+    status, empty = request_json(base + "/v1/plugins")
+    assert status == 200
+    assert empty["data"] == []
+    assert empty["execution_available"] is False
+
+    status, created = request_json(
+        base + "/v1/plugins",
+        method="POST",
+        payload={
+            "id": "comfyui",
+            "name": "ComfyUI",
+            "description": "Local image workflow integration.",
+            "requested_permissions": ["models.read", "inference.submit"],
+        },
+    )
+    assert status == 200
+    assert created["data"]["enabled"] is False
+    assert created["data"]["granted_permissions"] == []
+    assert created["data"]["execution_available"] is False
+
+    status, updated = request_json(
+        base + "/v1/plugins/comfyui",
+        method="PATCH",
+        payload={"enabled": True, "granted_permissions": ["models.read"]},
+    )
+    assert status == 200
+    assert updated["data"]["enabled"] is True
+    assert updated["data"]["granted_permissions"] == ["models.read"]
+    assert updated["data"]["execution_available"] is False
+
+    status, rejected = request_json(
+        base + "/v1/plugins/comfyui",
+        method="PATCH",
+        payload={"granted_permissions": ["library.write"]},
+    )
+    assert status == 400
+    assert "subset" in rejected["error"]["message"]
+
+    status, deleted = request_json(
+        base + "/v1/plugins/comfyui", method="DELETE"
+    )
+    assert status == 200
+    assert deleted == {"deleted_plugin": "comfyui"}
+
+
+def test_plugin_catalog_api_rejects_duplicate_and_unknown_entries(api_server, tmp_path):
+    _, api, base = api_server
+    from vramd.plugins import PluginCatalog
+
+    api.plugin_catalog = PluginCatalog(tmp_path / "plugins.json")
+    descriptor = {
+        "id": "sample",
+        "name": "Sample",
+        "description": "",
+        "requested_permissions": [],
+    }
+    assert request_json(base + "/v1/plugins", method="POST", payload=descriptor)[0] == 200
+    assert request_json(base + "/v1/plugins", method="POST", payload=descriptor)[0] == 400
+    status, missing = request_json(base + "/v1/plugins/not-installed", method="PATCH", payload={"enabled": True})
+    assert status == 404
+    assert "not found" in missing["error"]["message"]
+
+
 def test_health_and_status_endpoints(api_server):
     manager, api, base = api_server
 
