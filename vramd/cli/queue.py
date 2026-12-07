@@ -19,14 +19,14 @@ def register_commands(subparsers) -> None:
 
     listing = commands.add_parser(
         "list",
-        help="List queued and completed requests.",
+        help="List inference requests across all lifecycle states.",
     )
     add_output_options(listing, json_output=True)
     listing.set_defaults(handler=handle_list)
 
     cancel = commands.add_parser(
         "cancel",
-        help="Cancel a queued request.",
+        help="Cancel a queued request or request cooperative cancellation of a running one.",
     )
     cancel.add_argument("request_id", type=int)
     add_output_options(cancel, json_output=True)
