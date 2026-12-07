@@ -384,6 +384,8 @@ def test_settings_exposes_read_only_advanced_configuration_inventory():
     assert "function renderAdvancedConfig(config, inventory)" in app
     assert 'field.disposition === "internal"' in app
     assert 'field.editable' in app
+    assert '"Default: "' in app
+    assert "field.constraints" in app
     assert "configFieldInventory" in app
     assert ".config-advanced-row" in styles
     assert "api_api_key_file" not in app
