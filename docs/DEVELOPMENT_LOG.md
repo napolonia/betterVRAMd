@@ -542,3 +542,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - At the preceding checkpoint, Python `compileall` and the Node streaming (**3 passed**), Markdown renderer (**2 passed**), and request-history (**9 passed**) suites also passed.
 - Persistent text streaming, multimodal persistence, attachment ownership/metadata validation, and duplicate-turn rejection are covered by the focused backend tests. Browser end-to-end workflows (conversation creation/reopen, rename/delete, image upload/restore, and failed/cancelled turns) remain pending.
 - No model was loaded and no GPU inference was run.
+
+
+## 2026-12-07 — Persistent chat failed-turn context hardening
+
+- Fixed the browser composer so a user message remains in the in-memory model context when its persistent turn request has been submitted but later fails or is cancelled. Previously the catch path restored the entire pre-submit history, so a subsequent turn could omit the user message even though it remained in the saved conversation.
+- Requests rejected before persistent turn submission still restore the prior in-memory history.
+- The user pulled commit `1e76daa` and ran `node --check vramd/web/app.js`, `node tests/test_streaming.js`, `node tests/test_markdown_renderer.js`, and `node tests/test_request_history.js`: all passed (**14 Node tests total**).
+- This validates syntax and existing JavaScript unit suites, not browser-level conversation workflows. New/multi-turn conversation creation, refresh/reopen, rename/delete, image upload/restore, and interrupted-turn display still require browser acceptance. No model was loaded, no inference was run, and no GPU operation occurred.
