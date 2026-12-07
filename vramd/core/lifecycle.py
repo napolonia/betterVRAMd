@@ -9,7 +9,7 @@ from vramd.core.budget import ResourceBudget
 from vramd.core.config import VRAMdConfig
 from vramd.inference.base import InferenceBackend
 from vramd.models.cache import RAMCacheManager
-from vramd.models.estimator import ModelMemoryEstimate
+from vramd.models.estimator import ModelMemoryEstimate, ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
 from vramd.models.mmproj import assess_projector_compatibility
 from vramd.models.registry import ModelInfo, ModelRegistry
@@ -185,6 +185,8 @@ class LifecycleController:
         name: str,
         budget: ResourceBudget,
         gpu: str | float | None = None,
+        *,
+        context_size: int | None = None,
     ) -> ModelMemoryEstimate:
         """Select a feasible CPU/GPU configuration without loading."""
         with self._lock:
@@ -209,11 +211,23 @@ class LifecycleController:
                     model.mmproj_path.stat().st_size
                 )
 
-            return self.layer_selector.select(
-                metadata=metadata,
-                budget=budget,
-                gpu=gpu,
-            )
+            selector = self.layer_selector
+            original_estimator = selector.estimator
+            if context_size is not None and context_size != original_estimator.context_size:
+                estimator = ModelMemoryEstimator(
+                    context_size=context_size,
+                    parallel_requests=original_estimator.parallel_requests,
+                    safety_margin=original_estimator.safety_margin,
+                )
+                selector.estimator = estimator
+            try:
+                return selector.select(
+                    metadata=metadata,
+                    budget=budget,
+                    gpu=gpu,
+                )
+            finally:
+                selector.estimator = original_estimator
 
     def load_model(
         self,
@@ -222,6 +236,8 @@ class LifecycleController:
         gpu: str | float | None = None,
         *,
         force: bool = False,
+        context_size: int | None = None,
+        threads: int | None = None,
         progress_callback=None,
     ) -> InferenceBackend:
         """Load or wake a registered model without submitting inference."""
@@ -232,6 +248,8 @@ class LifecycleController:
                 "budget": budget,
                 "gpu": gpu,
                 "force": force,
+                "context_size": context_size,
+                "threads": threads,
             }
             if callable(progress_callback):
                 options["progress_callback"] = progress_callback
@@ -257,6 +275,8 @@ class LifecycleController:
         name: str,
         budget: ResourceBudget,
         gpu: str | float | None = None,
+        context_size: int | None = None,
+        threads: int | None = None,
         progress_callback=None,
     ):
         """
@@ -274,6 +294,23 @@ class LifecycleController:
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
+            if worker is not None and worker.is_running:
+                worker_config = worker.config
+                if context_size is not None and context_size != worker_config.context_size:
+                    raise RuntimeError(
+                        f"Model '{name}' is retained with context_size={worker_config.context_size}; "
+                        "unload it before changing its context size."
+                    )
+                if threads is not None and threads != worker_config.threads:
+                    raise RuntimeError(
+                        f"Model '{name}' is retained with threads={worker_config.threads}; "
+                        "unload it before changing its thread count."
+                    )
+            effective_context_size = (
+                worker.config.context_size
+                if worker is not None and worker.is_running
+                else context_size
+            )
 
             if worker is not None and worker.is_running:
                 raise RuntimeError(
@@ -296,6 +333,7 @@ class LifecycleController:
                 name=name,
                 budget=budget,
                 gpu=gpu,
+                context_size=context_size,
             )
 
             if not estimate.feasible:
@@ -323,6 +361,16 @@ class LifecycleController:
             worker = self._worker_for(name)
             if worker is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
+            worker_updates = {}
+            if context_size is not None:
+                worker_updates["context_size"] = context_size
+            if threads is not None:
+                worker_updates["threads"] = threads
+            if worker_updates:
+                worker.config = VRAMdConfig.model_validate({
+                    **self.config.model_dump(mode="python"),
+                    **worker_updates,
+                })
             self.worker = worker
             self._active_model = name
 
@@ -397,11 +445,19 @@ class LifecycleController:
         name: str,
         budget: ResourceBudget,
         gpu: str | float | None,
+        context_size: int | None = None,
+        threads: int | None = None,
         progress_callback=None,
     ) -> InferenceBackend:
         """Load a model and retry cleanup if startup leaves tracked state."""
         try:
-            load_options = {"name": name, "budget": budget, "gpu": gpu}
+            load_options = {
+                "name": name,
+                "budget": budget,
+                "gpu": gpu,
+                "context_size": context_size,
+                "threads": threads,
+            }
             if callable(progress_callback):
                 load_options["progress_callback"] = progress_callback
             return self._load_model(**load_options)
@@ -506,6 +562,8 @@ class LifecycleController:
         gpu: str | float | None = None,
         *,
         force: bool = False,
+        context_size: int | None = None,
+        threads: int | None = None,
         progress_callback=None,
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
@@ -630,13 +688,22 @@ class LifecycleController:
             if wake_failed and getattr(self, "worker_pool", None) is None:
                 # Compatibility path for legacy single-worker controller shells.
                 self.shutdown()
-                recovery_options = {"name": name, "budget": budget, "gpu": gpu}
+                recovery_options = {
+                    "name": name,
+                    "budget": budget,
+                    "gpu": gpu,
+                    "context_size": context_size,
+                    "threads": threads,
+                }
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
                 return self._load_with_recovery(**recovery_options)
 
             estimate = self.select_model_configuration(
-                name=name, budget=budget, gpu=gpu
+                name=name,
+                budget=budget,
+                gpu=gpu,
+                context_size=effective_context_size,
             )
             if not estimate.feasible:
                 raise RuntimeError(
@@ -660,7 +727,13 @@ class LifecycleController:
                 worker = None
 
             try:
-                recovery_options = {"name": name, "budget": budget, "gpu": gpu}
+                recovery_options = {
+                    "name": name,
+                    "budget": budget,
+                    "gpu": gpu,
+                    "context_size": context_size,
+                    "threads": threads,
+                }
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
                 backend = self._load_with_recovery(**recovery_options)
