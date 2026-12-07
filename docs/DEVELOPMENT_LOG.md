@@ -954,12 +954,14 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 ## 2026-12-07 — Harden plugin catalog storage
 
-- Rejected symlinked and non-regular catalog files, including a no-follow
-  open and descriptor revalidation before reading bounded JSON content.
+- Rejected symlinked catalog directories/files and non-regular catalog files,
+  including a no-follow open and descriptor revalidation before reading
+  bounded JSON content.
 - Enforced owner-only catalog-directory permissions (0700) and file
   permissions (0600) on POSIX. Atomic replacement now fsyncs the containing
   directory after the rename.
-- Added regression tests for symlink rejection and directory permissions.
+- Added regression tests for symlinked directory/file rejection and directory
+  permissions.
 - No tests or compilation were run; validation remains consolidated. No
   plugin execution, external connections, model loading, or GPU operations
   were performed.
