@@ -1368,6 +1368,44 @@ def test_persistent_config_endpoint_rejects_runtime_or_internal_fields(api_serve
     assert not path.exists()
 
 
+def test_persistent_config_reset_endpoint_removes_only_selected_overrides(
+    api_server, tmp_path, monkeypatch
+):
+    import json
+    import vramd.core.config as config_module
+
+    path = tmp_path / "config-overrides.json"
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", path)
+    from vramd.core.config import save_user_config_overrides
+    save_user_config_overrides(
+        {"api_port": 9000, "max_vram_mb": 2400}, path
+    )
+
+    status, payload = request_json(
+        api_server[2] + "/v1/config/persist/reset",
+        method="POST",
+        payload={"settings": ["api_port"]},
+    )
+
+    assert status == 200
+    assert payload["reset"] == ["api_port"]
+    assert payload["data"] == {"max_vram_mb": 2400}
+    assert payload["restart_required"] is True
+    assert "base TOML values" in payload["message"]
+    assert json.loads(path.read_text(encoding="utf-8")) == {"max_vram_mb": 2400}
+
+
+def test_persistent_config_reset_endpoint_rejects_internal_fields(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/config/persist/reset",
+        method="POST",
+        payload={"settings": ["project_root"]},
+    )
+
+    assert status == 400
+    assert "cannot be reset" in payload["error"]["message"]
+
+
 def test_runtime_config_patch_delegates_to_manager(api_server):
     manager, api, base = api_server
 
