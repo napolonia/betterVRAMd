@@ -397,7 +397,7 @@ inference is needed.
 
 ## Priority 9 — First-class ASCII-oriented CLI experience
 
-**Planned; CLI baseline exists and has passed functional lifecycle checks, but presentation and interface consistency have not received a dedicated acceptance pass.** The CLI is a first-class product interface alongside the WebUI, not merely a backend launcher or a test harness. Both interfaces must expose the same supported backend capabilities while using interaction patterns appropriate to terminals and browsers.
+**In progress; shared output foundation implemented, local validation deferred to the consolidated test session.** The CLI is a first-class product interface alongside the WebUI, not merely a backend launcher or a test harness. Both interfaces must expose the same supported backend capabilities while using interaction patterns appropriate to terminals and browsers.
 
 ### Goals
 
@@ -415,9 +415,9 @@ Start with a small dependency evaluation rather than building a rendering framew
 
 ### Implementation sequence
 
-1. Inventory every CLI command, output path, lifecycle transition, and existing test. Record current behavior and identify outputs that are unsuitable for human reading or scripting.
-2. Define shared output primitives and contracts: status panels, tables, notices, progress/stage reporting, JSON serialization, no-color/plain mode, TTY detection, and stdout/stderr policy. Keep business logic out of renderers.
-3. Modernize `status` and model registry/inspection/load/unload commands first, using real backend state and consistent ASCII-friendly layouts.
+1. **Initial inventory completed:** reviewed argparse command registration, status/config/model/resource/queue output, chat/run streaming, shell behavior, and existing CLI tests. Raw dict/dataclass output and one-line lifecycle messages are the main presentation gaps.
+2. **Partially implemented:** added dependency-free shared ASCII panel/table rendering, dataclass/path/enum normalization, JSON serialization, and command-scoped `--json` options for status, model, resource, queue, and config commands. Added `--no-color` to leaf commands; current rendering is plain ASCII and does not emit ANSI sequences. TTY-aware progress, notices, stdout/stderr policy, and consistent lifecycle-stage reporting remain pending.
+3. **First slice implemented; validation pending:** `status`, model list/info/inspect/register/unregister, resource status/estimate/budget, queue status/list/cancel, and config show/validate now use shared structured output. Model load/default/unload messages have structured JSON counterparts. Validate formatting and command compatibility before extending the renderer.
 4. Modernize `chat` and `run` output, including streaming, reasoning/final separation, cancellation, errors, and lifecycle feedback without changing inference semantics.
 5. Improve `shell`, `config`, global help, subcommand help, completion/discoverability, and command consistency.
 6. Add regression tests for human output, JSON output, no-color and non-TTY behavior, exit codes, errors, and shell interaction. Keep machine-readable output stable and documented.
