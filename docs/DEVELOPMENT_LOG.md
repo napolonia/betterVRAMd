@@ -1,3 +1,12 @@
+## 2026-12-07 — CLI quiet mode
+
+- Added `--quiet` to leaf command parsers, including inference, model management, and the interactive shell.
+- Quiet one-shot inference omits the request banner and decorative separators while retaining concise Reasoning/Response labels and generated text; output is newline-terminated.
+- Quiet chat omits the startup panel, instructions, prompt decoration, and nonessential image/context notices while retaining user interaction, model output, and stderr errors.
+- Quiet model loading suppresses lifecycle progress but retains the structured completion result (including JSON when requested).
+- Quiet shell startup omits its greeting panel and prompt decoration; commands and errors remain functional.
+- Added regression coverage for quiet lifecycle suppression, inference stream formatting, and parser acceptance. **No tests or compilation were run**, preserving the consolidated validation session.
+
 ## 2026-12-07 — CLI lifecycle, cancellation, and inference presentation
 
 - Added a dependency-free lifecycle reporter: interactive terminals update one stderr line using carriage returns; redirected output receives plain stage-per-line messages without ANSI control sequences.
