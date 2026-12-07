@@ -761,7 +761,8 @@ No model loading or GPU inference is needed.
 - The existing runtime PATCH remains session-only. Persistent saves explicitly
   require an application restart and exclude internal identity and secret
   credential-path fields.
-- **Remaining:** add a clear persistent-save workflow to Settings, distinguish
-  session Apply from Save for future launches, display restart-required
-  feedback, and provide safe reset-to-default behavior for individual
-  persistent overrides. Then validate persistence across process restarts.
+- **Implemented:** the advanced Settings panel now separates session Apply
+  from Save for future launches and reports that restart is required.
+- **Remaining:** provide safe reset-to-default behavior for individual
+  persistent overrides, then validate persistence across process restarts and
+  browser acceptance.
