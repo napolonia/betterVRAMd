@@ -499,8 +499,10 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - The API exposes `POST /v1/config/persist/reset`; the operation does not edit
   the base TOML file or change the current process configuration. It reports
   that a restart is required when an override was actually removed.
-- Advanced Settings now offers a per-field **Reset override** action for
-  restart-required settings, with explicit fallback-to-base-TOML messaging.
+- Advanced Settings now offers a **Reset override** action only for fields
+  that currently have a saved override, including session-editable settings
+  explicitly saved for future launches. The action explains the fallback to
+  base TOML values after restart.
 - Added core reset, API reset, and dashboard source regression tests.
 - **Local validation and browser acceptance pending.** No model load or GPU
   inference is required.
