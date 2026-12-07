@@ -526,3 +526,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Python compileall and `node --check vramd/web/app.js` both passed.
 - The user also started the standalone API and sent two Ctrl+C interrupts. The manager stopped cleanly without a traceback, confirming the additional SIGINT is ignored during teardown.
 - No model was loaded, no inference was run, and no GPU operation occurred.
+
+## 2026-12-07 — Persistent streamed and multimodal chat integration implemented; validation pending
+
+- Extended the existing chat-completions path with optional persistent conversation metadata. The API validates the conversation and attachment references, persists the user message before inference, links the manager request ID, and stores the assistant completion or failure/cancellation outcome.
+- The same persistence bridge is used by the existing non-streaming multimodal path. Normal text chat remains on the existing SSE stream; image-bearing turns remain on the existing bounded non-streaming multimodal path.
+- Added mock-only API coverage for streamed user/assistant persistence, duplicate client-message rejection, and multimodal attachment-reference persistence.
+- Connected the browser composer to lazy conversation creation and managed image uploads. Added sidebar history loading, conversation restore (including authenticated image retrieval), rename and deletion. The existing in-memory request-history restore remains separate.
+- Updated the active roadmap, status, and HTTP API reference. All implementation changes in this entry await local validation; no model load, inference, or GPU operation is required for the tests.
