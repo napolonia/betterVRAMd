@@ -137,7 +137,9 @@ def handle_shell(args: argparse.Namespace) -> int:
     from vramd.cli.main import create_parser
     parser = create_parser()
 
-    readline_state = _configure_readline(parser)\n\n    print(render_panel("betterVRAMd management shell", {
+    readline_state = _configure_readline(parser)
+
+    print(render_panel("betterVRAMd management shell", {
         "commands": "help, status, model, resource, queue, config",
         "exit": "exit / quit / Ctrl-D",
         "debug": "Use --debug on a command for diagnostic tracebacks",
