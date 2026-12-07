@@ -5,10 +5,28 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, is_dataclass
+from enum import Enum
+from pathlib import Path
 from typing import Any, TextIO
 
 
+def _to_data(value: Any) -> Any:
+    if is_dataclass(value) and not isinstance(value, type):
+        return _to_data(asdict(value))
+    if isinstance(value, Mapping):
+        return {str(key): _to_data(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_to_data(item) for item in value]
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, Path):
+        return str(value)
+    return value
+
+
 def _display_value(value: Any) -> str:
+    value = _to_data(value)
     if value is None:
         return "None"
     if isinstance(value, bool):
@@ -66,6 +84,32 @@ def render_panel(title: str, values: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def render_table(rows: Sequence[Mapping[str, Any]], title: str = "Results") -> str:
+    """Render a sequence of mappings as a compact ASCII table."""
+    if not rows:
+        return "(no entries)"
+    columns = list(dict.fromkeys(str(key) for row in rows for key in row))
+    headers = [column.replace("_", " ").title() for column in columns]
+    values = [[_display_value(row.get(column)) for column in columns] for row in rows]
+    widths = [
+        max(len(headers[index]), *(len(row[index]) for row in values))
+        for index in range(len(columns))
+    ]
+
+    def line(left: str, middle: str, right: str) -> str:
+        return left + middle.join("-" * (width + 2) for width in widths) + right
+
+    def cells(items: Sequence[str]) -> str:
+        return "| " + " | ".join(
+            f"{item:<{widths[index]}}" for index, item in enumerate(items)
+        ) + " |"
+
+    output = [title, line("+", "+", "+"), cells(headers), line("+", "+", "+")]
+    output.extend(cells(row) for row in values)
+    output.append(line("+", "+", "+"))
+    return "\\n".join(output)
+
+
 def emit(
     value: Any,
     *,
@@ -75,6 +119,7 @@ def emit(
 ) -> None:
     """Write JSON for automation or an ASCII panel for interactive use."""
     output = stream or sys.stdout
+    value = _to_data(value)
     if json_output:
         print(json.dumps(value, indent=2, ensure_ascii=False, default=str), file=output)
         return
@@ -83,10 +128,12 @@ def emit(
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         if not value:
             print("(no entries)", file=output)
+        elif all(isinstance(item, Mapping) for item in value):
+            print(render_table(value, title=title), file=output)
         else:
-            for index, item in enumerate(value, start=1):
+            for item in value:
                 if isinstance(item, Mapping):
-                    print(render_panel(f"{title} #{index}", item), file=output)
+                    print(render_panel(title, item), file=output)
                 else:
                     print(item, file=output)
     elif value is not None:
