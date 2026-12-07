@@ -590,7 +590,7 @@
             if (worker.quarantined) flags.push("quarantined");
             if (worker.tracked) flags.push("process tracked");
             return name + " · " + state.replaceAll("_", " ") + " · " + flags.join(", ");
-          }).join("\\n")
+          }).join("\n")
         : status.worker_tracked
           ? "A worker process is tracked outside the retained worker pool"
           : "No retained worker entries";
