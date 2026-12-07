@@ -38,7 +38,7 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 ## Priority 2 — Monitoring and operational visibility
 
 1. Preserve selected request/queue diagnostic details while background polling refreshes the Monitoring workspace; avoid resetting expanded/selected request context when the underlying list is refreshed. (Implemented.)
-2. Make request lifecycle transitions, worker/model state, and resource snapshots understandable without duplicating the global status bar.
+2. Make request lifecycle transitions, worker/model state, and resource snapshots understandable without duplicating the global status bar. A dedicated Monitoring runtime overview now surfaces manager state, active/default model, retained/awake/sleeping/quarantined worker counts, and lifecycle errors separately from memory meters and request history; browser acceptance remains pending.
 3. Ensure empty, stale, unavailable, and failed telemetry states are distinguishable and recoverable. Independent endpoint refresh, stale-endpoint reporting, and manual refresh are implemented; browser acceptance remains pending.
 4. Keep operational diagnostics separate from persistent conversation history.
 
