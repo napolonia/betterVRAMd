@@ -650,3 +650,28 @@ footer { max-width: 1160px; margin: 0 auto; }
 @media (max-width: 720px) {
   .config-advanced-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
+
+
+/* Permissioned integration catalog — metadata and dormant grants only. */
+.tools-panel, .tools-add-panel { margin-bottom: 14px; }
+.plugins-list { display: grid; gap: 12px; margin-top: 16px; }
+.plugin-card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: rgba(10,15,22,.42); }
+.plugin-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.plugin-card-heading h3 { margin: 0; font-size: 14px; }
+.plugin-card-heading .pill { white-space: normal; text-align: center; }
+.plugin-card > p { line-height: 1.5; }
+.plugin-enabled-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 8px 0 12px; font-size: 11px; font-weight: 700; }
+.plugin-enabled-toggle input, .plugin-grants input, .plugin-permission-options input { width: auto; accent-color: var(--accent); }
+.plugin-grants, .plugin-permission-options { display: flex; flex-wrap: wrap; gap: 10px 18px; border: 1px solid var(--line); border-radius: 9px; padding: 12px; margin: 0 0 14px; }
+.plugin-grants legend, .plugin-permission-options legend { color: var(--muted); font-size: 10px; padding: 0 5px; }
+.plugin-grants label, .plugin-permission-options label { display: inline-flex; align-items: center; gap: 7px; color: #c6d0dc; font-size: 10px; }
+.plugin-add-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.plugin-add-form > label { display: grid; gap: 6px; color: #c6d0dc; font-size: 11px; font-weight: 650; }
+.plugin-add-form input, .plugin-add-form textarea { font-weight: 400; }
+.plugin-add-form .plugin-description-field, .plugin-add-form .plugin-permission-options, .plugin-add-form .actions { grid-column: 1 / -1; }
+.plugin-add-form textarea { resize: vertical; }
+@media (max-width: 680px) {
+  .plugin-add-form { grid-template-columns: 1fr; }
+  .plugin-add-form .plugin-description-field, .plugin-add-form .plugin-permission-options, .plugin-add-form .actions { grid-column: auto; }
+  .plugin-card-heading { flex-direction: column; }
+}
