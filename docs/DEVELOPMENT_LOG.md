@@ -1,3 +1,8 @@
+## 2026-12-07 — Make quiet model loading suppress console logs
+
+- Quiet model loading now disables the application's console logger as well as the CLI lifecycle reporter. File logging remains enabled, so diagnostics are retained without appearing in the terminal.
+- Added regression coverage for the quiet load handler's logging policy. Tests were not run; validation remains reserved for the consolidated session.
+
 ## 2026-12-07 — Add JSON output to version command
 
 - Added `vramd version --json`, emitting a single JSON object with the version field while preserving the existing plain one-line output by default.
