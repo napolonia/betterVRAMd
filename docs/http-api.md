@@ -92,6 +92,19 @@ settings can only be changed after the active model, worker and RAM cache have
 been fully unloaded and the request queue is idle. Paths, credentials, API
 listener settings and GPU device selection are not editable through this route.
 
+Persistent configuration is separate from the session-only PATCH route. Send
+`POST /v1/config/persist` with `{"settings":{"api_port":9000,"max_vram_mb":2400}}`
+to save validated settings in the user's private
+`~/.config/bettervramd/config-overrides.json` file (or the equivalent
+`XDG_CONFIG_HOME` location). The override file is written atomically with
+owner-only permissions and is applied after the base TOML file but before
+`VRAMD_*` environment overrides. It does not modify `config/default.toml`
+or any explicitly selected alternative TOML file. The endpoint returns
+`restart_required: true`; persistent settings are not applied to the current
+manager instance. Internal identity fields and the hidden API key-file path
+cannot be written through this endpoint.
+
+
 Projector association updates are also session-independent registry metadata:
 `PATCH /v1/models/{name}/projector` accepts a non-empty GGUF `path` or `null`
 to clear the association. The model must be unloaded, its mapping released, and
