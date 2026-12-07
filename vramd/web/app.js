@@ -11,6 +11,7 @@
   let conversationRows = [];
   let conversationHistoryLoaded = false;
   let conversationLoadSequence = 0;
+  let conversationLoadPending = false;
   let imageReadInProgress = false;
   let chatRequestInProgress = false;
   let chatOmittedMessageCount = 0;
@@ -1603,6 +1604,7 @@
       return;
     }
     const loadSequence = ++conversationLoadSequence;
+    conversationLoadPending = true;
     try {
       const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
       if (loadSequence !== conversationLoadSequence) return;
@@ -1668,6 +1670,8 @@
       if (loadSequence === conversationLoadSequence) {
         notice("Could not restore conversation: " + formatError(error));
       }
+    } finally {
+      if (loadSequence === conversationLoadSequence) conversationLoadPending = false;
     }
   }
 
@@ -2141,6 +2145,10 @@
     event.preventDefault();
     const input = byId("chat-input");
     const message = input.value.trim();
+    if (conversationLoadPending) {
+      notice("Wait for the selected conversation to finish restoring before sending.");
+      return;
+    }
     if (imageReadInProgress) {
       notice("Wait for image attachments to finish reading before sending.");
       return;
@@ -2387,6 +2395,7 @@
 
   function resetCurrentChat() {
     conversationLoadSequence += 1;
+    conversationLoadPending = false;
     if (chatRequestInProgress) {
       notice("Wait for the current response to finish before starting a new chat.");
       return false;
