@@ -547,7 +547,12 @@ class ConversationDatabase:
                 )
             if cursor.rowcount != 1:
                 connection.rollback()
-                raise ConversationNotFoundError("Conversation message claim is no longer active.")
+                message = (
+                    "Conversation message claim is no longer active."
+                    if expected_request_id is not None
+                    else "Conversation message not found."
+                )
+                raise ConversationNotFoundError(message)
             row = connection.execute(
                 "SELECT * FROM messages WHERE id = ?",
                 (message_id,),
