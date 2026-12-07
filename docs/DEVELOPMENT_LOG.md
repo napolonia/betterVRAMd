@@ -1,3 +1,10 @@
+## 2026-12-07 — Narrow-terminal CLI tables
+
+- Added terminal-width-aware truncation to the shared ASCII table renderer. Interactive terminal output shortens oversized cell values to fit the detected width; redirected output keeps complete values for logs and scripts.
+- Added regression coverage for narrow-width output and for preserving full values when no width limit is requested.
+- Confirmed the CLI model-load progress callback matches the manager's actual `load_model(..., progress_callback=...)` interface.
+- Tests were not executed; validation remains grouped with the user's planned consolidated test session.
+
 ## 2026-12-07 — CLI inference and shell presentation
 
 - Added ASCII request metadata and response separators to one-shot `run` and interactive `chat` without changing token streaming or inference payloads.
