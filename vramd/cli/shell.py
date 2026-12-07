@@ -144,19 +144,21 @@ def handle_shell(args: argparse.Namespace) -> int:
 
     readline_state = _configure_readline(parser)
 
-    print(render_panel("betterVRAMd management shell", {
-        "commands": "help, status, model, resource, queue, config",
-        "exit": "exit / quit / Ctrl-D",
-        "debug": "Use --debug on a command for diagnostic tracebacks",
-    }))
-    print("Enter commands at the vramd> prompt.")
+    quiet = getattr(args, "quiet", False)
+    if not quiet:
+        print(render_panel("betterVRAMd management shell", {
+            "commands": "help, status, model, resource, queue, config",
+            "exit": "exit / quit / Ctrl-D",
+            "debug": "Use --debug on a command for diagnostic tracebacks",
+        }))
+        print("Enter commands at the vramd> prompt.")
 
     exit_code = 0
 
     try:
         while True:
             try:
-                line = input("vramd> ").strip()
+                line = input("" if quiet else "vramd> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
