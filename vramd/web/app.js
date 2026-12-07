@@ -846,7 +846,10 @@
         ? model.chat_capabilities : null,
     ]));
     const previous = picker.value;
-    picker.replaceChildren(new Option("Use default model", ""));
+    picker.replaceChildren(new Option(
+      status.active_model ? "Use active model (" + status.active_model + ")" : "Use default model",
+      ""
+    ));
     if (!models.length) {
       const row = body.insertRow();
       const cell = row.insertCell();
@@ -956,7 +959,9 @@
       name, chat_capabilities,
     }));
     const selectedName = picker.value || (
-      records.find((item) => item.is_default)?.name
+      latestStatus.active_model
+      || status.active_model
+      || records.find((item) => item.is_default)?.name
       || latestStatus.default_model
       || ""
     );
@@ -2718,7 +2723,7 @@
 
   byId("chat-model").addEventListener("change", updateThinkingControl);
   byId("chat-thinking").addEventListener("change", () => {
-    const selectedName = byId("chat-model").value || latestStatus.default_model;
+    const selectedName = byId("chat-model").value || latestStatus.active_model || latestStatus.default_model;
     if (!selectedName) return;
     thinkingPreferences[selectedName] = byId("chat-thinking").checked;
     saveThinkingPreferences();
@@ -2866,7 +2871,7 @@
       cancelButton.textContent = "Cancel generation";
       chatStatus.textContent = hasImages ? "Processing image input…" : "Generating…";
 
-      const selectedModel = model || Array.from(modelCapabilitiesByName.keys()).find((name) =>
+      const selectedModel = model || latestStatus.active_model || Array.from(modelCapabilitiesByName.keys()).find((name) =>
         latestStatus.default_model === name
       );
       const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
