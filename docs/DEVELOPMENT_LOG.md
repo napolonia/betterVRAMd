@@ -779,3 +779,30 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   conversations, or starting a new chat is blocked while selected Library
   content is being read.
 - Automated validation and browser acceptance remain pending for this follow-up.
+
+
+## 2026-12-07 — Reconcile main-only documentation commits with vmm-sleep-wake
+
+- Audited GitHub branch heads and commit history. `main` is at
+  `03ca051533cd2bbf367393f37ccc4a51d72f10b6`; `vmm-sleep-wake` was at
+  `16f38ab86c47f46d28b248565918eb1eb4cf5934` before this reconciliation.
+- The three commits exclusive to `main` are documentation-only:
+  `e01899e40c144581a65214ad0847bf477df7c524` (configuration reference),
+  `ccc3b971baaa30c3da238f3f939ea192ee7f83d1` (conversation persistence roadmap),
+  and `03ca051533cd2bbf367393f37ccc4a51d72f10b6` (conversation database status).
+  They contain no application or test source changes.
+- Their substantive configuration, roadmap and status material is already
+  represented in newer branch versions. The branch has progressed further:
+  conversation API/WebUI integration, image attachment persistence, startup
+  reconciliation, Library management, and explicit TXT/Markdown Library
+  attachments with durable conversation snapshots. Therefore, merging the
+  older `main` documents wholesale would regress current documentation.
+- Updated `docs/CONFIGURATION.md` to remove the obsolete statement that
+  conversation API/WebUI integration is pending and document the implemented
+  conversation and Library paths and their current limits.
+- Clarified the roadmap boundary: the permissioned Tools/Plugins catalog and
+  configuration foundation is approved; model-initiated tool execution and
+  resource-aware orchestration remain an unapproved future design, consistent
+  with `docs/FUTURE_IDEAS.md`.
+- No source code was merged from `main`, no branch ref was force-moved, and no
+  local machine/Commander operation was performed.
