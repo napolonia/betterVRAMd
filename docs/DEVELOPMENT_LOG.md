@@ -612,3 +612,6 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added API and source-contract regression coverage. Local validation is
   pending; this does not add persistent config writes or change the runtime
   editable allowlist.
+
+- The roadmap and current implementation status now track the configuration
+  inventory slice as source-complete but awaiting local and browser validation.
