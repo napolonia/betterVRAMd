@@ -1237,7 +1237,7 @@
 
   async function ensureActiveConversation(firstMessage) {
     if (activeConversationId) return activeConversationId;
-    const title = String(firstMessage || "New chat").trim().replace(/\\s+/g, " ").slice(0, 64) || "New chat";
+    const title = String(firstMessage || "New chat").trim().replace(/\s+/g, " ").slice(0, 64) || "New chat";
     const result = await api("/v1/conversations", {
       method: "POST",
       body: JSON.stringify({title}),
