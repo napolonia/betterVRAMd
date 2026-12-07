@@ -171,7 +171,7 @@ class LibraryStore:
         created_at = time.time()
         try:
             os.replace(temporary, target)
-            with self._connect() as connection:
+            with self._connection() as connection:
                 connection.execute(
                     """
                     INSERT INTO library_files(
@@ -197,7 +197,7 @@ class LibraryStore:
             raise ValueError("Library limit must be between 1 and 200.")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("Library offset must be a non-negative integer.")
-        with self._connect() as connection:
+        with self._connection() as connection:
             total = connection.execute("SELECT COUNT(*) FROM library_files").fetchone()[0]
             rows = connection.execute(
                 "SELECT * FROM library_files ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
@@ -212,7 +212,7 @@ class LibraryStore:
         }
 
     def get_metadata(self, file_id: str) -> dict[str, Any]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT * FROM library_files WHERE id = ?", (file_id,)
             ).fetchone()
@@ -221,7 +221,7 @@ class LibraryStore:
         return self._metadata(row)
 
     def get_file(self, file_id: str) -> tuple[dict[str, Any], bytes]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT * FROM library_files WHERE id = ?", (file_id,)
             ).fetchone()
@@ -255,7 +255,7 @@ class LibraryStore:
         return metadata, data
 
     def delete_file(self, file_id: str) -> bool:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT storage_key FROM library_files WHERE id = ?", (file_id,)
             ).fetchone()
