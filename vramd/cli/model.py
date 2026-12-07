@@ -1,7 +1,7 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
-from vramd.cli.output import emit
+from vramd.cli.output import add_output_options, emit
 
 
 def register_commands(subparsers) -> None:
@@ -21,12 +21,14 @@ def register_commands(subparsers) -> None:
         dest="mmproj_path",
         help="Explicit GGUF multimodal projector for this model.",
     )
+    add_output_options(register, json_output=True)
     register.set_defaults(handler=handle_register)
 
     listing = commands.add_parser(
         "list",
         help="List registered models.",
     )
+    add_output_options(listing, json_output=True)
     listing.set_defaults(handler=handle_list)
 
     info = commands.add_parser(
@@ -34,6 +36,7 @@ def register_commands(subparsers) -> None:
         help="Show registered model information.",
     )
     info.add_argument("name")
+    add_output_options(info, json_output=True)
     info.set_defaults(handler=handle_info)
 
     inspect = commands.add_parser(
@@ -41,6 +44,7 @@ def register_commands(subparsers) -> None:
         help="Inspect model metadata.",
     )
     inspect.add_argument("name")
+    add_output_options(inspect, json_output=True)
     inspect.set_defaults(handler=handle_inspect)
 
     load = commands.add_parser(
@@ -57,6 +61,7 @@ def register_commands(subparsers) -> None:
         action="store_true",
         help="Attempt the load despite definite model/projector metadata mismatches; resource limits still apply.",
     )
+    add_output_options(load, json_output=True)
     load.set_defaults(handler=handle_load)
 
     default = commands.add_parser(
@@ -68,6 +73,7 @@ def register_commands(subparsers) -> None:
         nargs="?",
         help="Registered model name; omit to show the current default.",
     )
+    add_output_options(default, json_output=True)
     default.set_defaults(handler=handle_default)
 
     unload = commands.add_parser(
@@ -79,6 +85,7 @@ def register_commands(subparsers) -> None:
         nargs="?",
         help="Model to unload (defaults to the active model).",
     )
+    add_output_options(unload, json_output=True)
     unload.set_defaults(handler=handle_unload)
 
     unregister = commands.add_parser(
@@ -86,6 +93,7 @@ def register_commands(subparsers) -> None:
         help="Remove a model from the registry.",
     )
     unregister.add_argument("name")
+    add_output_options(unregister, json_output=True)
     unregister.set_defaults(handler=handle_unregister)
 
 
@@ -126,7 +134,7 @@ def handle_inspect(args, manager=None) -> int:
 def handle_load(args, manager=None) -> int:
     def operation(app):
         loaded = app.load_model(args.name, force=args.force)
-        print(f"Model loaded and ready: {loaded}")
+        emit({"loaded_model": loaded, "state": "ready"}, title="Model load", json_output=getattr(args, "json", False))
         return 0
 
     return run_with_manager(
@@ -140,10 +148,10 @@ def handle_default(args, manager=None) -> int:
     def operation(app):
         if args.name is None:
             current = app.get_default_model()
-            print(current if current is not None else "No default model selected.")
+            emit({"default_model": current}, title="Default model", json_output=getattr(args, "json", False))
         else:
             selected = app.set_default_model(args.name)
-            print(f"Default model set: {selected}")
+            emit({"default_model": selected}, title="Default model", json_output=getattr(args, "json", False))
         return 0
 
     return run_with_manager(
@@ -158,11 +166,11 @@ def handle_unload(args, manager=None) -> int:
         unloaded = app.unload_model(args.name)
         if unloaded is None:
             if args.name:
-                print(f"Model has no loaded resources: {args.name}")
+                emit({"model": args.name, "resources_released": False}, title="Model unload", json_output=getattr(args, "json", False))
             else:
-                print("No active model to unload.")
+                emit({"active_model": None, "resources_released": False}, title="Model unload", json_output=getattr(args, "json", False))
         else:
-            print(f"Model resources released: {unloaded}")
+            emit({"model": unloaded, "resources_released": True}, title="Model unload", json_output=getattr(args, "json", False))
         return 0
 
     return run_with_manager(
