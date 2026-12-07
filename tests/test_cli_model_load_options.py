@@ -1,10 +1,11 @@
 from types import SimpleNamespace
 import json
+import io
 
 import pytest
 
 from vramd.cli.main import create_parser
-from vramd.cli.model import handle_load
+from vramd.cli.model import _select_model_match, handle_load
 
 
 class ModelLoadManager:
@@ -68,3 +69,62 @@ def test_model_load_parses_numeric_gpu_ratio():
 def test_model_and_resource_commands_share_gpu_ratio_validation(command):
     with pytest.raises(SystemExit):
         create_parser().parse_args(command)
+
+
+
+class ModelSelectionManager:
+    def __init__(self, names):
+        self.names = names
+
+    def list_models(self):
+        return [{"name": name} for name in self.names]
+
+
+def test_ambiguous_model_prefix_prompts_and_returns_selected_model(monkeypatch, capsys):
+    monkeypatch.setattr("vramd.cli.model.sys.stdin", io.StringIO(""))
+    monkeypatch.setattr("vramd.cli.model.sys.stdin.isatty", lambda: True)
+    answers = iter(["2"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    args = SimpleNamespace(json=False)
+
+    selected = _select_model_match(
+        "qwen",
+        ModelSelectionManager(["qwen2.5-coder", "qwen3.5-instruct"]),
+        args,
+    )
+
+    assert selected == "qwen3.5-instruct"
+    output = capsys.readouterr().err
+    assert "1. qwen2.5-coder" in output
+    assert "2. qwen3.5-instruct" in output
+    assert "0. Cancel" in output
+
+
+def test_ambiguous_model_prefix_can_be_cancelled(monkeypatch):
+    monkeypatch.setattr("vramd.cli.model.sys.stdin", io.StringIO(""))
+    monkeypatch.setattr("vramd.cli.model.sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "0")
+
+    with pytest.raises(ValueError, match="Model selection cancelled"):
+        _select_model_match(
+            "qwen",
+            ModelSelectionManager(["qwen2.5-coder", "qwen3.5-instruct"]),
+            SimpleNamespace(json=False),
+        )
+
+
+def test_ambiguous_model_prefix_does_not_prompt_for_json(monkeypatch):
+    monkeypatch.setattr("vramd.cli.model.sys.stdin", io.StringIO(""))
+    monkeypatch.setattr("vramd.cli.model.sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: pytest.fail("JSON mode must not prompt"),
+    )
+
+    selected = _select_model_match(
+        "qwen",
+        ModelSelectionManager(["qwen2.5-coder", "qwen3.5-instruct"]),
+        SimpleNamespace(json=True),
+    )
+
+    assert selected == "qwen"
