@@ -1863,7 +1863,7 @@
           const attachment = uploaded.data;
           attachmentParts.push({
             type: "image_attachment",
-            attachment_id: attachment.id,
+            attachment_id: attachment.attachment_id,
             mime_type: attachment.mime_type,
             size_bytes: attachment.size_bytes,
             sha256: attachment.sha256,
