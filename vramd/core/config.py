@@ -406,7 +406,7 @@ def get_config_field_inventory() -> list[dict]:
             description = "Managed by betterVRAMd and not user-editable."
         else:
             disposition = "restart_required"
-            description = "Advanced setting; edit the TOML configuration and restart the application."
+            description = "Persist through the configuration API or edit the TOML configuration, then restart the application."
         default = (
             field_schema["default"]
             if "default" in field_schema
