@@ -1321,6 +1321,10 @@ def test_config_schema_covers_non_secret_fields_and_marks_runtime_editability(ap
     assert {field["name"] for field in fields if field["editable"]} == CONFIG_RUNTIME_EDITABLE_FIELDS
     assert all(field["group"] and field["label"] and field["disposition"] for field in fields)
     assert all("default" in field and isinstance(field["constraints"], dict) for field in fields)
+    defaults = {field["name"]: field["default"] for field in fields}
+    assert defaults["supported_formats"] == ["gguf"]
+    assert isinstance(defaults["model_directory"], str)
+    assert defaults["llama_fit_params"] is None
     assert all(field["disposition"] == "session_only" for field in fields if field["editable"])
     assert all(field["disposition"] in {"restart_required", "internal"} for field in fields if not field["editable"])
 
