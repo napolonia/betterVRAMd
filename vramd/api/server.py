@@ -983,8 +983,8 @@ class BetterVRAMdAPI:
                 except (LibraryStoreError, OSError) as exc:
                     logger.exception("Library content read failed")
                     raise ApiRequestError(
-                            500, "Stored Library file is unavailable.", "library_read_failed"
-                        ) from exc
+                        500, "Stored Library file is unavailable.", "library_read_failed"
+                    ) from exc
                 self._send_bytes(200, data, metadata["mime_type"])
 
             def _serve_static(self, path: str) -> None:
@@ -1229,8 +1229,8 @@ class BetterVRAMdAPI:
                     except LibraryStoreError as exc:
                         logger.exception("Library file verification failed")
                         raise ApiRequestError(
-                        500, "Stored Library file is unavailable.", "library_read_failed"
-                    ) from exc
+                            500, "Stored Library file is unavailable.", "library_read_failed"
+                        ) from exc
                     return {"data": metadata}
                 if path == "/v1/conversations":
                     limit = _query_integer(query, "limit", 50, 1, 200)
