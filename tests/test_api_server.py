@@ -427,6 +427,48 @@ def test_request_history_exposes_execution_phase_and_cleanup_diagnostics(api_ser
     assert request["result"]["reasoning_text"] == "partial thought"
 
 
+def test_chat_completion_prefers_active_model_over_default(api_server):
+    manager, _, base = api_server
+    manager.default_model = "demo"
+    manager.status["active_model"] = "other"
+
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={"messages": [{"role": "user", "content": "Use the loaded model"}]},
+    )
+
+    assert status == 200
+    assert payload["model"] == "other"
+    assert manager.run_calls[0]["model"] == "other"
+
+
+def test_streaming_chat_completion_prefers_active_model_over_default(api_server):
+    manager, _, base = api_server
+    manager.default_model = "demo"
+    manager.status["active_model"] = "other"
+
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps({
+            "messages": [{"role": "user", "content": "Use the loaded model"}],
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        chunks = [
+            json.loads(line[6:])
+            for line in response.read().decode("utf-8").splitlines()
+            if line.startswith("data: ") and line[6:] != "[DONE]"
+        ]
+
+    assert chunks
+    assert chunks[0]["model"] == "other"
+    assert manager.run_calls[0]["model"] == "other"
+
+
 def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
     manager, api, base = api_server
 
