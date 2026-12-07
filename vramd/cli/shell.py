@@ -1,10 +1,108 @@
 import argparse
+import os
 import shlex
+import sys
+from pathlib import Path
 
 from vramd.main import create_application
 from vramd.cli.execution import report_error
 from vramd.cli.output import render_panel
 from vramd.core.config import load_config
+
+
+
+
+def _history_path() -> Path:
+    state_home = os.environ.get("XDG_STATE_HOME")
+    base = Path(state_home).expanduser() if state_home else Path.home() / ".local" / "state"
+    return base / "bettervramd" / "shell_history"
+
+
+def _configure_readline(parser: argparse.ArgumentParser):
+    """Enable optional persistent history and argparse-aware completion."""
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        return None
+    try:
+        import readline
+    except ImportError:
+        return None
+
+    history_path = _history_path()
+    try:
+        history_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            history_path.parent.chmod(0o700)
+        except OSError:
+            pass
+        if history_path.is_file():
+            readline.read_history_file(str(history_path))
+        readline.set_history_length(1000)
+    except OSError:
+        # A read-only or unavailable state directory must not prevent shell use.
+        history_path = None
+
+    def current_subparser(active_parser):
+        for action in active_parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                return action
+        return None
+
+    def completer(text, state):
+        buffer = readline.get_line_buffer()
+        before_cursor = buffer[:readline.get_endidx()]
+        try:
+            tokens = shlex.split(before_cursor)
+        except ValueError:
+            tokens = before_cursor.split()
+        if before_cursor.endswith((" ", "\\t")):
+            tokens.append("")
+        if not tokens:
+            candidates = list(parser._subparsers_action.choices) if hasattr(parser, "_subparsers_action") else []
+        else:
+            active = parser
+            for token in tokens[:-1]:
+                subparsers = current_subparser(active)
+                if subparsers is None or token not in subparsers.choices:
+                    active = None
+                    break
+                active = subparsers.choices[token]
+            if active is None:
+                candidates = []
+            else:
+                subparsers = current_subparser(active)
+                if subparsers is not None and (len(tokens) == 1 or tokens[-1] == ""):
+                    candidates = list(subparsers.choices)
+                else:
+                    candidates = [
+                        option
+                        for action in active._actions
+                        for option in getattr(action, "option_strings", [])
+                    ]
+        matches = sorted({item for item in candidates if item.startswith(text)})
+        return matches[state] if state < len(matches) else None
+
+    readline.set_completer(completer)
+    try:
+        readline.parse_and_bind("tab: complete")
+    except (AttributeError, OSError):
+        pass
+    return (readline, history_path)
+
+
+def _save_readline_history(readline_state) -> None:
+    if readline_state is None:
+        return
+    readline, history_path = readline_state
+    if history_path is None:
+        return
+    try:
+        readline.write_history_file(str(history_path))
+        try:
+            history_path.chmod(0o600)
+        except OSError:
+            pass
+    except OSError:
+        pass
 
 
 def register_commands(subparsers) -> None:
@@ -38,7 +136,7 @@ def handle_shell(args: argparse.Namespace) -> int:
     from vramd.cli.main import create_parser
     parser = create_parser()
 
-    print(render_panel("betterVRAMd management shell", {
+    readline_state = _configure_readline(parser)\n\n    print(render_panel("betterVRAMd management shell", {
         "commands": "help, status, model, resource, queue, config",
         "exit": "exit / quit / Ctrl-D",
         "debug": "Use --debug on a command for diagnostic tracebacks",
