@@ -25,17 +25,17 @@ def test_config_parser_exposes_editing_commands():
     parser = create_parser()
     for command in (
         ["config", "list"],
-        ["config", "set", "context_size", "4096"],
-        ["config", "set", "threads", "8", "--persist"],
+        ["config", "set", "context_size", "4096", "--json"],
+        ["config", "set", "threads", "8", "--persist", "--json"],
         ["config", "save", "context_size", "threads"],
-        ["config", "reset", "threads"],
+        ["config", "reset", "threads", "--json"],
     ):
         assert parser.parse_args(command).config_command in {"list", "set", "save", "reset"}
 
 
 def test_config_set_updates_session_value_and_parses_numbers(capsys):
     manager = ConfigManager()
-    args = create_parser().parse_args(["config", "set", "context_size", "4096"])
+    args = create_parser().parse_args(["config", "set", "context_size", "4096", "--json"])
 
     assert handle_set(args, manager) == 0
     assert manager.values["context_size"] == 4096
@@ -63,7 +63,7 @@ def test_config_set_persist_writes_override_without_mutating_session(monkeypatch
         lambda updates: saved.update(updates) or {"settings": updates, "path": "/tmp/overrides.json"},
     )
     args = create_parser().parse_args(
-        ["config", "set", "threads", "8", "--persist"]
+        ["config", "set", "threads", "8", "--persist", "--json"]
     )
 
     assert handle_set(args, manager) == 0
@@ -82,7 +82,7 @@ def test_config_save_persists_current_values(monkeypatch, capsys):
         "save_user_config_overrides",
         lambda updates: saved.update(updates) or {"settings": updates, "path": "/tmp/overrides.json"},
     )
-    args = create_parser().parse_args(["config", "save", "threads", "context_size"])
+    args = create_parser().parse_args(["config", "save", "threads", "context_size", "--json"])
 
     assert handle_save(args, manager) == 0
     assert saved == {"threads": 4, "context_size": 2048}
@@ -97,7 +97,7 @@ def test_config_reset_reports_removed_overrides(monkeypatch, capsys):
         "reset_user_config_overrides",
         lambda names: {"reset": names, "settings": {}, "path": "/tmp/overrides.json"},
     )
-    args = create_parser().parse_args(["config", "reset", "threads"])
+    args = create_parser().parse_args(["config", "reset", "threads", "--json"])
 
     assert handle_reset(args, ConfigManager()) == 0
     assert json.loads(capsys.readouterr().out)["reset"] == ["threads"]

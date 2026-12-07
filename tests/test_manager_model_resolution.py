@@ -2,10 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from vramd.core.manager import VRAMDManager
+from vramd.core.manager import VRAMdManager
+
 
 def make_manager(names):
-    manager = VRAMDManager.__new__(VRAMDManager)
+    manager = VRAMdManager.__new__(VRAMdManager)
     manager.model_registry = SimpleNamespace(
         models={name: SimpleNamespace(name=name) for name in names}
     )

@@ -117,10 +117,15 @@ class LifecycleController:
                 )
             return self.registry.set_projector(name, path)
 
-    def unload_model(self, name: str | None = None) -> str | None:
-        """Release a model's worker and mapping without unregistering it."""
+    def unload_model(
+        self, name: str | None = None, *, all_models: bool = False
+    ) -> str | None:
+        """Release one model, or all worker resources, without unregistering models."""
 
         with self._lock:
+            if all_models:
+                self.shutdown()
+                return None
             target = self._active_model if name is None else name
             if target is None:
                 if self._has_tracked_worker() or self.cache.list_cached():

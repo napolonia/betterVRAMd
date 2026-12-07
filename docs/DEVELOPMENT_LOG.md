@@ -1107,3 +1107,44 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Replaced the human-readable queue history's full scheduler dataclass dump with a focused six-column summary: request ID, model, status, phase, priority, and local creation time. This avoids squeezing prompt/message/result/configuration fields into unreadable one-character table columns.
 - `queue list --json` continues to emit the complete scheduler snapshots for scripts and detailed inspection.
 - Added source regression coverage for the compact projection and metadata preservation. Tests remain deferred to the consolidated validation session.
+
+
+## 2026-12-07 — Consolidated local validation and unload-all correction
+
+- Desktop Commander ran the full Python suite on the local vmm-sleep-wake checkout: 687 passed in 88.88s.
+- compileall, git diff --check, JavaScript syntax checks for app.js and all browser helper modules, and the 14 Node request-history/streaming/Markdown-renderer tests passed.
+- CLI smoke checks passed for root/model/queue help, plain and JSON version output, and JSON configuration validation.
+- The validation pass found that model unload all had been routed through unload_model(None), whose actual default semantics unload only the active model. Added explicit unload_all_models() manager and all_models=True lifecycle paths; the CLI now uses the explicit all-resources operation. Model registrations are preserved.
+- Corrected stale regression fixtures/assertions to use the current manager symbol, typed event callback, JSON-mode flags, current ASCII formatting/help behavior, current WebUI helper call sites, and the actual non-strict PDF reader setting.
+- No model was loaded and no inference or GPU workload was run. The GPU remained at approximately 17 MiB used / 0% utilization after validation.
+- The optional pypdf package is not installed; PDF parser behavior was covered with a controlled test double. Live PDF parser and browser acceptance remain pending.
+
+
+## 2026-12-07 — Live GTX 1050 lifecycle acceptance
+
+- Loaded the registered default Qwen 2.5 Coder 3B model in the persistent management shell: ready at context 2048 with 19 GPU layers; approximately 1256 MiB device memory while awake.
+- First inference returned the exact requested OK.
+- Verified automatic SLEEP 2.0 after inference: context released, CUDA VMM weights unmapped, worker remained running, and GPU memory fell to approximately 78 MiB.
+- Verified automatic WAKE on the next inference: logs recorded WAKE completion and model/context restoration; inference completed, followed by another successful SLEEP.
+- Ran model unload all: Resources Released reported Yes; final status showed zero active/retained/cached workers while both model registrations and the default selection remained.
+- Gracefully exited the shell. No llama-server process remained; GPU returned to 33 MiB used / 0% utilization.
+- Two later constrained prompts produced repeated or truncated model text, although the inference requests completed. This is recorded as output-quality/token-budget behavior, not a worker lifecycle failure.
+- Browser acceptance and live optional-pypdf parsing remain outstanding.
+
+
+## 2026-12-07 — Non-GPU API, dashboard asset and live PDF parser acceptance
+
+- Ran 237 focused Python tests across PDF extraction, conversation database/attachments/API, API server, and dashboard feedback: all passed in 83.39s.
+- Started an isolated GPU-disabled manager and ephemeral loopback HTTP API. Health, status, resources, resource budget, models, queue, paginated requests, config, dashboard HTML, and JavaScript/CSS assets all returned HTTP 200 with non-empty content.
+- Verified malformed queue submission returns HTTP 400 with the structured API error contract.
+- Installed optional pypdf 6.21.4 into `/tmp/bettervramd-pypdf` only; the project virtual environment and dependency files were not modified. A generated real text PDF extracted the expected content; encrypted and malformed PDFs were rejected with the expected application errors.
+- The API manager used temporary database/storage paths, GPU monitoring was disabled, and no model worker was started. The temporary server was stopped afterward.
+- This was HTTP/API and parser acceptance, not interactive browser acceptance. Desktop Commander in this session has no browser-control interface; user-driven checks of navigation, chat composer, conversation restoration, attachments, responsive layout, and keyboard behavior remain pending.
+
+
+## 2026-12-07 — User browser acceptance and product feedback
+
+- User manually accepted dashboard navigation/workspace loading, model registry display, Library TXT/Markdown upload/preview/download/delete, and Chat image attachment selection/preview/removal. Layout was reported usable at the user's normal browser size.
+- The isolated browser test server was stopped after acceptance. No model load, inference, or persistent Settings edit occurred.
+- Recorded a Chat composer enhancement request: automatic Markdown ordered/unordered list continuation while editing. Current composer is a native textarea; markdown-it is a message renderer, not an editor. Current Enter submits and Shift+Enter inserts a newline.
+- Recorded that user-facing Tools/Plugins registration/discovery/onboarding and supported integration types are not yet designed. Current catalog descriptors and permission grants remain non-executable; no plugin code or external service is activated.

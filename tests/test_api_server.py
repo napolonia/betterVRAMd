@@ -1287,7 +1287,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'byId("chat-priority-wrap").hidden = true' in script
         assert 'id="chat-cancel"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "resource-budget" in script
-        assert "mergeRequestHistory(requestRows, newestRequests)" in script
+        assert "window.mergeRequestHistory(requestRows, requests.data || [])" in script
         assert 'actionButton("Inspect", "inspect", name)' in script
         assert 'model.mmproj_path ? "Change projector" : "Set projector"' in script
         assert '"projector"' in script
@@ -1321,7 +1321,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'oversizedLatest: selected.length === 1 && (' in script
         assert 'let modelActionInProgress = false' in script
         assert 'messages: requestMessages' in script
-        assert 'chatContextSize = Math.max(512, number(config.context_size) || 2048)' in script
+        assert 'chatContextSize = Math.max(512, number(latestConfig.context_size) || 2048)' in script
         assert 'chatStatus.textContent = "Checking inference queue…"' in script
         assert 'aria-busy", "true"' in script
         html_ids = set(re.findall(r'\bid="([^"]+)"', html))

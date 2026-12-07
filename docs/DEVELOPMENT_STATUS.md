@@ -20,9 +20,9 @@ This document is the current status source. A feature is not considered verified
 | Area | Current status | Evidence / limitation |
 | --- | --- | --- |
 | Persistent conversations and image attachments | Backend and browser integration implemented; focused API/Node validation recorded; full browser acceptance pending | Versioned SQLite schema v2 stores stable conversations, ordered messages and conversation-scoped attachment metadata. The manager lazily owns the database and bounded image attachment store under ~/.local/share/vramd/. CRUD, managed JPEG/PNG/WebP upload/read/delete, multimodal turn resolution across current and prior messages, queue-backed turn submission, startup reconciliation, and persistent chat-completions integration are implemented. The browser lazily creates conversations, persists streamed text and non-streaming image turns, restores saved text and managed images, and supports sidebar selection, rename and deletion. The API stores user messages before inference and assistant completion/failure/cancellation outcomes afterward; duplicate client message IDs are rejected. On 2026-12-07, the user ran the focused conversation/API/attachment suite: **158 passed in 78.41s**. On the subsequent UI hardening commit, `node --check vramd/web/app.js` and the Node streaming (3), Markdown renderer (2), and request-history (9) suites all passed (14 Node tests total). A mismatch between upload response `attachment_id` and the browser's expected `id` was corrected in both the composer and regression test. Failed/cancelled submitted turns now remain in the in-memory user context so a follow-up prompt does not omit the preceding user message. Saved-conversation restoration now hydrates all managed images before replacing the visible transcript, discards stale asynchronous loads when a newer conversation is selected, and blocks chat submission until restoration completes; New chat invalidates pending restores. A focused source regression test was added. On 2026-12-07, the user ran `tests/test_dashboard_feedback.py`, `tests/test_conversation_api.py`, and `tests/test_conversation_attachments.py`: **56 passed in 12.78s**; Python `compileall`, `node --check vramd/web/app.js`, and all 14 Node request-history/streaming/Markdown-renderer tests passed. End-to-end browser workflows remain unverified. No model/GPU work was required. |
-| Local document Library and explicit chat attachments | Storage and explicit TXT/Markdown/PDF text attachment implemented; new PDF tests authored but unrun; browser acceptance pending | Separate lazy-managed SQLite metadata store and private file storage; TXT, Markdown and PDF upload/list/metadata/content/delete API; browser upload/list/preview/download/delete and paginated browsing. The chat composer explicitly supports TXT/Markdown and text-based PDFs. PDF extraction uses optional `pypdf`, a 10 MiB source-file cap, 100-page limit and 128 KiB extracted UTF-8 text limit; encrypted, malformed, empty and scanned/image-only PDFs are rejected, with no OCR. The API verifies Library metadata, stores server-generated extracted-text snapshots and a separate digest, and supports follow-up turns after the original PDF is deleted. Client-supplied snapshots remain rejected. The parser runs in-process, so input/page/output bounds are not a hard CPU/memory sandbox for malicious PDFs. Optional dependency: `pip install -r requirements-pdf.txt`. Existing Library evidence: user ran `tests/test_library.py`: **20 passed in 4.37s** before PDF changes. New `tests/test_library_pdf.py`, conversation API PDF coverage, API changes and browser JavaScript changes are unrun; consolidated validation and browser acceptance remain pending. No automatic indexing or retrieval is implemented. |
+| Local document Library and explicit chat attachments | Storage and explicit TXT/Markdown/PDF text attachment implemented; mocked PDF unit/API coverage passed; live parser and browser acceptance pending | Separate lazy-managed SQLite metadata store and private file storage; TXT, Markdown and PDF upload/list/metadata/content/delete API; browser upload/list/preview/download/delete and paginated browsing. The chat composer explicitly supports TXT/Markdown and text-based PDFs. PDF extraction uses optional `pypdf`, a 10 MiB source-file cap, 100-page limit and 128 KiB extracted UTF-8 text limit; encrypted, malformed, empty and scanned/image-only PDFs are rejected, with no OCR. The API verifies Library metadata, stores server-generated extracted-text snapshots and a separate digest, and supports follow-up turns after the original PDF is deleted. Client-supplied snapshots remain rejected. The parser runs in-process, so input/page/output bounds are not a hard CPU/memory sandbox for malicious PDFs. Optional dependency: `pip install -r requirements-pdf.txt`. Existing Library evidence: user ran `tests/test_library.py`: **20 passed in 4.37s** before PDF changes. The consolidated local run on 2026-12-07 included the Library PDF unit/API/conversation coverage and passed as part of the full 687-test Python suite. The optional pypdf package is not part of the base environment. On 2026-12-07, pypdf 6.21.4 was installed into a temporary directory (not the project venv) and exercised against generated valid, encrypted, and malformed PDFs; real text extraction and encrypted/malformed rejection passed. Browser attachment acceptance remains pending. No automatic indexing or retrieval is implemented. |
 | WebUI application experience | Chat-first shell and refinement source implemented; focused automated tests passed; browser acceptance pending | Composer-level Thinking remains capability-gated; Tools menu honestly reports no executable integrations yet. The Tools/Plugins workspace now presents the permissioned local catalog and dormant grants, with explicit catalog-only status and no execution claim. Settings are vertically grouped into explanatory rows, and now include a schema-driven advanced configuration editor covering every non-secret, non-internal schema field with session-only, restart-required, or internal disposition. The inventory is served by GET /v1/config/schema and shares the manager's runtime-editable allowlist; the API bearer-token file path is exposed as metadata while token contents remain redacted. Models view recursively scans the configured model_directory on initial load or an explicitly entered alternate directory; candidates are selectable for explicit registration, projector ambiguity is reported, symlink targets escaping the selected root are excluded, and manual path entry remains advanced fallback. Scanning does not register/load models. New discovery directories are not persisted; the runtime config endpoint remains session-only. Settings now expose the estimate safety multiplier (1.15 default; 1.0 allowed), show the live VRAM budget formula/effective budget, provide explicit Apply state/scope feedback, and report estimate-versus-budget reasons for GPU placement rejection/fallback. Numeric steps align with schema precision. The chat-first shell, discovery, and composer refinements have focused automated coverage: on 2026-12-06, `tests/test_dashboard_feedback.py`, `tests/test_model_registry_persistence.py`, and `tests/test_api_server.py` passed together (**137 passed in 50.77s**); `node --check vramd/web/app.js` passed. The full Python suite later passed **472 tests in 63.76s** on commit `0957b5a`, verifying the Settings/VRAM policy slice. The standalone Markdown browser fixture passed **17 checks** in headless Chrome. The user browser-accepted composer model/Thinking placement and keyboard behavior; the follow-up auto-grow/fixed Send sizing is awaiting local validation and browser acceptance. Chat-first navigation/responsive behavior and the new model-load progress UI still require browser acceptance. No hardware/model validation is implied. See ROADMAP.md Priorities 5 and 6. |
-| CLI interface | Lifecycle runtime-verified; ASCII/JSON/quiet output, shell history/completion, configuration editing and per-load overrides implemented; consolidated acceptance pending | Added shared panel/table rendering and normalization for mappings, dataclasses, enums and paths. Status, model, resource, queue, config, cache, and version commands use structured output where applicable and expose `--json`; leaf commands accept `--no-color` (plain output is the current default). `run`/`chat` render concise Reasoning/Response/Assistant channel labels without large separators; model load reports actual backend lifecycle stages to stderr; the interactive shell opens with a structured command panel. The model-load callback signature was checked against the manager implementation and is supported. Table rendering now shortens oversized cells to fit a detected TTY width while preserving complete values for redirected output; a narrow-terminal regression test was added. Optional standard-library `readline` integration now provides persistent shell history and argparse-derived command/subcommand/option completion on interactive terminals; non-TTY and no-readline environments retain the plain input fallback. History uses the XDG state directory (or `~/.local/state/bettervramd`); the directory is mode 0700 and the history file is created/restricted to mode 0600 before readline reads it. Regression coverage exists for path selection, fallback, completion candidates, and permission hardening; execution is deferred to the consolidated validation session. TTY-aware model-load stage reporting now updates one stderr line on interactive terminals and emits plain stage lines when redirected. Chat separates explicit model-emitted reasoning from the final Assistant answer; Ctrl-C requests cooperative cancellation and returns status 130, while acknowledged cancellation is reported clearly. Regression coverage now targets typed stream separation, TTY/non-TTY lifecycle output, cancellation, and interruption. These new tests have not been executed. RAM cache status/clear now use shared ASCII rendering and support `--json`, matching the other management command groups. The human-readable model list is intentionally limited to name, size, state and default status; detailed registry metadata remains available through `model info` and `--json`. Chat/run output uses concise channel labels without large separators, and interactive inference suppresses console lifecycle INFO logs while retaining file diagnostics. Leaf commands now accept `--quiet`: it suppresses request/shell banners, model-load lifecycle progress, and console lifecycle logs while preserving file diagnostics, generated answers (with concise Reasoning/Response labels), command results, JSON and stderr errors. Quiet output is newline-terminated. Regression tests cover quiet stream formatting, lifecycle suppression, and parser acceptance. Remaining: broader command consistency, contextual help regression coverage, interactive readline/permission acceptance, and the consolidated CLI validation pass. New source and regression tests have not been executed locally. On 2026-12-07, live hardware acceptance verified default-model `chat` without `-m`, explicit model load/unload, repeated inference, SLEEP/WAKE with worker reuse, and multiple retained sleeping workers. See ROADMAP.md Priority 9. |
+| CLI interface | ASCII/JSON/quiet output, shell history/completion, configuration editing and per-load overrides implemented; 687-test suite and CLI smoke checks passed; live default-model load/inference/SLEEP/WAKE/unload passed; browser and full TTY acceptance pending | Added shared panel/table rendering and normalization for mappings, dataclasses, enums and paths. Status, model, resource, queue, config, cache, and version commands use structured output where applicable and expose `--json`; leaf commands accept `--no-color` (plain output is the current default). `run`/`chat` render concise Reasoning/Response/Assistant channel labels without large separators; model load reports actual backend lifecycle stages to stderr; the interactive shell opens with a structured command panel. The model-load callback signature was checked against the manager implementation and is supported. Table rendering now shortens oversized cells to fit a detected TTY width while preserving complete values for redirected output; a narrow-terminal regression test was added. Optional standard-library `readline` integration now provides persistent shell history and argparse-derived command/subcommand/option completion on interactive terminals; non-TTY and no-readline environments retain the plain input fallback. History uses the XDG state directory (or `~/.local/state/bettervramd`); the directory is mode 0700 and the history file is created/restricted to mode 0600 before readline reads it. Regression coverage for path selection, fallback, completion candidates, and permission hardening passed in the consolidated 687-test Python run. TTY-aware model-load stage reporting now updates one stderr line on interactive terminals and emits plain stage lines when redirected. Chat separates explicit model-emitted reasoning from the final Assistant answer; Ctrl-C requests cooperative cancellation and returns status 130, while acknowledged cancellation is reported clearly. Regression coverage now targets typed stream separation, TTY/non-TTY lifecycle output, cancellation, and interruption. These tests passed in the consolidated 687-test Python run. RAM cache status/clear now use shared ASCII rendering and support `--json`, matching the other management command groups. The human-readable model list is intentionally limited to name, size, state and default status; detailed registry metadata remains available through `model info` and `--json`. Chat/run output uses concise channel labels without large separators, and interactive inference suppresses console lifecycle INFO logs while retaining file diagnostics. Leaf commands now accept `--quiet`: it suppresses request/shell banners, model-load lifecycle progress, and console lifecycle logs while preserving file diagnostics, generated answers (with concise Reasoning/Response labels), command results, JSON and stderr errors. Quiet output is newline-terminated. Regression tests cover quiet stream formatting, lifecycle suppression, and parser acceptance. The consolidated Commander validation on 2026-12-07 passed the full Python suite (687 passed in 88.88s), compileall, node --check for app.js and all three browser helper modules, and all 14 Node request-history/streaming/Markdown-renderer tests. CLI smoke checks passed for top-level/model/queue help, plain and JSON version output, and JSON configuration validation. The manager-level all-resources unload path was made explicit (unload_all_models / lifecycle all_models=True) so model unload all no longer relies on the default active-model unload semantics. Interactive terminal/browser acceptance remains pending; no model was loaded or inference run. On 2026-12-07, live hardware acceptance verified default-model `chat` without `-m`, explicit model load/unload, repeated inference, SLEEP/WAKE with worker reuse, and multiple retained sleeping workers. See the Live hardware acceptance section below and ROADMAP.md Priority 1. |
 | Plugin catalog and permission configuration | Catalog, API, UI, dormant permission grants and storage hardening implemented; consolidated validation pending; execution unavailable by design | Persistent local descriptor catalog and API; entries default disabled; grants are constrained to a fixed permission allowlist and to permissions requested by each descriptor. The UI can add, enable/disable, grant/revoke, and remove descriptors. Catalog entries are metadata only; API reports `execution_available: false`; no plugin code is imported, installed, or executed. |
 | Model registry and default model | Runtime-verified; Register/Load UI separation and backend-derived progress mock-tested | Persistent manifest and independent registration/load. Registration/discovery are metadata-only; explicit Load starts or wakes the managed worker. User ran the focused API/dashboard/lifecycle suite (**199 passed**) and JavaScript syntax check on 6dc47f8. Browser acceptance of load progress remains pending. The registered Qwen3.5 model's persisted BF16 mmproj path was used by the real worker; explicit API unload stopped the process group and released device memory. |
 | Model inspection and projector preflight | Implemented | Metadata-only inspection distinguishes definite mismatch from unknown/unverified compatibility. | 
@@ -501,7 +501,7 @@ modify `config/default.toml`. The existing `PATCH /v1/config` remains
 session-only. Internal identity fields and the hidden API key-file path are
 excluded. The advanced Settings panel now exposes a separate persistent-save action
 for the current runtime-editable settings, distinct from session Apply.
-Focused core/API/UI tests are added but have not yet been run locally.
+Focused core/API/UI regression tests passed in the consolidated 687-test Python suite.
 
 
 ### Individual persistent configuration reset — 2026-12-07
@@ -538,9 +538,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - This does not install/import code, connect to external services, expose
   credentials, or execute tools. Model-initiated tool calls and resource-aware
   orchestration remain unapproved and require a separate design.
-- Added unit and API regression tests. They have not yet been run; local
-  validation is intentionally deferred to the consolidated final test session.
-  No model loading, inference, or GPU operation is involved.
+- Added unit and API regression tests; they passed in the consolidated 687-test Python suite. No model loading, inference, or GPU operation is involved.
 
 
 
@@ -550,7 +548,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
   controller's existing all-resource shutdown path. It stops retained workers
   and releases model mappings without unregistering models.
 - Updated command help and added a JSON-mode regression test.
-- Test execution remains deferred to the consolidated validation session.
+- The focused CLI/lifecycle regression coverage passed in the consolidated 687-test Python suite.
 
 
 ### Manager-level projector persistence integration — 2026-12-07
@@ -570,7 +568,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
   private permissions on an existing history file before reading it. The
   containing state directory remains mode 0700.
 - Added regression coverage for new and pre-existing history files.
-- Tests remain deferred to the consolidated validation session.
+- The regression coverage passed in the consolidated 687-test Python suite.
 
 
 - Added a lifecycle-level regression confirming the all-resources path stops
@@ -586,9 +584,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
   retain mode 0600 for the catalog file, and fsync the directory after atomic
   replacement for rename durability.
 - Added regression coverage for symlinked file/directory rejection and directory permissions.
-  Tests and compilation remain deferred to the consolidated validation
-  session. No plugin code is imported or executed, and no external service,
-  model, or GPU is used.
+  Tests and compilation passed in the consolidated validation session. No plugin code is imported or executed, and no external service, model, or GPU is used.
 
 
 ### Interactive CLI configuration and per-load GPU policy — implementation — 2026-12-07
@@ -606,9 +602,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
   configuration. Retained workers preserve their original GPU policy,
   context and thread settings across inference/wake cycles, and reject
   incompatible context/thread overrides until unloaded.
-- Added CLI and lifecycle regression tests. Tests and compilation remain
-  deferred to the consolidated validation session; no GPU or model operations
-  were performed.
+- Added CLI and lifecycle regression tests; they passed in the consolidated 687-test Python suite, and compileall passed. No GPU or model operations were performed.
 
 
 
@@ -619,7 +613,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - Each field displays its current value, schema default, constraints/options, and session-editable versus restart-required scope.
 - Each field can be independently validated and saved through the existing atomic user-override API; existing overrides can be reset individually. Session Apply remains a separate idle-lifecycle operation and does not silently persist.
 - The API key-file path is exposed as ordinary path metadata with safe clear semantics; token contents are never returned or rendered. Internal identity fields remain read-only. No credentials are rendered.
-- Added source regression coverage. Tests, JavaScript syntax checks, and browser acceptance are deferred to the consolidated validation session. No model or GPU operations were performed.
+- Added source regression coverage. Python regression coverage, compilation, and JavaScript syntax checks passed in the consolidated validation session. Browser acceptance remains pending; no model or GPU operations were performed.
 
 
 
@@ -628,7 +622,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - Corrected the WebUI model-switch confirmation: the previous active GPU model is normally put to sleep and may remain in the retained worker pool; CPU-only placement, unsafe transitions, or pool/resource policy may instead require worker unload.
 - The previous confirmation incorrectly promised a full unload on every switch, contradicting the implemented sleep/retention lifecycle.
 - Success feedback now states that the previous model was transitioned out of active use according to lifecycle policy. A source regression test covers the wording against the lifecycle implementation.
-- Validation remains deferred to the consolidated test and browser session. No model or GPU operations were performed.
+- The Python regression passed in the consolidated 687-test suite. Browser acceptance remains pending; no model or GPU operations were performed.
 
 
 
@@ -636,7 +630,7 @@ Focused core/API/UI tests are added but have not yet been run locally.
 
 - Successful per-field save, reset, and Save settings above operations now refresh the configuration inventory and update its in-memory cache, so saved override values and reset state remain visible across later polling refreshes.
 - A failed inventory refresh is reported separately from the already-successful persistence operation; it no longer falsely tells the user that a saved override failed. Failed inventory reads remain retryable on subsequent refreshes.
-- Added source regression assertions. Consolidated validation remains deferred.
+- Added source regression assertions. The source regression passed in the consolidated 687-test Python suite; browser acceptance remains pending.
 
 
 
@@ -644,32 +638,32 @@ Focused core/API/UI tests are added but have not yet been run locally.
 
 - Exposed the configured API bearer-token file path in the advanced Settings inventory. The path is configuration metadata, not the credential; the token contents remain outside the API configuration response and are never rendered.
 - The path can be saved as a validated persistent override or cleared with an empty value. This makes the authentication toggle configurable without requiring manual TOML edits for the path.
-- Updated API/schema and persistence regression coverage. Tests remain deferred to the consolidated validation session.
+- Updated API/schema and persistence regression coverage. The regression coverage passed in the consolidated 687-test Python suite.
 
 
 ### CLI output determinism refinement
 
-Set-valued fields are now serialized in sorted order by the shared CLI output layer, so JSON and human-readable output do not depend on hash iteration order. A focused regression test is committed; execution remains deferred to consolidated validation.
+Set-valued fields are now serialized in sorted order by the shared CLI output layer, so JSON and human-readable output do not depend on hash iteration order. A focused regression test is committed; execution passed in the consolidated 687-test Python suite.
 
 
 ### Queue CLI help accuracy
 
-Queue command help now documents that request listing spans all lifecycle states and that cancellation supports queued cancellation or cooperative cancellation of a running request. Parser regression coverage is committed; execution is deferred to consolidated validation.
+Queue command help now documents that request listing spans all lifecycle states and that cancellation supports queued cancellation or cooperative cancellation of a running request. Parser regression coverage passed in the consolidated 687-test Python suite.
 
 
 ### Shared CLI GPU policy validation
 
-Model loading and resource estimation now use the same GPU policy parser and validation rules. Regression coverage checks invalid ratios across both command groups; execution is deferred to consolidated validation.
+Model loading and resource estimation now use the same GPU policy parser and validation rules. Regression coverage checks invalid ratios across both command groups and passed in the consolidated 687-test Python suite.
 
 
 ### CLI model-name resolution — implementation — 2026-12-07
 
-Model loading accepts a unique case-insensitive prefix of a registered model name. Ambiguous prefixes are rejected with the matching registrations listed; unknown names show the available registrations and the `model list` guidance, while an empty registry explains how to register a model. Exact-name precedence and GGUF path loading are preserved. Focused regression tests are committed; execution remains deferred to consolidated validation.
+Model loading accepts a unique case-insensitive prefix of a registered model name. Ambiguous prefixes are rejected with the matching registrations listed; unknown names show the available registrations and the `model list` guidance, while an empty registry explains how to register a model. Exact-name precedence and GGUF path loading are preserved. Focused regression tests are committed; execution passed in the consolidated 687-test Python suite.
 
 
 ### Interactive CLI model selection — implementation — 2026-12-07
 
-Ambiguous model prefixes in an interactive terminal now show a numbered list of matching registered models. The user selects one or cancels before any load begins. JSON and non-interactive invocations remain prompt-free and report ambiguity normally. Focused source regression tests are committed; execution remains deferred to consolidated validation.
+Ambiguous model prefixes in an interactive terminal now show a numbered list of matching registered models. The user selects one or cancels before any load begins. JSON and non-interactive invocations remain prompt-free and report ambiguity normally. Focused source regression tests are committed; execution passed in the consolidated 687-test Python suite.
 
 
 ### WebUI lifecycle failure feedback — implementation — 2026-12-07
@@ -679,4 +673,52 @@ Model load, unload, and retained-worker recovery failures now render operation-s
 
 ### CLI queue history readability — implementation — 2026-12-07
 
-Human-readable `queue list` now shows only request ID, model, status, phase, priority, and creation time instead of expanding every scheduler field into a very wide, truncated table. `queue list --json` retains the full request metadata. Regression coverage is committed; execution remains deferred to consolidated validation.
+Human-readable `queue list` now shows only request ID, model, status, phase, priority, and creation time instead of expanding every scheduler field into a very wide, truncated table. `queue list --json` retains the full request metadata. Regression coverage is committed; execution passed in the consolidated 687-test Python suite.
+
+
+## Consolidated local validation — 2026-12-07
+
+Desktop Commander validated the current local vmm-sleep-wake checkout. The full Python suite passed 687 tests in 88.88s. Python compileall, git diff --check, JavaScript syntax checks for app.js, request-history.js, streaming.js, and markdown-renderer.js, and all 14 Node helper tests passed. CLI smoke checks passed for root/model/queue help, plain and JSON version output, and JSON config validation.
+
+The validation pass corrected stale regression fixtures/assertions to match current names, typed event callbacks, JSON-mode usage, ASCII alignment, help rendering, and current WebUI helper call sites. It also exposed and fixed a real unload-all semantic gap: omitting a model name continues to unload only the active model, while model unload all now uses an explicit manager/lifecycle all-resources operation. Regression coverage verifies that every retained worker and RAM mapping is released while model registrations remain.
+
+During the code-only test phase, no model was loaded and the GTX 1050 remained at approximately 17 MiB used / 0% utilization. The optional pypdf dependency is absent; PDF parser tests used a controlled test double. The subsequent live default-model lifecycle acceptance is documented below. Live PDF parsing and browser acceptance remain outstanding.
+
+
+## Live hardware acceptance — 2026-12-07
+
+Desktop Commander completed the first live lifecycle acceptance run on the GTX 1050 using the registered default model qwen2.5-coder-3b-instruct-q4_k_m.
+
+- A one-shot model load invocation reported the worker ready, then correctly stopped it when that CLI manager exited. Sustained lifecycle acceptance was therefore performed in the persistent management shell.
+- Persistent-shell loading succeeded with context size 2048 and 19 GPU layers. The worker remained tracked and awake; measured device memory was approximately 1256 MiB.
+- The first inference returned the requested exact response OK.
+- After inference, betterVRAMd initiated SLEEP 2.0. llama.cpp logs confirmed context release and CUDA VMM weight unmapping completed while the worker process remained alive. Device memory fell to approximately 78 MiB.
+- A subsequent inference caused an explicit WAKE transition. Logs confirmed WAKE completed, model/context restoration and successful request completion. Automatic SLEEP completed again afterward.
+- model unload all returned Resources Released: Yes. The final manager status showed no active model, no worker, no retained workers, and no cached models. Both model registrations and the selected default remained intact.
+- After graceful shell exit, no llama-server process remained and GPU memory returned to the 33 MiB baseline (0% utilization).
+
+The first inference response matched exactly. Two later deliberately constrained prompts produced repeated or truncated text despite successful request completion; treat this as model-output quality/token-budget behavior, not a lifecycle failure. Browser-based acceptance remains outstanding; live optional-pypdf parsing is now verified as recorded in the Non-GPU API and PDF acceptance section.
+
+
+## Non-GPU API and PDF acceptance — 2026-12-07
+
+Desktop Commander performed an additional non-GPU acceptance pass using an isolated temporary manager configuration (GPU monitoring/offload disabled, temporary database/storage paths, and an ephemeral loopback port). No model worker was started and no GPU workload was run.
+
+- HTTP liveness, status, resources, resource budget, models, queue, paginated requests, configuration, dashboard HTML, and all dashboard JavaScript/CSS assets returned HTTP 200 with non-empty bodies.
+- An invalid queue request returned HTTP 400 with the structured API error envelope.
+- The served dashboard entry point and `app.js`, `style.css`, `markdown-renderer.js`, `request-history.js`, and `streaming.js` assets were fetched successfully. This verifies HTTP serving and asset availability, not interactive browser behavior.
+- A focused regression run covering PDF extraction, conversation database/attachments/API, API server, and dashboard feedback passed: **237 passed in 83.39s**.
+- The optional `pypdf` 6.21.4 dependency was installed only under `/tmp/bettervramd-pypdf`; the project `.venv` and dependency files were not changed. A generated text PDF was parsed by the real library and returned the expected text. Real encrypted-PDF rejection and malformed-PDF rejection also passed.
+- Browser-based interaction remains unverified: Desktop Commander exposes terminal/file operations but no browser-control interface in this session. A user-driven browser pass is still needed for navigation, composer behavior, persisted conversation restoration, attachment picker behavior, and responsive/keyboard accessibility.
+
+The temporary API server was stopped after the checks. No persistent user data, configuration, model registry, or GPU state was changed by this acceptance pass.
+
+
+## User browser acceptance — 2026-12-07
+
+The user completed a manual browser pass against the isolated GPU-disabled dashboard instance. Navigation/workspace switching, registered-model listing, Library TXT/Markdown upload/preview/download/delete, and Chat image attachment selection/preview/removal all passed. The user reported the overall layout was usable at their normal browser size. No model was loaded, no inference was submitted, and no persistent Settings changes were made. The temporary server was stopped after the check.
+
+Two product-design observations were recorded for follow-up:
+
+- **Chat composer editing:** the composer is currently a native `<textarea>` with Enter-to-submit and Shift+Enter for a newline. `markdown-it` is used to render Markdown in messages; it is not an editing widget and does not provide automatic ordered/unordered list continuation. The user expects editor behavior such as continuing `1. item` as `2. ` on the next line. Treat this as a composer usability enhancement; evaluate a lightweight editor/keyboard enhancement before introducing a large dependency. Preserve plain-text prompt submission, keyboard accessibility, paste behavior, and existing Enter/Shift+Enter semantics deliberately.
+- **Tools/Plugins user onboarding:** the current Tools/Plugins view manages declarative catalog descriptors and dormant permission grants only. It does not install or execute code, connect external services, or make tools available to models. The user has not yet defined how end users should discover, register, add, authenticate, or update integrations, nor which integration types should be supported. Keep execution disabled while the manifest, discovery/registration workflow, supported adapter types, credentials, permissions and trust boundaries are designed.

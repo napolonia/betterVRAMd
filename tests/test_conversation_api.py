@@ -901,7 +901,7 @@ def test_pdf_library_extraction_and_explicit_chat_attachment_are_bounded_and_per
 
     class Reader:
         def __init__(self, stream, strict=True):
-            assert strict is True
+            assert strict is False
             assert stream.read(5) == b"%PDF-"
             self.is_encrypted = False
             self.pages = [Page()]

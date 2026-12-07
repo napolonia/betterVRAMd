@@ -1,3 +1,4 @@
+import io
 from types import SimpleNamespace
 import json
 

@@ -506,7 +506,7 @@ class VRAMdManager:
 
         
     def unload_model(self, name: str | None = None) -> str | None:
-        """Release model resources while preserving its registration."""
+        """Release one model's resources while preserving its registration."""
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
@@ -514,6 +514,16 @@ class VRAMdManager:
                     "Model unloading requires a running manager."
                 )
             return self.lifecycle.unload_model(name)
+
+    def unload_all_models(self) -> None:
+        """Release every worker and RAM mapping without unregistering models."""
+
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "Model unloading requires a running manager."
+                )
+            self.lifecycle.unload_model(all_models=True)
 
     def _resolve_model(self, model: str) -> str:
         """Resolve a registered model name or GGUF path.

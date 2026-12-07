@@ -21,7 +21,7 @@ def test_cache_status_uses_shared_ascii_output(capsys):
 
     assert "betterVRAMd cache" in output
     assert "Cached Models : 2" in output
-    assert "Used Mb : 512" in output
+    assert "Used Mb       : 512" in output
 
 
 def test_cache_status_supports_json_output(capsys):

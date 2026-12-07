@@ -24,7 +24,7 @@ def test_render_panel_uses_ascii_structure_and_formats_nested_sections():
     assert rendered.startswith("+")
     assert "| betterVRAMd status" in rendered
     assert "[ Scheduler ]" in rendered
-    assert "Queued : 1" in rendered
+    assert "Queued  : 1" in rendered
     assert "Running : 0" in rendered
     assert "Last Error : None" in rendered
 

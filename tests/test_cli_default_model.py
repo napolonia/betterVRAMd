@@ -53,7 +53,9 @@ def test_leaf_commands_accept_json_and_no_color_options():
 
     assert status.json is True
     assert status.no_color is False
-    assert chat.json is False
+    # Streaming run/chat commands intentionally expose plain text channels,
+    # not a misleading JSON flag for incremental output.
+    assert not hasattr(chat, "json")
     assert chat.no_color is True
     assert models.json is True
     assert resources.json is True

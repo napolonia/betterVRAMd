@@ -337,7 +337,7 @@ def test_dashboard_settings_explain_vram_policy_and_apply_scope():
         assert 'step="1"' in field
     assert "1.00 adds no estimate margin" in html
     assert "actual runtime buffers still require memory" in html
-    assert "renderBudget(budget, config)" in app
+    assert "renderBudget(latestBudget, latestConfig)" in app
     assert "currently free" in app
     assert "Applying session-only settings" in app
     assert "Applied for this session" in app
@@ -361,7 +361,7 @@ def test_dashboard_queue_drawer_reuses_live_request_history_and_actions():
     assert 'id="queue-drawer-list"' in html
     assert "Full request history remains in Monitoring" in html
     assert "function renderQueueDrawer(requests, queue)" in app
-    assert 'renderQueueDrawer(requestRows, queue)' in app
+    assert 'renderQueueDrawer(requestRows, latestQueue)' in app
     assert 'renderRequests(visible, "queue-drawer-list", "queue-drawer-count")' in app
     assert 'bindRequestList("requests-list")' in app
     assert 'bindRequestList("queue-drawer-list")' in app
@@ -405,7 +405,7 @@ def test_settings_exposes_separate_persistent_configuration_save():
     assert 'id="config-persist-status"' in html
     assert 'api("/v1/config/persist"' in app
     assert 'api("/v1/config/persist/reset"' in app
-    assert 'resetButton.textContent = "Reset override"' in app
+    assert 'addText(actions, "button", "Reset override"' in app
     assert "base TOML value will apply after restarting" in app
     assert 'method: "POST"' in app
     assert 'JSON.stringify({ settings })' in app

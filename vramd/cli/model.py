@@ -260,10 +260,14 @@ def handle_default(args, manager=None) -> int:
 
 def handle_unload(args, manager=None) -> int:
     def operation(app):
-        # The lifecycle API treats None as releasing all tracked workers and
-        # mappings. Expose that behavior explicitly as the "all" CLI target.
+        # Keep the explicit all-resources operation distinct from omitting a
+        # model name, which means unload only the currently active model.
         unload_all = args.name == "all"
-        unloaded = app.unload_model(None if unload_all else args.name)
+        if unload_all:
+            app.unload_all_models()
+            unloaded = None
+        else:
+            unloaded = app.unload_model(args.name)
         if unload_all:
             emit(
                 {"scope": "all", "resources_released": True},

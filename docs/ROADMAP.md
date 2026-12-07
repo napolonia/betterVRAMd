@@ -22,7 +22,7 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 
 ## Priority 1 — Consolidated validation and WebUI acceptance
 
-**Implementation is substantially present; acceptance remains outstanding.** Keep all model/GPU-dependent checks for the user's planned collective validation session.
+**Implementation is substantially present.** The default-model live load/inference/SLEEP/WAKE/unload path passed on 2026-12-07. HTTP API/dashboard asset serving and real optional-pypdf parsing passed non-GPU acceptance on 2026-12-07. The user completed a manual browser pass on 2026-12-07: navigation, model listing, Library file management, Chat image attachment preview/removal, and normal-size layout were accepted. Composer editing enhancements, deeper conversation/streaming workflows, multimodal/projector failure injection, and remaining dashboard/hardware scenarios are still outstanding.
 
 1. Browser-accept persistent conversations: create and submit multiple turns, refresh/reopen, switch conversations rapidly, rename/delete, and verify failed/cancelled turns remain recoverable.
 2. Browser-accept managed image attachment upload, preview/removal, persisted restoration, and failure handling.
@@ -31,8 +31,9 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 5. Exercise dashboard projector edits, model switching, and failed-recovery feedback against real lifecycle transitions.
 6. Verify Settings session Apply versus persistent Save/reset, restart-required notices, token-file path metadata, and configuration inventory refresh.
 7. Verify model load/unload and retained-worker recovery failure panels, including preserved registration and retry guidance.
-8. Verify responsive navigation, keyboard accessibility, composer sizing, and model-load progress.
-9. Keep browser/mock acceptance distinct from live model and hardware acceptance in all records.
+8. User accepted navigation, model listing, Library file management, image attachment preview/removal, and current normal-size layout. Continue with conversation/streaming workflows, keyboard accessibility, responsive sizing, and model-load progress.
+9. Improve composer editing: evaluate automatic Markdown ordered/unordered list continuation (e.g. Enter after `1. item` creates `2. `). Current composer is a native textarea; markdown-it only renders messages. Preserve Enter-to-submit and Shift+Enter newline behavior unless a deliberate, documented interaction redesign is approved.
+10. Keep browser/mock acceptance distinct from live model and hardware acceptance in all records.
 
 ## Priority 2 — Monitoring and operational visibility
 
@@ -45,7 +46,7 @@ Acceptance: polling does not collapse or replace the user's selected diagnostic 
 
 ## Priority 3 — CLI parity and terminal acceptance
 
-The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/completion, configuration editing, per-load GPU/context/thread overrides, and explicit unload-all behavior. Finish consistency rather than redesigning it.
+The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/completion, configuration editing, per-load GPU/context/thread overrides, and explicit unload-all behavior. The full Python regression suite and CLI smoke checks passed on 2026-12-07; a persistent shell successfully loaded the default model, ran inference, exercised automatic SLEEP/WAKE, and unloaded all resources. Finish remaining terminal acceptance rather than redesigning it.
 
 1. Audit command help, argument names, defaults, and error guidance across model, resource, queue, config, cache, run, and chat commands. Queue history/cancellation descriptions are aligned with lifecycle behavior; human-readable queue history uses a compact operational summary while JSON retains full request metadata. Shared GPU policy validation is used by model load and resource estimate. Model load also accepts unique case-insensitive registered-name prefixes; ambiguous prefixes now offer a numbered interactive choice in a terminal and remain explicit errors in JSON/non-interactive use.
 2. Confirm default-model chat works without `-m`; explicit load/unload and `model unload all` retain their documented semantics.
@@ -74,12 +75,13 @@ Build and component tests for `GGML_CUDA_NO_POOL_VMM` are recorded as passed. Ru
 
 ## Priority 6 — Tools/Plugins: design before execution
 
-The local catalog, permission allowlist, dormant grants, API, UI, and hardened storage are implemented. They do not execute code or connect to services.
+The local catalog, permission allowlist, dormant grants, API, UI, and hardened storage are implemented. They do not execute code or connect to services. The user has not yet defined the end-user discovery/registration/addition workflow or which integration types should be supported.
 
-1. Specify and review a declarative manifest format, including stable identity, versioning, compatibility, publisher/source provenance, requested permissions, and install/update integrity.
-2. Define discovery and installation as a separate user-authorized workflow; catalog registration must not imply installation or execution.
-3. Define credential storage, redaction, rotation, and per-plugin access boundaries before any external connection is implemented.
-4. Only after explicit design approval, specify a constrained execution boundary, audit/provenance, timeout/cancellation, resource admission, and worker lifecycle coordination.
+1. First compare viable integration types and protocols (for example, built-in adapters, user-supplied HTTP/API integrations, and MCP-compatible servers); decide what users can actually add and what should be supported in the first release.
+2. Specify and review a declarative manifest format, including stable identity, versioning, compatibility, publisher/source provenance, requested permissions, and install/update integrity.
+3. Define user-facing discovery, registration, installation and removal as separate, explicit workflows; catalog registration must not imply installation or execution.
+4. Define credential storage, redaction, rotation, and per-plugin access boundaries before any external connection is implemented.
+5. Only after explicit design approval, specify a constrained execution boundary, audit/provenance, timeout/cancellation, resource admission, and worker lifecycle coordination.
 
 No model-initiated tool execution or automatic permission grants should be added as part of this roadmap slice.
 
@@ -87,7 +89,7 @@ No model-initiated tool execution or automatic permission grants should be added
 
 The Library stores and manages TXT, Markdown, and PDF files. Explicit chat attachment supports bounded TXT/Markdown text and text-based PDF extraction, with verified durable snapshots in conversation history. PDF extraction is opt-in per attachment and uses the optional pypdf dependency, a 10 MiB source cap, 100-page limit and 128 KiB extracted-text cap. The parser is in-process and does not provide hard CPU/memory isolation.
 
-1. Consolidated-validate PDF parsing, page/text limits, encrypted/malformed/scanned-file errors, API snapshots and follow-up after source deletion.
+1. Real pypdf parsing plus encrypted/malformed rejection and the 237-test PDF/conversation/API regression group passed on 2026-12-07. Complete browser acceptance for page/text limits, scanned-file feedback, API snapshots and follow-up after source deletion.
 2. Browser-accept PDF selection, extraction feedback, text-budget accounting, and saved conversation restoration.
 3. If stronger protection against hostile PDFs is required, isolate parsing in a resource-limited subprocess before broadening exposure.
 4. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
@@ -103,4 +105,6 @@ The Library stores and manages TXT, Markdown, and PDF files. Explicit chat attac
 
 ## Validation policy for this implementation phase
 
-The user is collecting tests, browser acceptance, builds, and hardware checks into one consolidated session. During implementation, add focused regression coverage and keep documentation accurate, but do not run tests, compile, load models, or use the GPU unless the user explicitly authorizes that validation session.
+During implementation, add focused regression coverage and keep documentation accurate. Run local tests/build checks only when the user explicitly authorizes the validation session; reserve model loading, inference, and GPU-dependent checks for explicit user approval and a suitable idle-GPU window.
+
+**2026-12-07 Commander validation:** the current checkout passed the full Python suite (**687 passed**), Python compileall, JavaScript syntax checks, all 14 Node helper tests, CLI help/version/config smoke checks, and git diff --check. A separate live GTX 1050 run loaded the registered default model, completed inference, verified automatic SLEEP/WAKE through llama.cpp logs, and confirmed explicit unload-all returned VRAM to baseline while preserving registrations. HTTP API/dashboard asset serving and real optional-pypdf parsing passed non-GPU acceptance. The user manually accepted navigation, model listing, Library file management, image attachment preview/removal, and current layout; deeper conversation and composer workflows remain outstanding. See DEVELOPMENT_STATUS.md for details. See DEVELOPMENT_STATUS.md for evidence and limitations.

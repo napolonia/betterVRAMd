@@ -87,6 +87,12 @@ def test_unload_model_delegates_to_lifecycle(manager):
     manager.lifecycle.unload_model.assert_called_once_with("example")
 
 
+def test_unload_all_models_uses_explicit_lifecycle_all_resources_path(manager):
+    manager.unload_all_models()
+
+    manager.lifecycle.unload_model.assert_called_once_with(all_models=True)
+
+
 def test_unregister_model_delegates_to_lifecycle(manager):
     manager.unregister_model("example")
 
@@ -111,7 +117,7 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
     assert order.mock_calls == [
         call.switch_sleep("example"),
         call.budget(),
-        call.prepare(name="example", budget=manager.get_resource_budget.return_value, gpu="auto", force=False),
+        call.prepare(name="example", budget=manager.get_resource_budget.return_value, force=False),
         call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, stop=None, timeout=None),
         call.sleep("example"),
     ]
@@ -349,7 +355,7 @@ def test_load_model_delegates_to_lifecycle_without_inference(manager):
         call.load(
             name="example",
             budget=budget,
-            gpu="auto",
+            gpu=None,
             force=False,
         ),
         call.load().get_chat_capabilities(),
@@ -369,7 +375,7 @@ def test_load_model_uses_default_when_name_is_omitted(manager):
     manager.lifecycle.load_model.assert_called_once_with(
         name="example",
         budget=budget,
-        gpu="auto",
+        gpu=None,
         force=False,
     )
 
@@ -518,7 +524,6 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
     assert manager.lifecycle.prepare_model_for_inference.call_args == call(
         name="example",
         budget=manager.get_resource_budget.return_value,
-        gpu="auto",
         force=False,
     )
     assert manager.lifecycle.backend.generate.call_count == 2

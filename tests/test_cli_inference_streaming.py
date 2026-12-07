@@ -44,7 +44,7 @@ def test_cli_run_prints_incremental_output(capsys):
     assert "Response:" in output
     assert "hello world" in output
     assert len(app.calls) == 1
-    assert callable(app.calls[0]["on_token"])
+    assert callable(app.calls[0]["on_event"])
 
 
 def test_cli_chat_prints_incremental_output_and_keeps_final_transcript(

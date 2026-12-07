@@ -15,11 +15,17 @@ def test_queue_help_describes_full_request_history_and_running_cancellation():
         if isinstance(item, argparse._SubParsersAction)
     )
 
-    listing_help = queue_commands.choices["list"].format_help()
-    cancel_help = queue_commands.choices["cancel"].format_help()
+    listing_action = next(
+        action for action in queue_commands._choices_actions
+        if action.dest == "list"
+    )
+    cancel_action = next(
+        action for action in queue_commands._choices_actions
+        if action.dest == "cancel"
+    )
 
-    assert "all lifecycle states" in listing_help
-    assert "cooperative cancellation of a running one" in cancel_help
+    assert "all lifecycle states" in listing_action.help
+    assert "cooperative cancellation of a running one" in cancel_action.help
 
 
 def test_queue_cancel_command_keeps_integer_request_identifier():
