@@ -474,3 +474,18 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Added SQLite claim/link tests and a concurrent API regression test. An SSE
   disconnect before inference starts now also closes the pending claim with a
   persisted cancelled outcome. Local validation remains pending.
+
+
+## Persistent configuration
+
+**Implemented; local validation pending.** The configuration loader now supports
+a private user-level JSON override file under `~/.config/bettervramd/`
+(or `XDG_CONFIG_HOME`). Overrides apply after the base TOML file and before
+`VRAMD_*` environment variables. Explicit alternate TOML files remain isolated
+from the default user's overrides. `POST /v1/config/persist` validates and
+atomically saves user-managed settings with owner-only permissions; it does not
+modify `config/default.toml`. The existing `PATCH /v1/config` remains
+session-only. Internal identity fields and the hidden API key-file path are
+excluded. The browser does not yet expose a persistent-save control; this
+capability is currently available through the API. Focused core/API tests are
+added but have not yet been run locally.
