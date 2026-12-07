@@ -1505,6 +1505,40 @@
     scrollMessageIntoView(panel);
   }
 
+  function renderModelLifecycleError(name, action, error) {
+    const labels = {
+      load: "MODEL LOAD FAILED",
+      unload: "MODEL UNLOAD FAILED",
+      recover: "WORKER RECOVERY FAILED",
+    };
+    const panel = renderModelDetailsHeading(
+      byId("model-details"),
+      labels[action] || "MODEL OPERATION FAILED",
+      name || "Lifecycle operation"
+    );
+    const normalized = window.betterVRAMdErrors
+      ? window.betterVRAMdErrors.normalize(error) : error;
+    if (normalized?.title) addText(panel, "p", normalized.title, "eyebrow");
+    addText(panel, "p", normalized?.message || String(normalized), "request-error");
+    if (normalized?.recovery) addText(panel, "p", normalized.recovery, "muted");
+    if (action === "recover") {
+      addText(
+        panel,
+        "p",
+        "The registration is preserved. Refresh the Models view to check whether cleanup is still required; retry recovery only after reviewing the worker state.",
+        "muted"
+      );
+    } else if (action === "load") {
+      addText(
+        panel,
+        "p",
+        "The model remains registered. Check its current worker state before retrying; a failed load may have left resources requiring recovery.",
+        "muted"
+      );
+    }
+    scrollMessageIntoView(panel);
+  }
+
   function renderInspection(name, inspection) {
     const panel = renderModelDetailsHeading(byId("model-details"), "MODEL INSPECTION", name);
     const grid = addText(panel, "div", "", "estimate-grid");
@@ -2263,8 +2297,13 @@
       button.disabled = false;
       button.textContent = "Recover retained worker";
       await refresh();
-      if (actionError) notice(actionError);
-      else notice("Retained worker cleanup completed.");
+      if (actionError) {
+        renderModelLifecycleError(latestStatus.active_model, "recover", actionError);
+        notice(actionError);
+      } else {
+        byId("model-details").hidden = true;
+        notice("Retained worker cleanup completed.");
+      }
     }
   });
 
@@ -2288,8 +2327,13 @@
       modelActionInProgress = false;
       button.textContent = "Unload";
       await refresh();
-      if (actionError) notice(actionError);
-      else notice("Model " + name + " unloaded. Registration was preserved.");
+      if (actionError) {
+        renderModelLifecycleError(name, "unload", actionError);
+        notice(actionError);
+      } else {
+        byId("model-details").hidden = true;
+        notice("Model " + name + " unloaded. Registration was preserved.");
+      }
     }
   });
 
@@ -2506,6 +2550,9 @@
         renderModelActionError(name, action, error);
       } else {
         actionError = error;
+        if (action === "load" || action === "unload") {
+          renderModelLifecycleError(name, action, error);
+        }
       }
     } finally {
       modelActionInProgress = false;
