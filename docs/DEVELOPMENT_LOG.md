@@ -658,3 +658,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   No schema migration or new table is required.
 - Added database claim/link tests and a concurrent API-helper regression test.
   Local validation remains pending; no model or GPU activity is involved.
+
+
+- Follow-up review covered the SSE path before inference starts: if the client
+  disconnects while the initial stream event is being written, the API now
+  persists a cancelled outcome against the pending claim instead of leaving a
+  claimed turn blocked until the next application restart.
