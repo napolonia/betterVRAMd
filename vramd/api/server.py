@@ -39,7 +39,7 @@ from vramd.db import (
     LibraryFileNotFoundError,
     LibraryStoreError,
     MAX_LIBRARY_FILE_BYTES,
-    MAX_PDF_EXTRACTED_TEXT_BYTES,
+    MAX_PDF_EXTRACTED_TEXT_BYTES,\n    MAX_PDF_PAGES,
     PDFExtractionError,
     PDFExtractionUnavailableError,
     extract_pdf_text,
@@ -1392,7 +1392,7 @@ class BetterVRAMdAPI:
                             "text": extracted,
                             "size_bytes": len(encoded),
                             "sha256": hashlib.sha256(encoded).hexdigest(),
-                            "page_limit": 100,
+                            "page_limit": MAX_PDF_PAGES,
                         }
                     }
                 if path == "/v1/library":
