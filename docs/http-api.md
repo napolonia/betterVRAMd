@@ -39,8 +39,8 @@ by the configuration endpoint.
 The same service serves a browser dashboard at `/` and its local assets at
 `/assets/app.js` and `/assets/style.css`. Open the service URL in a browser
 to inspect application state, RAM/VRAM usage and safe allocation budgets,
-register and manage models, view request history, cancel queued work, retry
-terminal requests, restore completed chat conversations and use structured
+register and manage models, view request history, manage local Library documents,
+cancel queued work, retry terminal requests, restore completed chat conversations and use structured
 chat with incremental token streaming, a capability-aware Thinking toggle,
 and separately displayed model-emitted reasoning. The chat cancel action interrupts an
 active stream; the dashboard refreshes status and resource data periodically.
@@ -284,8 +284,7 @@ The queue worker persists the terminal assistant result or failure/cancellation
 outcome. Clients can inspect the associated scheduler request through the
 existing request endpoints. Image references are validated against the
 conversation and stored metadata before they are resolved into inference
-inputs. The current browser composer has not yet been migrated to these
-persistent endpoints; that is the next UI integration stage.
+inputs. The browser composer uses these persistent conversation records for text and multimodal turns.
 
 ## Local document Library
 
