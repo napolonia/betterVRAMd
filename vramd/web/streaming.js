@@ -24,6 +24,7 @@
     default_model_update_failed: ["Default model update failed.", "Refresh the registered model list and select an available model."],
     default_model_lookup_failed: ["Default model could not be determined.", "Refresh the Models view, verify a default model is selected, and check the application logs."],
     request_submission_failed: ["Request could not be queued.", "Check that the model is registered and the scheduler is running."],
+    conversation_submission_failed: ["The message was saved, but inference was not queued.", "Retry using the same client message ID so the saved turn is reused instead of duplicated."],
     request_cancellation_failed: ["Request cancellation failed.", "Refresh request status; the request may already have completed or stopped."],
     request_retry_failed: ["Request retry failed.", "Check the original request status and model availability before retrying."],
     projector_update_failed: ["Projector association update failed.", "Check the projector file and ensure no active or retained worker prevents editing."],
