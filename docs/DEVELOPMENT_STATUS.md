@@ -450,3 +450,13 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
   API response remains JSON-safe.
 - API regression assertions cover factory-backed, path and nullable defaults.
   Automated local and browser validation remain pending.
+
+
+### Advanced configuration inventory fallback — 2026-12-07
+
+- The optional `/v1/config/schema` request no longer participates in the
+  dashboard's critical status/resource/model/request refresh.
+- If the schema endpoint fails or returns an invalid shape, the advanced
+  configuration panel reports that it is unavailable while ordinary dashboard
+  and Settings controls continue to render.
+- Added a source regression test. Local validation remains pending.
