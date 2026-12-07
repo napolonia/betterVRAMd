@@ -371,3 +371,9 @@ started again after the failure is resolved.
 - Credential file paths are excluded from the inventory. This endpoint does
   not expose secret contents and does not change configuration.
 
+
+
+Persistent streamed chat turns atomically claim the durable user message before
+scheduler submission. Concurrent requests reusing a client message ID cannot
+both start inference; the losing submission receives HTTP 409. A process restart
+before scheduler linkage is reconciled as an interrupted turn.
