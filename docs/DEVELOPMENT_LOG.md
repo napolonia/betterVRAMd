@@ -1160,3 +1160,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - RAM and VRAM cards now validate required measurements before calculating percentages or displaying usage.
 - Missing or incomplete system/GPU telemetry is shown as unavailable rather than misleading zero usage; optional available-RAM values remain independently optional.
 - Added dashboard source regression coverage. Tests have not been run, and browser acceptance remains pending.
+
+## 2026-12-07 — Correct interactive shell command discovery
+
+- Updated the management-shell welcome panel to list every command available inside the shell, including `version`, `run`, `chat`, and `cache`, which were previously omitted.
+- Added a source regression test to prevent the welcome command summary from drifting away from the registered CLI surface.
+- Validation remains pending under the project validation policy; no local tests or GPU operations were run.
