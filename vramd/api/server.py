@@ -39,6 +39,10 @@ from vramd.db import (
     LibraryFileNotFoundError,
     LibraryStoreError,
     MAX_LIBRARY_FILE_BYTES,
+    MAX_PDF_EXTRACTED_TEXT_BYTES,
+    PDFExtractionError,
+    PDFExtractionUnavailableError,
+    extract_pdf_text,
 )
 from vramd.inference.base import InferenceCancelledError
 from vramd.inference.media import (
@@ -367,7 +371,10 @@ def _without_library_snapshots(value: Any) -> Any:
         return {
             key: _without_library_snapshots(item)
             for key, item in value.items()
-            if key != "content_text"
+            if key not in {
+                "content_text", "content_text_sha256",
+                "content_text_size_bytes", "extraction_method",
+            }
         }
     if isinstance(value, list):
         return [_without_library_snapshots(item) for item in value]
@@ -414,7 +421,11 @@ def _conversation_content_for_inference(
                 "type", "library_file_id", "filename", "mime_type", "size_bytes", "sha256"
             }
             has_snapshot = "content_text" in part
-            if set(part) != expected_fields | ({"content_text"} if has_snapshot else set()):
+            extension = Path(part.get("filename")).suffix.lower() if isinstance(part.get("filename"), str) else ""
+            pdf_snapshot_fields = {
+                "content_text_sha256", "content_text_size_bytes", "extraction_method"
+            } if extension == ".pdf" and has_snapshot else set()
+            if set(part) != expected_fields | ({"content_text"} if has_snapshot else set()) | pdf_snapshot_fields:
                 raise ApiRequestError(400, "Library document reference has an invalid shape.")
             if has_snapshot and not allow_library_snapshots:
                 raise ApiRequestError(400, "Library document snapshots are server-managed.")
@@ -434,16 +445,23 @@ def _conversation_content_for_inference(
             mime_type = part.get("mime_type")
             size_bytes = part.get("size_bytes")
             digest = part.get("sha256")
-            extension = Path(filename).suffix.lower() if isinstance(filename, str) else ""
-            if extension not in {".txt", ".md", ".markdown"} or mime_type not in {
-                "text/plain", "text/markdown"
-            }:
+            allowed_mime = {
+                ".txt": "text/plain",
+                ".md": "text/markdown",
+                ".markdown": "text/markdown",
+                ".pdf": "application/pdf",
+            }.get(extension)
+            if allowed_mime is None or mime_type != allowed_mime:
                 raise ApiRequestError(
-                    400, "Only TXT and Markdown Library documents can be attached to chat."
+                    400, "Library chat attachments support TXT, Markdown and text-based PDF documents."
                 )
+            maximum_source_bytes = (
+                MAX_LIBRARY_FILE_BYTES if extension == ".pdf"
+                else MAX_CONVERSATION_LIBRARY_BYTES
+            )
             if (
                 isinstance(size_bytes, bool) or not isinstance(size_bytes, int)
-                or size_bytes < 1 or size_bytes > MAX_CONVERSATION_LIBRARY_BYTES
+                or size_bytes < 1 or size_bytes > maximum_source_bytes
                 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
             ):
                 raise ApiRequestError(400, "Library document reference metadata is invalid.")
@@ -452,13 +470,25 @@ def _conversation_content_for_inference(
                 if not isinstance(document_text, str):
                     raise ApiRequestError(400, "Stored Library document snapshot is invalid.")
                 data = document_text.encode("utf-8")
-                if len(data) != size_bytes or hashlib.sha256(data).hexdigest() != digest:
+                if extension == ".pdf":
+                    extracted_size = part.get("content_text_size_bytes")
+                    extracted_digest = part.get("content_text_sha256")
+                    if (
+                        isinstance(extracted_size, bool)
+                        or not isinstance(extracted_size, int)
+                        or extracted_size != len(data)
+                        or not isinstance(extracted_digest, str)
+                        or hashlib.sha256(data).hexdigest() != extracted_digest
+                        or part.get("extraction_method") != "pypdf"
+                    ):
+                        raise ApiRequestError(400, "Stored PDF text snapshot failed its integrity check.")
+                elif len(data) != size_bytes or hashlib.sha256(data).hexdigest() != digest:
                     raise ApiRequestError(400, "Stored Library document snapshot failed its integrity check.")
             else:
                 if library_store is None:
                     raise ApiRequestError(503, "Library attachments are not available.")
                 try:
-                    metadata, data = library_store.get_file(file_id)
+                    metadata, source_data = library_store.get_file(file_id)
                 except (LibraryFileNotFoundError, LibraryStoreError, KeyError, TypeError, ValueError) as exc:
                     raise ApiRequestError(400, "A referenced Library document is unavailable or invalid.") from exc
                 if any(
@@ -466,13 +496,29 @@ def _conversation_content_for_inference(
                     for field in ("filename", "mime_type", "size_bytes", "sha256")
                 ):
                     raise ApiRequestError(400, "Library document metadata does not match stored metadata.")
-                try:
-                    document_text = data.decode("utf-8")
-                except UnicodeDecodeError as exc:
-                    raise ApiRequestError(400, "Library document is not valid UTF-8 text.") from exc
-                # Snapshot the verified content in the conversation so deleting
-                # or replacing the Library entry cannot break saved chat history.
+                if extension == ".pdf":
+                    try:
+                        document_text = extract_pdf_text(
+                            source_data,
+                            max_text_bytes=MAX_PDF_EXTRACTED_TEXT_BYTES,
+                        )
+                    except PDFExtractionUnavailableError as exc:
+                        raise ApiRequestError(503, str(exc), "pdf_extraction_unavailable") from exc
+                    except PDFExtractionError as exc:
+                        raise ApiRequestError(400, str(exc), "pdf_extraction_failed") from exc
+                    extracted_data = document_text.encode("utf-8")
+                    part["content_text_size_bytes"] = len(extracted_data)
+                    part["content_text_sha256"] = hashlib.sha256(extracted_data).hexdigest()
+                    part["extraction_method"] = "pypdf"
+                else:
+                    try:
+                        document_text = source_data.decode("utf-8")
+                    except UnicodeDecodeError as exc:
+                        raise ApiRequestError(400, "Library document is not valid UTF-8 text.") from exc
+                # Snapshot the verified text so deleting the source Library entry
+                # cannot break saved conversation history.
                 part["content_text"] = document_text
+                data = document_text.encode("utf-8")
             total_bytes = document_state["total_bytes"] + len(data)
             if total_bytes > MAX_CONVERSATION_LIBRARY_BYTES:
                 raise ApiRequestError(
@@ -1318,6 +1364,37 @@ class BetterVRAMdAPI:
                     ) from exc
 
             def _get(self, path: str, query: str = "") -> Any:
+                if path.startswith("/v1/library/") and path.endswith("/extract"):
+                    file_id = unquote(path[len("/v1/library/"):-len("/extract")].rstrip("/"))
+                    if not file_id or "/" in file_id:
+                        raise ApiRequestError(400, "Invalid Library file ID.")
+                    try:
+                        metadata, source_data = owner.manager.library_store.get_file(file_id)
+                    except LibraryFileNotFoundError as exc:
+                        raise ApiRequestError(404, "Library file not found.") from exc
+                    except (LibraryStoreError, OSError) as exc:
+                        logger.exception("Library PDF read failed")
+                        raise ApiRequestError(500, "Stored Library file is unavailable.", "library_read_failed") from exc
+                    if metadata["extension"] != ".pdf":
+                        raise ApiRequestError(400, "Text extraction is available only for PDF documents.")
+                    try:
+                        extracted = extract_pdf_text(
+                            source_data,
+                            max_text_bytes=MAX_PDF_EXTRACTED_TEXT_BYTES,
+                        )
+                    except PDFExtractionUnavailableError as exc:
+                        raise ApiRequestError(503, str(exc), "pdf_extraction_unavailable") from exc
+                    except PDFExtractionError as exc:
+                        raise ApiRequestError(400, str(exc), "pdf_extraction_failed") from exc
+                    encoded = extracted.encode("utf-8")
+                    return {
+                        "data": {
+                            "text": extracted,
+                            "size_bytes": len(encoded),
+                            "sha256": hashlib.sha256(encoded).hexdigest(),
+                            "page_limit": 100,
+                        }
+                    }
                 if path == "/v1/library":
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
