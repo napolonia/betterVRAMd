@@ -1,3 +1,9 @@
+## 2026-12-07 — CLI completion regression coverage
+
+- Extracted argparse command-tree completion candidate selection so it can be tested independently of the platform readline implementation.
+- Added regression coverage for top-level commands, model subcommands, and leaf-command options.
+- Interactive Tab behavior and history file permissions still require the consolidated local validation pass; no tests were run during implementation.
+
 ## 2026-12-07 — Interactive CLI shell history and completion
 
 - Added optional `readline` integration for interactive shell sessions, with persistent history and completion based on argparse's registered commands, subcommands, and options.
