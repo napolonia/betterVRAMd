@@ -538,3 +538,12 @@ Focused core/API/UI tests are added but have not yet been run locally.
   validation is intentionally deferred to the consolidated final test session.
   No model loading, inference, or GPU operation is involved.
 
+
+
+### CLI model unload-all behavior — 2026-12-07
+
+- Added `model unload all` as an explicit CLI alias for the lifecycle
+  controller's existing all-resource shutdown path. It stops retained workers
+  and releases model mappings without unregistering models.
+- Updated command help and added a JSON-mode regression test.
+- Test execution remains deferred to the consolidated validation session.
