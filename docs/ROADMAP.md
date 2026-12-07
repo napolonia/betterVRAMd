@@ -24,6 +24,8 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 
 **High priority; user-reported failure mode identified on 2026-12-07.** A conversation can become unusable when the model emits Thinking/reasoning but exhausts the available context/generation capacity before producing a final answer. The request is then treated as a failed inference, and the chat may refuse subsequent prompts. A newly created conversation can still infer successfully, indicating that this is not necessarily a global worker or queue outage. The exact backend termination/error classification still needs to be confirmed in logs and source.
 
+Detailed design and fork-specific implementation notes are maintained in [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md). That reference records the existing llama.cpp reasoning-budget sampler, the request fields requiring plumbing verification, model-template marker discovery, final-answer reservation, unsupported-template fallback, and incomplete-turn recovery semantics.
+
 1. Reproduce and trace the reasoning-only/context-exhaustion path across llama.cpp streaming events, manager inference results, API persistence, and browser conversation state. Distinguish context exhaustion or generation-budget exhaustion from worker/runtime failure.
 2. Preserve emitted reasoning and any partial answer as an explicitly incomplete turn. Do not misrepresent the turn as a completed answer, but do not make the conversation itself terminal or unusable.
 3. Keep the composer available for a follow-up prompt after this recoverable incomplete turn. Ensure persisted conversation state and in-memory `chatHistory` agree after the failure.
