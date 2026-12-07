@@ -655,3 +655,8 @@ Set-valued fields are now serialized in sorted order by the shared CLI output la
 ### Queue CLI help accuracy
 
 Queue command help now documents that request listing spans all lifecycle states and that cancellation supports queued cancellation or cooperative cancellation of a running request. Parser regression coverage is committed; execution is deferred to consolidated validation.
+
+
+### Shared CLI GPU policy validation
+
+Model loading and resource estimation now use the same GPU policy parser and validation rules. Regression coverage checks invalid ratios across both command groups; execution is deferred to consolidated validation.
