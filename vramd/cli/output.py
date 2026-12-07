@@ -138,3 +138,18 @@ def emit(
                     print(item, file=output)
     elif value is not None:
         print(value, file=output)
+
+
+def add_output_options(parser, *, json_output: bool = False) -> None:
+    """Add consistent output switches to a command parser."""
+    if json_output:
+        parser.add_argument(
+            "--json",
+            action="store_true",
+            help="Emit machine-readable JSON instead of human-readable output.",
+        )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="Disable terminal colors (plain output is the default).",
+    )
