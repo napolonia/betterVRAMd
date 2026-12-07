@@ -974,7 +974,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Session changes go through the manager's validated runtime-editable
   allowlist. Persistent changes use the existing private override store and
   are explicitly reported as taking effect on the next launch.
-- Added per-load GPU policy selection to `model load`, preserving the
-  configured default when the option is omitted.
-- Added parser and handler regression tests. No tests or compilation were
-  run; validation remains consolidated. No model or GPU operations occurred.
+- Added per-load GPU policy, context size and CPU thread options to
+  `model load`. Context size is used for admission estimates and worker launch;
+  per-worker configuration is preserved through retained-worker wake/recovery.
+  Incompatible overrides against a retained worker fail with an instruction to
+  unload it first.
+- Added parser, handler and lifecycle regression tests. No tests or compilation
+  were run; validation remains consolidated. No model or GPU operations occurred.
