@@ -59,6 +59,8 @@ class ModelLayerSelector:
         metadata: dict,
         budget: ResourceBudget,
         gpu: str | float = "auto",
+        *,
+        allow_gpu_overcommit: bool = False,
     ) -> ModelMemoryEstimate:
         """
         Select a feasible model configuration according to GPU policy.
@@ -69,6 +71,12 @@ class ModelLayerSelector:
             max: Full GPU offload; fail if infeasible.
             float: Requested GPU-layer ratio (0.0–1.0).
         """
+
+        if not isinstance(allow_gpu_overcommit, bool):
+            raise TypeError("allow_gpu_overcommit must be a boolean.")
+        gpu_overcommit_available = (
+            allow_gpu_overcommit and budget.total_vram_mb > 0
+        )
 
         if isinstance(gpu, str):
             if gpu not in ("auto", "off", "max"):
@@ -91,6 +99,7 @@ class ModelLayerSelector:
             metadata,
             budget,
             gpu_layers=0,
+            allow_gpu_overcommit=allow_gpu_overcommit,
         )
 
         total_layers = cpu_estimate.total_layers
@@ -115,7 +124,7 @@ class ModelLayerSelector:
 
         # Explicit GPU policies must not silently fall back.
         if gpu != "auto":
-            if not budget.gpu_allowed:
+            if not budget.gpu_allowed and not gpu_overcommit_available:
                 raise RuntimeError(
                     f"GPU policy '{gpu}' requested, "
                     "but GPU offloading is unavailable."
@@ -136,6 +145,7 @@ class ModelLayerSelector:
                 metadata,
                 budget,
                 gpu_layers=target_layers,
+                allow_gpu_overcommit=allow_gpu_overcommit,
             )
 
             if not estimate.feasible:
@@ -159,7 +169,9 @@ class ModelLayerSelector:
             return estimate
 
         # Automatic policy: search from maximum GPU offload downwards.
-        if not block_count or not budget.gpu_allowed:
+        if not block_count or (
+            not budget.gpu_allowed and not gpu_overcommit_available
+        ):
             if cpu_estimate.feasible:
                 cpu_estimate.warnings.append(
                     "GPU offloading unavailable or transformer "
@@ -177,6 +189,7 @@ class ModelLayerSelector:
                     metadata,
                     budget,
                     gpu_layers=gpu_layers,
+                    allow_gpu_overcommit=allow_gpu_overcommit,
                 )
             except (TypeError, ValueError) as exc:
                 gpu_estimation_errors.append(str(exc))
