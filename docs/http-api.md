@@ -385,3 +385,9 @@ Library operations use the following additional stable error codes:
 `library_upload_failed`, and `library_delete_failed`. These codes identify
 the failed operation while keeping internal filesystem/database details out of
 the public message.
+
+
+When a conversation turn has been saved but inference could not be queued, the
+API returns `conversation_submission_failed`. Retry with the same
+`client_message_id`; do not create a new ID for that retry, because the saved
+user message is intended to be reused.
