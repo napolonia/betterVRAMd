@@ -3,7 +3,7 @@ import shlex
 import sys
 
 from vramd.cli.execution import report_error, run_with_manager
-from vramd.cli.output import InferenceStream, render_panel
+from vramd.cli.output import InferenceStream
 from vramd.inference.base import InferenceCancelledError
 from vramd.inference.media import (
     DEFAULT_MAX_IMAGES,
@@ -71,7 +71,6 @@ def register_commands(subparsers) -> None:
 def handle_run(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         image_paths = getattr(args, "image", None) or []
-        selected_model = args.model or app.get_default_model() or "Not selected"
         quiet = getattr(args, "quiet", False)
         stream = InferenceStream(quiet=quiet)
         try:
