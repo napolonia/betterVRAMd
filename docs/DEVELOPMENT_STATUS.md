@@ -722,3 +722,8 @@ Two product-design observations were recorded for follow-up:
 
 - **Chat composer editing:** the composer is currently a native `<textarea>` with Enter-to-submit and Shift+Enter for a newline. `markdown-it` is used to render Markdown in messages; it is not an editing widget and does not provide automatic ordered/unordered list continuation. The user expects editor behavior such as continuing `1. item` as `2. ` on the next line. Treat this as a composer usability enhancement; evaluate a lightweight editor/keyboard enhancement before introducing a large dependency. Preserve plain-text prompt submission, keyboard accessibility, paste behavior, and existing Enter/Shift+Enter semantics deliberately.
 - **Tools/Plugins user onboarding:** the current Tools/Plugins view manages declarative catalog descriptors and dormant permission grants only. It does not install or execute code, connect external services, or make tools available to models. The user has not yet defined how end users should discover, register, add, authenticate, or update integrations, nor which integration types should be supported. Keep execution disabled while the manifest, discovery/registration workflow, supported adapter types, credentials, permissions and trust boundaries are designed.
+
+
+## Settings editor stability — 2026-12-07
+
+The WebUI continues polling live operational data every five seconds. The advanced Settings editor is now rendered only on its initial successful load and explicit configuration save/reset refreshes, rather than being rebuilt on every background poll. This prevents unsaved advanced-setting edits from being discarded by routine monitoring refreshes. A source regression test has been added; it has not yet been run, and browser confirmation is pending.
