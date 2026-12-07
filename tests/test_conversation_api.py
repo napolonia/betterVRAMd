@@ -397,6 +397,63 @@ def test_conversation_turn_rejects_forged_library_metadata(conversation_api):
     assert manager.submitted == []
 
 
+def test_conversation_turn_enforces_combined_library_document_budget(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    references = []
+    for name in ("first.txt", "second.txt"):
+        metadata = manager.library_store.save_file(
+            name, "text/plain", (name + "\\n").encode() + b"x" * (70 * 1024)
+        )
+        references.append({
+            "type": "library_document",
+            "library_file_id": metadata["id"],
+            "filename": metadata["filename"],
+            "mime_type": metadata["mime_type"],
+            "size_bytes": metadata["size_bytes"],
+            "sha256": metadata["sha256"],
+        })
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": references, "client_message_id": "oversized-library-context"},
+    )
+
+    assert status == 400
+    assert "128 KiB" in response["error"]["message"]
+    assert manager.submitted == []
+
+
+def test_conversation_turn_rejects_client_supplied_library_snapshot(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    metadata = manager.library_store.save_file("notes.txt", "text/plain", b"verified")
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": metadata["sha256"],
+        "content_text": "forged",
+    }
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": [reference], "client_message_id": "client-snapshot"},
+    )
+
+    assert status == 400
+    assert "server-managed" in response["error"]["message"]
+    assert manager.submitted == []
+
+
 def test_conversation_turn_rejects_pdf_library_attachment(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
