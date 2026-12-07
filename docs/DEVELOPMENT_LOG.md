@@ -681,3 +681,22 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   Added a specific recovery instruction to retry with the same client message
   ID, which reuses the saved user turn instead of duplicating it. Added a Node
   regression assertion.
+
+
+## 2026-12-07 — Persistent user configuration overrides
+
+- Added a user-level JSON override file under `~/.config/bettervramd/`
+  (respecting `XDG_CONFIG_HOME`) instead of modifying the repository's
+  `config/default.toml`.
+- Startup precedence is base TOML, persistent user overrides, then
+  `VRAMD_*` environment overrides. Explicit alternative TOML files do not
+  automatically consume the default user's override file.
+- Added validation before writes, atomic replacement, owner-only file and
+  directory permissions, symlink rejection, and preservation of existing
+  override keys when only some settings are updated.
+- Added `POST /v1/config/persist`, which explicitly saves restart-required
+  settings and returns a restart notice. The existing `PATCH /v1/config`
+  remains session-only.
+- Added focused configuration persistence and API regression tests.
+  Local validation is pending. No model load, inference or GPU operation is
+  required.
