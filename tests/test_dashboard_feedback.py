@@ -476,6 +476,8 @@ def test_advanced_settings_workspace_edits_and_persists_non_secret_fields():
     assert "Edit and save any non-secret user-managed setting below." in html
     assert "function createAdvancedConfigEditor(field, config)" in app
     assert "function readAdvancedConfigEditor(field, control, config)" in app
+    assert "async function refreshAdvancedConfigInventory()" in app
+    assert "configFieldInventory = schema.data;" in app
     assert "field.constraints" in app
     assert 'control.type = "checkbox";' in app
     assert 'control.type = "number";' in app

@@ -1224,11 +1224,7 @@
             });
             byId("config-persist-status").textContent = result.message
               || field.label + " saved for future launches. Restart betterVRAMd to apply it.";
-            const [nextConfig, nextSchema] = await Promise.all([
-              api("/v1/config"),
-              api("/v1/config/schema"),
-            ]);
-            renderAdvancedConfig(nextConfig, nextSchema.data || []);
+            await refreshAdvancedConfigInventory();
             notice("");
           } catch (error) {
             status.textContent = "Save failed: " + (formatError(error) || String(error));
@@ -1251,11 +1247,7 @@
                 body: JSON.stringify({ settings: [field.name] }),
               });
               byId("config-persist-status").textContent = result.message;
-              const [nextConfig, nextSchema] = await Promise.all([
-                api("/v1/config"),
-                api("/v1/config/schema"),
-              ]);
-              renderAdvancedConfig(nextConfig, nextSchema.data || []);
+              await refreshAdvancedConfigInventory();
               notice("");
             } catch (error) {
               status.textContent = "Reset failed: "
@@ -1270,6 +1262,34 @@
     }
     if (!container.childElementCount) {
       addText(container, "p", "No configuration settings are available.", "muted compact");
+    }
+  }
+
+  async function refreshAdvancedConfigInventory() {
+    try {
+      const [config, schema] = await Promise.all([
+        api("/v1/config"),
+        api("/v1/config/schema"),
+      ]);
+      if (!Array.isArray(schema.data)) {
+        throw new Error("The configuration inventory response is invalid.");
+      }
+      configFieldInventory = schema.data;
+      configFieldInventoryUnavailable = false;
+      renderAdvancedConfig(config, configFieldInventory);
+    } catch {
+      configFieldInventory = null;
+      configFieldInventoryUnavailable = true;
+      const container = byId("config-advanced-list");
+      container.replaceChildren();
+      addText(
+        container,
+        "p",
+        "The save/reset operation succeeded, but the configuration inventory could not be refreshed. Reopen Settings or retry after the API is available.",
+        "muted compact"
+      );
+      const status = byId("config-persist-status");
+      status.textContent += " The saved change succeeded; only the displayed inventory refresh failed.";
     }
   }
 
@@ -1604,9 +1624,10 @@
       }
       configFieldInventory = result.data;
     } catch {
-      configFieldInventory = [];
       configFieldInventoryUnavailable = true;
+      return [];
     }
+    configFieldInventoryUnavailable = false;
     return configFieldInventory;
   }
 
@@ -2298,11 +2319,7 @@
       });
       status.textContent = result.message
         || "Saved for future launches. Restart betterVRAMd to apply these settings.";
-      const [nextConfig, nextSchema] = await Promise.all([
-        api("/v1/config"),
-        api("/v1/config/schema"),
-      ]);
-      renderAdvancedConfig(nextConfig, nextSchema.data || []);
+      await refreshAdvancedConfigInventory();
       notice("");
     } catch (error) {
       status.textContent = "Save failed: " + (formatError(error) || "Persistent settings were not changed.");
