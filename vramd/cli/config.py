@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 
 from vramd.cli.execution import report_error, run_with_manager
+from vramd.cli.output import emit
 from vramd.core.config import load_config
 
 # The CLI execution layer handles exceptions and non-zero exit codes.
@@ -37,7 +38,7 @@ def register_commands(subparsers) -> None:
 
 def handle_show(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
-        print(app.get_config())
+        emit(app.get_config(), title="betterVRAMd configuration", json_output=getattr(args, "json", False))
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
