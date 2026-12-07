@@ -736,3 +736,25 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   conversation switching, failed image hydration, and submission during
   restoration remains pending. No model was loaded, no inference was run, and
   no GPU operation occurred.
+
+
+## 2026-12-07 — Explicit Library-to-Chat attachments implemented; validation pending
+
+- Added an explicit `Attach from Library` picker to the chat composer. Users can
+  select TXT and Markdown documents; PDF entries are visible but disabled because
+  PDF text extraction has not been implemented.
+- The composer reads selected files through the existing authenticated Library
+  content route and keeps the selected text attached to that user turn only.
+  The request is bounded to four documents and 128 KiB combined.
+- Conversation turn handling verifies each document ID and its filename, MIME
+  type, size and SHA-256 metadata against the Library store before resolving it
+  into inference context. Document text is clearly labelled as untrusted context.
+- Verified UTF-8 text is snapshotted into the saved conversation message. Later
+  turns can continue using that snapshot even if the original Library entry is
+  deleted. Client-supplied snapshots are rejected; only the server can create
+  them after verification.
+- Added API regression tests for successful attachment, durable snapshots after
+  source deletion, forged metadata, PDF rejection, combined size limits and
+  client-supplied snapshot rejection.
+- Local tests, compile checks and browser acceptance have not yet been run for
+  this feature. No model loading, inference or GPU operation is required.
