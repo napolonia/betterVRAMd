@@ -309,7 +309,7 @@
               <input id="config-min-free-vram" type="number" min="0" step="1" required>
             </label>
             <label class="setting-row">
-              <span class="setting-copy"><strong>Allow GPU budget overcommit</strong><small>Bypass betterVRAMd's VRAM budget refusal when requesting GPU layers. Requires live GPU telemetry and still enforces RAM and memory-estimation checks. The CUDA allocator remains the final limit; loading or inference can fail if physical VRAM is insufficient. Off by default.</small></span>
+              <span class="setting-copy"><strong>Allow GPU budget overcommit</strong><small>Allow automatic or maximum GPU placement to exceed betterVRAMd's VRAM budget. Requires live GPU telemetry and still enforces RAM and memory-estimation checks. The CUDA allocator remains the final limit; loading or inference can fail if physical VRAM is insufficient. Off by default.</small></span>
               <input id="config-allow-gpu-overcommit" type="checkbox">
             </label>
           </div>
