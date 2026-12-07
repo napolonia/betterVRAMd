@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from vramd.core.config import VRAMdConfig
+from vramd.core.config import VRAMdConfig, get_config_field_inventory
 from vramd.core.manager import VRAMdManager
 from vramd.db import (
     AttachmentNotFoundError,
@@ -1337,6 +1337,8 @@ class BetterVRAMdAPI:
                             "has_more": offset + len(page) < total,
                         },
                     }
+                if path == "/v1/config/schema":
+                    return {"data": get_config_field_inventory()}
                 if path == "/v1/config":
                     config = self._manager_operation(
                         "configuration_read_failed", owner.manager.get_config,
