@@ -2,7 +2,7 @@ import argparse
 from pathlib import Path
 
 from vramd.cli.execution import report_error, run_with_manager
-from vramd.cli.output import emit
+from vramd.cli.output import add_output_options, emit
 from vramd.core.config import load_config
 
 # The CLI execution layer handles exceptions and non-zero exit codes.
@@ -19,6 +19,7 @@ def register_commands(subparsers) -> None:
         "show",
         help="Display the active configuration.",
     )
+    add_output_options(show, json_output=True)
     show.set_defaults(handler=handle_show)
 
     validate = commands.add_parser(
@@ -31,6 +32,7 @@ def register_commands(subparsers) -> None:
         default=None,
         help="Path to an alternative TOML configuration file.",
     )
+    add_output_options(validate, json_output=True)
     validate.set_defaults(
         handler=handle_validate,
         requires_manager=False,
@@ -51,7 +53,7 @@ def handle_validate(args: argparse.Namespace) -> int:
         else:
             load_config()
 
-        print("Configuration is valid.")
+        emit({"valid": True}, title="Configuration validation", json_output=getattr(args, "json", False))
         return 0
 
     except Exception as exc:
