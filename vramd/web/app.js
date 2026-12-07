@@ -2402,7 +2402,9 @@
       } else if (action === "load") {
         renderModelActionProgress(name, "load");
         if (latestStatus.active_model && latestStatus.active_model !== name) {
-          if (!window.confirm("Switch to " + name + "? The currently active model will be fully unloaded before the new model is loaded.")) return;
+          if (!window.confirm(
+            "Switch to " + name + "? The current model will be put to sleep before the new model is loaded. It may remain as a retained sleeping worker or be unloaded if its placement or resource policy requires it; its registration is preserved."
+          )) return;
         }
         button.textContent = latestStatus.active_model && latestStatus.active_model !== name ? "Switching…" : "Loading…";
         const stopProgressWatch = startModelLoadProgressWatch(name);
@@ -2411,7 +2413,11 @@
         } finally {
           await stopProgressWatch();
         }
-        successMessage = "Model " + name + " is loaded and ready.";
+        const previousName = latestStatus.active_model;
+        successMessage = previousName && previousName !== name
+          ? "Model " + name + " is loaded and ready. " + previousName
+            + " was transitioned out of active use according to lifecycle policy."
+          : "Model " + name + " is loaded and ready.";
       } else if (action === "unload") {
         if (!window.confirm("Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.")) return;
         button.textContent = "Unloading…";
