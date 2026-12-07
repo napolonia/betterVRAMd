@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from vramd.api.server import BetterVRAMdAPI
+from vramd.core.config import DEFAULT_CONFIG, VRAMdConfig, load_config
 from vramd.db import LibraryFileNotFoundError, LibraryStore, LibraryStoreError
 
 
@@ -157,3 +158,31 @@ def test_library_http_rejects_invalid_base64_and_unknown_files(library_api):
     status, payload = _request(base, "/v1/library/" + "a" * 32)
     assert status == 404
     assert payload["error"]["code"] == "not_found"
+
+
+def test_library_directory_configuration_defaults_outside_checkout(monkeypatch):
+    monkeypatch.delenv("VRAMD_LIBRARY_DIRECTORY", raising=False)
+    expected = Path.home() / ".local/share/vramd/library"
+    assert VRAMdConfig().library_directory == expected
+    assert load_config(DEFAULT_CONFIG).library_directory == expected
+
+
+def test_manager_owns_library_store_lazily(tmp_path):
+    from vramd.core.manager import VRAMdManager
+
+    directory = tmp_path / "state" / "library"
+    config = VRAMdConfig(
+        model_directory=tmp_path / "models",
+        registry_file=tmp_path / "state" / "models.json",
+        conversation_database_file=tmp_path / "state" / "conversations.sqlite3",
+        attachment_directory=tmp_path / "state" / "attachments",
+        library_directory=directory,
+        log_directory=tmp_path / "logs",
+        gpu_enabled=False,
+    )
+    manager = VRAMdManager(config)
+    assert not directory.exists()
+    store = manager.library_store
+    assert store.directory == directory
+    assert store.database_file.is_file()
+    assert manager.library_store is store
