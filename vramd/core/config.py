@@ -1,6 +1,8 @@
 
+import json
 import math
 import os
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -9,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.toml"
+USER_CONFIG_OVERRIDE_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "bettervramd" / "config-overrides.json"
 
 
 class VRAMdConfig(BaseModel):
@@ -264,6 +267,84 @@ CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
 
 _CONFIG_INTERNAL_FIELDS = frozenset({"app_name", "version", "project_root"})
 _CONFIG_HIDDEN_FIELDS = frozenset({"api_api_key_file"})
+_CONFIG_PERSISTENT_FIELDS = frozenset(
+    VRAMdConfig.model_fields
+    - _CONFIG_INTERNAL_FIELDS
+    - _CONFIG_HIDDEN_FIELDS
+)
+
+
+def _read_user_config_overrides(path: Path = USER_CONFIG_OVERRIDE_FILE) -> dict:
+    """Read the private JSON override file without following a symlink."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return {}
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("The user configuration override path must be a regular file.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("The user configuration override file is unreadable or invalid.") from exc
+    if not isinstance(data, dict):
+        raise ValueError("The user configuration override file must contain an object.")
+    unknown = set(data) - _CONFIG_PERSISTENT_FIELDS
+    if unknown:
+        raise ValueError("The user configuration override file contains unsupported settings.")
+    return data
+
+
+def save_user_config_overrides(
+    updates: dict,
+    path: Path = USER_CONFIG_OVERRIDE_FILE,
+) -> dict:
+    """Validate and atomically persist user-selected restart-required settings."""
+    if not isinstance(updates, dict) or not updates:
+        raise ValueError("At least one persistent configuration setting is required.")
+    unknown = set(updates) - _CONFIG_PERSISTENT_FIELDS
+    if unknown:
+        raise ValueError("Configuration settings cannot be persisted: " + ", ".join(sorted(unknown)))
+    existing = _read_user_config_overrides(path)
+    merged = {**existing, **updates}
+    # Validate the complete resulting overlay before touching the existing file.
+    validated = VRAMdConfig.model_validate(merged)
+    serialized = {
+        key: validated.model_dump(mode="json")[key]
+        for key in merged
+    }
+    path = Path(path).expanduser()
+    directory = path.parent
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        directory.chmod(0o700)
+    except OSError:
+        pass
+    if path.is_symlink():
+        raise ValueError("The user configuration override path cannot be a symbolic link.")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".config-overrides-", suffix=".tmp", dir=directory
+    )
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(serialized, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_name, path)
+        os.chmod(path, 0o600)
+        directory_fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
+    return {"path": str(path), "settings": serialized}
 _CONFIG_GROUP_LABELS = {
     "application": "Application",
     "paths": "Paths and storage",
@@ -346,8 +427,10 @@ def get_config_field_inventory() -> list[dict]:
     return inventory
 
 
-def load_config(config_path: Path = DEFAULT_CONFIG) -> VRAMdConfig:
-    """Load TOML configuration, then apply VRAMD_* environment overrides."""
+def load_config(
+    config_path: Path = DEFAULT_CONFIG, *, include_user_overrides: bool = True
+) -> VRAMdConfig:
+    """Load TOML, user overrides, then VRAMD_* environment overrides."""
 
     with config_path.open("rb") as file:
         toml_data = tomllib.load(file)
@@ -360,7 +443,11 @@ def load_config(config_path: Path = DEFAULT_CONFIG) -> VRAMdConfig:
             if toml_key in section_data:
                 values[model_key] = section_data[toml_key]
 
-    # Environment variables take precedence over TOML.
+    # Persistent user overrides take precedence over the shipped/local TOML.
+    if include_user_overrides and Path(config_path).resolve() == DEFAULT_CONFIG.resolve():
+        values.update(_read_user_config_overrides())
+
+    # Environment variables take precedence over TOML and user overrides.
     for field_name in VRAMdConfig.model_fields:
         env_name = f"VRAMD_{field_name.upper()}"
         if env_name in os.environ:
