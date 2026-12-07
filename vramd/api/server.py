@@ -477,7 +477,7 @@ def _conversation_content_for_inference(
             if total_bytes > MAX_CONVERSATION_LIBRARY_BYTES:
                 raise ApiRequestError(
                     400,
-                    f"Combined Library document text exceeds the {MAX_CONVERSATION_LIBRARY_BYTES}-byte request limit.",
+                    f"Combined Library document text exceeds the {MAX_CONVERSATION_LIBRARY_BYTES // 1024} KiB request limit.",
                 )
             document_state["count"] += 1
             document_state["total_bytes"] = total_bytes
