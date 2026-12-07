@@ -30,6 +30,7 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 4. Exercise dashboard Cancel against a live worker; API-level active and stream cancellation have already passed.
 5. Exercise dashboard projector edits, model switching, and failed-recovery feedback against real lifecycle transitions.
 6. Verify Settings session Apply versus persistent Save/reset, restart-required notices, token-file path metadata, and configuration inventory refresh.
+9. Verify model load/unload and retained-worker recovery failure panels, including preserved registration and retry guidance.
 7. Verify responsive navigation, keyboard accessibility, composer sizing, and model-load progress.
 8. Keep browser/mock acceptance distinct from live model and hardware acceptance in all records.
 
