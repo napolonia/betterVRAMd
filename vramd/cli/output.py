@@ -264,8 +264,8 @@ class InferenceStream:
             if content:
                 self.on_event("content", content)
         if self._section is not None:
+            print(file=self.stream)
             if not self.quiet:
-                print(file=self.stream)
                 print(self.separator, file=self.stream)
             self._section = None
 
