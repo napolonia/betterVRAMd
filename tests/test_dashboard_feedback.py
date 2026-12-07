@@ -611,3 +611,20 @@ def test_chat_library_picker_supports_explicit_bounded_pdf_text_extraction():
     assert "extract_pdf_text(" in server
     assert "MAX_PDF_PAGES = 100" in extractor
     assert "Scanned/image-only PDFs require OCR" in extractor
+
+
+
+def test_background_refresh_does_not_rebuild_settings_editors():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "let advancedConfigRendered = false;" in app
+    render_start = app.index('function renderConfig(')
+    render_end = app.index('function renderDiscoveredModels(', render_start)
+    render_config = app[render_start:render_end]
+    assert "if (!advancedConfigRendered || configFieldInventoryUnavailable)" in render_config
+    assert "advancedConfigRendered = !configFieldInventoryUnavailable;" in render_config
+    assert "async function refreshAdvancedConfigInventory()" in app
+    assert "renderAdvancedConfig(config, configFieldInventory);" in app
+    assert "window.setInterval(refresh, 5000);" in app
