@@ -6,6 +6,7 @@ to VRAMDManager so resource budgeting and worker lifecycle remain centralized.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import math
@@ -367,6 +368,7 @@ def _conversation_content_for_inference(
     image_state: dict[str, int],
     library_store: Any | None = None,
     document_state: dict[str, int] | None = None,
+    allow_library_snapshots: bool = False,
 ) -> str | list[dict[str, object]]:
     """Resolve durable image and explicitly selected Library references."""
     if document_state is None:
@@ -397,10 +399,11 @@ def _conversation_content_for_inference(
             expected_fields = {
                 "type", "library_file_id", "filename", "mime_type", "size_bytes", "sha256"
             }
-            if set(part) != expected_fields:
+            has_snapshot = "content_text" in part
+            if set(part) != expected_fields | ({"content_text"} if has_snapshot else set()):
                 raise ApiRequestError(400, "Library document reference has an invalid shape.")
-            if library_store is None:
-                raise ApiRequestError(503, "Library attachments are not available.")
+            if has_snapshot and not allow_library_snapshots:
+                raise ApiRequestError(400, "Library document snapshots are server-managed.")
             if document_state["count"] >= MAX_CONVERSATION_LIBRARY_DOCUMENTS:
                 raise ApiRequestError(
                     400,
@@ -413,29 +416,55 @@ def _conversation_content_for_inference(
                 or any(char not in "0123456789abcdef" for char in file_id)
             ):
                 raise ApiRequestError(400, "Library document reference has an invalid ID.")
-            try:
-                metadata, data = library_store.get_file(file_id)
-            except (LibraryFileNotFoundError, LibraryStoreError, KeyError, TypeError, ValueError) as exc:
-                raise ApiRequestError(400, "A referenced Library document is unavailable or invalid.") from exc
-            if metadata["extension"] not in {".txt", ".md", ".markdown"}:
+            filename = part.get("filename")
+            mime_type = part.get("mime_type")
+            size_bytes = part.get("size_bytes")
+            digest = part.get("sha256")
+            extension = Path(filename).suffix.lower() if isinstance(filename, str) else ""
+            if extension not in {".txt", ".md", ".markdown"} or mime_type not in {
+                "text/plain", "text/markdown"
+            }:
                 raise ApiRequestError(
                     400, "Only TXT and Markdown Library documents can be attached to chat."
                 )
-            if any(
-                part.get(field) != metadata[field]
-                for field in ("filename", "mime_type", "size_bytes", "sha256")
+            if (
+                isinstance(size_bytes, bool) or not isinstance(size_bytes, int)
+                or size_bytes < 1 or size_bytes > MAX_CONVERSATION_LIBRARY_BYTES
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
             ):
-                raise ApiRequestError(400, "Library document metadata does not match stored metadata.")
+                raise ApiRequestError(400, "Library document reference metadata is invalid.")
+            if has_snapshot:
+                document_text = part["content_text"]
+                if not isinstance(document_text, str):
+                    raise ApiRequestError(400, "Stored Library document snapshot is invalid.")
+                data = document_text.encode("utf-8")
+                if len(data) != size_bytes or hashlib.sha256(data).hexdigest() != digest:
+                    raise ApiRequestError(400, "Stored Library document snapshot failed its integrity check.")
+            else:
+                if library_store is None:
+                    raise ApiRequestError(503, "Library attachments are not available.")
+                try:
+                    metadata, data = library_store.get_file(file_id)
+                except (LibraryFileNotFoundError, LibraryStoreError, KeyError, TypeError, ValueError) as exc:
+                    raise ApiRequestError(400, "A referenced Library document is unavailable or invalid.") from exc
+                if any(
+                    part.get(field) != metadata[field]
+                    for field in ("filename", "mime_type", "size_bytes", "sha256")
+                ):
+                    raise ApiRequestError(400, "Library document metadata does not match stored metadata.")
+                try:
+                    document_text = data.decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    raise ApiRequestError(400, "Library document is not valid UTF-8 text.") from exc
+                # Snapshot the verified content in the conversation so deleting
+                # or replacing the Library entry cannot break saved chat history.
+                part["content_text"] = document_text
             total_bytes = document_state["total_bytes"] + len(data)
             if total_bytes > MAX_CONVERSATION_LIBRARY_BYTES:
                 raise ApiRequestError(
                     400,
                     f"Combined Library document text exceeds the {MAX_CONVERSATION_LIBRARY_BYTES}-byte request limit.",
                 )
-            try:
-                document_text = data.decode("utf-8")
-            except UnicodeDecodeError as exc:
-                raise ApiRequestError(400, "Library document is not valid UTF-8 text.") from exc
             document_state["count"] += 1
             document_state["total_bytes"] = total_bytes
             contextual_text = (
@@ -1644,6 +1673,7 @@ class BetterVRAMdAPI:
                                     image_state=image_state,
                                     library_store=getattr(owner.manager, "library_store", None),
                                     document_state=document_state,
+                                    allow_library_snapshots=True,
                                 )
                             elif not isinstance(saved_content, str):
                                 raise ApiRequestError(
