@@ -48,6 +48,7 @@ class VRAMdConfig(BaseModel):
     verify_memory_release: bool = True
     automatic_budget: bool = True
     minimum_free_vram_mb: int = Field(default=512, ge=0)
+    allow_gpu_overcommit: bool = False
 
     # System memory
     max_ram_mb: int = Field(default=4096, ge=512)
@@ -189,6 +190,7 @@ TOML_MAPPING = {
         "verify_memory_release": "verify_memory_release",
         "automatic_budget": "automatic_budget",
         "minimum_free_vram_mb": "minimum_free_vram_mb",
+        "allow_gpu_overcommit": "allow_gpu_overcommit",
     },
     "memory": {
         "max_ram_mb": "max_ram_mb",
@@ -256,6 +258,7 @@ CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
     "threads",
     "max_vram_mb",
     "minimum_free_vram_mb",
+    "allow_gpu_overcommit",
     "max_ram_mb",
     "memory_reserve_mb",
     "runtime_overhead_reserve_mb",
