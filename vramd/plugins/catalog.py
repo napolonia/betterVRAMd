@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import tempfile
 import threading
 from datetime import datetime, timezone
@@ -56,14 +57,41 @@ class PluginCatalog:
         ]
 
     def _read(self) -> dict[str, dict[str, Any]]:
-        if not self.path.exists():
-            return {}
         try:
-            if self.path.stat().st_size > _MAX_CATALOG_BYTES:
+            info = self.path.lstat()
+        except FileNotFoundError:
+            return {}
+        except OSError as exc:
+            raise PluginCatalogError("The plugin catalog could not be read.") from exc
+        if stat.S_ISLNK(info.st_mode):
+            raise PluginCatalogError("The plugin catalog must not be a symbolic link.")
+        if not stat.S_ISREG(info.st_mode):
+            raise PluginCatalogError("The plugin catalog must be a regular file.")
+        if info.st_size > _MAX_CATALOG_BYTES:
+            raise PluginCatalogError("The plugin catalog exceeds the 1 MiB size limit.")
+
+        descriptor = -1
+        try:
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(self.path, flags)
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode):
+                raise PluginCatalogError("The plugin catalog must be a regular file.")
+            if opened.st_size > _MAX_CATALOG_BYTES:
                 raise PluginCatalogError("The plugin catalog exceeds the 1 MiB size limit.")
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            with os.fdopen(descriptor, "rb") as handle:
+                descriptor = -1
+                encoded = handle.read(_MAX_CATALOG_BYTES + 1)
+            if len(encoded) > _MAX_CATALOG_BYTES:
+                raise PluginCatalogError("The plugin catalog exceeds the 1 MiB size limit.")
+            raw = json.loads(encoded.decode("utf-8"))
+        except PluginCatalogError:
+            raise
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise PluginCatalogError("The plugin catalog could not be read.") from exc
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
         if (
             not isinstance(raw, dict)
             or type(raw.get("version")) is not int
@@ -123,7 +151,21 @@ class PluginCatalog:
         }
 
     def _write(self, plugins: dict[str, dict[str, Any]]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if os.name == "posix":
+            try:
+                os.chmod(self.path.parent, 0o700)
+            except OSError as exc:
+                raise PluginCatalogError("The plugin catalog directory could not be secured.") from exc
+        try:
+            existing = self.path.lstat()
+        except FileNotFoundError:
+            existing = None
+        except OSError as exc:
+            raise PluginCatalogError("The plugin catalog could not be written.") from exc
+        if existing is not None and stat.S_ISLNK(existing.st_mode):
+            raise PluginCatalogError("The plugin catalog must not be a symbolic link.")
+
         payload = json.dumps(
             {"version": 1, "plugins": list(plugins.values())},
             ensure_ascii=False,
@@ -140,10 +182,16 @@ class PluginCatalog:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, self.path)
-            try:
+            if os.name == "posix":
                 os.chmod(self.path, 0o600)
-            except OSError:
-                pass
+                directory_fd = os.open(
+                    self.path.parent,
+                    os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+                )
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
         except Exception:
             try:
                 os.unlink(temporary)
