@@ -1320,6 +1320,7 @@ def test_config_schema_covers_non_secret_fields_and_marks_runtime_editability(ap
     assert "api_api_key_file" not in names
     assert {field["name"] for field in fields if field["editable"]} == CONFIG_RUNTIME_EDITABLE_FIELDS
     assert all(field["group"] and field["label"] and field["disposition"] for field in fields)
+    assert all("default" in field and isinstance(field["constraints"], dict) for field in fields)
     assert all(field["disposition"] == "session_only" for field in fields if field["editable"])
     assert all(field["disposition"] in {"restart_required", "internal"} for field in fields if not field["editable"])
 
