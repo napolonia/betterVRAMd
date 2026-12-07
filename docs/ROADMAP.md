@@ -16,7 +16,7 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
-Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown/PDF text Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
+Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission with an opt-in GPU budget overcommit policy, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown/PDF text Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
 
 Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image inference after fresh load and repeated SLEEP/WAKE, Thinking separation, streaming, request cancellation, conversation restoration, and explicit unload. This does not imply every dashboard control or every failure path has live browser/hardware acceptance.
 
@@ -29,7 +29,7 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 3. Browser-accept explicit Library TXT/Markdown/PDF attachment, document chips, extracted-text limits/errors, saved snapshots, and continuation after the source Library file is deleted.
 4. Exercise dashboard Cancel against a live worker; API-level active and stream cancellation have already passed.
 5. Exercise dashboard projector edits, model switching, and failed-recovery feedback against real lifecycle transitions.
-6. Verify Settings session Apply versus persistent Save/reset, restart-required notices, token-file path metadata, and configuration inventory refresh.
+6. Verify Settings session Apply versus persistent Save/reset, restart-required notices, token-file path metadata, configuration inventory refresh, and the opt-in GPU budget overcommit switch. Confirm normal budget refusal remains the default; with overcommit enabled, confirm a full-layer request reaches CUDA while RAM and estimator safeguards still reject unsafe/unmodelled configurations.
 7. Verify model load/unload and retained-worker recovery failure panels, including preserved registration and retry guidance.
 8. User accepted navigation, model listing, Library file management, image attachment preview/removal, and current normal-size layout. Continue with conversation/streaming workflows, keyboard accessibility, responsive sizing, and model-load progress.
 9. Improve composer editing: evaluate automatic Markdown ordered/unordered list continuation (e.g. Enter after `1. item` creates `2. `). Current composer is a native textarea; markdown-it only renders messages. Preserve Enter-to-submit and Shift+Enter newline behavior unless a deliberate, documented interaction redesign is approved.
