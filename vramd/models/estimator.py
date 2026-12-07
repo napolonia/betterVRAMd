@@ -461,9 +461,13 @@ class ModelMemoryEstimator:
         metadata: dict,
         budget: ResourceBudget,
         gpu_layers: int = 0,
+        *,
+        allow_gpu_overcommit: bool = False,
     ) -> ModelMemoryEstimate:
         if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int):
             raise TypeError("gpu_layers must be an integer.")
+        if not isinstance(allow_gpu_overcommit, bool):
+            raise TypeError("allow_gpu_overcommit must be a boolean.")
 
         if not isinstance(metadata, dict):
             raise ValueError("Model metadata must be a dictionary.")
@@ -753,6 +757,16 @@ class ModelMemoryEstimator:
             "inference runtime overhead are not included."
         )
 
+        gpu_over_budget = (
+            gpu_layers > 0
+            and (
+                not budget.gpu_allowed
+                or estimated_vram_mb > budget.allocatable_vram_mb
+            )
+        )
+        gpu_overcommit_available = (
+            allow_gpu_overcommit and budget.total_vram_mb > 0
+        )
         feasible = (
             kv_cache_estimated
             and recurrent_state_estimated
@@ -760,22 +774,28 @@ class ModelMemoryEstimator:
             and (
                 gpu_layers == 0
                 or (
-                    budget.gpu_allowed
-                    and estimated_vram_mb <= budget.allocatable_vram_mb
+                    (budget.gpu_allowed or gpu_overcommit_available)
+                    and (
+                        allow_gpu_overcommit
+                        or estimated_vram_mb <= budget.allocatable_vram_mb
+                    )
                 )
             )
         )
 
         if estimated_ram_mb > budget.allocatable_ram_mb:
             warnings.append("Insufficient safe RAM budget.")
-        if (
-            gpu_layers > 0
-            and (
-                not budget.gpu_allowed
-                or estimated_vram_mb > budget.allocatable_vram_mb
-            )
-        ):
-            warnings.append("Insufficient safe VRAM budget.")
+        if gpu_over_budget:
+            if gpu_overcommit_available:
+                warnings.append(
+                    "GPU budget overcommit is enabled: the model estimate "
+                    f"({estimated_vram_mb:.2f} MiB) exceeds the effective "
+                    f"VRAM budget ({budget.allocatable_vram_mb:.2f} MiB). "
+                    "The GPU allocator is the final limit; loading or inference "
+                    "may fail if physical free VRAM is insufficient."
+                )
+            else:
+                warnings.append("Insufficient safe VRAM budget.")
 
         return ModelMemoryEstimate(
             mode=mode,
