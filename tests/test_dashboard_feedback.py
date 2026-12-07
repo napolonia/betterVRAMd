@@ -451,3 +451,13 @@ def test_plugin_add_form_keeps_form_reference_across_async_submission():
     assert 'form.querySelectorAll("input[name=\'plugin-permission\']:checked")' in app
     assert '      form.reset();' in app
     assert '      event.currentTarget.reset();' not in app
+
+
+
+def test_model_discovery_converts_file_bytes_to_mebibytes_before_formatting():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'mb(model.size_bytes / (1024 ** 2))' in app
+    assert 'mb(model.size_bytes) + (model.mmproj_path' not in app
