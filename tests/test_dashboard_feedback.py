@@ -513,3 +513,21 @@ def test_model_switch_confirmation_describes_sleep_retention_not_full_unload():
     assert "resource policy requires it" in app
     assert "previous.sleep_model()" in lifecycle
     assert "self._enforce_retained_worker_limit()" in lifecycle
+
+
+
+def test_monitoring_refresh_keeps_successful_sections_when_an_endpoint_fails():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    app = (root / "app.js").read_text(encoding="utf-8")
+    html = (root / "index.html").read_text(encoding="utf-8")
+
+    assert "Promise.allSettled([" in app
+    assert 'api("/v1/resources")' in app
+    assert 'api("/v1/queue")' in app
+    assert "if (resources !== null) renderResources(resources);" in app
+    assert "latestBudget !== null && latestConfig !== null" in app
+    assert "API partially available" in app
+    assert "stale: " in app
+    assert 'id="monitoring-refresh-status"' in html
+    assert 'id="monitoring-refresh"' in html
+    assert 'addEventListener("click", () => refresh())' in app
