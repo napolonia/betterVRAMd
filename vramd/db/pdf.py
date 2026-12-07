@@ -53,7 +53,7 @@ def extract_pdf_text(
         ) from exc
 
     try:
-        reader = PdfReader(BytesIO(data), strict=True)
+        reader = PdfReader(BytesIO(data), strict=False)
         if reader.is_encrypted:
             raise PDFExtractionError("Password-protected PDFs cannot be attached.")
         page_count = len(reader.pages)
