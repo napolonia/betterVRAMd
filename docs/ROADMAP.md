@@ -750,3 +750,18 @@ regression suites, configuration validation and compile checks, then JavaScript
 syntax/unit tests. Browser acceptance should cover upload, refresh, preview,
 download, delete, rejected file types/oversized files, and authenticated access.
 No model loading or GPU inference is needed.
+
+
+### Persistent configuration management
+
+- **Backend foundation implemented; local validation pending:** a user-level
+  override file is loaded after the base TOML configuration and before
+  environment overrides. An explicit API endpoint saves validated settings
+  atomically without changing the repository's `config/default.toml`.
+- The existing runtime PATCH remains session-only. Persistent saves explicitly
+  require an application restart and exclude internal identity and secret
+  credential-path fields.
+- **Remaining:** add a clear persistent-save workflow to Settings, distinguish
+  session Apply from Save for future launches, display restart-required
+  feedback, and provide safe reset-to-default behavior for individual
+  persistent overrides. Then validate persistence across process restarts.
