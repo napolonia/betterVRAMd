@@ -47,8 +47,8 @@ def test_config_set_rejects_non_runtime_field_without_persist(capsys):
     manager = ConfigManager()
     args = create_parser().parse_args(["config", "set", "api_port", "9000"])
 
-    with pytest.raises(ValueError, match="--persist"):
-        handle_set(args, manager)
+    assert handle_set(args, manager) == 1
+    assert "--persist" in capsys.readouterr().err
     assert manager.values == {"context_size": 2048, "threads": 4, "gpu_offload": "auto"}
 
 
