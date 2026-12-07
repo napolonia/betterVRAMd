@@ -645,3 +645,8 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - Exposed the configured API bearer-token file path in the advanced Settings inventory. The path is configuration metadata, not the credential; the token contents remain outside the API configuration response and are never rendered.
 - The path can be saved as a validated persistent override or cleared with an empty value. This makes the authentication toggle configurable without requiring manual TOML edits for the path.
 - Updated API/schema and persistence regression coverage. Tests remain deferred to the consolidated validation session.
+
+
+### CLI output determinism refinement
+
+Set-valued fields are now serialized in sorted order by the shared CLI output layer, so JSON and human-readable output do not depend on hash iteration order. A focused regression test is committed; execution remains deferred to consolidated validation.
