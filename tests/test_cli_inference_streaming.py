@@ -245,3 +245,22 @@ def test_cli_chat_ctrl_c_requests_cancellation_and_exits(
     assert handle_chat(args, app) == 130
     assert app.cancel_requested is True
     assert "exiting chat" in capsys.readouterr().err
+
+
+def test_cli_run_quiet_suppresses_banner_but_preserves_answer(capsys):
+    app = StreamingApp()
+    args = Namespace(
+        model=None,
+        prompt="say hello",
+        predict=16,
+        force=False,
+        debug=False,
+        quiet=True,
+    )
+
+    assert handle_run(args, app) == 0
+    output = capsys.readouterr().out
+    assert "Inference request" not in output
+    assert "Response:" in output
+    assert "hello world" in output
+    assert output.endswith("\\n")
