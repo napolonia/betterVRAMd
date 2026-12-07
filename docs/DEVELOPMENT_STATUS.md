@@ -665,3 +665,8 @@ Model loading and resource estimation now use the same GPU policy parser and val
 ### CLI model-name resolution — implementation — 2026-12-07
 
 Model loading accepts a unique case-insensitive prefix of a registered model name. Ambiguous prefixes are rejected with the matching registrations listed; unknown names show the available registrations and the `model list` guidance, while an empty registry explains how to register a model. Exact-name precedence and GGUF path loading are preserved. Focused regression tests are committed; execution remains deferred to consolidated validation.
+
+
+### Interactive CLI model selection — implementation — 2026-12-07
+
+Ambiguous model prefixes in an interactive terminal now show a numbered list of matching registered models. The user selects one or cancels before any load begins. JSON and non-interactive invocations remain prompt-free and report ambiguity normally. Focused source regression tests are committed; execution remains deferred to consolidated validation.
