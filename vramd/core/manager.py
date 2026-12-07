@@ -649,10 +649,10 @@ class VRAMdManager:
                 max_tokens = 512
 
             if model is None:
-                model_name = self.get_default_model()
+                model_name = self.get_inference_model()
                 if model_name is None:
                     raise RuntimeError(
-                        "No default model is selected. Register a model "
+                        "No active or default model is available. Register a model "
                         "or set one with 'model default NAME'."
                     )
             else:
@@ -1040,6 +1040,14 @@ class VRAMdManager:
     def get_default_model(self) -> str | None:
         """Return the persisted default model name, if one is selected."""
         with self._operation_lock:
+            return self.model_registry.default_model
+
+    def get_inference_model(self) -> str | None:
+        """Prefer the currently selected/loaded model, then the persisted default."""
+        with self._operation_lock:
+            active_model = self.lifecycle.active_model
+            if isinstance(active_model, str) and active_model in self.model_registry.models:
+                return active_model
             return self.model_registry.default_model
 
     def set_default_model(self, name: str) -> str:
