@@ -30,6 +30,27 @@ def test_persistent_overrides_are_loaded_before_environment(monkeypatch, tmp_pat
     assert load_config(base).max_vram_mb == 3000
 
 
+def test_explicit_alternative_toml_does_not_load_user_overrides(monkeypatch, tmp_path):
+    base = tmp_path / "default.toml"
+    alternate = tmp_path / "alternate.toml"
+    base.write_text("[gpu]\nmax_vram_mb = 1200\n", encoding="utf-8")
+    alternate.write_text("[gpu]\nmax_vram_mb = 900\n", encoding="utf-8")
+    override = tmp_path / "config-overrides.json"
+    monkeypatch.setattr(config_module, "DEFAULT_CONFIG", base)
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", override)
+    save_user_config_overrides({"max_vram_mb": 2400}, override)
+
+    assert load_config(alternate).max_vram_mb == 900
+    assert load_config(base).max_vram_mb == 2400
+
+
+def test_default_override_path_is_resolved_at_call_time(monkeypatch, tmp_path):
+    path = tmp_path / "config-overrides.json"
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", path)
+    save_user_config_overrides({"threads": 9})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"threads": 9}
+
+
 def test_persistent_overrides_merge_without_losing_existing_values(tmp_path):
     path = tmp_path / "config-overrides.json"
     save_user_config_overrides({"max_vram_mb": 2200}, path)
