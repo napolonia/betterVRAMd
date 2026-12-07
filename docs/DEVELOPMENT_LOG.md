@@ -1082,3 +1082,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Model load, unload, and retained-worker recovery failures now remain visible in the model details panel with operation-specific headings, normalized error text, and recovery guidance.
 - Load failures explain that registration is preserved and direct the user to check worker state before retrying. Recovery failures explain that registration remains intact and cleanup state should be refreshed before another attempt.
 - Successful unload/recovery clears stale lifecycle failure details. Added source regression coverage for all three failure paths. Browser and automated validation remain deferred to the consolidated session.
+
+
+## 2026-12-07 — Make queue history readable in the CLI
+
+- Replaced the human-readable queue history's full scheduler dataclass dump with a focused six-column summary: request ID, model, status, phase, priority, and local creation time. This avoids squeezing prompt/message/result/configuration fields into unreadable one-character table columns.
+- `queue list --json` continues to emit the complete scheduler snapshots for scripts and detailed inspection.
+- Added source regression coverage for the compact projection and metadata preservation. Tests remain deferred to the consolidated validation session.
