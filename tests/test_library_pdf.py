@@ -83,3 +83,10 @@ def test_pdf_extraction_reports_page_specific_parser_failure(monkeypatch):
 def test_pdf_extraction_rejects_invalid_signatures(data):
     with pytest.raises(PDFExtractionError, match="signature|empty"):
         extract_pdf_text(data)
+
+
+def test_pdf_extraction_rejects_source_over_limit(monkeypatch):
+    from vramd.db.pdf import MAX_PDF_SOURCE_BYTES
+
+    with pytest.raises(PDFExtractionError, match="source limit"):
+        extract_pdf_text(b"%PDF-" + b"x" * MAX_PDF_SOURCE_BYTES)
