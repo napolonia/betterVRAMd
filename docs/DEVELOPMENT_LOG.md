@@ -1,3 +1,12 @@
+## 2026-12-07 — CLI experience added to implementation roadmap
+
+- Recorded the CLI as a first-class product interface alongside the WebUI, with an ASCII-oriented presentation goal and parity across supported backend capabilities.
+- Added Priority 9 to ROADMAP.md, covering shared terminal rendering, status/model tables and panels, truthful lifecycle feedback, command/help consistency, interactive-shell behavior, JSON/quiet/no-color modes, TTY-aware output, and a dedicated acceptance pass.
+- Set the initial dependency direction: evaluate Rich first while retaining argparse; do not introduce Textual/full-screen TUI for this command-driven phase unless requirements materially change. Keep a standard-library formatter as the fallback if the dependency cost is not justified.
+- Updated DEVELOPMENT_STATUS.md to distinguish the already runtime-verified CLI lifecycle behavior from the presentation and automation features that remain unimplemented and unverified.
+- No application source code or runtime behavior changed in this documentation milestone.
+
+
 # Development log
 
 ## 2026-12-06 — Right-side Queue workspace
