@@ -670,3 +670,8 @@ Model loading accepts a unique case-insensitive prefix of a registered model nam
 ### Interactive CLI model selection — implementation — 2026-12-07
 
 Ambiguous model prefixes in an interactive terminal now show a numbered list of matching registered models. The user selects one or cancels before any load begins. JSON and non-interactive invocations remain prompt-free and report ambiguity normally. Focused source regression tests are committed; execution remains deferred to consolidated validation.
+
+
+### WebUI lifecycle failure feedback — implementation — 2026-12-07
+
+Model load, unload, and retained-worker recovery failures now render operation-specific detail panels containing normalized errors and actionable next steps. Registration-preservation and post-failure worker-state checks are made explicit. Successful unload/recovery clears stale failure details. Source regression coverage is committed; browser validation remains pending.
