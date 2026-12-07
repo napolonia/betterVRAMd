@@ -1,3 +1,9 @@
+## 2026-12-07 — Add opt-in GPU budget overcommit
+
+- Added a session-only WebUI setting, **Allow GPU budget overcommit**, disabled by default. When enabled with GPU telemetry available, explicit maximum GPU offload and automatic placement may exceed betterVRAMd's effective VRAM admission budget.
+- The override bypasses only the software VRAM budget check. It does not bypass GPU detection/enablement, RAM limits, or the estimator's KV-cache and recurrent-state safeguards. The estimate and effective budget remain visible, and the warning explains that CUDA allocation can still fail when physical free VRAM is insufficient.
+- Added selector, runtime-config and dashboard source regression tests. Tests, JavaScript syntax checks, browser acceptance and GPU loading were not run; they remain reserved for the consolidated validation session.
+
 ## 2026-12-07 — Make quiet model loading suppress console logs
 
 - Quiet model loading now disables the application's console logger as well as the CLI lifecycle reporter. File logging remains enabled, so diagnostics are retained without appearing in the terminal.
