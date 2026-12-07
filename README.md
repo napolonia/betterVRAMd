@@ -15,7 +15,7 @@ Vibe-coded with chatgpt.
 - CLI, optional application HTTP API, and browser dashboard.
 - Queued requests, request history and pagination, retries, cooperative cancellation, text SSE streaming, bounded image input, and capability-aware Thinking with separate model-emitted reasoning and final-answer channels.
 - Persistent conversations with managed image attachments, startup reconciliation, rename/delete, and restored chat history.
-- A local document Library for TXT, Markdown, and PDF storage; explicit bounded TXT/Markdown chat attachments are snapshotted into conversation history. PDF extraction and automatic retrieval are not implemented.
+- A local document Library for TXT, Markdown, and PDF storage; explicit bounded TXT/Markdown/PDF text attachments are snapshotted into conversation history. PDF extraction is optional via pypdf; automatic retrieval is not implemented.
 - Persistent user configuration overrides, session-versus-restart-aware Settings, and a schema-driven advanced configuration editor.
 - A permissioned Tools/Plugins descriptor catalog with dormant grants. Catalog entries are metadata only; plugin installation, external connections, and execution are unavailable.
 - An ASCII-oriented CLI with JSON/quiet output, interactive shell history/completion, configuration editing, and per-model load overrides.
