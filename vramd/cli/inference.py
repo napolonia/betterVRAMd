@@ -102,7 +102,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
                     prompt=args.prompt,
                     max_tokens=args.predict,
                     force=args.force,
-                    on_token=stream.on_token,
+                    on_event=stream.on_event,
                 )
         except KeyboardInterrupt:
             cancel = getattr(app, "cancel_active_request", None)
@@ -248,4 +248,3 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         debug=getattr(args, "debug", None),
         suppress_console_logs=True,
     )
-
