@@ -46,6 +46,15 @@ def test_leaf_commands_accept_quiet_flag():
 
 
 
+
+def test_shell_banner_lists_all_available_management_and_inference_commands():
+    shell_source = (
+        Path(__file__).parents[1] / "vramd" / "cli" / "shell.py"
+    ).read_text(encoding="utf-8")
+
+    assert '"commands": "help, status, version, model, resource, run, chat, queue, cache, config"' in shell_source
+
+
 def _fake_readline_module():
     class FakeReadline:
         def __init__(self):
