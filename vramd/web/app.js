@@ -570,9 +570,30 @@
     }
     const workerDetail = byId("monitoring-worker-detail");
     if (workerDetail) {
+      const sleepingLimit = Number.isFinite(Number(status.retained_sleeping_worker_limit))
+        ? " / " + number(status.retained_sleeping_worker_limit) + " limit" : "";
       workerDetail.textContent = monitoringRetainedCount
-        + " retained · " + monitoringAwakeCount + " awake · " + monitoringSleepingCount + " sleeping"
+        + " retained · " + monitoringAwakeCount + " awake · " + monitoringSleepingCount
+        + " sleeping" + sleepingLimit
         + (monitoringQuarantinedCount ? " · " + monitoringQuarantinedCount + " quarantined" : "");
+    }
+    const workerList = byId("monitoring-worker-list");
+    if (workerList) {
+      const entries = status.workers && typeof status.workers === "object"
+        ? Object.entries(status.workers) : [];
+      workerList.textContent = entries.length
+        ? entries.map(([name, worker]) => {
+            const state = worker.state || "unknown";
+            const flags = [];
+            flags.push(worker.running ? "running" : "stopped");
+            if (worker.sleeping) flags.push("sleeping");
+            if (worker.quarantined) flags.push("quarantined");
+            if (worker.tracked) flags.push("process tracked");
+            return name + " · " + state.replaceAll("_", " ") + " · " + flags.join(", ");
+          }).join("\\n")
+        : status.worker_tracked
+          ? "A worker process is tracked outside the retained worker pool"
+          : "No retained worker entries";
     }
     const lifecycleError = byId("monitoring-lifecycle-error");
     if (lifecycleError) {
