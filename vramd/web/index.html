@@ -224,6 +224,25 @@
       </div>
       <button id="monitoring-refresh" class="button secondary" type="button">Refresh now</button>
     </div>
+    <section class="panel monitoring-runtime-panel" aria-label="Runtime lifecycle">
+      <div class="section-heading">
+        <div><p class="eyebrow">RUNTIME LIFECYCLE</p><h2>Workers and manager</h2></div>
+        <span id="monitoring-manager-state" class="pill">—</span>
+      </div>
+      <div class="monitoring-runtime-grid">
+        <div>
+          <small>Active model</small>
+          <strong id="monitoring-active-model">—</strong>
+          <span id="monitoring-default-model">Default: —</span>
+        </div>
+        <div>
+          <small>Model workers</small>
+          <strong id="monitoring-worker-summary">—</strong>
+          <span id="monitoring-worker-detail">Worker details unavailable</span>
+        </div>
+      </div>
+      <p id="monitoring-lifecycle-error" class="request-error compact" role="status" hidden></p>
+    </section>
     <section class="resource-grid">
       <article class="panel">
         <div class="section-heading">
