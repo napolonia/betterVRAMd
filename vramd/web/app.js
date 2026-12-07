@@ -7,6 +7,8 @@
   let thinkingPreferences = {};
   let activeChatAbortController = null;
   let pendingImages = [];
+  let pendingLibraryDocs = [];
+  let chatLibraryRows = [];
   let activeConversationId = null;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
@@ -57,6 +59,8 @@
   const MAX_CHAT_IMAGES = 4;
   const MAX_CHAT_IMAGE_BYTES = 8 * 1024 * 1024;
   const MAX_CHAT_TOTAL_IMAGE_BYTES = 16 * 1024 * 1024;
+  const MAX_CHAT_LIBRARY_DOCUMENTS = 4;
+  const MAX_CHAT_LIBRARY_BYTES = 128 * 1024;
 
   function dataUrlByteLength(value) {
     if (typeof value !== "string") return 0;
@@ -84,7 +88,8 @@
       );
       const itemContentChars = Array.isArray(item.content)
         ? parts.reduce((total, part) => total + (
-          part?.type === "text" ? String(part.text || "").length : 256
+          part?.type === "text" ? String(part.text || "").length
+            : part?.type === "library_document" ? Math.max(256, Number(part.size_bytes) || 256) : 256
         ), 0)
         : String(item.content || "").length;
       const itemChars = itemContentChars + String(item.role || "").length + 8;
@@ -1424,6 +1429,7 @@
     activeConversationId = null;
     chatOmittedMessageCount = 0;
     pendingImages = [];
+    pendingLibraryDocs = [];
     byId("chat-image-input").value = "";
     renderPendingImages();
     byId("chat-context-note").hidden = true;
@@ -1655,6 +1661,7 @@
       chatOmittedMessageCount = 0;
       pendingImages = [];
       byId("chat-image-input").value = "";
+      pendingLibraryDocs = [];
       renderPendingImages();
       byId("chat-context-note").hidden = true;
       byId("chat-context-note").textContent = "";
@@ -1726,6 +1733,13 @@
   function renderPendingImages() {
     const preview = byId("chat-attachments-preview");
     preview.replaceChildren();
+    for (const [index, item] of pendingLibraryDocs.entries()) {
+      const card = addText(preview, "div", "", "chat-attachment-preview chat-library-attachment");
+      addText(card, "span", "Library · " + item.filename + " · " + Math.ceil(item.size_bytes / 1024) + " KB", "chat-attachment-name");
+      const remove = addText(card, "button", "Remove", "button quiet small");
+      remove.type = "button";
+      remove.dataset.removeLibraryDocument = String(index);
+    }
     for (const [index, item] of pendingImages.entries()) {
       const card = addText(preview, "div", "", "chat-attachment-preview");
       const image = document.createElement("img");
@@ -1796,10 +1810,70 @@
   });
 
   byId("chat-attachments-preview").addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-remove-image]");
-    if (!button) return;
-    pendingImages.splice(Number(button.dataset.removeImage), 1);
+    const imageButton = event.target.closest("button[data-remove-image]");
+    const documentButton = event.target.closest("button[data-remove-library-document]");
+    if (imageButton) {
+      pendingImages.splice(Number(imageButton.dataset.removeImage), 1);
+      renderPendingImages();
+    } else if (documentButton) {
+      pendingLibraryDocs.splice(Number(documentButton.dataset.removeLibraryDocument), 1);
+      renderPendingImages();
+    }
+  });
+
+  async function refreshChatLibraryPicker() {
+    const select = byId("chat-library-select");
+    const note = byId("chat-library-note");
+    select.replaceChildren();
+    note.textContent = "Loading Library documents…";
+    try {
+      const result = await api("/v1/library?limit=200&offset=0");
+      chatLibraryRows = Array.isArray(result.data) ? result.data : [];
+      for (const file of chatLibraryRows) {
+        const option = document.createElement("option");
+        option.value = file.id;
+        option.textContent = file.filename + " · " + file.extension.toUpperCase().replace(".", "")
+          + " · " + librarySize(file.size_bytes);
+        option.disabled = ![".txt", ".md", ".markdown"].includes(file.extension);
+        select.append(option);
+      }
+      const more = result.pagination?.has_more === true
+        ? " Only the first 200 are shown; open Library and load more to browse older entries."
+        : "";
+      note.textContent = chatLibraryRows.length
+        ? "Select up to " + MAX_CHAT_LIBRARY_DOCUMENTS + " TXT/Markdown documents ("
+          + Math.round(MAX_CHAT_LIBRARY_BYTES / 1024) + " KiB combined) and add them explicitly."
+          + " PDF extraction is not yet supported." + more
+        : "Your Library is empty. Add documents in the Library workspace first.";
+    } catch (error) {
+      note.textContent = "Could not load Library: " + formatError(error);
+    }
+  }
+
+  byId("chat-library-picker").addEventListener("toggle", () => {
+    if (byId("chat-library-picker").open) void refreshChatLibraryPicker();
+  });
+  byId("chat-library-add").addEventListener("click", () => {
+    const select = byId("chat-library-select");
+    const selected = Array.from(select.selectedOptions)
+      .map((option) => chatLibraryRows.find((file) => file.id === option.value))
+      .filter(Boolean);
+    const combined = [...pendingLibraryDocs, ...selected.filter((file) =>
+      !pendingLibraryDocs.some((item) => item.id === file.id)
+    )];
+    if (combined.length > MAX_CHAT_LIBRARY_DOCUMENTS) {
+      notice("A maximum of " + MAX_CHAT_LIBRARY_DOCUMENTS + " Library documents can be attached.");
+      return;
+    }
+    const total = combined.reduce((sum, file) => sum + Number(file.size_bytes || 0), 0);
+    if (total > MAX_CHAT_LIBRARY_BYTES) {
+      notice("Combined Library document text cannot exceed 128 KiB per request.");
+      return;
+    }
+    pendingLibraryDocs = combined;
     renderPendingImages();
+    byId("chat-library-picker").open = false;
+    notice(selected.length ? selected.length + " Library document(s) added to this message." : "");
   });
 
   byId("auth-form").addEventListener("submit", async (event) => {
@@ -2153,14 +2227,24 @@
       notice("Wait for image attachments to finish reading before sending.");
       return;
     }
-    if (!message && pendingImages.length === 0) return;
+    if (!message && pendingImages.length === 0 && pendingLibraryDocs.length === 0) return;
     const model = byId("chat-model").value;
-    const userContent = pendingImages.length
+    const hasComposerAttachments = pendingImages.length > 0 || pendingLibraryDocs.length > 0;
+    const libraryReferences = pendingLibraryDocs.map((file) => ({
+      type: "library_document",
+      library_file_id: file.id,
+      filename: file.filename,
+      mime_type: file.mime_type,
+      size_bytes: file.size_bytes,
+      sha256: file.sha256,
+    }));
+    const userContent = hasComposerAttachments
       ? [
-        ...(message ? [{ type: "text", text: message }] : []),
+        ...(message ? [{type: "text", text: message}] : []),
+        ...libraryReferences,
         ...pendingImages.map((item) => ({
           type: "image_url",
-          image_url: { url: item.dataUrl },
+          image_url: {url: item.dataUrl},
         })),
       ]
       : message;
@@ -2282,6 +2366,7 @@
         }
         persistedContent = [
           ...(message ? [{type: "text", text: message}] : []),
+          ...libraryReferences,
           ...attachmentParts,
         ];
       }
@@ -2324,6 +2409,7 @@
         {role: "assistant", content: streamedAnswer, ...(streamedThinking ? {thinking: streamedThinking} : {})},
       ];
       pendingImages = [];
+      pendingLibraryDocs = [];
       imageInput.value = "";
       renderPendingImages();
       try {
@@ -2343,6 +2429,7 @@
         // The attachment references are now part of the submitted turn. Do
         // not leave the same files queued in the composer for the next turn.
         pendingImages = [];
+        pendingLibraryDocs = [];
         imageInput.value = "";
         renderPendingImages();
       }
@@ -2377,6 +2464,7 @@
       modelPicker.disabled = false;
       clearButton.disabled = false;
       imageInput.disabled = false;
+      byId("chat-library-add").disabled = false;
       byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
         button.disabled = false;
       });
