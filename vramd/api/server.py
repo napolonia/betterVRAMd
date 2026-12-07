@@ -30,6 +30,9 @@ from vramd.db import (
     AttachmentStoreError,
     ConversationDatabaseError,
     ConversationNotFoundError,
+    LibraryFileNotFoundError,
+    LibraryStoreError,
+    MAX_LIBRARY_FILE_BYTES,
 )
 from vramd.inference.base import InferenceCancelledError
 from vramd.inference.media import (
@@ -964,6 +967,19 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(404, "Attachment not found.")
                 self._send_bytes(200, data, metadata["mime_type"])
 
+            def _serve_library_content(self, path: str) -> None:
+                file_id = unquote(path[len("/v1/library/"):-len("/content")].rstrip("/"))
+                if not file_id or "/" in file_id:
+                    raise ApiRequestError(400, "Invalid Library file ID.")
+                try:
+                    metadata, data = owner.manager.library_store.get_file(file_id)
+                except LibraryFileNotFoundError as exc:
+                    raise ApiRequestError(404, "Library file not found.") from exc
+                except (LibraryStoreError, OSError) as exc:
+                    logger.exception("Library content read failed")
+                    raise ApiRequestError(500, "Stored Library file is unavailable.") from exc
+                self._send_bytes(200, data, metadata["mime_type"])
+
             def _serve_static(self, path: str) -> None:
                 assets = {
                     "/": "index.html",
@@ -1093,6 +1109,9 @@ class BetterVRAMdAPI:
                     ):
                         self._serve_attachment(path)
                         return
+                    if method == "GET" and path.startswith("/v1/library/") and path.endswith("/content"):
+                        self._serve_library_content(path)
+                        return
                     if method == "GET":
                         result = self._get(path, parsed.query)
                     elif method == "POST":
@@ -1182,6 +1201,22 @@ class BetterVRAMdAPI:
                     ) from exc
 
             def _get(self, path: str, query: str = "") -> Any:
+                if path == "/v1/library":
+                    limit = _query_integer(query, "limit", 50, 1, 200)
+                    offset = _query_integer(query, "offset", 0, 0)
+                    return owner.manager.library_store.list_files(limit=limit, offset=offset)
+                if path.startswith("/v1/library/"):
+                    file_id = unquote(path[len("/v1/library/"):])
+                    if not file_id or "/" in file_id:
+                        raise ApiRequestError(400, "Invalid Library file ID.")
+                    try:
+                        metadata, _ = owner.manager.library_store.get_file(file_id)
+                    except LibraryFileNotFoundError as exc:
+                        raise ApiRequestError(404, "Library file not found.") from exc
+                    except LibraryStoreError as exc:
+                        logger.exception("Library file verification failed")
+                        raise ApiRequestError(500, "Stored Library file is unavailable.") from exc
+                    return {"data": metadata}
                 if path == "/v1/conversations":
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
@@ -1339,6 +1374,31 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/library":
+                    if set(payload) != {"filename", "mime_type", "data_base64"}:
+                        raise ApiRequestError(
+                            400, "Library uploads require filename, mime_type and data_base64."
+                        )
+                    encoded = payload.get("data_base64")
+                    max_encoded = ((MAX_LIBRARY_FILE_BYTES + 2) // 3) * 4
+                    if not isinstance(encoded, str) or not encoded or len(encoded) > max_encoded:
+                        raise ApiRequestError(
+                            400, f"Encoded Library file exceeds the {MAX_LIBRARY_FILE_BYTES}-byte limit."
+                        )
+                    try:
+                        data = base64.b64decode(encoded, validate=True)
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, "Library file contains invalid base64.") from exc
+                    try:
+                        metadata = owner.manager.library_store.save_file(
+                            payload.get("filename"), payload.get("mime_type"), data
+                        )
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except (LibraryStoreError, OSError) as exc:
+                        logger.exception("Library file upload failed")
+                        raise ApiRequestError(500, "Unable to store the Library file.") from exc
+                    return {"data": metadata}
                 if (
                     path.startswith("/v1/conversations/")
                     and path.endswith("/attachments")
@@ -1829,6 +1889,18 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str) -> Any:
+                if path.startswith("/v1/library/"):
+                    file_id = unquote(path[len("/v1/library/"):])
+                    if not file_id or "/" in file_id:
+                        raise ApiRequestError(400, "Invalid Library file ID.")
+                    try:
+                        deleted = owner.manager.library_store.delete_file(file_id)
+                    except LibraryStoreError as exc:
+                        logger.exception("Library file deletion failed")
+                        raise ApiRequestError(500, "Unable to delete the Library file.") from exc
+                    if not deleted:
+                        raise ApiRequestError(404, "Library file not found.")
+                    return {"deleted_file": file_id}
                 if (
                     path.startswith("/v1/conversations/")
                     and "/attachments/" in path
