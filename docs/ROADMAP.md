@@ -1,442 +1,103 @@
 # Roadmap
 
-This is the active implementation and acceptance plan. Current implementation facts and evidence belong in DEVELOPMENT_STATUS.md; dated milestones belong in DEVELOPMENT_LOG.md; speculative ideas belong in FUTURE_IDEAS.md.
+This is the active implementation and acceptance plan. Use `DEVELOPMENT_STATUS.md` for current implementation facts and evidence, `DEVELOPMENT_LOG.md` for dated changes, and `FUTURE_IDEAS.md` for speculative or not-yet-approved work.
 
-Deprecated legacy project files are excluded from roadmap reviews and summary events. Do not use archived `docs/legacy/` material as an implementation specification.
+Archived `docs/legacy/` material is historical only and is not an implementation specification.
 
-## Current architecture boundary
+## Architecture and scope
 
-- Model registration and persistent registry are separate from loading model weights.
-- betterVRAMd manages per-model workers, with one model awake at a time and a configurable pool of retained sleeping workers.
-- The manager owns scheduling and lifecycle policy. SLEEP 2.0 / WAKE is coordinated through the custom llama.cpp worker.
-- Managed workers communicate over private inherited-descriptor AF_UNIX IPC. Cancellation uses an independent request-ID control channel.
-- The current worker-pool design is implemented. Simultaneous inference with multiple models awake is not part of the current single-awake-model contract and should not be treated as a missing prerequisite for completing the present scope.
-- betterVRAMd's initial VRAM estimate is conservative. The supplementary `llama-fit-params` MMProj estimate adds useful placement information but is not runtime memory accounting.
+- Model registration is separate from loading model weights. Registered models remain unloaded until explicitly selected for inference.
+- betterVRAMd owns scheduling, admission, worker supervision, and lifecycle policy. The custom llama.cpp worker owns model/context and backend operations used to implement SLEEP 2.0 / WAKE.
+- The current worker contract permits one awake model at a time, with a configurable pool of retained sleeping workers. Multiple simultaneously awake inference models are not a missing requirement for this scope.
+- Worker control uses private inherited-descriptor AF_UNIX IPC; cancellation uses an independent request-ID control channel.
+- Model-weight VMM and ordinary CUDA temporary allocations are separate concerns. MMProj/MTMD is reconstructed from its configured file on WAKE and is not preserved by model-weight VMM.
+- Do not use llama.cpp's built-in `/internal/sleep` as betterVRAMd's lifecycle policy.
+- Plugin catalog entries are declarative metadata only. No plugin installation, external connection, executable plugin, or model-initiated tool invocation is currently authorized.
 
-## Completed implementation and validation
+## Current implementation baseline
 
-The following work is implemented and has recorded validation:
+Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
 
-1. Persistent model registry, default-model selection, per-model worker management, retained sleeping workers, and LRU eviction restricted to confirmed sleeping workers.
-2. Manager-controlled SLEEP 2.0 / WAKE, full-unload recovery for unsafe transitions, private worker IPC, and independent cancellation control.
-3. Text SSE streaming, request-scoped disconnect cancellation, bounded JPEG/PNG/WebP API image input, and browser/CLI image attachment paths. Image-bearing chat remains non-streaming.
-4. Conservative model/resource estimation and supplementary `llama-fit-params` MMProj per-device estimates. The Qwen3.5 + BF16 mmproj estimate-only runs completed at 8 and zero GPU layers; all 13 estimator tests passed.
-5. Capability-aware Thinking implementation: llama.cpp reports explicit reasoning-channel and real prompt-switch capabilities; betterVRAMd persists capabilities per model, validates and propagates the per-request mode, and preserves reasoning separately from the final answer.
-6. Automated Thinking validation: full Python suite **410 passed** at the recorded validation baseline; Node request-history/SSE suites **11 passed**; Python compileall and dashboard JavaScript syntax checks passed; custom CUDA llama-server built; `test-chat-template` passed switchable, fixed-reasoning and non-reasoning cases.
-7. Headless Chrome Thinking acceptance against a mock API: capability gating, default-off behavior, per-model preference isolation and reload persistence, request propagation, and separate reasoning/final rendering verified. No model was loaded.
-8. Headless Chrome dashboard acceptance against a stateful mock API: projector association set/clear/cancel, cached-mapping and worker-state guards, load/unload control transitions, and request-history pagination across 50 + 5 records verified. Pagination ordering is deterministic by descending `created_at`, then descending `request_id`.
-9. Live acceptance on the Qwen3.5-4B model and matching BF16 mmproj: managed text inference, SSE/browser incremental rendering, queued/active/request-scoped cancellation, Thinking separation and history restoration, fresh-load and post-WAKE image inference, repeated multimodal SLEEP/WAKE, and explicit unload were exercised. The latest full Python suite passed **419 tests**; Node request-history/SSE suites passed **11 tests**.
+Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image inference after fresh load and repeated SLEEP/WAKE, Thinking separation, streaming, request cancellation, conversation restoration, and explicit unload. This does not imply every dashboard control or every failure path has live browser/hardware acceptance.
 
-These checks include source, mock, build, estimate, live text, live Thinking, live queue/cancellation, live browser rendering, and controlled multimodal hardware evidence. Priority 2 remains partially accepted only for insufficient-VRAM projector recovery/quarantine and separate MTMD memory accounting.
+## Priority 1 — Consolidated validation and WebUI acceptance
 
-## Priority 1 — Live inference acceptance: streaming, cancellation, and Thinking
+**Implementation is substantially present; acceptance remains outstanding.** Keep all model/GPU-dependent checks for the user's planned collective validation session.
 
-<badge color="success">Accepted for the live switchable Qwen3.5 template</badge>
+1. Browser-accept persistent conversations: create and submit multiple turns, refresh/reopen, switch conversations rapidly, rename/delete, and verify failed/cancelled turns remain recoverable.
+2. Browser-accept managed image attachment upload, preview/removal, persisted restoration, and failure handling.
+3. Browser-accept explicit Library TXT/Markdown attachment, document chips, saved snapshots, and continuation after the Library source is deleted. PDF attachment remains disabled.
+4. Exercise dashboard Cancel against a live worker; API-level active and stream cancellation have already passed.
+5. Exercise dashboard projector edits, model switching, and failed-recovery feedback against real lifecycle transitions.
+6. Verify Settings session Apply versus persistent Save/reset, restart-required notices, token-file path metadata, and configuration inventory refresh.
+7. Verify responsive navigation, keyboard accessibility, composer sizing, and model-load progress.
+8. Keep browser/mock acceptance distinct from live model and hardware acceptance in all records.
 
-The real worker/model path has been exercised on Qwen3.5-4B-Uncensored-HauhauCS-Aggressive Q4_K_M with its matching BF16 mmproj. Live switchable Thinking, streaming, cancellation, history restoration, and browser incremental rendering passed. The fixed-reasoning template remains covered by the llama.cpp chat-template component test, not a separate live-model run.
+## Priority 2 — Monitoring and operational visibility
 
-1. **Passed:** managed text inference returned the expected answer.
-2. **Passed:** live SSE completed and headless Chrome observed four incremental answer updates.
-3. **Passed:** a queued request was accepted while another request was running; queued cancellation left the active request untouched. Active generation cancellation stopped only its request and retained the worker.
-4. **Passed:** closing an SSE client cancelled only the stream-owned request after the active worker operation completed.
-5. **Passed:** the Qwen3.5 switchable template produced separate reasoning/final channels with Thinking on; Thinking off produced the ordinary answer path. The browser rendered both separately.
-6. **Passed:** streaming and non-streaming responses separated reasoning from the final answer; reloading the dashboard and using Continue restored the conversation, reasoning, answer, and model. Streaming cancellation during Thinking preserved partial reasoning.
-7. **Passed:** reasoning-capable non-streaming chat collects internal worker deltas without changing the caller's non-streaming response contract, so cancellation retains partial reasoning/answer text. User executed `test_cancelled_mid_thinking_retains_reasoning_without_final_answer`: **1 passed, 52 deselected in 0.33s** on 2026-12-06. This is manager/backend mock coverage, not live-model cancellation evidence.
-8. **Passed at the recorded baseline:** Python full suite **419 passed**, Node request-history/SSE suites **11 passed**, compileall and JavaScript syntax checks passed.
+1. Preserve selected request/queue diagnostic details while background polling refreshes the Monitoring workspace; avoid resetting expanded/selected request context when the underlying list is refreshed.
+2. Make request lifecycle transitions, worker/model state, and resource snapshots understandable without duplicating the global status bar.
+3. Ensure empty, stale, unavailable, and failed telemetry states are distinguishable and recoverable.
+4. Keep operational diagnostics separate from persistent conversation history.
 
-Do not expose hidden/internal reasoning; display only the explicit model-emitted reasoning channel.
+Acceptance: polling does not collapse or replace the user's selected diagnostic context; changing requests or leaving the workspace behaves predictably; API errors use the shared actionable error contract.
 
-## Priority 2 — Multimodal inference and SLEEP/WAKE acceptance
+## Priority 3 — CLI parity and terminal acceptance
 
-<badge color="warning">Partially accepted; projector quarantine and MTMD accounting pending</badge>
+The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/completion, configuration editing, per-load GPU/context/thread overrides, and explicit unload-all behavior. Finish consistency rather than redesigning it.
 
-The earlier post-WAKE image failure has now been superseded by successful live acceptance on the same Qwen3.5-4B Q4_K_M + BF16 mmproj pair. Image inference succeeded both after a fresh model load and on repeated requests after SLEEP 2.0 / WAKE. The worker/server log records MTMD reload from the configured mmproj path.
+1. Audit command help, argument names, defaults, and error guidance across model, resource, queue, config, cache, run, and chat commands.
+2. Confirm default-model chat works without `-m`; explicit load/unload and `model unload all` retain their documented semantics.
+3. Ensure JSON output is stable and contains no progress/banner text; quiet mode preserves answers, results, JSON, and errors.
+4. Ensure redirected/non-TTY output has no terminal control sequences and preserves complete values; interactive TTY progress remains concise.
+5. Complete shell completion/history/permissions, cancellation exit-code, and piping/redirection acceptance.
 
-**Completed:**
+Acceptance: all CLI commands are discoverable from help, output remains readable in a basic terminal, and script-facing output is deterministic.
 
-1. Image inference after explicit unload and fresh model load returned the expected image description.
-2. Worker/server output was captured in the configured log files.
-3. Controlled multimodal SLEEP 2.0 / WAKE cycles completed.
-4. Image inference after WAKE returned correct answers on repeated cycles.
-5. Explicit unload stopped the worker and returned reported GPU memory to 0 MiB.
-6. A controlled low-budget image request was rejected with HTTP 409 before worker startup; GPU use remained 0 MiB. Restoring the runtime budget allowed the same image request to succeed. This verifies admission-level fail-closed behavior and recovery, not quarantine during projector reconstruction.
+## Priority 4 — Multimodal resource accounting and recovery
 
-**Source-level regression coverage added and executed (mock-only):**
+**Partially accepted; source-level recovery coverage exists, but hardware attribution is not complete.**
 
-- A retained worker whose WAKE fails during the projector/MTMD reconstruction phase is quarantined. After replacement placement passes resource admission, the lifecycle now explicitly unloads that quarantined worker before starting a replacement. This closes a pool-managed recovery gap: the previous fallback only recognized workers still marked sleeping, while a failed WAKE changes the worker state to failed/quarantined.
-- `test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker` covers quarantine, process cleanup, pool removal, mapping release, and replacement-load handoff.
-- `test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping` verifies fail-closed behavior when process shutdown cannot be confirmed: worker ownership and the model mapping remain tracked, and replacement loading is blocked.
-- Both focused tests were executed on 2026-12-06: **2 passed, 38 deselected in 3.04s**. This confirms the manager-side quarantine, cleanup, mapping ownership, and replacement gating logic under controlled mocks. It does not substitute for injecting a real llama.cpp MTMD reconstruction failure on hardware.
+1. In the collective hardware session, inject or reproduce an actual MTMD/projector reconstruction failure during WAKE and verify quarantine, process cleanup, mapping ownership, and replacement-load recovery.
+2. Validate the new phase-labelled device-wide VRAM snapshots around MTMD release/reconstruction and main-model VMM unmap/restore. Record GPU activity and test conditions; do not describe device-wide deltas as allocation-level attribution.
+3. Validate fail-closed behavior when quarantined-worker cleanup cannot be confirmed.
+4. Revisit initial VRAM estimates only with measured runtime evidence; keep file-size MMProj headroom distinct from actual MTMD allocations.
 
-**Still required:**
+## Priority 5 — Optional CUDA temporary-pool runtime validation
 
-1. Trigger an actual projector reconstruction failure after WAKE and verify worker quarantine plus full-unload recovery after restoring the projector/budget.
-2. **Instrumentation implemented; hardware measurement pending:** llama-server now logs device-wide free/used/total VRAM snapshots before and after MTMD release, after main-context release, after main-model VMM unmap, after main-model/context restoration, and after MTMD reconstruction. It also logs MTMD teardown/reconstruction duration. These samples distinguish lifecycle phases but are not allocation-level attribution; validate on hardware and record deltas with other GPU activity controlled.
-3. Repeat under the optional CUDA temporary-pool configuration only after its separate Priority 3 build/runtime validation.
+Build and component tests for `GGML_CUDA_NO_POOL_VMM` are recorded as passed. Runtime allocation validation remains pending.
 
-Observed on the tested GTX 1050 configuration: approximately 2,477 MiB device memory while the model/projector worker was awake with 15 GPU layers, approximately 45 MiB while retained sleeping, and 0 MiB after explicit unload. These are device-wide samples, not per-allocation accounting. Projector/MTMD allocations are destroyed and reconstructed from the mmproj file on WAKE; they are not preserved through custom VMM.
+1. Verify ordinary temporary allocations use the legacy pool while model-weight SLEEP/WAKE still releases/restores model weights.
+2. Record runtime behavior under controlled GPU conditions.
+3. Keep this option distinct from `GGML_CUDA_NO_VMM`, which disables model-weight VMM.
 
-## Priority 3 — Validate optional CUDA temporary-pool isolation
+## Priority 6 — Tools/Plugins: design before execution
 
-<badge color="warning">Build and component tests passed; runtime allocation validation pending</badge>
+The local catalog, permission allowlist, dormant grants, API, UI, and hardened storage are implemented. They do not execute code or connect to services.
 
-`GGML_CUDA_NO_POOL_VMM` selects the legacy temporary CUDA pool while retaining custom model-weight VMM. It must not be confused with `GGML_CUDA_NO_VMM`, which disables the model-weight VMM path.
+1. Specify and review a declarative manifest format, including stable identity, versioning, compatibility, publisher/source provenance, requested permissions, and install/update integrity.
+2. Define discovery and installation as a separate user-authorized workflow; catalog registration must not imply installation or execution.
+3. Define credential storage, redaction, rotation, and per-plugin access boundaries before any external connection is implemented.
+4. Only after explicit design approval, specify a constrained execution boundary, audit/provenance, timeout/cancellation, resource admission, and worker lifecycle coordination.
 
-**Build and component-test validation completed on 2026-12-06** in the isolated `build-cuda-no-pool-vmm` directory using CUDA 12.6, GCC 13, and `CMAKE_CUDA_ARCHITECTURES=61`, with `GGML_CUDA=ON`, `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`, and `LLAMA_BUILD_TESTS=ON`. The complete `llama-server` target and the three relevant tests built successfully; `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` all passed.
+No model-initiated tool execution or automatic permission grants should be added as part of this roadmap slice.
 
-**Still required:**
+## Priority 7 — Library document capabilities
 
-1. Verify during runtime that ordinary temporary allocations use the legacy pool while model-weight SLEEP/WAKE still releases/restores VRAM.
-2. Record runtime allocation behaviour under controlled conditions. No inference/runtime allocation pass is claimed.
+The Library stores and manages TXT, Markdown, and PDF files. Explicit chat attachment currently supports bounded TXT/Markdown text only, with verified durable snapshots in conversation history.
 
-## Priority 4 — Finish remaining dashboard and operational acceptance
+1. Add PDF text extraction with explicit size/page/resource limits and clear extraction errors.
+2. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
+3. Preserve provenance, source identity, integrity metadata, and bounded context when retrieval is eventually introduced.
 
-<badge color="warning">Mock and live chat/queue checks passed; lifecycle UI polish remains</badge>
+## Deferred / out of current scope
 
-Completed:
+- Audio/video input, remote image URLs, image streaming, and full OpenAI API parity.
+- Simultaneous awake inference workers.
+- Automatic Library retrieval or background prompt injection.
+- Executable plugins, arbitrary plugin code loading, external service connections, and model-initiated tool calls until separately designed and approved.
+- Any return to llama.cpp's built-in sleep endpoint as the primary lifecycle controller.
 
-- Inspect/Estimate progress and result panels.
-- Image preview/removal and synthetic image request construction.
-- Synthetic SSE rendering and cancellation UI.
-- Projector association set, clear-to-null, and prompt cancellation.
-- Projector editing disabled for loaded, retained-worker, and cached-mapping states.
-- Load/unload mock transitions and projector-control re-enablement after unload.
-- Request-history pagination, stable ordering, no duplicates, and final-page behavior.
-- Thinking capability gating, per-model preference persistence, request propagation, and separate reasoning/final rendering.
-- Live dashboard chat streaming, Thinking display, and Continue/history restoration against the real API and model.
-- Live queue diagnostics for queued/running/cancelled/completed requests.
+## Validation policy for this implementation phase
 
-Remaining:
-
-1. Validate projector association edits and persistence through the dashboard against a real registered model.
-2. Validate model-switch and failed-recovery confirmations/state labels against real lifecycle transitions.
-3. Exercise the dashboard Cancel control against a live worker; API-level active and stream cancellation have passed.
-4. Keep the final full-suite and Node evidence current as subsequent dashboard changes land.
-5. Settings form lock synchronized with backend lifecycle guards; focused local validation passed on 2026-12-06 (`tests/test_dashboard_feedback.py`: 11 passed; `node --check vramd/web/app.js` passed). Browser acceptance remains part of the broader WebUI validation.
-
-## Priority 5 — Chat-first local WebUI workspace
-
-<badge color="warning">Source and focused automated tests passed; browser acceptance pending</badge>
-
-The WebUI is a local-first, single-user AI workspace centred on Chat. Chat is the default and primary surface; Models, Monitoring, Tools/Plugins, Library, and Settings temporarily occupy the main workspace area when selected from a persistent sidebar. The design is not a dashboard with several equally prominent destinations.
-
-**Global application shell:**
-- A persistent left sidebar provides chat creation/history navigation and workspace destinations.
-- A compact, persistent top bar contains the betterVRAMd brand and the tagline **“Model Operations, without the guesswork.”**
-- The same top bar presents API connectivity, application running state, active model/lifecycle state, and queue summary. These are concise status indicators, not a second monitoring dashboard.
-- The main workspace uses the remaining width. Chat is the initial/default destination and receives the available space.
-- On narrow screens, the sidebar may collapse into an accessible drawer or compact navigation surface without changing the information architecture.
-
-**Sidebar information architecture:**
-1. **New chat** — starts a new persistent conversation lazily when the first turn is submitted; it must not discard an active request or pending attachment read.
-2. **History** — lists saved conversations independently of scheduler/request diagnostics and supports selecting, renaming, and deleting them.
-3. **Current conversation** — identify the active saved conversation and restore its transcript and supported attachments when selected.
-4. **Workspace:** Models, Monitoring, Tools / Plugins, Library, Settings.
-5. Future destinations may be added when their user-facing capability and backend contract are approved.
-
-**Main workspace destinations:**
-- **Chat:** existing model selection, generation controls, streaming, cancellation, supported image attachments, and explicit bounded TXT/Markdown Library attachments. Keep everyday chat uncluttered; place advanced generation options behind progressive disclosure.
-- **Models:** registration, inspection/estimation, projector association, load/unload, and recovery controls.
-- **Monitoring:** detailed system RAM/VRAM, GPU telemetry, worker state, and scheduler/request diagnostics.
-- **Settings:** application/inference configuration and API access.
-- **Tools / Plugins:** a local declarative catalog and dormant permission configuration are implemented. Catalog entries are metadata only; execution remains unavailable and must not be presented as working.
-- **Library:** local file registration/browsing is implemented; explicit TXT/Markdown attachment to chat is now implemented with bounded context and durable conversation snapshots. PDF text extraction and retrieval/indexing remain separate capabilities.
-
-**Implementation sequence:**
-1. **Chat-first application shell — source implemented and focused automated tests passed:** replaced horizontal navigation with a persistent left sidebar; moved the tagline and concise API/app/model/queue status into the top bar; made Chat the default primary workspace; retained Models, Monitoring, and Settings as workspace destinations; added a clearly labelled future-state Tools/Plugins placeholder and the implemented Library workspace; wired New chat to the guarded new-conversation flow; added desktop collapse and a mobile drawer. On 2026-12-06, `tests/test_dashboard_feedback.py`, `tests/test_model_registry_persistence.py`, and `tests/test_api_server.py` passed together: **137 passed in 50.77s**; `node --check vramd/web/app.js` also passed. Browser acceptance remains pending. Preserve existing controls and API/inference semantics.
-2. **Persistent conversation management — backend and browser integration implemented; automated backend validation passed, browser acceptance pending:** SQLite conversation and managed-image storage, CRUD, idempotent turns, startup reconciliation, managed attachment upload/read/delete, multimodal image attachment resolution, explicit Library document references with durable text snapshots, and persistent chat-completions integration are implemented. The browser lazily creates conversations, persists streamed text and non-streaming image turns, restores saved text, managed images and Library document snapshots, and supports sidebar selection, rename, and deletion. User messages are stored before inference; assistant completion/failure/cancellation outcomes are persisted; duplicate client message IDs are rejected to prevent replay. On 2026-12-07, the user ran `tests/test_conversation_api.py`, `tests/test_api_server.py`, and `tests/test_conversation_attachments.py`: **158 passed in 78.41s**; `node --check vramd/web/app.js` passed. The preceding run also passed `compileall` and Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) tests. An upload-response field mismatch was found and corrected in both the test and browser composer (`attachment_id`). Remaining: browser-level acceptance of new/multi-turn conversations, refresh/reopen, rename/delete, image upload/restore, and failed/cancelled turns. Conversation history remains independent of scheduler/request diagnostics.
-3. **Library foundation — local registration/browsing and explicit TXT/Markdown chat attachment implemented; automated validation pending:** local file registration/browsing, bounded explicit attachment to conversations, durable text snapshots, and deletion-safe conversation history are implemented. The first attachment slice supports up to four TXT/Markdown documents and 128 KiB combined per request. PDF text extraction, indexing, embeddings and automatic retrieval remain separate capabilities and must not be implied by file upload.
-4. **Tools/plugins foundation — first catalog/configuration slice implemented; validation pending:** a local persistent descriptor catalog, fixed permission allowlist, default-disabled entries, subset-only permission grants, API routes, and a Tools workspace are implemented. Entries are explicitly marked catalog-only; the API reports `execution_available: false`. No plugin code is imported or executed, no external service is contacted, and grants remain dormant. The composer Tools menu continues to report that executable tools are unavailable. Focused catalog and API tests have been added but not yet run. The catalog storage boundary now rejects symlinked directories/files and non-regular files, enforces owner-only directory and file permissions on POSIX, and fsyncs the containing directory after atomic replacement; regression tests are pending. Next: review manifest/install/discovery format and credential handling before adding real connectors. Model-to-tool execution, resource-aware orchestration, SLEEP/WAKE coordination, cancellation, timeouts, and provenance require a separate explicit design and approval; they are not authorized by the catalog phase.
-5. **Polish:** accessible keyboard navigation, responsive sidebar behavior, and consistent loading/empty/error states.
-
-**Acceptance for phase 1:** Chat opens by default and occupies the primary workspace; sidebar navigation replaces only the main workspace content; the top bar consistently displays the tagline and live API/app/model/queue status; New chat creates a distinct persistent conversation on first submission; saved history remains separate from request diagnostics; existing model, monitoring, settings, chat, queue, and cancellation controls remain available; navigation does not discard in-progress DOM/request state; no model is loaded and no inference semantics are changed by the UI shell.
-
-
-
-
-### Chat composer controls, settings clarity, and model discovery refinement
-
-This approved UX slice refines the chat-first shell without changing inference semantics. Source implementation is committed; the focused dashboard, registry, and API test suites passed together (137 passed on 2026-12-06), and the dashboard JavaScript syntax check passed. Browser acceptance remains pending:
-
-- Move the model-capability-aware Thinking toggle into a compact composer control row beside the prompt. It remains hidden/disabled when the selected model does not advertise per-request thinking-toggle support.
-- Add a compact Tools menu in the composer for tool availability and opt-in selection. Until a permissioned tool execution backend exists, this must be an honest non-executable/empty state; do not imply that model tool calling works.
-- Rework Settings into vertically stacked, clearly separated rows. Each setting has a human-readable name, a concise description of its purpose/effect, and its control. Group related settings, retain the current runtime validation/locking rules, and make session-only scope explicit.
-- Make the configured `model_directory` the default model-discovery location. The Models view should scan it and present discovered main GGUF files as selectable entries for registration, excluding projector files from the main-model list and showing associated projectors where discoverable.
-- Allow the user to enter or add another directory and scan it explicitly, showing discovered files and allowing selection/registration. Keep manual full-path registration as an advanced fallback.
-- Directory discovery is a backend operation: the browser sends a user-selected directory to the local API; the backend validates that it exists and is a directory, enumerates supported GGUF files safely, and returns metadata only.
-- Discovery is recursive beneath the selected root to support repository/model-folder layouts; projector files remain excluded at every depth, and resolved symlink targets must remain inside the selected root. It must not load a model, register files automatically, or expose arbitrary filesystem browsing.
-- Persisting additional search directories and changing the configured default model directory require an explicit configuration persistence design. Do not silently write configuration files from a session-only settings API.
-
-**Acceptance:** Thinking appears in the composer and respects model capability; Tools menu accurately reports that executable tools are not yet available; settings are readable as explanatory rows without losing existing controls or validation; configured default model directory can be scanned; alternate explicitly entered directories can be scanned; model selection registers only the chosen GGUF; projector files are not offered as standalone models; manual path entry remains available; no scan loads a model or consumes GPU resources.
-
-## Post-core usability — centralized errors and complete configuration management
-
-These are deliberate follow-up tasks after the current core lifecycle, inference, and dashboard acceptance work. They are not prerequisites for recursive model discovery.
-
-### Dashboard operation feedback
-
-Inspect and Estimate now replace the previous detail panel immediately with an operation-specific progress state before the API request starts. The panel then renders the new result or an error. The regression test `test_dashboard_inspect_and_estimate_actions_show_progress_and_inline_errors` passed as part of the 2026-12-06 focused dashboard/API/registry run (**137 passed in 50.77s**); `node --check vramd/web/app.js` also passed.
-
-### Centralized, actionable error messages
-
-Replace generic browser/network messages such as `Failed to fetch` with a consistent error contract and reusable message catalogue.
-
-**Backend contract, operation-specific codes, shared frontend formatter, and request correlation implemented; browser offline acceptance remains pending:**
-
-- HTTP error responses now include a stable broad `error.code` alongside the existing `error.message`, preserving the existing message field for compatibility.
-- Initial backend status categories include `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `not_implemented`, `internal_error`, and the generic `api_error` fallback. `ApiRequestError` accepts explicit codes for future domain-specific failures.
-- A shared browser formatter now maps known codes to a concise title and recovery instruction, and classifies network-unavailable, timeout, malformed-response, and interrupted-stream failures.
-- The regular JSON API wrapper and direct streaming chat request use the shared formatter. The SSE parser uses the same error contract for HTTP errors, error events, malformed events, and missing completion markers.
-- Inspect/Estimate inline error panels show the formatter's title, server message, and recovery guidance.
-- Dashboard operation notices and model-discovery feedback now use the same formatter, including recovery guidance. Chat interruption text also includes the formatted explanation.
-- API response-body read failures are normalized as transport errors in both JSON and streaming request paths.
-- Local validation on 2026-12-06: `tests/test_api_server.py` **122 passed in 60.76s** after the non-streaming default-model resolution fix. The Node streaming suite passed **3 tests**; syntax checks passed for streaming.js and app.js; Python compileall passed at the preceding checkpoint. These checks did not load a model or use GPU inference.
-
-**Remaining:**
-
-- The route-level fallback now sanitizes all unexpected exceptions, while expected validation remains explicit; default-model lookup has its own diagnostic code across queued, non-streaming, and streaming paths. Continue auditing for any uncovered operation-specific error paths. Queue-worker execution failures expose a stable diagnostic code and actionable dashboard recovery guidance; detailed exception text remains in server logs and is sanitized in the public queue response; discovery, registration/listing, load/unload, model lookup/inspection/estimation, default-model, projector, request submit/cancel/retry/lookup/history, configuration read/update, manager status, resource monitoring/budget, and scheduler status have operation-specific codes. Passive status/resource/scheduler/config/list snapshots treat unexpected internal exceptions, including RuntimeError, as HTTP 500; expected RuntimeError lifecycle conflicts on mutating operations remain HTTP 409. Non-streaming and streaming inference failures return safe messages while logging details with request IDs. The API suite most recently passed **124 tests in 61.78s** on 2026-12-06, including the latest streaming default-model validation guard. The manager-level non-streaming partial-reasoning cancellation regression passed: **1 passed, 52 deselected in 0.33s** on 2026-12-06.
-- Add browser-level offline/server-unavailable checks and verify recovery guidance against real API failures.
-- API requests accept a constrained caller-supplied `X-Request-ID` or generate a UUID-style identifier; JSON/SSE responses return it, error payloads preserve it, and dashboard error guidance displays it. Unexpected SSE inference exceptions are logged with the ID and returned as safe messages rather than raw exception text. Invalid caller values are replaced rather than echoed.
-
-Acceptance: users can tell what failed, why it likely failed, and what action to take; technical details remain available for diagnosis without exposing internals unnecessarily.
-
-### Complete configuration workspace
-
-Consolidate the supported configuration surface in Settings so routine configuration does not require manually editing the TOML file.
-
-- Audit every supported key in the active configuration schema and account for each in Settings: expose it with a suitable control, mark it as advanced/internal, or explicitly document why it is not user-editable.
-- Each setting needs a human-readable label, concise description, valid range/options, default/current value, and clear restart/runtime applicability.
-- Group settings by subsystem (API/security, model paths and registry, GPU/memory policy, system memory, inference/context, workers/lifecycle, logging/diagnostics).
-- Treat credentials and secrets separately: never return or render secret values in plaintext; support safe replacement/clear semantics if editable.
-- Separate session-only runtime overrides from persistent configuration. Provide explicit Apply/Save and validation feedback for persistent changes; do not make a session-only API silently write TOML.
-- Persistent updates must be schema-validated and atomic, preserve comments/unknown supported fields where practical, and clearly identify settings that require restart.
-- Keep TOML editing as an advanced/manual escape hatch, not the normal configuration workflow.
-
-Acceptance: every active config key has an intentional Settings disposition; users can inspect and change supported settings safely, understand whether changes are temporary or persistent, and know when a restart is required.
-
-## Deferred / explicitly out of current scope
-
-- Image-bearing SSE. Keep image requests on the non-streaming path until image inference, cancellation, projector capability, and lifecycle behavior are accepted.
-- Audio/video input and transcription; these need separate transport, model-capability, and resource-accounting design.
-- Remote image URLs, tool/function calling, and full OpenAI API parity. Tool execution is a later approved WebUI phase, not part of the first shell/navigation slice.
-- MTMD-native VMM backup/restore. The current correctness strategy destroys and reloads MTMD on WAKE.
-- Simultaneous inference with multiple models awake. The current contract is one awake model with retained sleeping workers; revisit only as a separately scoped architectural feature.
-
-Future exploratory concepts belong in FUTURE_IDEAS.md, not in the active implementation checklist.
-
-## Priority 6 — WebUI usability feedback and operational controls
-
-<badge color="warning">Settings and model-load API verified; Monitoring state preservation implemented; browser acceptance pending</badge>
-
-This priority captures the latest hands-on WebUI feedback. These are approved UX requirements, not claims about existing implementation. Preserve the current chat-first information architecture and backend lifecycle/API contracts.
-
-### Settings and resource policy
-
-Source implementation completed; focused local validation and browser acceptance pending:
-
-- The estimator safety multiplier is now a validated runtime setting (default 1.15, minimum 1.0) and is propagated to the shared estimator used for model placement. 1.0 removes only the estimator multiplier; it does not remove real runtime allocations.
-- VRAM Settings now explain the live budget formula and display its current inputs/effective result. The configured cap, minimum-free reserve, and shared runtime-overhead reserve remain independently user-controlled; no physical/device/driver/allocator or model-placement safeguards are bypassed.
-- GPU placement failures and automatic CPU fallbacks now report the estimated RAM/VRAM requirement against the effective budget when a measurable resource limit is the reason for rejection.
-- Numeric input steps now match the schema's actual integer/ratio precision instead of imposing arbitrary increments. Apply feedback distinguishes pending, applying, applied, and failed states and explicitly identifies the runtime-session-only scope.
-
-- **Implemented:** Settings now renders a schema-driven editor for every non-secret, non-internal configuration field, including booleans, numeric fields with schema bounds, enum choices, paths/strings, and JSON arrays. Each entry displays current/default values and schema constraints, supports individually validated persistent overrides and reset, and labels session-editable versus restart-required scope. The API key-file path is exposed as path metadata only; token contents remain excluded. Internal fields remain read-only. Focused source regression coverage was added; consolidated validation and browser acceptance remain pending.
-- **Implemented at source level:** numeric Settings controls derive their permitted bounds and precision from the active Pydantic schema; unrestricted policy caps remain unbounded above, and ratio/estimate multipliers retain their actual schema limits. Server validation remains authoritative. Consolidated validation and browser acceptance are pending.
-- Where a setting represents a policy choice rather than a hard technical limit, leave that choice to the local user. In particular, expose VRAM headroom/reserve policy as a user-controlled setting; do not make an application-preferred reserve an unchangeable cap.
-- For a local configuration that requests maximum GPU use, allow placement to use the maximum technically available VRAM for the selected model, subject to actual device capacity, driver/allocator requirements, model placement constraints, and unavoidable runtime overhead. Clearly report the effective budget and the specific reason when placement cannot use more VRAM. Do not remove genuine admission checks or misrepresent estimates as runtime measurements.
-- Treat estimator safety margins as an explicit user policy rather than an immutable application preference. Expose the configured estimate multiplier/headroom, document its effect and limitations, and permit a user-selected 1.0 multiplier when they deliberately prefer an uninflated estimate. Continue to explain that runtime buffers and graph/workspace allocations may still exceed the estimate; do not imply that disabling the estimate margin removes those real allocations.
-- **Implemented:** Settings Apply provides Applying, Applied, and actionable failure feedback for session-only changes. Advanced per-field Save override and Reset override actions identify their restart-required effect. Consolidated validation and browser acceptance remain pending.
-
-### Models and lifecycle feedback
-
-- Split model actions into clearly distinct **Register** and **Load** destinations/actions. Register discovers/selects and adds a model to the registry without loading weights; Load selects a registered model and starts its worker/load lifecycle.
-- Loading feedback must reflect actual backend lifecycle state, including queued/starting worker/loading model/preparing GPU/ready/failure. Do not invent percentage progress when the backend cannot report it. Failures must include the shared actionable explanation and recovery guidance.
-- Keep existing explicit unload semantics and model registration separate from loading.
-
-### Monitoring
-
-- Polling must not dismiss, replace, or reset an open request-detail view. Preserve the selected request identity and keep its detail readable while background refresh updates the surrounding monitoring data. Close only when the user closes it or selects another request.
-
-### Chat composer
-
-- Place model selection in the bottom composer toolbar beside Tools.
-- Keep the Thinking control in a stable visible position for every selected model. When the model does not support per-request Thinking control, render it disabled and show a short separator/explanation above or adjacent to it; do not hide the control. Enable it when switching to a model that advertises support. Continue to honor the model's actual capability.
-- Enter sends; Shift+Enter inserts a newline.
-- Auto-grow the prompt editor as text is entered, capped at a readable maximum height with internal scrolling beyond that point. Keep Send compact, fixed-size, and top-aligned so it never stretches with the editor.
-
-### Assistant response rendering
-
-- Render assistant output as structured browser content, not as plain text with Markdown/ASCII approximations. A Markdown table must become a semantic HTML table with readable cells and responsive horizontal overflow where needed; headings, paragraphs, ordered/unordered lists, emphasis, links, blockquotes, inline code, and fenced code blocks must also render correctly.
-- **Selected and implemented:** locally vendored markdown-it 14.3.1 (MIT) plus DOMPurify 3.4.17 (Apache-2.0 / MPL-2.0). Keep both pinned and served from the local API; do not introduce CDN/runtime network dependencies.
-- Configure markdown-it with raw HTML and Markdown images disabled. Sanitize generated HTML with an explicit tag/attribute allowlist before inserting a DOM fragment; reject unsafe URL schemes and isolate external links. If parsing or sanitization is unavailable, fall back to literal text.
-- Keep Markdown rendering isolated in `vramd/web/markdown-renderer.js`; do not introduce a frontend framework. Preserve raw Markdown in chat history and API requests. Coalesce streaming DOM updates and flush final, cancelled, and interrupted content.
-- Apply the same rendering path to completed messages, restored conversation/history content, and incrementally streamed assistant output. Streaming must remain readable while Markdown constructs are incomplete and settle into the correct final structure when generation completes.
-- Preserve the original Markdown text in chat history and API requests; rendering must not rewrite the model output or user-authored prompt text. Keep user messages and multimodal image attachments correct.
-- Browser acceptance must include a known Markdown fixture containing a table, headings, lists, emphasis, a link, inline/fenced code, and blockquote; verify semantic DOM elements, readable table layout, streaming completion, history restoration, and rejection/neutralization of unsafe HTML/URLs. Include a plain-text/ASCII table case to ensure it is not falsely treated as a Markdown table.
-### Global top bar controls
-
-The persistent top bar should retain two clearly separated status/control columns, each with its own label, current value, and action beneath it. The intended structure is:
-
-| Application | Active mode |
-| --- | --- |
-| Running | Current model/mode name |
-| Application action button | Active-mode action button |
-
-Place **Restart Application** under the Application column and **Unload** under the Active mode column when a model is loaded. Restart must confirm intent and safely handle active work; Unload must use the existing lifecycle API and reflect the real transition. Keep status text and controls visually associated with their respective columns.
-
-**Implementation note:** the top-bar two-column layout and guarded Unload action are implemented. Unload is hidden without an active model and disabled while requests are queued/running. Restart is deliberately disabled: the current application exposes no process-supervisor/restart contract, and reloading the browser or restarting only the manager would falsely claim to restart the application. A safe process-level restart requires an explicit supervisor contract and lifecycle design.
-
-### Queue workspace
-
-**Completed and browser-accepted.** The user confirmed the drawer's appearance and behavior; local validation passed `node --check vramd/web/app.js` and the focused dashboard/API suite (**144 passed**).
-
-- The top-bar Queue control opens a right-side pane with a backdrop, close button, Escape handling, and responsive sizing.
-- The pane reuses the existing polled request snapshots and request renderer. It prioritizes all queued/running requests, then shows the 10 most recent terminal requests; full paginated history remains in Monitoring.
-- Cancel, Retry, and Continue reuse the same request-list handlers and existing /v1/requests/{id} APIs. No second queue, local request state, or new backend endpoint was introduced.
-- The drawer is refreshed from the same /v1/requests and /v1/queue polling cycle as Monitoring and the top-bar counts.
-
-### Implementation order and acceptance
-
-1. **Completed:** inspected the active configuration schema, backend validation, memory-budget calculation, estimator, and GPU placement path; documented the effective constraints in CONFIGURATION.md.
-2. **Verified:** correct Settings ranges/options, expose the estimate multiplier and effective VRAM budget, and provide explicit session-only Apply feedback. The complete local Python suite passed **472 tests** on commit `0957b5a`; this result predates the model-load progress changes below.
-3. **Verified by focused tests; terminal-state visual fix implemented:** Register remains metadata-only and Load remains the explicit worker lifecycle action. Backend-derived queued, resource preparation, worker start, model readiness wait, retained-worker wake, ready, and failure stages are exposed through a lock-independent pollable API snapshot. The dashboard now removes the animated processing indicator for completed/ready and failed terminal states while retaining it for active stages. The user previously ran the focused API/dashboard/lifecycle suite: **199 passed in 63.46s** on commit `6dc47f8`; the latest Monitoring/API focused run passed **140 tests**. Terminal-state fix commits `402cfe9` and `43db9d4`; local validation of this fix is pending. Browser acceptance remains pending; no model was loaded as part of this source change.
-4. **Implemented; local validation pending:** model action feedback now scrolls into view. Load, inspect, and estimate focus the model-details message panel; successful/failed model actions that use the global notice also scroll that message into view. This is smooth scrolling rather than forced keyboard focus, and will remain useful when model actions move into submenus. Regression coverage added.
-5. **Source implemented; automated validation pending:** preserve the selected Monitoring request-detail identity and expanded native `<details>` panel across background request-list refreshes. The UI now retains the selected request ID, restores only that panel after rendering, and closes it only when the user closes it or selects another request. A focused regression test was added.
-6. **Completed and browser-accepted:** safe structured Markdown rendering for assistant output, including streaming and restored history. The standalone headless Chrome fixture passed all **17 checks**, including semantic tables, Markdown elements, stream completion, and unsafe HTML/URL handling. Preserve the local-only vendored dependencies and sanitizer policy.
-7. **Partially browser-accepted; composer sizing refinement added:** the model selector sits in the bottom composer toolbar beside Tools; Thinking remains visible and is disabled with an explanation when unsupported; Enter submits and Shift+Enter inserts a newline. Browser checks confirmed these behaviours. User feedback identified that the prompt did not auto-grow and Send stretched with manual resizing; the follow-up now auto-grows the prompt to a capped height and keeps Send compact and fixed-size. Focused validation and a second browser check are pending.
-8. **Partially implemented; local validation pending:** two-column top-bar status/control layout and guarded active-model Unload action are implemented. Restart remains disabled pending an application-supervisor contract; see the implementation note above.
-9. **Source implemented; local validation pending:** add the right-side Queue pane using the existing request polling, renderer, and Cancel/Retry/Continue API actions.
-
-Acceptance requires focused automated tests and JavaScript syntax checks, followed by browser acceptance for state transitions, polling, keyboard behavior, responsive layout, and failure paths. Hardware/model-load validation is separate and must not be inferred from mock/source tests. Model-load progress API tests use mocks; no model load or GPU inference is required.
-
-
-
-## Priority 7 — Persistent conversations and chat history
-
-**Approved architecture:** conversation persistence is a separate application service under `vramd/db/`, backed by the Python standard-library SQLite module. Runtime data remains outside the source tree at `~/.local/share/vramd/` by default. The database path is configurable independently of the model registry.
-
-The conversation store owns stable conversation IDs, titles, timestamps, ordered messages and optional scheduler request associations. Scheduler request history remains temporary execution/diagnostic state and must never be the source of truth for chat history.
-
-**SQLite conversation storage, managed image storage/transport, conversation CRUD, multimodal turn submission, and startup reconciliation are implemented; the API-focused changes have local test evidence:**
-
-- Added a versioned SQLite schema for stable conversations, ordered messages, managed attachment metadata, transactional writes, foreign-key cleanup, WAL journaling, and schema migration.
-- Added conversation create/list/read/rename/delete, ordered message append, scheduler request association, and client-message idempotency.
-- Added bounded JPEG/PNG/WebP attachment upload, read, and deletion routes. Stored message content uses conversation-scoped attachment references; binary data and inline base64 are not stored in SQLite.
-- Added multimodal turn submission that validates attachment ownership and stored metadata, resolves durable image files into the inference message format, and restores prior image references in later turns.
-- Added startup reconciliation for queued/running, terminal, and orphaned turns. The manager skips reconciliation when a lightweight API integration has no conversation database.
-- Added focused tests for restart persistence, ordering, idempotency, CRUD, attachment integrity/ownership, HTTP transport, multimodal history resolution, turn outcomes, and startup reconciliation.
-- On 2026-12-07, the user locally validated the conversation/API/attachment suites: **158 passed in 78.41s**. The user subsequently pulled the failed/cancelled-turn context fix and passed `node --check vramd/web/app.js` plus the Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) suites (**14 Node tests total**). On 2026-12-07, after race-safe conversation restoration landed, the user ran `tests/test_dashboard_feedback.py`, `tests/test_conversation_api.py`, and `tests/test_conversation_attachments.py`: **56 passed in 12.78s**; Python `compileall`, `node --check vramd/web/app.js`, and all 14 Node tests (request history, streaming, Markdown renderer) passed.
-
-**Current implementation: browser persistence bridge and sidebar history are committed; local acceptance is pending.**
-
-- The existing `/v1/chat/completions` path now accepts persistent conversation metadata for both SSE text turns and non-streaming multimodal turns. The API stores the user message before inference, associates the manager request ID when available, and stores the assistant result or failure/cancellation outcome. Replayed client message IDs are rejected to avoid accidental duplicate inference.
-- The Chat composer now creates conversations lazily, uploads selected images to managed attachment storage, explicitly attaches selected TXT/Markdown Library snapshots, and sends durable attachment references alongside the existing inference payload. Text-only turns continue to use SSE; image-bearing turns retain the existing non-streaming multimodal path.
-- The sidebar now loads saved conversations, restores text and managed images, and supports rename and deletion. Deleting a conversation also removes its managed attachments through the existing API.
-
-**Remaining acceptance and hardening stages:**
-
-1. Run the focused API, conversation, JavaScript syntax, and compile checks for this integration; correct any regressions before treating the UI work as validated.
-2. Exercise browser workflows for new chat, multi-turn continuation, refresh/reopen, rename/delete, image upload/restore, failed/cancelled turns, and retry behavior.
-3. Add automated browser-level coverage for the persistent composer/sidebar flows where the existing test infrastructure permits.
-4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages. The composer now retains a submitted user message in memory after a failed/cancelled turn so the next prompt context stays aligned with the saved transcript. Restoration is staged and race-safe, with a source regression test and focused local validation; browser behavior remains unverified.
-
-Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
-
-
-## Priority 8 — Local document Library foundation
-
-**Library storage implemented and locally validated; explicit chat attachment source implemented, local validation and browser acceptance pending.**
-
-- Added a lazy-managed local Library store with private filesystem permissions,
-  a separate SQLite metadata database, generated opaque storage keys, bounded
-  uploads, supported-type validation, and SHA-256 verification on read.
-- Initial formats: UTF-8 TXT/Markdown and PDF, maximum 10 MiB per file.
-- Added API operations to upload, list, inspect metadata, retrieve verified
-  original bytes, and delete documents.
-- Added a browser workspace for upload, listing, TXT/Markdown preview,
-  download and deletion, plus an explicit chat-composer picker for TXT/Markdown.
-- Chat attachments are limited to four documents and 128 KiB combined. The API
-  verifies each reference, labels document text as untrusted context, and stores
-  verified text snapshots in conversation messages so Library deletion does not
-  break prior chats. Client-supplied snapshots are rejected.
-- Documents are not automatically parsed, indexed, embedded or retrieved.
-  PDF text extraction and automatic retrieval remain separate future
-  capabilities with their own permission and context-management design.
-
-**Next acceptance batch:** run `tests/test_library.py`, the conversation/API
-regression suites, `compileall`, `node --check vramd/web/app.js`, and the Node
-request-history/streaming/Markdown suites. Browser acceptance should cover
-multi-file partial failure/retry, refresh during Load more, upload, preview,
-download, delete, rejected file types/oversized files, pagination beyond 50
-files, authenticated access, selecting/removing Library documents in the chat
-composer, text and document mixed turns, reload/restore, and continuing a
-conversation after its source Library file is deleted. No model loading or GPU
-inference is needed.
-
-
-### Persistent configuration management
-
-- **Backend foundation implemented; local validation pending:** a user-level
-  override file is loaded after the base TOML configuration and before
-  environment overrides. An explicit API endpoint saves validated settings
-  atomically without changing the repository's `config/default.toml`.
-- The existing runtime PATCH remains session-only. Persistent saves explicitly
-  require an application restart and exclude internal identity and secret
-  credential-path fields.
-- **Implemented:** the advanced Settings panel now separates session Apply
-  from Save for future launches and reports that restart is required.
-- **Implemented:** per-setting reset removes only the selected user override,
-  preserves unrelated overrides, and deletes the private override file when its
-  final entry is removed. The reset endpoint validates field names, reports
-  whether a restart is required, and falls back to the base TOML values without
-  editing the TOML file. Advanced Settings exposes a reset action only beside
-  fields that currently have a saved override, including session-editable fields
-  that were explicitly saved for future launches.
-- **Remaining acceptance:** run the focused core/API/dashboard tests, verify
-  persistent save/reset across an application restart, and exercise the
-  Settings controls in the browser. Local validation is pending.
-
-
-### CLI configuration and per-load controls — source implementation underway
-
-- Added interactive-shell configuration commands: `config list`, `config set`,
-  `config save`, and `config reset`. Session-editable values use the
-  manager's validated runtime update path; persistent overrides use the
-  existing private atomic override store and clearly report restart scope.
-- Added `model load --gpu auto|off|max|RATIO` so placement policy can be
-  selected for an individual load without changing the global default.
-- Per-load context and thread overrides now flow through manager admission,
-  memory estimation, worker launch configuration and retained-worker recovery.
-  A retained sleeping worker preserves its selected GPU policy/context/thread
-  settings and rejects incompatible context/thread changes until fully
-  unloaded. Focused tests have been added but are not run yet;
-  consolidated CLI acceptance remains pending.
-
-## Priority 9 — First-class ASCII-oriented CLI experience
-
-**In progress; shared output foundation implemented, local validation deferred to the consolidated test session.** The CLI is a first-class product interface alongside the WebUI, not merely a backend launcher or a test harness. Both interfaces must expose the same supported backend capabilities while using interaction patterns appropriate to terminals and browsers.
-
-### Goals
-
-- Give command output a deliberate, traditional terminal feel: clear section headings, separators, aligned tables, compact status panels, and readable multi-line summaries instead of unstructured Python values or isolated one-line responses.
-- Present application, GPU/VRAM, model registry, active/retained worker, lifecycle, scheduler, and request information in consistent layouts where relevant.
-- Make long-running operations understandable with truthful stage/progress feedback for model registration, inspection, loading, WAKE, SLEEP, unload, and inference. Never invent percentage progress when the backend cannot report it.
-- Improve command discoverability, help text, argument consistency, validation messages, actionable errors, and exit-code behavior across `status`, `model`, `chat`, `run`, `shell`, and `config`.
-- Keep interactive shell output and prompts consistent with standalone commands; handle EOF, Ctrl-C, malformed input, and command failures predictably.
-- Preserve automation and piping: provide stable machine-readable JSON output where appropriate, quiet/non-interactive operation, predictable exit codes, and clean stdout/stderr separation. Human-readable formatting must not break scripts.
-- Respect terminal capabilities: optional color, a plain-text/no-color mode, no spinners or terminal control sequences when stdout is not a TTY, and sensible behavior in narrow terminals.
-
-### Rendering-library decision
-
-**Decision: retain the standard library; do not add Rich or Textual for this phase.** The existing shared ASCII formatter already supplies panels, tables, width-aware truncation, JSON serialization, and command output normalization. Lifecycle stages are discrete backend events rather than percentage-based tasks, so a small TTY-aware reporter is sufficient; inference uses typed stream events to keep reasoning and final content separate. This keeps installation footprint and runtime behavior predictable, including on redirected output and minimal environments. Revisit Rich only if concrete CLI requirements exceed these focused helpers. Keep argparse as the command interface; a full-screen framework is out of scope.
-
-### Implementation sequence
-
-1. **Initial inventory completed:** reviewed argparse command registration, status/config/model/resource/queue output, chat/run streaming, shell behavior, and existing CLI tests. Raw dict/dataclass output and one-line lifecycle messages are the main presentation gaps.
-2. **Partially implemented:** added dependency-free shared ASCII panel/table rendering, dataclass/path/enum normalization, JSON serialization, and command-scoped `--json` options for status, model, resource, queue, and config commands. Added `--no-color` to leaf commands; current rendering is plain ASCII and does not emit ANSI sequences. The table renderer now detects terminal width and shortens oversized cells only for TTY output; redirected output retains complete values. TTY-aware model lifecycle stage reporting now uses a single updating stderr line on interactive terminals and plain stage lines when redirected; cache status/clear have been brought onto the shared ASCII/JSON output path. The model list uses a compact summary instead of squeezing all registry metadata into terminal columns; full detail remains available through model info/JSON.
-3. **First slice implemented; validation pending:** `status`, model list/info/inspect/register/unregister, resource status/estimate/budget, queue status/list/cancel, and config show/validate now use shared structured output. Model load/default/unload messages have structured JSON counterparts. RAM cache status/clear now use the same ASCII/JSON output path as the other management commands. Narrow-terminal table truncation is covered by a new regression test; execution remains deferred to the consolidated test session.
-4. **Partially implemented:** `run` and `chat` now display an ASCII request/chat header and clear response separators. Model load reports the backend's actual lifecycle stages to stderr, preserving stdout for structured JSON where requested. Chat now renders only explicit model-emitted reasoning events in a separate Reasoning section from the Assistant answer. The chat banner and 72-character separators were removed; prompts and answers use compact labels. Inference commands disable console INFO logging while retaining configured file logging, so lifecycle diagnostics no longer interrupt the conversation. The everyday model list now shows only name, size, state and default selection; `model info` and `--json` retain access to full metadata. Ctrl-C requests cooperative cancellation and exits with status 130; acknowledged cancellation is reported on stderr. Run/chat inference errors close any partial output before reporting. Leaf commands accept `--quiet`: request/shell banners and model-load progress are suppressed, while answer channel labels, command results, JSON and stderr errors remain available. Quiet output remains newline-terminated. Regression coverage has been added but remains unexecuted.
-5. **Partially implemented:** the interactive shell now opens with a structured ASCII command/help panel. Optional standard-library `readline` integration now provides persistent command history and argparse-derived command/subcommand/option completion on interactive terminals. History is stored under the XDG state directory (or `~/.local/state/bettervramd`), with restrictive directory/file permissions established before reading existing history or creating a new file; non-TTY sessions and platforms without `readline` retain the plain input fallback. Config show/validate use shared output. Richer error guidance and completion acceptance remain pending. Quiet mode suppresses the shell greeting and prompt decoration while retaining command results and errors.
-6. **Partially implemented; validation pending:** added regression tests for ASCII rendering, JSON output, narrow-terminal table truncation, preservation of full redirected values, XDG history-path selection, and non-TTY readline fallback. Argparse command-tree completion candidate selection now has a focused regression test; interactive readline behavior, permissions, exit codes, errors, and full shell interaction still need validation. Focused tests cover TTY lifecycle updates, reasoning/answer separation, cooperative cancellation, interrupt exit status, quiet-mode stream formatting, lifecycle suppression, parser acceptance of `--quiet`, cache ASCII/JSON output, compact model-list fields, and inference console-log isolation; none were run during this implementation session. Keep machine-readable output stable and documented.
-7. Complete a CLI acceptance pass covering all commands, default-model behavior, model lifecycle, retained sleeping workers, queue/cancellation, configuration, and piping/redirection. Run the full Python suite and compare CLI capabilities with the WebUI/backend contract.
-
-**Acceptance criteria:** CLI commands communicate state clearly without dumping raw internal objects; model lifecycle stages are accurate; output remains readable in a basic terminal; JSON and quiet modes are script-safe; non-TTY output contains no terminal control sequences; help and errors consistently guide users; and all existing CLI behavior, including default-model chat and explicit load/unload, remains functional.
+The user is collecting tests, browser acceptance, builds, and hardware checks into one consolidated session. During implementation, add focused regression coverage and keep documentation accurate, but do not run tests, compile, load models, or use the GPU unless the user explicitly authorizes that validation session.
