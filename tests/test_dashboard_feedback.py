@@ -438,3 +438,16 @@ def test_conversation_restore_is_atomic_and_ignores_stale_loads():
     assert 'if (conversationLoadPending)' in app
     assert "Wait for the selected conversation to finish restoring before sending." in app
     assert "conversationLoadSequence += 1;" in app
+
+
+
+def test_plugin_add_form_keeps_form_reference_across_async_submission():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'const form = event.currentTarget;' in app
+    assert 'const button = form.querySelector("button[type=\'submit\']");' in app
+    assert 'form.querySelectorAll("input[name=\'plugin-permission\']:checked")' in app
+    assert '      form.reset();' in app
+    assert '      event.currentTarget.reset();' not in app
