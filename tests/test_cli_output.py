@@ -1,7 +1,13 @@
 import io
 import json
 
-from vramd.cli.output import emit, render_panel, render_table
+from vramd.cli.output import (
+    InferenceStream,
+    LifecycleReporter,
+    emit,
+    render_panel,
+    render_table,
+)
 
 
 def test_render_panel_uses_ascii_structure_and_formats_nested_sections():
@@ -76,3 +82,51 @@ def test_render_table_keeps_full_values_when_width_is_not_limited():
     rendered = render_table([{"model_name": long_name}], title="Models")
 
     assert long_name in rendered
+
+
+def test_lifecycle_reporter_uses_plain_lines_when_output_is_redirected():
+    stream = io.StringIO()
+    reporter = LifecycleReporter(stream)
+
+    reporter.update("starting", "Starting worker")
+    reporter.update("ready", "Model is ready")
+    reporter.finish()
+
+    output = stream.getvalue()
+    assert "[starting] Starting worker" in output
+    assert "[ready] Model is ready" in output
+    assert "\r" not in output
+    assert "\x1b" not in output
+
+
+def test_lifecycle_reporter_updates_one_line_on_a_tty():
+    class TerminalBuffer(io.StringIO):
+        def isatty(self):
+            return True
+
+    stream = TerminalBuffer()
+    reporter = LifecycleReporter(stream)
+
+    reporter.update("starting", "Starting worker")
+    reporter.update("ready", "Model is ready")
+    reporter.finish()
+
+    output = stream.getvalue()
+    assert output.count("\r") == 2
+    assert output.endswith("\n")
+    assert "\x1b" not in output
+
+
+def test_inference_stream_keeps_reasoning_and_final_answer_in_separate_sections():
+    stream = io.StringIO()
+    output = InferenceStream(content_title="Assistant", stream=stream)
+
+    output.on_event("thinking", "Reasoning text")
+    output.on_event("content", "Final answer")
+    output.finish()
+
+    rendered = stream.getvalue()
+    assert rendered.index("Reasoning") < rendered.index("Reasoning text")
+    assert rendered.index("Reasoning text") < rendered.index("Assistant")
+    assert rendered.index("Assistant") < rendered.index("Final answer")
+    assert "internal" not in rendered

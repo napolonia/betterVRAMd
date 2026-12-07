@@ -42,6 +42,9 @@ def run_with_manager(
 
             return result
 
+        except KeyboardInterrupt:
+            print("Interrupted.", file=sys.stderr)
+            return 130
         except Exception as exc:
             report_error(exc, effective_debug)
             return 1
@@ -66,6 +69,9 @@ def run_with_manager(
                 "CLI command handlers must return an integer exit code."
             )
 
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        result = 130
     except Exception as exc:
         report_error(exc, effective_debug)
         result = 1

@@ -178,6 +178,84 @@ def emit(
         print(value, file=output)
 
 
+
+class LifecycleReporter:
+    """Report discrete lifecycle stages without terminal control sequences."""
+
+    def __init__(self, stream: TextIO | None = None) -> None:
+        self.stream = stream or sys.stderr
+        self._interactive = bool(
+            getattr(self.stream, "isatty", lambda: False)()
+        )
+        self._line_width = 0
+
+    def update(self, stage: str, message: str) -> None:
+        line = f"[{stage}] {message}"
+        if self._interactive:
+            padding = max(0, self._line_width - len(line))
+            print("\r" + line + (" " * padding), end="", file=self.stream, flush=True)
+            self._line_width = max(self._line_width, len(line))
+        else:
+            print(line, file=self.stream, flush=True)
+
+    def finish(self) -> None:
+        if self._interactive and self._line_width:
+            print(file=self.stream, flush=True)
+            self._line_width = 0
+
+
+class InferenceStream:
+    """Render explicit model-emitted reasoning and answer deltas separately."""
+
+    separator = "-" * 72
+
+    def __init__(
+        self,
+        *,
+        content_title: str = "Response",
+        stream: TextIO | None = None,
+    ) -> None:
+        self.stream = stream or sys.stdout
+        self.content_title = content_title
+        self._section: str | None = None
+
+    def on_token(self, value: str) -> None:
+        self.on_event("content", value)
+
+    def on_event(self, channel: str, value: str) -> None:
+        if not isinstance(value, str) or not value:
+            return
+        if channel == "thinking":
+            title = "Reasoning"
+        elif channel == "content":
+            title = self.content_title
+        else:
+            return
+
+        if title != self._section:
+            if self._section is not None:
+                print(file=self.stream)
+            print(title, file=self.stream)
+            print(self.separator, file=self.stream)
+            self._section = title
+        print(value, end="", file=self.stream, flush=True)
+
+    def finish(self, result: Any = None) -> None:
+        # Non-streaming or legacy backends may only populate the final result.
+        # Use it only when no deltas were emitted, avoiding duplicate output.
+        if self._section is None and result is not None:
+            reasoning = getattr(result, "reasoning_text", "")
+            content = getattr(result, "text", "")
+            if reasoning:
+                self.on_event("thinking", reasoning)
+            if content:
+                self.on_event("content", content)
+        if self._section is not None:
+            print(file=self.stream)
+            print(self.separator, file=self.stream)
+            self._section = None
+
+
 def add_output_options(parser, *, json_output: bool = False) -> None:
     """Add consistent output switches to a command parser."""
     if json_output:

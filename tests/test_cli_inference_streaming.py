@@ -11,12 +11,20 @@ class StreamingApp:
         self.config = SimpleNamespace(debug=False)
         self.calls = []
 
+    def get_default_model(self):
+        return None
+
     def run(self, **kwargs):
         self.calls.append(kwargs)
-        callback = kwargs.get("on_token")
+        callback = kwargs.get("on_event")
         if callback is not None:
-            callback("hello")
-            callback(" world")
+            callback("content", "hello")
+            callback("content", " world")
+        else:
+            callback = kwargs.get("on_token")
+            if callback is not None:
+                callback("hello")
+                callback(" world")
         return SimpleNamespace(text="hello world")
 
 
@@ -31,7 +39,10 @@ def test_cli_run_prints_incremental_output(capsys):
     )
 
     assert handle_run(args, app) == 0
-    assert capsys.readouterr().out == "hello world\n"
+    output = capsys.readouterr().out
+    assert "Inference request" in output
+    assert "Response" in output
+    assert "hello world" in output
     assert len(app.calls) == 1
     assert callable(app.calls[0]["on_token"])
 
@@ -51,7 +62,9 @@ def test_cli_chat_prints_incremental_output_and_keeps_final_transcript(
 
     assert handle_chat(args, app) == 0
     output = capsys.readouterr().out
-    assert "Assistant> hello world\n" in output
+    assert "Assistant" in output
+    assert "hello world" in output
+    assert callable(app.calls[0]["on_event"])
     assert app.calls[0]["messages"] == [{"role": "user", "content": "Hi"}]
 
 
@@ -71,7 +84,9 @@ def test_cli_run_attaches_local_images_without_changing_text_only_arguments(tmp_
     )
 
     assert handle_run(args, app) == 0
-    assert capsys.readouterr().out == "hello world\n"
+    output = capsys.readouterr().out
+    assert "Inference request" in output
+    assert "hello world" in output
     assert app.calls[0]["messages"][0]["content"][0] == {
         "type": "text",
         "text": "What is shown?",
@@ -159,3 +174,74 @@ def test_cli_chat_enforces_image_budget_across_history(
     assert "At most 4 images" in captured.err
     assert len(app.calls) == 2
     assert app.calls[1]["messages"][-1]["content"] == "What about these?"
+
+
+
+def test_cli_chat_separates_model_emitted_reasoning_from_answer(monkeypatch, capsys):
+    class ReasoningApp(StreamingApp):
+        def run(self, **kwargs):
+            self.calls.append(kwargs)
+            callback = kwargs["on_event"]
+            callback("thinking", "Let me consider this.")
+            callback("content", "The answer is 42.")
+            return SimpleNamespace(
+                text="The answer is 42.",
+                reasoning_text="Let me consider this.",
+            )
+
+    app = ReasoningApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter(["Question", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    output = capsys.readouterr().out
+    assert "Reasoning" in output
+    assert "Let me consider this." in output
+    assert "Assistant" in output
+    assert "The answer is 42." in output
+
+
+def test_cli_run_reports_cooperative_cancellation(capsys):
+    from vramd.inference.base import InferenceCancelledError
+
+    class CancelledApp(StreamingApp):
+        def run(self, **kwargs):
+            raise InferenceCancelledError("Inference request was cancelled.")
+
+    app = CancelledApp()
+    args = Namespace(
+        model=None,
+        prompt="cancel me",
+        predict=16,
+        force=False,
+        debug=False,
+    )
+
+    assert handle_run(args, app) == 130
+    assert "Cancelled:" in capsys.readouterr().err
+
+
+def test_cli_chat_ctrl_c_requests_cancellation_and_exits(
+    monkeypatch, capsys
+):
+    class InterruptedApp(StreamingApp):
+        def __init__(self):
+            super().__init__()
+            self.cancel_requested = False
+
+        def run(self, **kwargs):
+            raise KeyboardInterrupt
+
+        def cancel_active_request(self):
+            self.cancel_requested = True
+            return True
+
+    app = InterruptedApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter(["Question"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 130
+    assert app.cancel_requested is True
+    assert "exiting chat" in capsys.readouterr().err

@@ -1,8 +1,10 @@
 import argparse
 import shlex
+import sys
 
 from vramd.cli.execution import report_error, run_with_manager
-from vramd.cli.output import render_panel
+from vramd.cli.output import InferenceStream, render_panel
+from vramd.inference.base import InferenceCancelledError
 from vramd.inference.media import (
     DEFAULT_MAX_IMAGES,
     DEFAULT_MAX_TOTAL_IMAGE_BYTES,
@@ -75,36 +77,52 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             "max_tokens": args.predict if args.predict is not None else "Backend default",
             "images": len(image_paths),
         }))
-        print("Response")
-        print("-" * 72)
-        if image_paths:
-            if len(image_paths) > DEFAULT_MAX_IMAGES:
-                raise ImageInputError(
-                    f"At most {DEFAULT_MAX_IMAGES} images are allowed per request."
+        stream = InferenceStream()
+        try:
+            if image_paths:
+                if len(image_paths) > DEFAULT_MAX_IMAGES:
+                    raise ImageInputError(
+                        f"At most {DEFAULT_MAX_IMAGES} images are allowed per request."
+                    )
+                images = []
+                for path in image_paths:
+                    images = list(validate_image_inputs([*images, load_image(path)]))
+                content = [{"type": "text", "text": args.prompt}]
+                content.extend(image.to_message_part() for image in images)
+                del images
+                result = app.run(
+                    model=args.model,
+                    messages=[{"role": "user", "content": content}],
+                    max_tokens=args.predict,
+                    force=args.force,
+                    on_event=stream.on_event,
                 )
-            images = []
-            for path in image_paths:
-                images = list(validate_image_inputs([*images, load_image(path)]))
-            content = [{"type": "text", "text": args.prompt}]
-            content.extend(image.to_message_part() for image in images)
-            del images
-            app.run(
-                model=args.model,
-                messages=[{"role": "user", "content": content}],
-                max_tokens=args.predict,
-                force=args.force,
-                on_token=lambda token: print(token, end="", flush=True),
-            )
-        else:
-            app.run(
-                model=args.model,
-                prompt=args.prompt,
-                max_tokens=args.predict,
-                force=args.force,
-                on_token=lambda token: print(token, end="", flush=True),
-            )
-        print()
-        print("-" * 72)
+            else:
+                result = app.run(
+                    model=args.model,
+                    prompt=args.prompt,
+                    max_tokens=args.predict,
+                    force=args.force,
+                    on_token=stream.on_token,
+                )
+        except KeyboardInterrupt:
+            cancel = getattr(app, "cancel_active_request", None)
+            if callable(cancel):
+                try:
+                    cancel()
+                except Exception as exc:
+                    report_error(exc, getattr(args, "debug", app.config.debug))
+            stream.finish()
+            print("Inference cancelled.", file=sys.stderr)
+            return 130
+        except InferenceCancelledError as exc:
+            stream.finish()
+            print(f"Cancelled: {exc}", file=sys.stderr)
+            return 130
+        except Exception:
+            stream.finish()
+            raise
+        stream.finish(result)
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
@@ -178,21 +196,32 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 pending_images.clear()
             pending_messages = [*history, {"role": "user", "content": user_content}]
 
-            print("\nAssistant")
-            print("-" * 72)
+            stream = InferenceStream(content_title="Assistant")
             try:
                 result = app.run(
                     model=args.model,
                     messages=pending_messages,
                     max_tokens=args.predict,
                     force=args.force,
-                    on_token=lambda token: print(token, end="", flush=True),
+                    on_event=stream.on_event,
                 )
-                print()
-                print("-" * 72)
+                stream.finish(result)
+            except KeyboardInterrupt:
+                cancel = getattr(app, "cancel_active_request", None)
+                if callable(cancel):
+                    try:
+                        cancel()
+                    except Exception as exc:
+                        report_error(exc, getattr(args, "debug", app.config.debug))
+                stream.finish()
+                print("Inference interrupted; exiting chat.", file=sys.stderr)
+                return 130
+            except InferenceCancelledError as exc:
+                stream.finish()
+                print(f"Cancelled: {exc}", file=sys.stderr)
+                continue
             except Exception as exc:
-                print()
-                print("-" * 72)
+                stream.finish()
                 report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
 

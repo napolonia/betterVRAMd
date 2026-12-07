@@ -1,3 +1,14 @@
+## 2026-12-07 — CLI lifecycle, cancellation, and inference presentation
+
+- Added a dependency-free lifecycle reporter: interactive terminals update one stderr line using carriage returns; redirected output receives plain stage-per-line messages without ANSI control sequences.
+- Routed model-load progress callbacks through the shared reporter while preserving stdout for the structured completion result.
+- Added a shared inference stream presenter that renders explicit model-emitted `thinking` events under a Reasoning heading and `content` events under Response/Assistant. Unknown event channels are ignored; no hidden/internal model state is exposed.
+- Chat now consumes typed events rather than flattening every delta into the content callback. Multimodal `run` uses the typed event callback as well.
+- Ctrl-C during generation requests cooperative cancellation and returns exit status 130 for one-shot inference; chat exits rather than immediately starting another request. Acknowledged cancellation is presented on stderr, and partial output is closed cleanly before errors are shown.
+- Centralized interruption handling in the manager-backed CLI execution wrapper so other commands also return status 130 and still execute application cleanup.
+- Added regression coverage for TTY/non-TTY lifecycle formatting, reasoning/final separation, cancellation, and interrupt exit status. **No tests were run**, preserving the agreed consolidated validation session.
+- Settled the rendering decision: retain the standard library and existing ASCII output layer; no Rich/Textual dependency added.
+
 ## 2026-12-07 — CLI completion regression coverage
 
 - Extracted argparse command-tree completion candidate selection so it can be tested independently of the platform readline implementation.
