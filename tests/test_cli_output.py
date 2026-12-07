@@ -38,3 +38,20 @@ def test_emit_empty_sequence_is_explicit():
     emit([], stream=stream)
 
     assert stream.getvalue().strip() == "(no entries)"
+
+
+def test_render_table_formats_mapping_rows():
+    from vramd.cli.output import render_table
+
+    rendered = render_table(
+        [
+            {"name": "alpha", "is_default": True},
+            {"name": "beta", "is_default": False},
+        ],
+        title="Registered models",
+    )
+
+    assert "Registered models" in rendered
+    assert "| Name  | Is Default |" in rendered
+    assert "| alpha | Yes        |" in rendered
+    assert "| beta  | No         |" in rendered
