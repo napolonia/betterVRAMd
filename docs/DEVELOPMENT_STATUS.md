@@ -438,8 +438,11 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Documents remain opaque stored files: no extraction, indexing, embeddings,
   retrieval or automatic inference context is implemented. Those capabilities
   require a later explicit design.
-- Automated validation is pending as part of the next consolidated checkpoint.
-  No model load, inference or GPU operation is involved.
+- The browser Library list now pages through the API in batches of 50 rather than
+  silently showing only the first 200 documents. The Load more control follows the
+  API's total/has-more metadata; manual refresh, upload and deletion restart at page one.
+- Added HTTP regression coverage for offset/limit pagination metadata and invalid bounds.
+- Focused local validation is pending. No model load, inference or GPU operation is involved.
 
 
 ### Configuration inventory default handling — 2026-12-07
