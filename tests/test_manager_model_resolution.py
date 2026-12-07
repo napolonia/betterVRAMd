@@ -1,10 +1,8 @@
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from vramd.core.manager import VRAMDManager
-
 
 def make_manager(names):
     manager = VRAMDManager.__new__(VRAMDManager)
