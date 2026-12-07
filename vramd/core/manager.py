@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from vramd.core.budget import ResourceBudgetCalculator
-from vramd.core.config import VRAMdConfig, load_config
+from vramd.core.config import CONFIG_RUNTIME_EDITABLE_FIELDS, VRAMdConfig, load_config
 from vramd.core.lifecycle import LifecycleController
 from vramd.core.logging import configure_logging
 from vramd.db import AttachmentStore, ConversationDatabase, LibraryStore
@@ -31,20 +31,7 @@ from vramd.monitor.system import SystemMonitor
 
 logger = logging.getLogger(__name__)
 
-_RUNTIME_EDITABLE_CONFIG_FIELDS = frozenset({
-    "gpu_offload",
-    "context_size",
-    "threads",
-    "max_vram_mb",
-    "minimum_free_vram_mb",
-    "max_ram_mb",
-    "memory_reserve_mb",
-    "runtime_overhead_reserve_mb",
-    "estimate_safety_multiplier",
-    "max_retained_sleeping_workers",
-    "worker_startup_timeout_seconds",
-    "worker_request_timeout_seconds",
-})
+_RUNTIME_EDITABLE_CONFIG_FIELDS = CONFIG_RUNTIME_EDITABLE_FIELDS;
 
 # Inference execution is coordinated by VRAMDManager.
 # InferenceScheduler manages request state and queue ordering.
