@@ -463,6 +463,14 @@ def get_config_field_inventory() -> list[dict]:
         else:
             disposition = "restart_required"
             description = "Editable in advanced Settings; save a user override for future launches, or edit the TOML configuration manually."
+        if name == "allow_gpu_overcommit":
+            description = (
+                "When enabled, maximum or automatic GPU placement may exceed "
+                "betterVRAMd's effective VRAM budget. Requires enabled GPU "
+                "monitoring and detected hardware; RAM and KV/recurrent-state "
+                "estimation checks remain active. CUDA allocation may still fail "
+                "when physical free VRAM is insufficient."
+            )
         if name == "api_api_key_file":
             description = (
                 "Path to a local file containing the API bearer token. Only this path is "
