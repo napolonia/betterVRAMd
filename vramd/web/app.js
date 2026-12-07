@@ -15,6 +15,7 @@
   let conversationLoadSequence = 0;
   let conversationLoadPending = false;
   let imageReadInProgress = false;
+  let libraryReadInProgress = false;
   let chatRequestInProgress = false;
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
@@ -1421,7 +1422,7 @@
   function restoreConversation(request) {
     const messages = window.buildConversationFromRequest(request);
     if (!messages) throw new Error("This request does not contain a restorable chat conversation.");
-    if (chatRequestInProgress || imageReadInProgress) {
+    if (chatRequestInProgress || imageReadInProgress || libraryReadInProgress) {
       throw new Error("Wait for the active chat operation to finish first.");
     }
 
@@ -1877,6 +1878,7 @@
     }
     button.disabled = true;
     button.textContent = "Reading…";
+    libraryReadInProgress = true;
     try {
       const additions = [];
       for (const file of selected) {
@@ -1895,6 +1897,7 @@
     } catch (error) {
       notice("Could not attach Library document: " + formatError(error));
     } finally {
+      libraryReadInProgress = false;
       button.disabled = false;
       button.textContent = "Add selected documents";
     }
@@ -2251,6 +2254,10 @@
       notice("Wait for image attachments to finish reading before sending.");
       return;
     }
+    if (libraryReadInProgress) {
+      notice("Wait for Library attachments to finish reading before sending.");
+      return;
+    }
     if (!message && pendingImages.length === 0 && pendingLibraryDocs.length === 0) return;
     const model = byId("chat-model").value;
     const hasComposerAttachments = pendingImages.length > 0 || pendingLibraryDocs.length > 0;
@@ -2533,8 +2540,8 @@
       notice("Wait for the current response to finish before starting a new chat.");
       return false;
     }
-    if (imageReadInProgress) {
-      notice("Wait for image attachments to finish reading before starting a new chat.");
+    if (imageReadInProgress || libraryReadInProgress) {
+      notice("Wait for attachments to finish reading before starting a new chat.");
       return false;
     }
     chatHistory = [];
