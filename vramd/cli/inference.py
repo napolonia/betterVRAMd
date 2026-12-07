@@ -17,7 +17,7 @@ from vramd.inference.media import (
 def register_commands(subparsers) -> None:
     run = subparsers.add_parser(
         "run",
-        help="Generate a single response.",
+        help="Generate a single response from a required prompt.",
     )
     run.add_argument(
         "-m", "--model",
@@ -31,7 +31,11 @@ def register_commands(subparsers) -> None:
         metavar="PATH",
         help="Attach a local JPEG, PNG or WebP image (may be repeated).",
     )
-    run.add_argument("prompt", help="Input prompt.")
+    run.add_argument(
+        "prompt",
+        metavar="PROMPT",
+        help="Required input prompt; quote it when it contains spaces.",
+    )
     run.add_argument(
         "--force",
         action="store_true",
