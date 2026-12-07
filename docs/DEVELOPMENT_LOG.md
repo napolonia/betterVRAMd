@@ -674,3 +674,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added matching shared browser guidance and API/Node regression coverage.
 - This extends the existing centralized error contract to the new Library
   workspace. Local validation remains pending.
+
+
+- Follow-up error-catalogue review found that the existing
+  `conversation_submission_failed` code was falling back to generic guidance.
+  Added a specific recovery instruction to retry with the same client message
+  ID, which reuses the saved user turn instead of duplicating it. Added a Node
+  regression assertion.
