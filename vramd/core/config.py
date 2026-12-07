@@ -285,10 +285,21 @@ def get_config_field_inventory() -> list[dict]:
         for section, entries in TOML_MAPPING.items()
         for model_field in entries.values()
     }
+    schema_properties = VRAMdConfig.model_json_schema().get("properties", {})
+    constraint_keys = (
+        "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+        "minLength", "maxLength", "minItems", "maxItems", "enum", "pattern",
+    )
     inventory = []
     for name, field in VRAMdConfig.model_fields.items():
         if name in _CONFIG_HIDDEN_FIELDS:
             continue
+        field_schema = schema_properties.get(name, {})
+        constraints = {
+            key: field_schema[key]
+            for key in constraint_keys
+            if key in field_schema
+        }
         section = sections.get(name, "application")
         editable = name in CONFIG_RUNTIME_EDITABLE_FIELDS
         internal = name in _CONFIG_INTERNAL_FIELDS
@@ -308,6 +319,8 @@ def get_config_field_inventory() -> list[dict]:
             "editable": editable,
             "disposition": disposition,
             "description": description,
+            "default": field_schema.get("default"),
+            "constraints": constraints,
             "type": getattr(field.annotation, "__name__", str(field.annotation)),
         })
     return inventory
