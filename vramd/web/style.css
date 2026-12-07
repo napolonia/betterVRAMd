@@ -157,6 +157,8 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .config-grid input, .config-grid select { display: block; margin-top: 6px; font-size: 11px; }
 .config-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
 .config-actions small { font-size: 10px; line-height: 1.45; }
+.config-persist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.config-persist-actions small { flex: 1 1 260px; font-size: 10px; line-height: 1.45; }
 .queue-summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 0 0 12px; }
 .queue-stat { padding: 9px; border: 1px solid #293645; border-radius: 9px; background: #0d131b; }
 .queue-stat strong { display: block; font-size: 15px; }
