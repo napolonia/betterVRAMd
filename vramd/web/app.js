@@ -1929,6 +1929,13 @@
       // disagree with the saved transcript.
       chatHistory = persistentTurnSubmitted ? context.messages : previousHistory;
       chatOmittedMessageCount = previousOmitted;
+      if (persistentTurnSubmitted) {
+        // The attachment references are now part of the submitted turn. Do
+        // not leave the same files queued in the composer for the next turn.
+        pendingImages = [];
+        imageInput.value = "";
+        renderPendingImages();
+      }
       const cancelled = Boolean(activeChatAbortController?.signal.aborted);
       if (cancelled) {
         const cancelledAnswer = streamedAnswer
