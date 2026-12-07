@@ -40,3 +40,15 @@ def test_model_register_accepts_explicit_mmproj():
     assert register.model_command == "register"
     assert register.path == "/models/example.gguf"
     assert register.mmproj_path == "/models/mmproj-example.gguf"
+
+
+def test_leaf_commands_accept_json_and_no_color_options():
+    parser = create_parser()
+
+    status = parser.parse_args(["status", "--json"])
+    chat = parser.parse_args(["chat", "--no-color"])
+
+    assert status.json is True
+    assert status.no_color is False
+    assert chat.json is False
+    assert chat.no_color is True
