@@ -68,7 +68,7 @@ class ModelLayerSelector:
         Policies:
             auto: Highest feasible GPU offload.
             off: CPU-only.
-            max: Full GPU offload; fail if infeasible.
+            max: Full GPU offload; fail if infeasible unless budget overcommit is enabled.
             float: Requested GPU-layer ratio (0.0–1.0).
         """
 
