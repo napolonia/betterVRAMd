@@ -202,6 +202,24 @@ Acceptance: users can tell what failed, why it likely failed, and what action to
 
 ### Complete configuration workspace
 
+**Initial inventory implementation committed; local validation pending.**
+
+- The runtime-editable Settings allowlist is now defined centrally in the config
+  module and consumed by the manager.
+- Added a safe `GET /v1/config/schema` inventory for every non-secret field,
+  grouped by TOML section and classified as session-only, restart-required, or
+  internal. The API key file path is excluded.
+- Settings now renders non-editable values in a collapsed, read-only advanced
+  section. The inventory is fetched once and cached in the page; no extra
+  polling requests are added.
+- The existing session-only PATCH allowlist and lifecycle guards are unchanged.
+- Added API coverage for complete field coverage, editability classification,
+  and secret-path exclusion, plus a WebUI source regression test.
+- Remaining: local automated validation, browser verification, and a separate
+  design for persistent configuration editing. This implementation does not
+  write TOML files.
+
+
 Consolidate the supported configuration surface in Settings so routine configuration does not require manually editing the TOML file.
 
 - Audit every supported key in the active configuration schema and account for each in Settings: expose it with a suitable control, mark it as advanced/internal, or explicitly document why it is not user-editable.
