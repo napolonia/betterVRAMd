@@ -294,7 +294,7 @@
             <p id="settings-vram-budget-detail" class="muted compact">Effective VRAM budget details will appear when resource data is available.</p>
             <label class="setting-row">
               <span class="setting-copy"><strong>GPU offload policy</strong><small>Choose whether model layers are placed on the GPU, kept on the CPU, or automatically fitted to available resources.</small></span>
-              <select id="config-gpu-offload"><option value="auto">Automatic</option><option value="off">CPU only</option><option value="max">Maximum feasible</option><option value="ratio">Layer ratio</option></select>
+              <select id="config-gpu-offload"><option value="auto">Automatic</option><option value="off">CPU only</option><option value="max">Maximum GPU layers</option><option value="ratio">Layer ratio</option></select>
             </label>
             <label id="config-gpu-ratio-wrap" class="setting-row" hidden>
               <span class="setting-copy"><strong>GPU layer ratio</strong><small>Fraction of eligible model layers to offload when using the layer-ratio policy.</small></span>
@@ -307,6 +307,10 @@
             <label class="setting-row">
               <span class="setting-copy"><strong>Minimum free VRAM (MiB)</strong><small>User-selected free-VRAM headroom to preserve before model placement. Set to 0 to remove this policy reserve.</small></span>
               <input id="config-min-free-vram" type="number" min="0" step="1" required>
+            </label>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>Allow GPU budget overcommit</strong><small>Bypass betterVRAMd's VRAM budget refusal when requesting GPU layers. Requires live GPU telemetry and still enforces RAM and memory-estimation checks. The CUDA allocator remains the final limit; loading or inference can fail if physical VRAM is insufficient. Off by default.</small></span>
+              <input id="config-allow-gpu-overcommit" type="checkbox">
             </label>
           </div>
           <div class="settings-group">
