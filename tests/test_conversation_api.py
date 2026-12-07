@@ -1,11 +1,12 @@
 """Mock-only HTTP tests for persistent conversation endpoints."""
 import base64
 import json
+import sys
 import urllib.error
 import urllib.request
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -883,3 +884,70 @@ def test_failed_persistent_turn_closes_its_pending_submission_claim(conversation
     assert persisted["messages"][1]["request_id"] == persisted["messages"][0]["request_id"]
     assert persisted["messages"][1]["content"]["status"] == "failed"
     assert manager.conversation_database.list_pending_turns() == []
+
+
+def test_pdf_library_extraction_and_explicit_chat_attachment_are_bounded_and_persistent(
+    conversation_api, monkeypatch
+):
+    manager, base = conversation_api
+    extracted_text = "Extracted text from the PDF."
+    module = ModuleType("pypdf")
+
+    class Page:
+        def extract_text(self):
+            return extracted_text
+
+    class Reader:
+        def __init__(self, stream, strict=True):
+            assert strict is True
+            assert stream.read(5) == b"%PDF-"
+            self.is_encrypted = False
+            self.pages = [Page()]
+
+    module.PdfReader = Reader
+    monkeypatch.setitem(sys.modules, "pypdf", module)
+
+    metadata = manager.library_store.save_file(
+        "project-notes.pdf", "application/pdf", b"%PDF-sample"
+    )
+    status, extracted = call(
+        base, f"/v1/library/{metadata['id']}/extract"
+    )
+    assert status == 200
+    assert extracted["data"]["text"] == extracted_text
+    assert extracted["data"]["size_bytes"] == len(extracted_text.encode("utf-8"))
+
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": metadata["sha256"],
+    }
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": [reference], "client_message_id": "pdf-library-turn"},
+    )
+    assert status == 200
+    assert extracted_text in manager.submitted[-1].messages[0]["content"]
+
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    saved_reference = persisted["messages"][0]["content"][0]
+    assert saved_reference["content_text"] == extracted_text
+    assert saved_reference["content_text_sha256"] == extracted["data"]["sha256"]
+    assert saved_reference["extraction_method"] == "pypdf"
+
+    assert manager.library_store.delete_file(metadata["id"])
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Continue from the PDF.", "client_message_id": "pdf-library-followup"},
+    )
+    assert status == 200
+    assert extracted_text in manager.submitted[-1].messages[0]["content"]
