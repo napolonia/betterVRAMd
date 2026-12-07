@@ -1693,6 +1693,9 @@ class BetterVRAMdAPI:
                     payload, accept_max_completion_tokens=True
                 )
                 if path == "/v1/chat/completions":
+                    conversation_turn = owner._prepare_streamed_conversation_turn(
+                        payload
+                    )
                     # The temporary directory is private and short-lived. The
                     # scheduler retains only image path/fingerprint metadata;
                     # the backend reopens and validates each image before IPC.
@@ -1703,12 +1706,41 @@ class BetterVRAMdAPI:
                             payload.get("messages"),
                             image_directory=Path(image_directory),
                         )
-                        result = self._run_inference(
-                            model=model,
-                            messages=messages,
-                            **options,
+                        run_options = dict(options)
+                        if conversation_turn is not None:
+                            run_options["on_request_started"] = (
+                                lambda request_id: owner._link_streamed_conversation_request(
+                                    conversation_turn, request_id
+                                )
+                            )
+                        try:
+                            result = self._run_inference(
+                                model=model,
+                                messages=messages,
+                                **run_options,
+                            )
+                        except Exception:
+                            owner._finish_streamed_conversation_turn(
+                                conversation_turn,
+                                status="failed",
+                                error="Inference request failed.",
+                            )
+                            raise
+                        owner._finish_streamed_conversation_turn(
+                            conversation_turn, status="completed", result=result
                         )
                 else:
+                    if any(
+                        field in payload
+                        for field in (
+                            "conversation_id",
+                            "client_message_id",
+                            "conversation_content",
+                        )
+                    ):
+                        raise ApiRequestError(
+                            400, "Persistent conversation metadata is supported only for chat completions."
+                        )
                     if options.get("thinking") is not None:
                         raise ApiRequestError(400, "'thinking' is supported only for chat completions.")
                     prompt = payload.get("prompt")
