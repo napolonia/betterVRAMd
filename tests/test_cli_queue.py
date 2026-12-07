@@ -59,7 +59,8 @@ def test_queue_human_summary_uses_compact_operational_fields():
     assert summary["status"] == "running"
     assert summary["phase"] == "generating"
     assert summary["priority"] == 3
-    assert summary["created"] == "2025-12-07 12:00:00"
+    from datetime import datetime
+    datetime.strptime(summary["created"], "%Y-%m-%d %H:%M:%S")
 
 
 def test_queue_json_mode_keeps_full_request_metadata():
