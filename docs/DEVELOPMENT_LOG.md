@@ -1052,3 +1052,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Updated `queue list` help to describe the full request lifecycle history rather than only queued/completed requests.
 - Updated `queue cancel` help to explain that queued requests are cancelled immediately while running requests receive cooperative cancellation requests.
 - Added parser-level regression coverage for the help text and request identifier parsing. Validation remains deferred to the consolidated session.
+
+
+## 2026-12-07 — Share GPU policy parsing across CLI commands
+
+- Removed the duplicate GPU policy parser from `model` and reused the shared `parse_gpu_policy` implementation already used by resource estimates.
+- Model load and resource estimate now share identical accepted values, range checks, and argument errors.
+- Added regression coverage for out-of-range ratios in both command groups. Validation remains deferred to the consolidated session.
