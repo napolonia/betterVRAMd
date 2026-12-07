@@ -5,6 +5,8 @@ from threading import RLock
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from vramd.core.lifecycle import LifecycleController
 from vramd.models.cache import RAMCacheManager
 from vramd.worker.pool import WorkerPool
@@ -603,3 +605,60 @@ def test_unload_without_name_releases_all_workers_and_mappings_but_keeps_registr
     controller.cache.clear.assert_called_once_with()
     assert set(controller.registry.models) == {"alpha", "beta"}
     assert controller.active_model is None
+
+
+def test_per_model_context_and_threads_are_forwarded_to_worker_creation():
+    controller, _ = make_controller()
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True, gpu_layers=6)
+    )
+    backend = object()
+    controller._load_with_recovery = Mock(return_value=backend)
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=2048)
+
+    result = controller.prepare_model_for_inference(
+        "alpha",
+        budget,
+        gpu="max",
+        context_size=8192,
+        threads=8,
+    )
+
+    assert result is backend
+    controller.select_model_configuration.assert_called_once_with(
+        name="alpha",
+        budget=budget,
+        gpu="max",
+        context_size=8192,
+    )
+    controller._load_with_recovery.assert_called_once_with(
+        name="alpha",
+        budget=budget,
+        gpu="max",
+        context_size=8192,
+        threads=8,
+    )
+
+
+def test_retained_worker_rejects_context_or_thread_changes():
+    controller, _ = make_controller()
+    worker = controller._worker_for("alpha")
+    worker.running = True
+    worker.backend = object()
+    worker.is_asleep = True
+    worker.config = SimpleNamespace(context_size=4096, threads=4)
+
+    with pytest.raises(RuntimeError, match="retained with context_size=4096"):
+        controller.prepare_model_for_inference(
+            "alpha",
+            SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=2048),
+            gpu="auto",
+            context_size=8192,
+        )
+    with pytest.raises(RuntimeError, match="retained with threads=4"):
+        controller.prepare_model_for_inference(
+            "alpha",
+            SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=2048),
+            gpu="auto",
+            threads=8,
+        )
