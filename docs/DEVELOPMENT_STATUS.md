@@ -75,6 +75,10 @@ This document is the current status source. A feature is not considered verified
 - Local validation on 2026-12-06: `tests/test_api_server.py` **121 passed**; `node --test tests/test_streaming.js` **3 passed**; `node --check vramd/web/streaming.js` passed. The API run includes sanitized read-only `RuntimeError` failures, preserved lifecycle-conflict mappings, default-model lookup failures, inference sanitization, and queue diagnostic sanitization.
 - Remaining: browser-level offline/server-unavailable acceptance and broader browser verification of recovery guidance across operation panels.
 
+## Latest Monitoring refinement
+
+The dashboard refreshes status, resource telemetry, resource budget, model inventory, queue, request history, and configuration independently. A failed endpoint no longer discards successful responses from the same refresh cycle. Failed sections retain their last known values, the connection indicator distinguishes partial availability, and Monitoring reports stale endpoint names with a manual refresh action. Source regression coverage is committed; browser and automated validation remain pending.
+
 ## Verification evidence
 
 ### betterVRAMd Python and browser tooling
