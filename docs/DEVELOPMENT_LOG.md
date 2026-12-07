@@ -701,3 +701,21 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added focused configuration persistence, API and dashboard source tests.
   Local validation and browser acceptance are pending. No model load, inference or GPU operation is
   required.
+
+
+
+### Race-safe persistent conversation restoration — implementation — 2026-12-07
+
+- Saved conversation restoration previously cleared the visible transcript before
+  all managed image attachments had been fetched. A failed image read could leave
+  the user with a partially rendered or empty chat.
+- Selecting another conversation while an earlier restore was still hydrating
+  images could allow the older request to finish last and overwrite the newer
+  selection.
+- Restoration now stages and hydrates the complete transcript before changing
+  the DOM. A monotonically increasing load sequence invalidates stale requests;
+  New chat also invalidates an in-flight restore. Chat submission is blocked
+  while the selected conversation is being restored.
+- Added a focused dashboard source regression test. Local test, compile and
+  JavaScript syntax validation are pending. No model load or GPU operation is
+  involved.
