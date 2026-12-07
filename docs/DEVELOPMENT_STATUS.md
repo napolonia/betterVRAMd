@@ -489,3 +489,18 @@ session-only. Internal identity fields and the hidden API key-file path are
 excluded. The advanced Settings panel now exposes a separate persistent-save action
 for the current runtime-editable settings, distinct from session Apply.
 Focused core/API/UI tests are added but have not yet been run locally.
+
+
+### Individual persistent configuration reset — 2026-12-07
+
+- Added `reset_user_config_overrides`, which validates selected field names,
+  removes only the requested overrides, preserves all unrelated settings, and
+  removes the override file when its final entry is reset.
+- The API exposes `POST /v1/config/persist/reset`; the operation does not edit
+  the base TOML file or change the current process configuration. It reports
+  that a restart is required when an override was actually removed.
+- Advanced Settings now offers a per-field **Reset override** action for
+  restart-required settings, with explicit fallback-to-base-TOML messaging.
+- Added core reset, API reset, and dashboard source regression tests.
+- **Local validation and browser acceptance pending.** No model load or GPU
+  inference is required.
