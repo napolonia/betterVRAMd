@@ -1693,9 +1693,6 @@ class BetterVRAMdAPI:
                     payload, accept_max_completion_tokens=True
                 )
                 if path == "/v1/chat/completions":
-                    conversation_turn = owner._prepare_streamed_conversation_turn(
-                        payload
-                    )
                     # The temporary directory is private and short-lived. The
                     # scheduler retains only image path/fingerprint metadata;
                     # the backend reopens and validates each image before IPC.
@@ -1705,6 +1702,9 @@ class BetterVRAMdAPI:
                         messages = _validate_chat_messages(
                             payload.get("messages"),
                             image_directory=Path(image_directory),
+                        )
+                        conversation_turn = owner._prepare_streamed_conversation_turn(
+                            payload
                         )
                         run_options = dict(options)
                         if conversation_turn is not None:
