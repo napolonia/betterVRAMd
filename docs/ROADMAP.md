@@ -346,6 +346,7 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 - Added bounded JPEG/PNG/WebP attachment upload, read, and deletion routes. Stored message content uses conversation-scoped attachment references; binary data and inline base64 are not stored in SQLite.
 - Added multimodal turn submission that validates attachment ownership and stored metadata, resolves durable image files into the inference message format, and restores prior image references in later turns.
 - Added startup reconciliation for queued/running, terminal, and orphaned turns. The manager skips reconciliation when a lightweight API integration has no conversation database.
+- Persistent turn submission atomically claims the user-message row before scheduler submission, preventing concurrent requests with the same client message ID from launching duplicate inference. A claim interrupted before scheduler linkage is reconciled as an interrupted turn.
 - Added focused tests for restart persistence, ordering, idempotency, CRUD, attachment integrity/ownership, HTTP transport, multimodal history resolution, turn outcomes, and startup reconciliation.
 - On 2026-12-07, the user locally validated the conversation/API/attachment suites: **158 passed in 78.41s**. The user subsequently pulled the failed/cancelled-turn context fix and passed `node --check vramd/web/app.js` plus the Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) suites (**14 Node tests total**).
 
