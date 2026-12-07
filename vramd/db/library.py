@@ -202,6 +202,15 @@ class LibraryStore:
             },
         }
 
+    def get_metadata(self, file_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM library_files WHERE id = ?", (file_id,)
+            ).fetchone()
+        if row is None:
+            raise LibraryFileNotFoundError("Library file not found.")
+        return self._metadata(row)
+
     def get_file(self, file_id: str) -> tuple[dict[str, Any], bytes]:
         with self._connect() as connection:
             row = connection.execute(
