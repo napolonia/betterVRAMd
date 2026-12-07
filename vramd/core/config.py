@@ -296,7 +296,7 @@ def _read_user_config_overrides(path: Path = USER_CONFIG_OVERRIDE_FILE) -> dict:
 
 def save_user_config_overrides(
     updates: dict,
-    path: Path = USER_CONFIG_OVERRIDE_FILE,
+    path: Path | None = None,
 ) -> dict:
     """Validate and atomically persist user-selected restart-required settings."""
     if not isinstance(updates, dict) or not updates:
@@ -304,6 +304,7 @@ def save_user_config_overrides(
     unknown = set(updates) - _CONFIG_PERSISTENT_FIELDS
     if unknown:
         raise ValueError("Configuration settings cannot be persisted: " + ", ".join(sorted(unknown)))
+    path = Path(path) if path is not None else USER_CONFIG_OVERRIDE_FILE
     existing = _read_user_config_overrides(path)
     merged = {**existing, **updates}
     # Validate the complete resulting overlay before touching the existing file.
