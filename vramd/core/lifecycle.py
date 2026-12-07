@@ -295,24 +295,6 @@ class LifecycleController:
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
             if worker is not None and worker.is_running:
-                worker_config = worker.config
-                if context_size is not None and context_size != worker_config.context_size:
-                    raise RuntimeError(
-                        f"Model '{name}' is retained with context_size={worker_config.context_size}; "
-                        "unload it before changing its context size."
-                    )
-                if threads is not None and threads != worker_config.threads:
-                    raise RuntimeError(
-                        f"Model '{name}' is retained with threads={worker_config.threads}; "
-                        "unload it before changing its thread count."
-                    )
-            effective_context_size = (
-                worker.config.context_size
-                if worker is not None and worker.is_running
-                else context_size
-            )
-
-            if worker is not None and worker.is_running:
                 raise RuntimeError(
                     f"Worker for model '{name}' is already running."
                 )
@@ -581,6 +563,23 @@ class LifecycleController:
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
+            if worker is not None and worker.is_running:
+                worker_config = worker.config
+                if context_size is not None and context_size != worker_config.context_size:
+                    raise RuntimeError(
+                        f"Model '{name}' is retained with context_size={worker_config.context_size}; "
+                        "unload it before changing its context size."
+                    )
+                if threads is not None and threads != worker_config.threads:
+                    raise RuntimeError(
+                        f"Model '{name}' is retained with threads={worker_config.threads}; "
+                        "unload it before changing its thread count."
+                    )
+            effective_context_size = (
+                worker.config.context_size
+                if worker is not None and worker.is_running
+                else context_size
+            )
 
             # The manager normally performs this before taking its resource
             # snapshot. Keep the guard here for direct lifecycle callers.
