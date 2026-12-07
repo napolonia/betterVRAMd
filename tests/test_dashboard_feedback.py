@@ -637,6 +637,7 @@ def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
     config = (root / "core" / "config.py").read_text(encoding="utf-8")
     selector = (root / "models" / "selector.py").read_text(encoding="utf-8")
     estimator = (root / "models" / "estimator.py").read_text(encoding="utf-8")
+    lifecycle = (root / "core" / "lifecycle.py").read_text(encoding="utf-8")
 
     assert 'id="config-allow-gpu-overcommit" type="checkbox"' in html
     assert "The CUDA allocator remains the final limit" in html
@@ -645,3 +646,6 @@ def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
     assert '"allow_gpu_overcommit",' in config
     assert "allow_gpu_overcommit=allow_gpu_overcommit" in selector
     assert "gpu_overcommit_available" in estimator
+    assert 'getattr(self.config, "gpu_enabled", False)' in lifecycle
+    assert "budget.total_vram_mb > 0" in lifecycle
+    assert "if current_estimate.feasible:" in lifecycle
