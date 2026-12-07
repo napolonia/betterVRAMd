@@ -360,6 +360,19 @@ MAX_CONVERSATION_LIBRARY_DOCUMENTS = 4
 MAX_CONVERSATION_LIBRARY_BYTES = 128 * 1024
 
 
+def _without_library_snapshots(value: Any) -> Any:
+    """Compare client references independently of server-added text snapshots."""
+    if isinstance(value, dict):
+        return {
+            key: _without_library_snapshots(item)
+            for key, item in value.items()
+            if key != "content_text"
+        }
+    if isinstance(value, list):
+        return [_without_library_snapshots(item) for item in value]
+    return value
+
+
 def _conversation_content_for_inference(
     content: Any,
     *,
@@ -1624,8 +1637,14 @@ class BetterVRAMdAPI:
                             ),
                             None,
                         )
-                        if existing is not None and existing["content"] != content:
+                        if existing is not None and (
+                            _without_library_snapshots(existing["content"])
+                            != _without_library_snapshots(content)
+                        ):
                             raise ApiRequestError(409, "Client message ID was already used for different content.")
+                        if existing is not None:
+                            # Reuse the server-verified snapshot on an idempotent retry.
+                            content = existing["content"]
                         if existing is not None and existing["request_id"] is not None:
                             return {
                                 "data": {
@@ -2215,14 +2234,6 @@ class BetterVRAMdAPI:
             )
         try:
             conversation = database.get_conversation(conversation_id)
-            _conversation_content_for_inference(
-                content,
-                conversation_id=conversation_id,
-                attachment_store=attachment_store,
-                image_state={"count": 0, "total_bytes": 0},
-                library_store=getattr(self.manager, "library_store", None),
-                document_state={"count": 0, "total_bytes": 0},
-            )
             existing = next(
                 (
                     message for message in conversation["messages"]
@@ -2232,6 +2243,14 @@ class BetterVRAMdAPI:
                 None,
             )
             if existing is not None:
+                if (
+                    _without_library_snapshots(existing["content"])
+                    != _without_library_snapshots(content)
+                ):
+                    raise ApiRequestError(409, "Client message ID was already used for different content.")
+                # Reuse the verified snapshot if the original Library entry has
+                # since been deleted; never require a duplicate retry to reread it.
+                content = existing["content"]
                 assistant_id = f"assistant-{client_message_id}"
                 if any(
                     message["role"] == "assistant"
@@ -2245,6 +2264,15 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(
                         409, "This conversation turn has already been submitted."
                     )
+            if existing is None:
+                _conversation_content_for_inference(
+                    content,
+                    conversation_id=conversation_id,
+                    attachment_store=attachment_store,
+                    image_state={"count": 0, "total_bytes": 0},
+                    library_store=getattr(self.manager, "library_store", None),
+                    document_state={"count": 0, "total_bytes": 0},
+                )
             user_message = database.append_message(
                 conversation_id,
                 "user",
