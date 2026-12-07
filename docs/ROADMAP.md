@@ -339,3 +339,26 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages. The composer now retains a submitted user message in memory after a failed/cancelled turn so the next prompt context stays aligned with the saved transcript; the UI regression is syntax-checked, but browser behavior remains unverified.
 
 Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
+
+
+## Priority 8 — Local document Library foundation
+
+**Initial implementation committed; consolidated local validation pending.**
+
+- Added a lazy-managed local Library store with private filesystem permissions,
+  a separate SQLite metadata database, generated opaque storage keys, bounded
+  uploads, supported-type validation, and SHA-256 verification on read.
+- Initial formats: UTF-8 TXT/Markdown and PDF, maximum 10 MiB per file.
+- Added API operations to upload, list, inspect metadata, retrieve verified
+  original bytes, and delete documents.
+- Added a browser workspace for upload, listing, TXT/Markdown preview,
+  download and deletion.
+- Documents are not parsed, indexed, embedded, retrieved or sent to inference.
+  These remain separate future capabilities with their own permission and
+  context-management design.
+
+**Next acceptance batch:** run Library store/API tests, the conversation/API
+regression suites, configuration validation and compile checks, then JavaScript
+syntax/unit tests. Browser acceptance should cover upload, refresh, preview,
+download, delete, rejected file types/oversized files, and authenticated access.
+No model loading or GPU inference is needed.
