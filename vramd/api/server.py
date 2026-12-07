@@ -1475,7 +1475,7 @@ class BetterVRAMdAPI:
                         "configuration_read_failed", owner.manager.get_config,
                         classify_expected_errors=False,
                     )
-                    config.pop("api_api_key_file", None)
+                    # Expose the configured token-file path, never its contents.
                     config.pop("server_api_key_file", None)  # legacy config compatibility
                     return config
                 if path.startswith("/v1/models/"):

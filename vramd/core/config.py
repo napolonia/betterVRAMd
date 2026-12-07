@@ -266,7 +266,9 @@ CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
 })
 
 _CONFIG_INTERNAL_FIELDS = frozenset({"app_name", "version", "project_root"})
-_CONFIG_HIDDEN_FIELDS = frozenset({"api_api_key_file"})
+# The API key file path is configuration metadata, not the credential itself.
+# Its contents are never returned by the API or included in the inventory.
+_CONFIG_HIDDEN_FIELDS = frozenset()
 _CONFIG_PERSISTENT_FIELDS = frozenset(
     set(VRAMdConfig.model_fields)
     - _CONFIG_INTERNAL_FIELDS
@@ -458,6 +460,12 @@ def get_config_field_inventory() -> list[dict]:
         else:
             disposition = "restart_required"
             description = "Editable in advanced Settings; save a user override for future launches, or edit the TOML configuration manually."
+        if name == "api_api_key_file":
+            description = (
+                "Path to a local file containing the API bearer token. Only this path is "
+                "shown; token contents are never returned or rendered. Leave blank to clear "
+                "the path. Keep the token file readable only by the application user."
+            )
         default = (
             field_schema["default"]
             if "default" in field_schema
