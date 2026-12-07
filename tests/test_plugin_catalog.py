@@ -99,3 +99,47 @@ def test_catalog_file_is_written_with_private_permissions(tmp_path: Path):
         "requested_permissions": [],
     })
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_catalog_rejects_symlinked_storage_file(tmp_path: Path):
+    target = tmp_path / "outside.json"
+    target.write_text(json.dumps({"version": 1, "plugins": []}), encoding="utf-8")
+    catalog_path = tmp_path / "private" / "plugins.json"
+    catalog_path.parent.mkdir()
+    try:
+        catalog_path.symlink_to(target)
+    except (NotImplementedError, OSError):
+        pytest.skip("Symbolic links are unavailable on this platform")
+
+    with pytest.raises(PluginCatalogError, match="symbolic link"):
+        PluginCatalog(catalog_path).list_plugins()
+    with pytest.raises(PluginCatalogError, match="symbolic link"):
+        PluginCatalog(catalog_path).add_plugin({
+            "id": "sample",
+            "name": "Sample",
+            "description": "",
+            "requested_permissions": [],
+        })
+    assert target.read_text(encoding="utf-8") == json.dumps(
+        {"version": 1, "plugins": []}
+    )
+
+
+def test_catalog_storage_directory_is_restricted_to_owner(tmp_path: Path):
+    import os
+    import stat
+
+    if os.name != "posix":
+        pytest.skip("POSIX directory mode semantics required")
+    directory = tmp_path / "catalog"
+    directory.mkdir(mode=0o755)
+    directory.chmod(0o755)
+
+    PluginCatalog(directory / "plugins.json").add_plugin({
+        "id": "sample",
+        "name": "Sample",
+        "description": "",
+        "requested_permissions": [],
+    })
+
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
