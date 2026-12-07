@@ -572,3 +572,16 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - Added a lifecycle-level regression confirming the all-resources path stops
   every retained worker, clears all RAM mappings, and leaves model registry
   entries intact. This complements the CLI argument/dispatch test.
+
+
+### Plugin catalog storage hardening — implementation — 2026-12-07
+
+- The catalog now rejects symbolic links and non-regular files on read, and
+  rechecks the opened file descriptor before parsing bounded content.
+- On POSIX, catalog writes secure the containing directory to mode 0700,
+  retain mode 0600 for the catalog file, and fsync the directory after atomic
+  replacement for rename durability.
+- Added regression coverage for symlink rejection and directory permissions.
+  Tests and compilation remain deferred to the consolidated validation
+  session. No plugin code is imported or executed, and no external service,
+  model, or GPU is used.
