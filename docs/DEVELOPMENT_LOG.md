@@ -976,7 +976,8 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   are explicitly reported as taking effect on the next launch.
 - Added per-load GPU policy, context size and CPU thread options to
   `model load`. Context size is used for admission estimates and worker launch;
-  per-worker configuration is preserved through retained-worker wake/recovery.
+  per-worker GPU policy and configuration are preserved through inference,
+  retained-worker wake and recovery.
   Incompatible overrides against a retained worker fail with an instruction to
   unload it first.
 - Added parser, handler and lifecycle regression tests. No tests or compilation
