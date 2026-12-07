@@ -1,4 +1,5 @@
 import argparse
+import sys
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import add_output_options, emit
@@ -133,7 +134,16 @@ def handle_inspect(args, manager=None) -> int:
 
 def handle_load(args, manager=None) -> int:
     def operation(app):
-        loaded = app.load_model(args.name, force=args.force)
+        print("Preparing model load...", file=sys.stderr, flush=True)
+        loaded = app.load_model(
+            args.name,
+            force=args.force,
+            progress_callback=lambda stage, message: print(
+                f"[{stage}] {message}",
+                file=sys.stderr,
+                flush=True,
+            ),
+        )
         emit({"loaded_model": loaded, "state": "ready"}, title="Model load", json_output=getattr(args, "json", False))
         return 0
 
