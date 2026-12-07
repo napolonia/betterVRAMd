@@ -454,9 +454,12 @@ disconnects before inference starts, the pending turn is persisted as cancelled.
 
 Library operations use the following additional stable error codes:
 `library_listing_failed`, `library_read_failed`,
-`library_upload_failed`, and `library_delete_failed`. These codes identify
-the failed operation while keeping internal filesystem/database details out of
-the public message.
+`library_upload_failed`, `library_delete_failed`,
+`pdf_extraction_failed`, and `pdf_extraction_unavailable`. These codes
+identify the failed operation while keeping internal filesystem/database
+details out of the public message. The unavailable code indicates that the
+optional pypdf dependency must be installed; extraction failures identify
+invalid, unsupported or over-limit PDF content.
 
 
 When a conversation turn has been saved but inference could not be queued, the
