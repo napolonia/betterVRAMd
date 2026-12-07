@@ -48,6 +48,11 @@ betterVRAMd/
     │   ├── resource.py
     │   ├── shell.py
     │   └── utils.py
+    ├── db/
+    │   ├── attachments.py
+    │   ├── database.py
+    │   ├── library.py
+    │   └── pdf.py
     ├── core/
     │   ├── budget.py
     │   ├── config.py
@@ -95,6 +100,7 @@ betterVRAMd/
 | \`vramd/core/lifecycle.py\` | Model registration/load/wake/sleep/unload transitions and retained worker-pool policy. |
 | \`vramd/core/budget.py\` | Resource budget calculation from current measurements and configured limits/reserves. |
 | \`vramd/core/config.py\` | Pydantic configuration model, TOML mapping, and environment overrides. |
+| \`vramd/db/\` | SQLite conversation and Library metadata, managed attachment files, and bounded optional PDF text extraction. |
 | \`vramd/core/scheduler.py\` | Request queue, state tracking, cancellation and bounded request history. |
 | \`vramd/models/\` | Registry, GGUF metadata, model/projector compatibility, memory estimates, GPU-layer selection, and mmap management. |
 | \`vramd/monitor/\` | Passive system RAM and GPU monitoring. Monitoring does not own lifecycle decisions. |
