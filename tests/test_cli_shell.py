@@ -43,3 +43,81 @@ def test_leaf_commands_accept_quiet_flag():
 
     assert run_args.quiet is True
     assert shell_args.quiet is True
+
+
+
+def _fake_readline_module():
+    class FakeReadline:
+        def __init__(self):
+            self.read_path = None
+            self.completer = None
+
+        def read_history_file(self, path):
+            self.read_path = Path(path)
+
+        def set_history_length(self, _length):
+            pass
+
+        def set_completer(self, completer):
+            self.completer = completer
+
+        def parse_and_bind(self, _binding):
+            pass
+
+    return FakeReadline()
+
+
+def test_readline_creates_private_history_file_and_directory(
+    monkeypatch, tmp_path
+):
+    import stat
+    import sys
+
+    history_home = tmp_path / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(history_home))
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    fake_readline = _fake_readline_module()
+    monkeypatch.setattr(shell.sys, "stdin", InteractiveInput())
+    monkeypatch.setitem(sys.modules, "readline", fake_readline)
+
+    state = shell._configure_readline(create_parser())
+
+    history_path = history_home / "bettervramd" / "shell_history"
+    assert state == (fake_readline, history_path)
+    assert history_path.is_file()
+    assert stat.S_IMODE(history_path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(history_path.parent.stat().st_mode) == 0o700
+    assert fake_readline.read_path == history_path
+
+
+def test_readline_restricts_existing_history_before_reading(
+    monkeypatch, tmp_path
+):
+    import stat
+    import sys
+
+    history_home = tmp_path / "state"
+    history_path = history_home / "bettervramd" / "shell_history"
+    history_path.parent.mkdir(parents=True)
+    history_path.write_text("status\\n", encoding="utf-8")
+    history_path.chmod(0o644)
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(history_home))
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    fake_readline = _fake_readline_module()
+    monkeypatch.setattr(shell.sys, "stdin", InteractiveInput())
+    monkeypatch.setitem(sys.modules, "readline", fake_readline)
+
+    state = shell._configure_readline(create_parser())
+
+    assert state == (fake_readline, history_path)
+    assert fake_readline.read_path == history_path
+    assert stat.S_IMODE(history_path.stat().st_mode) == 0o600
