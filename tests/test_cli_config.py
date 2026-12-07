@@ -117,3 +117,20 @@ def test_config_list_includes_current_values_and_editability(monkeypatch, capsys
     data = json.loads(capsys.readouterr().out)
     assert data[0]["current"] == 2048
     assert data[0]["editable"] is True
+
+
+
+def test_parent_command_without_subcommand_shows_its_own_help(capsys):
+    from vramd.cli.main import main
+
+    assert main(["config"]) == 0
+    config_help = capsys.readouterr().out
+    assert "usage: vramd config" in config_help
+    assert "set" in config_help
+    assert "available commands" not in config_help
+
+    assert main(["model"]) == 0
+    model_help = capsys.readouterr().out
+    assert "usage: vramd model" in model_help
+    assert "register" in model_help
+    assert "available commands" not in model_help
