@@ -1,3 +1,8 @@
+## 2026-12-07 — Add JSON output to version command
+
+- Added `vramd version --json`, emitting a single JSON object with the version field while preserving the existing plain one-line output by default.
+- Added regression coverage for both output modes and confirmed the command remains manager-free by construction. Tests were not run; validation remains reserved for the consolidated session.
+
 ## 2026-12-07 — Explicit PDF text extraction for Library attachments
 
 - Added an optional `pypdf` dependency in `requirements-pdf.txt` and a dedicated extraction service. PDF input remains capped by the Library's 10 MiB source limit; extraction is limited to 100 pages and 128 KiB of UTF-8 output.
