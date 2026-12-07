@@ -421,3 +421,20 @@ def test_advanced_config_schema_failure_does_not_block_dashboard_refresh():
     assert "The regular Settings controls remain usable" in app
     assert "const configSchema = await loadConfigFieldInventory();" in app
     assert 'api("/v1/config/schema").then' not in app
+
+
+
+def test_conversation_restore_is_atomic_and_ignores_stale_loads():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "let conversationLoadSequence = 0;" in app
+    assert "let conversationLoadPending = false;" in app
+    assert "const loadSequence = ++conversationLoadSequence;" in app
+    assert "if (loadSequence !== conversationLoadSequence) return;" in app
+    assert app.index("await hydrateConversationContent(conversationId, saved.content)") < app.index('area.replaceChildren();', app.index("async function loadSavedConversation"))
+    assert "if (loadSequence === conversationLoadSequence) conversationLoadPending = false;" in app
+    assert 'if (conversationLoadPending)' in app
+    assert "Wait for the selected conversation to finish restoring before sending." in app
+    assert "conversationLoadSequence += 1;" in app
