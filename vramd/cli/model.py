@@ -1,4 +1,5 @@
 import argparse
+import sys
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import LifecycleReporter, add_output_options, emit
@@ -173,8 +174,47 @@ def handle_inspect(args, manager=None) -> int:
     )
 
 
+def _select_model_match(name: str | None, app, args) -> str | None:
+    """Offer a numbered choice when a CLI model prefix is ambiguous."""
+    if not name or getattr(args, "json", False) or not sys.stdin.isatty():
+        return name
+
+    models = app.list_models()
+    names = sorted(
+        item.get("name", "")
+        for item in models
+        if isinstance(item, dict) and isinstance(item.get("name"), str)
+    )
+    if name in names:
+        return name
+
+    matches = [
+        candidate for candidate in names
+        if candidate.casefold().startswith(name.casefold())
+    ]
+    if len(matches) <= 1:
+        return name
+
+    print(f"Multiple registered models match '{name}':", file=sys.stderr)
+    for index, candidate in enumerate(matches, start=1):
+        print(f"  {index}. {candidate}", file=sys.stderr)
+    print("  0. Cancel", file=sys.stderr)
+
+    while True:
+        try:
+            choice = input(f"Select model [1-{len(matches)}, 0 to cancel]: ").strip()
+        except EOFError:
+            raise ValueError("Model selection cancelled (no input available).")
+        if choice == "0":
+            raise ValueError("Model selection cancelled.")
+        if choice.isdigit() and 1 <= int(choice) <= len(matches):
+            return matches[int(choice) - 1]
+        print(f"Enter a number from 1 to {len(matches)}, or 0 to cancel.", file=sys.stderr)
+
+
 def handle_load(args, manager=None) -> int:
     def operation(app):
+        selected_name = _select_model_match(args.name, app, args)
         progress = LifecycleReporter(enabled=not getattr(args, "quiet", False))
         if progress.enabled:
             progress.update("prepare", "Preparing model load")
@@ -187,7 +227,7 @@ def handle_load(args, manager=None) -> int:
                 value = getattr(args, option, None)
                 if value is not None:
                     load_options[option] = value
-            loaded = app.load_model(args.name, **load_options)
+            loaded = app.load_model(selected_name, **load_options)
         finally:
             progress.finish()
         emit({"loaded_model": loaded, "state": "ready"}, title="Model load", json_output=getattr(args, "json", False))
