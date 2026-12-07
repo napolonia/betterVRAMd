@@ -151,3 +151,20 @@ def test_reset_rejects_empty_or_internal_field_selection(tmp_path):
         config_module.reset_user_config_overrides(["project_root"], path)
 
     assert json.loads(path.read_text(encoding="utf-8")) == {"threads": 8}
+
+
+
+def test_config_inventory_marks_only_saved_persistent_overrides(monkeypatch, tmp_path):
+    path = tmp_path / "config-overrides.json"
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", path)
+    save_user_config_overrides({"threads": 8, "api_port": 9000}, path)
+
+    inventory = {
+        field["name"]: field
+        for field in config_module.get_config_field_inventory()
+    }
+
+    assert inventory["threads"]["persisted"] is True
+    assert inventory["api_port"]["persisted"] is True
+    assert inventory["max_vram_mb"]["persisted"] is False
+    assert inventory["project_root"]["persisted"] is False
