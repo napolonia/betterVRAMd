@@ -639,7 +639,7 @@ def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
     estimator = (root / "models" / "estimator.py").read_text(encoding="utf-8")
 
     assert 'id="config-allow-gpu-overcommit" type="checkbox"' in html
-    assert "The CUDA allocator is the final limit" in html
+    assert "The CUDA allocator remains the final limit" in html
     assert 'config.allow_gpu_overcommit === true' in app
     assert app.count('allow_gpu_overcommit: byId("config-allow-gpu-overcommit").checked') == 2
     assert '"allow_gpu_overcommit",' in config
