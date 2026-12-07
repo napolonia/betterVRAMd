@@ -334,7 +334,7 @@
       <section class="panel advanced-config-panel">
         <details id="config-advanced">
           <summary>Advanced and service configuration</summary>
-          <p class="muted compact">Read-only inventory of every non-secret setting. Session-editable values are listed separately above; user-managed values can be persisted through the configuration API or TOML and require an application restart, while internal values are managed by betterVRAMd.</p>
+          <p class="muted compact">Edit and save any non-secret user-managed setting below. Each value shows its current setting, default, schema constraints, and whether it is session-editable or restart-required. Saving an override affects future launches only; use Apply above for the supported session-only settings. Internal fields remain read-only, and secret values are never exposed.</p>
           <div class="config-persist-actions">
             <button id="config-persist-save" class="button secondary" type="button">Save current settings for future launches</button>
             <small id="config-persist-status" class="muted" role="status" aria-live="polite">Persistent settings are separate from session Apply and require an application restart.</small>

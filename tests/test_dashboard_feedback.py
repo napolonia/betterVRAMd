@@ -461,3 +461,30 @@ def test_model_discovery_converts_file_bytes_to_mebibytes_before_formatting():
 
     assert 'mb(model.size_bytes / (1024 ** 2))' in app
     assert 'mb(model.size_bytes) + (model.mmproj_path' not in app
+
+
+
+def test_advanced_settings_workspace_edits_and_persists_non_secret_fields():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+    config = (
+        Path(__file__).parents[1] / "vramd" / "core" / "config.py"
+    ).read_text(encoding="utf-8")
+
+    assert "Edit and save any non-secret user-managed setting below." in html
+    assert "function createAdvancedConfigEditor(field, config)" in app
+    assert "function readAdvancedConfigEditor(field, control, config)" in app
+    assert "field.constraints" in app
+    assert 'control.type = "checkbox";' in app
+    assert 'control.type = "number";' in app
+    assert 'control.tagName === "TEXTAREA"' in app
+    assert 'settings: { [field.name]: valueToSave }' in app
+    assert '"/v1/config/persist"' in app
+    assert '"/v1/config/persist/reset"' in app
+    assert 'if (field.disposition !== "internal")' in app
+    assert "_CONFIG_HIDDEN_FIELDS" in config
+    assert "get_config_field_inventory" in config
+    assert "config-advanced-editor" in styles
+    assert "@media (max-width: 900px)" in styles

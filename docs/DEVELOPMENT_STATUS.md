@@ -605,3 +605,14 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - Added CLI and lifecycle regression tests. Tests and compilation remain
   deferred to the consolidated validation session; no GPU or model operations
   were performed.
+
+
+
+### Schema-driven advanced configuration editor — implementation — 2026-12-07
+
+- Replaced the read-only advanced configuration inventory with schema-driven editors for every non-secret, non-internal configuration field.
+- Controls are selected from the current JSON-safe value and inventory constraints: booleans use checkboxes, numeric values use number inputs with schema bounds, enum fields use selects, arrays use JSON textareas, and paths/strings use text inputs. gpu_offload accepts its documented keywords or a numeric ratio.
+- Each field displays its current value, schema default, constraints/options, and session-editable versus restart-required scope.
+- Each field can be independently validated and saved through the existing atomic user-override API; existing overrides can be reset individually. Session Apply remains a separate idle-lifecycle operation and does not silently persist.
+- Secret API-key file configuration remains excluded; internal identity fields remain read-only. No credentials are rendered.
+- Added source regression coverage. Tests, JavaScript syntax checks, and browser acceptance are deferred to the consolidated validation session. No model or GPU operations were performed.

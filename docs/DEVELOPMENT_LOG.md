@@ -982,3 +982,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   unload it first.
 - Added parser, handler and lifecycle regression tests. No tests or compilation
   were run; validation remains consolidated. No model or GPU operations occurred.
+
+
+
+### 2026-12-07 — Advanced configuration workspace implementation
+
+- Replaced the advanced read-only inventory with schema-driven per-field editors for all non-secret, non-internal settings.
+- Added validated per-setting persistent save/reset actions using the existing atomic private override store; session Apply remains separate.
+- Current/default values and schema constraints are displayed, with responsive controls for booleans, numbers, enums, arrays, paths and strings.
+- Added a dashboard source regression test. Consolidated validation and browser acceptance remain pending; no model or GPU activity was performed.

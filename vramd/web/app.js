@@ -1119,6 +1119,9 @@
       control.setAttribute("aria-label", field.label);
     }
 
+    if (constraints.minLength !== undefined) control.minLength = constraints.minLength;
+    if (constraints.maxLength !== undefined) control.maxLength = constraints.maxLength;
+    if (constraints.pattern && control.type === "text") control.pattern = constraints.pattern;
     control.className = "config-advanced-editor";
     return control;
   }
