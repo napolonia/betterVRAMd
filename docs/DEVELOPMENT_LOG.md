@@ -945,3 +945,8 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added tests for both first-run creation and tightening permissions on an
   existing history file.
 - No tests or compilation were run; validation remains consolidated.
+
+
+- Extended multi-model lifecycle coverage to exercise the all-resources unload
+  path directly: every retained worker is stopped, mappings are cleared, and
+  model registrations remain intact. Test execution is still deferred.
