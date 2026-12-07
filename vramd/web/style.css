@@ -719,6 +719,14 @@ footer { max-width: 1160px; margin: 0 auto; }
   font-size: 10px;
   overflow-wrap: anywhere;
 }
+.monitoring-runtime-grid .monitoring-worker-list {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .monitoring-runtime-panel > .request-error { margin: 10px 0 0; }
 @media (max-width: 620px) {
   .monitoring-runtime-grid { grid-template-columns: 1fr; }
