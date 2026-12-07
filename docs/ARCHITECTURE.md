@@ -291,7 +291,7 @@ The browser UI is a client of the betterVRAMd application API and manager. Its a
 - **Models** owns registration, inspection/estimation, projector association, load/unload, and recovery controls.
 - **Monitoring** owns detailed resource telemetry, worker state, and scheduler/request diagnostics.
 - **Settings** owns application/inference configuration and API access.
-- **Library** and **Tools/Plugins** are approved future destinations, but their UI must not imply that file retrieval or executable model tool calling already exists.
+- **Library** is implemented for local file management and explicit bounded TXT/Markdown chat attachments; automatic retrieval/indexing is not implemented. **Tools/Plugins** remains an approved future destination, and its UI must not imply executable model tool calling.
 
 The first shell implementation must preserve existing controls and DOM/request state while switching workspace destinations. The browser remains a client of the API and must not launch workers or bypass manager-owned lifecycle, scheduling, resource admission, or cancellation.
 
