@@ -2402,12 +2402,12 @@
       } else if (action === "load") {
         const previousName = latestStatus.active_model;
         renderModelActionProgress(name, "load");
-        if (latestStatus.active_model && latestStatus.active_model !== name) {
+        if (previousName && previousName !== name) {
           if (!window.confirm(
             "Switch to " + name + "? The current model will be put to sleep before the new model is loaded. It may remain as a retained sleeping worker or be unloaded if its placement or resource policy requires it; its registration is preserved."
           )) return;
         }
-        button.textContent = latestStatus.active_model && latestStatus.active_model !== name ? "Switching…" : "Loading…";
+        button.textContent = previousName && previousName !== name ? "Switching…" : "Loading…";
         const stopProgressWatch = startModelLoadProgressWatch(name);
         try {
           await api("/v1/models/load", { method: "POST", body: JSON.stringify({ name }) });
