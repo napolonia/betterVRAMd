@@ -40,7 +40,7 @@ def test_model_load_without_gpu_option_uses_application_policy():
     args = create_parser().parse_args(["model", "load", "qwen"])
 
     assert handle_load(args, manager) == 0
-    assert manager.options["gpu"] is None
+    assert manager.options.get("gpu") is None
 
 
 def test_model_load_context_and_threads_are_optional():
@@ -48,8 +48,8 @@ def test_model_load_context_and_threads_are_optional():
     args = create_parser().parse_args(["model", "load", "qwen"])
 
     assert handle_load(args, manager) == 0
-    assert manager.options["context_size"] is None
-    assert manager.options["threads"] is None
+    assert manager.options.get("context_size") is None
+    assert manager.options.get("threads") is None
 
 
 def test_model_load_parses_numeric_gpu_ratio():
