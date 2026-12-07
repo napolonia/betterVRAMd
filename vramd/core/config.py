@@ -274,8 +274,9 @@ _CONFIG_PERSISTENT_FIELDS = frozenset(
 )
 
 
-def _read_user_config_overrides(path: Path = USER_CONFIG_OVERRIDE_FILE) -> dict:
+def _read_user_config_overrides(path: Path | None = None) -> dict:
     """Read the private JSON override file without following a symlink."""
+    path = Path(path) if path is not None else USER_CONFIG_OVERRIDE_FILE
     try:
         path.lstat()
     except FileNotFoundError:
