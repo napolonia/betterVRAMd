@@ -567,3 +567,8 @@ Focused core/API/UI tests are added but have not yet been run locally.
   containing state directory remains mode 0700.
 - Added regression coverage for new and pre-existing history files.
 - Tests remain deferred to the consolidated validation session.
+
+
+- Added a lifecycle-level regression confirming the all-resources path stops
+  every retained worker, clears all RAM mappings, and leaves model registry
+  entries intact. This complements the CLI argument/dispatch test.
