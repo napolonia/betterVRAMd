@@ -248,9 +248,11 @@ class LifecycleController:
                 "budget": budget,
                 "gpu": gpu,
                 "force": force,
-                "context_size": context_size,
-                "threads": threads,
             }
+            if context_size is not None:
+                options["context_size"] = context_size
+            if threads is not None:
+                options["threads"] = threads
             if callable(progress_callback):
                 options["progress_callback"] = progress_callback
             return self.prepare_model_for_inference(**options)
@@ -311,12 +313,10 @@ class LifecycleController:
 
             # Evaluate resource requirements before caching or loading.
 
-            estimate = self.select_model_configuration(
-                name=name,
-                budget=budget,
-                gpu=gpu,
-                context_size=context_size,
-            )
+            estimate_options = {"name": name, "budget": budget, "gpu": gpu}
+            if context_size is not None:
+                estimate_options["context_size"] = context_size
+            estimate = self.select_model_configuration(**estimate_options)
 
             if not estimate.feasible:
                 raise RuntimeError(
@@ -433,13 +433,11 @@ class LifecycleController:
     ) -> InferenceBackend:
         """Load a model and retry cleanup if startup leaves tracked state."""
         try:
-            load_options = {
-                "name": name,
-                "budget": budget,
-                "gpu": gpu,
-                "context_size": context_size,
-                "threads": threads,
-            }
+            load_options = {"name": name, "budget": budget, "gpu": gpu}
+            if context_size is not None:
+                load_options["context_size"] = context_size
+            if threads is not None:
+                load_options["threads"] = threads
             if callable(progress_callback):
                 load_options["progress_callback"] = progress_callback
             return self._load_model(**load_options)
@@ -579,10 +577,12 @@ class LifecycleController:
                         "unload it before changing its thread count."
                     )
             effective_context_size = (
-                worker_config.context_size if worker is not None else context_size
+                getattr(worker_config, "context_size", context_size)
+                if worker is not None else context_size
             )
             effective_threads = (
-                worker_config.threads if worker is not None else threads
+                getattr(worker_config, "threads", threads)
+                if worker is not None else threads
             )
 
             # The manager normally performs this before taking its resource
@@ -705,23 +705,19 @@ class LifecycleController:
             if wake_failed and getattr(self, "worker_pool", None) is None:
                 # Compatibility path for legacy single-worker controller shells.
                 self.shutdown()
-                recovery_options = {
-                    "name": name,
-                    "budget": budget,
-                    "gpu": gpu,
-                    "context_size": effective_context_size,
-                    "threads": effective_threads,
-                }
+                recovery_options = {"name": name, "budget": budget, "gpu": gpu}
+                if effective_context_size is not None:
+                    recovery_options["context_size"] = effective_context_size
+                if effective_threads is not None:
+                    recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
                 return self._load_with_recovery(**recovery_options)
 
-            estimate = self.select_model_configuration(
-                name=name,
-                budget=budget,
-                gpu=gpu,
-                context_size=effective_context_size,
-            )
+            estimate_options = {"name": name, "budget": budget, "gpu": gpu}
+            if effective_context_size is not None:
+                estimate_options["context_size"] = effective_context_size
+            estimate = self.select_model_configuration(**estimate_options)
             if not estimate.feasible:
                 raise RuntimeError(
                     "Selected model configuration is not feasible "
@@ -744,13 +740,11 @@ class LifecycleController:
                 worker = None
 
             try:
-                recovery_options = {
-                    "name": name,
-                    "budget": budget,
-                    "gpu": gpu,
-                    "context_size": effective_context_size,
-                    "threads": effective_threads,
-                }
+                recovery_options = {"name": name, "budget": budget, "gpu": gpu}
+                if effective_context_size is not None:
+                    recovery_options["context_size"] = effective_context_size
+                if effective_threads is not None:
+                    recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
                 backend = self._load_with_recovery(**recovery_options)
