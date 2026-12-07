@@ -695,8 +695,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   directory permissions, symlink rejection, and preservation of existing
   override keys when only some settings are updated.
 - Added `POST /v1/config/persist`, which explicitly saves restart-required
-  settings and returns a restart notice. The existing `PATCH /v1/config`
-  remains session-only.
-- Added focused configuration persistence and API regression tests.
-  Local validation is pending. No model load, inference or GPU operation is
+  settings and returns a restart notice. The advanced Settings panel now has a
+  separate persistent-save action; the existing `PATCH /v1/config` remains
+  session-only.
+- Added focused configuration persistence, API and dashboard source tests.
+  Local validation and browser acceptance are pending. No model load, inference or GPU operation is
   required.
