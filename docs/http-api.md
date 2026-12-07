@@ -47,6 +47,26 @@ active stream; the dashboard refreshes status and resource data periodically.
 If bearer authentication is enabled, enter the token in the dashboard; it is
 kept in page memory only and is not written to browser storage.
 
+## Tools and plugin catalog
+
+The plugin catalog is a local, persistent metadata and permission-configuration
+foundation. Descriptors are stored in the user's
+`~/.config/bettervramd/plugins.json` file (or the equivalent
+`XDG_CONFIG_HOME` location) with owner-only file permissions.
+
+A descriptor declares an identifier, display name, description, and requested
+permissions. Entries are disabled by default. A user may enable an entry and
+grant only permissions that the descriptor requested. Supported permission
+identifiers are `models.read`, `library.read`, `library.write`,
+`chat.context`, and `inference.submit`.
+
+**Important:** this phase does not install or import plugin code, connect to
+external services, expose secrets, or execute tools. Grants are dormant
+configuration and the API always reports `execution_available: false`.
+Model tool-calling, resource-aware scheduling, SLEEP/WAKE coordination,
+timeouts, cancellation, and execution provenance remain outside this phase
+and require a separately approved design.
+
 ## Endpoints
 
 Non-streaming responses use JSON. Streaming completion requests use
@@ -77,6 +97,10 @@ are limited to 24 MiB to accommodate bounded base64 image requests.
 | POST | `/v1/requests/{id}/retry` | Re-enqueue a completed, failed or cancelled request with its original input and generation options |
 | POST | `/v1/completions` | Synchronous plain-prompt completion |
 | POST | `/v1/chat/completions` | Synchronous structured chat completion |
+| GET | `/v1/plugins` | Declarative plugin catalog and supported permission identifiers; execution availability is explicit |
+| POST | `/v1/plugins` | Add a catalog descriptor; JSON: `{"id":"vendor.plugin","name":"Plugin","description":"…","requested_permissions":["models.read"]}` |
+| PATCH | `/v1/plugins/{id}` | Configure descriptor enablement and grant a subset of its requested permissions |
+| DELETE | `/v1/plugins/{id}` | Remove a catalog descriptor and its grants |
 | GET | `/v1/config` | Active configuration, with API/backend key-file paths redacted |
 | PATCH | `/v1/config` | Apply allowlisted session-only runtime settings; requires no active worker/model or queued requests |
 | POST | `/v1/config/persist` | Atomically save validated user-level configuration overrides; restart required |
