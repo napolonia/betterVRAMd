@@ -370,7 +370,7 @@ def reset_user_config_overrides(
     expanded_path = Path(path).expanduser()
     if removed:
         if remaining:
-            validated = VRAMDConfig.model_validate(remaining)
+            validated = VRAMdConfig.model_validate(remaining)
             dumped = validated.model_dump(mode="json")
             serialized = {key: dumped[key] for key in remaining}
             _write_user_config_overrides(serialized, expanded_path)
