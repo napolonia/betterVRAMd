@@ -460,3 +460,16 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
   configuration panel reports that it is unavailable while ordinary dashboard
   and Settings controls continue to render.
 - Added a source regression test. Local validation remains pending.
+
+
+### Persistent conversation submission race guard — 2026-12-07
+
+- Persistent chat turn creation now atomically claims its durable user message
+  before scheduler submission. Concurrent requests reusing the same client
+  message ID cannot both proceed to inference; the losing request receives
+  HTTP 409.
+- The claim is replaced by the real scheduler request ID after submission.
+  Startup reconciliation can identify a process interrupted before that link
+  and persist an interrupted outcome.
+- Added SQLite claim/link tests and a concurrent API regression test. Local
+  validation remains pending.
