@@ -310,3 +310,57 @@ def test_manager_owns_database_lazily_without_touching_gpu(tmp_path: Path):
 
     assert store.database_file == database_file
     assert database_file.is_file()
+
+
+def test_message_submission_claim_is_exclusive_and_can_be_linked(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Claim test")
+    message = database.append_message(
+        conversation["id"],
+        "user",
+        "Run once",
+        client_message_id="client-claim-1",
+    )
+
+    first = database.claim_message_for_request(
+        conversation["id"], message["id"], "pending:first"
+    )
+    second = database.claim_message_for_request(
+        conversation["id"], message["id"], "pending:second"
+    )
+
+    assert first is not None
+    assert first["request_id"] == "pending:first"
+    assert second is None
+
+    linked = database.link_message_to_request(
+        conversation["id"],
+        message["id"],
+        42,
+        expected_request_id="pending:first",
+    )
+    assert linked["request_id"] == "42"
+    assert database.get_message_by_request(42)["id"] == message["id"]
+
+
+def test_message_submission_claim_cannot_overwrite_another_request(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Claim test")
+    message = database.append_message(
+        conversation["id"],
+        "user",
+        "Run once",
+        client_message_id="client-claim-2",
+    )
+    database.claim_message_for_request(
+        conversation["id"], message["id"], "pending:first"
+    )
+
+    with pytest.raises(ConversationNotFoundError, match="claim is no longer active"):
+        database.link_message_to_request(
+            conversation["id"],
+            message["id"],
+            99,
+            expected_request_id="pending:second",
+        )
+    assert database.get_conversation(conversation["id"])["messages"][0]["request_id"] == "pending:first"
