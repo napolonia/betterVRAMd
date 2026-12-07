@@ -57,7 +57,8 @@ def _configure_readline(parser: argparse.ArgumentParser):
         if before_cursor.endswith((" ", "\\t")):
             tokens.append("")
         if not tokens:
-            candidates = list(parser._subparsers_action.choices) if hasattr(parser, "_subparsers_action") else []
+            root_subparsers = current_subparser(parser)
+            candidates = list(root_subparsers.choices) if root_subparsers else []
         else:
             active = parser
             for token in tokens[:-1]:
@@ -70,7 +71,7 @@ def _configure_readline(parser: argparse.ArgumentParser):
                 candidates = []
             else:
                 subparsers = current_subparser(active)
-                if subparsers is not None and (len(tokens) == 1 or tokens[-1] == ""):
+                if subparsers is not None and not tokens[-1].startswith("-"):
                     candidates = list(subparsers.choices)
                 else:
                     candidates = [
