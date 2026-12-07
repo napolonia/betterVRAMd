@@ -548,3 +548,22 @@ def test_dashboard_model_load_unload_and_recovery_failures_keep_actionable_detai
     assert 'renderModelLifecycleError(name, action, error);' in app
     assert 'renderModelLifecycleError(latestStatus.active_model, "recover", actionError);' in app
     assert 'renderModelLifecycleError(name, "unload", actionError);' in app
+
+
+def test_chat_library_picker_supports_explicit_bounded_pdf_text_extraction():
+    root = Path(__file__).parents[1] / "vramd"
+    app = (root / "web" / "app.js").read_text(encoding="utf-8")
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    server = (root / "api" / "server.py").read_text(encoding="utf-8")
+    extractor = (root / "db" / "pdf.py").read_text(encoding="utf-8")
+
+    assert '[".txt", ".md", ".markdown", ".pdf"]' in app
+    assert '"/extract"' in app
+    assert "sha256Text(contentText)" in app
+    assert "extracted Library document text cannot exceed 128 KiB" in app
+    assert "100 pages" in app
+    assert "text-based PDF documents" in html
+    assert "MAX_PDF_EXTRACTED_TEXT_BYTES" in server
+    assert "extract_pdf_text(" in server
+    assert "MAX_PDF_PAGES = 100" in extractor
+    assert "Scanned/image-only PDFs require OCR" in extractor
