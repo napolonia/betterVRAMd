@@ -141,6 +141,27 @@ def test_library_http_upload_list_read_download_and_delete(library_api):
     assert manager.library_store.list_files()["pagination"]["total"] == 0
 
 
+def test_library_http_listing_supports_pagination_and_validates_bounds(library_api):
+    manager, base = library_api
+    for name in ("first.txt", "second.txt", "third.txt"):
+        manager.library_store.save_file(name, "text/plain", name.encode())
+
+    status, page = _request(base, "/v1/library?limit=2&offset=1")
+    assert status == 200
+    assert [item["filename"] for item in page["data"]] == ["second.txt", "first.txt"]
+    assert page["pagination"] == {
+        "limit": 2, "offset": 1, "total": 3, "has_more": False,
+    }
+
+    status, payload = _request(base, "/v1/library?limit=0")
+    assert status == 400
+    assert payload["error"]["code"] == "invalid_request"
+
+    status, payload = _request(base, "/v1/library?offset=-1")
+    assert status == 400
+    assert payload["error"]["code"] == "invalid_request"
+
+
 def test_library_http_rejects_invalid_base64_and_unknown_files(library_api):
     _, base = library_api
     status, payload = _request(
