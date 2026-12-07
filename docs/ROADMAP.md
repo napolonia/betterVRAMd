@@ -405,8 +405,9 @@ inference is needed.
   selected for an individual load without changing the global default.
 - Per-load context and thread overrides now flow through manager admission,
   memory estimation, worker launch configuration and retained-worker recovery.
-  A retained sleeping worker rejects incompatible context/thread changes until
-  it is fully unloaded. Focused tests have been added but are not run yet;
+  A retained sleeping worker preserves its selected GPU policy/context/thread
+  settings and rejects incompatible context/thread changes until fully
+  unloaded. Focused tests have been added but are not run yet;
   consolidated CLI acceptance remains pending.
 
 ## Priority 9 — First-class ASCII-oriented CLI experience
