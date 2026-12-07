@@ -365,7 +365,8 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 1. Run the focused API, conversation, JavaScript syntax, and compile checks for this integration; correct any regressions before treating the UI work as validated.
 2. Exercise browser workflows for new chat, multi-turn continuation, refresh/reopen, rename/delete, image upload/restore, failed/cancelled turns, and retry behavior.
 3. Add automated browser-level coverage for the persistent composer/sidebar flows where the existing test infrastructure permits.
-4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages. The composer now retains a submitted user message in memory after a failed/cancelled turn so the next prompt context stays aligned with the saved transcript; the UI regression is syntax-checked, but browser behavior remains unverified.
+4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages.
+5. Harden saved-conversation restoration against overlapping selections and image-hydration failures: stage the complete transcript before replacing the visible chat, ignore stale loads, and prevent sends during restoration. Source regression coverage is added; local validation is pending. The composer now retains a submitted user message in memory after a failed/cancelled turn so the next prompt context stays aligned with the saved transcript; the UI regression is syntax-checked, but browser behavior remains unverified.
 
 Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
 
