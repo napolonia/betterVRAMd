@@ -142,6 +142,20 @@ def test_monitoring_exposes_runtime_lifecycle_and_worker_state():
     assert ".monitoring-runtime-grid" in styles
 
 
+
+def test_monitoring_does_not_render_missing_memory_telemetry_as_zero():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "const hasMetric = (value) => value !== null && value !== undefined" in app
+    assert "const systemAvailable = hasMetric(system.total_ram_mb)" in app
+    assert 'byId("ram-percent").textContent = "Unavailable";' in app
+    assert 'byId("ram-used").textContent = "—";' in app
+    assert 'byId("gpu-name").textContent = gpu' in app
+    assert '"GPU telemetry is incomplete"' in app
+
+
 def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_output():
     root = Path(__file__).parents[1] / "vramd" / "web"
     html = (root / "index.html").read_text(encoding="utf-8")
