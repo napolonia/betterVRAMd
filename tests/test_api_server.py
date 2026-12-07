@@ -1243,6 +1243,10 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="config-retained-workers"' in html
         assert 'id="queue-summary"' in html
         assert 'id="manager-error"' in html
+        assert 'id="view-tools"' in html
+        assert 'id="plugin-add-form"' in html
+        assert 'id="plugins-list"' in html
+        assert 'id="chat-tools-open"' in html
         assert 'id="load-older-requests"' in html
         assert 'src="/assets/vendor/markdown-it.min.js" defer' in html
         assert 'src="/assets/vendor/purify.min.js" defer' in html
