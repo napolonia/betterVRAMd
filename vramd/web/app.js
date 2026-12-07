@@ -2506,6 +2506,7 @@
       threads: Number(byId("config-threads").value),
       max_vram_mb: Number(byId("config-max-vram").value),
       minimum_free_vram_mb: Number(byId("config-min-free-vram").value),
+      allow_gpu_overcommit: byId("config-allow-gpu-overcommit").checked,
       max_ram_mb: Number(byId("config-max-ram").value),
       memory_reserve_mb: Number(byId("config-memory-reserve").value),
       runtime_overhead_reserve_mb: Number(byId("config-runtime-reserve").value),
