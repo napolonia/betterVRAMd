@@ -1808,6 +1808,45 @@
     }
   });
 
+  byId("config-persist-save").addEventListener("click", async () => {
+    const policy = byId("config-gpu-offload").value;
+    const settings = {
+      gpu_offload: policy === "ratio" ? Number(byId("config-gpu-ratio").value) : policy,
+      context_size: Number(byId("config-context-size").value),
+      threads: Number(byId("config-threads").value),
+      max_vram_mb: Number(byId("config-max-vram").value),
+      minimum_free_vram_mb: Number(byId("config-min-free-vram").value),
+      max_ram_mb: Number(byId("config-max-ram").value),
+      memory_reserve_mb: Number(byId("config-memory-reserve").value),
+      runtime_overhead_reserve_mb: Number(byId("config-runtime-reserve").value),
+      estimate_safety_multiplier: Number(byId("config-estimate-safety-multiplier").value),
+      max_retained_sleeping_workers: Number(byId("config-retained-workers").value),
+      worker_startup_timeout_seconds: Number(byId("config-startup-timeout").value),
+      worker_request_timeout_seconds: Number(byId("config-request-timeout").value),
+    };
+    const button = byId("config-persist-save");
+    const status = byId("config-persist-status");
+    button.disabled = true;
+    const originalLabel = button.textContent;
+    button.textContent = "Saving…";
+    status.textContent = "Saving persistent user settings…";
+    try {
+      const result = await api("/v1/config/persist", {
+        method: "POST",
+        body: JSON.stringify({ settings }),
+      });
+      status.textContent = result.message
+        || "Saved for future launches. Restart betterVRAMd to apply these settings.";
+      notice("");
+    } catch (error) {
+      status.textContent = "Save failed: " + (formatError(error) || "Persistent settings were not changed.");
+      notice(error);
+    } finally {
+      button.textContent = originalLabel;
+      button.disabled = false;
+    }
+  });
+
   byId("model-discovery-directory").addEventListener("input", () => {
     discoveryDirectoryDirty = true;
   });
