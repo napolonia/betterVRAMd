@@ -1,6 +1,7 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
+from vramd.cli.output import emit
 
 
 def register_commands(subparsers) -> None:
@@ -91,7 +92,7 @@ def register_commands(subparsers) -> None:
 def handle_register(args, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(
-            app.register_model(args.path, mmproj_path=args.mmproj_path)
+            app.register_model(args.path, mmproj_path=args.mmproj_path), args
         ),
         manager,
         debug=getattr(args, "debug", None),
@@ -100,7 +101,7 @@ def handle_register(args, manager=None) -> int:
 
 def handle_list(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.list_models()),
+        lambda app: _print_result(app.list_models(), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -108,7 +109,7 @@ def handle_list(args, manager=None) -> int:
 
 def handle_info(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.get_model_info(args.name)),
+        lambda app: _print_result(app.get_model_info(args.name), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -116,7 +117,7 @@ def handle_info(args, manager=None) -> int:
 
 def handle_inspect(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.inspect_model(args.name)),
+        lambda app: _print_result(app.inspect_model(args.name), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -173,7 +174,7 @@ def handle_unload(args, manager=None) -> int:
 
 def handle_unregister(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.unregister_model(args.name)),
+        lambda app: _print_result(app.unregister_model(args.name), args),
         manager,
         debug=getattr(args, "debug", None),
     )
