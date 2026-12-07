@@ -79,7 +79,7 @@ def _configure_readline(parser: argparse.ArgumentParser):
             tokens = shlex.split(before_cursor)
         except ValueError:
             tokens = before_cursor.split()
-        if before_cursor.endswith((" ", "\\t")):
+        if before_cursor.endswith((" ", "\t")):
             completed_tokens = tokens
         else:
             completed_tokens = tokens[:-1]
