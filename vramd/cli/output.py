@@ -215,7 +215,7 @@ class LifecycleReporter:
 class InferenceStream:
     """Render explicit model-emitted reasoning and answer deltas separately."""
 
-    separator = "-" * 72
+    separator = ""
 
     def __init__(
         self,
@@ -245,11 +245,7 @@ class InferenceStream:
         if title != self._section:
             if self._section is not None:
                 print(file=self.stream)
-            if self.quiet:
-                print(f"{title}:", file=self.stream)
-            else:
-                print(title, file=self.stream)
-                print(self.separator, file=self.stream)
+            print(f"{title}:", file=self.stream)
             self._section = title
         print(value, end="", file=self.stream, flush=True)
 
@@ -265,8 +261,6 @@ class InferenceStream:
                 self.on_event("content", content)
         if self._section is not None:
             print(file=self.stream)
-            if not self.quiet:
-                print(self.separator, file=self.stream)
             self._section = None
 
 
