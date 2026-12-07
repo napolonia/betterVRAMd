@@ -662,3 +662,27 @@ def test_retained_worker_rejects_context_or_thread_changes():
             gpu="auto",
             threads=8,
         )
+
+
+def test_retained_worker_keeps_its_gpu_policy_when_woken_without_override():
+    controller, _ = make_controller()
+    worker = controller._worker_for("alpha")
+    worker.running = True
+    worker.backend = object()
+    worker.is_asleep = True
+    worker.config = SimpleNamespace(context_size=2048, threads=4)
+    controller._model_gpu_layers["alpha"] = 2
+    controller._model_gpu_policy["alpha"] = "max"
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048,
+        parallel_requests=1,
+        safety_margin=1.15,
+        estimate=Mock(return_value=SimpleNamespace(estimated_vram_mb=128)),
+    )
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=512)
+
+    result = controller.prepare_model_for_inference("alpha", budget)
+
+    assert result is worker.backend
+    assert worker.wake_calls == 1
+    assert controller._active_gpu_policy == "max"
