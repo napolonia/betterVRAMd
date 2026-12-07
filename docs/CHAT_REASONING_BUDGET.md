@@ -1,0 +1,169 @@
+# Chat reasoning budget and incomplete-turn recovery
+
+**Status:** Approved implementation reference  
+**Priority:** 0  
+**Decision date:** 2026-12-07  
+**Related roadmap:** [ROADMAP.md](ROADMAP.md#priority-0--chat-completion-safety-and-conversation-recovery)
+
+This document records the intended design and the relevant capability already found in the custom llama.cpp fork. It is an implementation guide, not evidence that the feature is integrated or accepted. No source code or tests were changed as part of this research.
+
+## 1. User-visible failure to prevent
+
+A conversation can become unusable when a model emits Thinking/reasoning but reaches its available context or generation limit before producing a final answer. The inference is currently surfaced as a failed request, and the affected conversation can then refuse later prompts. Starting a new conversation may still allow inference.
+
+Treat this as two related but distinct defects:
+
+1. **Generation completion safety:** reasoning must not consume all generation capacity needed for a final answer.
+2. **Conversation recovery:** a reasoning-only or otherwise partial assistant turn must remain incomplete and recoverable. It must not permanently close the conversation or poison subsequent context.
+
+Do not assume every occurrence is a queue or worker failure. Preserve genuine runtime/worker errors as distinct failure classes.
+
+## 2. Existing llama.cpp fork capability
+
+Inspection of the custom `napolonia/llama.cpp` branch `bettervramd-vmm` found an existing reasoning-budget sampler:
+
+- `common/reasoning-budget.h`
+- `common/reasoning-budget.cpp`
+- `common/sampling.h`
+- `common/sampling.cpp`
+- `common/common.h`
+- `tools/server/server-schema.cpp`
+- `tools/server/server-context.cpp`
+
+The relevant sampling parameters in `common/common.h` are:
+
+- `reasoning_budget_tokens`: `-1` disables the token budget; non-negative values set the reasoning token allowance.
+- `reasoning_budget_start`: token sequence that starts a reasoning block.
+- `reasoning_budget_end`: one or more accepted reasoning end sequences.
+- `reasoning_budget_forced`: token sequence forced when the budget is exhausted, normally a configured transition/message followed by an end marker.
+- `reasoning_budget_message`: message injected before the end marker when the budget is exhausted.
+- `reasoning_control`: arms the sampler for an explicit mid-generation reasoning-end control action.
+
+In `common/sampling.cpp`, the sampler is installed when start and end sequences are configured and a reasoning budget, lazy grammar, or runtime reasoning control is enabled. It is initialized with already-prefilled tokens so it can recognize whether generation begins inside a reasoning block.
+
+The sampler in `common/reasoning-budget.cpp` tracks reasoning start/end token sequences, counts tokens while inside the reasoning block, and, when the configured budget is exhausted, forces the configured transition sequence. It waits for a complete UTF-8 sequence before forcing if the limit is reached mid-character. It also supports natural end markers and can re-arm for a subsequent reasoning block.
+
+The server schema contains request-level configuration names:
+
+- `reasoning_control`
+- `reasoning_budget_tokens`
+- `reasoning_budget_start_tag`
+- `reasoning_budget_end_tags` (with singular `reasoning_budget_end_tag` alias)
+- `reasoning_budget_message`
+
+The server context also handles a runtime reasoning-end control action. It rejects the action unless reasoning control was enabled for that completion, otherwise it forces the sampler to end the reasoning phase.
+
+**Important:** this is a low-level mechanism, not a complete betterVRAMd feature. Before integration, verify on the exact fork commit used by the local build how each request field is parsed, converted to token sequences, propagated into chat-completion sampling parameters, and exposed in streaming/non-streaming responses. The presence of schema fields alone does not prove the full request path works.
+
+## 3. Required betterVRAMd responsibilities
+
+betterVRAMd must own policy and budget calculation. llama.cpp should enforce the token transition once given a validated configuration.
+
+### 3.1 Discover the active model's reasoning format
+
+- Inspect the active model's actual chat template and metadata. Do not hard-code `<think>` / `</think>` as universal markers.
+- Resolve start and end markers from the model/template's supported metadata or an explicit, validated per-model override.
+- Support multiple valid end markers when the template uses them.
+- If markers cannot be identified confidently, do not enable forced transitions. Use the safe fallback in section 3.4.
+- Keep this configuration associated with the model/template, not with a global assumption based on model family alone.
+
+### 3.2 Reserve final-answer capacity
+
+Maintain separate limits for:
+
+- available context capacity after prompt construction;
+- the overall generation allowance (`max_tokens`);
+- the reasoning token budget;
+- the minimum final-answer reserve.
+
+The reasoning budget must be bounded by both the configured reasoning limit and the remaining generation allowance after reserving the answer:
+
+`reasoning_budget <= max_tokens - minimum_answer_tokens`
+
+Also ensure the overall generation allowance itself fits the remaining context window after prompt tokens and required safety margin. A reasoning cap cannot repair a prompt that already fills the context window.
+
+Do not increase `max_tokens` to compensate for the reasoning budget. The reasoning budget is a subdivision of the existing total allowance, not extra generation capacity.
+
+Make the answer reserve configurable with a conservative default and validate that the combined values are sensible. If the total allowance is too small to provide both phases, report that clearly rather than silently setting an impossible budget.
+
+### 3.3 Force a supported transition, not a blind truncation
+
+- Pass the model-specific start/end sequences and reasoning token budget to the custom server only after validating them against the active model/template.
+- Configure a transition message only if the template/fork contract expects it.
+- Allow the model to continue generation after the forced reasoning end so it can produce a final answer within the remaining overall token allowance.
+- Preserve natural completion when the model ends Thinking before the cap.
+- Record whether the transition was natural, budget-forced, or unavailable.
+- Do not use a generic textual instruction or append guessed special tokens as a substitute for the sampler's token-sequence mechanism.
+
+### 3.4 Safe fallback for unsupported templates
+
+For a model with no separable reasoning channel, unknown markers, or no verified transition path:
+
+- Do not send guessed start/end token sequences.
+- Keep the total generation limit authoritative.
+- Apply a documented conservative fallback, such as disabling separate reasoning budgeting for that model while retaining the overall answer allowance and incomplete-turn recovery.
+- Surface that separate Thinking budgeting is unavailable for the selected model rather than implying it is active.
+
+A two-phase generation strategy may be considered later, but it must not be introduced implicitly as part of the first sampler integration.
+
+## 4. Incomplete-turn and conversation recovery
+
+A response that ends after reasoning with no user-facing final answer must be represented as an **incomplete assistant turn**, not a successful completed answer and not an unrecoverable conversation failure.
+
+Required behavior:
+
+1. Preserve the partial reasoning/output and the termination classification in request history and persistent conversation storage.
+2. Keep the conversation open and the composer usable for a subsequent prompt or retry.
+3. Ensure in-memory chat state and reloaded persistent state produce the same result.
+4. Define whether partial reasoning is included in the next model context. Default to excluding internal reasoning-only content from subsequent prompt context unless there is an explicit, safe reason to include it. Preserve it in diagnostics/history according to the existing Thinking visibility policy.
+5. Do not convert an incomplete assistant turn into an ordinary empty assistant message that can be mistaken for a completed response.
+6. Keep cancellation, context exhaustion, generation-budget exhaustion, and genuine worker/runtime failure distinguishable.
+7. Make retry/follow-up behavior explicit. A user must be able to continue the same conversation without deleting it or starting a new one.
+
+Review both browser state and API persistence. The browser currently retains a failed user turn in its in-memory chat history after a submitted request fails; verify that this does not create duplicated or malformed context when the user retries. Conversation restore must preserve the same incomplete-turn semantics.
+
+## 5. UI and diagnostics
+
+- Expose the configured Thinking budget and reserved answer capacity in the relevant Chat generation controls or model-specific settings.
+- Make unavailable/unsupported model behavior visible.
+- Keep request metadata sufficient to diagnose total `max_tokens`, reasoning budget, answer reserve, detected template markers (or why unavailable), actual completion reason, and whether a forced transition occurred.
+- Do not expose hidden/internal reasoning in places where the existing Thinking visibility policy would not show it.
+- Error copy should say that the turn was incomplete and can be continued when that is the actual condition. Do not tell users to inspect worker status for a known budget exhaustion.
+
+## 6. Implementation sequence
+
+1. **Trace current failure classification.** Follow a reasoning-only completion through llama.cpp stream events, worker/client result handling, manager, API persistence, conversation history, and browser composer state. Identify the exact event/error that currently marks it failed.
+2. **Verify fork request plumbing.** Inspect server schema parsing and chat-completion request-to-sampler propagation on the exact fork commit used by betterVRAMd. Verify request-level configuration and runtime-control behavior without assuming the schema declaration is sufficient.
+3. **Inspect model templates.** Read actual template metadata for the supported test models and establish marker resolution. Do not infer markers solely from model names.
+4. **Implement budget calculation and propagation.** Add validated per-model reasoning configuration, calculate the bounded reasoning allowance and answer reserve, and pass supported fields to llama.cpp.
+5. **Implement incomplete-turn semantics.** Persist partial output and a recoverable status; preserve conversation usability and define context inclusion rules.
+6. **Update UI and diagnostics.** Show effective limits and distinguish recoverable incomplete output from real inference failure.
+7. **Add regression tests before hardware acceptance.** Cover sampler integration/request serialization where testable, budget arithmetic, natural and forced transitions, unsupported templates, context exhaustion before generation, reasoning-only output, same-conversation follow-up, persistence/restore, retry, cancellation, and genuine worker failure.
+8. **Run model/GPU acceptance only in a separately authorized idle-GPU session.** Verify the actual model template and server binary, natural Thinking completion, forced transition to final answer, answer reserve, repeated turns in the same conversation, and SLEEP/WAKE compatibility.
+
+## 7. Acceptance criteria
+
+- A supported reasoning model cannot consume the entire generation allowance with Thinking while leaving no configured final-answer capacity.
+- When the reasoning budget is exhausted, llama.cpp transitions out of the reasoning block using the verified template-specific token sequence and can continue into a final answer.
+- Total `max_tokens` and remaining context limits remain authoritative.
+- Unsupported templates do not receive guessed token markers and degrade safely.
+- Reasoning-only/context-exhausted output is retained as incomplete and the same conversation accepts a subsequent prompt.
+- Reloading the conversation preserves its incomplete/recoverable state.
+- Genuine runtime/worker failures remain distinguishable and do not get mislabeled as budget exhaustion.
+- Regression tests cover the above before live model acceptance.
+
+## 8. Research snapshot
+
+The custom llama.cpp fork was inspected on 2026-12-07, branch `bettervramd-vmm`. Relevant source files and observed blob SHAs at inspection time:
+
+| File | Blob SHA |
+|---|---|
+| `common/common.h` | `cacc1b5652b0806a9b552553ae735339fe30ec90` |
+| `common/sampling.cpp` | `078bfd984f424573199841633a7fb419ea5d5591` |
+| `common/reasoning-budget.cpp` | `ac2cd261db08b0726a8c57385986483b0f2cd83e` |
+| `tools/server/server-schema.cpp` | `e111e983de6f86e8d1053b0d8b7d132828b559f4` |
+| `tools/server/server-context.cpp` | `abb1c3229d4649facf8a4e6f67def58f8aa9fcc6` |
+
+These SHAs are research provenance, not a guarantee that the user's local checkout or compiled binary matches them. Re-check the branch/commit before implementation.
+
+No tests, builds, model loads, or GPU validation were run for this reference.
