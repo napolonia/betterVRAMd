@@ -391,6 +391,21 @@ def test_settings_exposes_read_only_advanced_configuration_inventory():
     assert "api_api_key_file" not in app
 
 
+def test_settings_exposes_separate_persistent_configuration_save():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    assert 'id="config-persist-save"' in html
+    assert 'id="config-persist-status"' in html
+    assert 'api("/v1/config/persist"' in app
+    assert 'method: "POST"' in app
+    assert 'JSON.stringify({ settings })' in app
+    assert "Restart betterVRAMd" in app
+    assert ".config-persist-actions" in styles
+
+
 def test_advanced_config_schema_failure_does_not_block_dashboard_refresh():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
