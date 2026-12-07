@@ -311,7 +311,18 @@ The queue worker persists the terminal assistant result or failure/cancellation
 outcome. Clients can inspect the associated scheduler request through the
 existing request endpoints. Image references are validated against the
 conversation and stored metadata before they are resolved into inference
-inputs. The browser composer uses these persistent conversation records for text and multimodal turns.
+inputs. A user may also include explicit Library document references in a
+conversation turn using a content part with type `library_document` and the
+fields `library_file_id`, `filename`, `mime_type`, `size_bytes`, and
+`sha256`. Only TXT and Markdown documents are accepted for chat context; up to
+four documents and 128 KiB combined are allowed per request. The API verifies
+the reference against the Library store and snapshots the verified UTF-8 text
+into the conversation record, so later Library deletion does not break saved
+chat history. Snapshot content is server-managed and cannot be supplied by the
+client. Attached document text is treated as untrusted context. PDFs remain
+downloadable Library files but cannot yet be attached to chat. Documents are
+never automatically added to prompts; the browser composer requires explicit
+selection.
 
 ## Local document Library
 
