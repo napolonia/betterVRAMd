@@ -22,6 +22,7 @@
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let configDirty = false;
+  let advancedConfigRendered = false;
   let configLocked = false;
   let discoveryDirectoryDirty = false;
   let discoveryInProgress = false;
@@ -1354,6 +1355,7 @@
       configFieldInventory = schema.data;
       configFieldInventoryUnavailable = false;
       renderAdvancedConfig(config, configFieldInventory);
+      advancedConfigRendered = true;
     } catch {
       configFieldInventory = null;
       configFieldInventoryUnavailable = true;
@@ -1394,7 +1396,14 @@
       byId("config-startup-timeout").value = config.worker_startup_timeout_seconds ?? 60;
       byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
     }
-    renderAdvancedConfig(config, configSchema || []);
+    // Settings editors are user-owned form state. Background monitoring polls
+    // configuration too, but must never rebuild these controls while the user
+    // is editing them. The inventory is rendered once and refreshed only by an
+    // explicit save/reset operation or a successful first load.
+    if (!advancedConfigRendered || configFieldInventoryUnavailable) {
+      renderAdvancedConfig(config, configSchema || []);
+      advancedConfigRendered = !configFieldInventoryUnavailable;
+    }
     byId("chat-priority-wrap").hidden = true;
     const workerState = status.model_state || "unloaded";
     const locked = Boolean(
