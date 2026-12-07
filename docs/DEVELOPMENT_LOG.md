@@ -1031,3 +1031,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The parser now retains the most specific parser for incomplete command groups and displays that parser's help without starting the manager.
 - Added regression coverage for the model and config command groups.
 - Tests remain deferred to the consolidated validation session.
+
+
+## 2026-12-07 — Make Monitoring refresh resilient to partial API failures
+
+- Replaced the all-or-nothing Monitoring refresh request group with independent settled results for status, resources, budget, models, queue, request history, and configuration.
+- Successful sections now update even when another endpoint fails; failed sections retain their last valid data. The API connection indicator distinguishes fully available, partially available, and unavailable states.
+- Added a Monitoring freshness/status line that identifies failed endpoints and an explicit Refresh now control.
+- Added source regression coverage for partial refresh handling and the new controls. Validation remains deferred to the user's consolidated session.
