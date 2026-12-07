@@ -107,7 +107,7 @@ def render_table(rows: Sequence[Mapping[str, Any]], title: str = "Results") -> s
     output = [title, line("+", "+", "+"), cells(headers), line("+", "+", "+")]
     output.extend(cells(row) for row in values)
     output.append(line("+", "+", "+"))
-    return "\\n".join(output)
+    return "\n".join(output)
 
 
 def emit(
