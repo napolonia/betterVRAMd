@@ -1,3 +1,9 @@
+## 2026-12-07 — CLI cache output consistency
+
+- Migrated `cache status` and `cache clear` from direct object printing to the shared ASCII output helper.
+- Added `--json` support to both cache subcommands, matching the model/resource/queue/config command groups.
+- Added regression coverage for cache status ASCII rendering and JSON serialization. **No tests or compilation were run**; validation remains reserved for the consolidated session.
+
 ## 2026-12-07 — CLI quiet mode
 
 - Added `--quiet` to leaf command parsers, including inference, model management, and the interactive shell.
