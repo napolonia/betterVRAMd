@@ -595,9 +595,12 @@ Focused core/API/UI tests are added but have not yet been run locally.
   `config set NAME VALUE --persist` for future-launch overrides,
   `config save NAME...` to persist current values, and
   `config reset NAME...` to remove saved overrides.
-- Added `model load NAME --gpu auto|off|max|RATIO` for a load-specific
-  placement policy. Omission retains the configured global GPU policy.
-- Added CLI parser/handler regression tests. Tests and compilation remain
-  deferred to the consolidated validation session. Per-load context and
-  thread overrides remain to be implemented; no GPU or model operations were
-  performed.
+- Added `model load NAME --gpu auto|off|max|RATIO --context N --threads N`
+  for per-worker placement, context and CPU thread settings. Numeric GPU ratios
+  are parsed as numbers and validated by the placement selector.
+- Context overrides are included in resource estimation and worker launch
+  configuration. Retained workers preserve their original context/thread
+  settings and reject incompatible overrides until unloaded.
+- Added CLI and lifecycle regression tests. Tests and compilation remain
+  deferred to the consolidated validation session; no GPU or model operations
+  were performed.
