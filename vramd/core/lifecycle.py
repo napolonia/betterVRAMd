@@ -292,6 +292,17 @@ class LifecycleController:
         with self._lock:
             if gpu is None:
                 gpu = self.config.gpu_offload
+            worker_config = self.config
+            if context_size is not None or threads is not None:
+                worker_updates = {}
+                if context_size is not None:
+                    worker_updates["context_size"] = context_size
+                if threads is not None:
+                    worker_updates["threads"] = threads
+                worker_config = VRAMdConfig.model_validate({
+                    **self.config.model_dump(mode="python"),
+                    **worker_updates,
+                })
             
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
@@ -343,16 +354,8 @@ class LifecycleController:
             worker = self._worker_for(name)
             if worker is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
-            worker_updates = {}
-            if context_size is not None:
-                worker_updates["context_size"] = context_size
-            if threads is not None:
-                worker_updates["threads"] = threads
-            if worker_updates:
-                worker.config = VRAMdConfig.model_validate({
-                    **self.config.model_dump(mode="python"),
-                    **worker_updates,
-                })
+            if worker_config is not self.config:
+                worker.config = worker_config
             self.worker = worker
             self._active_model = name
 
