@@ -90,6 +90,16 @@ test("shared API error formatter classifies HTTP, network, timeout, and malforme
   });
   assert.equal(correlated.requestId, "trace-123");
 
+  const savedTurn = fromResponse(409, {
+    error: {
+      code: "conversation_submission_failed",
+      message: "The user message was saved, but inference could not be queued.",
+    },
+  });
+  assert.equal(savedTurn.code, "conversation_submission_failed");
+  assert.match(savedTurn.title, /message was saved/);
+  assert.match(savedTurn.recovery, /same client message ID/);
+
   const unauthorized = fromResponse(401, {
     error: { code: "unauthorized", message: "Unauthorized" },
   });
