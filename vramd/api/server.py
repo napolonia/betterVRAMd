@@ -27,6 +27,7 @@ from vramd.core.config import (
     VRAMdConfig,
     get_config_field_inventory,
     save_user_config_overrides,
+    reset_user_config_overrides,
 )
 from vramd.core.manager import VRAMdManager
 from vramd.db import (
@@ -1395,6 +1396,31 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/config/persist/reset":
+                    if set(payload) != {"settings"} or not isinstance(payload.get("settings"), list):
+                        raise ApiRequestError(
+                            400, "Persistent configuration reset requires a settings list."
+                        )
+                    try:
+                        result = reset_user_config_overrides(payload["settings"])
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except OSError as exc:
+                        logger.exception("Could not reset user configuration overrides")
+                        raise ApiRequestError(
+                            500,
+                            "Unable to reset persistent configuration.",
+                            "configuration_persistence_failed",
+                        ) from exc
+                    return {
+                        "data": result["settings"],
+                        "reset": result["reset"],
+                        "restart_required": bool(result["reset"]),
+                        "message": (
+                            "Selected overrides were removed. The base TOML values will apply after restart."
+                            if result["reset"] else "No user overrides were present for the selected settings."
+                        ),
+                    }
                 if path == "/v1/config/persist":
                     if set(payload) != {"settings"} or not isinstance(payload.get("settings"), dict):
                         raise ApiRequestError(
