@@ -1202,7 +1202,7 @@
       const details = addText(row, "div", "");
       addText(details, "strong", model.filename || model.name);
       addText(details, "small", model.path);
-      addText(details, "small", mb(model.size_bytes) + (model.mmproj_path
+      addText(details, "small", mb(model.size_bytes / (1024 ** 2)) + (model.mmproj_path
         ? " · Projector found: " + model.mmproj_path : " · No matching projector found"));
       if (model.projector_error) addText(details, "small", model.projector_error + " Use advanced registration to choose a projector.", "request-error");
       const status = addText(row, "span", model.registered ? "Already registered" : model.projector_error ? "Projector choice needed" : "Ready to register", "pill");
