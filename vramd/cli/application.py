@@ -12,10 +12,12 @@ def register_commands(subparsers) -> None:
     add_output_options(status, json_output=True)
     status.set_defaults(handler=handle_status)
 
-    subparsers.add_parser(
+    version = subparsers.add_parser(
         "version",
         help="Show betterVRAMd version.",
-    ).set_defaults(
+    )
+    add_output_options(version, json_output=True)
+    version.set_defaults(
         handler=handle_version,
         requires_manager=False,
     )
@@ -39,5 +41,8 @@ def handle_status(
 def handle_version(args: argparse.Namespace) -> int:
     from vramd import __version__
 
-    print(__version__)
+    if getattr(args, "json", False):
+        emit({"version": __version__}, json_output=True)
+    else:
+        print(__version__)
     return 0
