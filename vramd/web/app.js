@@ -29,7 +29,7 @@
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
-  let selectedRequestDetailId = null;
+  const selectedRequestDetails = new Map();
   let configFieldInventory = null;
   let configFieldInventoryUnavailable = false;
   let latestStatus = {};
@@ -977,7 +977,7 @@
       }
 
       const details = addText(item, "details", "", "request-details");
-      details.open = selectedRequestDetailId === requestId;
+      details.open = selectedRequestDetails.get(listId) === requestId;
       addText(details, "summary", "Request details");
       const detailBody = addText(details, "div", "", "request-detail-body");
       const input = request.prompt || (Array.isArray(request.messages)
@@ -1035,9 +1035,9 @@
       if (!requestId) return;
 
       if (details.open) {
-        selectedRequestDetailId = null;
+        selectedRequestDetails.delete(listId);
       } else {
-        selectedRequestDetailId = requestId;
+        selectedRequestDetails.set(listId, requestId);
         list.querySelectorAll(".request-details[open]").forEach((other) => {
           if (other !== details) other.open = false;
         });
