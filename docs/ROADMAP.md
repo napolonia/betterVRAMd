@@ -216,8 +216,11 @@ Acceptance: users can tell what failed, why it likely failed, and what action to
   section. The inventory is fetched once and cached in the page; no extra
   polling requests are added.
 - The existing session-only PATCH allowlist and lifecycle guards are unchanged.
+- The advanced inventory is loaded separately from the dashboard's critical
+  status/resource/model/request refresh. An unavailable or malformed schema
+  response degrades only the advanced panel rather than marking the API offline.
 - Added API coverage for complete field coverage, editability classification,
-  and secret-path exclusion, plus a WebUI source regression test.
+  secret-path exclusion and defaults, plus WebUI source regression tests.
 - Remaining: local automated validation, browser verification, and a separate
   design for persistent configuration editing. This implementation does not
   write TOML files.
