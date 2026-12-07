@@ -1873,6 +1873,145 @@ class BetterVRAMdAPI:
             raise
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
+    def _prepare_streamed_conversation_turn(
+        self, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Validate and durably append the user message for a streamed turn."""
+        fields = {"conversation_id", "client_message_id", "conversation_content"}
+        supplied = fields.intersection(payload)
+        if not supplied:
+            return None
+        if supplied != fields:
+            raise ApiRequestError(
+                400,
+                "Persistent streamed turns require conversation_id, client_message_id, and conversation_content.",
+            )
+        conversation_id = payload.get("conversation_id")
+        client_message_id = payload.get("client_message_id")
+        content = payload.get("conversation_content")
+        if (
+            not isinstance(conversation_id, str)
+            or not conversation_id.strip()
+            or "/" in conversation_id
+        ):
+            raise ApiRequestError(400, "Invalid conversation ID.")
+        if (
+            not isinstance(client_message_id, str)
+            or not client_message_id.strip()
+            or len(client_message_id) > 128
+        ):
+            raise ApiRequestError(
+                400, "'client_message_id' must contain 1 to 128 characters."
+            )
+        database = getattr(self.manager, "conversation_database", None)
+        attachment_store = getattr(self.manager, "attachment_store", None)
+        if database is None or attachment_store is None:
+            raise ApiRequestError(
+                503, "Persistent conversations are not available in this API service."
+            )
+        try:
+            conversation = database.get_conversation(conversation_id)
+            _conversation_content_for_inference(
+                content,
+                conversation_id=conversation_id,
+                attachment_store=attachment_store,
+                image_state={"count": 0, "total_bytes": 0},
+            )
+            existing = next(
+                (
+                    message for message in conversation["messages"]
+                    if message["role"] == "user"
+                    and message["client_message_id"] == client_message_id
+                ),
+                None,
+            )
+            if existing is not None:
+                assistant_id = f"assistant-{client_message_id}"
+                if any(
+                    message["role"] == "assistant"
+                    and message["client_message_id"] == assistant_id
+                    for message in conversation["messages"]
+                ):
+                    raise ApiRequestError(
+                        409, "This conversation turn has already completed or failed."
+                    )
+                if existing["request_id"] is not None:
+                    raise ApiRequestError(
+                        409, "This conversation turn has already been submitted."
+                    )
+            user_message = database.append_message(
+                conversation_id,
+                "user",
+                content,
+                client_message_id=client_message_id,
+            )
+        except ApiRequestError:
+            raise
+        except ConversationNotFoundError as exc:
+            raise ApiRequestError(404, "Conversation not found.") from exc
+        except (ValueError, TypeError) as exc:
+            raise ApiRequestError(400, str(exc)) from exc
+        return {
+            "database": database,
+            "user_message": user_message,
+            "client_message_id": client_message_id,
+            "request_id": None,
+        }
+
+    @staticmethod
+    def _link_streamed_conversation_request(
+        turn: dict[str, Any] | None, request_id: int
+    ) -> None:
+        if turn is None:
+            return
+        turn["request_id"] = request_id
+        turn["database"].link_message_to_request(
+            turn["user_message"]["conversation_id"],
+            turn["user_message"]["id"],
+            request_id,
+        )
+
+    def _finish_streamed_conversation_turn(
+        self,
+        turn: dict[str, Any] | None,
+        *,
+        status: str,
+        result: Any = None,
+        error: str | None = None,
+    ) -> None:
+        if turn is None:
+            return
+        request_id = turn.get("request_id")
+        result_text = getattr(result, "text", "") if result is not None else ""
+        reasoning_text = (
+            getattr(result, "reasoning_text", "") if result is not None else ""
+        )
+        if status == "completed":
+            content: Any = (
+                {"text": result_text, "reasoning_content": reasoning_text}
+                if reasoning_text else result_text
+            )
+        else:
+            content = {
+                "status": status,
+                "error": error,
+                "partial_text": result_text,
+                "reasoning_content": reasoning_text,
+            }
+        try:
+            turn["database"].append_message(
+                turn["user_message"]["conversation_id"],
+                "assistant",
+                content,
+                request_id=request_id,
+                client_message_id=f"assistant-{turn['client_message_id']}",
+            )
+        except Exception:
+            logger.exception(
+                "Could not persist streamed conversation outcome (request_id=%s)",
+                request_id,
+            )
+
     def _reconcile_conversation_turns(self) -> None:
         """Resolve durable turns whose scheduler outcome was lost or not persisted."""
         # The API is also used with lightweight managers that do not enable
