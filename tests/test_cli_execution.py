@@ -37,12 +37,6 @@ def test_inference_execution_disables_console_logs_but_keeps_file_logging(monkey
             pass
 
     monkeypatch.setattr(execution, "load_config", lambda: Config())
-    monkeypatch.setattr(
-        execution,
-        "create_application",
-        lambda config: captured.setdefault("config", config) or App(),
-    )
-    # Avoid relying on truthiness of the fake application in the factory.
     monkeypatch.setattr(execution, "create_application", lambda config: (
         captured.setdefault("config", config),
         App(),
