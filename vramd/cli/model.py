@@ -2,22 +2,7 @@ import argparse
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import LifecycleReporter, add_output_options, emit
-
-
-def _gpu_policy(value: str):
-    if value in {"auto", "off", "max"}:
-        return value
-    try:
-        ratio = float(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            "GPU policy must be auto, off, max, or a ratio from 0 to 1."
-        ) from exc
-    if not 0.0 <= ratio <= 1.0:
-        raise argparse.ArgumentTypeError(
-            "GPU ratio must be between 0 and 1."
-        )
-    return ratio
+from vramd.cli.utils import parse_gpu_policy
 
 
 def register_commands(subparsers) -> None:
@@ -80,7 +65,7 @@ def register_commands(subparsers) -> None:
     load.add_argument(
         "--gpu",
         dest="gpu",
-        type=_gpu_policy,
+        type=parse_gpu_policy,
         default=None,
         help="GPU offload policy for this load: auto, off, max, or a ratio from 0 to 1.",
     )
