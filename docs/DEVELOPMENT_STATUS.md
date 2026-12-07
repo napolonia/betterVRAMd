@@ -599,8 +599,9 @@ Focused core/API/UI tests are added but have not yet been run locally.
   for per-worker placement, context and CPU thread settings. Numeric GPU ratios
   are parsed as numbers and validated by the placement selector.
 - Context overrides are included in resource estimation and worker launch
-  configuration. Retained workers preserve their original context/thread
-  settings and reject incompatible overrides until unloaded.
+  configuration. Retained workers preserve their original GPU policy,
+  context and thread settings across inference/wake cycles, and reject
+  incompatible context/thread overrides until unloaded.
 - Added CLI and lifecycle regression tests. Tests and compilation remain
   deferred to the consolidated validation session; no GPU or model operations
   were performed.
