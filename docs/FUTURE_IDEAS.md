@@ -121,7 +121,29 @@ The current multimodal sleep implementation destroys MTMD state and reloads the 
 
 This would require complete ownership discovery for projector weights, embedded audio-generation models, MTMD schedulers, compute buffers, streams, and per-sequence state. Do not simply extend main-model VMM enumeration or remove lifecycle guards without a complete transaction and tests.
 
-## 7. Promoted idea — safe retained wake preflight
+## 7. Bounded thinking budget with reserved answer capacity
+
+**Scope:** betterVRAMd and the llama.cpp inference contract  
+**Status:** Idea — recorded from user feedback; not yet approved for implementation
+
+Explore an optional per-request or per-model maximum budget for model-emitted thinking/reasoning, with an explicit reserve for the final answer.
+
+Desired behavior:
+- Bound the number of generated reasoning tokens independently of the overall context window.
+- Preserve a configurable minimum answer budget so reasoning cannot consume the entire generation allowance.
+- Stop or transition out of the thinking phase cleanly when its budget is reached, then allow final-answer generation where the model/template supports that distinction.
+- Keep the total context and max_tokens limits authoritative; the thinking cap must not increase the overall generation budget.
+- Expose the limit clearly in Chat and retain it with request metadata/history.
+
+Research questions:
+- Can the active chat template and llama.cpp response format enforce a separate reasoning budget, or would this require a two-phase generation strategy?
+- How can a transition to final answer be requested without relying on model-specific hidden tokens or unsafe prompt assumptions?
+- What should happen when a model emits no explicit reasoning channel or cannot switch thinking mode?
+- How should streaming, cancellation, token accounting and context trimming behave at the boundary?
+
+A token cap alone may simply truncate generation before an answer. Do not implement this as a naive max_tokens reduction; the design must preserve a path to the final answer.
+
+## 8. Promoted idea — safe retained wake preflight
 
 **Scope:** both  
 **Status:** Promoted to active architecture
@@ -130,7 +152,7 @@ Before restoring retained weights, check the complete model-weight plus context/
 
 This is no longer an exploratory feature. Its active contract is documented in the architecture and implementation status documents.
 
-## 8. Promoted idea — local-first WebUI experience
+## 9. Promoted idea — local-first WebUI experience
 
 **Scope:** betterVRAMd  
 **Status:** Promoted to approved project scope; implementation planned in phases
