@@ -20,6 +20,20 @@ Implemented source includes the persistent model registry, default-model selecti
 
 Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image inference after fresh load and repeated SLEEP/WAKE, Thinking separation, streaming, request cancellation, conversation restoration, and explicit unload. This does not imply every dashboard control or every failure path has live browser/hardware acceptance.
 
+## Priority 0 — Chat completion safety and conversation recovery
+
+**High priority; user-reported failure mode identified on 2026-12-07.** A conversation can become unusable when the model emits Thinking/reasoning but exhausts the available context/generation capacity before producing a final answer. The request is then treated as a failed inference, and the chat may refuse subsequent prompts. A newly created conversation can still infer successfully, indicating that this is not necessarily a global worker or queue outage. The exact backend termination/error classification still needs to be confirmed in logs and source.
+
+1. Reproduce and trace the reasoning-only/context-exhaustion path across llama.cpp streaming events, manager inference results, API persistence, and browser conversation state. Distinguish context exhaustion or generation-budget exhaustion from worker/runtime failure.
+2. Preserve emitted reasoning and any partial answer as an explicitly incomplete turn. Do not misrepresent the turn as a completed answer, but do not make the conversation itself terminal or unusable.
+3. Keep the composer available for a follow-up prompt after this recoverable incomplete turn. Ensure persisted conversation state and in-memory `chatHistory` agree after the failure.
+4. Prevent a reasoning-only failed turn from poisoning subsequent context. Define how incomplete assistant turns are represented, whether they are included in subsequent model context, and how context trimming accounts for them.
+5. Implement a bounded Thinking/reasoning budget with reserved final-answer capacity. The reasoning cap must not increase the total context or `max_tokens` allowance; where the model/template supports a distinct reasoning phase, reaching the cap must permit a clean transition to final-answer generation rather than merely truncating output.
+6. Define safe fallback behavior for models/templates without a separable reasoning channel. Do not rely on model-specific hidden tokens or assume every template can switch from Thinking to answer mode.
+7. Add regression coverage for streaming and non-streaming inference, context exhaustion during Thinking, partial reasoning persistence, retry/follow-up in the same conversation, cancellation, and models without explicit reasoning support.
+
+Acceptance: a context/budget-exhausted reasoning turn is reported as incomplete and recoverable, its conversation remains open to new prompts, and the model has a supported path to produce a final answer within the overall generation/context limits. Genuine worker/runtime failures remain clearly distinguishable and retain their existing recovery behavior.
+
 ## Priority 1 — Consolidated validation and WebUI acceptance
 
 **Implementation is substantially present.** The default-model live load/inference/SLEEP/WAKE/unload path passed on 2026-12-07. HTTP API/dashboard asset serving and real optional-pypdf parsing passed non-GPU acceptance on 2026-12-07. The user completed a manual browser pass on 2026-12-07: navigation, model listing, Library file management, Chat image attachment preview/removal, and normal-size layout were accepted. Composer editing enhancements, deeper conversation/streaming workflows, multimodal/projector failure injection, and remaining dashboard/hardware scenarios are still outstanding.
