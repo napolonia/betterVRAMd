@@ -577,12 +577,16 @@ class LifecycleController:
                         "unload it before changing its thread count."
                     )
             effective_context_size = (
-                getattr(worker_config, "context_size", context_size)
-                if worker is not None else context_size
+                context_size
+                if context_size is not None
+                else getattr(worker_config, "context_size", None)
+                if worker is not None else None
             )
             effective_threads = (
-                getattr(worker_config, "threads", threads)
-                if worker is not None else threads
+                threads
+                if threads is not None
+                else getattr(worker_config, "threads", None)
+                if worker is not None else None
             )
 
             # The manager normally performs this before taking its resource
