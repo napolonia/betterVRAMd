@@ -1172,3 +1172,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Monitoring now lists each retained worker by registered model name, lifecycle state, process-running/tracked status, sleeping state, and quarantine status.
 - The worker summary now includes the configured retained-sleeping-worker limit, so the pool count has operational context.
 - Added regression assertions for the new fields and status rendering. Validation and browser acceptance remain pending; no model/GPU work was performed.
+
+
+## 2026-12-07 — Keep Settings stable during background polling
+
+- Background dashboard refresh continues to update live operational and monitoring data every five seconds, but it no longer rebuilds the advanced Settings editor after its initial successful render.
+- Explicit advanced-setting save/reset operations remain responsible for refreshing the configuration inventory. Regular Settings form edits continue to be protected by the existing dirty-state guard.
+- Added a source regression test to ensure the periodic refresh path cannot repeatedly recreate advanced editor controls. Tests and browser acceptance for this change remain pending.
