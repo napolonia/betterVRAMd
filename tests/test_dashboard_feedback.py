@@ -531,3 +531,20 @@ def test_monitoring_refresh_keeps_successful_sections_when_an_endpoint_fails():
     assert 'id="monitoring-refresh-status"' in html
     assert 'id="monitoring-refresh"' in html
     assert 'addEventListener("click", () => refresh())' in app
+
+
+
+def test_dashboard_model_load_unload_and_recovery_failures_keep_actionable_details():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "function renderModelLifecycleError(name, action, error)" in app
+    assert '"MODEL LOAD FAILED"' in app
+    assert '"MODEL UNLOAD FAILED"' in app
+    assert '"WORKER RECOVERY FAILED"' in app
+    assert "The model remains registered. Check its current worker state before retrying" in app
+    assert "The registration is preserved. Refresh the Models view to check whether cleanup is still required" in app
+    assert 'renderModelLifecycleError(name, action, error);' in app
+    assert 'renderModelLifecycleError(latestStatus.active_model, "recover", actionError);' in app
+    assert 'renderModelLifecycleError(name, "unload", actionError);' in app
