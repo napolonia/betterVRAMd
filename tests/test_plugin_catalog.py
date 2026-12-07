@@ -143,3 +143,25 @@ def test_catalog_storage_directory_is_restricted_to_owner(tmp_path: Path):
     })
 
     assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+
+
+def test_catalog_rejects_symlinked_storage_directory(tmp_path: Path):
+    real_directory = tmp_path / "real"
+    real_directory.mkdir()
+    catalog_directory = tmp_path / "catalog-link"
+    try:
+        catalog_directory.symlink_to(real_directory, target_is_directory=True)
+    except (NotImplementedError, OSError):
+        pytest.skip("Symbolic links are unavailable on this platform")
+
+    catalog = PluginCatalog(catalog_directory / "plugins.json")
+    with pytest.raises(PluginCatalogError, match="real directory"):
+        catalog.list_plugins()
+    with pytest.raises(PluginCatalogError, match="real directory"):
+        catalog.add_plugin({
+            "id": "sample",
+            "name": "Sample",
+            "description": "",
+            "requested_permissions": [],
+        })
+    assert list(real_directory.iterdir()) == []
