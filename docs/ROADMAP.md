@@ -140,12 +140,12 @@ The WebUI is a local-first, single-user AI workspace centred on Chat. Chat is th
 - **Monitoring:** detailed system RAM/VRAM, GPU telemetry, worker state, and scheduler/request diagnostics.
 - **Settings:** application/inference configuration and API access.
 - **Tools / Plugins:** a future permissioned catalog and configuration surface. Do not present nonfunctional integrations as executable.
-- **Library:** a future local file registration/browsing and attachment surface with explicit type, size, retention, and deletion policy.
+- **Library:** local file registration/browsing is implemented; explicit TXT/Markdown attachment to chat is now implemented with bounded context and durable conversation snapshots. PDF text extraction and retrieval/indexing remain separate capabilities.
 
 **Implementation sequence:**
 1. **Chat-first application shell — source implemented and focused automated tests passed:** replaced horizontal navigation with a persistent left sidebar; moved the tagline and concise API/app/model/queue status into the top bar; made Chat the default primary workspace; retained Models, Monitoring, and Settings as workspace destinations; added clearly labelled future-state Tools/Plugins and Library placeholders; wired New chat to the guarded in-memory reset; added desktop collapse and a mobile drawer. On 2026-12-06, `tests/test_dashboard_feedback.py`, `tests/test_model_registry_persistence.py`, and `tests/test_api_server.py` passed together: **137 passed in 50.77s**; `node --check vramd/web/app.js` also passed. Browser acceptance remains pending. Preserve existing controls and API/inference semantics.
 2. **Persistent conversation management — backend and browser integration implemented; automated backend validation passed, browser acceptance pending:** SQLite conversation and managed-image storage, CRUD, idempotent turns, startup reconciliation, managed attachment upload/read/delete, multimodal attachment resolution across current and prior turns, and persistent chat-completions integration are implemented. The browser lazily creates conversations, persists streamed text and non-streaming image turns, restores saved text and managed images, and supports sidebar selection, rename, and deletion. User messages are stored before inference; assistant completion/failure/cancellation outcomes are persisted; duplicate client message IDs are rejected to prevent replay. On 2026-12-07, the user ran `tests/test_conversation_api.py`, `tests/test_api_server.py`, and `tests/test_conversation_attachments.py`: **158 passed in 78.41s**; `node --check vramd/web/app.js` passed. The preceding run also passed `compileall` and Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) tests. An upload-response field mismatch was found and corrected in both the test and browser composer (`attachment_id`). Remaining: browser-level acceptance of new/multi-turn conversations, refresh/reopen, rename/delete, image upload/restore, and failed/cancelled turns. Conversation history remains independent of scheduler/request diagnostics.
-3. **Library foundation:** local file registration/browsing, attachment to conversations, explicit type/size limits, retention and deletion behavior. Retrieval/indexing is a separate capability and must not be implied by file upload.
+3. **Library foundation — local registration/browsing and explicit TXT/Markdown chat attachment implemented; automated validation pending:** local file registration/browsing, bounded explicit attachment to conversations, durable text snapshots, and deletion-safe conversation history are implemented. The first attachment slice supports up to four TXT/Markdown documents and 128 KiB combined per request. PDF text extraction, indexing, embeddings and automatic retrieval remain separate capabilities and must not be implied by file upload.
 4. **Tools/plugins foundation:** permissioned catalog and configuration, followed by a separately designed model-to-tool execution contract with resource scheduling, SLEEP/WAKE coordination, cancellation, timeouts, and provenance.
 5. **Polish:** accessible keyboard navigation, responsive sidebar behavior, and consistent loading/empty/error states.
 
@@ -352,18 +352,24 @@ Do not merge scheduler history into the conversation database or remove existing
 - Added API operations to upload, list, inspect metadata, retrieve verified
   original bytes, and delete documents.
 - Added a browser workspace for upload, listing, TXT/Markdown preview,
-  download and deletion.
-- Documents are not parsed, indexed, embedded, retrieved or sent to inference.
-  These remain separate future capabilities with their own permission and
-  context-management design.
+  download and deletion, plus an explicit chat-composer picker for TXT/Markdown.
+- Chat attachments are limited to four documents and 128 KiB combined. The API
+  verifies each reference, labels document text as untrusted context, and stores
+  verified text snapshots in conversation messages so Library deletion does not
+  break prior chats. Client-supplied snapshots are rejected.
+- Documents are not automatically parsed, indexed, embedded or retrieved.
+  PDF text extraction and automatic retrieval remain separate future
+  capabilities with their own permission and context-management design.
 
-**Next acceptance batch:** validate the latest frontend concurrency guard with
-`tests/test_library.py`, `compileall`, and `node --check vramd/web/app.js`, then
-include the broader conversation/API regression suites and configuration
-validation in the consolidated non-model test run. Browser acceptance should
-cover multi-file partial failure/retry, refresh during Load more, upload, preview,
+**Next acceptance batch:** run `tests/test_library.py`, the conversation/API
+regression suites, `compileall`, `node --check vramd/web/app.js`, and the Node
+request-history/streaming/Markdown suites. Browser acceptance should cover
+multi-file partial failure/retry, refresh during Load more, upload, preview,
 download, delete, rejected file types/oversized files, pagination beyond 50
-files, and authenticated access. No model loading or GPU inference is needed.
+files, authenticated access, selecting/removing Library documents in the chat
+composer, text and document mixed turns, reload/restore, and continuing a
+conversation after its source Library file is deleted. No model loading or GPU
+inference is needed.
 
 
 ### Persistent configuration management
