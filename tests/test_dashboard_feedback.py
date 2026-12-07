@@ -104,14 +104,17 @@ def test_monitoring_request_details_remain_selected_across_background_refreshes(
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
 
-    assert "let selectedRequestDetailId = null;" in app
+    assert "const selectedRequestDetails = new Map();" in app
     assert 'item.dataset.requestId = requestId;' in app
-    assert "details.open = selectedRequestDetailId === requestId;" in app
+    assert "details.open = selectedRequestDetails.get(listId) === requestId;" in app
     assert 'summary.parentElement' in app
-    assert 'selectedRequestDetailId = requestId;' in app
-    assert 'selectedRequestDetailId = null;' in app
+    assert 'selectedRequestDetails.set(listId, requestId);' in app
+    assert 'selectedRequestDetails.delete(listId);' in app
     assert 'querySelectorAll(".request-details[open]")' in app
     assert "renderRequests(requestRows);" in app
+    assert 'renderRequests(visible, "queue-drawer-list", "queue-drawer-count");' in app
+    assert 'bindRequestList("requests-list");' in app
+    assert 'bindRequestList("queue-drawer-list");' in app
 
 
 def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_output():
