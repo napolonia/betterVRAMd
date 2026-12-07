@@ -1610,8 +1610,8 @@
   }
 
   async function loadSavedConversation(conversationId) {
-    if (chatRequestInProgress || imageReadInProgress) {
-      notice("Wait for the active chat operation to finish before changing conversations.");
+    if (chatRequestInProgress || imageReadInProgress || libraryReadInProgress) {
+      notice("Wait for the active chat operation or attachment read to finish before changing conversations.");
       return;
     }
     const loadSequence = ++conversationLoadSequence;
