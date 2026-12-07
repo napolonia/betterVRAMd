@@ -144,3 +144,60 @@ def test_auto_cpu_fallback_explains_why_gpu_placement_was_rejected():
         and "effective budget" in warning
         for warning in estimate.warnings
     )
+
+
+def test_max_gpu_policy_can_explicitly_overcommit_the_vram_budget():
+    budget = make_budget()
+    budget.allocatable_vram_mb = 0.0001
+    selector = ModelLayerSelector(
+        estimator=ModelMemoryEstimator(context_size=512)
+    )
+
+    estimate = selector.select(
+        make_small_model_metadata(),
+        budget,
+        gpu="max",
+        allow_gpu_overcommit=True,
+    )
+
+    assert estimate.gpu_layers == estimate.total_layers
+    assert estimate.feasible is True
+    assert estimate.estimated_vram_mb > budget.allocatable_vram_mb
+    assert estimate.available_vram_mb == budget.allocatable_vram_mb
+    assert any("GPU budget overcommit is enabled" in warning for warning in estimate.warnings)
+
+
+def test_gpu_overcommit_does_not_bypass_missing_gpu_telemetry():
+    budget = make_budget()
+    budget.total_vram_mb = 0
+    budget.available_vram_mb = 0
+    budget.allocatable_vram_mb = 0
+    budget.gpu_allowed = False
+    selector = ModelLayerSelector(
+        estimator=ModelMemoryEstimator(context_size=512)
+    )
+
+    with pytest.raises(RuntimeError, match="GPU policy 'max' requested"):
+        selector.select(
+            make_small_model_metadata(),
+            budget,
+            gpu="max",
+            allow_gpu_overcommit=True,
+        )
+
+
+def test_gpu_overcommit_does_not_bypass_ram_budget():
+    budget = make_budget()
+    budget.allocatable_vram_mb = 0.0001
+    budget.allocatable_ram_mb = 0
+    selector = ModelLayerSelector(
+        estimator=ModelMemoryEstimator(context_size=512)
+    )
+
+    with pytest.raises(RuntimeError, match="effective budget"):
+        selector.select(
+            make_small_model_metadata(),
+            budget,
+            gpu="max",
+            allow_gpu_overcommit=True,
+        )
