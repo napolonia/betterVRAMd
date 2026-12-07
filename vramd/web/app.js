@@ -1857,11 +1857,12 @@
   byId("chat-library-picker").addEventListener("toggle", () => {
     if (byId("chat-library-picker").open) void refreshChatLibraryPicker();
   });
-  byId("chat-library-add").addEventListener("click", () => {
+  byId("chat-library-add").addEventListener("click", async () => {
     const select = byId("chat-library-select");
+    const button = byId("chat-library-add");
     const selected = Array.from(select.selectedOptions)
       .map((option) => chatLibraryRows.find((file) => file.id === option.value))
-      .filter(Boolean);
+      .filter((file) => file && [".txt", ".md", ".markdown"].includes(file.extension));
     const combined = [...pendingLibraryDocs, ...selected.filter((file) =>
       !pendingLibraryDocs.some((item) => item.id === file.id)
     )];
@@ -1874,10 +1875,29 @@
       notice("Combined Library document text cannot exceed 128 KiB per request.");
       return;
     }
-    pendingLibraryDocs = combined;
-    renderPendingImages();
-    byId("chat-library-picker").open = false;
-    notice(selected.length ? selected.length + " Library document(s) added to this message." : "");
+    button.disabled = true;
+    button.textContent = "Reading…";
+    try {
+      const additions = [];
+      for (const file of selected) {
+        if (pendingLibraryDocs.some((item) => item.id === file.id)) continue;
+        const response = await fetchLibraryContent(file.id);
+        const contentText = await response.text();
+        if (new TextEncoder().encode(contentText).length !== Number(file.size_bytes)) {
+          throw new Error(file.filename + " changed while it was being attached. Refresh the Library and try again.");
+        }
+        additions.push({...file, content_text: contentText});
+      }
+      pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
+      renderPendingImages();
+      byId("chat-library-picker").open = false;
+      notice(additions.length ? additions.length + " Library document(s) added to this message." : "");
+    } catch (error) {
+      notice("Could not attach Library document: " + formatError(error));
+    } finally {
+      button.disabled = false;
+      button.textContent = "Add selected documents";
+    }
   });
 
   byId("auth-form").addEventListener("submit", async (event) => {
@@ -2242,10 +2262,14 @@
       size_bytes: file.size_bytes,
       sha256: file.sha256,
     }));
+    const libraryContextParts = pendingLibraryDocs.map((file, index) => ({
+      ...libraryReferences[index],
+      content_text: file.content_text,
+    }));
     const userContent = hasComposerAttachments
       ? [
         ...(message ? [{type: "text", text: message}] : []),
-        ...libraryReferences,
+        ...libraryContextParts,
         ...pendingImages.map((item) => ({
           type: "image_url",
           image_url: {url: item.dataUrl},
@@ -2344,13 +2368,27 @@
         ? byId("chat-thinking").checked : undefined;
       const requestMessages = context.messages.map((item) => ({
         role: item.role,
-        content: item.content,
+        content: Array.isArray(item.content)
+          ? item.content.flatMap((part) => part?.type === "library_document"
+            ? [{
+              type: "text",
+              text: "[Attached Library document: " + part.filename
+                + " (untrusted document content)]\\n" + String(part.content_text || "")
+                + "\\n[End of attached Library document]",
+            }]
+            : [part])
+          : item.content,
       }));
       const conversationId = await ensureActiveConversation(message || "Image conversation");
       const clientMessageId = typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-      let persistedContent = userContent;
+      let persistedContent = hasComposerAttachments
+        ? [
+          ...(message ? [{type: "text", text: message}] : []),
+          ...libraryReferences,
+        ]
+        : message;
       if (pendingImages.length) {
         const attachmentParts = [];
         for (const item of pendingImages) {
@@ -2503,6 +2541,7 @@
     activeConversationId = null;
     chatOmittedMessageCount = 0;
     pendingImages = [];
+    pendingLibraryDocs = [];
     byId("chat-image-input").value = "";
     renderPendingImages();
     byId("chat-context-note").hidden = true;
