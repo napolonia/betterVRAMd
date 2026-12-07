@@ -664,3 +664,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   disconnects while the initial stream event is being written, the API now
   persists a cancelled outcome against the pending claim instead of leaving a
   claimed turn blocked until the next application restart.
+
+
+## 2026-12-07 — Add actionable Library operation errors
+
+- Added operation-specific API error codes for Library listing, reading,
+  uploading and deletion failures. Storage details remain in server logs and
+  are not exposed in public error messages.
+- Added matching shared browser guidance and API/Node regression coverage.
+- This extends the existing centralized error contract to the new Library
+  workspace. Local validation remains pending.
