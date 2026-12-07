@@ -1072,6 +1072,7 @@
     }
 
     chatHistory = messages;
+    activeConversationId = null;
     chatOmittedMessageCount = 0;
     pendingImages = [];
     byId("chat-image-input").value = "";
@@ -1093,6 +1094,7 @@
       appendMessage(message.role, message.content, message.thinking, message.interruption);
     }
     updateThinkingControl();
+    renderConversationHistory();
     byId("chat-input").focus();
     notice(modelAvailable
       ? "Restored conversation from request #" + request.request_id + ". Add a message to continue."
