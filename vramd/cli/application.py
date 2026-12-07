@@ -1,6 +1,7 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
+from vramd.cli.output import emit
 
 
 def register_commands(subparsers) -> None:
@@ -23,7 +24,11 @@ def handle_status(
     manager=None,
 ) -> int:
     def operation(app):
-        print(app.get_status())
+        emit(
+            app.get_status(),
+            title="betterVRAMd status",
+            json_output=getattr(args, "json", False),
+        )
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
