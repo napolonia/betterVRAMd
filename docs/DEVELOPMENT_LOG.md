@@ -1148,3 +1148,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The isolated browser test server was stopped after acceptance. No model load, inference, or persistent Settings edit occurred.
 - Recorded a Chat composer enhancement request: automatic Markdown ordered/unordered list continuation while editing. Current composer is a native textarea; markdown-it is a message renderer, not an editor. Current Enter submits and Shift+Enter inserts a newline.
 - Recorded that user-facing Tools/Plugins registration/discovery/onboarding and supported integration types are not yet designed. Current catalog descriptors and permission grants remain non-executable; no plugin code or external service is activated.
+
+## 2026-12-07 — Monitoring runtime lifecycle overview
+
+- Added a dedicated Monitoring overview for manager state, active and default model, retained/awake/sleeping/quarantined worker counts, and lifecycle errors.
+- Kept worker lifecycle details separate from the existing device-wide RAM/VRAM meters and request history to avoid conflating model worker state with telemetry or scheduler history.
+- Added a dashboard regression test for the new markup and status-to-view bindings. The test has not yet been run; browser acceptance is also pending.
