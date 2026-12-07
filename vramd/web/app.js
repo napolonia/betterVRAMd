@@ -24,6 +24,7 @@
   let requestTotal = 0;
   let selectedRequestDetailId = null;
   let configFieldInventory = null;
+  let configFieldInventoryUnavailable = false;
   let latestStatus = {};
   let modelActionInProgress = false;
   let chatContextSize = 2048;
@@ -902,6 +903,15 @@
   function renderAdvancedConfig(config, inventory) {
     const container = byId("config-advanced-list");
     container.replaceChildren();
+    if (configFieldInventoryUnavailable) {
+      addText(
+        container,
+        "p",
+        "The advanced configuration inventory is unavailable. The regular Settings controls remain usable; reload the page to retry the inventory.",
+        "muted compact"
+      );
+      return;
+    }
     const groups = new Map();
     for (const field of inventory || []) {
       if (field.editable) continue;
@@ -1258,11 +1268,26 @@
     panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  async function loadConfigFieldInventory() {
+    if (configFieldInventory !== null) return configFieldInventory;
+    try {
+      const result = await api("/v1/config/schema");
+      if (!Array.isArray(result.data)) {
+        throw new Error("The configuration schema response is invalid.");
+      }
+      configFieldInventory = result.data;
+    } catch {
+      configFieldInventory = [];
+      configFieldInventoryUnavailable = true;
+    }
+    return configFieldInventory;
+  }
+
   async function refresh(forceConfig = false) {
     if (refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
     try {
-      const [status, resources, budget, models, queue, requests, config, configSchema] = await Promise.all([
+      const [status, resources, budget, models, queue, requests, config] = await Promise.all([
         api("/v1/status"),
         api("/v1/resources"),
         api("/v1/resource-budget"),
@@ -1270,13 +1295,8 @@
         api("/v1/queue"),
         api("/v1/requests"),
         api("/v1/config"),
-        configFieldInventory
-          ? Promise.resolve(configFieldInventory)
-          : api("/v1/config/schema").then((result) => {
-              configFieldInventory = result.data || [];
-              return configFieldInventory;
-            }),
       ]);
+      const configSchema = await loadConfigFieldInventory();
       latestStatus = status;
       chatContextSize = Math.max(512, number(config.context_size) || 2048);
       renderStatus(status);
