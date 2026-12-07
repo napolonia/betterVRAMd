@@ -1,3 +1,10 @@
+## 2026-12-07 — Interactive CLI shell history and completion
+
+- Added optional `readline` integration for interactive shell sessions, with persistent history and completion based on argparse's registered commands, subcommands, and options.
+- History is stored under `$XDG_STATE_HOME/bettervramd/shell_history` or `~/.local/state/bettervramd/shell_history`; directory and file permissions are restricted where supported.
+- Non-TTY sessions and platforms without `readline` retain the standard `input()` behavior without history setup.
+- Added tests for XDG/default history-path selection and non-TTY fallback. Tests have not been executed and remain part of the consolidated validation session.
+
 ## 2026-12-07 — Narrow-terminal CLI tables
 
 - Added terminal-width-aware truncation to the shared ASCII table renderer. Interactive terminal output shortens oversized cell values to fit the detected width; redirected output keeps complete values for logs and scripts.
