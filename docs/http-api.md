@@ -360,3 +360,14 @@ signals and joins any thread that did start, clears partial server state, and
 re-raises the original startup exception. The same API instance can then be
 started again after the failure is resolved.
 
+
+### Configuration inventory
+
+- `GET /v1/config/schema` returns the non-secret configuration field inventory,
+  grouped by TOML section and labelled with its editability disposition.
+- Runtime-editable fields are marked `session_only`; other user-managed fields
+  are marked `restart_required`; application-owned fields are marked
+  `internal`.
+- Credential file paths are excluded from the inventory. This endpoint does
+  not expose secret contents and does not change configuration.
+
