@@ -1475,6 +1475,8 @@
       for (const part of content) {
         if (part?.type === "text") {
           addText(contentNode, "span", part.text, "chat-message-text-part");
+        } else if (part?.type === "library_document" && typeof part.filename === "string") {
+          addText(contentNode, "span", "Attached Library document: " + part.filename, "chat-library-message-attachment");
         } else if (
           part?.type === "image_url"
           && typeof part.image_url?.url === "string"
@@ -1540,6 +1542,8 @@
           conversationId, part.attachment_id
         );
         parts.push({type: "image_url", image_url: {url: dataUrl}});
+      } else if (part?.type === "library_document" && typeof part.library_file_id === "string") {
+        parts.push(part);
       }
     }
     return parts;
@@ -2288,6 +2292,8 @@
     modelPicker.disabled = true;
     clearButton.disabled = true;
     imageInput.disabled = true;
+    byId("chat-library-select").disabled = true;
+    byId("chat-library-add").disabled = true;
     byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
       button.disabled = true;
     });
@@ -2464,6 +2470,7 @@
       modelPicker.disabled = false;
       clearButton.disabled = false;
       imageInput.disabled = false;
+      byId("chat-library-select").disabled = false;
       byId("chat-library-add").disabled = false;
       byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
         button.disabled = false;
