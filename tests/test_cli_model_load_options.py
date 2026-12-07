@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 import json
-import io
 
 import pytest
 
@@ -81,8 +80,7 @@ class ModelSelectionManager:
 
 
 def test_ambiguous_model_prefix_prompts_and_returns_selected_model(monkeypatch, capsys):
-    monkeypatch.setattr("vramd.cli.model.sys.stdin", io.StringIO(""))
-    monkeypatch.setattr("vramd.cli.model.sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("vramd.cli.model.sys.stdin", SimpleNamespace(isatty=lambda: True))
     answers = iter(["2"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     args = SimpleNamespace(json=False)
