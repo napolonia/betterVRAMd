@@ -4,8 +4,6 @@ This document describes the committed defaults in `config/default.toml` and the 
 
 The TOML file is the default configuration source. Environment variables override TOML values. Runtime session configuration updates are a separate mechanism: they are allowlisted, validated, require an idle lifecycle, and are not written back to the TOML file.
 
-> The local Commander checkout currently has an uncommitted change setting `api.enabled = true`. The committed feature-branch default remains `false` until that local change is reconciled and committed.
-
 ## Configuration loading
 
 - Default file: `config/default.toml`.
