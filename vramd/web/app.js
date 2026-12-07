@@ -319,41 +319,64 @@
       notice("Choose at least one document to add.");
       return;
     }
+
+    const types = {
+      txt: "text/plain", md: "text/markdown",
+      markdown: "text/markdown", pdf: "application/pdf",
+    };
+    const uploads = [];
+    for (const file of files) {
+      if (!file.size || file.size > 10 * 1024 * 1024) {
+        notice(file.name + " must be between 1 byte and 10 MiB. No files were uploaded.");
+        return;
+      }
+      const extension = file.name.split(".").pop().toLowerCase();
+      const mimeType = types[extension];
+      if (!mimeType) {
+        notice(file.name + " is not a supported TXT, Markdown or PDF file. No files were uploaded.");
+        return;
+      }
+      uploads.push({file, mimeType});
+    }
+
     const button = byId("library-upload");
     button.disabled = true;
     button.textContent = "Adding…";
     let added = 0;
+    const failures = [];
     try {
-      for (const file of files) {
-        if (!file.size || file.size > 10 * 1024 * 1024) {
-          throw new Error(file.name + " must be between 1 byte and 10 MiB.");
+      for (const {file, mimeType} of uploads) {
+        try {
+          const dataUrl = await readLibraryFile(file);
+          const separator = dataUrl.indexOf(",");
+          if (separator < 0) throw new Error("Could not encode the file.");
+          await api("/v1/library", {
+            method: "POST",
+            body: JSON.stringify({
+              filename: file.name,
+              mime_type: mimeType,
+              data_base64: dataUrl.slice(separator + 1),
+            }),
+          });
+          added += 1;
+        } catch (error) {
+          failures.push(file.name + ": " + formatError(error));
         }
-        const extension = file.name.split(".").pop().toLowerCase();
-        const types = {
-          txt: "text/plain", md: "text/markdown",
-          markdown: "text/markdown", pdf: "application/pdf",
-        };
-        const mimeType = types[extension];
-        if (!mimeType) throw new Error(file.name + " is not a supported TXT, Markdown or PDF file.");
-        const dataUrl = await readLibraryFile(file);
-        const separator = dataUrl.indexOf(",");
-        if (separator < 0) throw new Error("Could not encode " + file.name + ".");
-        await api("/v1/library", {
-          method: "POST",
-          body: JSON.stringify({
-            filename: file.name,
-            mime_type: mimeType,
-            data_base64: dataUrl.slice(separator + 1),
-          }),
-        });
-        added += 1;
       }
+
+      // Clear the selection after the attempt so retrying cannot silently
+      // upload already-successful files a second time.
       input.value = "";
-      notice(added + " document" + (added === 1 ? "" : "s") + " added to the Library.");
       await refreshLibrary();
-    } catch (error) {
-      notice("Library upload stopped after " + added + " file(s): " + formatError(error));
-      await refreshLibrary();
+      if (failures.length) {
+        notice(
+          added + " document(s) added; " + failures.length
+          + " failed. Reselect only the failed files to retry. "
+          + failures.join(" | ")
+        );
+      } else {
+        notice(added + " document" + (added === 1 ? "" : "s") + " added to the Library.");
+      }
     } finally {
       button.disabled = false;
       button.textContent = "Add to Library";
