@@ -831,6 +831,11 @@ class BetterVRAMdAPI:
                     "model": response_model,
                     "choices": [first_choice],
                 }):
+                    owner._finish_persistent_conversation_turn(
+                        conversation_turn,
+                        status="cancelled",
+                        error="The client disconnected before inference started.",
+                    )
                     return
 
                 def emit_token(token: str) -> None:
