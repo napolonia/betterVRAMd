@@ -393,3 +393,34 @@ inference is needed.
 - **Remaining acceptance:** run the focused core/API/dashboard tests, verify
   persistent save/reset across an application restart, and exercise the
   Settings controls in the browser. Local validation is pending.
+
+
+## Priority 9 — First-class ASCII-oriented CLI experience
+
+**Planned; CLI baseline exists and has passed functional lifecycle checks, but presentation and interface consistency have not received a dedicated acceptance pass.** The CLI is a first-class product interface alongside the WebUI, not merely a backend launcher or a test harness. Both interfaces must expose the same supported backend capabilities while using interaction patterns appropriate to terminals and browsers.
+
+### Goals
+
+- Give command output a deliberate, traditional terminal feel: clear section headings, separators, aligned tables, compact status panels, and readable multi-line summaries instead of unstructured Python values or isolated one-line responses.
+- Present application, GPU/VRAM, model registry, active/retained worker, lifecycle, scheduler, and request information in consistent layouts where relevant.
+- Make long-running operations understandable with truthful stage/progress feedback for model registration, inspection, loading, WAKE, SLEEP, unload, and inference. Never invent percentage progress when the backend cannot report it.
+- Improve command discoverability, help text, argument consistency, validation messages, actionable errors, and exit-code behavior across `status`, `model`, `chat`, `run`, `shell`, and `config`.
+- Keep interactive shell output and prompts consistent with standalone commands; handle EOF, Ctrl-C, malformed input, and command failures predictably.
+- Preserve automation and piping: provide stable machine-readable JSON output where appropriate, quiet/non-interactive operation, predictable exit codes, and clean stdout/stderr separation. Human-readable formatting must not break scripts.
+- Respect terminal capabilities: optional color, a plain-text/no-color mode, no spinners or terminal control sequences when stdout is not a TTY, and sensible behavior in narrow terminals.
+
+### Rendering-library decision
+
+Start with a small dependency evaluation rather than building a rendering framework. Evaluate **Rich** first for terminal tables, panels, columns, progress indicators, and markup; confirm Python-version compatibility, maintenance, licensing, installation footprint, and non-TTY behavior against the project's supported environments. Keep the existing argparse command architecture. Do not adopt **Textual** for this phase: a full-screen application framework is not required for a command-driven CLI and would materially change the interaction model. Consider a focused prompt/history library only if shell requirements cannot be met cleanly with the standard library. If Rich does not justify its dependency cost, implement a small standard-library formatter with the same output contracts.
+
+### Implementation sequence
+
+1. Inventory every CLI command, output path, lifecycle transition, and existing test. Record current behavior and identify outputs that are unsuitable for human reading or scripting.
+2. Define shared output primitives and contracts: status panels, tables, notices, progress/stage reporting, JSON serialization, no-color/plain mode, TTY detection, and stdout/stderr policy. Keep business logic out of renderers.
+3. Modernize `status` and model registry/inspection/load/unload commands first, using real backend state and consistent ASCII-friendly layouts.
+4. Modernize `chat` and `run` output, including streaming, reasoning/final separation, cancellation, errors, and lifecycle feedback without changing inference semantics.
+5. Improve `shell`, `config`, global help, subcommand help, completion/discoverability, and command consistency.
+6. Add regression tests for human output, JSON output, no-color and non-TTY behavior, exit codes, errors, and shell interaction. Keep machine-readable output stable and documented.
+7. Complete a CLI acceptance pass covering all commands, default-model behavior, model lifecycle, retained sleeping workers, queue/cancellation, configuration, and piping/redirection. Run the full Python suite and compare CLI capabilities with the WebUI/backend contract.
+
+**Acceptance criteria:** CLI commands communicate state clearly without dumping raw internal objects; model lifecycle stages are accurate; output remains readable in a basic terminal; JSON and quiet modes are script-safe; non-TTY output contains no terminal control sequences; help and errors consistently guide users; and all existing CLI behavior, including default-model chat and explicit load/unload, remains functional.
