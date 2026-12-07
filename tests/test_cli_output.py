@@ -150,5 +150,5 @@ def test_quiet_inference_stream_keeps_channel_labels_without_decoration():
     output.on_event("content", "Final answer")
     output.finish()
 
-    assert stream.getvalue() == "Reasoning:\\nReasoning text\\nResponse:\\nFinal answer\\n"
+    assert stream.getvalue() == "Reasoning:\nReasoning text\nResponse:\nFinal answer\n"
     assert "----" not in stream.getvalue()
