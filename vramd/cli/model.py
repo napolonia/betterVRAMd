@@ -78,12 +78,12 @@ def register_commands(subparsers) -> None:
 
     unload = commands.add_parser(
         "unload",
-        help="Release a model's resources but keep it registered.",
+        help="Release model resources but keep models registered.",
     )
     unload.add_argument(
         "name",
         nargs="?",
-        help="Model to unload (defaults to the active model).",
+        help="Model name, 'all' to release every model resource, or omit for the active model.",
     )
     add_output_options(unload, json_output=True)
     unload.set_defaults(handler=handle_unload)
@@ -193,8 +193,17 @@ def handle_default(args, manager=None) -> int:
 
 def handle_unload(args, manager=None) -> int:
     def operation(app):
-        unloaded = app.unload_model(args.name)
-        if unloaded is None:
+        # The lifecycle API treats None as releasing all tracked workers and
+        # mappings. Expose that behavior explicitly as the "all" CLI target.
+        unload_all = args.name == "all"
+        unloaded = app.unload_model(None if unload_all else args.name)
+        if unload_all:
+            emit(
+                {"scope": "all", "resources_released": True},
+                title="Model unload",
+                json_output=getattr(args, "json", False),
+            )
+        elif unloaded is None:
             if args.name:
                 emit({"model": args.name, "resources_released": False}, title="Model unload", json_output=getattr(args, "json", False))
             else:
