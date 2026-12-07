@@ -442,7 +442,12 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
   silently showing only the first 200 documents. The Load more control follows the
   API's total/has-more metadata; manual refresh, upload and deletion restart at page one.
 - Added HTTP regression coverage for offset/limit pagination metadata and invalid bounds.
-- Focused local validation is pending. No model load, inference or GPU operation is involved.
+- Batch upload now validates the complete selection before sending any files, then
+  attempts each valid file independently. One server/read failure no longer prevents
+  later files from uploading; the selection is cleared after the attempt and failed
+  filenames are reported so retrying cannot accidentally duplicate successful uploads.
+- Focused validation of the latest browser upload change is pending. No model load,
+  inference or GPU operation is involved.
 
 
 ### Configuration inventory default handling — 2026-12-07
