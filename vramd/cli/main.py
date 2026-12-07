@@ -51,6 +51,15 @@ def add_debug_options_to_leaf_parsers(
             help="Suppress banners and lifecycle progress; keep results and errors.",
         )
 
+def _set_help_parser_defaults(parser: argparse.ArgumentParser) -> None:
+    """Remember the most specific parser when a command has no handler."""
+    parser.set_defaults(_help_parser=parser)
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for child_parser in action.choices.values():
+                _set_help_parser_defaults(child_parser)
+
+
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vramd",
@@ -65,6 +74,7 @@ def create_parser() -> argparse.ArgumentParser:
 
     register_commands(subparsers)
     add_debug_options_to_leaf_parsers(parser)
+    _set_help_parser_defaults(parser)
 
     return parser
 
@@ -80,7 +90,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     handler = getattr(args, "handler", None)
 
     if handler is None:
-        parser.print_help()
+        help_parser = getattr(args, "_help_parser", parser)
+        help_parser.print_help()
         return 0
 
     debug = getattr(args, "debug", None)
