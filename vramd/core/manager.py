@@ -822,7 +822,6 @@ class VRAMdManager:
                 self.lifecycle.prepare_model_for_inference(
                     name=request.model_name,
                     budget=budget,
-                    gpu=self.config.gpu_offload,
                     force=request.force,
                 )
                 model_ready = True
