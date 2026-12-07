@@ -19,6 +19,10 @@ This document is the current status source. A feature is not considered verified
 
 The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off by default. When enabled and GPU telemetry is present, model placement may exceed betterVRAMd's effective VRAM budget, including the configured VRAM cap and free-memory reserves. RAM admission and KV/recurrent-state estimation safeguards remain enforced. The reported estimate and effective budget are not falsified; the estimate carries a warning that CUDA allocation may fail if physical free VRAM is insufficient. Source and regression coverage are implemented, but this change has not been tested, browser-accepted or exercised on hardware.
 
+## Chat follow-up
+
+Implicit Chat/API inference now prefers the active model worker and uses the persisted default only when no model is active. The Chat picker hint and Thinking capability selection follow the same active-first rule. API regression coverage is added but has not been run or browser-accepted. The reported Qwen Aggressive failure when Thinking is off remains unresolved pending the corresponding backend exception from the application log; no model/GPU reproduction has been attempted. A separate bounded-thinking-budget idea with reserved answer capacity is recorded in FUTURE_IDEAS.md and is not approved implementation scope yet.
+
 ## betterVRAMd application
 
 | Area | Current status | Evidence / limitation |
