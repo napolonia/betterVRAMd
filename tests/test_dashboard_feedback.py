@@ -117,6 +117,31 @@ def test_monitoring_request_details_remain_selected_across_background_refreshes(
     assert 'bindRequestList("queue-drawer-list");' in app
 
 
+
+def test_monitoring_exposes_runtime_lifecycle_and_worker_state():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    for element_id in (
+        "monitoring-manager-state",
+        "monitoring-active-model",
+        "monitoring-default-model",
+        "monitoring-worker-summary",
+        "monitoring-worker-detail",
+        "monitoring-lifecycle-error",
+    ):
+        assert f'id="{element_id}"' in html
+        assert f'byId("{element_id}")' in app
+
+    assert "status.retained_models ?? retainedWorkers.length" in app
+    assert "worker.sleeping" in app
+    assert "worker.quarantined" in app
+    assert "status.last_error" in app
+    assert ".monitoring-runtime-grid" in styles
+
+
 def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_output():
     root = Path(__file__).parents[1] / "vramd" / "web"
     html = (root / "index.html").read_text(encoding="utf-8")
