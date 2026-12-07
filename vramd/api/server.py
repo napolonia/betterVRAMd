@@ -1642,7 +1642,7 @@ class BetterVRAMdAPI:
                                     conversation_id=conversation_id,
                                     attachment_store=owner.manager.attachment_store,
                                     image_state=image_state,
-                                    library_store=owner.manager.library_store,
+                                    library_store=getattr(owner.manager, "library_store", None),
                                     document_state=document_state,
                                 )
                             elif not isinstance(saved_content, str):
@@ -1661,7 +1661,7 @@ class BetterVRAMdAPI:
                                     conversation_id=conversation_id,
                                     attachment_store=owner.manager.attachment_store,
                                     image_state=image_state,
-                                    library_store=owner.manager.library_store,
+                                    library_store=getattr(owner.manager, "library_store", None),
                                     document_state=document_state,
                                 ),
                             })
