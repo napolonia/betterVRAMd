@@ -2720,6 +2720,10 @@
   });
 
   byId("plugins-refresh").addEventListener("click", () => refreshPlugins());
+  byId("chat-tools-open").addEventListener("click", () => {
+    activateView("tools");
+    refreshPlugins();
+  });
   byId("plugin-add-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = event.currentTarget.querySelector("button[type='submit']");
