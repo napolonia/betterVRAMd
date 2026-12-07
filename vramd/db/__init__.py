@@ -5,7 +5,7 @@ from vramd.db.attachments import (
     AttachmentStore,
     AttachmentStoreError,
 )
-from vramd.db.database import (
+from vramd.db.library import (\n    LibraryFileNotFoundError,\n    LibraryStore,\n    LibraryStoreError,\n)\nfrom vramd.db.database import (
     ConversationDatabase,
     ConversationDatabaseError,
     ConversationNotFoundError,
@@ -17,5 +17,5 @@ __all__ = [
     "AttachmentStoreError",
     "ConversationDatabase",
     "ConversationDatabaseError",
-    "ConversationNotFoundError",
+    "ConversationNotFoundError",\n    "LibraryFileNotFoundError",\n    "LibraryStore",\n    "LibraryStoreError",
 ]
