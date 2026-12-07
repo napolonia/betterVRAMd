@@ -208,7 +208,8 @@ Acceptance: users can tell what failed, why it likely failed, and what action to
   module and consumed by the manager.
 - Added a safe `GET /v1/config/schema` inventory for every non-secret field,
   grouped by TOML section and classified as session-only, restart-required, or
-  internal. The API key file path is excluded.
+  internal. It includes declared defaults and validation constraints; the API
+  key file path is excluded.
 - Settings now renders non-editable values in a collapsed, read-only advanced
   section. The inventory is fetched once and cached in the page; no extra
   polling requests are added.
