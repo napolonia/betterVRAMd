@@ -373,7 +373,8 @@ started again after the failure is resolved.
 
 
 
-Persistent streamed chat turns atomically claim the durable user message before
+Persistent chat turns atomically claim the durable user message before
 scheduler submission. Concurrent requests reusing a client message ID cannot
 both start inference; the losing submission receives HTTP 409. A process restart
-before scheduler linkage is reconciled as an interrupted turn.
+before scheduler linkage is reconciled as an interrupted turn. If an SSE client
+disconnects before inference starts, the pending turn is persisted as cancelled.
