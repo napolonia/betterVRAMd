@@ -72,12 +72,14 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         image_paths = getattr(args, "image", None) or []
         selected_model = args.model or app.get_default_model() or "Not selected"
-        print(render_panel("Inference request", {
-            "model": selected_model,
-            "max_tokens": args.predict if args.predict is not None else "Backend default",
-            "images": len(image_paths),
-        }))
-        stream = InferenceStream()
+        quiet = getattr(args, "quiet", False)
+        if not quiet:
+            print(render_panel("Inference request", {
+                "model": selected_model,
+                "max_tokens": args.predict if args.predict is not None else "Backend default",
+                "images": len(image_paths),
+            }))
+        stream = InferenceStream(quiet=quiet)
         try:
             if image_paths:
                 if len(image_paths) > DEFAULT_MAX_IMAGES:
@@ -133,16 +135,18 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         history: list[dict[str, object]] = []
         pending_images = []
 
-        print(render_panel("betterVRAMd chat", {
-            "model": args.model or app.get_default_model() or "Not selected",
-            "max_tokens": args.predict,
-            "commands": "/image PATH, /clear, /exit",
-        }))
-        print("Enter a message below. Use Ctrl-C or /exit to leave.")
+        quiet = getattr(args, "quiet", False)
+        if not quiet:
+            print(render_panel("betterVRAMd chat", {
+                "model": args.model or app.get_default_model() or "Not selected",
+                "max_tokens": args.predict,
+                "commands": "/image PATH, /clear, /exit",
+            }))
+            print("Enter a message below. Use Ctrl-C or /exit to leave.")
 
         while True:
             try:
-                message = input("You> ").strip()
+                message = input("" if quiet else "You> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
@@ -156,7 +160,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             if command == "/clear":
                 history.clear()
                 pending_images.clear()
-                print("Conversation context and pending images cleared.")
+                if not quiet:
+                    print("Conversation context and pending images cleared.")
                 continue
             if command.startswith("/image"):
                 try:
@@ -183,7 +188,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                             "Combined image size in the conversation exceeds the 16 MiB request limit."
                         )
                     pending_images[:] = list(validate_image_inputs([*pending_images, candidate]))
-                    print("Attached image: " + str(candidate.path))
+                    if not quiet:
+                        print("Attached image: " + str(candidate.path))
                 except Exception as exc:
                     report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
@@ -196,7 +202,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 pending_images.clear()
             pending_messages = [*history, {"role": "user", "content": user_content}]
 
-            stream = InferenceStream(content_title="Assistant")
+            stream = InferenceStream(content_title="Assistant", quiet=quiet)
             try:
                 result = app.run(
                     model=args.model,
