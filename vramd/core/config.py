@@ -278,6 +278,20 @@ _CONFIG_GROUP_LABELS = {
 }
 
 
+def _config_inventory_json_value(value):
+    """Normalize configuration defaults to values supported by JSON responses."""
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return [_config_inventory_json_value(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            str(key): _config_inventory_json_value(item)
+            for key, item in value.items()
+        }
+    return value
+
+
 def get_config_field_inventory() -> list[dict]:
     """Describe every non-secret config field and its current editability."""
     sections = {
@@ -312,18 +326,11 @@ def get_config_field_inventory() -> list[dict]:
         else:
             disposition = "restart_required"
             description = "Advanced setting; edit the TOML configuration and restart the application."
-        default = field_schema.get(
-            "default", field.get_default(call_default_factory=True)
+        default = (
+            field_schema["default"]
+            if "default" in field_schema
+            else field.get_default(call_default_factory=True)
         )
-
-        def json_safe(value):
-            if isinstance(value, Path):
-                return str(value)
-            if isinstance(value, (list, tuple)):
-                return [json_safe(item) for item in value]
-            if isinstance(value, dict):
-                return {str(key): json_safe(item) for key, item in value.items()}
-            return value
 
         inventory.append({
             "name": name,
@@ -332,7 +339,7 @@ def get_config_field_inventory() -> list[dict]:
             "editable": editable,
             "disposition": disposition,
             "description": description,
-            "default": json_safe(default),
+            "default": _config_inventory_json_value(default),
             "constraints": constraints,
             "type": getattr(field.annotation, "__name__", str(field.annotation)),
         })
