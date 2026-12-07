@@ -113,7 +113,7 @@ test("shared API error formatter classifies HTTP, network, timeout, and malforme
   assert.equal(timeout.code, "request_timeout");
 
   for (const [code, title, recoveryPattern] of [
-    ["library_listing_failed", "The Library could not be loaded.", /storage directory/],
+    ["configuration_persistence_failed", "Persistent settings could not be saved.", /configuration directory permissions/],\n    ["library_listing_failed", "The Library could not be loaded.", /storage directory/],
     ["library_read_failed", "The Library document could not be read.", /integrity/],
     ["library_upload_failed", "The Library document could not be saved.", /file type/],
     ["library_delete_failed", "The Library document could not be deleted.", /storage permissions/],
