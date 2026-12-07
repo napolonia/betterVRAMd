@@ -526,15 +526,48 @@ class VRAMdManager:
         if not isinstance(model, str) or not model.strip():
             raise ValueError("Model name or path cannot be empty.")
 
-        # Prefer an exact registered-name match.
-        if model in self.model_registry.models:
+        registered_models = self.model_registry.models
+
+        # Exact names always win. Then accept a unique case-insensitive
+        # prefix so users can type a convenient short model name in the shell.
+        if model in registered_models:
             return model
+
+        normalized = model.casefold()
+        exact_matches = [
+            name for name in registered_models
+            if name.casefold() == normalized
+        ]
+        if len(exact_matches) == 1:
+            return exact_matches[0]
+
+        prefix_matches = sorted(
+            name for name in registered_models
+            if name.casefold().startswith(normalized)
+        )
+        if len(prefix_matches) == 1:
+            return prefix_matches[0]
+        if len(prefix_matches) > 1:
+            choices = "\\n".join(f"  - {name}" for name in prefix_matches)
+            raise ValueError(
+                f"Model name '{model}' is ambiguous. Matching registered models:\\n"
+                f"{choices}\\nUse a more specific name or run 'model list'."
+            )
 
         model_path = Path(model).expanduser().resolve()
 
         if not model_path.is_file():
+            available = sorted(registered_models)
+            if available:
+                choices = "\\n".join(f"  - {name}" for name in available)
+                detail = (
+                    f"Registered models:\\n{choices}\\n"
+                    "Use a registered name, a unique name prefix, or run 'model list'."
+                )
+            else:
+                detail = "No models are registered. Use 'model register PATH' first."
             raise FileNotFoundError(
-                f"Model name or GGUF file not found: {model}"
+                f"Model name or GGUF file not found: {model}\\n{detail}"
             )
 
         if model_path.suffix.lower() != ".gguf":
