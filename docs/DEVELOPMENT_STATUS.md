@@ -440,3 +440,13 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
   require a later explicit design.
 - Automated validation is pending as part of the next consolidated checkpoint.
   No model load, inference or GPU operation is involved.
+
+
+### Configuration inventory default handling — 2026-12-07
+
+- The read-only configuration inventory now includes Pydantic factory-backed
+  defaults (for example, the default supported model formats), not only literal
+  schema defaults. Filesystem-path defaults are serialized as strings so the
+  API response remains JSON-safe.
+- API regression assertions cover factory-backed, path and nullable defaults.
+  Automated local and browser validation remain pending.
