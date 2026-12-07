@@ -546,6 +546,40 @@
       managerError.hidden = true;
     }
     byId("app-state").textContent = status.state || "unknown";
+
+    const managerState = byId("monitoring-manager-state");
+    if (managerState) managerState.textContent = status.state || "Unknown";
+    const activeModel = byId("monitoring-active-model");
+    if (activeModel) activeModel.textContent = status.active_model || "None";
+    const defaultModel = byId("monitoring-default-model");
+    if (defaultModel) defaultModel.textContent = "Default: " + (status.default_model || "Not set");
+
+    const retainedWorkers = status.workers && typeof status.workers === "object"
+      ? Object.values(status.workers) : [];
+    const retainedCount = number(status.retained_models ?? retainedWorkers.length);
+    const awakeCount = retainedWorkers.filter((worker) => worker.running && !worker.sleeping).length;
+    const sleepingCount = retainedWorkers.filter((worker) => worker.running && worker.sleeping).length;
+    const quarantinedCount = retainedWorkers.filter((worker) => worker.quarantined).length;
+    const workerSummary = byId("monitoring-worker-summary");
+    if (workerSummary) {
+      workerSummary.textContent = status.worker_tracked && !status.worker_running
+        ? "Cleanup required"
+        : status.worker_running
+          ? (status.model_state || "Worker running").replaceAll("_", " ")
+          : retainedCount ? "Workers retained" : "No active workers";
+    }
+    const workerDetail = byId("monitoring-worker-detail");
+    if (workerDetail) {
+      workerDetail.textContent = retainedCount
+        + " retained · " + awakeCount + " awake · " + sleepingCount + " sleeping"
+        + (quarantinedCount ? " · " + quarantinedCount + " quarantined" : "");
+    }
+    const lifecycleError = byId("monitoring-lifecycle-error");
+    if (lifecycleError) {
+      lifecycleError.textContent = status.last_error
+        ? "Lifecycle error: " + status.last_error : "";
+      lifecycleError.hidden = !status.last_error;
+    }
     byId("app-version").textContent = (status.application || "betterVRAMd") + " · " + (status.version || "");
     byId("active-model").textContent = status.active_model || "None";
     const workerRows = status.workers && typeof status.workers === "object"
