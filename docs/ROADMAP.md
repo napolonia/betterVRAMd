@@ -352,7 +352,7 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 - Added startup reconciliation for queued/running, terminal, and orphaned turns. The manager skips reconciliation when a lightweight API integration has no conversation database.
 - Persistent turn submission atomically claims the user-message row before scheduler submission, preventing concurrent requests with the same client message ID from launching duplicate inference. A claim interrupted before scheduler linkage is reconciled as an interrupted turn; an SSE client disconnect before inference starts is persisted as cancelled.
 - Added focused tests for restart persistence, ordering, idempotency, CRUD, attachment integrity/ownership, HTTP transport, multimodal history resolution, turn outcomes, and startup reconciliation.
-- On 2026-12-07, the user locally validated the conversation/API/attachment suites: **158 passed in 78.41s**. The user subsequently pulled the failed/cancelled-turn context fix and passed `node --check vramd/web/app.js` plus the Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) suites (**14 Node tests total**).
+- On 2026-12-07, the user locally validated the conversation/API/attachment suites: **158 passed in 78.41s**. The user subsequently pulled the failed/cancelled-turn context fix and passed `node --check vramd/web/app.js` plus the Node streaming (**3**), Markdown renderer (**2**), and request-history (**9**) suites (**14 Node tests total**). On 2026-12-07, after race-safe conversation restoration landed, the user ran `tests/test_dashboard_feedback.py`, `tests/test_conversation_api.py`, and `tests/test_conversation_attachments.py`: **56 passed in 12.78s**; Python `compileall`, `node --check vramd/web/app.js`, and all 14 Node tests (request history, streaming, Markdown renderer) passed.
 
 **Current implementation: browser persistence bridge and sidebar history are committed; local acceptance is pending.**
 
@@ -733,14 +733,14 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 1. Run the focused API, conversation, JavaScript syntax, and compile checks for this integration; correct any regressions before treating the UI work as validated.
 2. Exercise browser workflows for new chat, multi-turn continuation, refresh/reopen, rename/delete, image upload/restore, failed/cancelled turns, and retry behavior.
 3. Add automated browser-level coverage for the persistent composer/sidebar flows where the existing test infrastructure permits.
-4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages. The composer now retains a submitted user message in memory after a failed/cancelled turn so the next prompt context stays aligned with the saved transcript; the UI regression is syntax-checked, but browser behavior remains unverified.
+4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages. The composer now retains a submitted user message in memory after a failed/cancelled turn so the next prompt context stays aligned with the saved transcript. Restoration is staged and race-safe, with a source regression test and focused local validation; browser behavior remains unverified.
 
 Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
 
 
 ## Priority 8 — Local document Library foundation
 
-**Initial implementation committed; consolidated local validation pending.**
+**Implemented; focused local validation passed; browser acceptance pending.**
 
 - Added a lazy-managed local Library store with private filesystem permissions,
   a separate SQLite metadata database, generated opaque storage keys, bounded
