@@ -325,11 +325,17 @@ The conversation store owns stable conversation IDs, titles, timestamps, ordered
 - Added focused tests for restart persistence, ordering, idempotency, CRUD, attachment integrity/ownership, HTTP transport, multimodal history resolution, turn outcomes, and startup reconciliation.
 - On 2026-12-06, the user locally validated the API server + conversation API + attachment suites: **155 passed in 73.30s**; Python compileall passed. The wider conversation/database/attachment/API/queue/API-server suite had previously passed **176 tests in 70.78s**, with configuration validation also passing.
 
-**Remaining implementation stages:**
+**Current implementation: browser persistence bridge and sidebar history are committed; local acceptance is pending.**
 
-1. Integrate persistent conversation IDs and managed attachment uploads into the Chat composer while preserving the existing text-streaming experience.
-2. Add sidebar conversation history, selection, rename/delete, and restore after page refresh/application restart.
-3. Define and implement a browser turn-delivery path that preserves incremental text rendering while using durable turn submission; do not silently replace accepted SSE behavior with a non-streaming path.
+- The existing `/v1/chat/completions` path now accepts persistent conversation metadata for both SSE text turns and non-streaming multimodal turns. The API stores the user message before inference, associates the manager request ID when available, and stores the assistant result or failure/cancellation outcome. Replayed client message IDs are rejected to avoid accidental duplicate inference.
+- The Chat composer now creates conversations lazily, uploads selected images to managed attachment storage, and sends durable attachment references alongside the existing inference payload. Text-only turns continue to use SSE; image-bearing turns retain the existing non-streaming multimodal path.
+- The sidebar now loads saved conversations, restores text and managed images, and supports rename and deletion. Deleting a conversation also removes its managed attachments through the existing API.
+
+**Remaining acceptance and hardening stages:**
+
+1. Run the focused API, conversation, JavaScript syntax, and compile checks for this integration; correct any regressions before treating the UI work as validated.
+2. Exercise browser workflows for new chat, multi-turn continuation, refresh/reopen, rename/delete, image upload/restore, failed/cancelled turns, and retry behavior.
+3. Add automated browser-level coverage for the persistent composer/sidebar flows where the existing test infrastructure permits.
 4. Verify interrupted, failed and cancelled turns remain intelligible, and retries do not duplicate user messages.
 
-The current browser composer still sends image data URLs through the stateless chat-completions route. Its image previews and in-page chat state are not yet connected to the managed conversation store, so image-bearing browser history is not restored after reload. Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
+Do not merge scheduler history into the conversation database or remove existing Monitoring request diagnostics. No model load or GPU inference is required for this priority.
