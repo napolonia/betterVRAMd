@@ -436,6 +436,7 @@ def get_config_field_inventory() -> list[dict]:
         "minLength", "maxLength", "minItems", "maxItems", "enum", "pattern",
     )
     inventory = []
+    persisted_overrides = _read_user_config_overrides()
     for name, field in VRAMdConfig.model_fields.items():
         if name in _CONFIG_HIDDEN_FIELDS:
             continue
@@ -468,6 +469,7 @@ def get_config_field_inventory() -> list[dict]:
             "label": name.replace("_", " ").title(),
             "group": _CONFIG_GROUP_LABELS.get(section, section.title()),
             "editable": editable,
+            "persisted": name in persisted_overrides,
             "disposition": disposition,
             "description": description,
             "default": _config_inventory_json_value(default),
