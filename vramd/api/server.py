@@ -1398,7 +1398,7 @@ class BetterVRAMdAPI:
                     return {"data": discovered}
                 if path == "/v1/plugins":
                     try:
-                        return self.plugin_catalog.list_plugins()
+                        return owner.plugin_catalog.list_plugins()
                     except PluginCatalogError as exc:
                         logger.exception("Plugin catalog read failed")
                         raise ApiRequestError(500, str(exc), "plugin_catalog_unavailable") from exc
@@ -1509,7 +1509,7 @@ class BetterVRAMdAPI:
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
                 if path == "/v1/plugins":
                     try:
-                        return {"data": self.plugin_catalog.add_plugin(payload)}
+                        return {"data": owner.plugin_catalog.add_plugin(payload)}
                     except PluginCatalogError as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     except OSError as exc:
@@ -2047,7 +2047,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        return {"data": self.plugin_catalog.update_plugin(plugin_id, payload)}
+                        return {"data": owner.plugin_catalog.update_plugin(plugin_id, payload)}
                     except KeyError as exc:
                         raise ApiRequestError(404, "Plugin catalog entry not found.") from exc
                     except PluginCatalogError as exc:
@@ -2108,7 +2108,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        deleted = self.plugin_catalog.delete_plugin(plugin_id)
+                        deleted = owner.plugin_catalog.delete_plugin(plugin_id)
                     except PluginCatalogError as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     except OSError as exc:
