@@ -164,7 +164,7 @@ def handle_shell(args: argparse.Namespace) -> int:
     quiet = getattr(args, "quiet", False)
     if not quiet:
         print(render_panel("betterVRAMd management shell", {
-            "commands": "help, status, model, resource, queue, config",
+            "commands": "help, status, version, model, resource, run, chat, queue, cache, config",
             "exit": "exit / quit / Ctrl-D",
             "debug": "Use --debug on a command for diagnostic tracebacks",
         }))
