@@ -102,6 +102,20 @@ test("shared API error formatter classifies HTTP, network, timeout, and malforme
   const timeout = normalize(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
   assert.equal(timeout.code, "request_timeout");
 
+  for (const [code, title, recoveryPattern] of [
+    ["library_listing_failed", "The Library could not be loaded.", /storage directory/],
+    ["library_read_failed", "The Library document could not be read.", /integrity/],
+    ["library_upload_failed", "The Library document could not be saved.", /file type/],
+    ["library_delete_failed", "The Library document could not be deleted.", /storage permissions/],
+  ]) {
+    const error = fromResponse(500, {
+      error: { code, message: "Safe server message" },
+    });
+    assert.equal(error.code, code);
+    assert.equal(error.title, title);
+    assert.match(error.recovery, recoveryPattern);
+  }
+
   assert.equal(malformedResponse().code, "malformed_response");
   assert.equal(normalize(Object.assign(new Error("cancelled"), { name: "AbortError" })).name, "AbortError");
 });
