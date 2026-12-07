@@ -213,8 +213,14 @@
   }
 
   const LIBRARY_PAGE_SIZE = 50;
+  let libraryRequestSequence = 0;
+  let libraryAppendInProgress = false;
 
   async function refreshLibrary(append = false) {
+    if (append && libraryAppendInProgress) return;
+    if (append) libraryAppendInProgress = true;
+
+    const requestId = ++libraryRequestSequence;
     const status = byId("library-status");
     const loadMore = byId("library-load-more");
     const offset = append ? libraryRows.length : 0;
@@ -222,6 +228,9 @@
     loadMore.disabled = true;
     try {
       const result = await api("/v1/library?limit=" + LIBRARY_PAGE_SIZE + "&offset=" + offset);
+      // A newer refresh supersedes this response. Never let an older page
+      // overwrite a refreshed list or append against a changed offset.
+      if (requestId !== libraryRequestSequence) return;
       const page = Array.isArray(result.data) ? result.data : [];
       libraryRows = append ? libraryRows.concat(page) : page;
       renderLibraryFiles();
@@ -230,10 +239,12 @@
       status.textContent = "Showing " + libraryRows.length + " of " + total + " document"
         + (total === 1 ? "" : "s") + " stored locally. Documents are not automatically indexed or sent to inference.";
     } catch (error) {
+      if (requestId !== libraryRequestSequence) return;
       status.textContent = "Could not load Library: " + formatError(error);
       if (!append) loadMore.hidden = true;
     } finally {
-      loadMore.disabled = false;
+      if (append) libraryAppendInProgress = false;
+      if (requestId === libraryRequestSequence) loadMore.disabled = false;
     }
   }
 
