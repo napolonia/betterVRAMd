@@ -64,7 +64,12 @@ class PluginCatalog:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise PluginCatalogError("The plugin catalog could not be read.") from exc
-        if not isinstance(raw, dict) or raw.get("version") != 1 or not isinstance(raw.get("plugins"), list):
+        if (
+            not isinstance(raw, dict)
+            or type(raw.get("version")) is not int
+            or raw.get("version") != 1
+            or not isinstance(raw.get("plugins"), list)
+        ):
             raise PluginCatalogError("The plugin catalog has an unsupported format.")
         if len(raw["plugins"]) > _MAX_PLUGINS:
             raise PluginCatalogError("The plugin catalog exceeds its 128-entry limit.")
@@ -128,7 +133,8 @@ class PluginCatalog:
             prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent
         )
         try:
-            os.fchmod(descriptor, 0o600)
+            if hasattr(os, "fchmod"):
+                os.fchmod(descriptor, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
                 handle.write(payload)
                 handle.flush()
