@@ -130,14 +130,18 @@
 
   function initializeNavigation() {
     document.querySelectorAll("[data-view-target]").forEach((button) => {
-      button.addEventListener("click", () => {\n        activateView(button.dataset.viewTarget);\n        if (button.dataset.viewTarget === "library") refreshLibrary();\n      });
+      button.addEventListener("click", () => {
+        activateView(button.dataset.viewTarget);
+        if (button.dataset.viewTarget === "library") refreshLibrary();
+      });
     });
     let initialView = "chat";
     try {
       const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
       if (VALID_VIEWS.has(stored)) initialView = stored;
     } catch { /* Use Chat as the safe default. */ }
-    activateView(initialView, false);\n    if (initialView === "library") refreshLibrary();
+    activateView(initialView, false);
+    if (initialView === "library") refreshLibrary();
     if (window.matchMedia("(max-width: 760px)").matches) {
       byId("sidebar-toggle").setAttribute("aria-expanded", "false");
     }
@@ -2137,23 +2141,31 @@
       const cancelled = Boolean(activeChatAbortController?.signal.aborted);
       if (cancelled) {
         const cancelledAnswer = streamedAnswer
-          ? streamedAnswer + "\n\n[Generation cancelled]"
+          ? streamedAnswer + "
+
+[Generation cancelled]"
           : "Generation cancelled.";
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(cancelledAnswer);
         else assistantContent.textContent = cancelledAnswer;
         if (thinkingContent && streamedThinking) {
-          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
+          thinkingContent.textContent = streamedThinking + "
+
+[Thinking interrupted]";
           thinkingContent.parentElement.hidden = false;
         }
         notice("Generation cancelled. Worker cleanup continues under manager control.");
       } else {
         const interruptedAnswer = streamedAnswer
-          ? streamedAnswer + "\n\n[Generation interrupted: " + formatError(error) + "]"
+          ? streamedAnswer + "
+
+[Generation interrupted: " + formatError(error) + "]"
           : "Request failed: " + formatError(error);
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(interruptedAnswer);
         else assistantContent.textContent = interruptedAnswer;
         if (thinkingContent && streamedThinking) {
-          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
+          thinkingContent.textContent = streamedThinking + "
+
+[Thinking interrupted]";
           thinkingContent.parentElement.hidden = false;
         }
         notice(error);
