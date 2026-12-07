@@ -99,3 +99,10 @@ def test_override_reader_rejects_symbolic_links(tmp_path):
 
     with pytest.raises(ValueError, match="symbolic link|regular file"):
         config_module._read_user_config_overrides(link)
+
+
+def test_persistent_field_allowlist_excludes_internal_and_secret_fields():
+    assert "max_vram_mb" in config_module._CONFIG_PERSISTENT_FIELDS
+    assert "project_root" not in config_module._CONFIG_PERSISTENT_FIELDS
+    assert "app_name" not in config_module._CONFIG_PERSISTENT_FIELDS
+    assert "api_api_key_file" not in config_module._CONFIG_PERSISTENT_FIELDS
