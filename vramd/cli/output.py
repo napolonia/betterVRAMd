@@ -145,7 +145,7 @@ def render_table(
     output = [display_title, line("+", "+", "+"), cells(fitted_headers), line("+", "+", "+")]
     output.extend(cells(row) for row in fitted_values)
     output.append(line("+", "+", "+"))
-    return "\\n".join(output)
+    return "\n".join(output)
 
 
 def emit(
