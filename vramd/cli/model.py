@@ -108,8 +108,28 @@ def handle_register(args, manager=None) -> int:
 
 
 def handle_list(args, manager=None) -> int:
+    def operation(app):
+        models = app.list_models()
+        if getattr(args, "json", False):
+            emit(models, title="betterVRAMd models", json_output=True)
+            return 0
+
+        # The registry contains detailed worker/cache/projector metadata.
+        # Keep the everyday list focused; use "model info" for full details.
+        summary = [
+            {
+                "name": item.get("name"),
+                "size_mb": item.get("size_mb"),
+                "state": item.get("state"),
+                "is_default": item.get("is_default", False),
+            }
+            for item in models
+        ]
+        emit(summary, title="Registered models")
+        return 0
+
     return run_with_manager(
-        lambda app: _print_result(app.list_models(), args),
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
