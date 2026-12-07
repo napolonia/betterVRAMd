@@ -1,3 +1,11 @@
+## 2026-12-07 — CLI inference and shell presentation
+
+- Added ASCII request metadata and response separators to one-shot `run` and interactive `chat` without changing token streaming or inference payloads.
+- Added an ASCII command overview when entering the interactive management shell.
+- Model loading now forwards the manager's real lifecycle stage/message callbacks to stderr, keeping stdout available for machine-readable command output.
+- Source and regression tests remain unexecuted pending the user's consolidated non-GPU test session. No GPU operation was performed.
+
+
 ## 2026-12-07 — CLI structured-output foundation
 
 - Added a shared dependency-free terminal renderer for ASCII panels and aligned tables, with normalization for mappings, dataclasses, enums and filesystem paths.
