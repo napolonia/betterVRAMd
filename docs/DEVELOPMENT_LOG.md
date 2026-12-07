@@ -629,3 +629,16 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Defaults are normalized to JSON-safe values, including filesystem paths.
 - Extended the API regression test to verify factory-backed, path and nullable
   defaults. Local validation remains part of the consolidated checkpoint.
+
+
+## 2026-12-07 — Isolate optional configuration inventory failures
+
+- The Settings schema inventory is an additive read-only enhancement. Its API
+  failure previously rejected the dashboard's main `Promise.all` refresh and
+  could make the entire UI appear disconnected even while status, resources,
+  models and requests remained available.
+- Moved schema loading behind the core dashboard refresh and added a safe
+  unavailable state for the advanced section. Existing Settings controls and
+  the rest of the dashboard remain usable if the inventory endpoint fails.
+- Added a source regression test. Local JavaScript and dashboard tests remain
+  pending in the consolidated validation batch.
