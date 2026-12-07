@@ -176,14 +176,15 @@ def handle_load(args, manager=None) -> int:
         if progress.enabled:
             progress.update("prepare", "Preparing model load")
         try:
-            loaded = app.load_model(
-                args.name,
-                gpu=getattr(args, "gpu", None),
-                context_size=getattr(args, "context_size", None),
-                threads=getattr(args, "threads", None),
-                force=args.force,
-                progress_callback=progress.update,
-            )
+            load_options = {
+                "force": args.force,
+                "progress_callback": progress.update,
+            }
+            for option in ("gpu", "context_size", "threads"):
+                value = getattr(args, option, None)
+                if value is not None:
+                    load_options[option] = value
+            loaded = app.load_model(args.name, **load_options)
         finally:
             progress.finish()
         emit({"loaded_model": loaded, "state": "ready"}, title="Model load", json_output=getattr(args, "json", False))
