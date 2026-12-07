@@ -403,9 +403,11 @@ inference is needed.
   existing private atomic override store and clearly report restart scope.
 - Added `model load --gpu auto|off|max|RATIO` so placement policy can be
   selected for an individual load without changing the global default.
-- Remaining: add and validate per-load context/thread overrides with retained
-  worker semantics, then complete consolidated CLI acceptance. Focused tests
-  have been added but are not run yet.
+- Per-load context and thread overrides now flow through manager admission,
+  memory estimation, worker launch configuration and retained-worker recovery.
+  A retained sleeping worker rejects incompatible context/thread changes until
+  it is fully unloaded. Focused tests have been added but are not run yet;
+  consolidated CLI acceptance remains pending.
 
 ## Priority 9 — First-class ASCII-oriented CLI experience
 
