@@ -210,6 +210,7 @@ def handle_shell(args: argparse.Namespace) -> int:
                 exit_code = 1
 
     finally:
+        _save_readline_history(readline_state)
         try:
             manager.stop()
         except Exception as exc:
