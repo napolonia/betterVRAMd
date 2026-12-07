@@ -369,3 +369,21 @@ def test_dashboard_queue_drawer_reuses_live_request_history_and_actions():
     assert ".queue-drawer" in styles
     assert ".queue-backdrop" in styles
     assert ".queue-drawer-list" in styles
+
+
+
+def test_settings_exposes_read_only_advanced_configuration_inventory():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    assert 'id="config-advanced"' in html
+    assert 'id="config-advanced-list"' in html
+    assert '"/v1/config/schema"' in app
+    assert "function renderAdvancedConfig(config, inventory)" in app
+    assert 'field.disposition === "internal"' in app
+    assert 'field.editable' in app
+    assert "configFieldInventory" in app
+    assert ".config-advanced-row" in styles
+    assert "api_api_key_file" not in app
