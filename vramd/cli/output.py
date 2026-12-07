@@ -17,7 +17,9 @@ def _to_data(value: Any) -> Any:
         return _to_data(asdict(value))
     if isinstance(value, Mapping):
         return {str(key): _to_data(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple, set)):
+    if isinstance(value, set):
+        return [_to_data(item) for item in sorted(value, key=lambda item: str(item))]
+    if isinstance(value, (list, tuple)):
         return [_to_data(item) for item in value]
     if isinstance(value, Enum):
         return value.value
