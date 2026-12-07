@@ -2726,8 +2726,9 @@
   });
   byId("plugin-add-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = event.currentTarget.querySelector("button[type='submit']");
-    const requested = [...event.currentTarget.querySelectorAll("input[name='plugin-permission']:checked")]
+    const form = event.currentTarget;
+    const button = form.querySelector("button[type='submit']");
+    const requested = [...form.querySelectorAll("input[name='plugin-permission']:checked")]
       .map((input) => input.value);
     const payload = {
       id: byId("plugin-id").value.trim(),
@@ -2738,7 +2739,7 @@
     button.disabled = true;
     try {
       await api("/v1/plugins", {method: "POST", body: JSON.stringify(payload)});
-      event.currentTarget.reset();
+      form.reset();
       await refreshPlugins();
       notice("Catalog descriptor added. No integration code was installed or enabled for execution.");
     } catch (error) {
