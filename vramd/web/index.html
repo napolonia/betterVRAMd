@@ -138,6 +138,15 @@
               <label class="button secondary compact-button" for="chat-image-input">Attach images</label>
               <input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
               <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
+              <details id="chat-library-picker" class="chat-library-picker">
+                <summary class="button secondary compact-button">Attach from Library</summary>
+                <div class="chat-library-picker-panel">
+                  <label for="chat-library-select">Choose TXT or Markdown documents</label>
+                  <select id="chat-library-select" multiple size="5" aria-describedby="chat-library-note"></select>
+                  <p id="chat-library-note" class="muted compact">Up to 4 documents and 128 KiB combined per request. PDF text extraction is not yet supported.</p>
+                  <button id="chat-library-add" class="button secondary compact-button" type="button">Add selected documents</button>
+                </div>
+              </details>
             </div>
             <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
             <div class="composer-controls">
