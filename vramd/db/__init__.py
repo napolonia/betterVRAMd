@@ -6,6 +6,7 @@ from vramd.db.attachments import (
     AttachmentStoreError,
 )
 from vramd.db.library import (
+    MAX_LIBRARY_FILE_BYTES,
     LibraryFileNotFoundError,
     LibraryStore,
     LibraryStoreError,
@@ -23,6 +24,7 @@ __all__ = [
     "ConversationDatabase",
     "ConversationDatabaseError",
     "ConversationNotFoundError",
+    "MAX_LIBRARY_FILE_BYTES",
     "LibraryFileNotFoundError",
     "LibraryStore",
     "LibraryStoreError",
