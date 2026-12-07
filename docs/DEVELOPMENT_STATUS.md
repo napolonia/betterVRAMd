@@ -547,3 +547,14 @@ Focused core/API/UI tests are added but have not yet been run locally.
   and releases model mappings without unregistering models.
 - Updated command help and added a JSON-mode regression test.
 - Test execution remains deferred to the consolidated validation session.
+
+
+### Manager-level projector persistence integration — 2026-12-07
+
+- Added an end-to-end manager/registry regression using temporary placeholder
+  GGUF files. It registers a model, changes its projector through the public
+  manager API, constructs a fresh manager against the same registry, and checks
+  that the association is restored while the model remains unloaded.
+- The test disables GPU monitoring and does not start manager components,
+  workers, model loading, or inference. Execution is deferred to the
+  consolidated validation session.
