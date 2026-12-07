@@ -41,11 +41,6 @@ def add_debug_options_to_leaf_parsers(
     if not has_subparsers:
         add_debug_options(parser)
         parser.add_argument(
-            "--json",
-            action="store_true",
-            help="Emit machine-readable JSON instead of human-readable output.",
-        )
-        parser.add_argument(
             "--no-color",
             action="store_true",
             help="Disable terminal colors (plain output is the default).",
