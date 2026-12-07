@@ -748,8 +748,8 @@ class LifecycleController:
                     "name": name,
                     "budget": budget,
                     "gpu": gpu,
-                    "context_size": context_size,
-                    "threads": threads,
+                    "context_size": effective_context_size,
+                    "threads": effective_threads,
                 }
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
