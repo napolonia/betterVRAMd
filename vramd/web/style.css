@@ -639,7 +639,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .library-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 
-/* Read-only inventory for advanced configuration fields. */
+/* Editable inventory for advanced and persistent configuration fields. */
 .advanced-config-panel details { display: grid; gap: 12px; }
 .advanced-config-panel summary { cursor: pointer; color: var(--text); font-weight: 650; }
 .config-advanced-list { display: grid; gap: 18px; padding-top: 12px; }
@@ -674,4 +674,15 @@ footer { max-width: 1160px; margin: 0 auto; }
   .plugin-add-form { grid-template-columns: 1fr; }
   .plugin-add-form .plugin-description-field, .plugin-add-form .plugin-permission-options, .plugin-add-form .actions { grid-column: auto; }
   .plugin-card-heading { flex-direction: column; }
+}
+
+.config-advanced-row { grid-template-columns: minmax(180px, 1fr) auto minmax(150px, 220px) minmax(150px, auto); }
+.config-advanced-editor { width: 100%; min-width: 0; font-size: 11px; }
+.config-advanced-editor[type="checkbox"] { width: 18px; min-height: 18px; justify-self: start; accent-color: var(--accent); }
+.config-advanced-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.config-advanced-status { flex-basis: 100%; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .config-advanced-row { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .config-advanced-row .setting-copy { grid-column: 1 / -1; }
+  .config-advanced-editor, .config-advanced-actions { grid-column: 1 / -1; }
 }

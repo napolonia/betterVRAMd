@@ -1070,6 +1070,89 @@
     });
   }
 
+  function createAdvancedConfigEditor(field, config) {
+    const raw = config[field.name];
+    const constraints = field.constraints || {};
+    let control;
+
+    if (field.name === "gpu_offload") {
+      control = document.createElement("input");
+      control.type = "text";
+      control.value = raw === undefined || raw === null ? "auto" : String(raw);
+      control.placeholder = "auto, off, max, or 0–1";
+      control.setAttribute("aria-label", field.label);
+    } else if (Array.isArray(constraints.enum) && constraints.enum.length) {
+      control = document.createElement("select");
+      for (const optionValue of constraints.enum) {
+        const option = document.createElement("option");
+        option.value = String(optionValue);
+        option.textContent = String(optionValue);
+        control.append(option);
+      }
+      control.value = raw === undefined || raw === null ? "" : String(raw);
+    } else if (typeof raw === "boolean") {
+      control = document.createElement("input");
+      control.type = "checkbox";
+      control.checked = raw;
+      control.setAttribute("aria-label", field.label);
+    } else if (typeof raw === "number") {
+      control = document.createElement("input");
+      control.type = "number";
+      control.value = String(raw);
+      control.step = Number.isInteger(raw) ? "1" : "any";
+      if (constraints.minimum !== undefined) control.min = String(constraints.minimum);
+      if (constraints.maximum !== undefined) control.max = String(constraints.maximum);
+      if (constraints.exclusiveMinimum !== undefined) control.min = String(constraints.exclusiveMinimum);
+      if (constraints.exclusiveMaximum !== undefined) control.max = String(constraints.exclusiveMaximum);
+      control.setAttribute("aria-label", field.label);
+    } else if (Array.isArray(raw)) {
+      control = document.createElement("textarea");
+      control.rows = 2;
+      control.value = JSON.stringify(raw);
+      control.setAttribute("aria-label", field.label + " (JSON array)");
+    } else {
+      control = document.createElement("input");
+      control.type = "text";
+      control.value = raw === undefined || raw === null ? "" : String(raw);
+      control.placeholder = raw === null || String(field.type || "").includes("None")
+        ? "Blank = not configured" : field.label;
+      control.setAttribute("aria-label", field.label);
+    }
+
+    control.className = "config-advanced-editor";
+    return control;
+  }
+
+  function readAdvancedConfigEditor(field, control, config) {
+    const raw = config[field.name];
+    if (field.name === "gpu_offload") {
+      const value = control.value.trim();
+      if (!value) throw new Error("Enter auto, off, max, or a ratio from 0 to 1.");
+      return value;
+    }
+    if (control.type === "checkbox") return control.checked;
+    if (control.tagName === "SELECT") return control.value;
+    if (control.type === "number") {
+      if (!control.value.trim()) throw new Error("A numeric value is required.");
+      const value = Number(control.value);
+      if (!Number.isFinite(value)) throw new Error("Enter a finite number.");
+      if (String(field.type || "").includes("int") && !Number.isInteger(value)) {
+        throw new Error("This setting requires a whole number.");
+      }
+      return value;
+    }
+    if (control.tagName === "TEXTAREA") {
+      let value;
+      try { value = JSON.parse(control.value); }
+      catch { throw new Error("Enter a valid JSON array."); }
+      if (!Array.isArray(value)) throw new Error("This setting requires a JSON array.");
+      return value;
+    }
+    const value = control.value;
+    if (!value.trim() && (raw === null || String(field.type || "").includes("None"))) return null;
+    return value;
+  }
+
   function renderAdvancedConfig(config, inventory) {
     const container = byId("config-advanced-list");
     container.replaceChildren();
@@ -1084,7 +1167,6 @@
     }
     const groups = new Map();
     for (const field of inventory || []) {
-      if (field.editable && !field.persisted) continue;
       if (!groups.has(field.group)) {
         const section = addText(container, "section", "", "config-advanced-group");
         addText(section, "h3", field.group);
@@ -1105,27 +1187,32 @@
       const raw = config[field.name];
       const value = raw === undefined || raw === null
         ? (raw === null ? "Not configured" : "Unavailable")
-        : (Array.isArray(raw) ? raw.join(", ") : String(raw));
-      addText(row, "code", value, "config-advanced-value");
-      const scope = field.disposition === "internal"
+        : (Array.isArray(raw) ? JSON.stringify(raw) : String(raw));
+      addText(copy, "small", "Current: " + value);
+
+      const disposition = field.disposition === "internal"
         ? "Internal" : (field.editable ? "Session editable" : "Restart required");
-      addText(row, "span", scope, "pill");
-      if (field.persisted) {
-        const resetButton = document.createElement("button");
-        resetButton.type = "button";
-        resetButton.className = "button quiet compact-button";
-        resetButton.textContent = "Reset override";
-        resetButton.title = "Remove this saved user override. The base TOML value will apply after restarting betterVRAMd.";
-        resetButton.addEventListener("click", async () => {
-          const status = byId("config-persist-status");
-          resetButton.disabled = true;
-          status.textContent = "Resetting " + field.label + "…";
+      addText(row, "span", disposition, "pill");
+
+      if (field.disposition !== "internal") {
+        const editor = createAdvancedConfigEditor(field, config);
+        row.append(editor);
+        const actions = addText(row, "div", "", "config-advanced-actions");
+        const saveButton = addText(actions, "button", "Save override", "button secondary compact-button");
+        saveButton.type = "button";
+        saveButton.title = "Validate and save this setting for future application launches.";
+        const status = addText(actions, "small", "", "config-advanced-status");
+        saveButton.addEventListener("click", async () => {
+          saveButton.disabled = true;
+          status.textContent = "Validating and saving…";
           try {
-            const result = await api("/v1/config/persist/reset", {
+            const valueToSave = readAdvancedConfigEditor(field, editor, config);
+            const result = await api("/v1/config/persist", {
               method: "POST",
-              body: JSON.stringify({ settings: [field.name] }),
+              body: JSON.stringify({ settings: { [field.name]: valueToSave } }),
             });
-            status.textContent = result.message;
+            byId("config-persist-status").textContent = result.message
+              || field.label + " saved for future launches. Restart betterVRAMd to apply it.";
             const [nextConfig, nextSchema] = await Promise.all([
               api("/v1/config"),
               api("/v1/config/schema"),
@@ -1133,18 +1220,45 @@
             renderAdvancedConfig(nextConfig, nextSchema.data || []);
             notice("");
           } catch (error) {
-            status.textContent = "Reset failed: "
-              + (formatError(error) || "The saved override was not changed.");
+            status.textContent = "Save failed: " + (formatError(error) || String(error));
+            byId("config-persist-status").textContent = field.label + " was not saved.";
             notice(error);
           } finally {
-            resetButton.disabled = false;
+            saveButton.disabled = false;
           }
         });
-        row.append(resetButton);
+        if (field.persisted) {
+          const resetButton = addText(actions, "button", "Reset override", "button quiet compact-button");
+          resetButton.type = "button";
+          resetButton.title = "Remove this saved user override. The base TOML value will apply after restarting betterVRAMd.";
+          resetButton.addEventListener("click", async () => {
+            resetButton.disabled = true;
+            status.textContent = "Resetting…";
+            try {
+              const result = await api("/v1/config/persist/reset", {
+                method: "POST",
+                body: JSON.stringify({ settings: [field.name] }),
+              });
+              byId("config-persist-status").textContent = result.message;
+              const [nextConfig, nextSchema] = await Promise.all([
+                api("/v1/config"),
+                api("/v1/config/schema"),
+              ]);
+              renderAdvancedConfig(nextConfig, nextSchema.data || []);
+              notice("");
+            } catch (error) {
+              status.textContent = "Reset failed: "
+                + (formatError(error) || "The saved override was not changed.");
+              notice(error);
+            } finally {
+              resetButton.disabled = false;
+            }
+          });
+        }
       }
     }
     if (!container.childElementCount) {
-      addText(container, "p", "No advanced settings are available.", "muted compact");
+      addText(container, "p", "No configuration settings are available.", "muted compact");
     }
   }
 
