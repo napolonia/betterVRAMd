@@ -145,6 +145,7 @@
       button.addEventListener("click", () => {
         activateView(button.dataset.viewTarget);
         if (button.dataset.viewTarget === "library") refreshLibrary();
+        if (button.dataset.viewTarget === "tools") refreshPlugins();
       });
     });
     let initialView = "chat";
@@ -154,6 +155,7 @@
     } catch { /* Use Chat as the safe default. */ }
     activateView(initialView, false);
     if (initialView === "library") refreshLibrary();
+    if (initialView === "tools") refreshPlugins();
     if (window.matchMedia("(max-width: 760px)").matches) {
       byId("sidebar-toggle").setAttribute("aria-expanded", "false");
     }
@@ -162,6 +164,8 @@
   const byId = (id) => document.getElementById(id);
 
   let libraryRows = [];
+  let pluginRows = [];
+  let pluginRefreshSequence = 0;
 
   function librarySize(bytes) {
     const value = Number(bytes) || 0;
@@ -604,6 +608,114 @@
     if (className) node.className = className;
     parent.appendChild(node);
     return node;
+  }
+
+  function renderPluginCatalog(result) {
+    const container = byId("plugins-list");
+    container.replaceChildren();
+    pluginRows = Array.isArray(result.data) ? result.data : [];
+    if (!pluginRows.length) {
+      addText(container, "p", "No integration descriptors are registered. Add a descriptor below to record an integration and review its requested permissions.", "empty");
+      return;
+    }
+    const permissionLabels = new Map(
+      (result.supported_permissions || []).map((permission) => [permission.id, permission.label])
+    );
+    for (const plugin of pluginRows) {
+      const card = document.createElement("article");
+      card.className = "plugin-card";
+      const heading = document.createElement("div");
+      heading.className = "plugin-card-heading";
+      const identity = document.createElement("div");
+      addText(identity, "h3", plugin.name);
+      addText(identity, "p", plugin.id, "muted compact");
+      const state = document.createElement("span");
+      state.className = "pill";
+      state.textContent = "Catalog only · not executable";
+      heading.append(identity, state);
+      card.append(heading);
+      addText(card, "p", plugin.description || "No description provided.", "muted");
+      const enabledLabel = document.createElement("label");
+      enabledLabel.className = "plugin-enabled-toggle";
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = plugin.enabled === true;
+      enabled.addEventListener("change", async () => {
+        enabled.disabled = true;
+        await updatePlugin(plugin.id, {enabled: enabled.checked});
+      });
+      enabledLabel.append(enabled, document.createTextNode(" Enable catalog entry"));
+      card.append(enabledLabel);
+      const permissions = document.createElement("fieldset");
+      permissions.className = "plugin-grants";
+      const legend = document.createElement("legend");
+      legend.textContent = "Permission grants (dormant until execution is implemented)";
+      permissions.append(legend);
+      for (const permission of plugin.requested_permissions || []) {
+        const label = document.createElement("label");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = (plugin.granted_permissions || []).includes(permission);
+        checkbox.addEventListener("change", async () => {
+          checkbox.disabled = true;
+          const grants = new Set(plugin.granted_permissions || []);
+          if (checkbox.checked) grants.add(permission);
+          else grants.delete(permission);
+          await updatePlugin(plugin.id, {granted_permissions: [...grants]});
+        });
+        label.append(checkbox, document.createTextNode(" " + (permissionLabels.get(permission) || permission)));
+        permissions.append(label);
+      }
+      card.append(permissions);
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const remove = actionButton("Remove descriptor", "remove-plugin", plugin.id, "danger");
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("Remove the catalog descriptor for " + plugin.name + "?")) return;
+        remove.disabled = true;
+        try {
+          await api("/v1/plugins/" + encodeURIComponent(plugin.id), {method: "DELETE"});
+          await refreshPlugins();
+        } catch (error) {
+          notice(error);
+          remove.disabled = false;
+        }
+      });
+      actions.append(remove);
+      card.append(actions);
+      container.append(card);
+    }
+  }
+
+  async function refreshPlugins() {
+    const status = byId("plugins-status");
+    const sequence = ++pluginRefreshSequence;
+    status.textContent = "Loading integration catalog…";
+    try {
+      const result = await api("/v1/plugins");
+      if (sequence !== pluginRefreshSequence) return;
+      renderPluginCatalog(result);
+      status.textContent = (result.data || []).length + " catalog descriptor(s). Execution is not available.";
+    } catch (error) {
+      if (sequence !== pluginRefreshSequence) return;
+      status.textContent = "Could not load integration catalog: " + formatError(error);
+      byId("plugins-list").replaceChildren();
+    }
+  }
+
+  async function updatePlugin(pluginId, changes) {
+    const status = byId("plugins-status");
+    status.textContent = "Saving catalog permissions…";
+    try {
+      await api("/v1/plugins/" + encodeURIComponent(pluginId), {
+        method: "PATCH",
+        body: JSON.stringify(changes),
+      });
+      await refreshPlugins();
+    } catch (error) {
+      status.textContent = "Could not update catalog entry: " + formatError(error);
+      await refreshPlugins();
+    }
   }
 
   function actionButton(label, action, name, extraClass = "secondary") {
@@ -2605,6 +2717,31 @@
         byId("sidebar-toggle").setAttribute("aria-expanded", "false");
       }
     });
+  });
+
+  byId("plugins-refresh").addEventListener("click", () => refreshPlugins());
+  byId("plugin-add-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button[type='submit']");
+    const requested = [...event.currentTarget.querySelectorAll("input[name='plugin-permission']:checked")]
+      .map((input) => input.value);
+    const payload = {
+      id: byId("plugin-id").value.trim(),
+      name: byId("plugin-name").value.trim(),
+      description: byId("plugin-description").value.trim(),
+      requested_permissions: requested,
+    };
+    button.disabled = true;
+    try {
+      await api("/v1/plugins", {method: "POST", body: JSON.stringify(payload)});
+      event.currentTarget.reset();
+      await refreshPlugins();
+      notice("Catalog descriptor added. No integration code was installed or enabled for execution.");
+    } catch (error) {
+      notice(error);
+    } finally {
+      button.disabled = false;
+    }
   });
 
   initializeNavigation();
