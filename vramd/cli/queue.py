@@ -1,7 +1,7 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
-from vramd.cli.output import emit
+from vramd.cli.output import add_output_options, emit
 
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(
@@ -14,12 +14,14 @@ def register_commands(subparsers) -> None:
         "status",
         help="Show queue status.",
     )
+    add_output_options(status, json_output=True)
     status.set_defaults(handler=handle_status)
 
     listing = commands.add_parser(
         "list",
         help="List queued and completed requests.",
     )
+    add_output_options(listing, json_output=True)
     listing.set_defaults(handler=handle_list)
 
     cancel = commands.add_parser(
@@ -27,6 +29,7 @@ def register_commands(subparsers) -> None:
         help="Cancel a queued request.",
     )
     cancel.add_argument("request_id", type=int)
+    add_output_options(cancel, json_output=True)
     cancel.set_defaults(handler=handle_cancel)
 
 
