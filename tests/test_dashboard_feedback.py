@@ -130,6 +130,7 @@ def test_monitoring_exposes_runtime_lifecycle_and_worker_state():
         "monitoring-default-model",
         "monitoring-worker-summary",
         "monitoring-worker-detail",
+        "monitoring-worker-list",
         "monitoring-lifecycle-error",
     ):
         assert f'id="{element_id}"' in html
@@ -138,6 +139,10 @@ def test_monitoring_exposes_runtime_lifecycle_and_worker_state():
     assert "status.retained_models ?? retainedWorkers.length" in app
     assert "worker.sleeping" in app
     assert "worker.quarantined" in app
+    assert "status.retained_sleeping_worker_limit" in app
+    assert 'Object.entries(status.workers)' in app
+    assert 'workerList.textContent = entries.length' in app
+    assert 'flags.push(worker.running ? "running" : "stopped")' in app
     assert "status.last_error" in app
     assert ".monitoring-runtime-grid" in styles
 
