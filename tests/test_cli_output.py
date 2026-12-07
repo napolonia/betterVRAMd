@@ -130,3 +130,25 @@ def test_inference_stream_keeps_reasoning_and_final_answer_in_separate_sections(
     assert rendered.index("Reasoning text") < rendered.index("Assistant")
     assert rendered.index("Assistant") < rendered.index("Final answer")
     assert "internal" not in rendered
+
+
+def test_quiet_lifecycle_reporter_suppresses_progress():
+    stream = io.StringIO()
+    reporter = LifecycleReporter(stream, enabled=False)
+
+    reporter.update("prepare", "Preparing model")
+    reporter.finish()
+
+    assert stream.getvalue() == ""
+
+
+def test_quiet_inference_stream_keeps_channel_labels_without_decoration():
+    stream = io.StringIO()
+    output = InferenceStream(stream=stream, quiet=True)
+
+    output.on_event("thinking", "Reasoning text")
+    output.on_event("content", "Final answer")
+    output.finish()
+
+    assert stream.getvalue() == "Reasoning:\\nReasoning text\\nResponse:\\nFinal answer\\n"
+    assert "----" not in stream.getvalue()
