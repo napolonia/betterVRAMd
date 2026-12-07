@@ -1,3 +1,12 @@
+## 2026-12-07 — CLI structured-output foundation
+
+- Added a shared dependency-free terminal renderer for ASCII panels and aligned tables, with normalization for mappings, dataclasses, enums and filesystem paths.
+- Replaced raw object output in application status, model registry/inspection, resource, queue and configuration commands with structured human-readable output.
+- Added command-scoped `--json` output to status, model, resource, queue and config commands. Added `--no-color` to leaf commands; current output is plain text and emits no ANSI styling.
+- Added renderer and parser regression tests. Execution is deferred to the user's consolidated test session; no local pass is claimed.
+- Chat/run streaming, shell presentation, TTY-aware progress, quiet mode, and complete lifecycle-stage feedback remain future CLI work.
+
+
 ## 2026-12-07 — CLI experience added to implementation roadmap
 
 - Recorded the CLI as a first-class product interface alongside the WebUI, with an ASCII-oriented presentation goal and parity across supported backend capabilities.
