@@ -28,7 +28,8 @@ class VRAMdConfig(BaseModel):
     log_directory: Path = Path.home() / ".local/share/vramd/logs"
     registry_file: Path = Path.home() / ".local/share/vramd/models.json"
     conversation_database_file: Path = Path.home() / ".local/share/vramd/conversations.sqlite3"
-    attachment_directory: Path = Path.home() / ".local/share/vramd/attachments"\n    library_directory: Path = Path.home() / ".local/share/vramd/library"
+    attachment_directory: Path = Path.home() / ".local/share/vramd/attachments"
+    library_directory: Path = Path.home() / ".local/share/vramd/library"
     runtime_directory: Path = Path("/tmp/vramd")
     config_directory: Path = PROJECT_ROOT / "config"
     llama_cpp_directory: Path = Path.home() / "llama.cpp"
@@ -168,7 +169,9 @@ TOML_MAPPING = {
         "log_directory": "log_directory",
         "registry_file": "registry_file",
         "conversation_database_file": "conversation_database_file",
-        "attachment_directory": "attachment_directory",\n        "library_directory": "library_directory",
+        "attachment_directory": "attachment_directory",
+        "library_directory": "library_directory",
+        "library_directory": "library_directory",
         "runtime_directory": "runtime_directory",
         "config_directory": "config_directory",
         "llama_cpp_directory": "llama_cpp_directory",
