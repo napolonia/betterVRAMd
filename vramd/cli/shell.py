@@ -3,6 +3,7 @@ import shlex
 
 from vramd.main import create_application
 from vramd.cli.execution import report_error
+from vramd.cli.output import render_panel
 from vramd.core.config import load_config
 
 
@@ -37,8 +38,12 @@ def handle_shell(args: argparse.Namespace) -> int:
     from vramd.cli.main import create_parser
     parser = create_parser()
 
-    print("betterVRAMd interactive shell")
-    print("Type 'help' for commands or 'exit' to quit.")
+    print(render_panel("betterVRAMd management shell", {
+        "commands": "help, status, model, resource, queue, config",
+        "exit": "exit / quit / Ctrl-D",
+        "debug": "Use --debug on a command for diagnostic tracebacks",
+    }))
+    print("Enter commands at the vramd> prompt.")
 
     exit_code = 0
 
