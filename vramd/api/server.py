@@ -23,7 +23,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from vramd.core.config import VRAMdConfig, get_config_field_inventory
+from vramd.core.config import (
+    VRAMdConfig,
+    get_config_field_inventory,
+    save_user_config_overrides,
+)
 from vramd.core.manager import VRAMdManager
 from vramd.db import (
     AttachmentNotFoundError,
@@ -1391,6 +1395,27 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/config/persist":
+                    if set(payload) != {"settings"} or not isinstance(payload.get("settings"), dict):
+                        raise ApiRequestError(
+                            400, "Persistent configuration requires a settings object."
+                        )
+                    try:
+                        saved = save_user_config_overrides(payload["settings"])
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except OSError as exc:
+                        logger.exception("Could not persist user configuration overrides")
+                        raise ApiRequestError(
+                            500,
+                            "Unable to save persistent configuration.",
+                            "configuration_persistence_failed",
+                        ) from exc
+                    return {
+                        "data": saved["settings"],
+                        "restart_required": True,
+                        "message": "Persistent settings were saved. Restart betterVRAMd to apply them.",
+                    }
                 if path == "/v1/library":
                     if set(payload) != {"filename", "mime_type", "data_base64"}:
                         raise ApiRequestError(
