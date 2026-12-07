@@ -86,6 +86,7 @@ def register_commands(subparsers) -> None:
     )
     load.add_argument(
         "--context",
+        "--context-size",
         dest="context_size",
         type=int,
         default=None,
