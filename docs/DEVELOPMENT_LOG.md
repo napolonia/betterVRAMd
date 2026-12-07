@@ -1045,3 +1045,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - The shared CLI serializer now sorts set values before converting them to JSON or human-readable output. This avoids run-to-run ordering changes in script-facing output while preserving list and tuple order.
 - Added regression coverage for JSON serialization of set-valued fields. Validation remains deferred to the consolidated session.
+
+
+## 2026-12-07 — Align queue CLI help with cancellation and history behavior
+
+- Updated `queue list` help to describe the full request lifecycle history rather than only queued/completed requests.
+- Updated `queue cancel` help to explain that queued requests are cancelled immediately while running requests receive cooperative cancellation requests.
+- Added parser-level regression coverage for the help text and request identifier parsing. Validation remains deferred to the consolidated session.
