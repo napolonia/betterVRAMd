@@ -1756,6 +1756,7 @@
       : message;
     const previousHistory = chatHistory;
     const previousOmitted = chatOmittedMessageCount;
+    let persistentTurnSubmitted = false;
     const pending = [...chatHistory, { role: "user", content: userContent }];
     const context = prepareChatContext(pending);
     chatHistory = context.messages;
@@ -1875,6 +1876,7 @@
         ];
       }
 
+      persistentTurnSubmitted = true;
       await streamChatCompletion({
         ...(model ? { model } : {}),
         conversation_id: conversationId,
@@ -1921,7 +1923,11 @@
         notice("Response completed, but dashboard refresh failed: " + refreshError.message);
       }
     } catch (error) {
-      chatHistory = previousHistory;
+      // Once the persistent turn request has been submitted, retain its user
+      // message in the in-memory context. The backend records failed and
+      // cancelled outcomes, so rolling back here would make the next prompt
+      // disagree with the saved transcript.
+      chatHistory = persistentTurnSubmitted ? context.messages : previousHistory;
       chatOmittedMessageCount = previousOmitted;
       const cancelled = Boolean(activeChatAbortController?.signal.aborted);
       if (cancelled) {
