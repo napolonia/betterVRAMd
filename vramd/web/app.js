@@ -609,24 +609,43 @@
   }
 
   function renderResources(snapshot) {
+    const hasMetric = (value) => value !== null && value !== undefined
+      && Number.isFinite(Number(value));
     const system = snapshot.system || {};
     const ramTotal = number(system.total_ram_mb);
     const ramUsed = number(system.used_ram_mb);
     const ramAvailable = number(system.available_ram_mb);
-    const ramPercent = percent(ramUsed, ramTotal);
-    byId("ram-meter").value = ramPercent;
-    byId("ram-percent").textContent = ramPercent.toFixed(1) + "% used";
-    byId("ram-used").textContent = mb(ramUsed) + " used";
-    byId("ram-total").textContent = mb(ramTotal) + " total";
-    byId("ram-available").textContent = "Available " + mb(ramAvailable);
+    const systemAvailable = hasMetric(system.total_ram_mb) && ramTotal > 0
+      && hasMetric(system.used_ram_mb) && ramUsed >= 0;
+
+    if (!systemAvailable) {
+      byId("ram-meter").value = 0;
+      byId("ram-percent").textContent = "Unavailable";
+      byId("ram-used").textContent = "—";
+      byId("ram-total").textContent = "—";
+      byId("ram-available").textContent = "System RAM telemetry unavailable or incomplete";
+    } else {
+      const ramPercent = percent(ramUsed, ramTotal);
+      byId("ram-meter").value = ramPercent;
+      byId("ram-percent").textContent = ramPercent.toFixed(1) + "% used";
+      byId("ram-used").textContent = mb(ramUsed) + " used";
+      byId("ram-total").textContent = mb(ramTotal) + " total";
+      byId("ram-available").textContent = hasMetric(system.available_ram_mb)
+        ? "Available " + mb(ramAvailable) : "Available —";
+    }
 
     const gpu = snapshot.gpu;
-    if (!gpu) {
+    const gpuAvailable = gpu && hasMetric(gpu.total_vram_mb)
+      && number(gpu.total_vram_mb) > 0
+      && hasMetric(gpu.used_vram_mb)
+      && number(gpu.used_vram_mb) >= 0;
+    if (!gpuAvailable) {
       byId("vram-meter").value = 0;
       byId("vram-percent").textContent = "Unavailable";
       byId("vram-used").textContent = "—";
       byId("vram-total").textContent = "—";
-      byId("gpu-name").textContent = "GPU monitoring is disabled or unavailable";
+      byId("gpu-name").textContent = gpu
+        ? "GPU telemetry is incomplete" : "GPU monitoring is disabled or unavailable";
       return;
     }
     const total = number(gpu.total_vram_mb);
