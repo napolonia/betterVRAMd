@@ -551,8 +551,6 @@ class LifecycleController:
             if callable(progress_callback):
                 progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
-            if gpu is None and self.config is not None:
-                gpu = self.config.gpu_offload
 
             registered_model = self.registry.get(name)
             if not isinstance(force, bool):
@@ -561,6 +559,16 @@ class LifecycleController:
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
+            retained_policy = getattr(self, "_model_gpu_policy", {}).get(
+                name,
+                self._active_gpu_policy if name == self._active_model else None,
+            )
+            if gpu is None:
+                gpu = (
+                    retained_policy
+                    if worker is not None and retained_policy is not None
+                    else self.config.gpu_offload
+                )
             worker_config = (
                 getattr(worker, "config", self.config)
                 if worker is not None else self.config
@@ -639,9 +647,6 @@ class LifecycleController:
             wake_failed = False
             retained_layers = getattr(self, "_model_gpu_layers", {}).get(
                 name, self._active_gpu_layers
-            )
-            retained_policy = getattr(self, "_model_gpu_policy", {}).get(
-                name, self._active_gpu_policy
             )
             if (
                 worker is not None
