@@ -576,3 +576,14 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   indexing, embedding, retrieval or inference-context integration was added.
 - Consolidated local validation and browser acceptance are pending. No model
   was loaded and no GPU/inference operation was performed.
+
+## 2026-12-07 — Fix Library batch validation blockers
+
+- The first consolidated local validation found that the Library API imported
+  `MAX_LIBRARY_FILE_BYTES` from `vramd.db`, but the package did not re-export
+  that constant. Added it to the package imports and `__all__`.
+- The same validation found literal newlines inside four JavaScript string
+  literals in interrupted-generation handling. Replaced them with escaped
+  newline sequences for cancelled/interrupted answer and thinking text.
+- Fixes committed as `f855670` and `2e9cfe7`. Consolidated local validation
+  must be rerun before marking the Library foundation validated.
