@@ -245,6 +245,74 @@ TOML_MAPPING = {
 }
 
 
+# Settings that the live Settings form may safely change for the current process.
+# Worker launch and resource policy changes remain guarded by VRAMDManager.
+CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
+    "gpu_offload",
+    "context_size",
+    "threads",
+    "max_vram_mb",
+    "minimum_free_vram_mb",
+    "max_ram_mb",
+    "memory_reserve_mb",
+    "runtime_overhead_reserve_mb",
+    "estimate_safety_multiplier",
+    "max_retained_sleeping_workers",
+    "worker_startup_timeout_seconds",
+    "worker_request_timeout_seconds",
+})
+
+_CONFIG_INTERNAL_FIELDS = frozenset({"app_name", "version", "project_root"})
+_CONFIG_HIDDEN_FIELDS = frozenset({"api_api_key_file"})
+_CONFIG_GROUP_LABELS = {
+    "application": "Application",
+    "paths": "Paths and storage",
+    "gpu": "GPU",
+    "memory": "System memory and cache",
+    "inference": "Inference",
+    "worker": "Worker lifecycle",
+    "scheduler": "Scheduler and queue",
+    "registry": "Model registry",
+    "api": "API and security",
+    "logging": "Logging",
+}
+
+
+def get_config_field_inventory() -> list[dict]:
+    """Describe every non-secret config field and its current editability."""
+    sections = {
+        model_field: section
+        for section, entries in TOML_MAPPING.items()
+        for model_field in entries.values()
+    }
+    inventory = []
+    for name, field in VRAMdConfig.model_fields.items():
+        if name in _CONFIG_HIDDEN_FIELDS:
+            continue
+        section = sections.get(name, "application")
+        editable = name in CONFIG_RUNTIME_EDITABLE_FIELDS
+        internal = name in _CONFIG_INTERNAL_FIELDS
+        if editable:
+            disposition = "session_only"
+            description = "Editable in Settings; applies to this running session."
+        elif internal:
+            disposition = "internal"
+            description = "Managed by betterVRAMd and not user-editable."
+        else:
+            disposition = "restart_required"
+            description = "Advanced setting; edit the TOML configuration and restart the application."
+        inventory.append({
+            "name": name,
+            "label": name.replace("_", " ").title(),
+            "group": _CONFIG_GROUP_LABELS.get(section, section.title()),
+            "editable": editable,
+            "disposition": disposition,
+            "description": description,
+            "type": getattr(field.annotation, "__name__", str(field.annotation)),
+        })
+    return inventory
+
+
 def load_config(config_path: Path = DEFAULT_CONFIG) -> VRAMdConfig:
     """Load TOML configuration, then apply VRAMD_* environment overrides."""
 
