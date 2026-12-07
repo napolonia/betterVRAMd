@@ -18,12 +18,17 @@ class ModelLoadManager:
 
 def test_model_load_accepts_explicit_gpu_policy(capsys):
     manager = ModelLoadManager()
-    args = create_parser().parse_args(["model", "load", "qwen", "--gpu", "max", "--json"])
+    args = create_parser().parse_args([
+        "model", "load", "qwen", "--gpu", "max",
+        "--context", "8192", "--threads", "8", "--json",
+    ])
 
     assert handle_load(args, manager) == 0
     assert manager.options == {
         "name": "qwen",
         "gpu": "max",
+        "context_size": 8192,
+        "threads": 8,
         "force": False,
         "progress_callback": manager.options["progress_callback"],
     }
@@ -36,3 +41,12 @@ def test_model_load_without_gpu_option_uses_application_policy():
 
     assert handle_load(args, manager) == 0
     assert manager.options["gpu"] is None
+
+
+def test_model_load_context_and_threads_are_optional():
+    manager = ModelLoadManager()
+    args = create_parser().parse_args(["model", "load", "qwen"])
+
+    assert handle_load(args, manager) == 0
+    assert manager.options["context_size"] is None
+    assert manager.options["threads"] is None
