@@ -940,6 +940,38 @@
       const scope = field.disposition === "internal"
         ? "Internal" : "Restart required";
       addText(row, "span", scope, "pill");
+      if (field.disposition === "restart_required") {
+        const resetButton = document.createElement("button");
+        resetButton.type = "button";
+        resetButton.className = "button quiet compact-button";
+        resetButton.textContent = "Reset override";
+        resetButton.title = "Remove this saved user override. The base TOML value will apply after restarting betterVRAMd.";
+        resetButton.addEventListener("click", async () => {
+          const status = byId("config-persist-status");
+          resetButton.disabled = true;
+          status.textContent = "Resetting " + field.label + "…";
+          try {
+            const result = await api("/v1/config/persist/reset", {
+              method: "POST",
+              body: JSON.stringify({ settings: [field.name] }),
+            });
+            status.textContent = result.message;
+            const [nextConfig, nextSchema] = await Promise.all([
+              api("/v1/config"),
+              api("/v1/config/schema"),
+            ]);
+            renderAdvancedConfig(nextConfig, nextSchema.data || []);
+            notice("");
+          } catch (error) {
+            status.textContent = "Reset failed: "
+              + (formatError(error) || "The saved override was not changed.");
+            notice(error);
+          } finally {
+            resetButton.disabled = false;
+          }
+        });
+        row.append(resetButton);
+      }
     }
     if (!container.childElementCount) {
       addText(container, "p", "No advanced settings are available.", "muted compact");
