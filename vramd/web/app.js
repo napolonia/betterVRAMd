@@ -1282,6 +1282,9 @@
           appendMessage("assistant", content, thinking, interruption);
         }
       }
+      if (!messages.length) {
+        addText(area, "div", "This conversation is empty. Send a message to begin.", "chat-empty");
+      }
       activeConversationId = conversationId;
       chatHistory = messages;
       chatOmittedMessageCount = 0;
@@ -1292,6 +1295,10 @@
       byId("chat-context-note").textContent = "";
       renderConversationHistory();
       activateView("chat");
+      if (window.matchMedia("(max-width: 760px)").matches) {
+        byId("app-shell").classList.remove("sidebar-open");
+        byId("sidebar-toggle").setAttribute("aria-expanded", "false");
+      }
       byId("chat-input").focus();
       notice("");
     } catch (error) {
@@ -1957,6 +1964,7 @@
       cancelButton.textContent = "Cancel generation";
       byId("chat-messages").removeAttribute("aria-busy");
       input.focus();
+      void refreshConversationHistory();
     }
   });
 
