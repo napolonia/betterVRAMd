@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from vramd.api.server import ApiRequestError, BetterVRAMdAPI
-from vramd.db import AttachmentStore, ConversationDatabase
+from vramd.db import AttachmentStore, ConversationDatabase, LibraryStore
 from vramd.inference.base import InferenceResult
 
 
@@ -24,6 +24,7 @@ class ConversationManager:
         })()
         self.conversation_database = ConversationDatabase(directory / "conversations.sqlite3")
         self.attachment_store = AttachmentStore(directory / "attachments", self.conversation_database)
+        self.library_store = LibraryStore(directory / "library")
         self.submitted = []
         self._next_request_id = 100
 
@@ -312,6 +313,102 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
         {"role": "assistant", "content": "Hello!"},
         {"role": "user", "content": "Continue"},
     ]
+
+
+def test_conversation_turn_resolves_explicit_library_document_and_persists_reference(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    document_text = "# Local notes\\nThe answer is in this document.\\n"
+    metadata = manager.library_store.save_file(
+        "project-notes.md", "text/markdown", document_text.encode("utf-8")
+    )
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": metadata["sha256"],
+    }
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={
+            "content": [
+                {"type": "text", "text": "Use the attached notes."},
+                reference,
+            ],
+            "client_message_id": "library-document-turn",
+        },
+    )
+
+    assert status == 200
+    submitted_content = manager.submitted[-1].messages[-1]["content"]
+    assert "Use the attached notes." in submitted_content
+    assert "project-notes.md" in submitted_content
+    assert "untrusted document content" in submitted_content
+    assert document_text in submitted_content
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert persisted["messages"][0]["content"][1] == reference
+
+
+def test_conversation_turn_rejects_forged_library_metadata(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    metadata = manager.library_store.save_file(
+        "notes.txt", "text/plain", b"private notes"
+    )
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": "0" * 64,
+    }
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": [reference], "client_message_id": "forged-library-ref"},
+    )
+
+    assert status == 400
+    assert response["error"]["code"] == "invalid_request"
+    assert manager.submitted == []
+
+
+def test_conversation_turn_rejects_pdf_library_attachment(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    metadata = manager.library_store.save_file(
+        "manual.pdf", "application/pdf", b"%PDF-1.7\\nplaceholder"
+    )
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": metadata["sha256"],
+    }
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": [reference], "client_message_id": "pdf-library-ref"},
+    )
+
+    assert status == 400
+    assert "Only TXT and Markdown" in response["error"]["message"]
+    assert manager.submitted == []
 
 
 def test_conversation_turn_rejects_reuse_of_client_id_with_different_content(conversation_api):
