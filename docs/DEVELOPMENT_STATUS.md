@@ -660,3 +660,8 @@ Queue command help now documents that request listing spans all lifecycle states
 ### Shared CLI GPU policy validation
 
 Model loading and resource estimation now use the same GPU policy parser and validation rules. Regression coverage checks invalid ratios across both command groups; execution is deferred to consolidated validation.
+
+
+### CLI model-name resolution — implementation — 2026-12-07
+
+Model loading accepts a unique case-insensitive prefix of a registered model name. Ambiguous prefixes are rejected with the matching registrations listed; unknown names show the available registrations and the `model list` guidance, while an empty registry explains how to register a model. Exact-name precedence and GGUF path loading are preserved. Focused regression tests are committed; execution remains deferred to consolidated validation.
