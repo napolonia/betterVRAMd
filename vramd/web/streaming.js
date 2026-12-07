@@ -28,7 +28,7 @@
     request_cancellation_failed: ["Request cancellation failed.", "Refresh request status; the request may already have completed or stopped."],
     request_retry_failed: ["Request retry failed.", "Check the original request status and model availability before retrying."],
     projector_update_failed: ["Projector association update failed.", "Check the projector file and ensure no active or retained worker prevents editing."],
-    configuration_update_failed: ["Configuration update failed.", "Review the setting values and current manager state, then retry."],
+    configuration_update_failed: ["Configuration update failed.", "Review the setting values and current manager state, then retry."],\n    configuration_persistence_failed: ["Persistent settings could not be saved.", "Check the user configuration directory permissions and available disk space, then retry."],
     library_listing_failed: ["The Library could not be loaded.", "Refresh the Library and check that its storage directory and metadata database are accessible."],
     library_read_failed: ["The Library document could not be read.", "Check the document's integrity and local storage permissions, then retry."],
     library_upload_failed: ["The Library document could not be saved.", "Check the file type, size limit, available disk space, and Library directory permissions."],
