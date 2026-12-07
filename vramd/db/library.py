@@ -110,7 +110,7 @@ class LibraryStore:
                 text = data.decode("utf-8")
             except UnicodeDecodeError as exc:
                 raise ValueError("Text and Markdown files must use UTF-8 encoding.") from exc
-            if "\\x00" in text:
+            if any(ord(char) == 0 for char in text):
                 raise ValueError("Text and Markdown files cannot contain NUL characters.")
 
     def _file_path(self, storage_key: str) -> Path:
