@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
@@ -84,8 +85,17 @@ def render_panel(title: str, values: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def render_table(rows: Sequence[Mapping[str, Any]], title: str = "Results") -> str:
-    """Render a sequence of mappings as a compact ASCII table."""
+def render_table(
+    rows: Sequence[Mapping[str, Any]],
+    title: str = "Results",
+    *,
+    width: int | None = None,
+) -> str:
+    """Render mapping rows as an aligned ASCII table.
+
+    When attached to a terminal, long columns are shortened to fit its width.
+    Redirected output remains untruncated and stable for logs and scripts.
+    """
     if not rows:
         return "(no entries)"
     columns = list(dict.fromkeys(str(key) for row in rows for key in row))
@@ -96,18 +106,46 @@ def render_table(rows: Sequence[Mapping[str, Any]], title: str = "Results") -> s
         for index in range(len(columns))
     ]
 
+    if width is None and getattr(sys.stdout, "isatty", lambda: False)():
+        width = shutil.get_terminal_size((120, 24)).columns
+    if width is not None:
+        # "| " + " | ".join(cells) + " |" consumes 3 chars per column plus
+        # one final border. Keep at least one visible character per cell.
+        available = max(len(columns) + 1, width - (3 * len(columns) + 1))
+        while sum(widths) > available:
+            candidates = [index for index, cell_width in enumerate(widths) if cell_width > 1]
+            if not candidates:
+                break
+            widest = max(candidates, key=lambda index: widths[index])
+            widths[widest] -= 1
+
+    def fit(value: str, cell_width: int) -> str:
+        if len(value) <= cell_width:
+            return value
+        if cell_width == 1:
+            return "…"
+        return value[: cell_width - 1] + "…"
+
+    fitted_headers = [fit(value, widths[index]) for index, value in enumerate(headers)]
+    fitted_values = [
+        [fit(value, widths[index]) for index, value in enumerate(row)]
+        for row in values
+    ]
+    table_width = sum(widths) + 3 * len(columns) + 1
+    display_title = fit(title, max(1, table_width))
+
     def line(left: str, middle: str, right: str) -> str:
-        return left + middle.join("-" * (width + 2) for width in widths) + right
+        return left + middle.join("-" * (cell_width + 2) for cell_width in widths) + right
 
     def cells(items: Sequence[str]) -> str:
         return "| " + " | ".join(
             f"{item:<{widths[index]}}" for index, item in enumerate(items)
         ) + " |"
 
-    output = [title, line("+", "+", "+"), cells(headers), line("+", "+", "+")]
-    output.extend(cells(row) for row in values)
+    output = [display_title, line("+", "+", "+"), cells(fitted_headers), line("+", "+", "+")]
+    output.extend(cells(row) for row in fitted_values)
     output.append(line("+", "+", "+"))
-    return "\n".join(output)
+    return "\\n".join(output)
 
 
 def emit(
