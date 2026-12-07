@@ -364,7 +364,7 @@ started again after the failure is resolved.
 ### Configuration inventory
 
 - `GET /v1/config/schema` returns the non-secret configuration field inventory,
-  grouped by TOML section and labelled with its editability disposition.
+  grouped by TOML section and labelled with its editability disposition. Each field includes its declared default and applicable Pydantic validation constraints.
 - Runtime-editable fields are marked `session_only`; other user-managed fields
   are marked `restart_required`; application-owned fields are marked
   `internal`.
