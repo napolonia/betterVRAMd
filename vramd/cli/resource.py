@@ -64,7 +64,10 @@ def handle_budget(args: argparse.Namespace, manager=None) -> int:
     )
 
 
-def _print_result(result) -> int:
-    if result is not None:
-        print(result)
+def _print_result(result, args) -> int:
+    emit(
+        result,
+        title="betterVRAMd resources",
+        json_output=getattr(args, "json", False),
+    )
     return 0
