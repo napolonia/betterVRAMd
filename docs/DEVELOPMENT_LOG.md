@@ -719,3 +719,20 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a focused dashboard source regression test. Local test, compile and
   JavaScript syntax validation are pending. No model load or GPU operation is
   involved.
+
+
+## 2026-12-07 — Race-safe persistent conversation restoration validated
+
+- The user pulled the atomic transcript restoration, stale-load sequence guard,
+  composer submission guard, reset invalidation, and focused regression test.
+- Focused validation: `tests/test_dashboard_feedback.py`,
+  `tests/test_conversation_api.py`, and
+  `tests/test_conversation_attachments.py` — **56 passed in 12.78s**.
+- Python `compileall -q vramd tests` and
+  `node --check vramd/web/app.js` completed successfully.
+- All Node request-history, streaming, and Markdown-renderer suites passed:
+  **14 tests, 0 failures**.
+- This is automated/source-level validation. Browser acceptance of rapid
+  conversation switching, failed image hydration, and submission during
+  restoration remains pending. No model was loaded, no inference was run, and
+  no GPU operation occurred.
