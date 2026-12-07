@@ -1329,6 +1329,45 @@ def test_config_schema_covers_non_secret_fields_and_marks_runtime_editability(ap
     assert all(field["disposition"] in {"restart_required", "internal"} for field in fields if not field["editable"])
 
 
+def test_persistent_config_endpoint_saves_restart_required_overrides(api_server, tmp_path, monkeypatch):
+    import json
+    import vramd.core.config as config_module
+
+    monkeypatch.setattr(
+        config_module,
+        "USER_CONFIG_OVERRIDE_FILE",
+        tmp_path / "bettervramd" / "config-overrides.json",
+    )
+    status, payload = request_json(
+        api_server[2] + "/v1/config/persist",
+        method="POST",
+        payload={"settings": {"api_port": 9000, "max_vram_mb": 2400}},
+    )
+
+    assert status == 200
+    assert payload["restart_required"] is True
+    assert payload["data"] == {"api_port": 9000, "max_vram_mb": 2400}
+    assert "Restart betterVRAMd" in payload["message"]
+    stored = json.loads(config_module.USER_CONFIG_OVERRIDE_FILE.read_text())
+    assert stored == {"api_port": 9000, "max_vram_mb": 2400}
+
+
+def test_persistent_config_endpoint_rejects_runtime_or_internal_fields(api_server, tmp_path, monkeypatch):
+    import vramd.core.config as config_module
+
+    path = tmp_path / "config-overrides.json"
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", path)
+    status, payload = request_json(
+        api_server[2] + "/v1/config/persist",
+        method="POST",
+        payload={"settings": {"project_root": "/tmp"}},
+    )
+
+    assert status == 400
+    assert "cannot be persisted" in payload["error"]["message"]
+    assert not path.exists()
+
+
 def test_runtime_config_patch_delegates_to_manager(api_server):
     manager, api, base = api_server
 
