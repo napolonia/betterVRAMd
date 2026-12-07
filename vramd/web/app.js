@@ -23,6 +23,7 @@
   let requestOffset = 0;
   let requestTotal = 0;
   let selectedRequestDetailId = null;
+  let configFieldInventory = null;
   let latestStatus = {};
   let modelActionInProgress = false;
   let chatContextSize = 2048;
@@ -1262,7 +1263,12 @@
         api("/v1/queue"),
         api("/v1/requests"),
         api("/v1/config"),
-        api("/v1/config/schema").then((result) => result.data || []),
+        configFieldInventory
+          ? Promise.resolve(configFieldInventory)
+          : api("/v1/config/schema").then((result) => {
+              configFieldInventory = result.data || [];
+              return configFieldInventory;
+            }),
       ]);
       latestStatus = status;
       chatContextSize = Math.max(512, number(config.context_size) || 2048);
