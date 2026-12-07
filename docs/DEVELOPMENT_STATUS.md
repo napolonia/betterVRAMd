@@ -650,3 +650,8 @@ Focused core/API/UI tests are added but have not yet been run locally.
 ### CLI output determinism refinement
 
 Set-valued fields are now serialized in sorted order by the shared CLI output layer, so JSON and human-readable output do not depend on hash iteration order. A focused regression test is committed; execution remains deferred to consolidated validation.
+
+
+### Queue CLI help accuracy
+
+Queue command help now documents that request listing spans all lifecycle states and that cancellation supports queued cancellation or cooperative cancellation of a running request. Parser regression coverage is committed; execution is deferred to consolidated validation.
