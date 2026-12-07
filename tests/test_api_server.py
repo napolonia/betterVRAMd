@@ -1321,6 +1321,7 @@ def test_config_schema_covers_non_secret_fields_and_marks_runtime_editability(ap
     assert {field["name"] for field in fields if field["editable"]} == CONFIG_RUNTIME_EDITABLE_FIELDS
     assert all(field["group"] and field["label"] and field["disposition"] for field in fields)
     assert all("default" in field and isinstance(field["constraints"], dict) for field in fields)
+    assert all(isinstance(field["persisted"], bool) for field in fields)
     defaults = {field["name"]: field["default"] for field in fields}
     assert defaults["supported_formats"] == ["gguf"]
     assert isinstance(defaults["model_directory"], str)
@@ -1393,6 +1394,10 @@ def test_persistent_config_reset_endpoint_removes_only_selected_overrides(
     assert payload["restart_required"] is True
     assert "base TOML values" in payload["message"]
     assert json.loads(path.read_text(encoding="utf-8")) == {"max_vram_mb": 2400}
+    _, schema = request_json(api_server[2] + "/v1/config/schema")
+    persisted = {field["name"]: field["persisted"] for field in schema["data"]}
+    assert persisted["api_port"] is False
+    assert persisted["max_vram_mb"] is True
 
 
 def test_persistent_config_reset_endpoint_rejects_internal_fields(api_server):
