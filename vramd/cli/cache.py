@@ -1,6 +1,8 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
+from vramd.cli.output import add_output_options, emit
+
 
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(
@@ -13,18 +15,20 @@ def register_commands(subparsers) -> None:
         "status",
         help="Show RAM cache status.",
     )
+    add_output_options(status, json_output=True)
     status.set_defaults(handler=handle_status)
 
     clear = commands.add_parser(
         "clear",
         help="Clear cached model data.",
     )
+    add_output_options(clear, json_output=True)
     clear.set_defaults(handler=handle_clear)
 
 
 def handle_status(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.get_cache_status()),
+        lambda app: _print_result(app.get_cache_status(), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -32,13 +36,16 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
 
 def handle_clear(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.clear_cache()),
+        lambda app: _print_result(app.clear_cache(), args),
         manager,
         debug=getattr(args, "debug", None),
     )
 
 
-def _print_result(result) -> int:
-    if result is not None:
-        print(result)
+def _print_result(result, args) -> int:
+    emit(
+        result,
+        title="betterVRAMd cache",
+        json_output=getattr(args, "json", False),
+    )
     return 0
