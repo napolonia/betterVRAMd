@@ -618,3 +618,14 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The inventory also exposes each field's declared default and applicable
   validation constraints, and the advanced Settings rows display those beside
   the current value. The schema endpoint remains read-only.
+
+
+## 2026-12-07 — Include factory-backed configuration defaults
+
+- The configuration schema inventory now resolves Pydantic `default_factory`
+  values as well as literal defaults, so list-valued settings such as
+  `supported_formats` display their actual declared defaults rather than
+  appearing to have no default.
+- Defaults are normalized to JSON-safe values, including filesystem paths.
+- Extended the API regression test to verify factory-backed, path and nullable
+  defaults. Local validation remains part of the consolidated checkpoint.
