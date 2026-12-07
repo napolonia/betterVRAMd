@@ -758,3 +758,24 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   client-supplied snapshot rejection.
 - Local tests, compile checks and browser acceptance have not yet been run for
   this feature. No model loading, inference or GPU operation is required.
+
+
+## 2026-12-07 — Harden Library chat attachment history and picker
+
+- Saved conversation messages now contain server-verified UTF-8 snapshots alongside
+  Library file identity and integrity metadata. Future turns validate snapshot
+  size and SHA-256 rather than depending on the source Library file remaining
+  present.
+- Idempotent conversation retries compare Library references without the
+  server-added snapshot field and reuse the stored snapshot. This avoids
+  accidental conflicts when a submitted turn is retried after its source file
+  has been removed.
+- The chat composer expands snapshots to ordinary text parts for the inference
+  request while preserving structured references in the conversation record.
+  Reloaded conversations retain document chips and the snapshot text needed for
+  later turns.
+- The picker now pages through the Library rather than limiting selection to
+  the first page. Stale picker responses are ignored, and sending, switching
+  conversations, or starting a new chat is blocked while selected Library
+  content is being read.
+- Automated validation and browser acceptance remain pending for this follow-up.
