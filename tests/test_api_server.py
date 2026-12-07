@@ -1205,8 +1205,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "conversation_content: persistedContent" in script
         assert "loadSavedConversation" in script
         assert "fetchConversationAttachmentDataUrl" in script
-        assert "data-rename-conversation" in script
-        assert "data-delete-conversation" in script
+        assert "renameConversation" in script
+        assert "deleteConversation" in script
         assert '"/" + action' in script
         assert "queue.worker_running" in script
         assert 'id="chat-max-tokens"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
