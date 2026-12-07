@@ -95,7 +95,7 @@ class LibraryStore:
         if (
             not filename or len(filename) > 200
             or filename in {".", ".."}
-            or "/" in filename or "\\\\" in filename
+            or "/" in filename or "\\" in filename
             or any(ord(char) < 32 or ord(char) == 127 for char in filename)
         ):
             raise ValueError("Filename must be a simple name of 1 to 200 characters.")
