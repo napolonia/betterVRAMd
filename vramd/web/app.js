@@ -10,6 +10,7 @@
   let activeConversationId = null;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
+  let conversationLoadSequence = 0;
   let imageReadInProgress = false;
   let chatRequestInProgress = false;
   let chatOmittedMessageCount = 0;
@@ -1601,18 +1602,23 @@
       notice("Wait for the active chat operation to finish before changing conversations.");
       return;
     }
+    const loadSequence = ++conversationLoadSequence;
     try {
       const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
+      if (loadSequence !== conversationLoadSequence) return;
       const conversation = result.data;
       const messages = [];
-      const area = byId("chat-messages");
-      area.replaceChildren();
+      const renderedMessages = [];
+      // Hydrate all managed images before changing the visible transcript. If
+      // the user selects another conversation while an image is being read,
+      // the stale load is discarded without clearing or partially replacing chat.
       for (const saved of conversation.messages || []) {
         if (saved.role !== "user" && saved.role !== "assistant") continue;
         if (saved.role === "user") {
           const content = await hydrateConversationContent(conversationId, saved.content);
+          if (loadSequence !== conversationLoadSequence) return;
           messages.push({role: "user", content});
-          appendMessage("user", content);
+          renderedMessages.push({role: "user", content});
         } else {
           const savedContent = saved.content;
           let content = savedContent;
@@ -1628,11 +1634,19 @@
             }
           }
           messages.push({role: "assistant", content, ...(thinking ? {thinking} : {})});
-          appendMessage("assistant", content, thinking, interruption);
+          renderedMessages.push({role: "assistant", content, thinking, interruption});
         }
       }
-      if (!messages.length) {
+      if (loadSequence !== conversationLoadSequence) return;
+      const area = byId("chat-messages");
+      area.replaceChildren();
+      if (!renderedMessages.length) {
         addText(area, "div", "This conversation is empty. Send a message to begin.", "chat-empty");
+      } else {
+        for (const message of renderedMessages) {
+          if (message.role === "user") appendMessage("user", message.content);
+          else appendMessage("assistant", message.content, message.thinking, message.interruption);
+        }
       }
       activeConversationId = conversationId;
       chatHistory = messages;
@@ -1651,7 +1665,9 @@
       byId("chat-input").focus();
       notice("");
     } catch (error) {
-      notice("Could not restore conversation: " + formatError(error));
+      if (loadSequence === conversationLoadSequence) {
+        notice("Could not restore conversation: " + formatError(error));
+      }
     }
   }
 
@@ -2370,6 +2386,7 @@
   });
 
   function resetCurrentChat() {
+    conversationLoadSequence += 1;
     if (chatRequestInProgress) {
       notice("Wait for the current response to finish before starting a new chat.");
       return false;
