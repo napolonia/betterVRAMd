@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 import json
 
+import pytest
+
 from vramd.cli.main import create_parser
 from vramd.cli.model import handle_load
 
@@ -55,3 +57,14 @@ def test_model_load_context_and_threads_are_optional():
 def test_model_load_parses_numeric_gpu_ratio():
     args = create_parser().parse_args(["model", "load", "qwen", "--gpu", "0.5"])
     assert args.gpu == 0.5
+
+
+@pytest.mark.parametrize("command", [
+    ["model", "load", "qwen", "--gpu", "-0.1"],
+    ["model", "load", "qwen", "--gpu", "1.1"],
+    ["resource", "estimate", "qwen", "--gpu", "-0.1"],
+    ["resource", "estimate", "qwen", "--gpu", "1.1"],
+])
+def test_model_and_resource_commands_share_gpu_ratio_validation(command):
+    with pytest.raises(SystemExit):
+        create_parser().parse_args(command)
