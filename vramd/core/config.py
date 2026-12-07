@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.toml"
-USER_CONFIG_OVERRIDE_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "bettervramd" / "config-overrides.json"
+USER_CONFIG_OVERRIDE_FILE = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "bettervramd" / "config-overrides.json"
 
 
 class VRAMdConfig(BaseModel):
@@ -277,7 +277,7 @@ _CONFIG_PERSISTENT_FIELDS = frozenset(
 def _read_user_config_overrides(path: Path = USER_CONFIG_OVERRIDE_FILE) -> dict:
     """Read the private JSON override file without following a symlink."""
     try:
-        info = path.lstat()
+        path.lstat()
     except FileNotFoundError:
         return {}
     if path.is_symlink() or not path.is_file():
