@@ -9,6 +9,7 @@ import pytest
 
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db import AttachmentStore, ConversationDatabase
+from vramd.inference.base import InferenceResult
 
 
 class ConversationManager:
@@ -26,6 +27,22 @@ class ConversationManager:
 
     def get_default_model(self):
         return "test-model"
+
+    def run(self, **kwargs):
+        callback = kwargs.get("on_request_started")
+        if callable(callback):
+            callback(200 + len(self.submitted))
+        on_event = kwargs.get("on_event")
+        if callable(on_event):
+            on_event("content", "persisted ")
+            on_event("content", "answer")
+        return InferenceResult(
+            text="persisted answer",
+            reasoning_text="",
+            prompt_tokens=3,
+            completion_tokens=2,
+            finish_reason="stop",
+        )
 
     def submit_request(self, **kwargs):
         on_submitted = kwargs.pop("on_submitted", None)
@@ -497,3 +514,64 @@ def test_attachment_http_upload_rejects_invalid_image_data(conversation_api, dat
     )
     assert status == 400
     assert response["error"]["code"] == "invalid_request"
+
+def test_streamed_conversation_turn_persists_user_request_and_assistant_outcome(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={"title": "Streamed chat"})
+    conversation_id = created["data"]["id"]
+    payload = {
+        "model": "test-model",
+        "messages": [{"role": "user", "content": "Hello"}],
+        "stream": True,
+        "conversation_id": conversation_id,
+        "client_message_id": "stream-turn-1",
+        "conversation_content": "Hello",
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers.get_content_type() == "text/event-stream"
+    assert "persisted answer" not in body  # SSE carries deltas, not the manager's result object.
+    saved = manager.conversation_database.get_conversation(conversation_id)["messages"]
+    assert [message["role"] for message in saved] == ["user", "assistant"]
+    assert saved[0]["content"] == "Hello"
+    assert saved[0]["request_id"] == "200"
+    assert saved[1]["content"] == "persisted answer"
+    assert saved[1]["request_id"] == "200"
+
+
+def test_streamed_conversation_turn_rejects_replayed_client_message_id(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    payload = {
+        "model": "test-model",
+        "messages": [{"role": "user", "content": "Hello"}],
+        "stream": True,
+        "conversation_id": conversation_id,
+        "client_message_id": "stream-turn-replay",
+        "conversation_content": "Hello",
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        response.read()
+    status, error = call(
+        base, "/v1/chat/completions", method="POST",
+        payload=payload,
+    )
+    assert status == 409
+    assert "already completed" in error["error"]["message"]
+    saved = manager.conversation_database.get_conversation(conversation_id)["messages"]
+    assert len(saved) == 2
+    assert len(manager.submitted) == 0
