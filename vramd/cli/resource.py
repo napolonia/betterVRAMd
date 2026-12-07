@@ -1,6 +1,7 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
+from vramd.cli.output import emit
 from vramd.cli.utils import parse_gpu_policy
 
 
@@ -39,7 +40,7 @@ def register_commands(subparsers) -> None:
 
 def handle_status(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.get_resource_status()),
+        lambda app: _print_result(app.get_resource_status(), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -48,7 +49,7 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
 def handle_estimate(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(
-            app.estimate_model_memory(args.name, gpu=args.gpu)
+            app.estimate_model_memory(args.name, gpu=args.gpu), args
         ),
         manager,
         debug=getattr(args, "debug", None),
@@ -57,7 +58,7 @@ def handle_estimate(args: argparse.Namespace, manager=None) -> int:
 
 def handle_budget(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.get_resource_budget()),
+        lambda app: _print_result(app.get_resource_budget(), args),
         manager,
         debug=getattr(args, "debug", None),
     )
