@@ -675,3 +675,8 @@ Ambiguous model prefixes in an interactive terminal now show a numbered list of 
 ### WebUI lifecycle failure feedback — implementation — 2026-12-07
 
 Model load, unload, and retained-worker recovery failures now render operation-specific detail panels containing normalized errors and actionable next steps. Registration-preservation and post-failure worker-state checks are made explicit. Successful unload/recovery clears stale failure details. Source regression coverage is committed; browser validation remains pending.
+
+
+### CLI queue history readability — implementation — 2026-12-07
+
+Human-readable `queue list` now shows only request ID, model, status, phase, priority, and creation time instead of expanding every scheduler field into a very wide, truncated table. `queue list --json` retains the full request metadata. Regression coverage is committed; execution remains deferred to consolidated validation.
