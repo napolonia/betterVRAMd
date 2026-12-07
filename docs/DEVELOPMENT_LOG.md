@@ -534,3 +534,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added mock-only API coverage for streamed user/assistant persistence, duplicate client-message rejection, and multimodal attachment-reference persistence.
 - Connected the browser composer to lazy conversation creation and managed image uploads. Added sidebar history loading, conversation restore (including authenticated image retrieval), rename and deletion. The existing in-memory request-history restore remains separate.
 - Updated the active roadmap, status, and HTTP API reference. All implementation changes in this entry await local validation; no model load, inference, or GPU operation is required for the tests.
+
+## 2026-12-07 — Persistent conversation backend and browser integration validation
+
+- Corrected the multimodal upload response contract in the browser composer and regression test: the managed attachment API returns `attachment_id`, not `id`.
+- User validation on 2026-12-07: `tests/test_conversation_api.py tests/test_api_server.py tests/test_conversation_attachments.py -q` — **158 passed in 78.41s**; `node --check vramd/web/app.js` passed.
+- At the preceding checkpoint, Python `compileall` and the Node streaming (**3 passed**), Markdown renderer (**2 passed**), and request-history (**9 passed**) suites also passed.
+- Persistent text streaming, multimodal persistence, attachment ownership/metadata validation, and duplicate-turn rejection are covered by the focused backend tests. Browser end-to-end workflows (conversation creation/reopen, rename/delete, image upload/restore, and failed/cancelled turns) remain pending.
+- No model was loaded and no GPU inference was run.
