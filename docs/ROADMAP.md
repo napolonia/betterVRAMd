@@ -372,7 +372,7 @@ Do not merge scheduler history into the conversation database or remove existing
 
 ## Priority 8 — Local document Library foundation
 
-**Initial implementation committed; consolidated local validation pending.**
+**Core implementation committed; focused store/API validation passed; frontend hardening validation and browser acceptance pending.**
 
 - Added a lazy-managed local Library store with private filesystem permissions,
   a separate SQLite metadata database, generated opaque storage keys, bounded
@@ -385,6 +385,15 @@ Do not merge scheduler history into the conversation database or remove existing
 - Documents are not parsed, indexed, embedded, retrieved or sent to inference.
   These remain separate future capabilities with their own permission and
   context-management design.
+- The browser list loads 50 documents per page and supports Load more. Batch
+  uploads validate the full selection before starting, continue independently
+  after individual failures, clear the input after attempts, and report files
+  that need retrying. Concurrent list requests are guarded so stale responses
+  cannot overwrite a newer refresh; duplicate Load more requests are blocked.
+- The user validated `tests/test_library.py` (**20 passed in 4.36s**),
+  `compileall`, and JavaScript syntax on the batch-upload commit. The subsequent
+  list-request concurrency guard still needs local validation. Browser acceptance
+  remains pending.
 
 **Backend and automated validation passed on 2026-12-07:** the consolidated Library, conversation, attachment, API and entrypoint suites passed **195 tests**; compileall, config validation, JavaScript syntax and all 14 Node tests passed. The next acceptance batch is browser verification of upload, refresh, TXT/Markdown preview, PDF download, deletion, invalid-file handling, and responsive/accessibility behavior. No model or GPU activity is required.
 
@@ -745,11 +754,13 @@ Do not merge scheduler history into the conversation database or remove existing
   These remain separate future capabilities with their own permission and
   context-management design.
 
-**Next acceptance batch:** run Library store/API tests, the conversation/API
-regression suites, configuration validation and compile checks, then JavaScript
-syntax/unit tests. Browser acceptance should cover upload, refresh, preview,
-download, delete, rejected file types/oversized files, and authenticated access.
-No model loading or GPU inference is needed.
+**Next acceptance batch:** validate the latest frontend concurrency guard with
+`tests/test_library.py`, `compileall`, and `node --check vramd/web/app.js`, then
+include the broader conversation/API regression suites and configuration
+validation in the consolidated non-model test run. Browser acceptance should
+cover multi-file partial failure/retry, refresh during Load more, upload, preview,
+download, delete, rejected file types/oversized files, pagination beyond 50
+files, and authenticated access. No model loading or GPU inference is needed.
 
 
 ### Persistent configuration management
