@@ -268,7 +268,7 @@ CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
 _CONFIG_INTERNAL_FIELDS = frozenset({"app_name", "version", "project_root"})
 _CONFIG_HIDDEN_FIELDS = frozenset({"api_api_key_file"})
 _CONFIG_PERSISTENT_FIELDS = frozenset(
-    VRAMdConfig.model_fields
+    set(VRAMdConfig.model_fields)
     - _CONFIG_INTERNAL_FIELDS
     - _CONFIG_HIDDEN_FIELDS
 )
