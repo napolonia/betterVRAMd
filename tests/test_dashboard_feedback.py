@@ -478,6 +478,7 @@ def test_advanced_settings_workspace_edits_and_persists_non_secret_fields():
     assert "function readAdvancedConfigEditor(field, control, config)" in app
     assert "async function refreshAdvancedConfigInventory()" in app
     assert "configFieldInventory = schema.data;" in app
+    assert "The saved change succeeded; only the displayed inventory refresh failed." in app
     assert "field.constraints" in app
     assert 'control.type = "checkbox";' in app
     assert 'control.type = "number";' in app

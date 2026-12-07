@@ -999,3 +999,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Updated WebUI confirmation and success feedback to reflect manager-controlled sleep/retention, with unload as a conditional lifecycle outcome rather than a guaranteed switch step.
 - Added a source regression test linking the confirmation language to the lifecycle sleep and retained-worker policy.
 - Tests and browser acceptance remain deferred; no model or GPU operations were performed.
+
+
+
+### 2026-12-07 — Persistent Settings inventory synchronization
+
+- Refresh and cache the advanced configuration inventory after persistent save/reset operations.
+- Separate a successful settings mutation from a subsequent inventory-refresh failure to avoid misleading failure feedback.
+- Added source regression assertions; tests remain deferred to the collective validation session.

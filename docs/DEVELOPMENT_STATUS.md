@@ -625,3 +625,11 @@ Focused core/API/UI tests are added but have not yet been run locally.
 - The previous confirmation incorrectly promised a full unload on every switch, contradicting the implemented sleep/retention lifecycle.
 - Success feedback now states that the previous model was transitioned out of active use according to lifecycle policy. A source regression test covers the wording against the lifecycle implementation.
 - Validation remains deferred to the consolidated test and browser session. No model or GPU operations were performed.
+
+
+
+### Persistent Settings inventory synchronization — implementation — 2026-12-07
+
+- Successful per-field save, reset, and Save settings above operations now refresh the configuration inventory and update its in-memory cache, so saved override values and reset state remain visible across later polling refreshes.
+- A failed inventory refresh is reported separately from the already-successful persistence operation; it no longer falsely tells the user that a saved override failed. Failed inventory reads remain retryable on subsequent refreshes.
+- Added source regression assertions. Consolidated validation remains deferred.
