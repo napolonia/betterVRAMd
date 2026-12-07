@@ -493,7 +493,7 @@ def test_conversation_turn_rejects_client_supplied_library_snapshot(conversation
     assert manager.submitted == []
 
 
-def test_conversation_turn_rejects_pdf_library_attachment(conversation_api):
+def test_conversation_turn_reports_missing_optional_pdf_extractor(conversation_api, monkeypatch):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
     conversation_id = created["data"]["id"]
@@ -508,6 +508,7 @@ def test_conversation_turn_rejects_pdf_library_attachment(conversation_api):
         "size_bytes": metadata["size_bytes"],
         "sha256": metadata["sha256"],
     }
+    monkeypatch.setitem(sys.modules, "pypdf", None)
 
     status, response = call(
         base,
@@ -516,8 +517,9 @@ def test_conversation_turn_rejects_pdf_library_attachment(conversation_api):
         payload={"content": [reference], "client_message_id": "pdf-library-ref"},
     )
 
-    assert status == 400
-    assert "Only TXT and Markdown" in response["error"]["message"]
+    assert status == 503
+    assert response["error"]["code"] == "pdf_extraction_unavailable"
+    assert "optional pypdf dependency" in response["error"]["message"]
     assert manager.submitted == []
 
 
