@@ -182,14 +182,22 @@ def emit(
 class LifecycleReporter:
     """Report discrete lifecycle stages without terminal control sequences."""
 
-    def __init__(self, stream: TextIO | None = None) -> None:
+    def __init__(
+        self,
+        stream: TextIO | None = None,
+        *,
+        enabled: bool = True,
+    ) -> None:
         self.stream = stream or sys.stderr
+        self.enabled = enabled
         self._interactive = bool(
             getattr(self.stream, "isatty", lambda: False)()
         )
         self._line_width = 0
 
     def update(self, stage: str, message: str) -> None:
+        if not self.enabled:
+            return
         line = f"[{stage}] {message}"
         if self._interactive:
             padding = max(0, self._line_width - len(line))
@@ -199,7 +207,7 @@ class LifecycleReporter:
             print(line, file=self.stream, flush=True)
 
     def finish(self) -> None:
-        if self._interactive and self._line_width:
+        if self.enabled and self._interactive and self._line_width:
             print(file=self.stream, flush=True)
             self._line_width = 0
 
@@ -214,9 +222,11 @@ class InferenceStream:
         *,
         content_title: str = "Response",
         stream: TextIO | None = None,
+        quiet: bool = False,
     ) -> None:
         self.stream = stream or sys.stdout
         self.content_title = content_title
+        self.quiet = quiet
         self._section: str | None = None
 
     def on_token(self, value: str) -> None:
@@ -235,8 +245,11 @@ class InferenceStream:
         if title != self._section:
             if self._section is not None:
                 print(file=self.stream)
-            print(title, file=self.stream)
-            print(self.separator, file=self.stream)
+            if self.quiet:
+                print(f"{title}:", file=self.stream)
+            else:
+                print(title, file=self.stream)
+                print(self.separator, file=self.stream)
             self._section = title
         print(value, end="", file=self.stream, flush=True)
 
@@ -251,8 +264,9 @@ class InferenceStream:
             if content:
                 self.on_event("content", content)
         if self._section is not None:
-            print(file=self.stream)
-            print(self.separator, file=self.stream)
+            if not self.quiet:
+                print(file=self.stream)
+                print(self.separator, file=self.stream)
             self._section = None
 
 
