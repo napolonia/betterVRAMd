@@ -649,3 +649,11 @@ def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
     assert 'getattr(self.config, "gpu_enabled", False)' in lifecycle
     assert "budget.total_vram_mb > 0" in lifecycle
     assert "if current_estimate.feasible:" in lifecycle
+
+
+def test_chat_model_fallback_prefers_active_worker_before_default():
+    root = Path(__file__).parents[1] / "vramd"
+    app = (root / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'status.active_model ? "Use active model (" + status.active_model + ")"' in app
+    assert "latestStatus.active_model" in app
+    assert 'owner.manager.get_inference_model' not in app
