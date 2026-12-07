@@ -965,3 +965,16 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - No tests or compilation were run; validation remains consolidated. No
   plugin execution, external connections, model loading, or GPU operations
   were performed.
+
+
+## 2026-12-07 — Add interactive CLI configuration controls
+
+- Added shell-accessible configuration inventory, session updates, persistent
+  overrides, and selective reset commands.
+- Session changes go through the manager's validated runtime-editable
+  allowlist. Persistent changes use the existing private override store and
+  are explicitly reported as taking effect on the next launch.
+- Added per-load GPU policy selection to `model load`, preserving the
+  configured default when the option is omitted.
+- Added parser and handler regression tests. No tests or compilation were
+  run; validation remains consolidated. No model or GPU operations occurred.
