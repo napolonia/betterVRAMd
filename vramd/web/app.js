@@ -214,6 +214,7 @@
 
   const LIBRARY_PAGE_SIZE = 50;
   let libraryRequestSequence = 0;
+  let libraryRequestsInProgress = 0;
   let libraryAppendInProgress = false;
 
   async function refreshLibrary(append = false) {
@@ -221,6 +222,7 @@
     if (append) libraryAppendInProgress = true;
 
     const requestId = ++libraryRequestSequence;
+    libraryRequestsInProgress += 1;
     const status = byId("library-status");
     const loadMore = byId("library-load-more");
     const offset = append ? libraryRows.length : 0;
@@ -244,7 +246,8 @@
       if (!append) loadMore.hidden = true;
     } finally {
       if (append) libraryAppendInProgress = false;
-      if (requestId === libraryRequestSequence) loadMore.disabled = false;
+      libraryRequestsInProgress = Math.max(0, libraryRequestsInProgress - 1);
+      loadMore.disabled = libraryRequestsInProgress > 0;
     }
   }
 
