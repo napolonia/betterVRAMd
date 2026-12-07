@@ -31,7 +31,7 @@ from vramd.monitor.system import SystemMonitor
 
 logger = logging.getLogger(__name__)
 
-_RUNTIME_EDITABLE_CONFIG_FIELDS = CONFIG_RUNTIME_EDITABLE_FIELDS;
+_RUNTIME_EDITABLE_CONFIG_FIELDS = CONFIG_RUNTIME_EDITABLE_FIELDS
 
 # Inference execution is coordinated by VRAMDManager.
 # InferenceScheduler manages request state and queue ordering.
