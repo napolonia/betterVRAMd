@@ -50,3 +50,8 @@ def test_model_load_context_and_threads_are_optional():
     assert handle_load(args, manager) == 0
     assert manager.options["context_size"] is None
     assert manager.options["threads"] is None
+
+
+def test_model_load_parses_numeric_gpu_ratio():
+    args = create_parser().parse_args(["model", "load", "qwen", "--gpu", "0.5"])
+    assert args.gpu == 0.5
