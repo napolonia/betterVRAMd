@@ -344,10 +344,28 @@
     </section>
 
     <section id="view-library" class="view-panel" data-view-panel="library" hidden>
-      <section class="panel placeholder-panel">
-        <p class="eyebrow">WORKSPACE</p>
-        <h2>Library</h2>
-        <p class="muted">Local file registration, conversation attachments, retention controls, and retrieval are planned for a later phase. No persistent file library is available yet.</p>
+      <section class="panel library-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">LOCAL DOCUMENTS</p><h2>Library</h2></div>
+          <button id="library-refresh" class="button secondary" type="button">Refresh</button>
+        </div>
+        <p class="muted compact">Store documents locally for later use. Supported: TXT, Markdown and PDF · 10 MiB per file. Files are stored privately and are not sent to a model or indexed automatically.</p>
+        <form id="library-upload-form" class="library-upload-form">
+          <label for="library-file-input">Choose documents</label>
+          <input id="library-file-input" type="file" accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" multiple>
+          <button id="library-upload" class="button primary" type="submit">Add to Library</button>
+        </form>
+        <p id="library-status" class="muted compact" role="status" aria-live="polite">Library has not been loaded yet.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>DOCUMENT</th><th>TYPE</th><th>SIZE</th><th>ADDED</th><th>ACTIONS</th></tr></thead>
+            <tbody id="library-files-body"><tr><td colspan="5" class="empty">Loading Library…</td></tr></tbody>
+          </table>
+        </div>
+        <div id="library-preview" class="library-preview" hidden>
+          <div class="section-heading"><h3 id="library-preview-title">Document</h3><button id="library-preview-close" class="button quiet compact-button" type="button">Close</button></div>
+          <pre id="library-preview-content"></pre>
+        </div>
       </section>
     </section>
 
