@@ -116,6 +116,6 @@ def test_gpu_budget_overcommit_is_a_session_only_runtime_setting(manager):
     assert manager.lifecycle.config.allow_gpu_overcommit is True
 
     with pytest.raises(ValueError):
-        manager.update_config({"allow_gpu_overcommit": "yes"})
+        manager.update_config({"allow_gpu_overcommit": "not-a-boolean"})
 
     assert manager.config.allow_gpu_overcommit is True
