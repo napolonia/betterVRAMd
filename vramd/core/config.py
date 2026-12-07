@@ -295,25 +295,8 @@ def _read_user_config_overrides(path: Path | None = None) -> dict:
     return data
 
 
-def save_user_config_overrides(
-    updates: dict,
-    path: Path | None = None,
-) -> dict:
-    """Validate and atomically persist user-selected restart-required settings."""
-    if not isinstance(updates, dict) or not updates:
-        raise ValueError("At least one persistent configuration setting is required.")
-    unknown = set(updates) - _CONFIG_PERSISTENT_FIELDS
-    if unknown:
-        raise ValueError("Configuration settings cannot be persisted: " + ", ".join(sorted(unknown)))
-    path = Path(path) if path is not None else USER_CONFIG_OVERRIDE_FILE
-    existing = _read_user_config_overrides(path)
-    merged = {**existing, **updates}
-    # Validate the complete resulting overlay before touching the existing file.
-    validated = VRAMdConfig.model_validate(merged)
-    serialized = {
-        key: validated.model_dump(mode="json")[key]
-        for key in merged
-    }
+def _write_user_config_overrides(settings: dict, path: Path) -> None:
+    """Atomically replace the private user override file."""
     path = Path(path).expanduser()
     directory = path.parent
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -329,8 +312,8 @@ def save_user_config_overrides(
     try:
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            json.dump(serialized, stream, indent=2, sort_keys=True)
-            stream.write("\n")
+            json.dump(settings, stream, indent=2, sort_keys=True)
+            stream.write("\\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary_name, path)
@@ -346,7 +329,72 @@ def save_user_config_overrides(
         except FileNotFoundError:
             pass
         raise
-    return {"path": str(path), "settings": serialized}
+
+
+def save_user_config_overrides(
+    updates: dict,
+    path: Path | None = None,
+) -> dict:
+    """Validate and atomically persist user-selected restart-required settings."""
+    if not isinstance(updates, dict) or not updates:
+        raise ValueError("At least one persistent configuration setting is required.")
+    unknown = set(updates) - _CONFIG_PERSISTENT_FIELDS
+    if unknown:
+        raise ValueError("Configuration settings cannot be persisted: " + ", ".join(sorted(unknown)))
+    path = Path(path) if path is not None else USER_CONFIG_OVERRIDE_FILE
+    existing = _read_user_config_overrides(path)
+    merged = {**existing, **updates}
+    validated = VRAMdConfig.model_validate(merged)
+    dumped = validated.model_dump(mode="json")
+    serialized = {key: dumped[key] for key in merged}
+    _write_user_config_overrides(serialized, path)
+    return {"path": str(Path(path).expanduser()), "settings": serialized}
+
+
+def reset_user_config_overrides(
+    fields: list[str],
+    path: Path | None = None,
+) -> dict:
+    """Remove selected user overrides, falling back to the base TOML values."""
+    if not isinstance(fields, list) or not fields or any(
+        not isinstance(name, str) or not name for name in fields
+    ):
+        raise ValueError("At least one persistent configuration setting must be selected.")
+    unknown = set(fields) - _CONFIG_PERSISTENT_FIELDS
+    if unknown:
+        raise ValueError("Configuration settings cannot be reset: " + ", ".join(sorted(unknown)))
+    path = Path(path) if path is not None else USER_CONFIG_OVERRIDE_FILE
+    existing = _read_user_config_overrides(path)
+    removed = [name for name in dict.fromkeys(fields) if name in existing]
+    remaining = {name: value for name, value in existing.items() if name not in set(fields)}
+    expanded_path = Path(path).expanduser()
+    if removed:
+        if remaining:
+            validated = VRAMDConfig.model_validate(remaining)
+            dumped = validated.model_dump(mode="json")
+            serialized = {key: dumped[key] for key in remaining}
+            _write_user_config_overrides(serialized, expanded_path)
+            remaining = serialized
+        else:
+            if expanded_path.is_symlink():
+                raise ValueError("The user configuration override path cannot be a symbolic link.")
+            try:
+                expanded_path.unlink()
+            except FileNotFoundError:
+                pass
+            if expanded_path.parent.exists():
+                directory_fd = os.open(expanded_path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+    return {
+        "path": str(expanded_path),
+        "settings": remaining,
+        "reset": removed,
+    }
+
+
 _CONFIG_GROUP_LABELS = {
     "application": "Application",
     "paths": "Paths and storage",
