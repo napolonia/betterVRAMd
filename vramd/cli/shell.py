@@ -65,6 +65,21 @@ def _configure_readline(parser: argparse.ArgumentParser):
             history_path.parent.chmod(0o700)
         except OSError:
             pass
+        # Ensure an existing history file is private before reading it,
+        # and create a missing one with restrictive permissions so it is never
+        # briefly exposed using the process umask's default mode.
+        if history_path.exists():
+            try:
+                history_path.chmod(0o600)
+            except OSError:
+                pass
+        else:
+            descriptor = os.open(
+                history_path,
+                os.O_CREAT | os.O_APPEND | os.O_WRONLY,
+                0o600,
+            )
+            os.close(descriptor)
         if history_path.is_file():
             readline.read_history_file(str(history_path))
         readline.set_history_length(1000)
