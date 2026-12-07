@@ -914,3 +914,14 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   been run; validation is deferred to the consolidated final test session.
   No model loading, inference or GPU operation was performed.
 
+
+
+## 2026-12-07 — Add explicit CLI unload-all target
+
+- Corrected `model unload all`: the CLI had been forwarding the literal
+  string `all` as a model name, although the lifecycle API already supports
+  releasing all tracked workers and mappings when called without a name.
+- The CLI now translates the explicit `all` target to that existing lifecycle
+  operation, reports the all-resource scope, and keeps every model registered.
+- Updated help text and added a JSON output regression test.
+- No tests, compilation, model loading, or GPU operations were performed.
