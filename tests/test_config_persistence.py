@@ -1,0 +1,82 @@
+"""Tests for private, persistent user configuration overrides."""
+
+import json
+import os
+
+import pytest
+
+import vramd.core.config as config_module
+from vramd.core.config import load_config, save_user_config_overrides
+
+
+def test_persistent_overrides_are_loaded_before_environment(monkeypatch, tmp_path):
+    base = tmp_path / "default.toml"
+    base.write_text(
+        '[gpu]\nmax_vram_mb = 1200\n'
+        '[paths]\nmodel_directory = "/models/from-toml"\n',
+        encoding="utf-8",
+    )
+    override = tmp_path / "user" / "config-overrides.json"
+    monkeypatch.setattr(config_module, "DEFAULT_CONFIG", base)
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", override)
+    save_user_config_overrides({
+        "max_vram_mb": 2400,
+        "model_directory": str(tmp_path / "user-models"),
+    }, override)
+
+    loaded = load_config()
+    assert loaded.max_vram_mb == 2400
+    assert loaded.model_directory == tmp_path / "user-models"
+
+    monkeypatch.setenv("VRAMD_MAX_VRAM_MB", "3000")
+    assert load_config().max_vram_mb == 3000
+
+
+def test_persistent_overrides_merge_without_losing_existing_values(tmp_path):
+    path = tmp_path / "config-overrides.json"
+    save_user_config_overrides({"max_vram_mb": 2200}, path)
+    save_user_config_overrides({"threads": 8}, path)
+
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert stored == {"max_vram_mb": 2200, "threads": 8}
+
+
+def test_persistent_overrides_reject_invalid_or_internal_settings(tmp_path):
+    path = tmp_path / "config-overrides.json"
+    with pytest.raises(ValueError, match="cannot be persisted"):
+        save_user_config_overrides({"project_root": "/tmp"}, path)
+    with pytest.raises(ValueError):
+        save_user_config_overrides({"max_vram_mb": -1}, path)
+    assert not path.exists()
+
+
+def test_invalid_update_does_not_replace_existing_override_file(tmp_path):
+    path = tmp_path / "config-overrides.json"
+    save_user_config_overrides({"max_vram_mb": 2200}, path)
+    original = path.read_bytes()
+
+    with pytest.raises(ValueError):
+        save_user_config_overrides({"max_vram_mb": -1}, path)
+
+    assert path.read_bytes() == original
+
+
+def test_override_file_has_private_permissions(tmp_path):
+    path = tmp_path / "private" / "config-overrides.json"
+    save_user_config_overrides({"api_port": 9000}, path)
+
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_override_reader_rejects_symbolic_links(tmp_path):
+    target = tmp_path / "target.json"
+    target.write_text('{"threads": 8}', encoding="utf-8")
+    link = tmp_path / "config-overrides.json"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symbolic links are unavailable on this platform")
+
+    with pytest.raises(ValueError, match="symbolic link|regular file"):
+        config_module._read_user_config_overrides(link)
