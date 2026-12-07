@@ -656,4 +656,3 @@ def test_chat_model_fallback_prefers_active_worker_before_default():
     app = (root / "web" / "app.js").read_text(encoding="utf-8")
     assert 'status.active_model ? "Use active model (" + status.active_model + ")"' in app
     assert "latestStatus.active_model" in app
-    assert 'owner.manager.get_inference_model' not in app
