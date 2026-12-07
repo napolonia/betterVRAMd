@@ -1,4 +1,5 @@
 import argparse
+from datetime import datetime
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import add_output_options, emit
@@ -42,11 +43,44 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
 
 
 def handle_list(args: argparse.Namespace, manager=None) -> int:
+    def _list(app):
+        requests = app.list_requests()
+        if getattr(args, "json", False):
+            return _print_result(requests, args)
+        return _print_result([_request_summary(request) for request in requests], args)
+
     return run_with_manager(
-        lambda app: _print_result(app.list_requests(), args),
+        _list,
         manager,
         debug=getattr(args, "debug", None),
     )
+
+
+def _request_summary(request) -> dict:
+    """Return the operational fields that fit a human-readable queue listing."""
+    def value(name, default=None):
+        if isinstance(request, dict):
+            return request.get(name, default)
+        return getattr(request, name, default)
+
+    created_at = value("created_at")
+    if isinstance(created_at, (int, float)):
+        created_at = datetime.fromtimestamp(created_at).astimezone().strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+    elif created_at is None:
+        created_at = "Unknown"
+
+    status = value("status", "unknown")
+    status = getattr(status, "value", status)
+    return {
+        "request": value("request_id", "?"),
+        "model": value("model_name", "Unknown"),
+        "status": status,
+        "phase": value("phase", "unknown"),
+        "priority": value("priority", 0),
+        "created": created_at,
+    }
 
 
 def handle_cancel(args: argparse.Namespace, manager=None) -> int:
