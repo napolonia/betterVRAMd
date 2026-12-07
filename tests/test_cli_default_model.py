@@ -47,8 +47,14 @@ def test_leaf_commands_accept_json_and_no_color_options():
 
     status = parser.parse_args(["status", "--json"])
     chat = parser.parse_args(["chat", "--no-color"])
+    models = parser.parse_args(["model", "list", "--json"])
+    resources = parser.parse_args(["resource", "status", "--json"])
+    config_validate = parser.parse_args(["config", "validate", "--json"])
 
     assert status.json is True
     assert status.no_color is False
     assert chat.json is False
     assert chat.no_color is True
+    assert models.json is True
+    assert resources.json is True
+    assert config_validate.json is True
