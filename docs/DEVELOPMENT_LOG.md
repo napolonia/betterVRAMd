@@ -1154,3 +1154,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a dedicated Monitoring overview for manager state, active and default model, retained/awake/sleeping/quarantined worker counts, and lifecycle errors.
 - Kept worker lifecycle details separate from the existing device-wide RAM/VRAM meters and request history to avoid conflating model worker state with telemetry or scheduler history.
 - Added a dashboard regression test for the new markup and status-to-view bindings. The test has not yet been run; browser acceptance is also pending.
+
+## 2026-12-07 — Monitoring telemetry unavailable-state handling
+
+- RAM and VRAM cards now validate required measurements before calculating percentages or displaying usage.
+- Missing or incomplete system/GPU telemetry is shown as unavailable rather than misleading zero usage; optional available-RAM values remain independently optional.
+- Added dashboard source regression coverage. Tests have not been run, and browser acceptance remains pending.
