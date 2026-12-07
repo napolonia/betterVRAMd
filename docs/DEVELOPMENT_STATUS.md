@@ -418,3 +418,24 @@ The previous 2026-12-05 failure record is superseded for the tested model/build/
 - Exposed the store through a lazy `VRAMdManager.conversation_database` property, so manager construction and unrelated tests do not create the database until it is used.
 - Added `tests/test_conversation_database.py` covering schema creation/versioning, restart persistence, structured content, message ordering, idempotency, request correlation, pagination, rename/delete, validation, and lazy manager ownership.
 - Local tests and compile checks have not yet been run. This foundation does not yet include binary attachment file management, conversation API endpoints, or WebUI integration. No model was loaded and no GPU/inference operation was performed.
+
+
+### Local document Library foundation — implementation — 2026-12-07
+
+- Added a separate lazy-managed Library store under the configurable
+  `paths.library_directory`, defaulting to `~/.local/share/vramd/library`.
+  It keeps document metadata in SQLite and file bytes in a private local
+  directory outside the source checkout.
+- The first supported formats are UTF-8 TXT/Markdown and PDF, with a 10 MiB
+  per-file limit, extension/MIME agreement, PDF signature validation, generated
+  storage IDs, SHA-256 integrity verification, and safe generated storage paths.
+- Added authenticated API routes to upload, list, inspect metadata, retrieve
+  verified original bytes, and delete Library files. Uploads accept data rather
+  than arbitrary server filesystem paths.
+- Replaced the Library placeholder with a browser workspace for upload, listing,
+  text/Markdown preview, download and deletion.
+- Documents remain opaque stored files: no extraction, indexing, embeddings,
+  retrieval or automatic inference context is implemented. Those capabilities
+  require a later explicit design.
+- Automated validation is pending as part of the next consolidated checkpoint.
+  No model load, inference or GPU operation is involved.
