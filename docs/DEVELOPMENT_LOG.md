@@ -587,3 +587,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   newline sequences for cancelled/interrupted answer and thinking text.
 - Fixes committed as `f855670` and `2e9cfe7`. Consolidated local validation
   must be rerun before marking the Library foundation validated.
+
+## 2026-12-07 — Fix LibraryStore connection helper calls
+
+- The next consolidated validation collected successfully and passed 191 tests,
+  but four Library tests exposed calls to a nonexistent `_connect()` method.
+  The store's context-managed SQLite helper is named `_connection()`.
+- Updated all five affected call sites (save, list, metadata, read and delete)
+  to use the existing helper. Commit: `eb66ed4`.
+- Library and full regression validation remain pending.
