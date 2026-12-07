@@ -915,6 +915,13 @@
       const copy = addText(row, "div", "", "setting-copy");
       addText(copy, "strong", field.label);
       addText(copy, "small", field.description);
+      const defaultValue = field.default === undefined
+        ? "not declared" : JSON.stringify(field.default);
+      const constraints = Object.entries(field.constraints || {})
+        .map(([key, value]) => key + ": " + (Array.isArray(value) ? value.join(", ") : value))
+        .join(" · ");
+      addText(copy, "small", "Default: " + defaultValue
+        + (constraints ? " · Valid: " + constraints : ""));
       const raw = config[field.name];
       const value = raw === undefined || raw === null
         ? (raw === null ? "Not configured" : "Unavailable")
