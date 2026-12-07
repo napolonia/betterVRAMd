@@ -148,6 +148,20 @@ The application also supports allowlisted runtime configuration changes through 
 Do not document a runtime setting as persistent unless the persistence implementation explicitly changes.
 
 
+## Tools and plugin catalog
+
+The declarative plugin catalog is stored separately from the main TOML
+configuration at `~/.config/bettervramd/plugins.json`, respecting
+`XDG_CONFIG_HOME`. betterVRAMd writes the catalog atomically and applies
+owner-only permissions to the file. The catalog contains user-created
+integration descriptors and their requested/granted permission identifiers;
+entries are disabled by default.
+
+This is catalog/configuration state only. Enabling an entry or granting a
+permission does not install code, connect to a service, or make execution
+available. The current API explicitly reports `execution_available: false`.
+There is no plugin credential store or execution runtime in this phase.
+
 ## Conversation persistence
 
 Conversation database implementation lives in `vramd/db/`; the database file is runtime data, not source-controlled application state. The default is `~/.local/share/vramd/conversations.sqlite3`, configurable through `paths.conversation_database_file` or `VRAMD_CONVERSATION_DATABASE_FILE`.
