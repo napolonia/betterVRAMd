@@ -767,8 +767,9 @@ No model loading or GPU inference is needed.
   preserves unrelated overrides, and deletes the private override file when its
   final entry is removed. The reset endpoint validates field names, reports
   whether a restart is required, and falls back to the base TOML values without
-  editing the TOML file. Advanced Settings exposes a reset action beside each
-  restart-required field.
+  editing the TOML file. Advanced Settings exposes a reset action only beside
+  fields that currently have a saved override, including session-editable fields
+  that were explicitly saved for future launches.
 - **Remaining acceptance:** run the focused core/API/dashboard tests, verify
   persistent save/reset across an application restart, and exercise the
   Settings controls in the browser. Local validation is pending.
