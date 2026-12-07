@@ -1,6 +1,7 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
+from vramd.cli.output import emit
 
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(
@@ -31,7 +32,7 @@ def register_commands(subparsers) -> None:
 
 def handle_status(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.get_queue_status()),
+        lambda app: _print_result(app.get_queue_status(), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -39,7 +40,7 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
 
 def handle_list(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.list_requests()),
+        lambda app: _print_result(app.list_requests(), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -48,7 +49,7 @@ def handle_list(args: argparse.Namespace, manager=None) -> int:
 def handle_cancel(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(
-            app.cancel_request(args.request_id)
+            app.cancel_request(args.request_id), args
         ),
         manager,
         debug=getattr(args, "debug", None),
