@@ -121,6 +121,9 @@ class FakeManager:
     def get_default_model(self):
         return self.default_model
 
+    def get_inference_model(self):
+        return self.status.get("active_model") or self.get_default_model()
+
     def submit_request(self, **kwargs):
         return {"request_id": 7, **kwargs}
 
