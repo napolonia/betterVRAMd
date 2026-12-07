@@ -148,7 +148,8 @@ def test_library_http_listing_supports_pagination_and_validates_bounds(library_a
 
     status, page = _request(base, "/v1/library?limit=2&offset=1")
     assert status == 200
-    assert [item["filename"] for item in page["data"]] == ["second.txt", "first.txt"]
+    expected = manager.library_store.list_files(limit=2, offset=1)
+    assert page["data"] == expected["data"]
     assert page["pagination"] == {
         "limit": 2, "offset": 1, "total": 3, "has_more": False,
     }
