@@ -359,10 +359,34 @@
     </section>
 
     <section id="view-tools" class="view-panel" data-view-panel="tools" hidden>
-      <section class="panel placeholder-panel">
-        <p class="eyebrow">WORKSPACE</p>
-        <h2>Tools / Plugins</h2>
-        <p class="muted">A permissioned tool catalog and model-to-tool execution are planned for a later phase. No executable integrations are available in this view yet.</p>
+      <section class="panel tools-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">INTEGRATION CATALOG</p><h2>Tools / Plugins</h2></div>
+          <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
+        </div>
+        <p class="muted">Manage integration descriptors and review their requested permissions. Catalog entries are metadata only: betterVRAMd does not load plugin code or execute tools yet. Enabling an entry or granting permissions does not activate execution.</p>
+        <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Loading catalog…</p>
+        <div id="plugins-list" class="plugins-list" aria-live="polite"></div>
+      </section>
+      <section class="panel tools-add-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">LOCAL CONFIGURATION</p><h2>Add catalog descriptor</h2></div>
+        </div>
+        <p class="muted compact">This records an integration's identity and permission request only. It does not install software, connect to a service, or make the integration executable.</p>
+        <form id="plugin-add-form" class="plugin-add-form">
+          <label>Identifier<input id="plugin-id" required pattern="[a-z][a-z0-9._-]{1,63}" maxlength="64" placeholder="vendor.integration"></label>
+          <label>Display name<input id="plugin-name" required maxlength="80" placeholder="Integration name"></label>
+          <label class="plugin-description-field">Description<textarea id="plugin-description" rows="2" maxlength="500" placeholder="What this integration is intended to provide"></textarea></label>
+          <fieldset class="plugin-permission-options">
+            <legend>Requested permissions</legend>
+            <label><input type="checkbox" name="plugin-permission" value="models.read"> Read registered model metadata</label>
+            <label><input type="checkbox" name="plugin-permission" value="library.read"> Read Library documents</label>
+            <label><input type="checkbox" name="plugin-permission" value="library.write"> Add or modify Library documents</label>
+            <label><input type="checkbox" name="plugin-permission" value="chat.context"> Receive explicitly selected chat context</label>
+            <label><input type="checkbox" name="plugin-permission" value="inference.submit"> Submit inference requests</label>
+          </fieldset>
+          <div class="actions"><button class="button primary" type="submit">Add descriptor</button></div>
+        </form>
       </section>
     </section>
 
