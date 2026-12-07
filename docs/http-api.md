@@ -263,9 +263,21 @@ The authenticated API exposes:
 - `GET` and `DELETE /v1/conversations/{conversation_id}/attachments/{attachment_id}`
   to read or remove a stored image.
 - `POST /v1/conversations/{conversation_id}/turns` to persist and submit a
-  text or structured multimodal user turn. A non-empty `client_message_id`
-  is required for idempotent retry. Optional model, priority and generation
-  settings follow the normal request validation rules.
+  text or structured multimodal user turn through the manager queue. A
+  non-empty `client_message_id` is required for idempotent retry. Optional
+  model, priority and generation settings follow the normal request validation
+  rules.
+
+For browser chat that uses the synchronous inference/SSE path,
+`POST /v1/chat/completions` also accepts the optional trio
+`conversation_id`, `client_message_id`, and `conversation_content`. Supply
+all three together. The server validates and stores the user message before
+inference, links it to the manager request ID when available, and stores the
+assistant result or failure/cancellation outcome afterward. The same metadata
+is supported for non-streaming multimodal chat completions, so image turns
+can remain in the same persistent history without changing the existing
+text-streaming experience. Replayed client message IDs are rejected rather
+than triggering duplicate inference.
 
 A turn response includes the durable user message and scheduler `request_id`.
 The queue worker persists the terminal assistant result or failure/cancellation
