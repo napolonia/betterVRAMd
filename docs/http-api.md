@@ -78,7 +78,7 @@ are limited to 24 MiB to accommodate bounded base64 image requests.
 | POST | `/v1/completions` | Synchronous plain-prompt completion |
 | POST | `/v1/chat/completions` | Synchronous structured chat completion |
 | GET | `/v1/config` | Active configuration, with API/backend key-file paths redacted |
-| PATCH | `/v1/config` | Apply allowlisted session-only runtime settings; requires no active worker/model or queued requests |
+| PATCH | `/v1/config` | Apply allowlisted session-only runtime settings; requires no active worker/model or queued requests |\n| POST | `/v1/config/persist` | Atomically save validated user-level configuration overrides; restart required |
 
 Configuration PATCH accepts only `gpu_offload`, `context_size`, `threads`,
 `max_vram_mb`, `minimum_free_vram_mb`, `max_ram_mb`, `memory_reserve_mb`,
@@ -203,7 +203,20 @@ tool calls and extra message fields are rejected. Image input is available on
 non-streaming chat completions only. Plain completion accepts a `prompt`.
 
 When `stream: true`, both completion endpoints return
-`text/event-stream` and emit OpenAI-style `data: {json}\n\n` events followed
+`text/event-stream` and emit OpenAI-style `data: {json}
+
+Persistent configuration is separate from the session-only PATCH route. Send
+`POST /v1/config/persist` with `{"settings":{"api_port":9000,"max_vram_mb":2400}}`
+to save validated settings in the user's private
+`~/.config/bettervramd/config-overrides.json` file (or the equivalent
+`XDG_CONFIG_HOME` location). The override file is written atomically with
+owner-only permissions and is applied after the base TOML file but before
+`VRAMD_*` environment overrides. It does not modify `config/default.toml`
+or any explicitly selected alternative TOML file. The endpoint returns
+`restart_required: true`; persistent settings are not applied to the current
+manager instance. Internal identity fields and the hidden API key-file path
+cannot be written through this endpoint.
+\n\n` events followed
 by `data: [DONE]`. Chat streams begin with an assistant-role delta, then
 content deltas, and finish with the backend finish reason. Plain completion
 streams emit text deltas and a final finish-reason chunk. The HTTP response
