@@ -642,3 +642,19 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
   the rest of the dashboard remain usable if the inventory endpoint fails.
 - Added a source regression test. Local JavaScript and dashboard tests remain
   pending in the consolidated validation batch.
+
+
+## 2026-12-07 — Make persistent chat turn submission exclusive
+
+- Identified a concurrency window in persistent chat submission: two requests
+  with the same client message ID could both observe an unlinked user message
+  before either scheduler request ID had been attached, potentially starting
+  duplicate inference.
+- Added an atomic SQLite claim on the existing user-message row. Only one
+  submission can claim an unlinked message; a competing submission receives
+  HTTP 409. The claim is replaced with the scheduler request ID after enqueue.
+- If the process exits between claiming and scheduler linkage, startup
+  reconciliation sees the pending claim and records the turn as interrupted.
+  No schema migration or new table is required.
+- Added database claim/link tests and a concurrent API-helper regression test.
+  Local validation remains pending; no model or GPU activity is involved.
