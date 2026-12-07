@@ -1067,3 +1067,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Ambiguous prefixes fail safely and list only the matching model names. Unknown names list registered choices, or explain how to register the first model when the registry is empty.
 - Exact registered names continue to take precedence, and GGUF file-path loading remains supported.
 - Added focused regression coverage for unique prefixes, exact-name precedence, ambiguity, and unknown-name guidance. Tests remain deferred to the consolidated validation session.
+
+
+## 2026-12-07 — Add interactive selection for ambiguous model names
+
+- When an interactive terminal load uses a prefix matching multiple registered models, the CLI now displays a numbered list and prompts for a selection before starting the load.
+- The list includes an explicit cancel option. Invalid entries are re-prompted; EOF and cancellation stop safely without loading a model.
+- JSON and non-interactive invocations do not prompt, preserving scriptability and returning the existing ambiguity guidance.
+- Added regression coverage for selection, cancellation, and JSON non-interactive behavior. Tests remain deferred to the consolidated validation session.
