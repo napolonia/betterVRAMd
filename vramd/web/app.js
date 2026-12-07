@@ -1055,6 +1055,7 @@
       byId("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
       setConnection(true, "API connected");
       notice("");
+      if (!conversationHistoryLoaded) void refreshConversationHistory();
     } catch (error) {
       setConnection(false, "API unavailable");
       notice(error);
@@ -1835,8 +1836,41 @@
         role: item.role,
         content: item.content,
       }));
+      const conversationId = await ensureActiveConversation(message || "Image conversation");
+      const clientMessageId = typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      let persistedContent = userContent;
+      if (pendingImages.length) {
+        const attachmentParts = [];
+        for (const item of pendingImages) {
+          const uploaded = await api(
+            "/v1/conversations/" + encodeURIComponent(conversationId) + "/attachments",
+            {
+              method: "POST",
+              body: JSON.stringify({data_url: item.dataUrl}),
+            }
+          );
+          const attachment = uploaded.data;
+          attachmentParts.push({
+            type: "image_attachment",
+            attachment_id: attachment.id,
+            mime_type: attachment.mime_type,
+            size_bytes: attachment.size_bytes,
+            sha256: attachment.sha256,
+          });
+        }
+        persistedContent = [
+          ...(message ? [{type: "text", text: message}] : []),
+          ...attachmentParts,
+        ];
+      }
+
       await streamChatCompletion({
         ...(model ? { model } : {}),
+        conversation_id: conversationId,
+        client_message_id: clientMessageId,
+        conversation_content: persistedContent,
         messages: requestMessages,
         ...(thinkingEnabled !== undefined ? { thinking: thinkingEnabled } : {}),
         max_tokens: maxTokens,
@@ -1873,6 +1907,7 @@
       renderPendingImages();
       try {
         await refresh();
+        await refreshConversationHistory();
       } catch (refreshError) {
         notice("Response completed, but dashboard refresh failed: " + refreshError.message);
       }
@@ -1935,6 +1970,7 @@
       return false;
     }
     chatHistory = [];
+    activeConversationId = null;
     chatOmittedMessageCount = 0;
     pendingImages = [];
     byId("chat-image-input").value = "";
@@ -1943,6 +1979,7 @@
     byId("chat-context-note").textContent = "";
     byId("chat-messages").replaceChildren();
     addText(byId("chat-messages"), "div", "New conversation. Select a model, then send a message to begin.", "chat-empty");
+    renderConversationHistory();
     notice("");
     return true;
   }
