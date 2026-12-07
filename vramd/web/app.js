@@ -898,7 +898,37 @@
     });
   }
 
-  function renderConfig(config, status, queue, force = false) {
+  function renderAdvancedConfig(config, inventory) {
+    const container = byId("config-advanced-list");
+    container.replaceChildren();
+    const groups = new Map();
+    for (const field of inventory || []) {
+      if (field.editable) continue;
+      if (!groups.has(field.group)) {
+        const section = addText(container, "section", "", "config-advanced-group");
+        addText(section, "h3", field.group);
+        groups.set(field.group, section);
+      }
+      const section = groups.get(field.group);
+      const row = addText(section, "div", "", "config-advanced-row");
+      const copy = addText(row, "div", "", "setting-copy");
+      addText(copy, "strong", field.label);
+      addText(copy, "small", field.description);
+      const raw = config[field.name];
+      const value = raw === undefined || raw === null
+        ? (raw === null ? "Not configured" : "Unavailable")
+        : (Array.isArray(raw) ? raw.join(", ") : String(raw));
+      addText(row, "code", value, "config-advanced-value");
+      const scope = field.disposition === "internal"
+        ? "Internal" : "Restart required";
+      addText(row, "span", scope, "pill");
+    }
+    if (!container.childElementCount) {
+      addText(container, "p", "No advanced settings are available.", "muted compact");
+    }
+  }
+
+  function renderConfig(config, status, queue, configSchema, force = false) {
     const form = byId("config-form");
     const directoryInput = byId("model-discovery-directory");
     if (!discoveryDirectoryDirty && document.activeElement !== directoryInput) {
@@ -922,6 +952,7 @@
       byId("config-startup-timeout").value = config.worker_startup_timeout_seconds ?? 60;
       byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
     }
+    renderAdvancedConfig(config, configSchema || []);
     byId("chat-priority-wrap").hidden = true;
     const workerState = status.model_state || "unloaded";
     const locked = Boolean(
@@ -1223,7 +1254,7 @@
     if (refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
     try {
-      const [status, resources, budget, models, queue, requests, config] = await Promise.all([
+      const [status, resources, budget, models, queue, requests, config, configSchema] = await Promise.all([
         api("/v1/status"),
         api("/v1/resources"),
         api("/v1/resource-budget"),
@@ -1231,6 +1262,7 @@
         api("/v1/queue"),
         api("/v1/requests"),
         api("/v1/config"),
+        api("/v1/config/schema").then((result) => result.data || []),
       ]);
       latestStatus = status;
       chatContextSize = Math.max(512, number(config.context_size) || 2048);
@@ -1247,7 +1279,7 @@
       byId("load-older-requests").hidden = !requests.pagination?.has_more;
       byId("load-older-requests").textContent = "Load older requests (" + requestRows.length + " of " + requestTotal + ")";
       renderQueue(queue);
-      renderConfig(config, status, queue, forceConfig);
+      renderConfig(config, status, queue, configSchema, forceConfig);
       if (!discoveryInitialScanDone && config.model_directory) {
         discoveryInitialScanDone = true;
         void scanModelDirectory(String(config.model_directory));
