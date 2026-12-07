@@ -23,6 +23,7 @@ _PERMISSION_IDS = frozenset({
     "inference.submit",
 })
 _MAX_PLUGINS = 128
+_MAX_CATALOG_BYTES = 1024 * 1024
 _MAX_DESCRIPTION = 500
 
 
@@ -58,11 +59,15 @@ class PluginCatalog:
         if not self.path.exists():
             return {}
         try:
+            if self.path.stat().st_size > _MAX_CATALOG_BYTES:
+                raise PluginCatalogError("The plugin catalog exceeds the 1 MiB size limit.")
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise PluginCatalogError("The plugin catalog could not be read.") from exc
         if not isinstance(raw, dict) or raw.get("version") != 1 or not isinstance(raw.get("plugins"), list):
             raise PluginCatalogError("The plugin catalog has an unsupported format.")
+        if len(raw["plugins"]) > _MAX_PLUGINS:
+            raise PluginCatalogError("The plugin catalog exceeds its 128-entry limit.")
         plugins: dict[str, dict[str, Any]] = {}
         for entry in raw["plugins"]:
             if not isinstance(entry, dict):
