@@ -58,6 +58,14 @@ class PluginCatalog:
 
     def _read(self) -> dict[str, dict[str, Any]]:
         try:
+            parent_info = self.path.parent.lstat()
+        except FileNotFoundError:
+            return {}
+        except OSError as exc:
+            raise PluginCatalogError("The plugin catalog directory could not be read.") from exc
+        if not stat.S_ISDIR(parent_info.st_mode):
+            raise PluginCatalogError("The plugin catalog directory must be a real directory.")
+        try:
             info = self.path.lstat()
         except FileNotFoundError:
             return {}
@@ -152,6 +160,12 @@ class PluginCatalog:
 
     def _write(self, plugins: dict[str, dict[str, Any]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            parent_info = self.path.parent.lstat()
+        except OSError as exc:
+            raise PluginCatalogError("The plugin catalog directory could not be secured.") from exc
+        if not stat.S_ISDIR(parent_info.st_mode):
+            raise PluginCatalogError("The plugin catalog directory must be a real directory.")
         if os.name == "posix":
             try:
                 os.chmod(self.path.parent, 0o700)
