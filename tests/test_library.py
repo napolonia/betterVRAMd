@@ -75,6 +75,7 @@ def test_library_store_persists_metadata_and_verified_content(tmp_path):
     ("filename", "mime_type", "data"),
     [
         ("../secret.txt", "text/plain", b"secret"),
+        ("..\\secret.txt", "text/plain", b"secret"),
         ("script.py", "text/plain", b"print('no')"),
         ("notes.md", "text/plain", b"# markdown"),
         ("notes.txt", "text/plain", b"\xff"),
