@@ -33,3 +33,13 @@ def test_completion_candidates_follow_argparse_command_tree():
     assert "model" in shell._completion_candidates(parser, [], "mo")
     assert "list" in shell._completion_candidates(parser, ["model"], "li")
     assert "--json" in shell._completion_candidates(parser, ["model", "list"], "--j")
+
+
+def test_leaf_commands_accept_quiet_flag():
+    parser = create_parser()
+
+    run_args = parser.parse_args(["run", "--quiet", "hello"])
+    shell_args = parser.parse_args(["shell", "--quiet"])
+
+    assert run_args.quiet is True
+    assert shell_args.quiet is True
