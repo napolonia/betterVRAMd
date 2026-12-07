@@ -2,6 +2,7 @@ import argparse
 import shlex
 
 from vramd.cli.execution import report_error, run_with_manager
+from vramd.cli.output import render_panel
 from vramd.inference.media import (
     DEFAULT_MAX_IMAGES,
     DEFAULT_MAX_TOTAL_IMAGE_BYTES,
@@ -68,6 +69,14 @@ def register_commands(subparsers) -> None:
 def handle_run(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         image_paths = getattr(args, "image", None) or []
+        selected_model = args.model or app.get_default_model() or "Not selected"
+        print(render_panel("Inference request", {
+            "model": selected_model,
+            "max_tokens": args.predict if args.predict is not None else "Backend default",
+            "images": len(image_paths),
+        }))
+        print("Response")
+        print("-" * 72)
         if image_paths:
             if len(image_paths) > DEFAULT_MAX_IMAGES:
                 raise ImageInputError(
@@ -95,6 +104,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
                 on_token=lambda token: print(token, end="", flush=True),
             )
         print()
+        print("-" * 72)
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
@@ -105,7 +115,12 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         history: list[dict[str, object]] = []
         pending_images = []
 
-        print("Interactive chat. Use /image PATH to attach an image to the next turn, /clear to reset, or /exit to quit.")
+        print(render_panel("betterVRAMd chat", {
+            "model": args.model or app.get_default_model() or "Not selected",
+            "max_tokens": args.predict,
+            "commands": "/image PATH, /clear, /exit",
+        }))
+        print("Enter a message below. Use Ctrl-C or /exit to leave.")
 
         while True:
             try:
@@ -163,7 +178,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 pending_images.clear()
             pending_messages = [*history, {"role": "user", "content": user_content}]
 
-            print("Assistant> ", end="", flush=True)
+            print("\nAssistant")
+            print("-" * 72)
             try:
                 result = app.run(
                     model=args.model,
@@ -173,8 +189,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     on_token=lambda token: print(token, end="", flush=True),
                 )
                 print()
+                print("-" * 72)
             except Exception as exc:
                 print()
+                print("-" * 72)
                 report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
 
