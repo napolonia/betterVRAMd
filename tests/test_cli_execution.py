@@ -48,3 +48,30 @@ def test_inference_execution_disables_console_logs_but_keeps_file_logging(monkey
     ) == 0
     assert captured["config"].console_logging is False
     assert captured["config"].file_logging is True
+
+
+def test_quiet_model_load_disables_console_lifecycle_logs(monkeypatch):
+    from types import SimpleNamespace
+
+    from vramd.cli import model
+
+    captured = {}
+
+    def fake_run_with_manager(operation, manager=None, **kwargs):
+        captured.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(model, "run_with_manager", fake_run_with_manager)
+    args = SimpleNamespace(
+        name=None,
+        force=False,
+        gpu=None,
+        context_size=None,
+        threads=None,
+        quiet=True,
+        debug=None,
+        json=False,
+    )
+
+    assert model.handle_load(args) == 0
+    assert captured["suppress_console_logs"] is True
