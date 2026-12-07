@@ -46,9 +46,9 @@ Acceptance: polling does not collapse or replace the user's selected diagnostic 
 
 The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/completion, configuration editing, per-load GPU/context/thread overrides, and explicit unload-all behavior. Finish consistency rather than redesigning it.
 
-1. Audit command help, argument names, defaults, and error guidance across model, resource, queue, config, cache, run, and chat commands.
+1. Audit command help, argument names, defaults, and error guidance across model, resource, queue, config, cache, run, and chat commands. Queue history/cancellation descriptions are now aligned with actual lifecycle behavior; shared GPU policy validation is used by model load and resource estimate.
 2. Confirm default-model chat works without `-m`; explicit load/unload and `model unload all` retain their documented semantics.
-3. Ensure JSON output is stable and contains no progress/banner text; quiet mode preserves answers, results, JSON, and errors.
+3. Ensure JSON output is stable and contains no progress/banner text; quiet mode preserves answers, results, JSON, and errors. Set-valued fields are now serialized in deterministic sorted order.
 4. Ensure redirected/non-TTY output has no terminal control sequences and preserves complete values; interactive TTY progress remains concise.
 5. Complete shell completion/history/permissions, cancellation exit-code, and piping/redirection acceptance. Queue help now accurately describes all request states and cooperative running-request cancellation.
 
