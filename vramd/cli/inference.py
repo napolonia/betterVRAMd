@@ -73,12 +73,6 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
         image_paths = getattr(args, "image", None) or []
         selected_model = args.model or app.get_default_model() or "Not selected"
         quiet = getattr(args, "quiet", False)
-        if not quiet:
-            print(render_panel("Inference request", {
-                "model": selected_model,
-                "max_tokens": args.predict if args.predict is not None else "Backend default",
-                "images": len(image_paths),
-            }))
         stream = InferenceStream(quiet=quiet)
         try:
             if image_paths:
@@ -127,7 +121,12 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
         stream.finish(result)
         return 0
 
-    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
+    return run_with_manager(
+        operation,
+        manager,
+        debug=getattr(args, "debug", None),
+        suppress_console_logs=True,
+    )
 
 
 def handle_chat(args: argparse.Namespace, manager=None) -> int:
@@ -137,12 +136,12 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
         quiet = getattr(args, "quiet", False)
         if not quiet:
-            print(render_panel("betterVRAMd chat", {
-                "model": args.model or app.get_default_model() or "Not selected",
-                "max_tokens": args.predict,
-                "commands": "/image PATH, /clear, /exit",
-            }))
-            print("Enter a message below. Use Ctrl-C or /exit to leave.")
+            selected_model = args.model or app.get_default_model() or "default model"
+            print(
+                f"Chatting with {selected_model}. "
+                "Use /image PATH to attach an image, /clear to reset context, "
+                "or /exit to leave."
+            )
 
         while True:
             try:
@@ -212,6 +211,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     on_event=stream.on_event,
                 )
                 stream.finish(result)
+                print()
             except KeyboardInterrupt:
                 cancel = getattr(app, "cancel_active_request", None)
                 if callable(cancel):
@@ -243,5 +243,6 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         operation,
         manager,
         debug=getattr(args, "debug", None),
+        suppress_console_logs=True,
     )
 
