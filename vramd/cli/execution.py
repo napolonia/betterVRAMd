@@ -24,6 +24,7 @@ def run_with_manager(
     operation: Callable[[VRAMdManager], int],
     manager: VRAMdManager | None = None,
     debug: bool | None = None,
+    suppress_console_logs: bool = False,
 ) -> int:
     """Execute an operation using an existing or newly created manager."""
 
@@ -56,8 +57,15 @@ def run_with_manager(
     try:
         config: VRAMdConfig = load_config()
 
+        updates = {}
         if debug is not None:
-            config = config.model_copy(update={"debug": debug})
+            updates["debug"] = debug
+        if suppress_console_logs:
+            # Interactive inference should show the answer, not lifecycle INFO
+            # messages. File logging remains enabled for diagnostics.
+            updates["console_logging"] = False
+        if updates:
+            config = config.model_copy(update=updates)
 
         effective_debug = config.debug
         app = create_application(config)
