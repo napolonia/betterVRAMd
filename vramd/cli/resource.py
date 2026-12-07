@@ -1,7 +1,7 @@
 import argparse
 
 from vramd.cli.execution import run_with_manager
-from vramd.cli.output import emit
+from vramd.cli.output import add_output_options, emit
 from vramd.cli.utils import parse_gpu_policy
 
 
@@ -16,6 +16,7 @@ def register_commands(subparsers) -> None:
         "status",
         help="Show current RAM and VRAM usage.",
     )
+    add_output_options(status, json_output=True)
     status.set_defaults(handler=handle_status)
 
     estimate = commands.add_parser(
@@ -29,12 +30,14 @@ def register_commands(subparsers) -> None:
         default=None,
         help="GPU offload policy: auto, off, max, or a ratio from 0 to 1.",
     )
+    add_output_options(estimate, json_output=True)
     estimate.set_defaults(handler=handle_estimate)
 
     budget = commands.add_parser(
         "budget",
         help="Show the available resource budget.",
     )
+    add_output_options(budget, json_output=True)
     budget.set_defaults(handler=handle_budget)
 
 
