@@ -18,6 +18,37 @@ def _history_path() -> Path:
     return base / "bettervramd" / "shell_history"
 
 
+def _current_subparser(active_parser):
+    for action in active_parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return action
+    return None
+
+
+def _completion_candidates(
+    parser: argparse.ArgumentParser,
+    completed_tokens: list[str],
+    current_token: str,
+) -> list[str]:
+    """Return command or option candidates for the current shell token."""
+    active = parser
+    for token in completed_tokens:
+        subparsers = _current_subparser(active)
+        if subparsers is not None and token in subparsers.choices:
+            active = subparsers.choices[token]
+
+    subparsers = _current_subparser(active)
+    if subparsers is not None and not current_token.startswith("-"):
+        candidates = list(subparsers.choices)
+    else:
+        candidates = [
+            option
+            for action in active._actions
+            for option in getattr(action, "option_strings", [])
+        ]
+    return candidates
+
+
 def _configure_readline(parser: argparse.ArgumentParser):
     """Enable optional persistent history and argparse-aware completion."""
     if not getattr(sys.stdin, "isatty", lambda: False)():
@@ -41,12 +72,6 @@ def _configure_readline(parser: argparse.ArgumentParser):
         # A read-only or unavailable state directory must not prevent shell use.
         history_path = None
 
-    def current_subparser(active_parser):
-        for action in active_parser._actions:
-            if isinstance(action, argparse._SubParsersAction):
-                return action
-        return None
-
     def completer(text, state):
         buffer = readline.get_line_buffer()
         before_cursor = buffer[:readline.get_endidx()]
@@ -54,31 +79,11 @@ def _configure_readline(parser: argparse.ArgumentParser):
             tokens = shlex.split(before_cursor)
         except ValueError:
             tokens = before_cursor.split()
-        if before_cursor.endswith((" ", "\t")):
-            tokens.append("")
-        if not tokens:
-            root_subparsers = current_subparser(parser)
-            candidates = list(root_subparsers.choices) if root_subparsers else []
+        if before_cursor.endswith((" ", "\\t")):
+            completed_tokens = tokens
         else:
-            active = parser
-            for token in tokens[:-1]:
-                subparsers = current_subparser(active)
-                if subparsers is None or token not in subparsers.choices:
-                    active = None
-                    break
-                active = subparsers.choices[token]
-            if active is None:
-                candidates = []
-            else:
-                subparsers = current_subparser(active)
-                if subparsers is not None and not tokens[-1].startswith("-"):
-                    candidates = list(subparsers.choices)
-                else:
-                    candidates = [
-                        option
-                        for action in active._actions
-                        for option in getattr(action, "option_strings", [])
-                    ]
+            completed_tokens = tokens[:-1]
+        candidates = _completion_candidates(parser, completed_tokens, text)
         matches = sorted({item for item in candidates if item.startswith(text)})
         return matches[state] if state < len(matches) else None
 
