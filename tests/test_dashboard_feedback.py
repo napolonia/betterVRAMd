@@ -628,3 +628,20 @@ def test_background_refresh_does_not_rebuild_settings_editors():
     assert "async function refreshAdvancedConfigInventory()" in app
     assert "renderAdvancedConfig(config, configFieldInventory);" in app
     assert "window.setInterval(refresh, 5000);" in app
+
+
+def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
+    root = Path(__file__).parents[1] / "vramd"
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    app = (root / "web" / "app.js").read_text(encoding="utf-8")
+    config = (root / "core" / "config.py").read_text(encoding="utf-8")
+    selector = (root / "models" / "selector.py").read_text(encoding="utf-8")
+    estimator = (root / "models" / "estimator.py").read_text(encoding="utf-8")
+
+    assert 'id="config-allow-gpu-overcommit" type="checkbox"' in html
+    assert "The CUDA allocator is the final limit" in html
+    assert 'config.allow_gpu_overcommit === true' in app
+    assert app.count('allow_gpu_overcommit: byId("config-allow-gpu-overcommit").checked') == 2
+    assert '"allow_gpu_overcommit",' in config
+    assert "allow_gpu_overcommit=allow_gpu_overcommit" in selector
+    assert "gpu_overcommit_available" in estimator
