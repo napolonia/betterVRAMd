@@ -7,6 +7,9 @@
   let thinkingPreferences = {};
   let activeChatAbortController = null;
   let pendingImages = [];
+  let activeConversationId = null;
+  let conversationRows = [];
+  let conversationHistoryLoaded = false;
   let imageReadInProgress = false;
   let chatRequestInProgress = false;
   let chatOmittedMessageCount = 0;
@@ -1145,6 +1148,191 @@
     area.scrollTop = area.scrollHeight;
     return {contentNode, markdownNode: markdownNode || contentNode, thinkingNode};
   }
+
+  async function fetchConversationAttachmentDataUrl(conversationId, attachmentId) {
+    const headers = {};
+    if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
+    const response = await fetch(
+      "/v1/conversations/" + encodeURIComponent(conversationId)
+        + "/attachments/" + encodeURIComponent(attachmentId),
+      {headers}
+    );
+    if (!response.ok) {
+      throw new Error("Could not restore a saved image attachment (HTTP " + response.status + ").");
+    }
+    const blob = await response.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("Could not decode a saved image attachment."));
+      reader.onerror = () => reject(new Error("Could not read a saved image attachment."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function hydrateConversationContent(conversationId, content) {
+    if (!Array.isArray(content)) return content == null ? "" : content;
+    const parts = [];
+    for (const part of content) {
+      if (part?.type === "text" && typeof part.text === "string") {
+        parts.push({type: "text", text: part.text});
+      } else if (part?.type === "image_attachment" && typeof part.attachment_id === "string") {
+        const dataUrl = await fetchConversationAttachmentDataUrl(
+          conversationId, part.attachment_id
+        );
+        parts.push({type: "image_url", image_url: {url: dataUrl}});
+      }
+    }
+    return parts;
+  }
+
+  function conversationTimestamp(value) {
+    const timestamp = Number(value);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return "Saved";
+    return new Date(timestamp * 1000).toLocaleString();
+  }
+
+  function renderConversationHistory() {
+    const area = byId("conversation-history");
+    area.replaceChildren();
+    if (!conversationRows.length) {
+      addText(area, "p", "No saved conversations yet.", "sidebar-empty");
+      return;
+    }
+    for (const conversation of conversationRows) {
+      const row = addText(area, "div", "", "conversation-row");
+      const open = addText(row, "button", conversation.title || "New chat", "conversation-item");
+      open.type = "button";
+      open.dataset.loadConversation = conversation.id;
+      open.classList.toggle("is-active", conversation.id === activeConversationId);
+      if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
+      addText(open, "small",
+        String(conversation.message_count || 0) + " messages · "
+          + conversationTimestamp(conversation.updated_at));
+      const actions = addText(row, "div", "", "conversation-actions");
+      const rename = addText(actions, "button", "Rename", "conversation-action");
+      rename.type = "button";
+      rename.dataset.renameConversation = conversation.id;
+      rename.setAttribute("aria-label", "Rename " + (conversation.title || "conversation"));
+      const remove = addText(actions, "button", "Delete", "conversation-action danger");
+      remove.type = "button";
+      remove.dataset.deleteConversation = conversation.id;
+      remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
+    }
+  }
+
+  async function refreshConversationHistory() {
+    try {
+      const result = await api("/v1/conversations?limit=50&offset=0");
+      conversationRows = Array.isArray(result.data) ? result.data : [];
+      conversationHistoryLoaded = true;
+      renderConversationHistory();
+    } catch (error) {
+      conversationHistoryLoaded = false;
+      notice("Could not load conversation history: " + formatError(error));
+    }
+  }
+
+  async function ensureActiveConversation(firstMessage) {
+    if (activeConversationId) return activeConversationId;
+    const title = String(firstMessage || "New chat").trim().replace(/\\s+/g, " ").slice(0, 64) || "New chat";
+    const result = await api("/v1/conversations", {
+      method: "POST",
+      body: JSON.stringify({title}),
+    });
+    activeConversationId = result.data.id;
+    await refreshConversationHistory();
+    return activeConversationId;
+  }
+
+  async function loadSavedConversation(conversationId) {
+    if (chatRequestInProgress || imageReadInProgress) {
+      notice("Wait for the active chat operation to finish before changing conversations.");
+      return;
+    }
+    try {
+      const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
+      const conversation = result.data;
+      const messages = [];
+      const area = byId("chat-messages");
+      area.replaceChildren();
+      for (const saved of conversation.messages || []) {
+        if (saved.role !== "user" && saved.role !== "assistant") continue;
+        if (saved.role === "user") {
+          const content = await hydrateConversationContent(conversationId, saved.content);
+          messages.push({role: "user", content});
+          appendMessage("user", content);
+        } else {
+          const savedContent = saved.content;
+          let content = savedContent;
+          let thinking = "";
+          let interruption = null;
+          if (savedContent && typeof savedContent === "object" && !Array.isArray(savedContent)) {
+            content = savedContent.text || savedContent.partial_text || savedContent.error || "";
+            thinking = savedContent.reasoning_content || savedContent.thinking || "";
+            if (savedContent.status === "failed" || savedContent.status === "cancelled") {
+              interruption = savedContent.status;
+              if (!content) content = savedContent.status === "cancelled"
+                ? "Generation cancelled." : "Generation failed.";
+            }
+          }
+          messages.push({role: "assistant", content, ...(thinking ? {thinking} : {})});
+          appendMessage("assistant", content, thinking, interruption);
+        }
+      }
+      activeConversationId = conversationId;
+      chatHistory = messages;
+      chatOmittedMessageCount = 0;
+      pendingImages = [];
+      byId("chat-image-input").value = "";
+      renderPendingImages();
+      byId("chat-context-note").hidden = true;
+      byId("chat-context-note").textContent = "";
+      renderConversationHistory();
+      activateView("chat");
+      byId("chat-input").focus();
+      notice("");
+    } catch (error) {
+      notice("Could not restore conversation: " + formatError(error));
+    }
+  }
+
+  byId("conversation-history").addEventListener("click", async (event) => {
+    const open = event.target.closest("button[data-load-conversation]");
+    const rename = event.target.closest("button[data-rename-conversation]");
+    const remove = event.target.closest("button[data-delete-conversation]");
+    try {
+      if (open) {
+        await loadSavedConversation(open.dataset.loadConversation);
+      } else if (rename) {
+        const conversation = conversationRows.find(
+          (item) => item.id === rename.dataset.renameConversation
+        );
+        if (!conversation) return;
+        const title = window.prompt("Conversation title", conversation.title || "");
+        if (title === null) return;
+        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
+          method: "PATCH",
+          body: JSON.stringify({title}),
+        });
+        await refreshConversationHistory();
+      } else if (remove) {
+        const conversation = conversationRows.find(
+          (item) => item.id === remove.dataset.deleteConversation
+        );
+        if (!conversation) return;
+        if (!window.confirm("Delete this conversation and its saved image attachments?")) return;
+        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
+          method: "DELETE",
+        });
+        if (activeConversationId === conversation.id) resetCurrentChat();
+        await refreshConversationHistory();
+      }
+    } catch (error) {
+      notice(error);
+    }
+  });
 
   function readImageAsDataUrl(file) {
     return new Promise((resolve, reject) => {
