@@ -16,7 +16,7 @@ def controller():
     instance = LifecycleController.__new__(LifecycleController)
     instance._lock = RLock()
     instance.registry = Mock()
-    instance.registry.get.return_value = object()
+    instance.registry.get.return_value = SimpleNamespace(mmproj_path=None)
     instance.cache = Mock()
     instance.cache.list_cached.return_value = []
     instance.metadata_inspector = Mock()
@@ -25,6 +25,7 @@ def controller():
         gpu_offload="auto",
         context_size=2048,
         worker_max_parallel_requests=1,
+        threads=4,
     )
     instance.worker = Mock()
     instance.worker.is_running = True
@@ -434,8 +435,18 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
             "example", budget, gpu="auto", force=True
         )
 
-    controller.select_model_configuration.assert_called_once_with(
-        name="example", budget=budget, gpu="auto"
+    expected_options = {
+        "name": "example",
+        "budget": budget,
+        "gpu": "auto",
+        "context_size": 2048,
+        "parallel_requests": 1,
+        "threads": 4,
+    }
+    assert controller.select_model_configuration.call_count == 2
+    assert all(
+        item.kwargs == expected_options
+        for item in controller.select_model_configuration.call_args_list
     )
     controller.worker.wake_model.assert_not_called()
 
