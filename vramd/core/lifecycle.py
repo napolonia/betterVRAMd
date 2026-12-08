@@ -283,17 +283,18 @@ class LifecycleController:
     ) -> ModelMemoryEstimate:
         """Use llama.cpp's measured context/compute/projector footprint for admission."""
         estimator = getattr(self, "llama_cpp_estimator", None)
-        if estimator is None:
+        model_path = getattr(model, "path", None)
+        if estimator is None or model_path is None:
             return estimate
 
         current = estimate
         rejection_detail = None
         for attempt in range(4):
             measurement = estimator.estimate(
-                model.path,
+                model_path,
                 context_size=context_size,
                 gpu_layers=current.gpu_layers,
-                mmproj_path=model.mmproj_path,
+                mmproj_path=getattr(model, "mmproj_path", None),
                 parallel_requests=parallel_requests,
                 threads=getattr(self.config, "threads", 4),
             )
