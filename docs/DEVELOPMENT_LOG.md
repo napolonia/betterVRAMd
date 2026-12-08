@@ -1484,3 +1484,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Tightened persisted conversation generation-option validation so temperature is finite and within the supported 0–2 range.
 - Updated stale regression expectations and fakes for the current conversation schema, non-TTY chat output, model selection, WebUI conversation restoration/progress wiring, lifecycle worker defaults, argparse terminal sizing, and shell invalid-command diagnostics.
 - No tests, builds, model loads, or GPU operations were run during this repair pass. The user will rerun the full suite as the next collective validation checkpoint.
+
+## 2026-12-08 — Final two validation fixture corrections
+
+- The next user-run full suite reported 843 passed and 2 failed.
+- Updated the config-list test manager to provide the current value for `worker_max_parallel_requests`, which the human-readable renderer correctly displays when present.
+- Updated the lifecycle controller fixture so its cache mock returns an empty cached-model inventory by default. This matches the real cache interface used by unload cleanup.
+- These are fixture corrections only; production behavior was not changed in this pass.
+- No tests, builds, model loads, or GPU operations were run. Awaiting the user's next collective validation run.
