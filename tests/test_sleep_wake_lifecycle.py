@@ -558,6 +558,170 @@ def test_model_configuration_includes_mmproj_file_size_in_estimate(
     assert "auxiliary_weight_bytes" not in controller.inspect_model.return_value
 
 
+
+def test_model_configuration_uses_llama_cpp_measurement_to_reduce_auto_gpu_layers(
+    controller, tmp_path
+):
+    from vramd.models.estimator import ModelMemoryEstimate
+    from vramd.core.budget import ResourceBudget
+
+    model_path = tmp_path / "vision.gguf"
+    model_path.write_bytes(b"model")
+    projector = tmp_path / "mmproj-vision.gguf"
+    projector.write_bytes(b"projector")
+    controller.registry.get.return_value = SimpleNamespace(
+        path=model_path, mmproj_path=projector
+    )
+    controller.inspect_model.return_value = {
+        "architecture": "test",
+        "tensor_bytes": 100,
+        "metadata": {},
+        "tensors": [],
+    }
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048, parallel_requests=1, safety_margin=1.0
+    )
+
+    def estimate(gpu_layers, vram, ram):
+        return ModelMemoryEstimate(
+            mode="gpu" if gpu_layers == 33 else "hybrid",
+            gpu_layers=gpu_layers,
+            total_layers=33,
+            context_size=2048,
+            effective_context_size=2048,
+            parallel_requests=1,
+            estimated_ram_mb=ram,
+            estimated_vram_mb=vram,
+            estimated_kv_ram_mb=0,
+            estimated_kv_vram_mb=64,
+            estimated_auxiliary_ram_mb=0,
+            estimated_auxiliary_vram_mb=644,
+            estimated_recurrent_ram_mb=0,
+            estimated_recurrent_vram_mb=50,
+            kv_cache_estimated=True,
+            recurrent_state_estimated=True,
+            available_ram_mb=3584,
+            available_vram_mb=3445,
+            feasible=True,
+            warnings=[],
+        )
+
+    full = estimate(33, 3330, 497)
+    hybrid = estimate(20, 2500, 900)
+    controller.layer_selector.select.side_effect = [full, hybrid]
+    controller.config = SimpleNamespace(
+        gpu_offload="auto",
+        allow_gpu_overcommit=False,
+        gpu_enabled=True,
+        threads=4,
+    )
+
+    class FakeLlamaEstimator:
+        def __init__(self):
+            self.results = iter((
+                {
+                    "available": True,
+                    "estimated_ram_mb": 543,
+                    "estimated_vram_mb": 4059,
+                    "warnings": [],
+                },
+                {
+                    "available": True,
+                    "estimated_ram_mb": 900,
+                    "estimated_vram_mb": 3300,
+                    "warnings": [],
+                },
+            ))
+
+        def estimate(self, *args, **kwargs):
+            return next(self.results)
+
+    controller.llama_cpp_estimator = FakeLlamaEstimator()
+    budget = ResourceBudget(
+        total_vram_mb=4096,
+        used_vram_mb=139,
+        available_vram_mb=3957,
+        allocatable_vram_mb=3445,
+        total_ram_mb=9900,
+        available_ram_mb=5600,
+        allocatable_ram_mb=3584,
+        gpu_allowed=True,
+        warnings=[],
+    )
+
+    result = controller.select_model_configuration(
+        "vision-model", budget, gpu="auto"
+    )
+
+    assert result is hybrid
+    assert result.gpu_layers == 20
+    assert result.estimated_vram_mb == 3300
+    assert result.estimated_ram_mb == 900
+    assert result.available_vram_mb == budget.allocatable_vram_mb
+    assert result.feasible is True
+    assert result.llama_cpp["estimated_vram_mb"] == 3300
+    assert len(controller.layer_selector.select.call_args_list) == 2
+    adjusted_budget = controller.layer_selector.select.call_args_list[1].kwargs["budget"]
+    assert adjusted_budget.allocatable_vram_mb < budget.allocatable_vram_mb
+    assert any("higher placement" in warning for warning in result.warnings)
+
+
+def test_model_configuration_rejects_explicit_gpu_when_llama_measurement_exceeds_budget(
+    controller, tmp_path
+):
+    from vramd.models.estimator import ModelMemoryEstimate
+    from vramd.core.budget import ResourceBudget
+
+    model_path = tmp_path / "model.gguf"
+    model_path.write_bytes(b"model")
+    controller.registry.get.return_value = SimpleNamespace(
+        path=model_path, mmproj_path=None
+    )
+    controller.inspect_model.return_value = {
+        "architecture": "test",
+        "tensor_bytes": 100,
+        "metadata": {},
+        "tensors": [],
+    }
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048, parallel_requests=1, safety_margin=1.0
+    )
+    controller.layer_selector.select.return_value = ModelMemoryEstimate(
+        mode="gpu", gpu_layers=33, total_layers=33,
+        context_size=2048, effective_context_size=2048, parallel_requests=1,
+        estimated_ram_mb=497, estimated_vram_mb=2685,
+        estimated_kv_ram_mb=0, estimated_kv_vram_mb=64,
+        estimated_auxiliary_ram_mb=0, estimated_auxiliary_vram_mb=0,
+        estimated_recurrent_ram_mb=0, estimated_recurrent_vram_mb=50,
+        kv_cache_estimated=True, recurrent_state_estimated=True,
+        available_ram_mb=3584, available_vram_mb=3445,
+        feasible=True, warnings=[],
+    )
+    controller.config = SimpleNamespace(
+        gpu_offload="max", allow_gpu_overcommit=False,
+        gpu_enabled=True, threads=4,
+    )
+
+    class FakeLlamaEstimator:
+        def estimate(self, *args, **kwargs):
+            return {
+                "available": True,
+                "estimated_ram_mb": 519,
+                "estimated_vram_mb": 4059,
+                "warnings": [],
+            }
+
+    controller.llama_cpp_estimator = FakeLlamaEstimator()
+    budget = ResourceBudget(
+        total_vram_mb=4096, used_vram_mb=139, available_vram_mb=3957,
+        allocatable_vram_mb=3445, total_ram_mb=9900, available_ram_mb=5600,
+        allocatable_ram_mb=3584, gpu_allowed=True, warnings=[],
+    )
+
+    with pytest.raises(RuntimeError, match="llama.cpp no-allocation estimate exceeds"):
+        controller.select_model_configuration("vision-model", budget, gpu="max")
+
+
 def test_model_configuration_fails_closed_when_registered_mmproj_is_missing(
     controller, tmp_path
 ):
