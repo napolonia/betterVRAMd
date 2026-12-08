@@ -369,3 +369,20 @@ def test_cli_chat_enforces_combined_document_text_budget_across_history(
     assert len(app.calls) == 2
     assert "first.txt" in app.calls[1]["messages"][0]["content"]
     assert "second.txt" not in app.calls[1]["messages"][-1]["content"]
+
+
+
+def test_cli_document_loader_extracts_pdf_text(tmp_path, monkeypatch):
+    from vramd.inference import documents
+
+    pdf = tmp_path / "report.pdf"
+    pdf.write_bytes(b"%PDF-test fixture")
+    monkeypatch.setattr(
+        documents,
+        "extract_pdf_text",
+        lambda data, **_kwargs: "Extracted report text",
+    )
+
+    loaded = documents.load_document(pdf)
+    assert loaded["filename"] == "report.pdf"
+    assert loaded["content_text"] == "Extracted report text"
