@@ -26,7 +26,7 @@ Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image i
 
 **High priority; user-reported failure mode identified on 2026-12-07.** A conversation can become unusable when the model emits Thinking/reasoning but exhausts the available context/generation capacity before producing a final answer. A newly created conversation can still infer successfully, indicating that this is not necessarily a global worker or queue outage.
 
-Source tracing on 2026-12-08 confirmed that the custom llama.cpp fork already derives reasoning start/end markers from the active chat template and accepts a request-level reasoning token budget. The first betterVRAMd implementation slice now calculates and forwards a bounded budget, records it on scheduler requests, and treats chat results with no final answer as incomplete conversation turns, including empty results with no emitted reasoning. The 2026-12-08 non-GPU validation initially reported 713 passed and 37 failed; those failures were reconciled. The latest collective checkpoint is **870 Python tests and 22 selected Node regression tests passed**. The repair included adding the missing chat-context static GET route and aligning test doubles/expectations with the current model-selection, feasibility, retry-option, and extracted chat-context contracts. Compileall, JavaScript syntax, CLI help, configuration validation, and git diff checks also pass. The local llama.cpp checkout was fast-forwarded to `ec3cab9ef`, its `llama-server` target was rebuilt, and `test-chat-template` passed with reasoning-budget capability assertions. No model/GPU validation was performed; capability reporting and forced transitions for the actual loaded model template remain to be confirmed.
+Source tracing on 2026-12-08 confirmed that the custom llama.cpp fork derives reasoning start/end markers from the active chat template and accepts a request-level reasoning token budget. betterVRAMd calculates and forwards a bounded budget, records it on scheduler requests, and treats chat results with no final answer as incomplete conversation turns, including empty results with no emitted reasoning. The subsequent Commander session verified the actual loaded Qwen3.5 worker's reasoning-channel, Thinking-toggle and reasoning-budget capabilities. Thinking ON produced a final answer with a 256-token reasoning budget; Thinking OFF produced a final-only answer. A deliberately oversized prompt returned a distinct context-overflow error, and a smaller follow-up in the same conversation succeeded. An interrupted SSE turn retained partial output and a same-conversation retry succeeded. The latest collective automated checkpoint is **882 Python tests and 43 Node tests passed**, plus Python compileall, CLI root/model/resource help, and configuration validation. This automated checkpoint predates the later measured-memory admission patch. Full application browser restoration and the broader interruption/retry matrix remain pending.
 
 Detailed design and fork-specific implementation notes are maintained in [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md), including current implementation state, defaults, limitations, and the remaining acceptance sequence.
 
@@ -87,16 +87,17 @@ Acceptance: all CLI commands are discoverable from help, output remains readable
 
 ## Priority 4 — Multimodal resource accounting and recovery
 
-**Partially accepted; source-level recovery coverage exists, but hardware attribution is not complete.**
+**Blocked pending measured-admission retest; multimodal SLEEP/WAKE inference itself is runtime-verified, but failure containment and complete hardware attribution are not.**
 
-1. In the collective hardware session, inject or reproduce an actual MTMD/projector reconstruction failure during WAKE and verify quarantine, process cleanup, mapping ownership, and replacement-load recovery.
-2. Validate the new phase-labelled device-wide VRAM snapshots around MTMD release/reconstruction and main-model VMM unmap/restore. Record GPU activity and test conditions; do not describe device-wide deltas as allocation-level attribution.
+1. Retest the newly committed measured-memory admission path before loading a multimodal worker. The primary estimator previously accepted a full-GPU placement while llama.cpp's no-allocation estimate reported approximately 4,059 MiB VRAM against approximately 3,445 MiB allocatable. Admission now includes llama.cpp's measured context/compute/projector footprint, caches the result, can reduce automatic GPU layers, rejects infeasible explicit placements, and rechecks retained placement on WAKE. Its regression tests and live behavior are **not yet validated**.
+2. Inject or reproduce an actual MTMD/projector reconstruction failure during WAKE only through a safe deterministic test hook; verify quarantine, process cleanup, mapping ownership, and replacement-load recovery.
 3. Validate fail-closed behavior when quarantined-worker cleanup cannot be confirmed.
 4. Revisit initial VRAM estimates only with measured runtime evidence; keep file-size MMProj headroom distinct from actual MTMD allocations.
+5. The 2026-12-08 Commander session did successfully load Qwen3.5 with its matching BF16 mmproj, complete image inference after fresh load, then complete another image inference after manager-controlled SLEEP/WAKE and MTMD reconstruction. Logs showed projector release before main-model VMM unmap. Device-wide VRAM observations were approximately 0 MiB free at peak MTMD initialization, 594 MiB free after projector release, and 3,362 MiB free after main-model VMM unmap. These are device-wide observations, not allocation-level attribution; the worker remained tracked and sleeping.
 
 ## Priority 5 — Optional CUDA temporary-pool runtime validation
 
-Build and component tests for `GGML_CUDA_NO_POOL_VMM` are recorded as passed. Runtime allocation validation remains pending.
+Earlier build/component-test evidence for `GGML_CUDA_NO_POOL_VMM` is recorded, but the exact binary and CMake option were not re-confirmed in the 2026-12-08 Commander session. Runtime allocation validation remains pending; do not infer that the tested binary used `GGML_CUDA_NO_POOL_VMM` until its build cache is checked.
 
 1. Verify ordinary temporary allocations use the legacy pool while model-weight SLEEP/WAKE still releases/restores model weights.
 2. Record runtime behavior under controlled GPU conditions.
@@ -186,3 +187,17 @@ The active-conversation deletion guard also covers saved-prompt edit mode, preve
 ### 2026-12-08 — Reconcile stale full-suite assertions
 
 The user's full Python suite reported **875 passed and 3 failed**. All three failures were stale test expectations: one static-asset assertion referenced the former combined model-action guard, and two database assertions expected schema version 3 rather than the current schema version 4. The assertions were updated to match the current guarded click handler and schema. The user reran the three affected tests and all **3 passed in 4.19s**. A full-suite rerun after these corrections remains pending; this does not change the earlier 870-Python/22-Node clean checkpoint or constitute browser/hardware acceptance.
+
+
+## 2026-12-08 Commander validation update
+
+The first collective Commander session recorded **882 Python tests passed** and **43 Node tests passed**, plus compileall, CLI root/model/resource help and configuration validation. These automated results predate the measured-memory admission changes described under Priority 4.
+
+Live acceptance during this session:
+- P0: actual local Qwen3.5 capability reporting, Thinking ON/OFF behavior, bounded reasoning budget, context-overflow error and same-conversation follow-up, and interrupted SSE partial-output/retry behavior passed.
+- P1/P2: API conversation CRUD, Edit/Regenerate branch idempotency, image attachment API, status/resource polling, explicit model load/unload and retained-worker SLEEP passed. Full browser UI/accessibility acceptance was blocked because no browser runtime was available to Commander.
+- P3: help/config output, JSON estimates, no-load estimate behavior, and piped default-model chat without `-m` passed. Full interactive TTY/shell acceptance remains open.
+- P4: fresh image inference and image inference after manager-controlled SLEEP/WAKE with MTMD reconstruction passed. The measured-admission follow-up was committed afterward and remains untested; P4 is therefore blocked pending retest. Deterministic reconstruction-failure/quarantine testing also remains open.
+- P7: TXT Library upload/content/delete passed. PDF upload returned the expected optional-`pypdf`-dependency feedback; PDF extraction and browser acceptance remain open in the current base environment.
+
+The complete per-step evidence and remaining work are in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md). The user's local `config/default.toml` modification was preserved. The final graceful API shutdown attempt stopped returning Commander results; no force-kill was issued, and API process exit was not confirmed.
