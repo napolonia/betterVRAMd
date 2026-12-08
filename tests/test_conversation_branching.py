@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from vramd.db import ConversationDatabase
+from vramd.db import ConversationDatabase, ConversationOperationConflictError
 
 
 def test_schema_v2_database_migrates_without_losing_conversations(tmp_path):
@@ -56,7 +56,7 @@ def test_schema_v2_database_migrates_without_losing_conversations(tmp_path):
     restored = database.get_conversation("legacy-conversation")
 
     with sqlite3.connect(path) as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 4
         columns = {
             row[1] for row in migrated.execute("PRAGMA table_info(messages)")
         }
@@ -64,6 +64,10 @@ def test_schema_v2_database_migrates_without_losing_conversations(tmp_path):
         assert migrated.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='conversation_fork_operations'"
         ).fetchone() is not None
+        operation_columns = {
+            row[1] for row in migrated.execute("PRAGMA table_info(conversation_fork_operations)")
+        }
+        assert "request_fingerprint" in operation_columns
 
     assert restored["title"] == "Legacy conversation"
     assert restored["parent_conversation_id"] is None
@@ -272,4 +276,34 @@ def test_branch_rejects_reused_operation_id_for_different_action(tmp_path):
         database.create_conversation_branch(
             source["id"], selected["id"], operation="edit",
             operation_id="same-operation-id", replacement_content="Edited",
+        )
+
+
+
+def test_branch_rejects_reused_operation_id_for_different_request_fingerprint(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    source = database.create_conversation()
+    selected = database.append_message(source["id"], "user", "Prompt")
+    fingerprint = "a" * 64
+
+    first = database.create_conversation_branch(
+        source["id"], selected["id"], operation="edit",
+        operation_id="same-payload-operation", replacement_content="Edited prompt",
+        request_fingerprint=fingerprint,
+    )
+    retry = database.create_conversation_branch(
+        source["id"], selected["id"], operation="edit",
+        operation_id="same-payload-operation", replacement_content="Edited prompt",
+        request_fingerprint=fingerprint,
+    )
+
+    assert retry["duplicate"] is True
+    assert retry["id"] == first["id"]
+
+    import pytest
+    with pytest.raises(ConversationOperationConflictError, match="different request content or settings"):
+        database.create_conversation_branch(
+            source["id"], selected["id"], operation="edit",
+            operation_id="same-payload-operation", replacement_content="Different edit",
+            request_fingerprint="b" * 64,
         )
