@@ -239,6 +239,9 @@ def _select_model_match(name: str | None, app, args) -> str | None:
 
 def handle_load(args, manager=None) -> int:
     def operation(app):
+        if args.estimate and args.force:
+            raise ValueError("--force cannot be combined with --estimate; an estimate never loads a model.")
+
         selected_name = _select_model_match(args.name, app, args)
         option_names = ("gpu", "context_size", "parallel_requests", "threads")
         load_options = {
@@ -248,8 +251,6 @@ def handle_load(args, manager=None) -> int:
         }
 
         if args.estimate:
-            if args.force:
-                raise ValueError("--force cannot be combined with --estimate; an estimate never loads a model.")
             estimate_name = selected_name or app.get_default_model()
             if estimate_name is None:
                 raise RuntimeError(
