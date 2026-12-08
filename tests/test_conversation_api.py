@@ -325,6 +325,74 @@ def test_conversation_turn_skips_incomplete_exchange_from_prior_context(conversa
     )
 
 
+@pytest.mark.parametrize(
+    ("outcome", "partial_text", "expected_tail"),
+    [
+        ("interrupted", "", []),
+        ("failed", "", []),
+        ("cancelled", "", []),
+        ("failed", "A useful partial result", [
+            {"role": "user", "content": "The interrupted question"},
+            {"role": "assistant", "content": "A useful partial result"},
+        ]),
+        ("cancelled", "A useful partial result", [
+            {"role": "user", "content": "The interrupted question"},
+            {"role": "assistant", "content": "A useful partial result"},
+        ]),
+    ],
+)
+def test_conversation_turn_recovers_terminal_exchange_context(
+    conversation_api, outcome, partial_text, expected_tail
+):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    database = manager.conversation_database
+    database.append_message(
+        conversation_id, "user", "Earlier complete question",
+        client_message_id="terminal-context-complete-user",
+    )
+    database.append_message(
+        conversation_id, "assistant", "Earlier complete answer",
+        client_message_id="terminal-context-complete-assistant",
+    )
+    database.append_message(
+        conversation_id, "user", "The interrupted question",
+        request_id=301, client_message_id=f"terminal-context-{outcome}-user",
+    )
+    database.append_message(
+        conversation_id,
+        "assistant",
+        {
+            "status": outcome,
+            "error": "The request did not complete.",
+            "partial_text": partial_text,
+            "reasoning_content": "",
+        },
+        request_id=301,
+        client_message_id=f"terminal-context-{outcome}-assistant",
+    )
+
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={
+            "content": "Continue from the conversation",
+            "client_message_id": f"terminal-context-followup-{outcome}",
+        },
+    )
+
+    assert status == 200
+    expected = [
+        {"role": "user", "content": "Earlier complete question"},
+        {"role": "assistant", "content": "Earlier complete answer"},
+        *expected_tail,
+        {"role": "user", "content": "Continue from the conversation"},
+    ]
+    assert manager.submitted[-1].messages == expected
+
+
 def test_queue_worker_completion_persists_assistant_message(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
