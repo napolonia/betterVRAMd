@@ -7,6 +7,30 @@
 
 This document records the intended design and the relevant capability already found in the custom llama.cpp fork. It is an implementation guide, not evidence that the feature is integrated or accepted. No source code or tests were changed as part of this research.
 
+## Current implementation checkpoint — 2026-12-08
+
+The first source implementation slice has been added to betterVRAMd. **It has not been tested or built yet.** The current code now:
+
+- Adds runtime-editable and persistent inference settings `reasoning_budget_tokens` (default 256) and `reasoning_answer_reserve_tokens` (default 128).
+- Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve)`, clamped at zero. This never increases the request's total `max_tokens`.
+- Stores the calculated cap on the scheduler request, so request metadata/history and retry snapshots retain it.
+- Passes the cap through native and multimodal Chat requests to the custom llama.cpp server.
+- Relies on the fork's existing Chat-template parser to supply the actual model-specific reasoning start/end token sequences. The fork only attaches the sampler when it finds end tags for the active template.
+- Treats a result containing reasoning but no final answer as an incomplete conversation turn, preserves the reasoning in the conversation record, and marks the API result as incomplete.
+- Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly.
+
+Still outstanding:
+
+1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the inspected request-level reasoning-budget plumbing.
+2. Confirm whether each supported model template exposes the end tags needed by the sampler. A reasoning channel alone does not prove a forced transition is available.
+3. Display the effective reasoning cap and answer reserve clearly in Chat, including a truthful indication when a model/template cannot apply the transition.
+4. Review the incomplete-turn UI and persistent conversation restore/follow-up paths, including failure and cancellation distinctions.
+5. Run the added regression tests and broader relevant suite in the user's designated test session. No tests, builds, model loads, or GPU validation were run during this source update.
+
+The initial defaults are policy starting points, not hardware- or model-validated optimums. They can be adjusted in Settings → Configuration → Inference.
+
+---
+
 ## 1. User-visible failure to prevent
 
 A conversation can become unusable when a model emits Thinking/reasoning but reaches its available context or generation limit before producing a final answer. The inference is currently surfaced as a failed request, and the affected conversation can then refuse later prompts. Starting a new conversation may still allow inference.
