@@ -657,13 +657,14 @@ class ConversationDatabase:
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing_operation = connection.execute(
-                "SELECT branch_conversation_id FROM conversation_fork_operations WHERE operation_id = ?",
+                "SELECT branch_conversation_id, source_conversation_id, source_message_id, operation FROM conversation_fork_operations WHERE operation_id = ?",
                 (operation_id,),
             ).fetchone()
             if existing_operation is not None:
                 if (
                     existing_operation["source_conversation_id"] != source_conversation_id
                     or existing_operation["source_message_id"] != source_message_id
+                    or existing_operation["operation"] != operation
                 ):
                     connection.rollback()
                     raise ValueError("Branch operation ID was already used for a different source.")
