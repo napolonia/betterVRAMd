@@ -996,3 +996,8 @@ Request detail panels now show the effective scheduler Thinking budget, backend 
 ## Monitoring token-usage display correction
 
 Request detail usage now formats prompt and generated-token counts independently. If one count is missing, it is shown as unavailable rather than being coerced to zero by the numeric display helper. Focused source regression coverage has been added; validation remains pending.
+
+
+## Monitoring background-poll announcement refinement
+
+The Monitoring refresh status now announces an in-progress/successful refresh only for an explicit manual refresh. Routine five-second polling updates the visible status only when an error occurs or recovers, and repeated identical errors do not retrigger the live region. This prevents screen-reader announcements from repeating on every successful poll while preserving failure/recovery feedback. Focused source regression coverage has been added; validation remains pending.
