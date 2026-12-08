@@ -733,3 +733,13 @@ def test_dashboard_offers_cancellation_for_queued_and_running_requests():
     assert 'Request cooperative cancellation of this running request.' in app
     assert 'Cancel this request before it starts.' in app
     assert '"/v1/requests/" + requestId + "/" + action' in app
+
+
+def test_model_load_progress_announces_lifecycle_updates_accessibly():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'progressMessage.setAttribute("role", failed ? "alert" : "status")' in app
+    assert 'progressMessage.setAttribute("aria-live", failed ? "assertive" : "polite")' in app
+    assert 'progressMessage.setAttribute("aria-atomic", "true")' in app
