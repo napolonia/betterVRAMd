@@ -1127,3 +1127,16 @@ The two stale test fixtures in `tests/test_sleep_wake_lifecycle.py` were correct
 A broader run of the complete lifecycle test module reported **38 passed, 4 failed**. Those four failures are separate stale test contracts: two legacy retained-WAKE tests use a registry fixture without `mmproj_path`, one explicit-load fixture omits `config.threads`, and one force-placement assertion expects an outdated mock-call signature. They were not changed because authorization covered only the two MTMD fixtures.
 
 The deterministic MTMD recovery/cleanup checkpoint is now **PASS**. P4 overall remains **PARTIAL / BLOCKED** until the live measured-admission discrepancy from Session 7 is resolved. See Session 11 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — Full Python regression checkpoint (Commander Session 12)
+
+On branch `vmm-sleep-wake`, starting commit `79bcf6e62afc596c678e9b4f845ab097f3e55c5f`, the full Python suite was run with `.venv/bin/python -m pytest -q --tb=short`: **880 passed, 9 failed in 116.76s**. The pre-existing local `config/default.toml` modification was preserved; no source, test, config, or build files were changed.
+
+The nine failures are:
+- One dashboard source-text assertion expecting an outdated exact lifecycle expression.
+- One manager retained-worker test whose fake worker has no shutdown configuration; the second request fails during cleanup before WAKE.
+- Three multi-model tests with stale worker/config doubles or an outdated mock-call expectation (`threads` / `model_dump()` / thread argument).
+- Four lifecycle tests already identified in Session 11: missing `mmproj_path` or `threads` on fixtures, plus an outdated force-placement mock-call assertion.
+
+These are currently test-contract failures and do not by themselves establish production defects. The suite is not green; all nine remain open for separate test-only triage and, where needed, runtime reproduction. No fixtures were changed during this session. The focused deterministic MTMD recovery group remains green at 4/4 from Session 11. P4 overall remains blocked by the live measured-admission peak discrepancy. See Session 12 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
