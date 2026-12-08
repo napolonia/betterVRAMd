@@ -62,7 +62,7 @@ def test_cli_chat_prints_incremental_output_and_keeps_final_transcript(
 
     assert handle_chat(args, app) == 0
     output = capsys.readouterr().out
-    assert "Chatting with default model." in output
+    assert "Chatting with" not in output  # Non-TTY sessions omit the interactive banner.
     assert "Assistant:" in output
     assert "hello world" in output
     assert "------------------------------------------------------------------------" not in output
