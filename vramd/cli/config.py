@@ -39,7 +39,8 @@ def register_commands(subparsers) -> None:
         "--file",
         type=Path,
         default=None,
-        help="Path to an alternative TOML configuration file.",
+        metavar="PATH",
+        help="Validate this TOML file instead of the active application configuration.",
     )
     add_output_options(validate, json_output=True)
     validate.set_defaults(
@@ -58,8 +59,8 @@ def register_commands(subparsers) -> None:
         "set",
         help="Change a session setting or persist an override with --persist.",
     )
-    update.add_argument("name", help="Configuration field name, e.g. context_size.")
-    update.add_argument("value", help="Value; quote strings containing spaces.")
+    update.add_argument("name", metavar="SETTING", help="Configuration field name, e.g. context_size.")
+    update.add_argument("value", metavar="VALUE", help="New value; quote strings containing spaces. JSON values such as true, false, numbers, arrays, and objects are parsed.")
     update.add_argument(
         "--persist",
         action="store_true",
@@ -72,7 +73,7 @@ def register_commands(subparsers) -> None:
         "save",
         help="Persist one or more current configuration values for future launches.",
     )
-    save.add_argument("names", nargs="+", help="Configuration field names.")
+    save.add_argument("names", nargs="+", metavar="SETTING", help="One or more current configuration field names to save as persistent overrides.")
     add_output_options(save, json_output=True)
     save.set_defaults(handler=handle_save)
 
@@ -80,7 +81,7 @@ def register_commands(subparsers) -> None:
         "reset",
         help="Remove saved overrides and fall back to base TOML values after restart.",
     )
-    reset.add_argument("names", nargs="+", help="Configuration field names.")
+    reset.add_argument("names", nargs="+", metavar="SETTING", help="One or more saved override names to remove; base TOML values apply after restart.")
     add_output_options(reset, json_output=True)
     reset.set_defaults(handler=handle_reset, requires_manager=False)
 
