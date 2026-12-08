@@ -307,6 +307,57 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
     assert manager.conversation_database.get_conversation(source_id) == original_before
 
 
+def test_regenerate_branch_api_replays_selected_prompt_and_eligible_prefix(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={"title": "Regenerate API"})
+    source_id = created["data"]["id"]
+    manager.conversation_database.append_message(source_id, "user", "Earlier question")
+    manager.conversation_database.append_message(source_id, "assistant", "Earlier answer")
+    selected = manager.conversation_database.append_message(
+        source_id,
+        "user",
+        "Repeat this question",
+        generation_options={
+            "model": "test-model",
+            "max_tokens": 256,
+            "temperature": 0.4,
+            "top_p": 0.9,
+        },
+    )
+    manager.conversation_database.append_message(source_id, "assistant", "Old answer")
+    manager.conversation_database.append_message(source_id, "user", "Later question")
+    manager.conversation_database.append_message(source_id, "assistant", "Later answer")
+    original_before = manager.conversation_database.get_conversation(source_id)
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{source_id}/branches",
+        method="POST",
+        payload={
+            "operation": "regenerate",
+            "message_id": selected["id"],
+            "operation_id": "regenerate-terminal-001",
+        },
+    )
+
+    assert status == 200
+    branch = response["data"]
+    assert branch["parent_conversation_id"] == source_id
+    assert [message["role"] for message in branch["messages"]] == [
+        "user", "assistant", "user"
+    ]
+    assert [message["content"] for message in branch["messages"]] == [
+        "Earlier question", "Earlier answer", "Repeat this question"
+    ]
+    assert branch["messages"][-1]["generation_options"] == {
+        "model": "test-model",
+        "max_tokens": 256,
+        "temperature": 0.4,
+        "top_p": 0.9,
+    }
+    assert manager.conversation_database.get_conversation(source_id) == original_before
+
+
 def test_regenerate_branch_rejects_nonterminal_assistant_outcome(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
