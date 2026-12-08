@@ -781,3 +781,13 @@ The first source implementation slice for Priority 0 has been added. **It has no
 5. Run the new and related regression tests, then perform browser acceptance. Reserve model/GPU acceptance for an explicitly authorized idle-GPU session.
 
 Defaults of 256 reasoning tokens, 128 answer-reserve tokens, and an 8-token transition reserve are initial policy values, not model- or hardware-validated optima. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) for the implementation reference and acceptance plan.
+
+
+## Chat composer Markdown list continuation — implementation — 2026-12-08
+
+- Added a small standalone browser helper for Markdown list continuation in the native chat textarea.
+- Enter after a non-empty ordered item increments its number; unordered items continue with the same marker and indentation. Enter on an empty list marker exits the list cleanly.
+- Shift+Enter remains a normal newline. Enter outside a recognized list item retains the existing submit behavior. IME composition is left untouched.
+- The helper is served as a local API asset, with no new dependency or runtime network requirement.
+- Added Node regression cases for ordered/unordered continuation, indentation, empty-list exit, ordinary text, cursor/selection guards, and large ordered-list numbers. Added an API asset-serving regression.
+- Tests and browser keyboard acceptance have not been run. No model or GPU operations were performed.
