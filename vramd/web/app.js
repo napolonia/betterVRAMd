@@ -875,6 +875,10 @@
       const loadAdvancedSummary = document.createElement("summary");
       loadAdvancedSummary.textContent = "Advanced";
       loadAdvanced.appendChild(loadAdvancedSummary);
+      const loadAdvancedNote = document.createElement("p");
+      loadAdvancedNote.className = "model-load-advanced-note";
+      loadAdvancedNote.textContent = "Applies to this worker only. Blank values use global Settings defaults.";
+      loadAdvanced.appendChild(loadAdvancedNote);
       const loadAdvancedFields = document.createElement("div");
       loadAdvancedFields.className = "model-load-advanced-fields";
 
