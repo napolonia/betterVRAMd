@@ -2274,6 +2274,7 @@
   }
 
   async function createBranchAndResubmit(operation, userMessage, editedText = null) {
+    if (branchCreationInProgress) return;
     if (!activeConversationId || !userMessage?.messageId) return;
     if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
       notice("Wait for the current chat operation to finish before creating a branch.");
@@ -2284,6 +2285,7 @@
       "Create a new conversation to " + operationLabel
       + "? The original conversation and its later messages will remain unchanged."
     )) return;
+    branchCreationInProgress = true;
 
     const savedOptions = userMessage.generationOptions || {};
     const maxTokens = Number(
@@ -2299,24 +2301,29 @@
         : byId("chat-top-p").value
     );
     if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
+      branchCreationInProgress = false;
       notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
       return;
     }
     if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+      branchCreationInProgress = false;
       notice("Temperature must be between 0 and 2.");
       return;
     }
     if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+      branchCreationInProgress = false;
       notice("Top-p must be greater than 0 and no greater than 1.");
       return;
     }
     try {
       const queue = await api("/v1/queue");
       if (number(queue.queued) > 0 || number(queue.running) > 0) {
+        branchCreationInProgress = false;
         notice("Wait for queued or running requests to finish before creating a conversation branch.");
         return;
       }
     } catch (error) {
+      branchCreationInProgress = false;
       notice("Could not verify the inference queue: " + formatError(error));
       return;
     }
@@ -2331,6 +2338,7 @@
       || latestStatus.default_model
       || savedOptions.model;
     if (!modelName) {
+      branchCreationInProgress = false;
       notice("Select a registered model before creating a conversation branch.");
       return;
     }
@@ -2363,7 +2371,6 @@
       "button[data-edit-message], button[data-regenerate-message]"
     );
     actionButtons.forEach((button) => { button.disabled = true; });
-    branchCreationInProgress = true;
     setBranchCreationControls(true);
     try {
       const result = await api(
