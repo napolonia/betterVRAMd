@@ -84,6 +84,11 @@
     return makeError("malformed_response");
   }
 
+  function normalizeLineEndings(value, final = false) {
+    const normalized = value.replace(/\r\n/g, "\n");
+    return final ? normalized.replace(/\r/g, "\n") : normalized.replace(/\r(?!$)/g, "\n");
+  }
+
   async function consumeSSE(response, onToken, onEvent) {
     if (!response || !response.ok) {
       let payload = {};
@@ -136,7 +141,7 @@
 
     if (!response.body || typeof response.body.getReader !== "function") {
       const body = await response.text();
-      const normalized = body.replace(/\r\n/g, "\n");
+      const normalized = normalizeLineEndings(body, true);
       for (const eventText of normalized.split("\n\n")) {
         if (completed) break;
         if (eventText.trim()) dispatch(eventText);
@@ -149,7 +154,7 @@
         while (true) {
           const { value, done } = await reader.read();
           buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-          buffer = buffer.replace(/\r\n/g, "\n");
+          buffer = normalizeLineEndings(buffer, done);
           let boundary;
           while ((boundary = buffer.indexOf("\n\n")) !== -1) {
             const eventText = buffer.slice(0, boundary);
