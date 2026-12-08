@@ -252,3 +252,32 @@ def test_ambiguous_model_prefix_does_not_prompt_for_non_tty(monkeypatch):
     # Leave the ambiguous input intact so the manager can report its normal
     # non-interactive model-resolution error.
     assert selected == "qwen"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["model", "load", "qwen", "--context", "511"],
+        ["model", "load", "qwen", "--parallel", "0"],
+        ["model", "load", "qwen", "--threads", "0"],
+        ["resource", "estimate", "qwen", "--context", "511"],
+        ["resource", "estimate", "qwen", "--parallel", "0"],
+        ["resource", "estimate", "qwen", "--threads", "0"],
+    ],
+)
+def test_model_and_resource_commands_reject_invalid_worker_counts(command):
+    with pytest.raises(SystemExit):
+        create_parser().parse_args(command)
+
+
+def test_model_and_resource_commands_accept_minimum_worker_counts():
+    parser = create_parser()
+    model_args = parser.parse_args([
+        "model", "load", "qwen", "--context", "512", "--parallel", "1", "--threads", "1"
+    ])
+    estimate_args = parser.parse_args([
+        "resource", "estimate", "qwen", "--context", "512", "--parallel", "1", "--threads", "1"
+    ])
+
+    assert (model_args.context_size, model_args.parallel_requests, model_args.threads) == (512, 1, 1)
+    assert (estimate_args.context_size, estimate_args.parallel_requests, estimate_args.threads) == (512, 1, 1)
