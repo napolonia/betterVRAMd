@@ -492,3 +492,78 @@ def test_multimodal_chat_applies_thinking_mode_and_separates_reasoning(backend, 
     assert payload["messages"][0]["content"][1]["type"] == "image_url"
     assert result.text == "image answer"
     assert result.reasoning_text == "image reasoning"
+
+
+
+def test_reasoning_budget_is_forwarded_to_native_chat_completion(backend):
+    backend._request = Mock(return_value={
+        "choices": [{
+            "message": {"content": "answer", "reasoning_content": "thought"},
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 4, "completion_tokens": 5},
+    })
+
+    backend.generate_messages(
+        [{"role": "user", "content": "Question"}],
+        max_tokens=20,
+        thinking=True,
+        reasoning_channel=True,
+        reasoning_budget_tokens=7,
+    )
+
+    payload = backend._request.call_args.args[1]
+    assert payload["reasoning_budget_tokens"] == 7
+
+
+@pytest.mark.parametrize("value", [True, -1, 1.5, "12"])
+def test_backend_rejects_invalid_reasoning_budgets(backend, value):
+    with pytest.raises(ValueError, match="reasoning_budget_tokens"):
+        backend.generate_messages(
+            [{"role": "user", "content": "Question"}],
+            reasoning_channel=True,
+            reasoning_budget_tokens=value,
+        )
+
+
+def test_backend_rejects_reasoning_budget_without_reasoning_channel(backend):
+    with pytest.raises(InferenceRequestError, match="requires explicit reasoning-channel support"):
+        backend.generate_messages(
+            [{"role": "user", "content": "Question"}],
+            reasoning_budget_tokens=10,
+        )
+
+    backend._post_json.assert_not_called()
+
+
+def test_multimodal_chat_forwards_reasoning_budget(backend, tmp_path):
+    image_path = tmp_path / "image.png"
+    image_path.write_bytes(bytes.fromhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02"
+        "0000000b4944415478da6360f80f0003030200efa3459b0000000049454e44ae426082"
+    ))
+    image = load_image(image_path)
+    backend._request = Mock(return_value={
+        "choices": [{
+            "message": {"content": "image answer", "reasoning_content": "image reasoning"},
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+    })
+
+    backend.generate_messages(
+        [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Describe this"},
+                image.to_message_part(),
+            ],
+        }],
+        max_tokens=20,
+        thinking=True,
+        reasoning_channel=True,
+        reasoning_budget_tokens=6,
+    )
+
+    payload = backend._request.call_args.args[1]
+    assert payload["reasoning_budget_tokens"] == 6
