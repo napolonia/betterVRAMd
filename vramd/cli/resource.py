@@ -33,7 +33,7 @@ def register_commands(subparsers) -> None:
     estimate.add_argument(
         "name",
         metavar="MODEL",
-        help="Registered model name or GGUF file path to estimate.",
+        help="Name of a registered model to estimate.",
     )
     estimate.add_argument(
         "--gpu",
