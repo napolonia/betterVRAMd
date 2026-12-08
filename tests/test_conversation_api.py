@@ -336,7 +336,7 @@ def test_regenerate_branch_rejects_nonterminal_assistant_outcome(conversation_ap
     assert status == 409
     assert "terminal outcome" in response["error"]["message"]
     assert manager.conversation_database.get_conversation(source_id) == original_before
-    assert manager.conversation_database.list_conversations()["total"] == 1
+    assert manager.conversation_database.list_conversations()["pagination"]["total"] == 1
 
 
 def test_failed_branch_creation_cleans_staged_image_clones(conversation_api):
