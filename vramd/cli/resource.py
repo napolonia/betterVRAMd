@@ -30,7 +30,11 @@ def register_commands(subparsers) -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    estimate.add_argument("name")
+    estimate.add_argument(
+        "name",
+        metavar="MODEL",
+        help="Registered model name or GGUF file path to estimate.",
+    )
     estimate.add_argument(
         "--gpu",
         type=parse_gpu_policy,
