@@ -17,7 +17,12 @@ class ConfigManager:
     config = SimpleNamespace(debug=False)
 
     def __init__(self):
-        self.values = {"context_size": 2048, "threads": 4, "gpu_offload": "auto"}
+        self.values = {
+            "context_size": 2048,
+            "threads": 4,
+            "gpu_offload": "auto",
+            "worker_max_parallel_requests": 3,
+        }
 
     def get_config(self):
         return dict(self.values)
@@ -55,7 +60,12 @@ def test_config_set_rejects_non_runtime_field_without_persist(capsys):
 
     assert handle_set(args, manager) == 1
     assert "--persist" in capsys.readouterr().err
-    assert manager.values == {"context_size": 2048, "threads": 4, "gpu_offload": "auto"}
+    assert manager.values == {
+        "context_size": 2048,
+        "threads": 4,
+        "gpu_offload": "auto",
+        "worker_max_parallel_requests": 3,
+    }
 
 
 def test_config_set_persist_writes_override_without_mutating_session(monkeypatch, capsys):
