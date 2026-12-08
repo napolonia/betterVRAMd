@@ -2687,6 +2687,7 @@
       chatOmittedMessageCount = 0;
       pendingImages = [];
       byId("chat-image-input").value = "";
+      byId("chat-file-input").value = "";
       pendingLibraryDocs = [];
       renderPendingImages();
       if (pendingBranchTurn) {
@@ -3938,6 +3939,7 @@
       modelPicker.disabled = false;
       clearButton.disabled = false;
       imageInput.disabled = false;
+      fileInput.disabled = false;
       byId("chat-library-select").disabled = false;
       byId("chat-library-add").disabled = false;
       byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
