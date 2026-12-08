@@ -768,6 +768,27 @@ class ConversationDatabase:
                 ):
                     connection.rollback()
                     raise ValueError("Cloned attachment identity or storage key is invalid.")
+                source_attachment = connection.execute(
+                    "SELECT mime_type, size_bytes, sha256 FROM attachments WHERE id = ? AND conversation_id = ?",
+                    (source_id, source_conversation_id),
+                ).fetchone()
+                if source_attachment is None or any(
+                    item.get(field) != source_attachment[field]
+                    for field in ("mime_type", "size_bytes", "sha256")
+                ):
+                    connection.rollback()
+                    raise ValueError("A source attachment is missing or its metadata changed.")
+                if (
+                    item.get("mime_type") not in {"image/jpeg", "image/png", "image/webp"}
+                    or isinstance(item.get("size_bytes"), bool)
+                    or not isinstance(item.get("size_bytes"), int)
+                    or not 1 <= item["size_bytes"] <= 8 * 1024 * 1024
+                    or not isinstance(item.get("sha256"), str)
+                    or len(item["sha256"]) != 64
+                    or any(char not in "0123456789abcdef" for char in item["sha256"])
+                ):
+                    connection.rollback()
+                    raise ValueError("Cloned attachment metadata is invalid.")
                 attachment_map[source_id] = attachment_id
                 connection.execute(
                     """
