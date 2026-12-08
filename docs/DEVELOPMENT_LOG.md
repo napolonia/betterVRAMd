@@ -1,3 +1,11 @@
+## 2026-12-08 — Fix CLI regression failures from full-suite run
+
+- Restored the cache-clear help phrase describing cached model mappings from RAM.
+- Clarified chat's active-model-then-default-model fallback in help output.
+- Fixed `~/` model path completion to resolve through `Path.home()`, while preserving the literal `~/` prefix in candidates. This also makes the helper deterministic under a patched home directory.
+- Corrected the shell-help regression assertion to expect an actual newline rather than the two-character backslash-n sequence; the shell renderer already emitted the correct newline.
+- Changes were made from the user's four reported failures. The full suite has not yet been rerun after these fixes.
+
 ## 2026-12-08 — Accessible model-load progress announcements
 
 - Model-load progress messages now expose a polite status live region; terminal load failures use an assertive alert. Updates remain text-only and preserve the existing visual progress panel.
