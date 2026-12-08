@@ -318,6 +318,27 @@ The authenticated API exposes:
   non-empty `client_message_id` is required for idempotent retry. Optional
   model, priority and generation settings follow the normal request validation
   rules.
+- `POST /v1/conversations/{conversation_id}/branches` to create a
+  non-destructive Edit or Regenerate branch. The JSON body requires
+  `operation` (`edit` or `regenerate`), `message_id`, and a client-generated
+  `operation_id`. Edit also requires replacement `content`; Regenerate must
+  omit it and is accepted only after the selected user turn has a persisted
+  terminal assistant outcome. The response contains the new conversation,
+  including its `parent_conversation_id` and `forked_from_message_id`.
+  Repeating the same operation ID for the same action returns the existing
+  branch; reusing it for another source or action is rejected.
+
+A branch is a separate conversation. The source conversation and its later
+messages are never changed. The server copies only the eligible prefix before
+the selected user message, adds the selected (or edited) user message, gives
+every copied message a new ID, and does not copy scheduler request IDs. Prior
+incomplete/unanswered exchanges are excluded; useful partial output from a
+failed, cancelled or interrupted exchange can remain as context. Managed images
+are integrity-verified and cloned into storage owned by the new branch.
+Library document text snapshots and provenance are copied as immutable message
+content, so the source Library file need not remain present. A branch operation
+is atomic at the database level and cleans staged image files if creation
+fails. The client should switch to the branch only after a successful response.
 
 For browser chat that uses the synchronous inference/SSE path,
 `POST /v1/chat/completions` also accepts the optional trio
