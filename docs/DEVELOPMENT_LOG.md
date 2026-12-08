@@ -1237,3 +1237,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Confirmed focused API regression tests cover shutdown signaling, invalid options, admission closure, stalled-request timeout, and stop/restart synchronization; dashboard source regression coverage checks the button and API call.
 - Updated `ROADMAP.md` and `DEVELOPMENT_STATUS.md` to reflect the implementation and retain full browser/end-to-end service acceptance as pending. No source changes were needed.
 - No tests or builds were run. No model or GPU activity occurred.
+
+
+## 2026-12-08 — Approve and begin non-destructive conversation branching
+
+- The user approved the proposed Edit/Regenerate behavior: both actions create a new conversation, and the original conversation plus its later turns remain intact.
+- Added SQLite schema version 3 with nullable branch ancestry metadata, a fork-operation idempotency table, and a validated nullable generation-options JSON field on messages. Existing schema versions migrate forward; legacy messages without options remain valid.
+- Conversation-turn submission now persists the effective model, max tokens, temperature, top-p, and explicitly selected Thinking state on the user message. The API excludes transient timeout/force/stop controls and secrets from the saved options.
+- Added regression coverage for option round-tripping, validation, legacy messages, and API persistence. Updated the schema migration expectation.
+- Tests and syntax checks were not run. Atomic fork creation, context-eligible prefix copying, managed-image cloning, API actions, and browser controls remain outstanding. No model was loaded, no inference was run, and no GPU activity occurred.
