@@ -1445,3 +1445,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Zero and negative generation limits now fail immediately during argparse validation; valid positive values retain their existing defaults and behavior.
 - Added parser regression cases for both commands, covering invalid zero/negative values and valid positive values.
 - Updated the Priority 3 roadmap and development status. Tests were not run; collective validation remains pending. No model or GPU activity occurred.
+
+
+## 2026-12-08 — Validate queue cancellation identifiers
+
+- Reused the shared positive-integer parser for `queue cancel`, rejecting zero and negative request IDs before manager startup or cancellation calls.
+- Added parser regression coverage for non-positive identifiers; the existing positive integer acceptance remains unchanged.
+- Updated the Priority 3 roadmap and development status. Tests were not run; collective validation remains pending. No model or GPU activity occurred.
