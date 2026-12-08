@@ -1492,7 +1492,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         )
         assert 'Switch to this' in script
         assert 'let modelActionInProgress = false' in script
-        assert 'if (!button || modelActionInProgress) return' in script
+        assert 'if (!button) return' in script
+        assert 'if (branchCreationInProgress)' in script
+        assert 'if (modelActionInProgress) return' in script
         assert '"/inspect"' in script
         assert '"/v1/config"' in script
         assert 'method: "PATCH"' in script
