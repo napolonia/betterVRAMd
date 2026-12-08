@@ -2804,6 +2804,7 @@
     if (!selectedName) return;
     thinkingPreferences[selectedName] = byId("chat-thinking").checked;
     saveThinkingPreferences();
+    updateThinkingControl();
   });
 
   byId("chat-cancel").addEventListener("click", () => {
