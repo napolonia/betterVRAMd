@@ -766,6 +766,7 @@ The first source implementation slice for Priority 0 has been added. **It has no
 - Reasoning-budget arithmetic, including small `max_tokens` values and zero reasoning budget.
 - Manager assignment and answer-reserve behavior.
 - llama.cpp native and multimodal request payload forwarding and invalid-value rejection.
+- Custom llama.cpp chat-template capability detection for reasoning start/end markers, with positive and negative template fixtures.
 - API streaming/non-streaming incomplete markers and persistent incomplete-turn storage.
 
 ### Remaining work before acceptance
