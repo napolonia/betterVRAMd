@@ -151,7 +151,9 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         pending_images = []
 
         quiet = getattr(args, "quiet", False)
-        if not quiet:
+        interactive = bool(getattr(sys.stdin, "isatty", lambda: False)())
+        show_chat_ui = not quiet and interactive
+        if show_chat_ui:
             implicit_model = getattr(app, "get_inference_model", None)
             selected_model = args.model or (
                 implicit_model() if callable(implicit_model) else app.get_default_model()
@@ -164,9 +166,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
         while True:
             try:
-                message = input("" if quiet else "You> ").strip()
+                message = input("You> " if show_chat_ui else "").strip()
             except (EOFError, KeyboardInterrupt):
-                print()
+                if interactive:
+                    print()
                 break
 
             if not message:
@@ -178,7 +181,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             if command == "/clear":
                 history.clear()
                 pending_images.clear()
-                if not quiet:
+                if show_chat_ui:
                     print("Conversation context and pending images cleared.")
                 continue
             if command.startswith("/image"):
@@ -206,7 +209,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                             "Combined image size in the conversation exceeds the 16 MiB request limit."
                         )
                     pending_images[:] = list(validate_image_inputs([*pending_images, candidate]))
-                    if not quiet:
+                    if show_chat_ui:
                         print("Attached image: " + str(candidate.path))
                 except Exception as exc:
                     report_error(exc, getattr(args, "debug", app.config.debug))
