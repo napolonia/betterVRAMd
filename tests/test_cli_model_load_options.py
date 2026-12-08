@@ -14,6 +14,9 @@ class ModelLoadManager:
     def __init__(self):
         self.options = None
 
+    def list_models(self):
+        return [{"name": "qwen"}]
+
     def load_model(self, name, **options):
         self.options = {"name": name, **options}
         return name or "default-model"
