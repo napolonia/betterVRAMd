@@ -20,7 +20,11 @@ def controller():
     instance.cache = Mock()
     instance.metadata_inspector = Mock()
     instance.layer_selector = Mock()
-    instance.config = SimpleNamespace(gpu_offload="auto")
+    instance.config = SimpleNamespace(
+        gpu_offload="auto",
+        context_size=2048,
+        worker_max_parallel_requests=1,
+    )
     instance.worker = Mock()
     instance.worker.is_running = True
     instance.worker.is_quarantined = False
@@ -385,6 +389,8 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         budget=budget,
         gpu="auto",
         force=False,
+        context_size=2048,
+        parallel_requests=1,
     )
 
 
