@@ -2287,9 +2287,18 @@
     )) return;
 
     const savedOptions = userMessage.generationOptions || {};
-    const maxTokens = Number(savedOptions.max_tokens ?? byId("chat-max-tokens").value);
-    const temperature = Number(savedOptions.temperature ?? byId("chat-temperature").value);
-    const topP = Number(savedOptions.top_p ?? byId("chat-top-p").value);
+    const maxTokens = Number(
+      operation === "regenerate" ? savedOptions.max_tokens ?? byId("chat-max-tokens").value
+        : byId("chat-max-tokens").value
+    );
+    const temperature = Number(
+      operation === "regenerate" ? savedOptions.temperature ?? byId("chat-temperature").value
+        : byId("chat-temperature").value
+    );
+    const topP = Number(
+      operation === "regenerate" ? savedOptions.top_p ?? byId("chat-top-p").value
+        : byId("chat-top-p").value
+    );
     if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
       notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
       return;
