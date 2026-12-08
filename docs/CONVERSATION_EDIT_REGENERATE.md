@@ -1,6 +1,6 @@
 # Conversation prompt editing and response regeneration
 
-**Status:** Design proposal for review. Not implemented or approved for destructive history changes.
+**Status:** Approved for implementation on 2026-12-08. The implementation uses non-destructive branching; the original conversation must never be edited in place.
 
 ## Goals
 
@@ -103,6 +103,8 @@ A schema migration is required before implementation:
 - Incomplete/failed/cancelled turns obey the existing context-eligibility rules.
 - Browser tests cover action availability, confirmation, attachment preservation, failure recovery, branch switching, and keyboard accessibility.
 
-## Open product decision
+## Approved product decision
 
-The proposal recommends non-destructive branching. If the desired experience is instead to edit the existing conversation in place and discard its later continuation, that is a materially different, destructive behavior and should be explicitly approved before implementation.
+On 2026-12-08 the user approved non-destructive branching for both Edit and Regenerate. The original conversation and its later turns remain intact. Each operation creates a separate conversation, and a failed operation must leave the original and the currently active conversation untouched.
+
+Implementation has started with SQLite schema version 3: nullable parent/source-message ancestry, a fork-operation idempotency table, and validated per-user-message generation options. The API now persists the effective model, token limit, temperature, top-p, and explicitly selected Thinking state with newly submitted turns. The actual fork transaction, managed-image cloning, API actions, and browser controls remain to be implemented. Tests have been authored but not executed.
