@@ -305,7 +305,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Result: PARTIAL
 - Notes / evidence: WSL Python 3.14.4, Node 22.22.1, GTX 1050 4 GiB; custom llama.cpp checkout `ec3cab9ef`, CUDA 12.6 `build-cuda`. The branch has since advanced to `28db75453641a48d92ea0fb6b33c4d535395b7ae`; rerun the full suites after pulling the measured-admission changes.
 
-### Session 2 — Priorities 1, 2 and 7 (browser)
+### Session 2 — Priorities 1, 2 and 7 (API acceptance; browser blocked)
 - Date/time / branch / commit: 2026-12-08; `vmm-sleep-wake`, latest code at `28db75453641a48d92ea0fb6b33c4d535395b7ae`.
 - P1-A: API conversation create/read/rename/delete PASS. Disposable records were deleted.
 - P1-B: API Edit and Regenerate branch creation PASS. Identical operation retry returned the same branch; reusing the operation ID with changed content returned HTTP 409; source conversation remained unchanged. Disposable branches were deleted.
