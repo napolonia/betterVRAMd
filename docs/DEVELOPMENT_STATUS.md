@@ -887,12 +887,14 @@ The earlier 713-pass/37-failure entry is retained as validation history; it is s
 
 The user approved non-destructive branching on 2026-12-08. The original conversation remains unchanged; Edit and Regenerate create a separate branch.
 
-Implemented backend:
+Implemented at source level:
 - SQLite schema version 3 stores nullable parent/source-message ancestry, a fork-operation idempotency table, and validated per-user-message generation options. Legacy messages without saved options remain supported.
-- New turn submission persists the effective model, max tokens, temperature, top-p, and explicitly supplied Thinking state.
+- Both streamed browser chat and non-streamed/API queue turns persist the effective model, max tokens, temperature, top-p, and explicitly supplied Thinking state.
 - ConversationDatabase.create_conversation_branch creates the branch and copies its eligible message prefix in one SQLite transaction. New messages receive new IDs and do not inherit scheduler request IDs. Repeated operation IDs return the existing branch and cannot be reused for a different source/action.
-- Branch prefix filtering excludes incomplete/unanswered exchanges and retains useful partial text from failed/cancelled/interrupted outcomes, matching the documented recovery policy.
+- Branch prefix filtering excludes incomplete/unanswered exchanges and retains useful partial text from failed/cancelled/interrupted outcomes.
 - Managed images are integrity-checked and staged as independent files; the branch transaction registers new conversation-scoped attachment metadata and rewrites references. Staged files are cleaned if the transaction fails or returns an idempotent duplicate.
-- POST /v1/conversations/{id}/branches supports edit and regenerate. Regeneration requires a persisted terminal assistant outcome.
+- POST /v1/conversations/{id}/branches supports Edit and Regenerate. Regeneration requires a persisted terminal assistant outcome. Prefix-only mode lets the browser create the branch and submit the selected prompt as a new turn.
+- The browser exposes Edit on saved user messages and Regenerate on saved assistant responses. Edit restores the original prompt and attachments in the composer; submit creates a separate branch, preserves Library snapshots/images, and resubmits the edited prompt. Regenerate confirms, branches, restores the selected turn's generation settings and resubmits it. Conversation history shows the parent relationship.
+- Legacy turns without saved generation settings explicitly use current defaults. The original conversation and later messages are never modified.
 
-Regression tests have been authored for database branching, source immutability, prefix filtering, idempotency, API actions, and managed-image cloning. They have not been executed. Browser Edit/Regenerate controls, confirmation, attachment-preserving composer integration, and branch switching remain outstanding.
+Regression tests have been authored for database branching, source immutability, prefix filtering, idempotency, API actions, managed-image cloning, saved generation settings, and prompt edit serialization/attachment preservation. They have not been executed. Remaining acceptance: Python/Node suites, browser interactions and forced cleanup failure checks. No live model or GPU is required for these checks.
