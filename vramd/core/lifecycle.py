@@ -422,6 +422,7 @@ class LifecycleController:
                 self.config.worker_max_parallel_requests
                 if parallel_requests is None else parallel_requests
             )
+            effective_threads = self.config.threads if threads is None else threads
             worker = self._worker_for(name, create=False)
             if worker is not None and worker.is_running:
                 worker_config = getattr(worker, "config", self.config)
@@ -431,10 +432,7 @@ class LifecycleController:
                     or getattr(worker_config, "context_size", None) != effective_context_size
                     or getattr(worker_config, "worker_max_parallel_requests", None)
                     != effective_parallel_requests
-                    or (
-                        threads is not None
-                        and getattr(worker_config, "threads", None) != threads
-                    )
+                    or getattr(worker_config, "threads", None) != effective_threads
                 ):
                     self._unload_model(name)
             options = {
@@ -444,9 +442,8 @@ class LifecycleController:
                 "force": force,
                 "context_size": effective_context_size,
                 "parallel_requests": effective_parallel_requests,
+                "threads": effective_threads,
             }
-            if threads is not None:
-                options["threads"] = threads
             if callable(progress_callback):
                 options["progress_callback"] = progress_callback
             return self.prepare_model_for_inference(**options)
