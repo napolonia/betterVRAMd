@@ -931,3 +931,8 @@ Regression tests have been authored for schema-v2 migration, database branching,
 
 - Corrected the redirected-table regression test to reject actual carriage-return and ANSI escape characters rather than literal backslash sequences.
 - No runtime behaviour changed. The test remains unrun for collective validation.
+
+
+## CLI inference argument validation
+
+The `run --predict` and `chat --predict` options now require a strictly positive integer. Invalid zero/negative limits fail during argument parsing rather than reaching inference execution. Focused parser regression cases cover both commands and valid positive values; these additions have not been run and remain queued for collective validation.
