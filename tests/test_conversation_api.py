@@ -360,7 +360,7 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     assert saved[1]["content"] == "persisted answer"
 
 
-def test_regenerate_branch_api_clones_managed_images(conversation_api):
+def test_edit_branch_api_clones_managed_images_and_preserves_source(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
     source_id = created["data"]["id"]
@@ -379,14 +379,18 @@ def test_regenerate_branch_api_clones_managed_images(conversation_api):
     status, response = call(
         base, f"/v1/conversations/{source_id}/branches", method="POST",
         payload={
-            "operation": "regenerate",
+            "operation": "edit",
             "message_id": selected["id"],
-            "operation_id": "api-regenerate-image-001",
+            "operation_id": "api-edit-image-001",
+            "content": "Edited image description",
         },
     )
 
     assert status == 200
     branch = response["data"]
+    assert branch["messages"][-1]["content"][0] == {
+        "type": "text", "text": "Edited image description"
+    }
     cloned_reference = branch["messages"][-1]["content"][1]
     assert cloned_reference["attachment_id"] != source_reference["attachment_id"]
     assert manager.conversation_database.get_attachment(
