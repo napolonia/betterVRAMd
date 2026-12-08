@@ -176,8 +176,12 @@ def handle_shell(args: argparse.Namespace) -> int:
         while True:
             try:
                 line = input("" if quiet else "vramd> ").strip()
-            except (EOFError, KeyboardInterrupt):
+            except EOFError:
                 print()
+                break
+            except KeyboardInterrupt:
+                print()
+                exit_code = 130
                 break
 
             if not line:
@@ -230,18 +234,26 @@ def handle_shell(args: argparse.Namespace) -> int:
                 
                 if result != 0:
                     print(f"Command exited with status {result}", file=sys.stderr)
-                    exit_code = 1
+                    if result == 130:
+                        exit_code = 130
+                    elif exit_code != 130:
+                        exit_code = 1
 
+            except KeyboardInterrupt:
+                print("Interrupted.", file=sys.stderr)
+                exit_code = 130
+                continue
             except SystemExit as exc:
                 # argparse uses SystemExit(0) for help and non-zero codes for
                 # malformed commands. Keep the shell alive, but preserve failure
                 # in the shell's eventual process exit status.
-                if exc.code not in (None, 0):
+                if exc.code not in (None, 0) and exit_code != 130:
                     exit_code = 1
                 continue
             except Exception as exc:
                 report_error(exc, command_debug)
-                exit_code = 1
+                if exit_code != 130:
+                    exit_code = 1
 
     finally:
         _save_readline_history(readline_state)
