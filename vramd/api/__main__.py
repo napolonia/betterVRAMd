@@ -27,7 +27,7 @@ def main() -> int:
         api.start()
         host, port = api.address
         print(f"betterVRAMd API listening on http://{host}:{port}")
-        threading.Event().wait()
+        api.wait_for_shutdown()
     except KeyboardInterrupt:
         return 0
     finally:

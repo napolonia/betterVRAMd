@@ -2523,6 +2523,29 @@
 
   byId("refresh-button").addEventListener("click", () => refresh());
 
+  byId("app-close").addEventListener("click", async () => {
+    if (!window.confirm(
+      "Close betterVRAMd? Active requests will be stopped and managed model resources will be released."
+    )) return;
+    const button = byId("app-close");
+    button.disabled = true;
+    button.textContent = "Closing…";
+    byId("connection-label").textContent = "Shutting down";
+    try {
+      await api("/v1/app/shutdown", { method: "POST", body: JSON.stringify({}) });
+      document.title = "betterVRAMd · Closed";
+      byId("app-state").textContent = "Stopped";
+      byId("connection-label").textContent = "Application closed";
+      byId("app-close").textContent = "Application closed";
+      byId("app-close").title = "betterVRAMd has stopped.";
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Close Application";
+      byId("connection-label").textContent = "API unavailable";
+      notice(error);
+    }
+  });
+
   byId("config-form").addEventListener("input", () => {
     configDirty = true;
     byId("config-apply-status").textContent = "Changes pending. Apply to activate session-only settings; budgets update immediately and worker placement uses the new policy on the next load.";

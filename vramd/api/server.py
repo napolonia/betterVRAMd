@@ -690,6 +690,7 @@ class BetterVRAMdAPI:
         self._request_condition = threading.Condition()
         self._active_requests = 0
         self._stopping = False
+        self._shutdown_requested = threading.Event()
         self._token = self._read_api_token()
 
     def _read_api_token(self) -> str | None:
@@ -707,6 +708,10 @@ class BetterVRAMdAPI:
         if not token:
             raise ValueError("The configured API key file is empty.")
         return token
+
+    def wait_for_shutdown(self) -> None:
+        """Block the standalone service entrypoint until the UI requests exit."""
+        self._shutdown_requested.wait()
 
     def _queue_worker_diagnostics(self) -> tuple[str | None, str | None, float | None]:
         """Return one consistent snapshot of queue-worker error state."""
@@ -1629,6 +1634,14 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/app/shutdown":
+                    if payload:
+                        raise ApiRequestError(400, "Shutdown does not accept request options.")
+                    owner._shutdown_requested.set()
+                    return {
+                        "status": "shutting_down",
+                        "message": "betterVRAMd is shutting down cleanly.",
+                    }
                 if path == "/v1/plugins":
                     try:
                         return {"data": owner.plugin_catalog.add_plugin(payload)}

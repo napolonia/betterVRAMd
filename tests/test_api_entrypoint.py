@@ -52,6 +52,7 @@ def test_repeated_sigint_is_ignored_before_api_and_manager_cleanup(monkeypatch):
     def stop_manager():
         events.append(("manager_stop",))
 
+    api.wait_for_shutdown.side_effect = KeyboardInterrupt
     api.stop.side_effect = stop_api
     manager.stop.side_effect = stop_manager
     monkeypatch.setattr(api_main, "load_config", lambda: config)

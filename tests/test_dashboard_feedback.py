@@ -261,8 +261,10 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert ".topbar-status" in styles
     assert 'aria-label="Application controls"' in html
     assert 'aria-label="Active mode controls"' in html
-    assert 'id="app-restart"' in html and 'disabled' in html
-    assert "application supervisor" in html
+    assert 'id="app-close"' in html
+    assert 'id="app-restart"' not in html
+    assert 'byId("app-close").addEventListener("click"' in app
+    assert 'api("/v1/app/shutdown"' in app
     assert 'id="topbar-unload"' in html
     assert 'byId("topbar-unload").addEventListener("click"' in app
     assert 'api("/v1/models/unload"' in app

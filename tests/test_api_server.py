@@ -200,6 +200,30 @@ def request_json(url, *, method="GET", payload=None, headers=None, include_heade
         return (*result, dict(exc.headers)) if include_headers else result
 
 
+def test_application_shutdown_endpoint_requests_graceful_exit(api_server):
+    _, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/app/shutdown", method="POST", payload={}
+    )
+
+    assert status == 200
+    assert payload["status"] == "shutting_down"
+    assert api._shutdown_requested.is_set()
+
+
+def test_application_shutdown_endpoint_rejects_options(api_server):
+    _, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/app/shutdown", method="POST", payload={"force": True}
+    )
+
+    assert status == 400
+    assert "does not accept" in payload["error"]["message"]
+    assert not api._shutdown_requested.is_set()
+
+
 def test_plugin_catalog_api_manages_dormant_permissions(api_server, tmp_path):
     _, api, base = api_server
     from vramd.plugins import PluginCatalog

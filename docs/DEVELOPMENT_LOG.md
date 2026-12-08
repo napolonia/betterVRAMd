@@ -112,6 +112,16 @@
 
 # Development log
 
+## 2026-12-08 — WebUI application shutdown and model load options
+
+- Replaced the permanently disabled Restart Application control with Close Application.
+- Added an authenticated shutdown endpoint and a shutdown event consumed by the standalone API entrypoint. The entrypoint then runs the existing API and manager cleanup sequence; it does not force-kill the process.
+- The UI asks for confirmation, reports shutdown progress, and restores the control if the request fails.
+- Added API, entrypoint and dashboard regression coverage. Focused API/dashboard tests reported 179 passed with one stale entrypoint mock expectation; after updating the mock for the shutdown wait contract, the entrypoint tests pass (2 passed). JavaScript syntax and diff checks pass.
+- Recorded the approved per-model Advanced load options design: GPU policy, context size and parallel request slots are per-model overrides persisted in the registry, with global Settings values as inherited defaults. Implementation remains the next model-management slice.
+- No model was loaded and no GPU operation was performed.
+
+
 ## 2026-12-06 — Right-side Queue workspace
 
 - Added a top-bar Queue control that opens a responsive right-side drawer with backdrop dismissal, close control, Escape handling, and focus return.
