@@ -1551,3 +1551,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The shell accepts commands with an optional leading `vramd` prefix, so `vramd -h` and `vramd status` work naturally at the prompt.
 - Shell help shorthand `-h status` / `--help status` is normalized to `status --help`; this prevents argparse from consuming `-h` as root help and silently ignoring the requested command.
 - The standalone executable's argparse usage is unchanged. Added focused normalization and shell-help tests. Tests have not been run; queued for the next collective validation.
+
+
+## 2026-12-08 — Align queue history identifiers with cancellation
+
+- The human-readable `vramd queue list` summary now labels the numeric scheduler identifier `req_id`, matching the value users pass to `vramd queue cancel`.
+- JSON output remains unchanged and retains the full `request_id` field for scripts and API-oriented tooling.
+- Updated queue summary regression assertions to lock in the human-readable name. Tests have not been run; they remain queued for the next collective validation session. No builds, model loads, inference, or GPU operations were performed.
