@@ -178,16 +178,19 @@ Review both browser state and API persistence. The browser currently retains a f
 
 ## 8. Research snapshot
 
-The custom llama.cpp fork was inspected on 2026-12-07, branch `bettervramd-vmm`. Relevant source files and observed blob SHAs at inspection time:
+The custom llama.cpp fork was inspected on 2026-12-07 and updated on 2026-12-08, branch `bettervramd-vmm` at branch head `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`. Relevant source files and observed blob SHAs:
 
 | File | Blob SHA |
 |---|---|
 | `common/common.h` | `cacc1b5652b0806a9b552553ae735339fe30ec90` |
 | `common/sampling.cpp` | `078bfd984f424573199841633a7fb419ea5d5591` |
 | `common/reasoning-budget.cpp` | `ac2cd261db08b0726a8c57385986483b0f2cd83e` |
+| `common/chat.cpp` | `473dedbef2746455769dfa7074a77d0ce124ce2b` |
 | `tools/server/server-schema.cpp` | `e111e983de6f86e8d1053b0d8b7d132828b559f4` |
 | `tools/server/server-context.cpp` | `abb1c3229d4649facf8a4e6f67def58f8aa9fcc6` |
 
-These SHAs are research provenance, not a guarantee that the user's local checkout or compiled binary matches them. Re-check the branch/commit before implementation.
+The capability regression assertions were added to `tests/test-chat-template.cpp` (blob SHA `8d16e2ce028bf170f3dd3851a2f2476e9517e722`). The llama.cpp branch head at the time of this documentation update was `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`.
+
+These SHAs are source provenance, not a guarantee that the user's local checkout or compiled binary matches them. Re-check the branch/commit before building or accepting the feature.
 
 No tests, builds, model loads, or GPU validation were run for this reference.
