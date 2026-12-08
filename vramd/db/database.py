@@ -241,8 +241,8 @@ class ConversationDatabase:
             normalized["max_tokens"] = value
         if "temperature" in options:
             value = options["temperature"]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or float(value) < 0:
-                raise ValueError("Generation option temperature must be a finite non-negative number.")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or not 0 <= float(value) <= 2:
+                raise ValueError("Generation option temperature must be a finite number between 0 and 2.")
             normalized["temperature"] = float(value)
         if "top_p" in options:
             value = options["top_p"]
