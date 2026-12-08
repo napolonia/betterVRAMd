@@ -93,6 +93,20 @@ def _is_finite_number(value: Any) -> bool:
         return False
 
 
+def _is_incomplete_reasoning_result(result: Any) -> bool:
+    """Identify a generation that produced no final answer after Thinking."""
+    text = getattr(result, "text", "")
+    reasoning = getattr(result, "reasoning_text", "")
+    finish_reason = getattr(result, "finish_reason", None)
+    return (
+        isinstance(text, str)
+        and not text.strip()
+        and isinstance(reasoning, str)
+        and bool(reasoning.strip())
+        and finish_reason in {None, "length", "max_tokens"}
+    )
+
+
 def _generation_options(
     payload: dict[str, Any], *, accept_max_completion_tokens: bool = False
 ) -> dict[str, Any]:
@@ -1042,10 +1056,14 @@ class BetterVRAMdAPI:
                     )
                     if not state["disconnected"]:
                         if is_chat:
+                            incomplete = _is_incomplete_reasoning_result(result)
                             final_choice = {
                                 "index": 0,
-                                "delta": {},
-                                "finish_reason": result.finish_reason or "stop",
+                                "delta": (
+                                    {"incomplete": True, "incomplete_reason": "no_final_answer"}
+                                    if incomplete else {}
+                                ),
+                                "finish_reason": result.finish_reason or ("length" if incomplete else "stop"),
                             }
                         else:
                             final_choice = {
@@ -2098,6 +2116,9 @@ class BetterVRAMdAPI:
                     choice["message"] = {"role": "assistant", "content": result.text}
                     if result.reasoning_text:
                         choice["message"]["reasoning_content"] = result.reasoning_text
+                    if _is_incomplete_reasoning_result(result):
+                        choice["message"]["incomplete"] = True
+                        choice["message"]["incomplete_reason"] = "no_final_answer"
                 else:
                     choice["text"] = result.text
                 return {
@@ -2454,6 +2475,9 @@ class BetterVRAMdAPI:
         reasoning_text = (
             getattr(result, "reasoning_text", "") if result is not None else ""
         )
+        if status == "completed" and _is_incomplete_reasoning_result(result):
+            status = "incomplete"
+            error = "Generation ended before a final answer was produced."
         if status == "completed":
             content: Any = (
                 {"text": result_text, "reasoning_content": reasoning_text}
@@ -2541,6 +2565,8 @@ class BetterVRAMdAPI:
             result = getattr(request, "result", None)
             result_text = getattr(result, "text", "") if result is not None else ""
             reasoning_text = getattr(result, "reasoning_text", "") if result is not None else ""
+            if status == "completed" and _is_incomplete_reasoning_result(result):
+                status = "incomplete"
             if status == "completed":
                 content = (
                     {"text": result_text, "reasoning_content": reasoning_text}
