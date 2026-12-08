@@ -1647,3 +1647,11 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - The post-completion request that attaches persisted message IDs for Edit/Regenerate now captures the active conversation, chat-load sequence, and history-array identity. It discards the response if any of them changed while the API request was pending.
 - This prevents a delayed response for an earlier conversation from assigning its message IDs and actions to a newly opened transcript.
 - Added a focused source regression test. No tests or browser checks were run; include both conversation-refresh guards in the next collective validation session.
+
+
+## 2026-12-08 — Handle all valid SSE line endings
+
+- Updated the browser SSE parser to normalize LF, CRLF and CR line endings, while preserving a trailing CR between stream chunks so a split CRLF pair is not mistaken for two line breaks.
+- Applied the same normalization to the response-text fallback path.
+- Added regression coverage for CR-only event framing in both streamed and fallback response bodies.
+- Tests were not run; include the Node streaming suite in the next collective validation. No browser, model, or GPU checks were performed.
