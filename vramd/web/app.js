@@ -2117,7 +2117,7 @@
           renderedMessages.push({
             role: "assistant",
             content: incomplete && !content
-              ? "No final answer was produced before the context/generation limit. You can continue this conversation."
+              ? "The model ended after Thinking without a final answer. You can continue this conversation."
               : content,
             thinking,
             interruption,
@@ -2995,7 +2995,7 @@
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true
         || completion?.choices?.[0]?.message?.incomplete === true;
       if (incomplete) {
-        const incompleteNotice = "No final answer was produced before the context/generation limit. This turn is incomplete; the conversation remains open. Send a shorter follow-up or adjust the Thinking budget.";
+        const incompleteNotice = "The model ended after Thinking without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry.";
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(incompleteNotice);
         else assistantContent.textContent = incompleteNotice;
         if (thinkingContent && streamedThinking) {
