@@ -13,9 +13,9 @@
 ## Current implementation constraints
 
 - Conversations are persisted as ordered messages with stable message IDs and optional scheduler request IDs.
-- The database currently has a flat conversation/message schema (version 2); it has no branch ancestry or per-message generation-options field.
+- SQLite schema version 3 stores branch ancestry and validated per-user-message generation options.
 - User messages can contain managed image attachment references and immutable Library document snapshots. Image attachment records are scoped to a conversation.
-- The browser currently keeps Thinking preferences per model in local storage. The durable conversation message does not currently record the effective generation options for a turn.
+- New conversation turns persist the effective model, max tokens, temperature, top-p, and Thinking state when explicitly supplied. Legacy turns without saved options remain valid.
 - The API already supports durable user-message submission, idempotent client message IDs, request linking, terminal assistant outcomes, and recovery of incomplete/failed turns.
 - The inference context builder deliberately excludes unanswered incomplete/interrupted exchanges and failed/cancelled exchanges with no useful partial answer.
 
@@ -107,4 +107,4 @@ A schema migration is required before implementation:
 
 On 2026-12-08 the user approved non-destructive branching for both Edit and Regenerate. The original conversation and its later turns remain intact. Each operation creates a separate conversation, and a failed operation must leave the original and the currently active conversation untouched.
 
-Implementation has started with SQLite schema version 3: nullable parent/source-message ancestry, a fork-operation idempotency table, and validated per-user-message generation options. The API now persists the effective model, token limit, temperature, top-p, and explicitly selected Thinking state with newly submitted turns. The actual fork transaction, managed-image cloning, API actions, and browser controls remain to be implemented. Tests have been authored but not executed.
+Implemented so far: SQLite schema version 3; validated generation-options persistence; atomic database branch creation with source ancestry and operation-ID idempotency; eligible-prefix copying using incomplete/failed-turn recovery rules; independent managed-image staging, integrity verification, and conversation-scoped metadata cloning; and `POST /v1/conversations/{id}/branches` for Edit and Regenerate. Regression tests cover database branching, idempotency, recovery filtering, API branching, and image cloning. Browser Edit/Regenerate controls, confirmation, attachment-preserving composer integration, and branch switching remain outstanding. Tests have been authored but not executed.
