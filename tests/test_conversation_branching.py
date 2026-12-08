@@ -91,6 +91,39 @@ def test_branch_prefix_uses_existing_failed_turn_recovery_rules(tmp_path):
     ]
 
 
+def test_branch_target_gets_submission_identity_and_selected_settings(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    source = database.create_conversation("Settings")
+    selected = database.append_message(
+        source["id"], "user", "Original prompt",
+        generation_options={
+            "model": "old-model", "max_tokens": 256,
+            "temperature": 0.7, "top_p": 0.95,
+        },
+    )
+
+    branch = database.create_conversation_branch(
+        source["id"], selected["id"], operation="edit",
+        operation_id="edit-settings-001",
+        replacement_content="Edited prompt",
+        generation_options_override={
+            "model": "new-model", "max_tokens": 384,
+            "temperature": 0.0, "top_p": 0.8, "thinking": True,
+        },
+    )
+    target = branch["messages"][-1]
+
+    assert target["client_message_id"] == "branch-" + branch["id"]
+    assert target["request_id"] is None
+    assert target["generation_options"] == {
+        "model": "new-model",
+        "max_tokens": 384,
+        "temperature": 0.0,
+        "top_p": 0.8,
+        "thinking": True,
+    }
+
+
 def test_branch_rejects_reused_operation_id_for_different_action(tmp_path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation()
