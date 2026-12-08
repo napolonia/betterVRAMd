@@ -99,6 +99,36 @@ def _is_incomplete_chat_result(result: Any) -> bool:
     return isinstance(text, str) and not text.strip()
 
 
+_CONTEXT_OVERFLOW_MARKER = (
+    "system prompt and latest user message exceed the configured context window"
+)
+_CONTEXT_OVERFLOW_GUIDANCE = (
+    "The system prompt and latest user message exceed the configured context window, "
+    "even after older turns were removed. Shorten the prompt or reduce attached content, "
+    "or adjust the context/max-token settings."
+)
+
+
+def _context_overflow_error_message(error: BaseException) -> str | None:
+    """Recognize the backend's explicit prompt-fit failure, not generation length."""
+    pending = [error]
+    visited: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in visited:
+            continue
+        visited.add(id(current))
+        if _CONTEXT_OVERFLOW_MARKER in str(current).lower():
+            return _CONTEXT_OVERFLOW_GUIDANCE
+        cause = getattr(current, "__cause__", None)
+        context = getattr(current, "__context__", None)
+        if isinstance(cause, BaseException):
+            pending.append(cause)
+        if isinstance(context, BaseException):
+            pending.append(context)
+    return None
+
+
 def _generation_options(
     payload: dict[str, Any], *, accept_max_completion_tokens: bool = False
 ) -> dict[str, Any]:
@@ -1117,10 +1147,11 @@ class BetterVRAMdAPI:
                         }})
                         write_done()
                 except Exception as exc:
+                    context_error = _context_overflow_error_message(exc)
                     owner._finish_persistent_conversation_turn(
                         conversation_turn,
                         status="failed",
-                        error="Inference request failed.",
+                        error=context_error or "Inference request failed.",
                     )
                     logger.exception(
                         "Streaming API inference failed (request_id=%s)",
@@ -1128,8 +1159,8 @@ class BetterVRAMdAPI:
                     )
                     if not state["disconnected"]:
                         write_data({"error": {
-                            "code": "inference_failed",
-                            "message": "Inference request failed. Check the application logs.",
+                            "code": "context_overflow" if context_error else "inference_failed",
+                            "message": context_error or "Inference request failed. Check the application logs.",
                             "request_id": self._request_id,
                         }})
                         write_done()
@@ -2282,6 +2313,11 @@ class BetterVRAMdAPI:
                         "Non-streaming API inference failed (request_id=%s)",
                         self._request_id,
                     )
+                    context_error = _context_overflow_error_message(exc)
+                    if context_error:
+                        raise ApiRequestError(
+                            400, context_error, "context_overflow"
+                        ) from exc
                     raise ApiRequestError(
                         500,
                         "Inference request failed. Check the application logs.",
@@ -2331,11 +2367,12 @@ class BetterVRAMdAPI:
                                 messages=messages,
                                 **run_options,
                             )
-                        except Exception:
+                        except Exception as exc:
+                            context_error = _context_overflow_error_message(exc)
                             owner._finish_persistent_conversation_turn(
                                 conversation_turn,
                                 status="failed",
-                                error="Inference request failed.",
+                                error=context_error or "Inference request failed.",
                             )
                             raise
                         owner._finish_persistent_conversation_turn(
