@@ -268,3 +268,8 @@ Configuration validation passed. Read-only `model list --json` and `resource bud
 ### 2026-12-08 — Queue/cache read-only JSON acceptance (Commander Session 18)
 
 Queue status/list and cache status JSON paths passed; the scheduler and cache were empty, and each manager-backed command shut down cleanly. Destructive cancel/clear operations were not exercised. See Session 18 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — CLI invalid argument rejection (Commander Session 19)
+
+Parser-level validation rejected zero token limits, zero queue request ID, zero worker threads, and a 511-token context with exit code 2 and actionable minimum-value messages. No manager or model operation was started. See Session 19 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
