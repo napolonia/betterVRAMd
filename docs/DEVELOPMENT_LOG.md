@@ -1324,3 +1324,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a schema-v2 fixture proving existing conversations survive migration to schema v3 with nullable branch metadata and generation options.
 - Added an API failure-path test that forces invalid branch generation settings after managed-image clone staging and verifies the staged clone file is removed while the source attachment and transcript remain unchanged.
 - Corrected the test's attachment-upload expectation to the API's actual HTTP 200 response. These tests are committed but have not been run locally.
+
+
+## 2026-12-08 — Make interactive-shell failures script-visible
+
+- Routed recoverable shell diagnostics (invalid shell quoting, unknown/incomplete commands, commands disallowed inside the shell, and non-zero command results) to stderr rather than stdout.
+- The shell continues after recoverable command errors, but now preserves a non-zero eventual process exit status. Non-zero argparse failures such as unknown commands are also reflected; successful help requests remain non-failing.
+- Added a shell regression test covering invalid quoting, incomplete commands, argparse errors, stderr routing, and the final exit code.
+- Tests have not been run; this slice is queued for collective validation. No model was loaded, no inference was run, and no GPU activity was performed.
