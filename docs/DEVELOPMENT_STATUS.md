@@ -941,3 +941,8 @@ The `run --predict` and `chat --predict` options now require a strictly positive
 ## Configuration recovery commands
 
 `config set NAME VALUE --persist` and `config reset NAME...` now run without constructing the application manager. This allows persistent overrides to be repaired or removed even when the current saved configuration prevents normal manager startup. Session-only `config set` continues to use the manager and its runtime validation/worker-safety checks. Focused regression cases assert the persistent paths do not call `run_with_manager`; tests have not been run and remain queued for collective validation.
+
+
+## Cache clear feedback
+
+`cache clear` now reports an explicit `cleared: true` result together with the post-clear cache status, rather than passing the manager's `None` return value to the output renderer. Help clarifies that the command clears all cached model mappings from RAM. Plain/JSON regression cases are authored but not run; collective validation remains pending.
