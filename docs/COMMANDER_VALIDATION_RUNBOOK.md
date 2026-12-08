@@ -479,7 +479,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 | P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
 | P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
 | P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
-| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; all 4 deterministic recovery/cleanup tests passed after test-only fixture correction | Measured-admission peak discrepancy remains; full lifecycle module has 4 unrelated stale fixture/assertion failures |
+| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; all 4 deterministic recovery/cleanup tests passed; full Python suite: 880 passed | Measured-admission peak discrepancy remains; full Python suite has 9 test failures, mostly stale fixture/assertion contracts; no production failure established |
 | P5 — CUDA temporary pool | PARTIAL | `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`; 2 CUDA VMM component/fault tests pass; live model-weight SLEEP/WAKE passed on same binary | Direct allocator-level evidence for ordinary temporary allocations using legacy pool remains outstanding |
 | P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
 | P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
@@ -515,7 +515,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 | P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
 | P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
 | P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; all 4 deterministic recovery/cleanup tests passed after test-only fixture correction | Measured-admission peak discrepancy remains; full lifecycle module has 4 unrelated stale fixture/assertion failures |
-| P5 — CUDA temporary pool | NOT RUN | | Intended build flags not confirmed |
+| P5 — CUDA temporary pool | PARTIAL PASS | Build flags confirmed; `test-cuda-vmm` and `test-cuda-vmm-fault` passed; live model-weight SLEEP/WAKE passed on same binary | No allocator-level proof that ordinary temporary allocations use the legacy pool |
 | P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
 | P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
 
@@ -538,3 +538,21 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Follow-up full `tests/test_sleep_wake_lifecycle.py` module run: **38 passed, 4 failed in 0.71s**. These failures are outside the two authorized fixtures: two older retained-WAKE tests have a registry fixture returning a bare `object()` without `mmproj_path`; the explicit-load test config fixture omits `threads`; and the force-placement test's expected mock call does not include the current optional sizing arguments and second thread-specific call. No changes were made to these unrelated fixtures/assertions.
 - Interpretation: both previously blocked MTMD failure-injection scenarios now execute and pass. The cleanup-failure test confirms the quarantined worker remains in the pool and cache mapping is not released or replaced when stop fails. The recovery test confirms a failed worker is quarantined, stopped, removed from the pool, its cache mapping unloaded, and replacement loading requested.
 - Result: **PASS for the targeted deterministic MTMD recovery/cleanup checkpoint**. P4 overall remains **PARTIAL / BLOCKED** because Session 7's live measured-admission peak still exceeded the configured allocatable budget. The four unrelated lifecycle-module failures are separately recorded and were not part of this fixture-only authorization.
+
+
+### Session 12 — Full Python regression checkpoint
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `79bcf6e62afc596c678e9b4f845ab097f3e55c5f`.
+- Initial worktree status: only the pre-existing user modification `M config/default.toml`; it was preserved.
+- Command: `.venv/bin/python -m pytest -q --tb=short`.
+- Result: **880 passed, 9 failed in 116.76s**.
+- Failures:
+  1. `tests/test_dashboard_feedback.py::test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings` — source-text assertion expects the old exact `if current_estimate.feasible:` expression.
+  2. `tests/test_manager_module_lifecycle.py::test_consecutive_manager_requests_sleep_then_wake_retained_worker` — fake worker has no shutdown configuration; cleanup raises while reading `shutdown_timeout_seconds`, so the second request never reaches the expected WAKE call.
+  3. `tests/test_multi_model_lifecycle.py::test_switching_back_wakes_retained_model_after_sleeping_current_one` — mocked worker configuration omits `threads`.
+  4. `tests/test_multi_model_lifecycle.py::test_per_model_context_and_threads_are_forwarded_to_worker_creation` — mock assertion expects the pre-thread-override call signature; actual call includes `threads=8`.
+  5. `tests/test_multi_model_lifecycle.py::test_retained_worker_keeps_its_gpu_policy_when_woken_without_override` — test config double lacks `model_dump()`.
+  6–9. Four lifecycle tests already identified in Session 11: two bare-object registry fixtures omit `mmproj_path`; the explicit-load config fixture omits `threads`; the force-placement mock assertion expects an outdated call count/signature.
+- Interpretation: this run gives broad regression evidence (**880 passing tests**) but the suite is not green. Eight failures are visibly tied to stale mocks/fixtures or brittle source/call-shape assertions; the manager lifecycle test fails during cleanup because its fake worker lacks configuration required by the current shutdown path. These failures do not by themselves establish production defects, but they must remain open until validated with corrected fixtures/assertions or a separate runtime reproduction. No fixtures, assertions, production source, config, or build files were changed in this session.
+- P4 remains partial: the targeted deterministic MTMD recovery tests pass, but measured-admission peak discrepancy remains unresolved. The full-suite result supersedes neither the earlier 882/43 checkpoint nor its distinct scope; it is a new post-admission Python run on this branch.
+- Result: **PARTIAL / NOT GREEN**. Preserve all nine failures for the next scoped test-only triage; do not broaden fixture edits without authorization.
