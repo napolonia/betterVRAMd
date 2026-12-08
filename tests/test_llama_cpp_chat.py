@@ -135,12 +135,14 @@ def test_backend_reads_chat_capabilities_from_sleep_safe_props():
         "chat_template_caps": {
             "supports_reasoning_channel": True,
             "supports_thinking_toggle": True,
+            "supports_reasoning_budget": True,
         }
     })
 
     assert backend.get_chat_capabilities() == {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": True,
     }
     backend._request.assert_called_once_with("props", {})
 
@@ -151,6 +153,11 @@ def test_backend_reads_chat_capabilities_from_sleep_safe_props():
         {},
         {"supports_reasoning_channel": True},
         {"supports_reasoning_channel": 1, "supports_thinking_toggle": False},
+        {
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": False,
+            "supports_reasoning_budget": 1,
+        },
         None,
     ],
 )
@@ -433,12 +440,14 @@ def test_backend_reads_reasoning_capabilities_from_sleep_safe_props(backend):
         "chat_template_caps": {
             "supports_reasoning_channel": True,
             "supports_thinking_toggle": False,
+            "supports_reasoning_budget": True,
         },
     })
 
     assert backend.get_chat_capabilities() == {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": False,
+        "supports_reasoning_budget": True,
     }
     backend._request.assert_called_once_with("props", {})
 
@@ -567,3 +576,20 @@ def test_multimodal_chat_forwards_reasoning_budget(backend, tmp_path):
 
     payload = backend._request.call_args.args[1]
     assert payload["reasoning_budget_tokens"] == 6
+
+
+
+def test_backend_fails_closed_when_older_server_omits_reasoning_budget_capability():
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend._request = Mock(return_value={
+        "chat_template_caps": {
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": True,
+        }
+    })
+
+    assert backend.get_chat_capabilities() == {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+        "supports_reasoning_budget": False,
+    }
