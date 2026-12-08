@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
@@ -182,28 +183,37 @@ def emit(
 
 
 class LifecycleReporter:
-    """Report discrete lifecycle stages without terminal control sequences."""
+    """Report lifecycle progress in-place, with optional terminal emphasis."""
 
     def __init__(
         self,
         stream: TextIO | None = None,
         *,
         enabled: bool = True,
+        color: bool | None = None,
     ) -> None:
         self.stream = stream or sys.stderr
         self.enabled = enabled
         self._interactive = bool(
             getattr(self.stream, "isatty", lambda: False)()
         )
+        self._color = self._interactive and color is not False and (
+            color is True
+            or (
+                "NO_COLOR" not in os.environ
+                and os.environ.get("TERM", "").lower() != "dumb"
+            )
+        )
         self._line_width = 0
 
     def update(self, stage: str, message: str) -> None:
         if not self.enabled:
             return
-        line = f"[{stage}] {message}"
+        line = f"◆ [{stage.upper()}] {message}"
         if self._interactive:
             padding = max(0, self._line_width - len(line))
-            print("\r" + line + (" " * padding), end="", file=self.stream, flush=True)
+            display_line = f"\x1b[1;96m{line}\x1b[0m" if self._color else line
+            print("\r" + display_line + (" " * padding), end="", file=self.stream, flush=True)
             self._line_width = max(self._line_width, len(line))
         else:
             print(line, file=self.stream, flush=True)
