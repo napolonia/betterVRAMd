@@ -33,9 +33,13 @@ class FakeTextarea {
     };
     this.listeners = new Map();
   }
-  addEventListener(type, callback, capture = false) {
+  addEventListener(type, callback, options = false) {
     const listeners = this.listeners.get(type) || [];
-    listeners.push({ callback, capture });
+    listeners.push({
+      callback,
+      capture: typeof options === "boolean" ? options : Boolean(options.capture),
+      once: typeof options === "object" && Boolean(options.once),
+    });
     this.listeners.set(type, listeners);
   }
   removeEventListener(type, callback, capture = false) {
@@ -46,6 +50,11 @@ class FakeTextarea {
   dispatchEvent(event) {
     for (const entry of [...(this.listeners.get(event.type) || [])]) {
       entry.callback(event);
+      if (entry.once) {
+        this.listeners.set(event.type, (this.listeners.get(event.type) || []).filter(
+          (candidate) => candidate !== entry
+        ));
+      }
       if (event.propagationStopped) break;
     }
     return !event.defaultPrevented;
@@ -76,7 +85,13 @@ function createEditor(value = "") {
     bootstrapTextareaMarkdown,
     onSubmit: () => { submits += 1; },
   });
-  return { textarea, editor, get submits() { return submits; }, get disposed() { return disposed; } };
+  return {
+    textarea,
+    editor,
+    get submits() { return submits; },
+    get tabEvents() { return tabEvents; },
+    get disposed() { return disposed; },
+  };
 }
 
 test("Enter submits and does not alter the textarea", () => {
@@ -136,4 +151,20 @@ test("dispose removes the adapter and disposes the editor", () => {
   state.textarea.dispatchEvent(event);
   assert.equal(state.submits, 0);
   assert.equal(state.disposed, true);
+});
+
+test("Shift+Enter falls back to a plain newline outside a list", () => {
+  const state = createEditor("paragraph", { continueLists: false });
+  state.textarea.dispatchEvent(new FakeEvent("keydown", {
+    key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
+  }));
+  assert.equal(state.textarea.value, "paragraph\\n");
+});
+
+test("Tab reaches the editor indentation handler", () => {
+  const state = createEditor("item");
+  const event = new FakeEvent("keydown", { key: "Tab", code: "Tab", cancelable: true });
+  state.textarea.dispatchEvent(event);
+  assert.equal(state.tabEvents, 1);
+  assert.equal(event.defaultPrevented, true);
 });
