@@ -11,14 +11,14 @@ This document records the intended design, fork-specific capabilities, and curre
 
 The first source implementation slice has been added to betterVRAMd. **It has not been tested or built yet.** The current code now:
 
-- Adds runtime-editable and persistent inference settings `reasoning_budget_tokens` (default 256) and `reasoning_answer_reserve_tokens` (default 128).
-- Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve)`, clamped at zero. This never increases the request's total `max_tokens`.
+- Adds runtime-editable and persistent inference settings `reasoning_budget_tokens` (default 256), `reasoning_answer_reserve_tokens` (default 128), and `reasoning_transition_reserve_tokens` (default 8).
+- Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve - transition_reserve)`, clamped at zero. The transition margin accounts for forced end-marker tokens. This never increases the request's total `max_tokens`.
 - Stores the calculated cap on the scheduler request, so request metadata/history and retry snapshots retain it.
 - Passes the cap through native and multimodal Chat requests to the custom llama.cpp server.
 - Relies on the fork's Chat-template parser to supply the actual model-specific reasoning start/end token sequences. The fork now reports `supports_reasoning_budget` in `chat_template_caps`, true only when the active template produces both a start tag and at least one end tag. betterVRAMd sends the budget only when this capability is true; older server builds fail closed.
 - Treats a result containing reasoning but no final answer as an incomplete conversation turn, preserves the reasoning in the conversation record, and marks the API result as incomplete.
 - Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly.
-- Displays the effective reasoning cap for the current `Max tokens` value and the answer reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
+- Displays the effective reasoning cap for the current `Max tokens` value, the answer reserve, and the transition reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
 
 Still outstanding:
 
@@ -100,13 +100,13 @@ Maintain separate limits for:
 - the reasoning token budget;
 - the minimum final-answer reserve.
 
-The reasoning budget must be bounded by both the configured reasoning limit and the remaining generation allowance after reserving the answer:
+The reasoning budget must be bounded by both the configured reasoning limit and the remaining generation allowance after reserving the answer and the forced transition sequence:
 
-`reasoning_budget <= max_tokens - minimum_answer_tokens`
+`reasoning_budget <= max_tokens - minimum_answer_tokens - transition_reserve_tokens`
 
 Also ensure the overall generation allowance itself fits the remaining context window after prompt tokens and required safety margin. A reasoning cap cannot repair a prompt that already fills the context window.
 
-Do not increase `max_tokens` to compensate for the reasoning budget. The reasoning budget is a subdivision of the existing total allowance, not extra generation capacity.
+Do not increase `max_tokens` to compensate for the reasoning budget. The reasoning budget is a subdivision of the existing total allowance, not extra generation capacity. The current transition reserve defaults to 8 tokens; keep it configurable because template end-marker tokenization can vary.
 
 Make the answer reserve configurable with a conservative default and validate that the combined values are sensible. If the total allowance is too small to provide both phases, report that clearly rather than silently setting an impossible budget.
 
