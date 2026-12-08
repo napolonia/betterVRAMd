@@ -108,8 +108,7 @@ def handle_validate(args: argparse.Namespace) -> int:
 
 def _render_config_inventory(inventory: list[dict]) -> str:
     """Render settings as readable grouped records instead of a wide metadata table."""
-    width = max(60, shutil.get_terminal_size((100, 24)).columns)
-    width = min(width, 120)
+    width = max(40, min(shutil.get_terminal_size((100, 24)).columns, 120))
     lines = ["Configuration settings", "=" * 22]
     current_group = None
 
@@ -124,7 +123,12 @@ def _render_config_inventory(inventory: list[dict]) -> str:
         name = str(item.get("name") or "unknown")
         label = item.get("label")
         heading = f"{name} ({label})" if label and label != name else name
-        lines.append(heading)
+        lines.extend(textwrap.wrap(
+            heading,
+            width=width,
+            break_long_words=True,
+            break_on_hyphens=False,
+        ) or [heading])
 
         disposition = item.get("disposition")
         if item.get("editable"):
