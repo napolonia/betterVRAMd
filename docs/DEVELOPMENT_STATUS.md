@@ -1185,3 +1185,8 @@ The Qwen3.5 4B + BF16 mmproj `model load --estimate --gpu auto --json` path comp
 ## 2026-12-08 — llama.cpp model VMM transaction test (Commander Session 21)
 
 The custom `~/llama.cpp/build-cuda` CTest tree discovered and ran `test-model-vmm-transaction`: **1/1 passed** (0.02s test time). No source/build changes were made. This supplements the prior CUDA VMM component/fault tests, but does not directly prove ordinary temporary allocations use the legacy pool; P5 remains partial. See Session 21 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — Consolidated VMM CTest group (Commander Session 22)
+
+The existing `~/llama.cpp/build-cuda` test tree passed all three targeted VMM tests: `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` (**3/3 passed in 0.79s**). No source/build changes occurred. This consolidates the component, transaction and fault regression checks but still does not directly prove ordinary temporary allocations use the legacy CUDA pool; P5 remains partial. See Session 22 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
