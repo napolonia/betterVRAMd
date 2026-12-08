@@ -794,3 +794,17 @@ def test_request_details_do_not_present_missing_token_usage_as_zero():
     assert '? "unavailable" : number(request.result.prompt_tokens)' in app
     assert '? "unavailable" : number(request.result.completion_tokens)' in app
     assert '"Usage: " + promptUsage + " prompt · "' in app
+
+
+
+def test_monitoring_auto_refresh_does_not_reannounce_success_every_poll():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "async function refresh(forceConfig = false, announce = false)" in app
+    assert "if (refreshStatus && announce)" in app
+    assert "else if (announce || freshness.classList.contains(\"request-error\"))" in app
+    assert 'refreshStatus.textContent = "Refreshing monitoring and operational data…";' in app
+    assert 'byId("monitoring-refresh").addEventListener("click", () => refresh(false, true));' in app
+    assert "if (freshness.textContent !== message) freshness.textContent = message;" in app
