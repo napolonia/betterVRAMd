@@ -1751,3 +1751,10 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Updated the static-asset test to assert the current separate missing-button, branch-operation, and model-action guards. Updated both database expectations to schema version 4.
 - The user reran the three affected tests: **3 passed in 4.19s**.
 - This is focused confirmation only; the full Python suite has not yet been rerun after these test corrections. No production code, browser, model, or GPU behavior changed in this repair.
+
+
+## 2026-12-08 — Cover pending branch submission recovery
+
+- Extended the saved-but-unsubmitted branch prompt audit into the Chat submit path.
+- Added dashboard source regressions asserting that a branch prompt, its attachments, and its read-only composer state are restored when submission fails before persistence; once the request is durably submitted, the pending marker and queued attachment state are cleared so they cannot be sent again on the next turn.
+- These tests are authored but have not been run. No production code, browser, model, or GPU behavior changed.
