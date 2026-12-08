@@ -19,7 +19,6 @@ function buildConversationFromRequest(request) {
   const reasoning = typeof result.reasoning_text === "string"
     ? result.reasoning_text : "";
   const hasAnswer = Boolean(result.text.trim());
-  const hasReasoning = Boolean(reasoning.trim());
   const incomplete = !hasAnswer;
   if (incomplete && messages.length) {
     messages[messages.length - 1].incomplete = true;
