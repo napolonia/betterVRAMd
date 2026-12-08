@@ -1001,3 +1001,11 @@ Request detail usage now formats prompt and generated-token counts independently
 ## Monitoring background-poll announcement refinement
 
 The Monitoring refresh status now announces an in-progress/successful refresh only for an explicit manual refresh. Routine five-second polling updates the visible status only when an error occurs or recovers, and repeated identical errors do not retrigger the live region. This prevents screen-reader announcements from repeating on every successful poll while preserving failure/recovery feedback. Focused source regression coverage has been added; validation remains pending.
+
+
+## 2026-12-08 — Recover completed chat turns with no answer text
+
+- Completed chat results with an empty or whitespace-only final text are now classified as incomplete even when the model emitted no separate Thinking/reasoning text. This closes a gap where an empty assistant response could be stored as an ordinary completed turn.
+- The same classification is applied to synchronous and queued persistence paths. Non-streaming and streaming API completion metadata identify the missing final answer; the Chat notice now distinguishes an empty response from one that ended after Thinking.
+- Request-history restoration marks the unanswered user/assistant pair incomplete, and persistent `/turns` context reconstruction excludes it while preserving earlier completed exchanges.
+- Added Python API coverage for persistence, response metadata, and same-conversation follow-up, plus Node restoration coverage. Tests and browser checks have not been run; this slice is queued for collective validation.
