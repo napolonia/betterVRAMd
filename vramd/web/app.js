@@ -69,71 +69,6 @@
   const MAX_CHAT_LIBRARY_DOCUMENTS = 4;
   const MAX_CHAT_LIBRARY_BYTES = 128 * 1024;
 
-  function dataUrlByteLength(value) {
-    if (typeof value !== "string") return 0;
-    const comma = value.indexOf(",");
-    if (comma < 0) return 0;
-    const encoded = value.slice(comma + 1);
-    const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
-    return Math.max(0, Math.floor(encoded.length * 3 / 4) - padding);
-  }
-
-  function prepareChatContext(messages) {
-    // Incomplete turns remain visible in the transcript but must not be sent
-    // back as model context. Exclude both the unanswered user message and its
-    // incomplete assistant response so the next prompt starts cleanly.
-    const eligibleMessages = messages.filter((item, index) => {
-      if (item.incomplete) return false;
-      const next = messages[index + 1];
-      return !(
-        item.role === "user"
-        && next?.role === "assistant"
-        && next.incomplete
-      );
-    });
-    // Character budgeting is deliberately conservative; it is not a tokenizer.
-    // Image bytes are accounted separately and never treated as prompt text.
-    const maxChars = Math.max(1024, Math.floor(chatContextSize * 1.5));
-    const selected = [];
-    let usedChars = 0;
-    let imageCount = 0;
-    let imageBytes = 0;
-    for (let index = eligibleMessages.length - 1; index >= 0; index -= 1) {
-      const item = eligibleMessages[index];
-      const parts = Array.isArray(item.content) ? item.content : [];
-      const images = parts.filter((part) => part?.type === "image_url");
-      const nextImageBytes = images.reduce(
-        (total, part) => total + dataUrlByteLength(part.image_url?.url), 0
-      );
-      const itemContentChars = Array.isArray(item.content)
-        ? parts.reduce((total, part) => total + (
-          part?.type === "text" ? String(part.text || "").length
-            : part?.type === "library_document" ? Math.max(256, String(part.content_text || "").length) : 256
-        ), 0)
-        : String(item.content || "").length;
-      const itemChars = itemContentChars + String(item.role || "").length + 8;
-      if (selected.length >= CHAT_CONTEXT_MESSAGE_LIMIT) break;
-      if (selected.length > 0 && (
-        usedChars + itemChars > maxChars
-        || imageCount + images.length > MAX_CHAT_IMAGES
-        || imageBytes + nextImageBytes > MAX_CHAT_TOTAL_IMAGE_BYTES
-      )) break;
-      selected.unshift(item);
-      usedChars += itemChars;
-      imageCount += images.length;
-      imageBytes += nextImageBytes;
-    }
-    return {
-      messages: selected,
-      omitted: messages.length - selected.length,
-      oversizedLatest: selected.length === 1 && (
-        usedChars > maxChars
-        || imageCount > MAX_CHAT_IMAGES
-        || imageBytes > MAX_CHAT_TOTAL_IMAGE_BYTES
-      ),
-      maxChars,
-    };
-  }
 
 
   const VIEW_STORAGE_KEY = "betterVRAMd.activeView.v1";
@@ -2879,7 +2814,12 @@
     const previousOmitted = chatOmittedMessageCount;
     let persistentTurnSubmitted = false;
     const pending = [...chatHistory, { role: "user", content: userContent }];
-    const context = prepareChatContext(pending);
+    const context = window.betterVRAMdChatContext.prepareChatContext(pending, {
+      maxChars: Math.max(1024, Math.floor(chatContextSize * 1.5)),
+      messageLimit: CHAT_CONTEXT_MESSAGE_LIMIT,
+      maxImages: MAX_CHAT_IMAGES,
+      maxImageBytes: MAX_CHAT_TOTAL_IMAGE_BYTES,
+    });
     chatHistory = context.messages;
     chatOmittedMessageCount += context.omitted;
     const contextNote = byId("chat-context-note");
