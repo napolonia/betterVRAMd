@@ -872,3 +872,12 @@ The earlier 713-pass/37-failure entry is retained as validation history; it is s
 - If token usage or generation rate is absent, the UI explicitly shows “Tokens unavailable” or “Speed unavailable”; it does not estimate tokens from characters or divide by end-to-end time.
 - Tests cover streamed usage/timings parsing, non-streaming and multimodal metadata, legacy completion timing, API JSON/SSE propagation, SSE final-payload retention, and invalid rate rejection.
 - Validation after this slice: **756 Python tests passed**; all **36 Node regression tests** passed, plus the standalone message-actions helper test. Compileall, JavaScript syntax, CLI/config smoke checks, and composer bundle rebuild pass. No model or GPU was used. Full application browser acceptance remains outstanding.
+
+
+## Standalone API orderly shutdown
+
+- The WebUI top bar exposes **Close Application**, confirms the action, and calls `POST /v1/app/shutdown`.
+- The standalone API entrypoint waits for the shutdown signal. Its `finally` path stops the API and then calls `manager.stop()` even if API teardown raises, ensuring manager-owned workers, mappings, and monitors receive cleanup.
+- API teardown closes request admission, stops accepting new connections, drains active handlers (including the shutdown request's response), then stops and joins the queue consumer. A still-running consumer remains owned and prevents an overlapping replacement on restart.
+- The shutdown endpoint rejects request options. Focused API tests cover the signal, invalid options, admission closure, stalled-request timeout, and stop/restart synchronization; dashboard source regression coverage checks the button and API action.
+- Source review confirms the intended ordering. Full browser acceptance and an end-to-end standalone-service shutdown run remain pending. No tests were run as part of this source review.
