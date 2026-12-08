@@ -238,3 +238,8 @@ The two authorized MTMD test fixtures were corrected to return `gpu_layers=4`. T
 ### 2026-12-08 — Full Python regression checkpoint (Commander Session 12)
 
 The full Python suite on `vmm-sleep-wake` commit `79bcf6e` reported **880 passed, 9 failed in 116.76s**. The failures comprise one brittle dashboard source-text assertion, one manager retained-worker test whose fake worker lacks shutdown configuration, three multi-model tests with stale worker/config doubles or outdated call expectations, and four lifecycle tests already detailed in Session 11. No fixtures or production files were changed. Treat these as unresolved test-contract failures pending scoped test-only triage and runtime reproduction where needed, not as confirmed production defects. The targeted MTMD recovery/cleanup tests remain passed (4/4). P4 is still blocked by measured-admission peak VRAM discrepancy. See Session 12 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Full Node regression checkpoint (Commander Session 13)
+
+The current Node regression suite passed **43/43** using `node --test tests/test_*.js tests/test_*.mjs`. Chat context, composer keyboard/IME, Markdown, message actions, request history, and SSE behavior are covered. This is automated Node regression evidence only; full application browser/accessibility acceptance remains open. See Session 13 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
