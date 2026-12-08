@@ -43,7 +43,7 @@ def add_debug_options_to_leaf_parsers(
         parser.add_argument(
             "--no-color",
             action="store_true",
-            help="Disable terminal colors (plain output is the default).",
+            help="Disable automatic colors in interactive terminal output.",
         )
         parser.add_argument(
             "--quiet",
