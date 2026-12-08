@@ -2643,10 +2643,11 @@
         assistantMessage.sourceUserMessageId = savedUser.id;
       }
 
-      const nodes = Array.from(byId("chat-messages").querySelectorAll(".chat-message"));
-      if (nodes.length < 2) return;
-      const userNode = nodes[nodes.length - 2];
-      const assistantNode = nodes[nodes.length - 1];
+      const userNodes = byId("chat-messages").querySelectorAll(".chat-message.user");
+      const assistantNodes = byId("chat-messages").querySelectorAll(".chat-message.assistant");
+      if (!userNodes.length || !assistantNodes.length) return;
+      const userNode = userNodes[userNodes.length - 1];
+      const assistantNode = assistantNodes[assistantNodes.length - 1];
       const userFooter = userNode.querySelector(".chat-message-footer");
       const assistantFooter = assistantNode.querySelector(".chat-message-footer");
       if (userFooter && !userFooter.querySelector("[data-edit-message]")) {
