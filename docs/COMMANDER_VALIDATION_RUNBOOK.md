@@ -605,3 +605,19 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Help output was redirected to `/dev/null`; this confirms parser/help execution succeeds for each entry point, but does not independently verify every help phrase/default or wrapped formatting.
 - No source, test, config, or build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
 - Result: **PASS for CLI help entry-point execution and Python syntax compilation**. Detailed help-content assertions and raw TTY completion/history remain separate acceptance items.
+
+
+### Session 17 — P3 configuration and read-only JSON CLI acceptance
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `c4a0c8c65509d9d3658baf8854d2076f333749ad`.
+- Commands:
+  - `.venv/bin/python -m vramd config validate`
+  - `.venv/bin/python -m vramd model list --json`
+  - `.venv/bin/python -m vramd resource budget --json`
+- Results:
+  - Configuration validation returned `Valid: Yes`.
+  - JSON model listing returned both registered models, correct default designation, and the Qwen3.5 model's BF16 mmproj path/capability metadata. Both were unloaded; no worker was retained or running.
+  - JSON resource budget returned valid structured fields for total/used/available/allocatable RAM and VRAM, GPU allowance, and the two 512 MiB runtime-reserve warnings.
+  - Both manager-backed read-only commands started and stopped their manager cleanly.
+- No model load or inference was performed. No source, test, config, or build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
+- Result: **PASS for config validation and read-only model/resource JSON output**.
