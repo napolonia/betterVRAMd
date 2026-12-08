@@ -85,7 +85,7 @@ class FakeManager:
         allowed = {
             "gpu_offload", "context_size", "threads", "max_vram_mb",
             "reasoning_budget_tokens", "reasoning_answer_reserve_tokens",
-            "minimum_free_vram_mb", "max_ram_mb", "memory_reserve_mb",
+            "reasoning_transition_reserve_tokens", "minimum_free_vram_mb", "max_ram_mb", "memory_reserve_mb",
             "runtime_overhead_reserve_mb", "estimate_safety_multiplier", "max_retained_sleeping_workers",
             "worker_startup_timeout_seconds",
             "worker_request_timeout_seconds",
