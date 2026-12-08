@@ -1416,3 +1416,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a regression case proving ambiguous model prefixes do not trigger an input prompt when stdin is not a TTY.
 - The unresolved prefix is passed through for the manager's normal non-interactive resolution error.
 - Test committed but not executed; collective CLI validation remains pending.
+
+
+### CLI parser-tree and help consistency coverage
+
+- Added a recursive parser-tree regression check that every leaf command exposes the same `--debug`, `--no-debug`, `--no-color`, and `--quiet` switches.
+- Added command-help checks for model-load estimation and the required quoted positional prompt for `run`.
+- Tests are committed but have not been executed; collective CLI validation remains pending.
