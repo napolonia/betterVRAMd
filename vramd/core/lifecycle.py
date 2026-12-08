@@ -327,6 +327,12 @@ class LifecycleController:
                         f"for context, compute buffers and projector: "
                         f"{measured_ram:.2f} MiB RAM, {measured_vram:.2f} MiB VRAM."
                     )
+                if rejection_detail:
+                    current.warnings.append(
+                        "Automatic GPU placement was reduced because "
+                        f"{rejection_detail}; selected "
+                        f"{current.gpu_layers}/{current.total_layers} GPU layers."
+                    )
                 if not vram_fits:
                     current.warnings.append(
                         "GPU budget overcommit is enabled; llama.cpp's measured "
