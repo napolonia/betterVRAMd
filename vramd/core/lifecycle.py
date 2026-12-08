@@ -4,6 +4,7 @@
 import logging
 import threading
 import time
+from dataclasses import replace
 
 from vramd.core.budget import ResourceBudget
 from vramd.core.config import VRAMdConfig
@@ -11,6 +12,7 @@ from vramd.inference.base import InferenceBackend
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimate, ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
+from vramd.models.llama_estimator import LlamaCppMemoryEstimator
 from vramd.models.mmproj import assess_projector_compatibility
 from vramd.models.registry import ModelInfo, ModelRegistry
 from vramd.models.selector import ModelLayerSelector
@@ -31,6 +33,7 @@ class LifecycleController:
         metadata_inspector: ModelMetadataInspector,
         layer_selector: ModelLayerSelector | None = None,
         config: VRAMdConfig | None = None,
+        llama_cpp_estimator: LlamaCppMemoryEstimator | None = None,
     ):
         self._lock = threading.RLock() #Lifecycle concurrency protection
 
@@ -39,6 +42,9 @@ class LifecycleController:
         self.metadata_inspector = metadata_inspector
         self.layer_selector = layer_selector
         self.config = config
+        self.llama_cpp_estimator = llama_cpp_estimator or (
+            LlamaCppMemoryEstimator(config) if config is not None else None
+        )
 
         self.worker_pool = (
             WorkerPool(lambda: WorkerProcess(config))
@@ -242,14 +248,141 @@ class LifecycleController:
                     and getattr(self.config, "gpu_enabled", False)
                     and budget.total_vram_mb > 0
                 )
-                return selector.select(
+                estimate = selector.select(
                     metadata=metadata,
                     budget=budget,
                     gpu=gpu,
                     allow_gpu_overcommit=allow_gpu_overcommit,
                 )
+                return self._apply_llama_cpp_admission(
+                    selector=selector,
+                    metadata=metadata,
+                    model=model,
+                    budget=budget,
+                    gpu=gpu,
+                    estimate=estimate,
+                    context_size=effective_context_size,
+                    parallel_requests=effective_parallel_requests,
+                    allow_gpu_overcommit=allow_gpu_overcommit,
+                )
             finally:
                 selector.estimator = original_estimator
+
+    def _apply_llama_cpp_admission(
+        self,
+        *,
+        selector,
+        metadata: dict,
+        model: ModelInfo,
+        budget: ResourceBudget,
+        gpu: str | float,
+        estimate: ModelMemoryEstimate,
+        context_size: int,
+        parallel_requests: int,
+        allow_gpu_overcommit: bool,
+    ) -> ModelMemoryEstimate:
+        """Use llama.cpp's measured context/compute/projector footprint for admission."""
+        estimator = getattr(self, "llama_cpp_estimator", None)
+        if estimator is None:
+            return estimate
+
+        current = estimate
+        rejection_detail = None
+        for attempt in range(4):
+            measurement = estimator.estimate(
+                model.path,
+                context_size=context_size,
+                gpu_layers=current.gpu_layers,
+                mmproj_path=model.mmproj_path,
+                parallel_requests=parallel_requests,
+                threads=getattr(self.config, "threads", 4),
+            )
+            current.llama_cpp = measurement
+            if not measurement.get("available"):
+                details = "; ".join(measurement.get("warnings") or [])
+                current.warnings.append(
+                    "llama.cpp no-allocation admission measurement is unavailable"
+                    + (f": {details}" if details else ".")
+                )
+                return current
+
+            measured_ram = float(measurement.get("estimated_ram_mb") or 0.0)
+            measured_vram = float(measurement.get("estimated_vram_mb") or 0.0)
+            primary_ram = current.estimated_ram_mb
+            primary_vram = current.estimated_vram_mb
+            required_ram = max(primary_ram, measured_ram)
+            required_vram = max(primary_vram, measured_vram)
+            ram_fits = required_ram <= budget.allocatable_ram_mb
+            vram_fits = required_vram <= budget.allocatable_vram_mb
+
+            if ram_fits and (vram_fits or (allow_gpu_overcommit and current.gpu_layers > 0)):
+                current.estimated_ram_mb = round(required_ram, 2)
+                current.estimated_vram_mb = round(required_vram, 2)
+                current.available_ram_mb = budget.allocatable_ram_mb
+                current.available_vram_mb = budget.allocatable_vram_mb
+                current.feasible = True
+                if measured_ram > primary_ram or measured_vram > primary_vram:
+                    current.warnings.append(
+                        "Admission includes llama.cpp's no-allocation measurement "
+                        f"for context, compute buffers and projector: "
+                        f"{measured_ram:.2f} MiB RAM, {measured_vram:.2f} MiB VRAM."
+                    )
+                if not vram_fits:
+                    current.warnings.append(
+                        "GPU budget overcommit is enabled; llama.cpp's measured "
+                        "VRAM footprint exceeds the effective budget."
+                    )
+                return current
+
+            current.estimated_ram_mb = round(required_ram, 2)
+            current.estimated_vram_mb = round(required_vram, 2)
+            current.available_ram_mb = budget.allocatable_ram_mb
+            current.available_vram_mb = budget.allocatable_vram_mb
+            current.feasible = False
+
+            if gpu != "auto" or current.gpu_layers == 0:
+                raise RuntimeError(
+                    "llama.cpp no-allocation estimate exceeds the effective "
+                    f"resource budget (RAM {required_ram:.2f}/{budget.allocatable_ram_mb:.2f} MiB, "
+                    f"VRAM {required_vram:.2f}/{budget.allocatable_vram_mb:.2f} MiB)."
+                )
+
+            overhead_ram = max(0.0, measured_ram - primary_ram)
+            overhead_vram = max(0.0, measured_vram - primary_vram)
+            if overhead_ram <= 0 and overhead_vram <= 0:
+                raise RuntimeError(
+                    "llama.cpp reported an infeasible resource footprint, but "
+                    "no additional overhead could be derived for a safer placement."
+                )
+
+            rejection_detail = (
+                f"higher placement ({current.gpu_layers}/{current.total_layers} "
+                f"GPU layers) rejected by llama.cpp measurement "
+                f"({measured_vram:.2f} MiB VRAM)"
+            )
+            adjusted_budget = replace(
+                budget,
+                allocatable_ram_mb=max(0.0, budget.allocatable_ram_mb - overhead_ram),
+                allocatable_vram_mb=max(0.0, budget.allocatable_vram_mb - overhead_vram),
+            )
+            previous_layers = current.gpu_layers
+            current = selector.select(
+                metadata=metadata,
+                budget=adjusted_budget,
+                gpu="auto",
+                allow_gpu_overcommit=False,
+            )
+            if current.gpu_layers >= previous_layers:
+                raise RuntimeError(
+                    "llama.cpp runtime overhead exceeds the safe budget and "
+                    "automatic GPU placement could not reduce the offload safely."
+                )
+
+        raise RuntimeError(
+            "No GPU placement passed llama.cpp's measured context, compute-buffer "
+            "and projector memory admission checks after four adjustments."
+            + (f" Last rejection: {rejection_detail}." if rejection_detail else "")
+        )
 
     def load_model(
         self,
@@ -750,45 +883,17 @@ class LifecycleController:
                     and retained_layers > 0
                     and self.layer_selector is not None
                 ):
-                    selector = self.layer_selector
-                    original_estimator = selector.estimator
+                    current_estimate = self.select_model_configuration(
+                        name=name,
+                        budget=budget,
+                        gpu=retained_policy,
+                        context_size=effective_context_size,
+                        parallel_requests=effective_parallel_requests,
+                    )
                     if (
-                        (
-                            effective_context_size is not None
-                            and effective_context_size != original_estimator.context_size
-                        )
-                        or (
-                            effective_parallel_requests is not None
-                            and effective_parallel_requests != original_estimator.parallel_requests
-                        )
+                        current_estimate.feasible
+                        and current_estimate.gpu_layers == retained_layers
                     ):
-                        selector.estimator = ModelMemoryEstimator(
-                            context_size=(
-                                effective_context_size
-                                if effective_context_size is not None
-                                else original_estimator.context_size
-                            ),
-                            parallel_requests=(
-                                effective_parallel_requests
-                                if effective_parallel_requests is not None
-                                else original_estimator.parallel_requests
-                            ),
-                            safety_margin=original_estimator.safety_margin,
-                        )
-                    try:
-                        current_estimate = selector.estimator.estimate(
-                            metadata=self.inspect_model(name),
-                            budget=budget,
-                            gpu_layers=retained_layers,
-                            allow_gpu_overcommit=bool(
-                                getattr(self.config, "allow_gpu_overcommit", False)
-                                and getattr(self.config, "gpu_enabled", False)
-                                and budget.total_vram_mb > 0
-                            ),
-                        )
-                    finally:
-                        selector.estimator = original_estimator
-                    if current_estimate.feasible:
                         try:
                             logger.info("Requesting WAKE for retained model %s", name)
                             if callable(progress_callback):
