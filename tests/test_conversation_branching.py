@@ -1,6 +1,75 @@
 """Tests for safe, non-destructive conversation branches."""
 
+import json
+import sqlite3
+
 from vramd.db import ConversationDatabase
+
+
+def test_schema_v2_database_migrates_without_losing_conversations(tmp_path):
+    path = tmp_path / "v2.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE conversations (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE messages (
+            id TEXT PRIMARY KEY,
+            conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL CHECK(position >= 0),
+            role TEXT NOT NULL CHECK(role IN ('system', 'developer', 'user', 'assistant')),
+            content_json TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            request_id TEXT,
+            client_message_id TEXT,
+            UNIQUE(conversation_id, position),
+            UNIQUE(conversation_id, client_message_id)
+        );
+        CREATE INDEX messages_conversation_order ON messages(conversation_id, position);
+        CREATE INDEX conversations_updated ON conversations(updated_at DESC, id);
+        CREATE TABLE attachments (
+            id TEXT PRIMARY KEY,
+            conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            storage_key TEXT NOT NULL UNIQUE,
+            mime_type TEXT NOT NULL CHECK(mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+            size_bytes INTEGER NOT NULL CHECK(size_bytes > 0 AND size_bytes <= 8388608),
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX attachments_conversation ON attachments(conversation_id, created_at, id);
+        INSERT INTO conversations(id, title, created_at, updated_at)
+        VALUES ('legacy-conversation', 'Legacy conversation', 1, 1);
+        INSERT INTO messages(
+            id, conversation_id, position, role, content_json, created_at
+        ) VALUES (
+            'legacy-message', 'legacy-conversation', 0, 'user', '"Legacy prompt"', 1
+        );
+        PRAGMA user_version = 2;
+        """
+    )
+    connection.close()
+
+    database = ConversationDatabase(path)
+    restored = database.get_conversation("legacy-conversation")
+
+    with sqlite3.connect(path) as migrated:
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
+        columns = {
+            row[1] for row in migrated.execute("PRAGMA table_info(messages)")
+        }
+        assert "generation_options_json" in columns
+        assert migrated.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='conversation_fork_operations'"
+        ).fetchone() is not None
+
+    assert restored["title"] == "Legacy conversation"
+    assert restored["parent_conversation_id"] is None
+    assert restored["messages"][0]["content"] == "Legacy prompt"
+    assert restored["messages"][0]["generation_options"] is None
 
 
 def test_edit_text_merge_preserves_server_owned_attachment_snapshots():
