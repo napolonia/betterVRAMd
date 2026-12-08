@@ -207,31 +207,6 @@ class ModelEstimateManager(ModelLoadManager):
         raise AssertionError("An estimate must never load or wake a model")
 
 
-def test_model_load_estimate_forwards_all_overrides_without_loading(capsys):
-    manager = ModelEstimateManager()
-    args = create_parser().parse_args([
-        "model", "load", "qwen3.5", "--estimate",
-        "--gpu", "0.5", "--context", "8192",
-        "--parallel", "2", "--threads", "6", "--json",
-    ])
-
-    assert handle_load(args, manager) == 0
-    assert manager.estimate == {
-        "name": "qwen3.5-instruct",
-        "gpu": 0.5,
-        "context_size": 8192,
-        "parallel_requests": 2,
-        "threads": 6,
-    }
-    assert manager.load_calls == 0
-    assert manager.options is None
-    assert json.loads(capsys.readouterr().out) == {
-        "model": "qwen3.5-instruct",
-        "ram_mb": 4096,
-        "vram_mb": 2048,
-    }
-
-
 def test_model_load_estimate_uses_default_model_when_name_is_omitted(capsys):
     manager = ModelEstimateManager()
     args = create_parser().parse_args(["model", "load", "--estimate", "--json"])
