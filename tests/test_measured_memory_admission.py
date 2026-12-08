@@ -72,7 +72,7 @@ def test_measured_reduction_preserves_original_budget_and_worker_threads():
 
         def select(self, **kwargs):
             assert kwargs["budget"].allocatable_vram_mb == 70
-            assert kwargs["budget"].allocatable_ram_mb == 950
+            assert kwargs["budget"].allocatable_ram_mb == 980
             return make_estimate(
                 gpu_layers=4,
                 ram=50,
