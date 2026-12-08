@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from vramd.core.config import VRAMdConfig
 from vramd.core.lifecycle import LifecycleController
 from vramd.models.cache import RAMCacheManager
 from vramd.worker.pool import WorkerPool
@@ -64,7 +65,7 @@ def make_controller():
     controller.cache.list_cached.return_value = []
     controller.metadata_inspector = Mock()
     controller.layer_selector = Mock()
-    controller.config = SimpleNamespace(gpu_offload="auto")
+    controller.config = VRAMdConfig(gpu_offload="auto")
     controller._active_model = None
     controller._active_gpu_layers = None
     controller._active_gpu_policy = None
@@ -433,9 +434,9 @@ def test_switching_back_wakes_retained_model_after_sleeping_current_one():
     controller._active_model = "beta"
     controller._model_gpu_layers["alpha"] = 4
     controller._model_gpu_policy["alpha"] = "auto"
-    controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
-        estimated_vram_mb=100,
+    controller.layer_selector.select.return_value = SimpleNamespace(
         feasible=True,
+        gpu_layers=4,
     )
     budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=512)
 
@@ -660,6 +661,7 @@ def test_per_model_context_and_threads_are_forwarded_to_worker_creation():
         budget=budget,
         gpu="max",
         context_size=8192,
+        threads=4,
     )
     controller._load_with_recovery.assert_called_once_with(
         name="alpha",
@@ -708,6 +710,10 @@ def test_retained_worker_keeps_its_gpu_policy_when_woken_without_override():
         parallel_requests=1,
         safety_margin=1.15,
         estimate=Mock(return_value=SimpleNamespace(estimated_vram_mb=128, feasible=True)),
+    )
+    controller.layer_selector.select.return_value = SimpleNamespace(
+        feasible=True,
+        gpu_layers=2,
     )
     budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=512)
 
