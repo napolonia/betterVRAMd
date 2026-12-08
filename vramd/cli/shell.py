@@ -55,8 +55,9 @@ def _expects_model_register_path(completed_tokens: list[str]) -> bool:
     arguments = completed_tokens[2:]
     if arguments and arguments[-1] == "--mmproj":
         return True
-    # The required positional model path comes before optional arguments.
-    return not any(token == "--mmproj" for token in arguments)
+    # The required positional model path is the first argument and is
+    # complete once any argument token has been entered.
+    return not arguments
 
 
 def _completion_candidates(
