@@ -1527,3 +1527,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Clarified that cache clear releases cached RAM mappings but does not unload an active inference worker or unregister models.
 - Labeled run/chat model and token arguments and documented the chat token default in help output.
 - Added focused regression coverage for config, cache, run, and chat help. The user's preceding full Python suite passed with 849 tests; this new help slice has not yet been run. No builds, model loads, inference, or GPU operations were performed.
+
+
+## 2026-12-08 — Harden model path completion edge cases
+
+- Model path completion now preserves the user's typed home-directory prefix while expanding it only for filesystem lookup.
+- The completion parser now recognizes model-load path positions after value-taking options such as --gpu, --context, --parallel, and --threads, and avoids offering a second positional path after a model name is already present.
+- Registration completion recognizes option ordering and the pending --mmproj value while avoiding a second projector path after its value is complete.
+- Added regression coverage for home-prefix preservation and option-aware path positions. Tests remain queued for the next collective run; no builds, model loads, inference, or GPU operations were performed.
