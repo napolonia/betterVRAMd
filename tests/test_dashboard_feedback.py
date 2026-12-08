@@ -877,7 +877,7 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
     assert guard < rename < api_mutation
     assert guard < remove < active_delete_guard < delete_confirmation < api_delete
     assert "Wait for the conversation branch operation to finish" in handler
-    assert "chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress" in handler
+    assert "editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress" in handler
     assert "Wait for the active chat, conversation restore, or attachment read to finish" in handler
 
 
