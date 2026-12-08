@@ -162,7 +162,9 @@ def handle_shell(args: argparse.Namespace) -> int:
     readline_state = _configure_readline(parser)
 
     quiet = getattr(args, "quiet", False)
-    if not quiet:
+    interactive = bool(getattr(sys.stdin, "isatty", lambda: False)())
+    show_shell_ui = not quiet and interactive
+    if show_shell_ui:
         print(render_panel("betterVRAMd management shell", {
             "commands": "help, status, version, model, resource, run, chat, queue, cache, config",
             "exit": "exit / quit / Ctrl-D",
@@ -175,9 +177,10 @@ def handle_shell(args: argparse.Namespace) -> int:
     try:
         while True:
             try:
-                line = input("" if quiet else "vramd> ").strip()
+                line = input("vramd> " if show_shell_ui else "").strip()
             except EOFError:
-                print()
+                if interactive:
+                    print()
                 break
             except KeyboardInterrupt:
                 print()
