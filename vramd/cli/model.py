@@ -196,8 +196,8 @@ def handle_inspect(args, manager=None) -> int:
 
 
 def _select_model_match(name: str | None, app, args) -> str | None:
-    """Offer a numbered choice when a CLI model prefix is ambiguous."""
-    if not name or getattr(args, "json", False) or not sys.stdin.isatty():
+    """Resolve unique model prefixes and prompt only for ambiguous TTY input."""
+    if not name:
         return name
 
     models = app.list_models()
@@ -216,6 +216,8 @@ def _select_model_match(name: str | None, app, args) -> str | None:
     if len(matches) == 1:
         return matches[0]
     if not matches:
+        return name
+    if getattr(args, "json", False) or not getattr(sys.stdin, "isatty", lambda: False)():
         return name
 
     print(f"Multiple registered models match '{name}':", file=sys.stderr)
