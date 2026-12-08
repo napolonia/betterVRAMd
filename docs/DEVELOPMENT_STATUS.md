@@ -735,3 +735,45 @@ Two product-design observations were recorded for follow-up:
 ## Settings editor stability — 2026-12-07
 
 The WebUI continues polling live operational data every five seconds. The advanced Settings editor is now rendered only on its initial successful load and explicit configuration save/reset refreshes, rather than being rebuilt on every background poll. This prevents unsaved advanced-setting edits from being discarded by routine monitoring refreshes. A source regression test has been added; it has not yet been run, and browser confirmation is pending.
+
+
+## Chat reasoning budget and incomplete-turn recovery — 2026-12-08
+
+The first source implementation slice for Priority 0 has been added. **It has not been tested, built, or accepted against a live model.** No model was loaded and no GPU work was performed.
+
+### Reasoning-budget plumbing
+
+- Added inference configuration fields:
+  - `reasoning_budget_tokens = 256`: maximum reasoning tokens before the model should transition to its final-answer phase.
+  - `reasoning_answer_reserve_tokens = 128`: minimum portion of the request's generation allowance reserved for the final answer.
+- Both fields are in the Inference configuration group, runtime-editable, and persistable through the existing configuration mechanism.
+- Added a pure budget calculation. For each chat request, the effective cap is `min(configured_reasoning_cap, max_tokens - answer_reserve)`, clamped to zero. The calculation never increases `max_tokens`.
+- The scheduler request retains the calculated budget, including through request retry snapshots.
+- The manager forwards the budget only for chat requests with a supported reasoning channel and when Thinking is not explicitly disabled.
+- The llama.cpp backend includes `reasoning_budget_tokens` in native and multimodal chat-completion payloads.
+- The custom llama.cpp fork was inspected on branch `bettervramd-vmm`. Its chat parser derives the actual start/end tags from the active template and only installs the reasoning-budget sampler when end tags are available. This avoids hard-coded `<think>` assumptions, but does not yet provide betterVRAMd with a confirmed per-model “sampler active” capability signal.
+
+### Incomplete-turn recovery
+
+- API handling now recognizes a result with reasoning content but no final answer as incomplete rather than a successful completed answer.
+- Persistent conversation content retains the partial reasoning and records `status: incomplete`.
+- Streaming and non-streaming Chat responses expose an incomplete marker.
+- The WebUI displays an explanatory status, keeps the conversation/composer available, and restores incomplete turns.
+- The unanswered user message and incomplete assistant turn remain visible in the transcript but are excluded from the next model prompt, preventing a reasoning-only turn from being replayed as if it were a completed exchange.
+
+### Regression coverage added, not run
+
+- Reasoning-budget arithmetic, including small `max_tokens` values and zero reasoning budget.
+- Manager assignment and answer-reserve behavior.
+- llama.cpp native and multimodal request payload forwarding and invalid-value rejection.
+- API streaming/non-streaming incomplete markers and persistent incomplete-turn storage.
+
+### Remaining work before acceptance
+
+1. Add/verify focused same-conversation follow-up and reload/restore tests, including interaction with context trimming and attachments.
+2. Expose the configured/effective reasoning budget clearly in Chat and indicate when the active template cannot apply the transition.
+3. Verify that the exact local llama.cpp branch and compiled server binary contain the request-level budget parser/sampler implementation.
+4. Verify the supported model templates expose reasoning end tags and that forced transition produces a final answer while staying within the original total `max_tokens`.
+5. Run the new and related regression tests, then perform browser acceptance. Reserve model/GPU acceptance for an explicitly authorized idle-GPU session.
+
+Defaults of 256 reasoning tokens and 128 answer-reserve tokens are initial policy values, not model- or hardware-validated optima. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) for the implementation reference and acceptance plan.
