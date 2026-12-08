@@ -142,3 +142,35 @@ def test_chat_prompt_interrupt_returns_130(monkeypatch, capsys):
     assert result == 130
     assert "Interrupted." in captured.err
     assert captured.out == ""
+
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["run", "--predict", "0", "hello"],
+        ["run", "--predict", "-1", "hello"],
+        ["chat", "--predict", "0"],
+        ["chat", "--predict", "-1"],
+    ],
+)
+def test_inference_commands_reject_non_positive_prediction_limits(command):
+    from vramd.cli.main import create_parser
+
+    with pytest.raises(SystemExit):
+        create_parser().parse_args(command)
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (["run", "--predict", "1", "hello"], 1),
+        (["chat", "--predict", "17"], 17),
+    ],
+)
+def test_inference_commands_accept_positive_prediction_limits(command, expected):
+    from vramd.cli.main import create_parser
+
+    assert create_parser().parse_args(command).predict == expected
