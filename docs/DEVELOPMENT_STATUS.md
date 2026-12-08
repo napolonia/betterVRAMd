@@ -963,3 +963,8 @@ The user's full Python suite reported **826 passed, 15 failed**. The failures we
 ## 2026-12-08 — CLI regression suite clean
 
 The user's collective full Python regression run passed: **845 passed in 114.88s**. This includes the latest Priority 3 CLI changes and the final two focused corrections. Python regression coverage is green; this does not replace the remaining real-terminal acceptance for TTY interaction, shell completion/history, command help/error guidance, and piping/redirection. No local tests, builds, model loads, inference, or GPU operations were run by the assistant.
+
+
+## 2026-12-08 — CLI help audit checkpoint
+
+The user's latest collective full Python regression run passed: **849 passed in 112.46s**. Subsequent help-only changes clarify config persistence/value arguments, cache-clear scope, and run/chat model/token arguments. Focused regression tests for this new slice are committed but await the next collective run. Real-terminal acceptance remains outstanding.
