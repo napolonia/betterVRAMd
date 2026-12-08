@@ -41,8 +41,14 @@ def _filesystem_candidates(current_token: str) -> list[str]:
     for entry in entries:
         if not entry.name.startswith(name_prefix):
             continue
+        try:
+            is_directory = entry.is_dir()
+        except OSError:
+            continue
+        if not is_directory and entry.suffix.casefold() != ".gguf":
+            continue
         candidate = os.path.join(directory_text, entry.name) if directory_text else entry.name
-        if entry.is_dir():
+        if is_directory:
             candidate += os.sep
         candidates.append(candidate)
     return candidates
