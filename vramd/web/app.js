@@ -79,6 +79,18 @@
   }
 
   function prepareChatContext(messages) {
+    // Incomplete turns remain visible in the transcript but must not be sent
+    // back as model context. Exclude both the unanswered user message and its
+    // incomplete assistant response so the next prompt starts cleanly.
+    const eligibleMessages = messages.filter((item, index) => {
+      if (item.incomplete) return false;
+      const next = messages[index + 1];
+      return !(
+        item.role === "user"
+        && next?.role === "assistant"
+        && next.incomplete
+      );
+    });
     // Character budgeting is deliberately conservative; it is not a tokenizer.
     // Image bytes are accounted separately and never treated as prompt text.
     const maxChars = Math.max(1024, Math.floor(chatContextSize * 1.5));
@@ -86,8 +98,8 @@
     let usedChars = 0;
     let imageCount = 0;
     let imageBytes = 0;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const item = messages[index];
+    for (let index = eligibleMessages.length - 1; index >= 0; index -= 1) {
+      const item = eligibleMessages[index];
       const parts = Array.isArray(item.content) ? item.content : [];
       const images = parts.filter((part) => part?.type === "image_url");
       const nextImageBytes = images.reduce(
@@ -499,7 +511,7 @@
         onEvent("thinking", reasoning);
       }
       if (answer) onToken(answer);
-      return answer;
+      return result;
     }
 
     const headers = {
@@ -1939,9 +1951,12 @@
       contentNode.textContent = content == null ? "" : String(content);
     }
     if (role === "assistant" && interruption) {
-      addText(contentNode, "small",
-        interruption === "cancelled" ? "Generation cancelled" : "Generation interrupted",
-        "chat-interruption");
+      const label = interruption === "cancelled"
+        ? "Generation cancelled"
+        : interruption === "incomplete"
+          ? "No final answer was produced. This conversation is still open."
+          : "Generation interrupted";
+      addText(contentNode, "small", label, "chat-interruption");
     }
     area.scrollTop = area.scrollHeight;
     return {contentNode, markdownNode: markdownNode || contentNode, thinkingNode};
@@ -2074,17 +2089,39 @@
           let content = savedContent;
           let thinking = "";
           let interruption = null;
+          let incomplete = false;
           if (savedContent && typeof savedContent === "object" && !Array.isArray(savedContent)) {
-            content = savedContent.text || savedContent.partial_text || savedContent.error || "";
+            content = savedContent.text || savedContent.partial_text || "";
             thinking = savedContent.reasoning_content || savedContent.thinking || "";
             if (savedContent.status === "failed" || savedContent.status === "cancelled") {
               interruption = savedContent.status;
               if (!content) content = savedContent.status === "cancelled"
                 ? "Generation cancelled." : "Generation failed.";
+            } else if (savedContent.status === "incomplete") {
+              interruption = "incomplete";
+              incomplete = true;
+              if (!content) content = "";
+            } else if (!content && typeof savedContent.error === "string") {
+              content = savedContent.error;
             }
           }
-          messages.push({role: "assistant", content, ...(thinking ? {thinking} : {})});
-          renderedMessages.push({role: "assistant", content, thinking, interruption});
+          if (incomplete && messages.length && messages[messages.length - 1].role === "user") {
+            messages[messages.length - 1].incomplete = true;
+          }
+          messages.push({
+            role: "assistant",
+            content,
+            ...(thinking ? {thinking} : {}),
+            ...(incomplete ? {incomplete: true} : {}),
+          });
+          renderedMessages.push({
+            role: "assistant",
+            content: incomplete && !content
+              ? "No final answer was produced before the context/generation limit. You can continue this conversation."
+              : content,
+            thinking,
+            interruption,
+          });
         }
       }
       if (loadSequence !== conversationLoadSequence) return;
@@ -2927,7 +2964,7 @@
       }
 
       persistentTurnSubmitted = true;
-      await streamChatCompletion({
+      const completion = await streamChatCompletion({
         ...(model ? { model } : {}),
         conversation_id: conversationId,
         client_message_id: clientMessageId,
@@ -2955,14 +2992,40 @@
         area.scrollTop = area.scrollHeight;
       });
 
-      if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(streamedAnswer);
-      if (thinkingContent && streamedThinking) {
-        thinkingContent.parentElement.open = false;
+      const incomplete = completion?.choices?.[0]?.delta?.incomplete === true
+        || completion?.choices?.[0]?.message?.incomplete === true;
+      if (incomplete) {
+        const incompleteNotice = "No final answer was produced before the context/generation limit. This turn is incomplete; the conversation remains open. Send a shorter follow-up or adjust the Thinking budget.";
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(incompleteNotice);
+        else assistantContent.textContent = incompleteNotice;
+        if (thinkingContent && streamedThinking) {
+          thinkingContent.parentElement.open = true;
+        }
+        const incompleteContext = context.messages.map((item, index) => (
+          index === context.messages.length - 1 && item.role === "user"
+            ? {...item, incomplete: true}
+            : item
+        ));
+        chatHistory = [
+          ...incompleteContext,
+          {
+            role: "assistant",
+            content: "",
+            ...(streamedThinking ? {thinking: streamedThinking} : {}),
+            incomplete: true,
+          },
+        ];
+        notice("The turn ended without a final answer. You can continue in this conversation.");
+      } else {
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(streamedAnswer);
+        if (thinkingContent && streamedThinking) {
+          thinkingContent.parentElement.open = false;
+        }
+        chatHistory = [
+          ...context.messages,
+          {role: "assistant", content: streamedAnswer, ...(streamedThinking ? {thinking: streamedThinking} : {})},
+        ];
       }
-      chatHistory = [
-        ...context.messages,
-        {role: "assistant", content: streamedAnswer, ...(streamedThinking ? {thinking: streamedThinking} : {})},
-      ];
       pendingImages = [];
       pendingLibraryDocs = [];
       imageInput.value = "";
