@@ -13,7 +13,7 @@
 ## Current implementation constraints
 
 - Conversations are persisted as ordered messages with stable message IDs and optional scheduler request IDs.
-- SQLite schema version 3 stores branch ancestry and validated per-user-message generation options.
+- SQLite schema version 4 stores branch ancestry and validated per-user-message generation options.
 - User messages can contain managed image attachment references and immutable Library document snapshots. Image attachment records are scoped to a conversation.
 - New conversation turns persist the effective model, max tokens, temperature, top-p, and Thinking state when explicitly supplied. Legacy turns without saved options remain valid.
 - The API already supports durable user-message submission, idempotent client message IDs, request linking, terminal assistant outcomes, and recovery of incomplete/failed turns.
@@ -112,7 +112,7 @@ On 2026-12-08 the user approved non-destructive branching for both Edit and Rege
 Implemented:
 - SQLite schema v3 branch ancestry, fork-operation idempotency, and validated per-user-message generation options.
 - Effective model and sampling/Thinking settings are persisted for both streamed browser chat and non-streamed/API queue turns. Pending branch settings can be updated until the first submission is claimed.
-- Atomic branch creation with fresh message IDs, no inherited scheduler request IDs, eligible-prefix filtering, source/action-bound idempotency, and a branch-scoped client message ID for safe streaming resubmission.
+- Atomic branch creation with fresh message IDs, no inherited scheduler request IDs, eligible-prefix filtering, source/action/payload-bound idempotency, and a branch-scoped client message ID for safe streaming resubmission. Schema v4 stores a SHA-256 fingerprint of the original branch request so reusing an operation ID with changed edited text or generation settings returns HTTP 409 instead of silently replaying a different intent.
 - Managed images are integrity-verified and cloned into independent branch-owned files/records. Staged files are cleaned on transaction failure or duplicate idempotent retry.
 - POST /v1/conversations/{id}/branches supports Edit and Regenerate. The selected user message is copied with a branch-scoped client message ID and cloned attachments. The browser reuses that persisted message through the existing streaming endpoint, so it does not duplicate the prompt or re-upload its images. The optional prefix-only mode remains available to other clients. Regenerate explicitly rejects in-progress or unknown assistant outcomes while allowing persisted completed, failed, cancelled, incomplete and interrupted outcomes to be retried.
 - Browser Edit and Regenerate controls are available on persisted messages. Edit opens the composer with saved attachments preserved; the API merges only replacement text into trusted stored content, then clones images and retains immutable Library snapshots. Regenerate confirms, creates a branch and resubmits the original prompt. Both reuse the persisted branch prompt through the existing streaming endpoint. The source remains untouched, and history/toasts identify branch ancestry.
