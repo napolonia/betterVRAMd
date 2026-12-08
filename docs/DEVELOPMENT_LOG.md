@@ -1618,3 +1618,8 @@ Routine Monitoring polling no longer announces every successful refresh through 
 ## 2026-12-08 — Treat empty chat completions as incomplete turns
 
 Completed chat results with no non-empty answer text are now classified as incomplete, including cases where no Thinking/reasoning text was emitted. This prevents a blank assistant message from being treated as a successful completed turn. The rule is shared by direct and queued persistence, and request-history restoration now retains the unanswered turn as recoverable. Streaming/non-streaming response metadata and the Chat recovery notice describe the missing final answer; the persistent `/turns` path excludes the unanswered exchange from future model context. Added API and Node regression coverage for empty-result persistence, restoration, and same-conversation follow-up. No tests or browser checks were run; collective validation remains pending.
+
+
+## 2026-12-08 — Keep prompt overflow distinct from generation exhaustion
+
+The backend's prompt-fit check already detects when the system prompt and latest user message cannot fit the configured context window after older turns are removed. The API now preserves that specific condition as `context_overflow` for streaming and non-streaming Chat, with guidance to shorten the prompt/reduce attachments or adjust context and max-token settings. Persistent conversation outcomes retain the explanation. This remains distinct from a generation that starts but reaches its limit without producing a final answer, which is stored as an incomplete turn. Added API and shared error-guidance regression coverage. No tests or live model checks were run; collective validation remains pending.
