@@ -2195,11 +2195,13 @@
   }
 
   function setComposerEditMode(enabled) {
+    const branchPromptPending = Boolean(pendingBranchTurn);
+    const attachmentsLocked = enabled || branchPromptPending;
     byId("chat-editing-banner").hidden = !enabled;
     const tools = byId("chat-image-input").closest(".chat-attachment-tools");
-    if (tools) tools.hidden = enabled;
+    if (tools) tools.hidden = attachmentsLocked;
     byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
-      button.disabled = enabled;
+      button.disabled = attachmentsLocked;
     });
     byId("chat-messages").querySelectorAll(
       "button[data-edit-message], button[data-regenerate-message]"
@@ -3718,6 +3720,7 @@
       cancelButton.disabled = false;
       cancelButton.textContent = "Cancel generation";
       byId("chat-messages").removeAttribute("aria-busy");
+      setComposerEditMode(Boolean(editingConversationMessage));
       input.focus();
       void refreshConversationHistory();
       if (persistentTurnSubmitted) void refreshLastTurnMessageActions();
