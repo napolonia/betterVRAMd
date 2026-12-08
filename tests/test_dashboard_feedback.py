@@ -851,4 +851,5 @@ def test_cancelling_edit_restores_pending_branch_prompt_read_only_state():
 
     assert 'byId("chat-input").value = editingConversationMessage.previousDraft;' in function
     assert 'byId("chat-input").readOnly = Boolean(pendingBranchTurn);' in function
+    assert function.count('byId("chat-input").readOnly = Boolean(pendingBranchTurn);') == 1
     assert "setComposerEditMode(false);" in function
