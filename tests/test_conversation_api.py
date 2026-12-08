@@ -307,6 +307,38 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
     assert manager.conversation_database.get_conversation(source_id) == original_before
 
 
+def test_regenerate_branch_rejects_nonterminal_assistant_outcome(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    source_id = created["data"]["id"]
+    selected = manager.conversation_database.append_message(
+        source_id, "user", "Still generating"
+    )
+    manager.conversation_database.append_message(
+        source_id,
+        "assistant",
+        {"status": "running", "partial_text": "Not finished"},
+        request_id=123,
+    )
+    original_before = manager.conversation_database.get_conversation(source_id)
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{source_id}/branches",
+        method="POST",
+        payload={
+            "operation": "regenerate",
+            "message_id": selected["id"],
+            "operation_id": "regenerate-running-001",
+        },
+    )
+
+    assert status == 409
+    assert "terminal outcome" in response["error"]["message"]
+    assert manager.conversation_database.get_conversation(source_id) == original_before
+    assert manager.conversation_database.list_conversations()["total"] == 1
+
+
 def test_failed_branch_creation_cleans_staged_image_clones(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
