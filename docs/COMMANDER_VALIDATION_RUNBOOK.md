@@ -681,3 +681,13 @@ Append a dated entry after each test block. Keep concise summaries here and deta
   - `test-cuda-vmm-fault`: passed.
 - This is a consolidated rerun of the model transaction, CUDA VMM behavior and CUDA VMM fault tests against the existing build tree. No source or build changes were made.
 - Result: **PASS for the targeted VMM CTest group**. P5 remains partial because these tests do not instrument representative inference temporary allocations to prove their use of the legacy pool.
+
+
+### Session 23 — P4 explicit full-GPU placement rejection
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `dfac81cf56f78bccdc9e8a4a3bf0a70f967c126d`.
+- Command: `.venv/bin/python -m vramd model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --estimate --gpu max --json`.
+- Result: command rejected the explicit full-GPU placement and exited 1 with: llama.cpp no-allocation estimate exceeds effective resource budget (**RAM 543.00/3584.00 MiB, VRAM 4059.00/3462.09 MiB**).
+- Follow-up `.venv/bin/python -m vramd status --json` confirmed no active model, worker not running/tracked, model state unloaded, zero retained models, empty queue, and no last error. Manager start/stop was clean.
+- No model allocation or inference occurred. No source/test/config/build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
+- Interpretation: **PASS for fail-closed explicit placement rejection before load**. This supports P4 admission preflight behavior, but does not close the live measured-admission discrepancy: the automatic 24/33 estimate was 3438 MiB while Session 7's actual MTMD initialization reached 3771.92 MiB device-wide.
