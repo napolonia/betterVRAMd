@@ -515,7 +515,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 | P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
 | P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
 | P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; all 4 deterministic recovery/cleanup tests passed after test-only fixture correction | Measured-admission peak discrepancy remains; full lifecycle module has 4 unrelated stale fixture/assertion failures |
-| P5 — CUDA temporary pool | PARTIAL PASS | Build flags confirmed; `test-cuda-vmm` and `test-cuda-vmm-fault` passed; live model-weight SLEEP/WAKE passed on same binary | No allocator-level proof that ordinary temporary allocations use the legacy pool |
+| P5 — CUDA temporary pool | PARTIAL PASS | Build flags confirmed; `test-cuda-vmm`, `test-cuda-vmm-fault`, and `test-model-vmm-transaction` passed; live model-weight SLEEP/WAKE passed on same binary | No allocator-level proof that ordinary temporary allocations use the legacy pool |
 | P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
 | P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
 
@@ -660,3 +660,12 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Follow-up `.venv/bin/python -m vramd status --json` confirmed 2 registered models, no active model, worker not running/tracked, model state unloaded, zero retained models, empty queue, and no last error. The manager started and stopped cleanly.
 - No model weights were loaded and no inference was sent. No source/test/config/build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
 - Interpretation: **PASS for the estimate-only CLI/no-load behavior and multimodal no-allocation measurement integration**. This repeats the 3438 MiB estimate against 3462.09 MiB available but does not close the Session 7 runtime discrepancy, where actual device-wide use reached 3771.92 MiB during MTMD initialization.
+
+
+### Session 21 — llama.cpp model VMM transaction regression
+
+- Device: Commander `HRamosPC`; test tree: `~/llama.cpp/build-cuda`.
+- Confirmed CTest discovery of `test-model-vmm-transaction` (test #73).
+- Command: `ctest --test-dir ~/llama.cpp/build-cuda --output-on-failure -R 'test-model-vmm-transaction$'`.
+- Result: **1/1 passed** in 0.02s (CTest total 0.04s).
+- No source or build changes were made. This adds transaction-level VMM regression evidence but does not validate allocator selection for ordinary temporary allocations; P5 remains partial.
