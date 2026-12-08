@@ -1613,3 +1613,8 @@ Corrected the Monitoring request usage line so a missing prompt or completion to
 ## 2026-12-08 — Monitoring polling announcement refinement
 
 Routine Monitoring polling no longer announces every successful refresh through the live status region. Explicit manual refresh still announces its busy and completion states; background polling announces failure/recovery transitions, and identical repeated failures do not retrigger the live region. This reduces assistive-technology noise while retaining operational feedback. Added focused regression coverage. No tests or browser checks were run; collective validation remains pending.
+
+
+## 2026-12-08 — Treat empty chat completions as incomplete turns
+
+Completed chat results with no non-empty answer text are now classified as incomplete, including cases where no Thinking/reasoning text was emitted. This prevents a blank assistant message from being treated as a successful completed turn. The rule is shared by direct and queued persistence, and request-history restoration now retains the unanswered turn as recoverable. Streaming/non-streaming response metadata and the Chat recovery notice describe the missing final answer; the persistent `/turns` path excludes the unanswered exchange from future model context. Added API and Node regression coverage for empty-result persistence, restoration, and same-conversation follow-up. No tests or browser checks were run; collective validation remains pending.
