@@ -250,12 +250,12 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             user_text = message
             if pending_documents:
                 document_blocks = [
-                    f"--- Attached document: {item['filename']} ---\\n"
-                    f"{item['content_text']}\\n"
+                    f"--- Attached document: {item['filename']} ---\n"
+                    f"{item['content_text']}\n"
                     f"--- End attached document: {item['filename']} ---"
                     for item in pending_documents
                 ]
-                user_text += "\\n\\n" + "\\n\\n".join(document_blocks)
+                user_text += "\n\n" + "\n\n".join(document_blocks)
 
             user_content: object = user_text
             if pending_images:
