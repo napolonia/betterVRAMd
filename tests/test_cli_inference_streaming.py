@@ -273,7 +273,7 @@ def test_cli_chat_attaches_local_text_file_to_next_turn_and_history(
     tmp_path, monkeypatch, capsys
 ):
     document = tmp_path / "project notes.md"
-    document.write_text("# Project notes\\nKeep the VMM lifecycle manager-owned.", encoding="utf-8")
+    document.write_text("# Project notes\nKeep the VMM lifecycle manager-owned.", encoding="utf-8")
     app = StreamingApp()
     args = Namespace(model=None, predict=16, force=False, debug=False)
     inputs = iter([
