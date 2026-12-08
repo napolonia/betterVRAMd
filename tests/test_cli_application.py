@@ -25,3 +25,53 @@ def test_version_command_emits_clean_json_when_requested(monkeypatch, capsys):
     captured = capsys.readouterr()
     assert json.loads(captured.out) == {"version": "9.8.7"}
     assert captured.err == ""
+
+
+
+def _leaf_parsers(parser):
+    import argparse
+
+    children = [
+        child
+        for action in parser._actions
+        if isinstance(action, argparse._SubParsersAction)
+        for child in action.choices.values()
+    ]
+    if not children:
+        yield parser
+        return
+    for child in children:
+        yield from _leaf_parsers(child)
+
+
+def test_every_leaf_command_has_consistent_terminal_options():
+    parser = create_parser()
+
+    for leaf in _leaf_parsers(parser):
+        options = leaf._option_string_actions
+        assert "--debug" in options, leaf.prog
+        assert "--no-debug" in options, leaf.prog
+        assert "--no-color" in options, leaf.prog
+        assert "--quiet" in options, leaf.prog
+
+
+def test_model_load_help_documents_estimate_and_worker_options(capsys):
+    from vramd.cli.main import main
+
+    assert main(["model", "load", "--help"]) == 0
+    output = capsys.readouterr().out
+
+    for option in ("--estimate", "--gpu", "--context", "--parallel", "--threads"):
+        assert option in output
+    assert "without loading or waking" in output
+
+
+def test_run_help_explains_required_quoted_prompt(capsys):
+    from vramd.cli.main import main
+
+    assert main(["run", "--help"]) == 0
+    output = capsys.readouterr().out
+
+    assert "PROMPT" in output
+    assert "positional and required" in output
+    assert "Quote it when it contains spaces" in output
