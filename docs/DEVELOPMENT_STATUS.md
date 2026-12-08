@@ -746,8 +746,9 @@ The first source implementation slice for Priority 0 has been added. **It has no
 - Added inference configuration fields:
   - `reasoning_budget_tokens = 256`: maximum reasoning tokens before the model should transition to its final-answer phase.
   - `reasoning_answer_reserve_tokens = 128`: minimum portion of the request's generation allowance reserved for the final answer.
+  - `reasoning_transition_reserve_tokens = 8`: margin for the forced end-marker/transition sequence.
 - Both fields are in the Inference configuration group, runtime-editable, and persistable through the existing configuration mechanism.
-- Added a pure budget calculation. For each chat request, the effective cap is `min(configured_reasoning_cap, max_tokens - answer_reserve)`, clamped to zero. The calculation never increases `max_tokens`.
+- Added a pure budget calculation. For each chat request, the effective cap is `min(configured_reasoning_cap, max_tokens - answer_reserve - transition_reserve)`, clamped to zero. The calculation never increases `max_tokens`.
 - The scheduler request retains the calculated budget, including through request retry snapshots.
 - The manager forwards the budget only for chat requests with a supported reasoning channel and when Thinking is not explicitly disabled.
 - The llama.cpp backend includes `reasoning_budget_tokens` in native and multimodal chat-completion payloads.
@@ -777,4 +778,4 @@ The first source implementation slice for Priority 0 has been added. **It has no
 4. Verify the supported model templates expose reasoning end tags and that forced transition produces a final answer while staying within the original total `max_tokens`.
 5. Run the new and related regression tests, then perform browser acceptance. Reserve model/GPU acceptance for an explicitly authorized idle-GPU session.
 
-Defaults of 256 reasoning tokens and 128 answer-reserve tokens are initial policy values, not model- or hardware-validated optima. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) for the implementation reference and acceptance plan.
+Defaults of 256 reasoning tokens, 128 answer-reserve tokens, and an 8-token transition reserve are initial policy values, not model- or hardware-validated optima. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) for the implementation reference and acceptance plan.
