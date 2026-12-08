@@ -400,6 +400,26 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Interpretation: the focused estimator/measured-admission regression group now passes after the fixture-only correction. This is source-level regression evidence, not proof of actual measured-memory admission behavior on the GTX 1050 or of MTMD failure recovery.
 - Next action: plan a separate bounded P4 live measured-memory admission runtime test. Keep MTMD/projector reconstruction failure and recovery/quarantine as a subsequent separate objective.
 
+### Session 7 — P4 live measured-memory admission runtime test
+
+- Date: 2026-12-08.
+- Device: Desktop Commander `HRamosPC`, app 0.3.5. The first `model inspect` command caused sustained CPU use; attempting to retrieve its process output exceeded Desktop Commander's 10 MiB ReadBuffer limit, caused a JSON parse error and closed its stdio transport. Commander was restarted/reconnected. No application or GPU load was active during that interruption. Subsequent output was kept small or redirected to files.
+- Repository: `~/projects/betterVRAMd`; branch `vmm-sleep-wake`; after `git pull --ff-only origin vmm-sleep-wake`, HEAD and origin matched at documentation commit `3d1aab1421bde20aab19ee689030aca2762e6acb`. The source code under test is the measured-admission implementation plus fixture fix at `a55b6b9e5ccc4fb4efe1d42a6322521fc7dcd7ae`; later commits in this session were documentation-only.
+- Worktree: only the pre-existing user modification to `config/default.toml` remained. It sets `gpu.max_vram_mb=4000`, `automatic_budget=false`, `minimum_free_vram_mb=0`, and `api.enabled=true`. It was not changed.
+- Hardware / baseline: NVIDIA GeForce GTX 1050, 4096 MiB. Before estimate/load, `nvidia-smi` reported 17 MiB used / 3991 MiB free; betterVRAMd's resource budget reported 3990.63 MiB available and **3478.63 MiB allocatable** after its 512 MiB VRAM runtime reserve. No model or worker was active. Registered target: Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M with matching BF16 mmproj.
+- Commands:
+  - `.venv/bin/python -m vramd resource budget --json`
+  - `.venv/bin/python -m vramd resource estimate Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --json`
+  - `.venv/bin/python -m vramd model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --quiet --json` (stdout/stderr captured in `/tmp/bettervramd-p4-session7-load.log`; llama.cpp output in `~/.local/share/vramd/logs/llama-server.log`)
+  - Follow-up `.venv/bin/python -m vramd status`, `nvidia-smi --query-gpu=memory.used,memory.free,utilization.gpu --format=csv,noheader`, and bounded process/log inspection.
+- Estimate result: PASS for measured-placement selection. The primary estimate's 33/33 GPU-layer placement was rejected by llama.cpp's no-allocation measurement at **4059 MiB VRAM**. Automatic admission selected **24/33 layers**. The resulting llama.cpp estimate reported **1168 MiB RAM and 3438 MiB VRAM**, with the BF16 projector included at **867 MiB estimated VRAM**. Estimated VRAM was 40.63 MiB below the 3478.63 MiB allocatable budget. The helper used `--device CUDA0`, `--threads 4`, context 2048 and parallel 1.
+- Live load result: the CLI returned JSON `{"loaded_model":"Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M","state":"ready"}`. llama.cpp logs confirmed main-model/context creation, MTMD initialization completion, projector loaded, private worker IPC ready, and worker readiness (PID 11606). At `load-after-mtmd-initialization`, device-wide VRAM was **3771.92 MiB used / 323.95 MiB free**. This is approximately **293.29 MiB above** betterVRAMd's 3478.63 MiB allocatable budget, despite fitting physically in the 4096 MiB device. These are device-wide observations, not allocation-level attribution.
+- Additional observation: llama.cpp logged `failed to fit params to free device memory: n_gpu_layers already set by user to 24, abort`, but continued loading and reported the worker ready. This warning did not abort the load; it should be investigated as part of admission/fit semantics.
+- Cleanup: the one-shot `model load` CLI manager exited after returning ready and stopped the owned worker normally. Follow-up status showed no active/tracked worker and `nvidia-smi` returned to 66 MiB used / 3942 MiB free. No force-kill or config change was made.
+- Result: **PARTIAL / P4 ADMISSION NOT ACCEPTED**. The measured helper correctly rejected 33 layers and reduced to 24, and the actual model/projector load reached ready. However, actual peak device-wide use exceeded the configured allocatable budget by about 293 MiB, leaving only about 324 MiB physical free. The estimate is therefore not yet conservative enough relative to the 512 MiB runtime reserve. Do not mark live admission as passed.
+- Scope limits: no inference request was sent during this session; no full Python/Node suite or compileall was run; no retained-worker WAKE revalidation, MTMD reconstruction-failure injection, quarantine, or cleanup-failure test was performed.
+- Stop condition: stop after this one P4 admission objective. The next step is to analyze the estimate-versus-actual peak discrepancy and determine a safe validation scenario; any code change requires explicit user authorization. Keep deterministic MTMD failure/quarantine as a separate later test objective.
+
 ### Session 5 — Priority 6 design gate
 - Date/time:
 - Decisions captured:
@@ -415,7 +435,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 | P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
 | P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
 | P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
-| P4 — Multimodal recovery | BLOCKED | Fresh load and repeated MTMD SLEEP/WAKE image inference passed | Measured-admission fix untested; deterministic failure/quarantine not injected |
+| P4 — Multimodal recovery | BLOCKED | 19 focused tests pass; live 24/33-layer admission reached worker-ready state | Actual peak exceeded configured allocatable budget by ~293 MiB; MTMD failure/quarantine not injected |
 | P5 — CUDA temporary pool | NOT RUN | | Intended build flags not confirmed |
 | P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
 | P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
