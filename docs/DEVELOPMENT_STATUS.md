@@ -1034,3 +1034,8 @@ Conversation-history list refreshes now reject stale overlapping responses and e
 ## 2026-12-08 focused dashboard validation
 
 The user-run `tests/test_dashboard_feedback.py` suite passed **43 tests in 0.60s** after correcting the two stale assertions for incomplete-chat classification and unavailable token usage. Two subsequent conversation-refresh race guards and their regression tests have since been added and are not included in that 43-test result; validate them in the next collective run.
+
+
+## SSE parser line-ending compatibility
+
+The browser stream consumer now handles all EventSource line-ending forms (LF, CRLF and CR), including CRLF split across arbitrary network chunks and the response-text fallback. Focused Node regression tests cover CR-only framing in both paths. Source implementation and tests are committed; validation remains pending.
