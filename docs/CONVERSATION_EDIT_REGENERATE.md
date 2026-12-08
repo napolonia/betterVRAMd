@@ -107,4 +107,20 @@ A schema migration is required before implementation:
 
 On 2026-12-08 the user approved non-destructive branching for both Edit and Regenerate. The original conversation and its later turns remain intact. Each operation creates a separate conversation, and a failed operation must leave the original and the currently active conversation untouched.
 
-Implemented so far: SQLite schema version 3; validated generation-options persistence; atomic database branch creation with source ancestry and operation-ID idempotency; eligible-prefix copying using incomplete/failed-turn recovery rules; independent managed-image staging, integrity verification, and conversation-scoped metadata cloning; and `POST /v1/conversations/{id}/branches` for Edit and Regenerate. Regression tests cover database branching, idempotency, recovery filtering, API branching, and image cloning. Browser Edit/Regenerate controls, confirmation, attachment-preserving composer integration, and branch switching remain outstanding. Tests have been authored but not executed.
+## Implementation status
+
+Implemented:
+- SQLite schema v3 branch ancestry, fork-operation idempotency, and validated per-user-message generation options.
+- Effective model and sampling/Thinking settings are persisted for both streamed browser chat and non-streamed/API queue turns.
+- Atomic branch creation with fresh message IDs, no inherited scheduler request IDs, eligible-prefix filtering, and source/action-bound idempotency.
+- Managed images are integrity-verified and cloned into independent branch-owned files/records. Staged files are cleaned on transaction failure or duplicate idempotent retry.
+- POST /v1/conversations/{id}/branches supports Edit and Regenerate. The default copies the selected user message; the browser uses prefix-only mode and submits the edited/original prompt as the next turn.
+- Browser Edit and Regenerate controls are available on persisted messages. Edit opens the composer with saved attachments preserved; submit creates a separate branch and sends the corrected prompt. Regenerate confirms, creates a branch and resubmits the original prompt. The source remains untouched, and history identifies branch ancestry.
+- Legacy turns without saved generation settings explicitly use current defaults.
+
+Remaining:
+- Execute Python and Node regression suites and inspect any failures.
+- Run browser acceptance for editing, regeneration, attachment preservation, failure recovery, keyboard operation, and switching only after successful branch creation.
+- Verify cleanup under forced filesystem/database failures and test restart persistence on the local application.
+
+Tests have been authored but not executed. No live model or GPU testing is required for this feature.
