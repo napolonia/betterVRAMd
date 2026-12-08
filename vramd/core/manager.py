@@ -424,6 +424,7 @@ class VRAMdManager:
                 gpu=effective_gpu,
                 context_size=effective_context_size,
                 parallel_requests=effective_parallel_requests,
+                threads=effective_threads,
             )
             result = self.memory_estimator.to_dict(estimate)
             result["worker_options"] = {
