@@ -122,6 +122,9 @@ td .muted { display: block; font-weight: 400; font-size: 10px; margin-top: 3px; 
 .chat-copy-button { display: inline-grid; place-items: center; min-width: 27px; min-height: 25px; padding: 2px 6px; margin: 0 0 0 auto; border: 1px solid #3a4859; border-radius: 6px; color: #aebdce; background: rgba(8,13,20,.42); font-size: 15px; line-height: 1; cursor: pointer; }
 .chat-copy-button:hover:not(:disabled), .chat-copy-button:focus-visible { color: var(--text); border-color: var(--accent); }
 .chat-copy-button:disabled { opacity: .38; cursor: not-allowed; }
+.chat-message-action { border: 1px solid #3a4859; border-radius: 6px; padding: 3px 8px; color: #aebdce; background: rgba(8,13,20,.42); font: inherit; font-size: 10px; cursor: pointer; }
+.chat-message-action:hover, .chat-message-action:focus-visible { color: var(--text); border-color: var(--accent); }
+.chat-message-action:disabled { opacity: .38; cursor: not-allowed; }
 .chat-message-text-part { white-space: pre-wrap; overflow-wrap: anywhere; }
 .requests-list { display: grid; gap: 8px; max-height: 510px; overflow-y: auto; }
 .request-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px; border: 1px solid #293645; border-radius: 10px; background: #0d131b; }
