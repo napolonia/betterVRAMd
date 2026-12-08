@@ -912,6 +912,8 @@ def test_chat_and_model_lifecycle_actions_are_serialized():
     model_end = app.index('\n  byId("model-details").addEventListener', model_start)
     model_actions = app[model_start:model_end]
     assert "if (branchCreationInProgress)" in model_actions
+    assert 'const changesModelState = ["load", "unload", "remove", "projector"].includes(action);' in model_actions
+    assert "if (changesModelState) modelStateChangeInProgress = false;" in model_actions
 
     recovery_start = app.index('byId("recover-worker").addEventListener("click"')
     recovery_end = app.index('\n  byId("topbar-unload").addEventListener', recovery_start)
