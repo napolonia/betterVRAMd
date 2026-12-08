@@ -978,6 +978,7 @@
     );
     const capabilities = modelCapabilitiesByName.get(selectedName);
     const hasReasoningChannel = capabilities?.supports_reasoning_channel === true;
+    const hasReasoningBudget = capabilities?.supports_reasoning_budget === true;
     const supported = hasReasoningChannel
       && capabilities?.supports_thinking_toggle === true;
     const wrap = byId("chat-thinking-wrap");
@@ -1010,9 +1011,13 @@
         : "When this template emits reasoning, ";
       note.textContent = effectiveBudget === null
         ? "Enter a valid Max tokens value to calculate the current Thinking budget."
-        : policyPrefix + "the current Thinking budget is up to " + effectiveBudget
-          + " tokens, preserving at least " + Math.min(maxTokens, answerReserve)
-          + " tokens for the final answer. Enforcement requires template reasoning end markers.";
+        : !hasReasoningBudget
+          ? "The configured Thinking budget would be " + effectiveBudget
+            + " tokens with at least " + Math.min(maxTokens, answerReserve)
+            + " tokens reserved for the answer, but this server/template has not confirmed usable reasoning end markers. The budget will not be enforced."
+          : policyPrefix + "the current Thinking budget is up to " + effectiveBudget
+            + " tokens, preserving at least " + Math.min(maxTokens, answerReserve)
+            + " tokens for the final answer. The active template exposes reasoning end markers for enforcement.";
     } else {
       note.textContent = "This model/template does not expose a separate reasoning channel, so a separate Thinking budget cannot be applied.";
     }
