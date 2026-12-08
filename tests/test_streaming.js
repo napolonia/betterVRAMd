@@ -70,6 +70,32 @@ test("SSE parser handles chunking, error events, missing DONE, and HTTP errors",
   await testHTTPErrorUsesAPIErrorEnvelope();
 });
 
+test("consumeSSE accepts CR-only separators across arbitrary stream chunks", async () => {
+  const wire = [
+    'data: {"choices":[{"delta":{"content":"first"}}]}\\r\\r',
+    'data: {"choices":[{"delta":{"content":"second"}}]}\\r\\r',
+    "data: [DONE]\\r\\r",
+  ].join("");
+  const chunks = [];
+  for (let index = 0; index < wire.length; index += 5) {
+    chunks.push(wire.slice(index, index + 5));
+  }
+  const tokens = [];
+  await consumeSSE(responseFromChunks(chunks), token => tokens.push(token));
+  assert.deepEqual(tokens, ["first", "second"]);
+});
+
+test("consumeSSE accepts CR-only separators without a readable stream", async () => {
+  const body = [
+    'data: {"choices":[{"delta":{"content":"fallback"}}]}\\r\\r',
+    "data: [DONE]\\r\\r",
+  ].join("");
+  const response = { ok: true, body: null, text: async () => body };
+  const tokens = [];
+  await consumeSSE(response, token => tokens.push(token));
+  assert.deepEqual(tokens, ["fallback"]);
+});
+
 
 
 
