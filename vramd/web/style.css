@@ -219,6 +219,13 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .worker-detail { color: #b8c8dc; }
 .models-panel td { vertical-align: top; }
 .models-panel td .actions { min-width: 190px; }
+.model-load-advanced { flex: 1 0 100%; min-width: 190px; margin-top: 2px; }
+.model-load-advanced summary { color: #aab8c8; font-size: 10px; cursor: pointer; user-select: none; }
+.model-load-advanced[open] { padding: 7px; border: 1px solid #354354; border-radius: 8px; background: #111923; }
+.model-load-advanced-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+.model-load-advanced-fields label { display: grid; gap: 4px; color: var(--muted); font-size: 9px; font-weight: 500; }
+.model-load-advanced-fields input, .model-load-advanced-fields select { box-sizing: border-box; width: 100%; min-width: 0; padding: 6px; font-size: 10px; }
+.model-load-advanced-fields label[hidden] { display: none; }
 @media (max-width: 850px) {
   .models-panel table { min-width: 900px; }
 }
