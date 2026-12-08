@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-08
 
-**Latest collective regression run (2026-12-08, Commander):** **882 Python tests passed** and **43 Node tests passed** across the request-history/streaming/Markdown and chat-context/composer/message-actions suites. Python `compileall`, CLI root/model/resource help, and configuration validation also passed. This run included the reasoning-capability registry correction, but **predates the subsequent llama.cpp measured-memory admission changes** and therefore does not validate those changes. The earlier 875-pass/3-failure run and its three focused assertion corrections are retained below as history. Browser, full TTY, and the new resource-admission behavior remain pending. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md) for the dated acceptance record.  
+**Latest collective regression run (2026-12-08, Commander):** **882 Python tests passed** and **43 Node tests passed** across the request-history/streaming/Markdown and chat-context/composer/message-actions suites. Python `compileall`, CLI root/model/resource help, and configuration validation also passed. This run included the reasoning-capability registry correction, but predates the measured-memory admission implementation and its subsequent source-review corrections. The new measured-admission regression tests have been authored but **have not been run**. The earlier 875-pass/3-failure run and its three focused assertion corrections are retained below as history. Browser, full TTY, and P4 resource-admission behavior remain pending. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md) for the dated acceptance record.  
 **betterVRAMd evidence baseline:** earlier user-verified checkpoints remain recorded below (including 6dc47f8 and 0957b5a). The branch has since advanced through the chat-first WebUI, Queue workspace, API hardening, SQLite conversation storage, managed attachments, conversation CRUD/message/text-turn routes, and startup reconciliation. On 2026-12-06, the user validated the API server + conversation API + managed attachment suites after HTTP attachment transport and multimodal turn submission: **155 passed in 73.30s**; Python compileall passed. The wider conversation/database/attachment/API/queue/API-server suite had previously passed **176 tests in 70.78s**, and configuration validation passed.
 **llama.cpp source baseline reviewed:** c3cbdee (branch bettervramd-vmm; llama-server and test-server-component build verified, 1/1 test passed)
 
@@ -20,6 +20,14 @@ This document is the current status source. A feature is not considered verified
 ## GPU budget overcommit
 
 The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off by default. When enabled and GPU telemetry is present, model placement may exceed betterVRAMd's effective VRAM budget, including the configured VRAM cap and free-memory reserves. RAM admission and KV/recurrent-state estimation safeguards remain enforced. The reported estimate and effective budget are not falsified; the estimate carries a warning that CUDA allocation may fail if physical free VRAM is insufficient. Source and regression coverage are implemented, but this change has not been tested, browser-accepted or exercised on hardware.
+
+## Measured-memory admission (Priority 4)
+
+The measured-admission source has been reviewed against the current worker launch path. Automatic GPU-layer reduction uses a copied `ResourceBudget` and restores the original allocatable RAM/VRAM limits in a successful returned estimate; a regression test now covers this invariant. Relative `llama-fit-params` paths are anchored to the configured project root rather than the process working directory, and missing configuration no longer resolves to the current directory. The helper invocation now includes the configured CUDA device index.
+
+Context size and parallel slots were already shared between estimation and worker launch; thread overrides were not. Effective threads now flow through manager estimates, lifecycle admission, load/reload, and retained-worker WAKE revalidation. WAKE still requires the fresh estimate to be feasible at exactly the retained GPU-layer count. The optional `llama_cpp` field remains last in `ModelMemoryEstimate`, preserving the existing positional constructor shape.
+
+Regression coverage was added/updated in `tests/test_llama_estimator.py` and `tests/test_measured_memory_admission.py`. These tests are **authored, not executed**. No new compile, automated-suite, live-model, or hardware result is claimed. P4 remains blocked pending the bounded validation checkpoint in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
 
 ## Chat follow-up and reasoning completion safety
 
