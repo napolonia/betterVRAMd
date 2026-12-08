@@ -253,7 +253,10 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     backend.generate.side_effect = [object(), object()]
 
     worker = WorkerProcess.__new__(WorkerProcess)
-    worker.config = None
+    worker.config = SimpleNamespace(
+        shutdown_timeout_seconds=0.1,
+        force_termination=False,
+    )
     worker._process = Mock()
     worker._process.poll.return_value = None
     worker._backend = backend
