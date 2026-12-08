@@ -853,3 +853,25 @@ def test_cancelling_edit_restores_pending_branch_prompt_read_only_state():
     assert 'byId("chat-input").readOnly = Boolean(pendingBranchTurn);' in function
     assert function.count('byId("chat-input").readOnly = Boolean(pendingBranchTurn);') == 1
     assert "setComposerEditMode(false);" in function
+
+
+def test_conversation_history_mutations_are_blocked_during_branch_creation():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    start = app.index(
+        'byId("conversation-history").addEventListener("click", async (event) => {'
+    )
+    end = app.index(
+        '\n  byId("chat-messages").addEventListener("click"', start
+    )
+    handler = app[start:end]
+
+    guard = handler.index("if (branchCreationInProgress)")
+    rename = handler.index('button[data-rename-conversation]')
+    remove = handler.index('button[data-delete-conversation]')
+    api_mutation = handler.index('method: "PATCH"')
+    api_delete = handler.index('method: "DELETE"')
+    assert guard < rename < api_mutation
+    assert guard < remove < api_delete
+    assert "Wait for the conversation branch operation to finish" in handler
