@@ -1756,6 +1756,106 @@ class BetterVRAMdAPI:
                     except (ValueError, TypeError) as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     return {"data": conversation}
+                if path.startswith("/v1/conversations/") and path.endswith("/branches"):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/branches")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    operation = payload.get("operation")
+                    source_message_id = payload.get("message_id")
+                    operation_id = payload.get("operation_id")
+                    if operation not in {"edit", "regenerate"}:
+                        raise ApiRequestError(400, "'operation' must be 'edit' or 'regenerate'.")
+                    if not isinstance(source_message_id, str) or not source_message_id.strip():
+                        raise ApiRequestError(400, "'message_id' must be a non-empty string.")
+                    if (
+                        not isinstance(operation_id, str)
+                        or not operation_id.strip()
+                        or len(operation_id) > 128
+                    ):
+                        raise ApiRequestError(400, "'operation_id' must contain 1 to 128 characters.")
+                    if operation == "edit":
+                        replacement_content = payload.get("content")
+                        if not isinstance(replacement_content, str) and not (
+                            isinstance(replacement_content, list) and replacement_content
+                        ):
+                            raise ApiRequestError(400, "Edited 'content' must be non-empty text or content parts.")
+                        if isinstance(replacement_content, str) and not replacement_content.strip():
+                            raise ApiRequestError(400, "Edited 'content' cannot be empty.")
+                    else:
+                        if "content" in payload:
+                            raise ApiRequestError(400, "Regenerate does not accept replacement content.")
+                        replacement_content = None
+                    if set(payload) - {"operation", "message_id", "operation_id", "content"}:
+                        raise ApiRequestError(400, "Branch request contains unsupported fields.")
+
+                    database = owner.manager.conversation_database
+                    attachment_store = owner.manager.attachment_store
+                    staged = []
+                    try:
+                        source = database.get_conversation(conversation_id)
+                        target = next(
+                            (
+                                message for message in source["messages"]
+                                if message["id"] == source_message_id
+                            ),
+                            None,
+                        )
+                        if target is None or target["role"] != "user":
+                            raise ApiRequestError(404, "Source user message not found.")
+                        branch_target_content = (
+                            replacement_content if operation == "edit"
+                            else target["content"]
+                        )
+                        prefix = database._eligible_branch_prefix(
+                            source["messages"], target["position"]
+                        )
+                        branch_messages = [
+                            *prefix,
+                            {**target, "content": branch_target_content},
+                        ]
+                        image_state = {"count": 0, "total_bytes": 0}
+                        document_state = {"count": 0, "total_bytes": 0}
+                        for message in branch_messages:
+                            if message["role"] == "user":
+                                _conversation_content_for_inference(
+                                    message["content"],
+                                    conversation_id=conversation_id,
+                                    attachment_store=attachment_store,
+                                    image_state=image_state,
+                                    library_store=getattr(owner.manager, "library_store", None),
+                                    document_state=document_state,
+                                    allow_library_snapshots=True,
+                                )
+                        attachment_ids = set()
+                        for message in branch_messages:
+                            attachment_ids.update(database._attachment_ids(message["content"]))
+                        staged = attachment_store.stage_clones(attachment_ids)
+                        branch = database.create_conversation_branch(
+                            conversation_id,
+                            source_message_id,
+                            operation=operation,
+                            operation_id=operation_id,
+                            replacement_content=replacement_content,
+                            cloned_attachments=staged,
+                        )
+                        if branch.get("duplicate"):
+                            attachment_store.discard_staged_clones(staged)
+                        return {"data": branch}
+                    except ApiRequestError:
+                        attachment_store.discard_staged_clones(staged)
+                        raise
+                    except ConversationNotFoundError as exc:
+                        attachment_store.discard_staged_clones(staged)
+                        raise ApiRequestError(404, str(exc)) from exc
+                    except (ValueError, TypeError) as exc:
+                        attachment_store.discard_staged_clones(staged)
+                        raise ApiRequestError(400, str(exc)) from exc
+                    except (AttachmentStoreError, OSError) as exc:
+                        attachment_store.discard_staged_clones(staged)
+                        logger.exception("Conversation branch attachment staging failed")
+                        raise ApiRequestError(500, "Unable to preserve conversation attachments.") from exc
                 if path.startswith("/v1/conversations/") and path.endswith("/turns"):
                     conversation_id = unquote(
                         path[len("/v1/conversations/"):-len("/turns")].rstrip("/")
