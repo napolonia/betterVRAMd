@@ -1,6 +1,8 @@
 # Development status
 
-**Snapshot:** 2026-12-08  
+**Snapshot:** 2026-12-08
+
+**Latest collective Python validation:** user-run full suite passed **859 tests in 111.95s** on 2026-12-08. This confirms the current branch's Python regression suite; browser/TTY and hardware acceptance remain separate.  
 **betterVRAMd evidence baseline:** earlier user-verified checkpoints remain recorded below (including 6dc47f8 and 0957b5a). The branch has since advanced through the chat-first WebUI, Queue workspace, API hardening, SQLite conversation storage, managed attachments, conversation CRUD/message/text-turn routes, and startup reconciliation. On 2026-12-06, the user validated the API server + conversation API + managed attachment suites after HTTP attachment transport and multimodal turn submission: **155 passed in 73.30s**; Python compileall passed. The wider conversation/database/attachment/API/queue/API-server suite had previously passed **176 tests in 70.78s**, and configuration validation passed.
 **llama.cpp source baseline reviewed:** c3cbdee (branch bettervramd-vmm; llama-server and test-server-component build verified, 1/1 test passed)
 
