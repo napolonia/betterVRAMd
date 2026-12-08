@@ -1001,9 +1001,12 @@
       const answerReserve = Math.max(
         1, number(latestConfig?.reasoning_answer_reserve_tokens ?? 128)
       );
-      note.textContent = "Configured Thinking policy: up to " + reasoningBudget
-        + " reasoning tokens, preserving at least " + answerReserve
-        + " tokens for the final answer. The effective cap is reduced when Max tokens is smaller; enforcement requires template reasoning end markers.";
+      const policyPrefix = supported
+        ? (toggle.checked ? "Thinking is enabled. " : "When Thinking is enabled, ")
+        : "When this template emits reasoning, ";
+      note.textContent = policyPrefix + "the configured policy allows up to "
+        + reasoningBudget + " reasoning tokens and preserves at least "
+        + answerReserve + " tokens for the final answer. The effective cap is reduced when Max tokens is smaller; enforcement requires template reasoning end markers.";
     } else {
       note.textContent = "This model/template does not expose a separate reasoning channel, so a separate Thinking budget cannot be applied.";
     }
