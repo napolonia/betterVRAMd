@@ -508,6 +508,28 @@ def test_conversation_restore_is_atomic_and_ignores_stale_loads():
 
 
 
+def test_saved_branch_prompt_restores_as_pending_turn_after_reload():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    start = app.index("  async function loadSavedConversation(")
+    end = app.index("\n  async function refreshLastTurnMessageActions", start)
+    restore = app[start:end]
+
+    assert 'lastMessage.clientMessageId === "branch-" + conversationId' in restore
+    assert "lastMessage.requestId == null" in restore
+    assert "pendingBranchTurn = {message: lastMessage};" in restore
+    assert "chatHistory = messages.slice(0, -1);" in restore
+    assert "restoreMessageAttachments(pendingBranchTurn.message.content);" in restore
+    assert 'byId("chat-input").readOnly = true;' in restore
+
+    submit_start = app.index('byId("chat-form").addEventListener("submit"')
+    submit_end = app.index('\n  function resetCurrentChat()', submit_start)
+    submit = app[submit_start:submit_end]
+    assert "branchTurn.message.clientMessageId" in submit
+    assert "branchTurn.message.savedContent" in submit
+
+
 def test_plugin_add_form_keeps_form_reference_across_async_submission():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
