@@ -81,7 +81,11 @@ def create_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = create_parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        # Keep main() composable for callers while preserving argparse's exit code.
+        return int(exc.code or 0)
 
     if args.command is None:
         parser.print_help()
