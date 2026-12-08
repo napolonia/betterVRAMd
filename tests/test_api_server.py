@@ -1326,6 +1326,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'api("/v1/requests"' in script
         assert 'api("/v1/requests/"' in script
         assert "streamChatCompletion" in script
+        assert "event.__betterVRAMdSyntheticEnter" in script
         assert "betterVRAMdConsumeSSE" in script
         assert 'renderer.render(markdownNode, content)' in script
         assert "createStreamRenderer(assistantContent)" in script
