@@ -3575,6 +3575,7 @@
         area.scrollTop = area.scrollHeight;
       });
 
+      pendingBranchTurn = null;
       const answerElapsedSeconds = Math.max(
         0,
         ((window.performance?.now?.() ?? Date.now()) - answerStartedAt) / 1000,
@@ -3646,6 +3647,7 @@
         ? previousOmitted + context.omitted
         : previousOmitted;
       if (persistentTurnSubmitted) {
+        pendingBranchTurn = null;
         // The attachment references are now part of the submitted turn. Do
         // not leave the same files queued in the composer for the next turn.
         pendingImages = [];
@@ -3716,6 +3718,7 @@
     chatHistory = [];
     activeConversationId = null;
     editingConversationMessage = null;
+    pendingBranchTurn = null;
     setComposerEditMode(false);
     byId("chat-input").value = "";
     chatOmittedMessageCount = 0;
