@@ -147,6 +147,29 @@ test("buildConversationFromRequest restores partial answer after failure", () =>
 
 
 
+test("buildConversationFromRequest marks whitespace-only failed output as incomplete", () => {
+  const request = {
+    status: "failed",
+    messages: [["user", "Question that did not receive an answer"]],
+    result: {text: "   ", reasoning_text: ""},
+  };
+
+  assert.deepEqual(buildConversationFromRequest(request), [
+    {
+      role: "user",
+      content: "Question that did not receive an answer",
+      incomplete: true,
+    },
+    {
+      role: "assistant",
+      content: "   ",
+      incomplete: true,
+      interruption: "incomplete",
+    },
+  ]);
+});
+
+
 test("buildConversationFromRequest restores reasoning-only interrupted output", () => {
   const request = {
     status: "cancelled",
