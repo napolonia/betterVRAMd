@@ -1262,7 +1262,15 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - Added accessible Edit controls to saved user messages and Regenerate controls to saved assistant responses, including messages from the current streamed turn after persistence metadata refresh.
 - Edit opens the composer with the saved prompt, image previews, Library snapshots and saved generation settings. The composer disables attachment mutation while editing so existing attachments are not silently lost. Cancel restores the user's prior draft, attachments and settings.
-- Submitting an edit or selecting Regenerate confirms the non-destructive branch, creates a prefix-only branch, loads it only after successful creation, restores the selected turn's content/settings/attachments, then submits the edited/original prompt through the existing streaming path. This avoids duplicate prompt rows and preserves the existing SSE behavior.
+- Submitting an edit or selecting Regenerate confirms the non-destructive branch, creates a branch containing the selected prompt with cloned attachments and a branch-scoped client message ID, then reuses that persisted message through the existing streaming path. This avoids duplicate prompt rows and image re-uploads while preserving Library snapshots and SSE behavior.
 - Conversation history displays the parent relationship. Legacy messages without saved settings explicitly fall back to current defaults.
 - Added shared prompt text/edit serialization helpers and Node regression cases proving that image references and immutable Library snapshots survive text edits. Added streamed/non-streamed generation-options persistence assertions.
 - Updated design, status, roadmap and API docs. Tests and browser acceptance have not been executed; local verification remains the next checkpoint. No model or GPU was used.
+
+
+## 2026-12-08 — Reuse persisted branch prompts for streaming inference
+
+- Updated branch creation to assign the selected user message a branch-scoped client message ID and allow the API to save the effective generation settings selected for the branch.
+- The browser now loads the complete branch, removes only the target prompt from its in-memory context (the rendered saved prompt remains visible), and submits the existing persisted message through the established streaming endpoint using its client message ID. The API claims that message instead of appending a duplicate.
+- This preserves the branch's cloned managed-image references and trusted Library snapshots. It also avoids re-uploading images or sending server-managed Library snapshots as client-authored content.
+- Added a database regression test for branch submission identity and generation-setting overrides. Tests and browser acceptance remain unexecuted.
