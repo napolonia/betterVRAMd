@@ -3654,7 +3654,6 @@
       try {
         await refresh();
         await refreshConversationHistory();
-        await refreshLastTurnMessageActions();
       } catch (refreshError) {
         notice("Response completed, but dashboard refresh failed: " + refreshError.message);
       }
