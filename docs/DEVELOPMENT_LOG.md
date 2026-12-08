@@ -1256,3 +1256,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added POST /v1/conversations/{id}/branches for Edit and Regenerate. Regenerate requires a persisted terminal assistant outcome. Edit/Regenerate generation settings are retained on the selected user message; the branch does not inherit request IDs.
 - Added database and HTTP regression tests for source immutability, eligible-prefix filtering, idempotency, edit/regenerate behavior, and image cloning. Updated the design, roadmap, development status, and HTTP API reference.
 - Tests and syntax checks have not been run. Browser controls and branch switching remain outstanding. No model or GPU was used.
+
+
+## 2026-12-08 — Complete source-level Edit/Regenerate browser integration
+
+- Added accessible Edit controls to saved user messages and Regenerate controls to saved assistant responses, including messages from the current streamed turn after persistence metadata refresh.
+- Edit opens the composer with the saved prompt, image previews, Library snapshots and saved generation settings. The composer disables attachment mutation while editing so existing attachments are not silently lost. Cancel restores the user's prior draft, attachments and settings.
+- Submitting an edit or selecting Regenerate confirms the non-destructive branch, creates a prefix-only branch, loads it only after successful creation, restores the selected turn's content/settings/attachments, then submits the edited/original prompt through the existing streaming path. This avoids duplicate prompt rows and preserves the existing SSE behavior.
+- Conversation history displays the parent relationship. Legacy messages without saved settings explicitly fall back to current defaults.
+- Added shared prompt text/edit serialization helpers and Node regression cases proving that image references and immutable Library snapshots survive text edits. Added streamed/non-streamed generation-options persistence assertions.
+- Updated design, status, roadmap and API docs. Tests and browser acceptance have not been executed; local verification remains the next checkpoint. No model or GPU was used.
