@@ -1714,4 +1714,5 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - The New Chat reset path previously advanced the conversation-load sequence and cleared its pending flag before checking whether an active chat response or attachment read would reject the reset. A rejected reset could therefore invalidate an unrelated in-progress conversation restore.
 - Reset validation now runs first. Only after all blocking conditions pass does New Chat intentionally supersede a pending restore and clear the pending flag.
 - Active-conversation deletion is also blocked while a chat request, conversation restore, or attachment read is active. This prevents deletion from racing persistence or causing the post-delete reset to cancel a different conversation's restore.
+Active-conversation deletion also refuses to proceed while a saved-prompt edit is open, avoiding deletion followed by a reset refusal that would strand the composer on a deleted conversation.
 - Added source regression assertions for both guard orderings. These tests have not been run and await the next collective validation; no browser, model, or GPU checks were performed.
