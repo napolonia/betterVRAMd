@@ -66,6 +66,32 @@ def test_model_load_help_documents_estimate_and_worker_options(capsys):
     assert "without loading or waking" in output
 
 
+def test_model_register_help_explains_registration_and_projector(capsys):
+    from vramd.cli.main import main
+
+    assert main(["model", "register", "--help"]) == 0
+    output = capsys.readouterr().out
+
+    assert "GGUF_PATH" in output
+    assert "does not load model weights" in output
+    assert "--mmproj GGUF_PATH" in output
+    assert "use 'vramd model load' before inference" in output
+
+
+def test_resource_estimate_and_queue_cancel_help_identify_arguments(capsys):
+    from vramd.cli.main import main
+
+    assert main(["resource", "estimate", "--help"]) == 0
+    estimate_help = capsys.readouterr().out
+    assert "MODEL" in estimate_help
+    assert "Registered model name or GGUF file path" in estimate_help
+
+    assert main(["queue", "cancel", "--help"]) == 0
+    cancel_help = capsys.readouterr().out
+    assert "REQUEST_ID" in cancel_help
+    assert "vramd queue list" in cancel_help
+
+
 def test_run_help_explains_required_quoted_prompt(capsys):
     from vramd.cli.main import main
 
