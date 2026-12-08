@@ -4068,6 +4068,10 @@
       notice("Wait for the conversation branch operation to finish before starting a new chat.");
       return false;
     }
+    if (editingConversationMessage) {
+      notice("Finish or cancel the current prompt edit before starting a new chat.");
+      return false;
+    }
     conversationLoadSequence += 1;
     conversationLoadPending = false;
     if (chatRequestInProgress) {
