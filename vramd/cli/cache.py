@@ -20,7 +20,11 @@ def register_commands(subparsers) -> None:
 
     clear = commands.add_parser(
         "clear",
-        help="Clear all cached model mappings from RAM.",
+        help="Clear cached model mappings from RAM without unregistering models.",
+        description=(
+            "Releases cached RAM mappings. Registered model metadata is preserved; "
+            "this does not unload an active inference worker or unregister a model."
+        ),
     )
     add_output_options(clear, json_output=True)
     clear.set_defaults(handler=handle_clear)
