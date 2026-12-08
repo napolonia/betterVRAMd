@@ -1636,3 +1636,8 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - Updated the Monitoring usage assertion to match the separate prompt/completion display values, including the `unavailable` fallback for missing counts.
 - These were stale test expectations found during the user's targeted dashboard test run; no application behavior change was required.
 - The targeted test file has not yet been rerun after this correction. Include it in the next collective validation run.
+
+## 2026-12-08 — Ignore stale conversation-history refreshes
+
+- Added a request-sequence guard to conversation-history refreshes. If refreshes overlap, only the newest response may replace the visible list; an older failure also cannot overwrite the state or notice from a newer request.
+- Added a focused source regression test. No tests or browser checks were run; include this slice in the next collective validation session.
