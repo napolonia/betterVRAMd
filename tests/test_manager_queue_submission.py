@@ -136,3 +136,16 @@ def test_chat_request_with_thinking_disabled_has_no_reasoning_budget(manager):
     )
 
     assert request.reasoning_budget_tokens is None
+
+
+
+def test_chat_request_submission_preserves_explicit_retry_budget(manager):
+    request = manager.submit_request(
+        "demo",
+        messages=[{"role": "user", "content": "Question"}],
+        max_tokens=512,
+        thinking=True,
+        reasoning_budget_tokens=42,
+    )
+
+    assert request.reasoning_budget_tokens == 42
