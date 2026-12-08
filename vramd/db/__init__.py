@@ -23,6 +23,7 @@ from vramd.db.database import (
     ConversationDatabase,
     ConversationDatabaseError,
     ConversationNotFoundError,
+    ConversationOperationConflictError,
 )
 
 __all__ = [
@@ -32,6 +33,7 @@ __all__ = [
     "ConversationDatabase",
     "ConversationDatabaseError",
     "ConversationNotFoundError",
+    "ConversationOperationConflictError",
     "MAX_LIBRARY_FILE_BYTES",
     "MAX_PDF_EXTRACTED_TEXT_BYTES",
     "MAX_PDF_SOURCE_BYTES",
