@@ -102,3 +102,37 @@ def test_request_submission_cancels_queued_request_when_persistence_hook_fails(m
 
     assert manager.get_queue_status()["queued"] == 0
     assert manager.get_queue_status()["cancelled"] == 1
+
+
+
+def test_chat_request_submission_calculates_bounded_reasoning_budget(manager):
+    request = manager.submit_request(
+        "demo",
+        messages=[{"role": "user", "content": "Question"}],
+        max_tokens=512,
+        thinking=True,
+    )
+
+    assert request.reasoning_budget_tokens == 256
+
+
+def test_chat_request_submission_reserves_answer_capacity(manager):
+    request = manager.submit_request(
+        "demo",
+        messages=[{"role": "user", "content": "Question"}],
+        max_tokens=128,
+        thinking=True,
+    )
+
+    assert request.reasoning_budget_tokens == 0
+
+
+def test_chat_request_with_thinking_disabled_has_no_reasoning_budget(manager):
+    request = manager.submit_request(
+        "demo",
+        messages=[{"role": "user", "content": "Question"}],
+        max_tokens=512,
+        thinking=False,
+    )
+
+    assert request.reasoning_budget_tokens is None
