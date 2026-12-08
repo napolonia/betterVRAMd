@@ -93,16 +93,10 @@ def _is_finite_number(value: Any) -> bool:
         return False
 
 
-def _is_incomplete_reasoning_result(result: Any) -> bool:
-    """Identify a generation that produced reasoning but no final answer."""
-    text = getattr(result, "text", "")
-    reasoning = getattr(result, "reasoning_text", "")
-    return (
-        isinstance(text, str)
-        and not text.strip()
-        and isinstance(reasoning, str)
-        and bool(reasoning.strip())
-    )
+def _is_incomplete_chat_result(result: Any) -> bool:
+    """Identify a chat completion that produced no user-facing answer."""
+    text = getattr(result, "text", None)
+    return isinstance(text, str) and not text.strip()
 
 
 def _generation_options(
@@ -1061,7 +1055,7 @@ class BetterVRAMdAPI:
                     )
                     if not state["disconnected"]:
                         if is_chat:
-                            incomplete = _is_incomplete_reasoning_result(result)
+                            incomplete = _is_incomplete_chat_result(result)
                             final_choice = {
                                 "index": 0,
                                 "delta": (
