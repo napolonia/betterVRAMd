@@ -1856,6 +1856,9 @@ class BetterVRAMdAPI:
                         attachment_store.discard_staged_clones(staged)
                         logger.exception("Conversation branch attachment staging failed")
                         raise ApiRequestError(500, "Unable to preserve conversation attachments.") from exc
+                    except Exception:
+                        attachment_store.discard_staged_clones(staged)
+                        raise
                 if path.startswith("/v1/conversations/") and path.endswith("/turns"):
                     conversation_id = unquote(
                         path[len("/v1/conversations/"):-len("/turns")].rstrip("/")
