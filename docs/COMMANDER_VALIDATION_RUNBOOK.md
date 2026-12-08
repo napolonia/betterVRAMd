@@ -556,3 +556,14 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Interpretation: this run gives broad regression evidence (**880 passing tests**) but the suite is not green. Eight failures are visibly tied to stale mocks/fixtures or brittle source/call-shape assertions; the manager lifecycle test fails during cleanup because its fake worker lacks configuration required by the current shutdown path. These failures do not by themselves establish production defects, but they must remain open until validated with corrected fixtures/assertions or a separate runtime reproduction. No fixtures, assertions, production source, config, or build files were changed in this session.
 - P4 remains partial: the targeted deterministic MTMD recovery tests pass, but measured-admission peak discrepancy remains unresolved. The full-suite result supersedes neither the earlier 882/43 checkpoint nor its distinct scope; it is a new post-admission Python run on this branch.
 - Result: **PARTIAL / NOT GREEN**. Preserve all nine failures for the next scoped test-only triage; do not broaden fixture edits without authorization.
+
+
+### Session 13 — Full Node regression checkpoint
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `1948d97652d46833383d4eea7b47f58690c9c6fa`.
+- Command: `node --test tests/test_*.js tests/test_*.mjs`.
+- Result: **43 passed, 0 failed, 0 skipped** in 1180.07 ms.
+- Coverage included chat-context trimming and incomplete-turn attachment handling, composer keyboard/IME behavior, Markdown rendering, message actions, request-history restoration, and SSE parsing/cancellation/framing/error handling.
+- The frontend package has no aggregate test script; the explicit Node test-file glob above ran all six `tests/test_*` JS/MJS test files present under `tests/`.
+- No source, test, config, or build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
+- Result: **PASS** for the current Node regression suite. This does not constitute full browser/WebUI acceptance.
