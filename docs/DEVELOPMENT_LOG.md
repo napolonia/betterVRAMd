@@ -1,3 +1,10 @@
+## 2026-12-08 — Bind branch idempotency to the complete request
+
+- Audit found that the server checked a branch operation ID against its source conversation, selected message, and action, but did not compare edited text or generation settings. A client reusing the same key with changed intent could receive the earlier branch as if the new request had succeeded.
+- SQLite schema v4 stores a SHA-256 fingerprint of the canonical branch request. Identical retries return the existing branch; changed content, target inclusion, or generation settings using the same operation ID return HTTP 409.
+- The check runs before attachment staging on the normal retry path, and the database transaction repeats it to cover concurrent requests. Existing schema-v3 operation records migrate with a null fingerprint and retain legacy retry behavior.
+- Added database and HTTP regression coverage for same-payload retry and changed-content/settings conflicts. Tests await the next collective validation run; no model or GPU activity is required.
+
 ## 2026-12-08 — Reuse branch idempotency keys after uncertain responses
 
 - Edit/Regenerate now fingerprints the source conversation, selected message, operation, edited text, and effective generation options.
