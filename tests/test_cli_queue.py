@@ -1,5 +1,7 @@
 import argparse
 
+import pytest
+
 from vramd.cli.main import create_parser
 
 
@@ -92,8 +94,6 @@ def test_queue_json_mode_keeps_full_request_metadata():
 
 
 def test_queue_cancel_rejects_non_positive_request_identifiers():
-    import pytest
-
     for request_id in ("0", "-1"):
         with pytest.raises(SystemExit):
             create_parser().parse_args(["queue", "cancel", request_id])
