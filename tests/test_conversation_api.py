@@ -1342,6 +1342,84 @@ def test_non_streaming_empty_chat_result_is_persisted_as_incomplete_and_excluded
     ]
 
 
+def test_non_streaming_context_overflow_has_distinct_error_and_persisted_outcome(
+    conversation_api, monkeypatch
+):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    detail = (
+        "The system prompt and latest user message exceed the configured context window, "
+        "even after older turns were removed."
+    )
+
+    def overflow(**kwargs):
+        raise RuntimeError("Inference failed: " + detail)
+
+    monkeypatch.setattr(manager, "run", overflow)
+    status, response = call(
+        base,
+        "/v1/chat/completions",
+        method="POST",
+        payload={
+            "model": "test-model",
+            "messages": [{"role": "user", "content": "A prompt that cannot fit"}],
+            "stream": False,
+            "conversation_id": conversation_id,
+            "client_message_id": "context-overflow-nonstream",
+            "conversation_content": "A prompt that cannot fit",
+        },
+    )
+
+    assert status == 400
+    assert response["error"]["code"] == "context_overflow"
+    assert "Shorten the prompt" in response["error"]["message"]
+    saved = manager.conversation_database.get_conversation(conversation_id)["messages"]
+    assert saved[-1]["content"]["status"] == "failed"
+    assert saved[-1]["content"]["error"] == response["error"]["message"]
+
+
+def test_streaming_context_overflow_has_distinct_error_and_persisted_outcome(
+    conversation_api, monkeypatch
+):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    detail = (
+        "The system prompt and latest user message exceed the configured context window, "
+        "even after older turns were removed."
+    )
+
+    def overflow(**kwargs):
+        raise RuntimeError("Inference failed: " + detail)
+
+    monkeypatch.setattr(manager, "run", overflow)
+    payload = {
+        "model": "test-model",
+        "messages": [{"role": "user", "content": "A prompt that cannot fit"}],
+        "stream": True,
+        "conversation_id": conversation_id,
+        "client_message_id": "context-overflow-stream",
+        "conversation_content": "A prompt that cannot fit",
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers.get_content_type() == "text/event-stream"
+
+    assert '"code":"context_overflow"' in body
+    assert "Shorten the prompt" in body
+    saved = manager.conversation_database.get_conversation(conversation_id)["messages"]
+    assert saved[-1]["content"]["status"] == "failed"
+    assert "exceed the configured context window" in saved[-1]["content"]["error"]
+
+
 def test_streamed_conversation_turn_persists_user_request_and_assistant_outcome(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={"title": "Streamed chat"})
