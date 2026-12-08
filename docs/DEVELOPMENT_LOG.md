@@ -1,3 +1,9 @@
+## 2026-12-08 — Validate branch idempotency and cover pending-prompt restoration
+
+- The user ran `tests/test_dashboard_feedback.py tests/test_conversation_api.py tests/test_conversation_branching.py -q`: **109 passed in 29.23s**. This includes the schema-v4 migration, same-payload replay, changed-payload HTTP 409, and existing dashboard branch recovery regressions.
+- Continued the reload audit: a branch may be durably created while its target prompt is still unsubmitted. The browser restores this as a pending branch turn, hydrates its attachments, keeps the composer read-only, and resubmits using the persisted branch-scoped client message ID and saved content rather than creating a second user message.
+- Added a focused dashboard source regression for that restart/reload contract. It awaits the next collective validation run; no live browser or model test was performed.
+
 ## 2026-12-08 — Bind branch idempotency to the complete request
 
 - Audit found that the server checked a branch operation ID against its source conversation, selected message, and action, but did not compare edited text or generation settings. A client reusing the same key with changed intent could receive the earlier branch as if the new request had succeeded.
