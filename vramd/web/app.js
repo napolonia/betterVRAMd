@@ -1187,10 +1187,17 @@
         request.result
         && typeof request.result.text === "string"
         && !request.result.text.trim()
-        && typeof request.result.reasoning_text === "string"
-        && request.result.reasoning_text.trim()
       ) {
-        addText(detailBody, "p", "Outcome: incomplete · reasoning ended without a final answer", "muted");
+        const hasReasoning = typeof request.result.reasoning_text === "string"
+          && request.result.reasoning_text.trim();
+        addText(
+          detailBody,
+          "p",
+          hasReasoning
+            ? "Outcome: incomplete · reasoning ended without a final answer"
+            : "Outcome: incomplete · no final answer text was produced",
+          "muted"
+        );
       }
       if (
         request.result
