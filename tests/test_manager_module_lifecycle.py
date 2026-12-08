@@ -253,6 +253,7 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     backend.generate.side_effect = [object(), object()]
 
     worker = WorkerProcess.__new__(WorkerProcess)
+    # Cleanup exercises WorkerProcess.stop(), which requires these settings.
     worker.config = SimpleNamespace(
         shutdown_timeout_seconds=0.1,
         force_termination=False,
