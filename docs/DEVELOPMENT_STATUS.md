@@ -1084,3 +1084,13 @@ The user ran `tests/test_llama_estimator.py` and `tests/test_measured_memory_adm
 ## 2026-12-08 — P4 focused measured-memory admission retest
 
 The Commander retest on `HRamosPC` used branch `vmm-sleep-wake` at code commit `a55b6b9e5ccc4fb4efe1d42a6322521fc7dcd7ae` (local branch and `origin/vmm-sleep-wake` matched). `tests/test_llama_estimator.py` and `tests/test_measured_memory_admission.py` passed: **19 passed in 0.31s**. `.venv/bin/python -m compileall -q vramd` also completed successfully (exit 0). The pre-existing local `config/default.toml` modification was preserved; it changes the configured VRAM budget, automatic-budget setting, minimum-free-VRAM value and API enablement. This is focused regression/compile evidence only. No full suite, live-model admission, GPU, MTMD reconstruction-failure or recovery/quarantine test was run. P4 remains open pending runtime admission validation and the separate deterministic reconstruction-failure/recovery test. See Session 6 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+
+## 2026-12-08 — P4 live measured-admission runtime result
+
+Commander Session 7 exercised the measured-admission path on the GTX 1050 with the registered Qwen3.5 4B model and matching BF16 mmproj. The no-allocation helper rejected 33/33 GPU layers at 4059 MiB and automatic admission selected 24/33 layers. The estimate reported 3438 MiB VRAM, including 867 MiB estimated projector VRAM, against 3478.63 MiB allocatable.
+
+The actual model/context/projector load reached worker-ready state, but device-wide VRAM usage at MTMD initialization peaked at 3771.92 MiB used (323.95 MiB free). That is approximately 293.29 MiB above the configured allocatable budget, although it fits physically in the 4096 MiB device. llama.cpp also logged that it could not fit parameters because the 24-layer value was already explicitly set, then continued to load successfully. The one-shot CLI manager subsequently stopped the worker normally; follow-up status showed no worker and GPU usage returned to 66 MiB.
+
+**P4 measured admission is not accepted.** The helper correctly reduced the initial full-GPU placement and the model reached ready, but the estimate did not conservatively predict actual peak device-wide use relative to the configured 512 MiB runtime reserve. This was a live runtime discrepancy, not a test failure or load failure. The user's local `config/default.toml` changes were preserved. No inference request, full suite, compileall, MTMD reconstruction-failure injection, or quarantine/recovery test was performed. See Session 7 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
