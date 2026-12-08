@@ -77,6 +77,10 @@ max_workers = 1
 max_retained_sleeping_workers = 2
 worker_timeout_seconds = 300
 context_size = 2048
+# Maximum generated Thinking tokens before llama.cpp transitions to the final-answer phase.
+reasoning_budget_tokens = 256
+# Preserve at least this many generation tokens for the final answer.
+reasoning_answer_reserve_tokens = 128
 default_gpu_layers = 10 # Legacy, used for llama.cpp
 threads = 4
 # GPU offload policy: "auto", "off", "max", or a ratio (0.0–1.0)
