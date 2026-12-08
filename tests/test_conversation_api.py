@@ -324,7 +324,11 @@ def test_regenerate_branch_api_replays_selected_prompt_and_eligible_prefix(conve
             "top_p": 0.9,
         },
     )
-    manager.conversation_database.append_message(source_id, "assistant", "Old answer")
+    manager.conversation_database.append_message(
+        source_id,
+        "assistant",
+        {"text": "Old answer", "reasoning_content": "Internal reasoning is retained only as metadata."},
+    )
     manager.conversation_database.append_message(source_id, "user", "Later question")
     manager.conversation_database.append_message(source_id, "assistant", "Later answer")
     original_before = manager.conversation_database.get_conversation(source_id)
