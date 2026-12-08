@@ -3,7 +3,7 @@ import sys
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import LifecycleReporter, add_output_options, emit
-from vramd.cli.utils import parse_gpu_policy
+from vramd.cli.utils import context_size_int, parse_gpu_policy, positive_int
 
 
 def register_commands(subparsers) -> None:
@@ -82,7 +82,7 @@ def register_commands(subparsers) -> None:
         "--context",
         "--context-size",
         dest="context_size",
-        type=int,
+        type=context_size_int,
         default=None,
         help="Context size for this model worker; retained workers keep their original context.",
     )
@@ -90,13 +90,13 @@ def register_commands(subparsers) -> None:
         "--parallel",
         "--parallel-requests",
         dest="parallel_requests",
-        type=int,
+        type=positive_int,
         default=None,
         help="Parallel inference slots for this worker; retained workers keep their original slot count.",
     )
     load.add_argument(
         "--threads",
-        type=int,
+        type=positive_int,
         default=None,
         help="CPU thread count for this model worker; retained workers keep their original count.",
     )
