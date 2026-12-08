@@ -648,3 +648,15 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - These cases rejected before manager startup; no model lookup/load, queue cancellation, or inference occurred.
 - No source/test/config/build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
 - Result: **PASS for parser-level rejection of invalid token limits, request IDs, thread counts, and context sizes**.
+
+
+### Session 20 — P4 estimate-only CLI path with multimodal model
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `9a88f8a04f1c36bf95d1abcf292d8af64b3c28cc`.
+- Command: `.venv/bin/python -m vramd model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --estimate --gpu auto --json`.
+- Result: command completed with exit code 0 and returned structured JSON. Automatic placement selected **24/33 GPU layers**, context 2048, parallel requests 1, threads 4; estimated RAM 1168 MiB and VRAM 3438 MiB. Current available budget reported by the estimate was 3584 MiB RAM and 3462.09 MiB VRAM.
+- llama.cpp no-allocation measurement was included: CUDA0 model component 2571 MiB (1983 model + 83 context + 505 compute), Host model component 1144 MiB (1085 + 31 + 28), CUDA0 mmproj 867 MiB, Host mmproj 24 MiB. Projector inclusion was explicitly true.
+- The estimate reports feasible, with a warning that execution-path allocations are not included and that this is not measured runtime usage.
+- Follow-up `.venv/bin/python -m vramd status --json` confirmed 2 registered models, no active model, worker not running/tracked, model state unloaded, zero retained models, empty queue, and no last error. The manager started and stopped cleanly.
+- No model weights were loaded and no inference was sent. No source/test/config/build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
+- Interpretation: **PASS for the estimate-only CLI/no-load behavior and multimodal no-allocation measurement integration**. This repeats the 3438 MiB estimate against 3462.09 MiB available but does not close the Session 7 runtime discrepancy, where actual device-wide use reached 3771.92 MiB during MTMD initialization.
