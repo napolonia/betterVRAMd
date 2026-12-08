@@ -1074,6 +1074,7 @@ def test_manager_refreshes_and_persists_worker_chat_capabilities(manager):
     backend.get_chat_capabilities.return_value = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": True,
     }
 
     manager._refresh_chat_capabilities("example", backend)
@@ -1083,6 +1084,7 @@ def test_manager_refreshes_and_persists_worker_chat_capabilities(manager):
         {
             "supports_reasoning_channel": True,
             "supports_thinking_toggle": True,
+            "supports_reasoning_budget": True,
         },
     )
 
@@ -1110,6 +1112,7 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": False,
     }
 
     manager.execute_next()
@@ -1151,6 +1154,7 @@ def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": False,
     }
     manager.scheduler.is_cancel_requested.side_effect = [False, False, True]
 
@@ -1183,6 +1187,7 @@ def test_non_streaming_cancelled_chat_retains_partial_reasoning(manager):
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": False,
     }
     manager.scheduler.is_cancel_requested.side_effect = [False, False]
 
@@ -1218,6 +1223,7 @@ def test_streamed_chat_request_persists_emitted_text_when_final_result_is_empty(
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": False,
         "supports_thinking_toggle": False,
+        "supports_reasoning_budget": False,
     }
     manager.lifecycle.backend.get_chat_capabilities.return_value = None
 
@@ -1270,6 +1276,7 @@ def test_known_unsupported_thinking_mode_is_rejected_before_model_load(manager):
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": False,
+        "supports_reasoning_budget": False,
     }
 
     manager.execute_next()
@@ -1294,11 +1301,13 @@ def test_newly_discovered_unsupported_toggle_sleeps_healthy_worker(manager):
         SimpleNamespace(chat_capabilities={
             "supports_reasoning_channel": True,
             "supports_thinking_toggle": False,
+            "supports_reasoning_budget": False,
         }),
     ]
     manager.lifecycle.backend.get_chat_capabilities.return_value = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": False,
+        "supports_reasoning_budget": False,
     }
 
     manager.execute_next()
@@ -1350,6 +1359,7 @@ def test_cancelled_mid_thinking_retains_reasoning_without_final_answer(manager):
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": False,
     }
     manager.scheduler.is_cancel_requested.side_effect = [False, False, True]
 
