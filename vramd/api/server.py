@@ -2037,16 +2037,21 @@ class BetterVRAMdAPI:
                             "Another model load is already in progress.",
                             "model_load_in_progress",
                         )
+                    load_options = {
+                        "force": force,
+                        "progress_callback": owner._update_model_load_progress,
+                    }
+                    if context_size is not None:
+                        load_options["context_size"] = context_size
+                    if parallel_requests is not None:
+                        load_options["parallel_requests"] = parallel_requests
                     try:
                         loaded_model = self._manager_operation(
                             "model_load_failed",
                             lambda: owner.manager.load_model(
                                 name,
                                 gpu,
-                                force=force,
-                                context_size=context_size,
-                                parallel_requests=parallel_requests,
-                                progress_callback=owner._update_model_load_progress,
+                                **load_options,
                             ),
                         )
                     except ApiRequestError as exc:
