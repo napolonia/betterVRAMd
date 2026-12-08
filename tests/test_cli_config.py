@@ -133,7 +133,7 @@ def test_config_list_human_output_uses_readable_setting_records(monkeypatch, cap
     monkeypatch.setattr(
         cli_config.shutil,
         "get_terminal_size",
-        lambda fallback: os.terminal_size((76, 24)),
+        lambda fallback=(80, 24): os.terminal_size((76, 24)),
     )
     manager = ConfigManager()
     monkeypatch.setattr(
