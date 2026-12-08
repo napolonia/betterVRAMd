@@ -1118,3 +1118,12 @@ An idle WSL-side GPU snapshot reported 33 MiB used / 3975 MiB free, 0% utilizati
 ## 2026-12-08 — P5 CUDA temporary-pool checkpoint (Commander Session 10)
 
 The llama.cpp `build-cuda` cache confirms `GGML_CUDA=ON`, `GGML_CUDA_NO_POOL_VMM=ON`, and `GGML_CUDA_NO_VMM=OFF`; the built `llama-server` binary timestamp is 2026-12-08 10:08:08 UTC. Both targeted CUDA tests passed: `test-cuda-vmm` (4.02s) and `test-cuda-vmm-fault` (0.63s). Session 8's live betterVRAMd load/inference/SLEEP/WAKE/SLEEP run used this same binary and confirmed model-weight VMM unmap/restore while the retained worker slept and woke. **P5 remains partial** because this session did not directly instrument ordinary temporary allocations to prove their use of the legacy pool under representative inference. No source or build changes were made. See Session 10 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — P4 deterministic MTMD recovery tests (Commander Session 11)
+
+The two stale test fixtures in `tests/test_sleep_wake_lifecycle.py` were corrected only by adding the retained placement's `gpu_layers=4` field to their mocked estimate results. No production source, configuration, or build files changed. The focused four-test recovery/cleanup group now passes (**4 passed in 3.07s**), including both previously blocked MTMD WAKE failure-injection paths. The recovery case verifies quarantine, worker stop/removal, cache mapping release and replacement-load recovery. The cleanup-failure case verifies the quarantined worker and mapping remain retained and no replacement load starts when process cleanup cannot be confirmed.
+
+A broader run of the complete lifecycle test module reported **38 passed, 4 failed**. Those four failures are separate stale test contracts: two legacy retained-WAKE tests use a registry fixture without `mmproj_path`, one explicit-load fixture omits `config.threads`, and one force-placement assertion expects an outdated mock-call signature. They were not changed because authorization covered only the two MTMD fixtures.
+
+The deterministic MTMD recovery/cleanup checkpoint is now **PASS**. P4 overall remains **PARTIAL / BLOCKED** until the live measured-admission discrepancy from Session 7 is resolved. See Session 11 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
