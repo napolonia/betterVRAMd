@@ -7,6 +7,7 @@ request IDs are optional diagnostics and never define conversation identity.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import time
 import uuid
@@ -240,13 +241,13 @@ class ConversationDatabase:
             normalized["max_tokens"] = value
         if "temperature" in options:
             value = options["temperature"]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= float(value) <= 2:
-                raise ValueError("Generation option temperature is outside its permitted range.")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or float(value) < 0:
+                raise ValueError("Generation option temperature must be a finite non-negative number.")
             normalized["temperature"] = float(value)
         if "top_p" in options:
             value = options["top_p"]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < float(value) <= 1:
-                raise ValueError("Generation option top_p is outside its permitted range.")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or not 0 < float(value) <= 1:
+                raise ValueError("Generation option top_p must be a finite number between 0 and 1.")
             normalized["top_p"] = float(value)
         if "thinking" in options:
             if not isinstance(options["thinking"], bool):
