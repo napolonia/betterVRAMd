@@ -1,3 +1,10 @@
+## 2026-12-08 — Clarify model, resource and queue command help
+
+- Model registration help now labels the positional model file as `GGUF_PATH`, explains that registration does not load model weights, documents the optional projector path, and gives the follow-up load command.
+- Resource estimate labels its target as `MODEL` and explains that a registered name or GGUF path is accepted.
+- Queue cancellation labels its argument as `REQUEST_ID` and points users to `vramd queue list` as the source.
+- Added help-output regression assertions for these command explanations. Tests have not been run; changes remain queued for collective validation. No builds, model loads, inference, or GPU operations were performed.
+
 ## 2026-12-08 — Complete model registration path completion
 
 - Extended interactive readline completion to list filesystem entries for the required `model register PATH` argument and the optional `--mmproj PATH` value.
