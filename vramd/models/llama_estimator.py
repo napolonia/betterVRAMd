@@ -35,14 +35,22 @@ class LlamaCppMemoryEstimator:
         except OSError:
             return (str(candidate), None, None)
 
-    def _executable(self) -> Path:
+    def _executable(self) -> Path | None:
         configured = getattr(self.config, "llama_fit_params", None)
-        if configured:
-            return Path(configured).expanduser()
         server = getattr(self.config, "llama_server", None)
-        if not server:
-            return Path()
-        return Path(server).expanduser().with_name("llama-fit-params")
+        candidate = None
+        if configured:
+            candidate = Path(configured).expanduser()
+        elif server:
+            candidate = Path(server).expanduser().with_name("llama-fit-params")
+        if candidate is None:
+            return None
+        if not candidate.is_absolute():
+            project_root = getattr(self.config, "project_root", None)
+            if project_root is None:
+                return None
+            candidate = Path(project_root).expanduser() / candidate
+        return candidate.resolve()
 
     @staticmethod
     def _unavailable(reason: str, *, projector_included: bool) -> dict[str, Any]:
@@ -158,7 +166,7 @@ class LlamaCppMemoryEstimator:
         """
         projector_included = mmproj_path is None
         executable = self._executable()
-        if not executable.is_file() or not os.access(executable, os.X_OK):
+        if executable is None or not executable.is_file() or not os.access(executable, os.X_OK):
             return self._unavailable(
                 f"llama-fit-params executable is unavailable: {executable}",
                 projector_included=projector_included,
@@ -190,6 +198,7 @@ class LlamaCppMemoryEstimator:
             "--kv-offload",
             "--no-kv-unified",
             "--threads", str(getattr(self.config, "threads", 4) if threads is None else threads),
+            "--device", f"CUDA{getattr(self.config, 'device_index', 0)}",
             "--parallel", str(parallel_requests),
             "--fit-print", "on",
         ]
