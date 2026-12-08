@@ -10,6 +10,26 @@ from vramd.cli.output import (
 )
 
 
+def test_cli_help_documents_quoted_prompts_and_common_load_estimate_flows(capsys):
+    from vramd.cli.main import create_parser
+
+    parser = create_parser()
+    for argv, expected in (
+        (["run", "--help"], ['vramd run "Explain CUDA virtual memory management"', "PROMPT"]),
+        (["model", "load", "--help"], ["--estimate", "vramd model load my-model"]),
+        (["resource", "estimate", "--help"], ["vramd resource estimate my-model", "--parallel"]),
+    ):
+        try:
+            parser.parse_args(argv)
+        except SystemExit as exc:
+            assert exc.code == 0
+        else:
+            raise AssertionError(f"Expected help exit for {argv}")
+        output = capsys.readouterr().out
+        for fragment in expected:
+            assert fragment in output
+
+
 def test_render_panel_uses_ascii_structure_and_formats_nested_sections():
     rendered = render_panel(
         "betterVRAMd status",
