@@ -23,7 +23,7 @@ The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off
 
 Implicit Chat/API inference prefers the active model worker and uses the persisted default only when no model is active. The Chat picker hint and Thinking capability selection follow the same active-first rule. The reported Qwen Aggressive failure when Thinking is off remains unresolved pending the corresponding backend exception from the application log; no model/GPU reproduction has been attempted.
 
-The bounded reasoning-budget work is now approved Priority 0 scope, not a future idea. The persistent `/v1/conversations/{id}/turns` context builder, browser restoration, and live streaming error/cancellation handling (including omission-count retention after submitted failures), and request-history restoration for whitespace-only failed output, now omit incomplete/interrupted exchanges and failed/cancelled exchanges with no partial answer from future model context, while retaining failed/cancelled exchanges that contain useful partial output. Earlier completed exchanges remain intact. Restored interrupted turns now explain that the application restarted. `tests/test_conversation_api.py` covers incomplete-turn follow-up, terminal-outcome API context rules, and retry after a pre-queue submission failure. The API retry regression, atomic chat-context trimming tests, live failed-turn recovery tests, and request-history whitespace-only failure test are authored but unrun. Browser restoration and the new context-trimming integration have not been browser-tested. Source implementation adds configurable reasoning, answer-reserve and transition-reserve settings; computes a per-request cap without increasing `max_tokens`; records it on scheduler requests; forwards it through native and multimodal chat only when the custom server reports `supports_reasoning_budget`; and marks reasoning-only/no-final-answer outcomes as incomplete and recoverable. The browser keeps incomplete turns visible but excludes the unanswered user/assistant pair from subsequent model context. `tests/test_reasoning_budget.py`, API regression cases, and `tests/test_manager_reasoning_budget.py` cover arithmetic, manager assignment, and incomplete-result handling. The manager-assignment test was added on 2026-12-08. These latest source/test changes are **authored but unrun**; no build, local-server compatibility check, model load, inference, or GPU validation is claimed. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) and Priority 0 of [ROADMAP.md](ROADMAP.md) for acceptance requirements.
+The bounded reasoning-budget work is approved Priority 0 scope. The persistent `/v1/conversations/{id}/turns` context builder, browser restoration, live streaming error/cancellation handling (including omission-count retention after submitted failures), and request-history restoration for whitespace-only failed output omit incomplete/interrupted exchanges and failed/cancelled exchanges with no partial answer from future model context, while retaining useful partial output. Earlier completed exchanges remain intact, and restored interrupted turns explain that the application restarted. The browser keeps incomplete turns visible but excludes unanswered user/assistant pairs from subsequent model context. Configurable reasoning, answer-reserve and transition-reserve settings calculate and record a per-request cap without increasing `max_tokens`; native and multimodal chat forward it only when the custom server reports `supports_reasoning_budget`. Reasoning-only/no-final-answer outcomes are marked incomplete and recoverable. Validation on 2026-12-08 passed the full Python suite (750 tests), the Node regression suite (36 tests), compileall, JavaScript syntax checks, CLI help, configuration validation, and diff checks. The exact local llama.cpp binary/model-template behavior, live inference, and full application browser restoration workflow remain unverified. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) and Priority 0 of [ROADMAP.md](ROADMAP.md) for acceptance requirements.
 
 ## betterVRAMd application
 
@@ -741,7 +741,7 @@ The WebUI continues polling live operational data every five seconds. The advanc
 
 ## Chat reasoning budget and incomplete-turn recovery — 2026-12-08
 
-The first source implementation slice for Priority 0 has been added. **It has not been tested, built, or accepted against a live model.** No model was loaded and no GPU work was performed.
+The first source implementation slice for Priority 0 is implemented and has passed the full non-GPU regression suite (750 Python tests and 36 Node tests). Compile, syntax, CLI, configuration, and diff checks also pass. It has not yet been accepted against the exact local llama.cpp binary/model templates or through live model/GPU inference.
 
 ### Reasoning-budget plumbing
 
@@ -764,21 +764,22 @@ The first source implementation slice for Priority 0 has been added. **It has no
 - The WebUI displays an explanatory status, keeps the conversation/composer available, and restores incomplete turns.
 - The unanswered user message and incomplete assistant turn remain visible in the transcript but are excluded from the next model prompt, preventing a reasoning-only turn from being replayed as if it were a completed exchange.
 
-### Regression coverage added, not run
+### Regression coverage and non-GPU validation
 
 - Reasoning-budget arithmetic, including small `max_tokens` values and zero reasoning budget.
 - Manager assignment and answer-reserve behavior.
 - llama.cpp native and multimodal request payload forwarding and invalid-value rejection.
 - Custom llama.cpp chat-template capability detection for reasoning start/end markers, with positive and negative template fixtures.
 - API streaming/non-streaming incomplete markers and persistent incomplete-turn storage.
+- Full non-GPU validation: 750 Python tests and 36 Node tests passed; compileall, JavaScript syntax, CLI help, configuration validation, and diff checks passed.
 
 ### Remaining work before acceptance
 
-1. Add/verify focused same-conversation follow-up and reload/restore tests, including interaction with context trimming and attachments.
+1. Focused same-conversation follow-up, terminal-state context, retry, context trimming, and attachment regression tests are present and pass. Complete full-application browser acceptance of follow-up and reload/restore behavior.
 2. Chat now displays the effective configured cap for the current Max tokens value and the answer reserve. The custom fork reports `supports_reasoning_budget` only when the active template yields both start and end markers, and betterVRAMd fails closed when that signal is absent. Verify the signal against the user's local server binary and model templates.
 3. Verify that the exact local llama.cpp branch and compiled server binary contain the request-level budget parser/sampler implementation.
 4. Verify the supported model templates expose reasoning end tags and that forced transition produces a final answer while staying within the original total `max_tokens`.
-5. Run the new and related regression tests, then perform browser acceptance. Reserve model/GPU acceptance for an explicitly authorized idle-GPU session.
+5. The new and related non-GPU regression tests pass. Perform full-application browser acceptance next. Reserve model/GPU acceptance for an explicitly authorized idle-GPU session.
 
 Defaults of 256 reasoning tokens, 128 answer-reserve tokens, and an 8-token transition reserve are initial policy values, not model- or hardware-validated optima. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) for the implementation reference and acceptance plan.
 

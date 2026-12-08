@@ -5,11 +5,11 @@
 **Decision date:** 2026-12-07  
 **Related roadmap:** [ROADMAP.md](ROADMAP.md#priority-0--chat-completion-safety-and-conversation-recovery)
 
-This document records the intended design, fork-specific capabilities, and current implementation state. It is an implementation guide, not evidence that the feature is accepted. Source changes and regression tests have been added, but none have been run or hardware-validated.
+This document records the intended design, fork-specific capabilities, and current implementation state. It is an implementation guide, not evidence of live model acceptance. The non-GPU Python and Node regression suites have since passed; the exact local server binary/model-template behavior and GPU-backed inference remain unverified.
 
 ## Current implementation checkpoint — 2026-12-08
 
-The first source implementation slice has been added to betterVRAMd. **It has not been tested or built yet.** The current code now:
+The first source implementation slice has been added to betterVRAMd. The full non-GPU validation now passes: 750 Python tests and 36 Node regression tests, plus compileall, JavaScript syntax, CLI help, configuration validation, and diff checks. No live model or GPU validation has been performed. The current code now:
 
 - Adds runtime-editable and persistent inference settings `reasoning_budget_tokens` (default 256), `reasoning_answer_reserve_tokens` (default 128), and `reasoning_transition_reserve_tokens` (default 8).
 - Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve - transition_reserve)`, clamped at zero. The transition margin accounts for forced end-marker tokens. This never increases the request's total `max_tokens`.
@@ -24,8 +24,8 @@ Still outstanding:
 
 1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the request-level reasoning-budget plumbing and the new `supports_reasoning_budget` capability.
 2. Confirm that each supported model reports the capability accurately and that the forced transition works with its actual template markers. A reasoning channel alone does not prove a forced transition is available.
-3. Browser restoration and in-memory follow-up filtering are implemented. The persistent `/turns` endpoint now excludes an incomplete exchange from rebuilt context; a regression test was added but is unrun. Continue reviewing restore/follow-up behavior and failure/cancellation distinctions.
-4. Run the added regression tests and broader relevant suite in the user's designated test session. No tests, builds, model loads, or GPU validation were run during this source update.
+3. Browser restoration and in-memory follow-up filtering are implemented. The persistent `/turns` endpoint excludes an incomplete exchange from rebuilt context. API, retry, context-trimming, and request-history regressions pass; full-application browser restore/follow-up acceptance remains outstanding.
+4. The added regression tests and broader non-GPU suite pass. Verify the exact local llama.cpp binary and supported model templates, then perform browser acceptance. Reserve model/GPU validation for an explicitly authorized idle-GPU session.
 
 The initial defaults are policy starting points, not hardware- or model-validated optimums. They can be adjusted in Settings → Configuration → Inference.
 
@@ -162,7 +162,7 @@ Review both browser state and API persistence. The browser currently retains a f
 4. **Implement budget calculation and propagation.** Add validated per-model reasoning configuration, calculate the bounded reasoning allowance and answer reserve, and pass supported fields to llama.cpp.
 5. **Implement incomplete-turn semantics.** Persist partial output and a recoverable status; preserve conversation usability and define context inclusion rules.
 6. **Update UI and diagnostics.** Show effective limits and distinguish recoverable incomplete output from real inference failure.
-7. **Add regression tests before hardware acceptance.** Coverage now includes budget arithmetic, manager assignment, native/multimodal payload forwarding, reasoning-only API results, and a persistent `/turns` follow-up after an incomplete exchange. The latest manager and follow-up tests are authored but unrun. Remaining coverage includes sampler integration/request serialization where testable, natural and forced transitions, unsupported templates, context exhaustion before generation, full browser persistence/restore, retry, cancellation, and genuine worker failure.
+7. **Add regression tests before hardware acceptance.** Coverage now includes budget arithmetic, manager assignment, native/multimodal payload forwarding, reasoning-only API results, and a persistent `/turns` follow-up after an incomplete exchange. The manager and follow-up tests pass in the full non-GPU suite (750 Python tests; 36 Node regression tests). Remaining coverage includes sampler integration/request serialization where testable, natural and forced transitions, unsupported templates, context exhaustion before generation, full browser persistence/restore, retry, cancellation, and genuine worker failure.
 8. **Run model/GPU acceptance only in a separately authorized idle-GPU session.** Verify the actual model template and server binary, natural Thinking completion, forced transition to final answer, answer reserve, repeated turns in the same conversation, and SLEEP/WAKE compatibility.
 
 ## 7. Acceptance criteria
@@ -193,4 +193,4 @@ The capability regression assertions were added to `tests/test-chat-template.cpp
 
 These SHAs are source provenance, not a guarantee that the user's local checkout or compiled binary matches them. Re-check the branch/commit before building or accepting the feature.
 
-No tests, builds, model loads, or GPU validation were run for this reference.
+The research snapshot records source provenance. Subsequent betterVRAMd non-GPU validation passed (750 Python tests and 36 Node tests); no live model load or GPU validation is implied.
