@@ -273,6 +273,58 @@ def test_conversation_turn_restores_images_from_prior_messages(conversation_api)
     }
 
 
+def test_conversation_turn_skips_incomplete_exchange_from_prior_context(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+
+    manager.conversation_database.append_message(
+        conversation_id, "user", "Earlier complete question",
+        client_message_id="complete-user-001",
+    )
+    manager.conversation_database.append_message(
+        conversation_id, "assistant", "Earlier complete answer",
+        request_id=100, client_message_id="complete-assistant-001",
+    )
+    manager.conversation_database.append_message(
+        conversation_id, "user", "Question that ended during Thinking",
+        request_id=101, client_message_id="incomplete-user-001",
+    )
+    manager.conversation_database.append_message(
+        conversation_id,
+        "assistant",
+        {
+            "status": "incomplete",
+            "error": "Generation ended before a final answer was produced.",
+            "partial_text": "",
+            "reasoning_content": "Internal reasoning without a final answer.",
+        },
+        request_id=101,
+        client_message_id="incomplete-assistant-001",
+    )
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Continue from the last completed answer", "client_message_id": "followup-001"},
+    )
+
+    assert status == 200
+    assert manager.submitted[-1].messages == [
+        {"role": "user", "content": "Earlier complete question"},
+        {"role": "assistant", "content": "Earlier complete answer"},
+        {"role": "user", "content": "Continue from the last completed answer"},
+    ]
+    persisted = manager.conversation_database.get_conversation(conversation_id)
+    assert any(
+        message["role"] == "assistant"
+        and isinstance(message["content"], dict)
+        and message["content"].get("status") == "incomplete"
+        for message in persisted["messages"]
+    )
+
+
 def test_queue_worker_completion_persists_assistant_message(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
