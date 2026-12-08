@@ -194,3 +194,32 @@ def test_emit_json_sorts_sets_for_deterministic_script_output():
     assert json.loads(stream.getvalue()) == {
         "models": ["alpha", "beta", "gamma"],
     }
+
+
+
+def test_emit_json_rejects_non_finite_numbers():
+    import pytest
+
+    stream = io.StringIO()
+    with pytest.raises(ValueError, match="Out of range float values"):
+        emit({"estimate": float("nan")}, json_output=True, stream=stream)
+    assert stream.getvalue() == ""
+
+
+def test_redirected_table_output_preserves_complete_values(monkeypatch):
+    import sys
+
+    class RedirectedBuffer(io.StringIO):
+        def isatty(self):
+            return False
+
+    stream = RedirectedBuffer()
+    monkeypatch.setattr(sys, "stdout", stream)
+    long_name = "model-" + ("x" * 240)
+
+    emit([{"name": long_name}], title="Models")
+
+    rendered = stream.getvalue()
+    assert long_name in rendered
+    assert "\\r" not in rendered
+    assert "\\x1b[" not in rendered
