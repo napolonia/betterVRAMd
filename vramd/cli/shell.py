@@ -28,10 +28,10 @@ def _current_subparser(active_parser):
 
 
 def _filesystem_candidates(current_token: str) -> list[str]:
-    """Return matching filesystem entries for a path-valued argument."""
-    expanded = os.path.expanduser(current_token)
-    directory_text, name_prefix = os.path.split(expanded)
-    directory = Path(directory_text or ".")
+    """Return matching filesystem entries while preserving the typed path."""
+    directory_text, name_prefix = os.path.split(current_token)
+    expanded_directory = os.path.expanduser(directory_text) if directory_text else "."
+    directory = Path(expanded_directory)
     try:
         entries = sorted(directory.iterdir(), key=lambda item: item.name.casefold())
     except OSError:
@@ -47,6 +47,8 @@ def _filesystem_candidates(current_token: str) -> list[str]:
             continue
         if not is_directory and entry.suffix.casefold() != ".gguf":
             continue
+        # Resolve ~ only for lookup. Keep the user's original prefix in the
+        # completion so ~/ paths remain portable and familiar in the shell.
         candidate = os.path.join(directory_text, entry.name) if directory_text else entry.name
         if is_directory:
             candidate += os.sep
@@ -55,19 +57,47 @@ def _filesystem_candidates(current_token: str) -> list[str]:
 
 
 def _expects_filesystem_path(completed_tokens: list[str]) -> bool:
-    """Identify supported model path positions in the shell command tree."""
+    """Identify supported model path positions, including after options."""
     if completed_tokens[:2] == ["model", "load"]:
-        # Load accepts either a registered model name or a GGUF path.
-        return len(completed_tokens) == 2
+        arguments = completed_tokens[2:]
+        value_options = {
+            "--gpu", "--context", "--context-size", "--parallel",
+            "--parallel-requests", "--threads",
+        }
+        awaiting_value = False
+        for token in arguments:
+            if awaiting_value:
+                awaiting_value = False
+            elif token in value_options:
+                awaiting_value = True
+            elif token.startswith("-"):
+                continue
+            else:
+                # The optional positional model name/path is already present.
+                return False
+        return not awaiting_value
 
     if completed_tokens[:2] != ["model", "register"]:
         return False
     arguments = completed_tokens[2:]
     if arguments and arguments[-1] == "--mmproj":
         return True
-    # The required positional model path is the first argument and is
-    # complete once any argument token has been entered.
-    return not arguments
+    value_options = {"--mmproj"}
+    awaiting_value = False
+    positional_seen = False
+    for token in arguments:
+        if awaiting_value:
+            awaiting_value = False
+        elif token in value_options:
+            awaiting_value = True
+        elif token.startswith("-"):
+            continue
+        else:
+            positional_seen = True
+    if awaiting_value:
+        return True
+    # Registration's required model path is the only positional path.
+    return not positional_seen
 
 
 def _completion_candidates(
