@@ -3,6 +3,36 @@
 from vramd.db import ConversationDatabase
 
 
+def test_edit_text_merge_preserves_server_owned_attachment_snapshots():
+    original = [
+        {"type": "text", "text": "Old prompt"},
+        {
+            "type": "library_document",
+            "library_file_id": "a" * 32,
+            "filename": "report.pdf",
+            "content_text": "Trusted extracted text",
+            "content_text_sha256": "b" * 64,
+            "content_text_size_bytes": 21,
+            "extraction_method": "pypdf",
+        },
+        {
+            "type": "image_attachment",
+            "attachment_id": "c" * 32,
+            "mime_type": "image/png",
+            "size_bytes": 100,
+            "sha256": "d" * 64,
+        },
+    ]
+
+    edited = ConversationDatabase.replace_message_text(original, "New prompt")
+    without_text = ConversationDatabase.replace_message_text(original, "")
+
+    assert edited[0] == {"type": "text", "text": "New prompt"}
+    assert edited[1:] == original[1:]
+    assert without_text == original[1:]
+    assert original[0]["text"] == "Old prompt"
+
+
 def test_edit_branch_preserves_original_and_only_copies_prefix(tmp_path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation("Long project")
