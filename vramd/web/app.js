@@ -937,6 +937,12 @@
       loadAdvancedFields.appendChild(parallelLabel);
 
       loadAdvanced.appendChild(loadAdvancedFields);
+      if (loadButton.disabled) {
+        loadAdvancedNote.textContent += " Unload this worker before changing its settings.";
+        for (const control of loadAdvanced.querySelectorAll("input, select")) {
+          control.disabled = true;
+        }
+      }
       actions.appendChild(loadAdvanced);
 
       if (active || model.worker_retained || model.cached || state === "cleanup_required") {
