@@ -4097,8 +4097,6 @@
       notice("Finish or cancel the current prompt edit before starting a new chat.");
       return false;
     }
-    conversationLoadSequence += 1;
-    conversationLoadPending = false;
     if (chatRequestInProgress) {
       notice("Wait for the current response to finish before starting a new chat.");
       return false;
@@ -4107,6 +4105,10 @@
       notice("Wait for attachments to finish reading before starting a new chat.");
       return false;
     }
+    // A New Chat intentionally supersedes a pending conversation restore,
+    // but only after every condition that can reject the reset has passed.
+    conversationLoadSequence += 1;
+    conversationLoadPending = false;
     chatHistory = [];
     activeConversationId = null;
     editingConversationMessage = null;
