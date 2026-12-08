@@ -2380,6 +2380,12 @@
       addText(open, "small",
         String(conversation.message_count || 0) + " messages · "
           + conversationTimestamp(conversation.updated_at));
+      if (conversation.parent_conversation_id) {
+        const parent = conversationRows.find(
+          (item) => item.id === conversation.parent_conversation_id
+        );
+        addText(open, "small", "Based on: " + (parent?.title || "another conversation"));
+      }
       const actions = addText(row, "div", "", "conversation-actions");
       const rename = addText(actions, "button", "Rename", "conversation-action");
       rename.type = "button";
