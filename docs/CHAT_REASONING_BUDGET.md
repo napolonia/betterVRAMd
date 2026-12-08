@@ -16,7 +16,7 @@ The first source implementation slice has been added to betterVRAMd. The full no
 - Stores the calculated cap on the scheduler request, so request metadata/history and retry snapshots retain it.
 - Passes the cap through native and multimodal Chat requests to the custom llama.cpp server.
 - Relies on the fork's Chat-template parser to supply the actual model-specific reasoning start/end token sequences. The fork now reports `supports_reasoning_budget` in `chat_template_caps`, true only when the active template produces both a start tag and at least one end tag. betterVRAMd sends the budget only when this capability is true; older server builds fail closed.
-- Treats a result containing reasoning but no final answer as an incomplete conversation turn, preserves the reasoning in the conversation record, and marks the API result as incomplete.
+- Treats any completed chat result with no non-empty final answer as an incomplete conversation turn, whether or not reasoning was emitted. Available reasoning/partial output is preserved in the conversation record, and both streaming and non-streaming API results carry the incomplete marker.
 - Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly. The SQLite-backed `/turns` API now also skips the persisted incomplete pair when reconstructing history, while retaining earlier completed exchanges.
 - Displays the effective reasoning cap for the current `Max tokens` value, the answer reserve, and the transition reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
 
@@ -132,7 +132,7 @@ A two-phase generation strategy may be considered later, but it must not be intr
 
 ## 4. Incomplete-turn and conversation recovery
 
-A response that ends after reasoning with no user-facing final answer must be represented as an **incomplete assistant turn**, not a successful completed answer and not an unrecoverable conversation failure.
+A chat response with no non-empty user-facing final answer must be represented as an **incomplete assistant turn**, whether it ends after reasoning or produces no visible text at all. It is not a successful completed answer and must not become an unrecoverable conversation failure.
 
 Required behavior:
 
@@ -171,7 +171,7 @@ Review both browser state and API persistence. The browser currently retains a f
 - When the reasoning budget is exhausted, llama.cpp transitions out of the reasoning block using the verified template-specific token sequence and can continue into a final answer.
 - Total `max_tokens` and remaining context limits remain authoritative.
 - Unsupported templates do not receive guessed token markers and degrade safely.
-- Reasoning-only/context-exhausted output is retained as incomplete and the same conversation accepts a subsequent prompt.
+- Reasoning-only, empty-answer, and context-exhausted output is retained as incomplete and the same conversation accepts a subsequent prompt.
 - Reloading the conversation preserves its incomplete/recoverable state.
 - Genuine runtime/worker failures remain distinguishable and do not get mislabeled as budget exhaustion.
 - Regression tests cover the above before live model acceptance.
