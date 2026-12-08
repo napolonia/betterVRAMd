@@ -2502,16 +2502,20 @@
       "button[data-edit-message], button[data-regenerate-message]"
     );
     actionButtons.forEach((button) => { button.disabled = true; });
+    let createdBranch = null;
     try {
       const result = await api(
         "/v1/conversations/" + encodeURIComponent(sourceConversationId) + "/branches",
         {method: "POST", body: JSON.stringify(payload)}
       );
-      const branch = result.data;
+      createdBranch = result.data || null;
+      if (!createdBranch?.id) {
+        throw new Error("The branch API returned no conversation ID.");
+      }
       await refreshConversationHistory();
-      await loadSavedConversation(branch.id, true);
-      if (activeConversationId !== branch.id) {
-        throw new Error("The new conversation was created, but could not be opened. It remains available in conversation history.");
+      await loadSavedConversation(createdBranch.id, true);
+      if (activeConversationId !== createdBranch.id) {
+        throw new Error("The new conversation was created, but could not be opened.");
       }
       const branchUserMessage = [...chatHistory].reverse().find(
         (message) => message.role === "user"
@@ -2541,7 +2545,10 @@
     } catch (error) {
       branchCreationInProgress = false;
       setBranchCreationControls(false);
-      notice("Could not create conversation branch: " + formatError(error));
+      const detail = formatError(error);
+      notice(createdBranch
+        ? "The branch was created, but could not be opened. It remains available in conversation history. " + detail
+        : "Could not create conversation branch: " + detail);
       if (editingConversationMessage) setComposerEditMode(true);
       await refreshConversationHistory();
     } finally {
