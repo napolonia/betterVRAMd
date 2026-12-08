@@ -145,7 +145,10 @@ def test_lifecycle_reporter_updates_one_line_on_a_tty():
     output = stream.getvalue()
     assert output.count("\r") == 2
     assert output.endswith("\n")
-    assert "\x1b" not in output
+    assert "\x1b[1;96m" in output
+    assert output.count("\x1b[0m") == 2
+    assert "◆ [STARTING] Starting worker" in output
+    assert "◆ [READY] Model is ready" in output
 
 
 def test_inference_stream_keeps_reasoning_and_final_answer_in_separate_sections():
@@ -223,3 +226,20 @@ def test_redirected_table_output_preserves_complete_values(monkeypatch):
     assert long_name in rendered
     assert "\r" not in rendered
     assert "\x1b[" not in rendered
+
+
+
+def test_lifecycle_reporter_respects_no_color_override_on_a_tty():
+    class TerminalBuffer(io.StringIO):
+        def isatty(self):
+            return True
+
+    stream = TerminalBuffer()
+    reporter = LifecycleReporter(stream, color=False)
+
+    reporter.update("loading", "Loading model")
+    reporter.finish()
+
+    output = stream.getvalue()
+    assert "\x1b" not in output
+    assert "◆ [LOADING] Loading model" in output
