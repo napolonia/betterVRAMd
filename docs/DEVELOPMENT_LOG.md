@@ -1296,3 +1296,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Generation settings can be changed while a branch prompt is still unsubmitted. The API updates only that generated branch prompt's settings before its first claim; ordinary message idempotency remains strict, and settings become immutable once claimed.
 - Added explicit schema-v2 migration coverage and a failure-path API test proving staged image clones are removed when branch validation fails.
 - Added source-conversation identity to branch notices and guarded against duplicate branch actions or switching chats during branch creation. JavaScript source syntax was checked; Python/Node suites and browser acceptance remain unexecuted.
+
+
+## 2026-12-08 — Add migration and staged-file cleanup regression cases
+
+- Added a schema-v2 fixture proving existing conversations survive migration to schema v3 with nullable branch metadata and generation options.
+- Added an API failure-path test that forces invalid branch generation settings after managed-image clone staging and verifies the staged clone file is removed while the source attachment and transcript remain unchanged.
+- Corrected the test's attachment-upload expectation to the API's actual HTTP 200 response. These tests are committed but have not been run locally.
