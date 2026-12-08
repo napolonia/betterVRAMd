@@ -75,7 +75,7 @@ The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/comp
 2. Confirm default-model chat works without `-m`; explicit load/unload and `model unload all` retain their documented semantics.
 3. Ensure JSON output is stable and contains no progress/banner text; quiet mode preserves answers, results, JSON, and errors. Set-valued fields are now serialized in deterministic sorted order.
 4. Ensure redirected/non-TTY output has no terminal control sequences and preserves complete values; interactive TTY progress remains concise.
-5. Complete shell completion/history/permissions, cancellation exit-code, and piping/redirection acceptance. Queue help now accurately describes all request states and cooperative running-request cancellation.
+5. Complete shell completion/history/permissions, cancellation exit-code, and piping/redirection acceptance. Queue help now accurately describes all request states and cooperative running-request cancellation. Interactive-shell syntax errors, unknown/incomplete commands, disallowed commands, argparse failures, and non-zero command results now go to stderr; recoverable command failures remain inside the shell but set its eventual process exit status to non-zero. Focused regression coverage is authored but not run.
 
 Acceptance: all CLI commands are discoverable from help, output remains readable in a basic terminal, and script-facing output is deterministic.
 
