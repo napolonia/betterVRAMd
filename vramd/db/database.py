@@ -672,7 +672,7 @@ class ConversationDatabase:
                     or existing_operation["operation"] != operation
                 ):
                     connection.rollback()
-                    raise ValueError("Branch operation ID was already used for a different source.")
+                    raise ValueError("Branch operation ID was already used for a different source or action.")
                 branch_row = connection.execute(
                     "SELECT * FROM conversations WHERE id = ?",
                     (existing_operation["branch_conversation_id"],),
