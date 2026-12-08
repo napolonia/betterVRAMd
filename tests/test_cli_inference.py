@@ -1,3 +1,4 @@
+import pytest
 from types import SimpleNamespace
 
 from vramd.cli import inference
@@ -142,9 +143,6 @@ def test_chat_prompt_interrupt_returns_130(monkeypatch, capsys):
     assert result == 130
     assert "Interrupted." in captured.err
     assert captured.out == ""
-
-
-import pytest
 
 
 @pytest.mark.parametrize(
