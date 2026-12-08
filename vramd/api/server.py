@@ -94,16 +94,14 @@ def _is_finite_number(value: Any) -> bool:
 
 
 def _is_incomplete_reasoning_result(result: Any) -> bool:
-    """Identify a generation that produced no final answer after Thinking."""
+    """Identify a generation that produced reasoning but no final answer."""
     text = getattr(result, "text", "")
     reasoning = getattr(result, "reasoning_text", "")
-    finish_reason = getattr(result, "finish_reason", None)
     return (
         isinstance(text, str)
         and not text.strip()
         and isinstance(reasoning, str)
         and bool(reasoning.strip())
-        and finish_reason in {None, "length", "max_tokens"}
     )
 
 
