@@ -145,6 +145,31 @@ def test_unique_case_insensitive_model_prefix_resolves_to_registered_name(monkey
     assert selected == "qwen3.5-instruct"
 
 
+
+
+
+@pytest.mark.parametrize("json_output", [False, True])
+def test_unique_case_insensitive_model_prefix_resolves_without_prompt(
+    monkeypatch, json_output
+):
+    monkeypatch.setattr(
+        "vramd.cli.model.sys.stdin",
+        SimpleNamespace(isatty=lambda: False),
+    )
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: pytest.fail("Unique model prefixes must not prompt"),
+    )
+
+    selected = _select_model_match(
+        "QWEN3.5",
+        ModelSelectionManager(["qwen2.5-coder", "qwen3.5-instruct"]),
+        SimpleNamespace(json=json_output),
+    )
+
+    assert selected == "qwen3.5-instruct"
+
+
 def test_case_insensitive_exact_model_name_resolves_to_registered_name(monkeypatch):
     monkeypatch.setattr(
         "vramd.cli.model.sys.stdin",
