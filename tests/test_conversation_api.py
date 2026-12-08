@@ -202,6 +202,60 @@ def test_conversation_turn_submission_is_durable_and_idempotent(conversation_api
     assert persisted["messages"][0]["request_id"] == "100"
 
 
+def test_conversation_turn_can_retry_after_submission_fails_before_queueing(conversation_api, monkeypatch):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    payload = {
+        "content": "Retry this prompt exactly once.",
+        "client_message_id": "retry-before-queue-client-001",
+    }
+    submit = manager.submit_request
+    attempts = 0
+
+    def fail_once(**kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("Temporary scheduler submission failure.")
+        return submit(**kwargs)
+
+    monkeypatch.setattr(manager, "submit_request", fail_once)
+
+    first_status, first = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload=payload,
+    )
+    assert first_status == 409
+    assert first["error"]["message"].startswith("The user message was saved")
+
+    persisted_after_failure = manager.conversation_database.get_conversation(
+        conversation_id
+    )["messages"]
+    assert len(persisted_after_failure) == 1
+    assert persisted_after_failure[0]["role"] == "user"
+    assert persisted_after_failure[0]["request_id"] is None
+    assert manager.submitted == []
+
+    second_status, second = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload=payload,
+    )
+    assert second_status == 200
+    assert second["data"]["duplicate"] is False
+    assert second["data"]["request_id"] == 100
+    assert attempts == 2
+    assert len(manager.submitted) == 1
+
+    persisted = manager.conversation_database.get_conversation(conversation_id)["messages"]
+    assert [message["role"] for message in persisted] == ["user"]
+    assert persisted[0]["request_id"] == "100"
+
+
 def test_conversation_turn_submits_managed_image_attachment(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
