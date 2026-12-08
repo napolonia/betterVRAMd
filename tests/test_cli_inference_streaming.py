@@ -266,3 +266,79 @@ def test_cli_run_quiet_suppresses_banner_but_preserves_answer(capsys):
     assert "Response:" in output
     assert "hello world" in output
     assert output.endswith("\n")
+
+
+
+def test_cli_chat_attaches_local_text_file_to_next_turn_and_history(
+    tmp_path, monkeypatch, capsys
+):
+    document = tmp_path / "project notes.md"
+    document.write_text("# Project notes\\nKeep the VMM lifecycle manager-owned.", encoding="utf-8")
+    app = StreamingApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter([
+        f'/file "{document}"',
+        "Summarize the attached notes.",
+        "What did the notes say about lifecycle?",
+        "/exit",
+    ])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    capsys.readouterr()
+
+    first_content = app.calls[0]["messages"][-1]["content"]
+    assert "Summarize the attached notes." in first_content
+    assert "--- Attached document: project notes.md ---" in first_content
+    assert "# Project notes" in first_content
+    assert "manager-owned" in first_content
+    assert app.calls[1]["messages"][0]["content"] == first_content
+
+
+def test_cli_chat_clear_discards_pending_documents(tmp_path, monkeypatch, capsys):
+    document = tmp_path / "notes.txt"
+    document.write_text("Do not include this after clear.", encoding="utf-8")
+    app = StreamingApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter([f"/file {document}", "/clear", "plain text", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    capsys.readouterr()
+    assert app.calls[0]["messages"] == [{"role": "user", "content": "plain text"}]
+
+
+def test_cli_chat_limits_pending_documents_and_combined_text(
+    tmp_path, monkeypatch, capsys
+):
+    documents = []
+    for index in range(5):
+        path = tmp_path / f"note-{index}.txt"
+        path.write_text(f"Document {index}", encoding="utf-8")
+        documents.append(path)
+    app = StreamingApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter([*(f"/file {path}" for path in documents), "Read the attached files", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    captured = capsys.readouterr()
+    assert "At most 4 documents" in captured.err
+    content = app.calls[0]["messages"][-1]["content"]
+    assert content.count("--- Attached document:") == 4
+
+
+def test_cli_document_loader_rejects_unsupported_and_oversized_text(tmp_path):
+    import pytest
+
+    from vramd.inference.documents import DocumentInputError, load_document
+
+    unsupported = tmp_path / "archive.zip"
+    unsupported.write_bytes(b"not a supported chat document")
+    with pytest.raises(DocumentInputError, match="Supported chat documents"):
+        load_document(unsupported)
+
+    oversized = tmp_path / "large.txt"
+    oversized.write_text("x" * (128 * 1024 + 1), encoding="utf-8")
+    with pytest.raises(DocumentInputError, match="128 KiB"):
+        load_document(oversized)
