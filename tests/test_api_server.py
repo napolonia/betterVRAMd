@@ -407,8 +407,10 @@ def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
     [
         ("context_size", True),
         ("context_size", 8192.5),
+        ("context_size", 511),
         ("parallel_requests", True),
         ("parallel_requests", 2.5),
+        ("parallel_requests", 0),
     ],
 )
 def test_model_load_endpoint_rejects_non_integer_runtime_options(
