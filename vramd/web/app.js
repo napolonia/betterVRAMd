@@ -2796,8 +2796,16 @@
 
   async function refreshLastTurnMessageActions() {
     if (!activeConversationId) return;
+    const conversationId = activeConversationId;
+    const loadSequence = conversationLoadSequence;
+    const historySnapshot = chatHistory;
     try {
-      const result = await api("/v1/conversations/" + encodeURIComponent(activeConversationId));
+      const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
+      if (
+        activeConversationId !== conversationId
+        || conversationLoadSequence !== loadSequence
+        || chatHistory !== historySnapshot
+      ) return;
       const saved = (result.data.messages || []).filter(
         (message) => message.role === "user" || message.role === "assistant"
       );
