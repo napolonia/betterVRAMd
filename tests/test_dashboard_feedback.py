@@ -698,3 +698,23 @@ def test_reasoning_budget_policy_is_visible_and_incomplete_turns_are_recoverable
     assert 'completion?.choices?.[0]?.message?.incomplete === true' in app
     assert "def _is_incomplete_reasoning_result(result: Any) -> bool:" in api
     assert 'status = "incomplete"' in api
+
+
+
+def test_chat_composer_supports_local_document_files_alongside_images_and_library():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+
+    assert 'for="chat-file-input">Add files</label>' in html
+    assert 'id="chat-file-input"' in html
+    assert 'accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf"' in html
+    assert 'id="chat-file-note"' in html
+    assert "Add files to chat" in app
+    assert 'api("/v1/library", {' in app
+    assert '"/extract"' in app
+    assert "pendingLibraryDocs = [...pendingLibraryDocs, ...additions]" in app
+    assert 'fileInput.disabled = true;' in app
+    assert 'fileInput.disabled = false;' in app
+    assert 'byId("chat-file-input").value = "";' in app
+    assert "saved to the Library" in app
