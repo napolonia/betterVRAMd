@@ -162,7 +162,7 @@ test("buildConversationFromRequest marks whitespace-only failed output as incomp
     },
     {
       role: "assistant",
-      content: "   ",
+      content: "",
       incomplete: true,
       interruption: "incomplete",
     },
