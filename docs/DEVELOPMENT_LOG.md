@@ -1423,3 +1423,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a recursive parser-tree regression check that every leaf command exposes the same `--debug`, `--no-debug`, `--no-color`, and `--quiet` switches.
 - Added command-help checks for model-load estimation and the required quoted positional prompt for `run`.
 - Tests are committed but have not been executed; collective CLI validation remains pending.
+
+
+### CLI estimate flag validation order
+
+- Moved the incompatible `--force --estimate` check ahead of model-prefix resolution.
+- Invalid estimate combinations now fail before listing models or prompting for an ambiguous prefix, as well as before any estimate/load/wake operation.
+- Extended regression coverage to assert that model lookup is not attempted. Test committed but not executed.
