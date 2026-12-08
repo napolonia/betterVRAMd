@@ -1437,3 +1437,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Corrected Ctrl-C at the chat input prompt to report `Interrupted.` on stderr and return exit status 130.
 - EOF remains a normal chat exit (status 0); interruption during generation retains its existing cooperative-cancellation path.
 - Added a regression test proving prompt interruption does not submit an inference request. Test committed but not executed.
+
+
+## 2026-12-08 — Validate CLI inference token limits
+
+- Added a shared positive-integer parser and applied it to `run --predict` and `chat --predict`.
+- Zero and negative generation limits now fail immediately during argparse validation; valid positive values retain their existing defaults and behavior.
+- Added parser regression cases for both commands, covering invalid zero/negative values and valid positive values.
+- Updated the Priority 3 roadmap and development status. Tests were not run; collective validation remains pending. No model or GPU activity occurred.
