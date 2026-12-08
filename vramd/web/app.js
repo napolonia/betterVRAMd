@@ -2884,7 +2884,7 @@
           activeConversationId === conversation.id
           && (editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)
         ) {
-          notice("Wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation.");
+          notice("Finish or cancel the prompt edit, or wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation.");
           return;
         }
         if (!window.confirm("Delete this conversation and its saved image attachments?")) return;
