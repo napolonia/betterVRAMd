@@ -823,3 +823,19 @@ def test_conversation_history_refresh_ignores_stale_responses():
     assert "const loadSequence = ++conversationHistoryLoadSequence;" in app
     assert "if (loadSequence !== conversationHistoryLoadSequence) return;" in app
     assert app.count("if (loadSequence !== conversationHistoryLoadSequence) return;") == 2
+
+def test_saved_message_action_refresh_ignores_results_for_previous_chat():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    start = app.index("  async function refreshLastTurnMessageActions() {")
+    end = app.index("\n  async function ", start + 1)
+    function = app[start:end]
+
+    assert "const conversationId = activeConversationId;" in function
+    assert "const loadSequence = conversationLoadSequence;" in function
+    assert "const historySnapshot = chatHistory;" in function
+    assert "encodeURIComponent(conversationId)" in function
+    assert "activeConversationId !== conversationId" in function
+    assert "conversationLoadSequence !== loadSequence" in function
+    assert "chatHistory !== historySnapshot" in function
