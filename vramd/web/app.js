@@ -1001,12 +1001,18 @@
       const answerReserve = Math.max(
         1, number(latestConfig?.reasoning_answer_reserve_tokens ?? 128)
       );
+      const maxTokens = Number(byId("chat-max-tokens").value);
+      const effectiveBudget = Number.isInteger(maxTokens) && maxTokens >= 1
+        ? Math.min(reasoningBudget, Math.max(0, maxTokens - answerReserve))
+        : null;
       const policyPrefix = supported
         ? (toggle.checked ? "Thinking is enabled. " : "When Thinking is enabled, ")
         : "When this template emits reasoning, ";
-      note.textContent = policyPrefix + "the configured policy allows up to "
-        + reasoningBudget + " reasoning tokens and preserves at least "
-        + answerReserve + " tokens for the final answer. The effective cap is reduced when Max tokens is smaller; enforcement requires template reasoning end markers.";
+      note.textContent = effectiveBudget === null
+        ? "Enter a valid Max tokens value to calculate the current Thinking budget."
+        : policyPrefix + "the current Thinking budget is up to " + effectiveBudget
+          + " tokens, preserving at least " + Math.min(maxTokens, answerReserve)
+          + " tokens for the final answer. Enforcement requires template reasoning end markers.";
     } else {
       note.textContent = "This model/template does not expose a separate reasoning channel, so a separate Thinking budget cannot be applied.";
     }
@@ -2794,6 +2800,7 @@
   });
 
   byId("chat-input").addEventListener("input", resizeChatInput);
+  byId("chat-max-tokens").addEventListener("input", updateThinkingControl);
   resizeChatInput();
 
   byId("chat-input").addEventListener("keydown", (event) => {
