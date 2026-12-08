@@ -233,3 +233,8 @@ Confirmed `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF` in the exact `bu
 ### 2026-12-08 — P4 deterministic recovery checkpoint (Commander Session 11)
 
 The two authorized MTMD test fixtures were corrected to return `gpu_layers=4`. The focused recovery/cleanup group passed **4/4**. Both injected WAKE reconstruction-failure paths now execute: successful quarantine/cleanup/replacement recovery and fail-closed retention when worker stop fails. The full lifecycle test module reported **38 passed, 4 failed** due to separate stale fixtures/assertions, left untouched. P4 overall remains partial because live measured admission still has the Session 7 peak-VRAM discrepancy. See Session 11 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Full Python regression checkpoint (Commander Session 12)
+
+The full Python suite on `vmm-sleep-wake` commit `79bcf6e` reported **880 passed, 9 failed in 116.76s**. The failures comprise one brittle dashboard source-text assertion, one manager retained-worker test whose fake worker lacks shutdown configuration, three multi-model tests with stale worker/config doubles or outdated call expectations, and four lifecycle tests already detailed in Session 11. No fixtures or production files were changed. Treat these as unresolved test-contract failures pending scoped test-only triage and runtime reproduction where needed, not as confirmed production defects. The targeted MTMD recovery/cleanup tests remain passed (4/4). P4 is still blocked by measured-admission peak VRAM discrepancy. See Session 12 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
