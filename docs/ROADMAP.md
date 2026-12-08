@@ -263,3 +263,8 @@ Root and all ten command-group `--help` entry points returned successfully, and 
 ### 2026-12-08 — Configuration and read-only JSON CLI acceptance (Commander Session 17)
 
 Configuration validation passed. Read-only `model list --json` and `resource budget --json` returned structured, consistent model/resource data, and their managers shut down cleanly. No model was loaded or inference submitted. See Session 17 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Queue/cache read-only JSON acceptance (Commander Session 18)
+
+Queue status/list and cache status JSON paths passed; the scheduler and cache were empty, and each manager-backed command shut down cleanly. Destructive cancel/clear operations were not exercised. See Session 18 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
