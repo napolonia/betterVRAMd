@@ -2071,7 +2071,8 @@
             thinking = savedContent.reasoning_content || savedContent.thinking || "";
             if (savedContent.status === "failed" || savedContent.status === "cancelled") {
               interruption = savedContent.status;
-              if (!content) {
+              const hasPartialAnswer = typeof content === "string" && Boolean(content.trim());
+              if (!hasPartialAnswer) {
                 incomplete = true;
                 content = savedContent.status === "cancelled"
                   ? "Generation cancelled." : "Generation failed.";
