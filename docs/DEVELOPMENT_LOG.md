@@ -1408,3 +1408,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Verified at source level that an omitted model name uses the configured default for estimates.
 - Added explicit no-load assertions, including rejection of the incompatible `--force --estimate` combination.
 - Tests were committed but not executed; collective CLI validation remains pending.
+
+
+
+### CLI non-interactive model ambiguity coverage
+
+- Added a regression case proving ambiguous model prefixes do not trigger an input prompt when stdin is not a TTY.
+- The unresolved prefix is passed through for the manager's normal non-interactive resolution error.
+- Test committed but not executed; collective CLI validation remains pending.
