@@ -192,6 +192,7 @@ class LifecycleController:
         gpu: str | float | None = None,
         *,
         context_size: int | None = None,
+        parallel_requests: int | None = None,
     ) -> ModelMemoryEstimate:
         """Select a feasible CPU/GPU configuration without loading."""
         with self._lock:
@@ -218,13 +219,23 @@ class LifecycleController:
 
             selector = self.layer_selector
             original_estimator = selector.estimator
-            if context_size is not None and context_size != original_estimator.context_size:
-                estimator = ModelMemoryEstimator(
-                    context_size=context_size,
-                    parallel_requests=original_estimator.parallel_requests,
+            effective_context_size = (
+                context_size if context_size is not None else original_estimator.context_size
+            )
+            effective_parallel_requests = (
+                parallel_requests
+                if parallel_requests is not None
+                else original_estimator.parallel_requests
+            )
+            if (
+                effective_context_size != original_estimator.context_size
+                or effective_parallel_requests != original_estimator.parallel_requests
+            ):
+                selector.estimator = ModelMemoryEstimator(
+                    context_size=effective_context_size,
+                    parallel_requests=effective_parallel_requests,
                     safety_margin=original_estimator.safety_margin,
                 )
-                selector.estimator = estimator
             try:
                 allow_gpu_overcommit = bool(
                     getattr(self.config, "allow_gpu_overcommit", False)
@@ -248,20 +259,40 @@ class LifecycleController:
         *,
         force: bool = False,
         context_size: int | None = None,
+        parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
     ) -> InferenceBackend:
         """Load or wake a registered model without submitting inference."""
         with self._lock:
             self.registry.get(name)
+            effective_gpu = self.config.gpu_offload if gpu is None else gpu
+            effective_context_size = (
+                self.config.context_size if context_size is None else context_size
+            )
+            effective_parallel_requests = (
+                self.config.worker_max_parallel_requests
+                if parallel_requests is None else parallel_requests
+            )
+            worker = self._worker_for(name, create=False)
+            if worker is not None and worker.is_running:
+                worker_config = getattr(worker, "config", self.config)
+                retained_policy = getattr(self, "_model_gpu_policy", {}).get(name)
+                if (
+                    retained_policy != effective_gpu
+                    or getattr(worker_config, "context_size", None) != effective_context_size
+                    or getattr(worker_config, "worker_max_parallel_requests", None)
+                    != effective_parallel_requests
+                ):
+                    self._unload_model(name)
             options = {
                 "name": name,
                 "budget": budget,
-                "gpu": gpu,
+                "gpu": effective_gpu,
                 "force": force,
+                "context_size": effective_context_size,
+                "parallel_requests": effective_parallel_requests,
             }
-            if context_size is not None:
-                options["context_size"] = context_size
             if threads is not None:
                 options["threads"] = threads
             if callable(progress_callback):
@@ -289,6 +320,7 @@ class LifecycleController:
         budget: ResourceBudget,
         gpu: str | float | None = None,
         context_size: int | None = None,
+        parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
     ):
@@ -304,10 +336,12 @@ class LifecycleController:
             if gpu is None:
                 gpu = self.config.gpu_offload
             worker_config = self.config
-            if context_size is not None or threads is not None:
+            if context_size is not None or parallel_requests is not None or threads is not None:
                 worker_updates = {}
                 if context_size is not None:
                     worker_updates["context_size"] = context_size
+                if parallel_requests is not None:
+                    worker_updates["worker_max_parallel_requests"] = parallel_requests
                 if threads is not None:
                     worker_updates["threads"] = threads
                 worker_config = VRAMdConfig.model_validate({
@@ -338,6 +372,8 @@ class LifecycleController:
             estimate_options = {"name": name, "budget": budget, "gpu": gpu}
             if context_size is not None:
                 estimate_options["context_size"] = context_size
+            if parallel_requests is not None:
+                estimate_options["parallel_requests"] = parallel_requests
             estimate = self.select_model_configuration(**estimate_options)
 
             if not estimate.feasible:
@@ -442,6 +478,7 @@ class LifecycleController:
         budget: ResourceBudget,
         gpu: str | float | None,
         context_size: int | None = None,
+        parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
     ) -> InferenceBackend:
@@ -450,6 +487,8 @@ class LifecycleController:
             load_options = {"name": name, "budget": budget, "gpu": gpu}
             if context_size is not None:
                 load_options["context_size"] = context_size
+            if parallel_requests is not None:
+                load_options["parallel_requests"] = parallel_requests
             if threads is not None:
                 load_options["threads"] = threads
             if callable(progress_callback):
@@ -557,6 +596,7 @@ class LifecycleController:
         *,
         force: bool = False,
         context_size: int | None = None,
+        parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
     ) -> InferenceBackend:
@@ -589,6 +629,9 @@ class LifecycleController:
             )
             retained_context = getattr(worker_config, "context_size", None)
             retained_threads = getattr(worker_config, "threads", None)
+            retained_parallel_requests = getattr(
+                worker_config, "worker_max_parallel_requests", None
+            )
             if (
                 isinstance(retained_context, bool)
                 or not isinstance(retained_context, int)
@@ -601,11 +644,22 @@ class LifecycleController:
                 or retained_threads <= 0
             ):
                 retained_threads = None
+            if (
+                isinstance(retained_parallel_requests, bool)
+                or not isinstance(retained_parallel_requests, int)
+                or retained_parallel_requests <= 0
+            ):
+                retained_parallel_requests = None
             if worker is not None and worker.is_running:
                 if context_size is not None and retained_context is not None and context_size != retained_context:
                     raise RuntimeError(
                         f"Model '{name}' is retained with context_size={retained_context}; "
                         "unload it before changing its context size."
+                    )
+                if parallel_requests is not None and retained_parallel_requests is not None and parallel_requests != retained_parallel_requests:
+                    raise RuntimeError(
+                        f"Model '{name}' is retained with parallel_requests={retained_parallel_requests}; "
+                        "unload it before changing its parallel slot count."
                     )
                 if threads is not None and retained_threads is not None and threads != retained_threads:
                     raise RuntimeError(
@@ -614,6 +668,11 @@ class LifecycleController:
                     )
             effective_context_size = (
                 context_size if context_size is not None else retained_context
+            )
+            effective_parallel_requests = (
+                parallel_requests
+                if parallel_requests is not None
+                else retained_parallel_requests
             )
             effective_threads = (
                 threads if threads is not None else retained_threads
@@ -693,12 +752,26 @@ class LifecycleController:
                     selector = self.layer_selector
                     original_estimator = selector.estimator
                     if (
-                        effective_context_size is not None
-                        and effective_context_size != original_estimator.context_size
+                        (
+                            effective_context_size is not None
+                            and effective_context_size != original_estimator.context_size
+                        )
+                        or (
+                            effective_parallel_requests is not None
+                            and effective_parallel_requests != original_estimator.parallel_requests
+                        )
                     ):
                         selector.estimator = ModelMemoryEstimator(
-                            context_size=effective_context_size,
-                            parallel_requests=original_estimator.parallel_requests,
+                            context_size=(
+                                effective_context_size
+                                if effective_context_size is not None
+                                else original_estimator.context_size
+                            ),
+                            parallel_requests=(
+                                effective_parallel_requests
+                                if effective_parallel_requests is not None
+                                else original_estimator.parallel_requests
+                            ),
                             safety_margin=original_estimator.safety_margin,
                         )
                     try:
@@ -740,6 +813,8 @@ class LifecycleController:
                 recovery_options = {"name": name, "budget": budget, "gpu": gpu}
                 if effective_context_size is not None:
                     recovery_options["context_size"] = effective_context_size
+                if effective_parallel_requests is not None:
+                    recovery_options["parallel_requests"] = effective_parallel_requests
                 if effective_threads is not None:
                     recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
@@ -749,6 +824,8 @@ class LifecycleController:
             estimate_options = {"name": name, "budget": budget, "gpu": gpu}
             if effective_context_size is not None:
                 estimate_options["context_size"] = effective_context_size
+            if effective_parallel_requests is not None:
+                estimate_options["parallel_requests"] = effective_parallel_requests
             estimate = self.select_model_configuration(**estimate_options)
             if not estimate.feasible:
                 raise RuntimeError(
@@ -775,6 +852,8 @@ class LifecycleController:
                 recovery_options = {"name": name, "budget": budget, "gpu": gpu}
                 if effective_context_size is not None:
                     recovery_options["context_size"] = effective_context_size
+                if effective_parallel_requests is not None:
+                    recovery_options["parallel_requests"] = effective_parallel_requests
                 if effective_threads is not None:
                     recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
