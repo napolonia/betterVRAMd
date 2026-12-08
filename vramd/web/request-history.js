@@ -18,8 +18,11 @@ function buildConversationFromRequest(request) {
     || typeof result?.text !== "string") return null;
   const reasoning = typeof result.reasoning_text === "string"
     ? result.reasoning_text : "";
-  if (!result.text && !reasoning) return null;
-  const incomplete = !result.text.trim() && Boolean(reasoning.trim());
+  const hasAnswer = Boolean(result.text.trim());
+  const hasReasoning = Boolean(reasoning.trim());
+  const terminalWithoutAnswer = request.status !== "completed" && !hasAnswer;
+  if (!hasAnswer && !hasReasoning && !terminalWithoutAnswer) return null;
+  const incomplete = !hasAnswer && (hasReasoning || terminalWithoutAnswer);
   if (incomplete && messages.length) {
     messages[messages.length - 1].incomplete = true;
   }
