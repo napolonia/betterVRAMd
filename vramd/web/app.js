@@ -2648,6 +2648,7 @@
       } else {
         byId("chat-input").readOnly = false;
       }
+      setComposerEditMode(Boolean(editingConversationMessage));
       byId("chat-context-note").hidden = true;
       byId("chat-context-note").textContent = "";
       renderConversationHistory();
