@@ -912,3 +912,9 @@ Regression tests have been authored for schema-v2 migration, database branching,
 - History saves use a private temporary file in the protected state directory and atomic replacement, so a symlink swapped in after startup is replaced rather than followed.
 - Model load's unique case-insensitive prefix resolver now returns the canonical registered model name, including for case-insensitive exact-name input. Ambiguous prefixes retain the interactive numbered selection and JSON/non-TTY non-prompting behavior.
 - Regression tests cover existing and swapped history symlinks and canonical-name resolution. No tests or builds were run; collective CLI validation remains pending.
+
+## CLI default-model chat acceptance coverage
+
+- Added a focused chat regression ensuring an omitted `-m` remains omitted when calling the manager, allowing the manager to select the active model first and the persisted default second.
+- Added chat-help coverage for the local `/file PATH` and `/image PATH` attachment commands and the documented implicit model-selection order.
+- This is source-level/mock coverage only. No tests, builds, or live model inference were run; collective validation remains pending.
