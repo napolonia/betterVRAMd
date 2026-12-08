@@ -1190,3 +1190,8 @@ The custom `~/llama.cpp/build-cuda` CTest tree discovered and ran `test-model-vm
 ## 2026-12-08 — Consolidated VMM CTest group (Commander Session 22)
 
 The existing `~/llama.cpp/build-cuda` test tree passed all three targeted VMM tests: `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` (**3/3 passed in 0.79s**). No source/build changes occurred. This consolidates the component, transaction and fault regression checks but still does not directly prove ordinary temporary allocations use the legacy CUDA pool; P5 remains partial. See Session 22 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — Explicit full-GPU placement rejection (Commander Session 23)
+
+An estimate-only load request for Qwen3.5 4B with explicit `--gpu max` was rejected before allocation: llama.cpp measured **543.00/3584.00 MiB RAM** and **4059.00/3462.09 MiB VRAM**, exit code 1. Follow-up status confirmed no worker, active model, retained model or last error. This validates fail-closed explicit placement preflight. It does not resolve the automatic 24/33 live MTMD peak discrepancy from Session 7. No source/test/config/build changes occurred. See Session 23 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
