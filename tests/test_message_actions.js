@@ -54,7 +54,7 @@ async function main() {
     {type: "text", text: "First line"},
     {type: "library_document", filename: "notes.txt"},
     {type: "text", text: "Second line"},
-  ]), "First line\\nSecond line");
+  ]), "First line\nSecond line");
   assert.deepEqual(
     actions.buildEditedPersistedContent("Original prompt", "Corrected prompt"),
     "Corrected prompt",
