@@ -51,7 +51,10 @@ Acceptance: a context/budget-exhausted reasoning turn is reported as incomplete 
 7. Verify model load/unload and retained-worker recovery failure panels, including preserved registration and retry guidance.
 8. User accepted navigation, model listing, Library file management, image attachment preview/removal, and current normal-size layout. Continue with conversation/streaming workflows, keyboard accessibility, responsive sizing, and model-load progress.
 9. Improve composer editing: evaluate automatic Markdown ordered/unordered list continuation (e.g. Enter after `1. item` creates `2. `). Current composer is a native textarea; markdown-it only renders messages. Preserve Enter-to-submit and Shift+Enter newline behavior unless a deliberate, documented interaction redesign is approved.
-10. Keep browser/mock acceptance distinct from live model and hardware acceptance in all records.
+10. Refine the chat transcript's visual language: remove repetitive `Assistant` / `You` speaker labels where the message layout already makes authorship obvious. Keep role distinction accessible through alignment, styling, semantics and screen-reader labels rather than relying on repeated visible captions.
+11. Add a compact completion footer to assistant responses with useful generation statistics when available: total time to completed answer, generated token count, and generation throughput (tokens/second). Define timing boundaries and token-count semantics consistently for streamed and non-streamed responses; show unavailable values honestly rather than estimating them. Include copy actions for assistant output and the user's submitted prompt, with clear feedback and sensible behavior for Markdown/code content.
+12. Plan prompt editing and redo/regeneration as first-class conversation actions. Users should be able to edit a previously submitted prompt and resubmit it, or regenerate the assistant response. Define how edits affect later turns (for example, truncate the old continuation or create a branch), how attachments and Thinking settings are preserved, and how the UI represents the revised history. Keep this as a designed follow-up feature rather than silently mutating persisted history.
+13. Keep browser/mock acceptance distinct from live model and hardware acceptance in all records.
 
 ## Priority 2 — Monitoring and operational visibility
 
