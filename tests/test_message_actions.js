@@ -48,6 +48,41 @@ async function main() {
   ]), "Summarize this\n\nAttached Library document: notes.pdf\n\n[Attached image]");
   assert.equal(actions.messageCopyText([{type: "unsupported"}]), "");
 
+  assert.equal(actions.messageTextForComposer("Original prompt"), "Original prompt");
+  assert.equal(actions.messageTextForComposer([
+    {type: "text", text: "First line"},
+    {type: "library_document", filename: "notes.txt"},
+    {type: "text", text: "Second line"},
+  ]), "First line\\nSecond line");
+  assert.deepEqual(
+    actions.buildEditedPersistedContent("Original prompt", "Corrected prompt"),
+    "Corrected prompt",
+  );
+  const savedParts = [
+    {type: "text", text: "Old wording"},
+    {type: "library_document", library_file_id: "library-1", content_text: "Saved snapshot"},
+    {type: "image_attachment", attachment_id: "a".repeat(32), sha256: "b".repeat(64)},
+  ];
+  const editedParts = actions.buildEditedPersistedContent(savedParts, "New wording");
+  assert.deepEqual(editedParts, [
+    {type: "text", text: "New wording"},
+    savedParts[1],
+    savedParts[2],
+  ]);
+  assert.deepEqual(
+    actions.buildEditedPersistedContent(savedParts, ""),
+    savedParts.slice(1),
+  );
+  assert.deepEqual(
+    actions.buildEditedPersistedContent([
+      {type: "library_document", library_file_id: "library-2"},
+    ], "Add context"),
+    [
+      {type: "text", text: "Add context"},
+      {type: "library_document", library_file_id: "library-2"},
+    ],
+  );
+
   let copied = "";
   let copiedCount = 0;
   let failure = null;
