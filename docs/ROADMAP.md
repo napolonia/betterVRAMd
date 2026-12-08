@@ -288,3 +288,8 @@ The Qwen3.5 4B + BF16 projector estimate-only load returned 24/33 GPU layers and
 ### 2026-12-08 — Consolidated VMM CTest group (Commander Session 22)
 
 The existing CUDA build tree passed `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` (**3/3**). This consolidates targeted VMM regression evidence; allocator-level proof for ordinary temporary allocations remains outstanding, so P5 is still partial. See Session 22 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Explicit full-GPU placement rejection (Commander Session 23)
+
+The Qwen3.5 4B explicit `--gpu max` estimate was rejected before allocation because llama.cpp measured 4059 MiB VRAM against 3462.09 MiB allocatable; post-check confirmed no worker/model was loaded. This validates fail-closed explicit placement preflight, not conservative automatic live admission. See Session 23 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
