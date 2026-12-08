@@ -1664,3 +1664,11 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - Changed the SSE reader to cancel the underlying response body as soon as `[DONE]` arrives. A valid completed response no longer waits for the server or intermediary to close the connection.
 - Added a regression test with a deliberately open stream that confirms the reader is cancelled immediately on `[DONE]`.
 - Tests were not run; include the Node streaming suite in the next collective validation. No browser, model, or GPU checks were performed.
+
+
+## 2026-12-08 — Collective regression validation checkpoint
+
+- The user ran the full Python suite: **869 passed in 109.50s**.
+- The user ran `tests/test_request_history.js`, `tests/test_streaming.js`, and `tests/test_markdown_renderer.js`: **22 passed, 0 failed**.
+- This validates the recent conversation recovery, SSE LF/CRLF/CR framing (including split CRLF chunks), immediate response-reader cancellation after `[DONE]`, and Markdown renderer coverage.
+- This remains non-GPU regression evidence. Full application browser acceptance, real terminal interaction, exact loaded-model reasoning-template behavior, and hardware failure injection remain separate acceptance tasks.
