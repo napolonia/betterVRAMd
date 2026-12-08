@@ -16,6 +16,8 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
+**Latest collective regression checkpoint (2026-12-08):** the user ran the full Python suite with **869 passed in 109.50s**, plus the request-history, streaming and Markdown Node suites with **22 passed**. This includes the recent SSE CR/CRLF framing and immediate `[DONE]` reader-cancellation changes. This is mock/regression evidence, not live browser, terminal, model-template or GPU acceptance.
+
 Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission with an opt-in GPU budget overcommit policy, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown/PDF text Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
 
 Live Qwen3.5 + matching BF16 mmproj acceptance has demonstrated text and image inference after fresh load and repeated SLEEP/WAKE, Thinking separation, streaming, request cancellation, conversation restoration, and explicit unload. This does not imply every dashboard control or every failure path has live browser/hardware acceptance.
