@@ -898,3 +898,10 @@ Implemented at source level:
 - Legacy turns without saved generation settings explicitly use current defaults. The original conversation and later messages are never modified.
 
 Regression tests have been authored for schema-v2 migration, database branching, source immutability, prefix filtering, idempotency, API actions, managed-image cloning and failure cleanup, legacy Library snapshot materialization, saved generation settings, and prompt text replacement with trusted attachment preservation. They have not been executed. Remaining acceptance: Python/Node suites, browser interactions and forced cleanup failure checks. No live model or GPU is required for these checks.
+
+## CLI chat local document attachments
+
+- Interactive CLI chat accepts `/file PATH` for TXT, Markdown and text-based PDF files, alongside the existing `/image PATH` command.
+- Attached documents are bounded, extracted to text, included with the next user message, and retained in the in-memory conversation history. `/clear` resets both pending attachments and conversation context.
+- Limits match the WebUI chat attachment policy: four documents and 128 KiB combined extracted text across the conversation, with a 10 MiB source-file cap and the existing 100-page PDF limit. Scanned/image-only PDFs remain unsupported without OCR.
+- Focused CLI regression tests have been added. Tests, syntax checks and terminal acceptance have not been run; validation remains queued for the collective session.
