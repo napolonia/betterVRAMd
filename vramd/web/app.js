@@ -2120,6 +2120,196 @@
     return parts;
   }
 
+  function dataUrlByteSize(value) {
+    if (typeof value !== "string") return 0;
+    const comma = value.indexOf(",");
+    if (comma < 0) return 0;
+    const encoded = value.slice(comma + 1);
+    const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+    return Math.max(0, Math.floor(encoded.length * 3 / 4) - padding);
+  }
+
+  function messageTextForComposer(content) {
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return "";
+    return content
+      .filter((part) => part?.type === "text" && typeof part.text === "string")
+      .map((part) => part.text)
+      .join("\n");
+  }
+
+  function restoreMessageGenerationOptions(options) {
+    if (!options || typeof options !== "object") return;
+    if (typeof options.model === "string") {
+      const picker = byId("chat-model");
+      if (Array.from(picker.options).some((option) => option.value === options.model)) {
+        picker.value = options.model;
+      }
+    }
+    if (Number.isInteger(options.max_tokens) && options.max_tokens > 0) {
+      byId("chat-max-tokens").value = String(options.max_tokens);
+    }
+    if (typeof options.temperature === "number") {
+      byId("chat-temperature").value = String(options.temperature);
+    }
+    if (typeof options.top_p === "number") {
+      byId("chat-top-p").value = String(options.top_p);
+    }
+    if (typeof options.thinking === "boolean") {
+      const model = byId("chat-model").value;
+      if (model) thinkingPreferences[model] = options.thinking;
+      saveThinkingPreferences();
+    }
+    updateThinkingControl();
+  }
+
+  function restoreMessageAttachments(content) {
+    const parts = Array.isArray(content) ? content : [];
+    pendingImages = parts
+      .filter((part) => part?.type === "image_url" && typeof part.image_url?.url === "string")
+      .map((part, index) => {
+        const dataUrl = part.image_url.url;
+        const mimeType = /^data:(image\/(?:jpeg|png|webp));/i.exec(dataUrl)?.[1] || "image/png";
+        return {
+          name: "Saved image " + (index + 1),
+          size: dataUrlByteSize(dataUrl),
+          mimeType,
+          dataUrl,
+        };
+      });
+    pendingLibraryDocs = parts
+      .filter((part) => part?.type === "library_document")
+      .map((part) => ({
+        id: part.library_file_id,
+        filename: part.filename,
+        mime_type: part.mime_type,
+        size_bytes: part.size_bytes,
+        sha256: part.sha256,
+        content_text: part.content_text || "",
+      }));
+    renderPendingImages();
+    byId("chat-image-input").value = "";
+  }
+
+  function buildEditedPersistedContent(savedContent, editedText) {
+    if (typeof savedContent === "string") return editedText;
+    if (!Array.isArray(savedContent)) return editedText;
+    const parts = savedContent.map((part) => ({...part}));
+    const textIndex = parts.findIndex((part) => part?.type === "text");
+    if (textIndex >= 0) {
+      if (editedText) parts[textIndex] = {...parts[textIndex], text: editedText};
+      else parts.splice(textIndex, 1);
+    } else if (editedText) {
+      parts.unshift({type: "text", text: editedText});
+    }
+    return parts;
+  }
+
+  function setComposerEditMode(enabled) {
+    byId("chat-editing-banner").hidden = !enabled;
+    const tools = byId("chat-image-input").closest(".chat-attachment-tools");
+    if (tools) tools.hidden = enabled;
+    byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
+      button.disabled = enabled;
+    });
+  }
+
+  function beginEditingSavedMessage(messageId) {
+    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
+      notice("Wait for the current chat operation to finish before editing a saved prompt.");
+      return;
+    }
+    const userMessage = chatHistory.find(
+      (message) => message.role === "user" && message.messageId === messageId
+    );
+    if (!userMessage) return;
+    editingConversationMessage = {
+      userMessage,
+      previousDraft: byId("chat-input").value,
+      previousImages: pendingImages.slice(),
+      previousLibraryDocs: pendingLibraryDocs.slice(),
+    };
+    byId("chat-input").value = messageTextForComposer(userMessage.content);
+    restoreMessageAttachments(userMessage.content);
+    restoreMessageGenerationOptions(userMessage.generationOptions);
+    setComposerEditMode(true);
+    resizeChatInput();
+    byId("chat-input").focus();
+    notice("Edit the prompt and send it to create a separate conversation. The original stays unchanged.");
+  }
+
+  function cancelEditingSavedMessage() {
+    if (!editingConversationMessage) return;
+    byId("chat-input").value = editingConversationMessage.previousDraft;
+    pendingImages = editingConversationMessage.previousImages;
+    pendingLibraryDocs = editingConversationMessage.previousLibraryDocs;
+    editingConversationMessage = null;
+    setComposerEditMode(false);
+    renderPendingImages();
+    resizeChatInput();
+    notice("");
+  }
+
+  async function createBranchAndResubmit(operation, userMessage, editedText = null) {
+    if (!activeConversationId || !userMessage?.messageId) return;
+    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
+      notice("Wait for the current chat operation to finish before creating a branch.");
+      return;
+    }
+    const operationLabel = operation === "edit" ? "edit this prompt" : "regenerate this response";
+    if (!window.confirm(
+      "Create a new conversation to " + operationLabel
+      + "? The original conversation and its later messages will remain unchanged."
+    )) return;
+
+    const sourceConversationId = activeConversationId;
+    const payload = {
+      operation,
+      message_id: userMessage.messageId,
+      operation_id: typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : "branch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
+      include_target_message: false,
+    };
+    if (operation === "edit") {
+      payload.content = buildEditedPersistedContent(userMessage.savedContent, editedText);
+    }
+    const actionButtons = byId("chat-messages").querySelectorAll(
+      "button[data-edit-message], button[data-regenerate-message]"
+    );
+    actionButtons.forEach((button) => { button.disabled = true; });
+    try {
+      const result = await api(
+        "/v1/conversations/" + encodeURIComponent(sourceConversationId) + "/branches",
+        {method: "POST", body: JSON.stringify(payload)}
+      );
+      const branch = result.data;
+      await refreshConversationHistory();
+      await loadSavedConversation(branch.id);
+      if (activeConversationId !== branch.id) {
+        throw new Error("The new conversation was created, but could not be opened. It remains available in conversation history.");
+      }
+      editingConversationMessage = null;
+      setComposerEditMode(false);
+      restoreMessageAttachments(userMessage.content);
+      restoreMessageGenerationOptions(userMessage.generationOptions);
+      byId("chat-input").value = operation === "edit"
+        ? String(editedText || "")
+        : messageTextForComposer(userMessage.content);
+      resizeChatInput();
+      notice(operation === "edit"
+        ? "New edited conversation created. Submitting the corrected prompt…"
+        : "New regeneration branch created. Submitting the original prompt…");
+      byId("chat-form").requestSubmit();
+    } catch (error) {
+      notice("Could not create conversation branch: " + formatError(error));
+      if (editingConversationMessage) setComposerEditMode(true);
+      await refreshConversationHistory();
+    } finally {
+      actionButtons.forEach((button) => { button.disabled = false; });
+    }
+  }
+
   function conversationTimestamp(value) {
     const timestamp = Number(value);
     if (!Number.isFinite(timestamp) || timestamp <= 0) return "Saved";
