@@ -358,6 +358,73 @@ def test_model_load_progress_can_be_polled_while_load_request_is_running(api_ser
     assert payload["data"]["stage"] == "ready"
 
 
+def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
+    manager, _, base = api_server
+    captured = {}
+
+    def load_model(
+        name=None,
+        gpu=None,
+        force=False,
+        context_size=None,
+        parallel_requests=None,
+        progress_callback=None,
+    ):
+        captured.update({
+            "name": name,
+            "gpu": gpu,
+            "force": force,
+            "context_size": context_size,
+            "parallel_requests": parallel_requests,
+        })
+        return name
+
+    manager.load_model = load_model
+    status, payload = request_json(
+        base + "/v1/models/load",
+        method="POST",
+        payload={
+            "name": "demo",
+            "gpu": 0.65,
+            "context_size": 8192,
+            "parallel_requests": 3,
+        },
+    )
+
+    assert status == 200
+    assert payload == {"loaded_model": "demo"}
+    assert captured == {
+        "name": "demo",
+        "gpu": 0.65,
+        "force": False,
+        "context_size": 8192,
+        "parallel_requests": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("context_size", True),
+        ("context_size", 8192.5),
+        ("parallel_requests", True),
+        ("parallel_requests", 2.5),
+    ],
+)
+def test_model_load_endpoint_rejects_non_integer_runtime_options(
+    api_server, field, value
+):
+    _, _, base = api_server
+    status, payload = request_json(
+        base + "/v1/models/load",
+        method="POST",
+        payload={"name": "demo", field: value},
+    )
+
+    assert status == 400
+    assert field in payload["error"]["message"]
+
+
 def test_request_id_is_returned_and_propagated_to_error_payload(api_server):
     _, _, base = api_server
 
