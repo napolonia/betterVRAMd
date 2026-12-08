@@ -9,7 +9,7 @@ This document records the intended design, fork-specific capabilities, and curre
 
 ## Current implementation checkpoint — 2026-12-08
 
-The first source implementation slice has been added to betterVRAMd. The full non-GPU validation passes: 756 Python tests and 36 Node regression tests, plus compileall, JavaScript syntax, CLI help, configuration validation, and diff checks. The local fork is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. No live model or GPU validation has been performed. The current code now:
+The first source implementation slice has been added to betterVRAMd. The latest user-run collective validation on 2026-12-08 passes **869 Python tests** and **22 Node tests** across request-history, streaming and Markdown rendering. This confirms the current non-GPU regression baseline; it does not replace local llama.cpp model-template, live inference, or full-browser acceptance. The local fork is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. No live model or GPU validation has been performed. The current code now:
 
 - Adds runtime-editable and persistent inference settings `reasoning_budget_tokens` (default 256), `reasoning_answer_reserve_tokens` (default 128), and `reasoning_transition_reserve_tokens` (default 8).
 - Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve - transition_reserve)`, clamped at zero. The transition margin accounts for forced end-marker tokens. This never increases the request's total `max_tokens`.
