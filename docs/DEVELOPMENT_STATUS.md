@@ -27,7 +27,7 @@ The measured-admission source has been reviewed against the current worker launc
 
 Context size and parallel slots were already shared between estimation and worker launch; thread overrides were not. Effective threads now flow through manager estimates, lifecycle admission, load/reload, and retained-worker WAKE revalidation. WAKE still requires the fresh estimate to be feasible at exactly the retained GPU-layer count. The optional `llama_cpp` field remains last in `ModelMemoryEstimate`, preserving the existing positional constructor shape.
 
-Regression coverage was added/updated in `tests/test_llama_estimator.py` and `tests/test_measured_memory_admission.py`. These tests are **authored, not executed**. No new compile, automated-suite, live-model, or hardware result is claimed. P4 remains blocked pending the bounded validation checkpoint in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+Regression coverage was added/updated in `tests/test_llama_estimator.py` and `tests/test_measured_memory_admission.py`. The first focused run produced **18 passed, 1 failed** because the `FakeWorker` fixture lacked the `process` attribute used by the retained-worker guard; `compileall` passed. The fixture-only correction was committed as `a55b6b9` and the focused retest remains pending. No successful post-correction compile, full-suite, live-model, or hardware result is claimed. P4 remains blocked pending the bounded validation checkpoint in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
 
 ## Chat follow-up and reasoning completion safety
 
