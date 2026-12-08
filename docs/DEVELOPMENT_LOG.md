@@ -1281,3 +1281,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Changed Edit API payloads to carry only replacement prompt text. The server merges that text into the saved source content, retaining the original managed-image references and Library snapshots before cloning the branch.
 - This avoids trusting client-supplied PDF extraction snapshots and avoids sending server-managed Library snapshots back as client-authored content. The branch stream path then reuses the saved target message and its trusted content.
 - Added regression coverage for text replacement preserving PDF snapshot metadata and image references, and changed the HTTP image-branch test to exercise Edit cloning.
+
+
+## 2026-12-08 — Preserve legacy Library context and make branch retries fully idempotent
+
+- Branch API validation now carries server-validated user-message content into the atomic database copy. This materializes snapshots for legacy Library references that predate snapshot persistence without mutating the source conversation.
+- Added an early idempotency lookup before source attachment/Library validation or image staging. A retry now returns the existing branch even if the original attachment or Library source has since been removed; the transactional duplicate check remains as the race-safe fallback.
+- Added regression coverage for legacy Library snapshot preservation, unchanged source content, and retries after deleting the original Library file.
