@@ -2882,7 +2882,7 @@
         if (!conversation) return;
         if (
           activeConversationId === conversation.id
-          && (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)
+          && (editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)
         ) {
           notice("Wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation.");
           return;
