@@ -180,3 +180,4 @@ The stream reader now cancels its underlying response body as soon as the `[DONE
 ### 2026-12-08 — Conversation reset and deletion race guards
 
 New Chat now invalidates an in-progress conversation restore only after all conditions that can reject the reset have passed. Deleting the active conversation is blocked while a chat request, conversation restore, or attachment read is active, preventing destructive history changes from racing active work. Focused source regression coverage has been added; validation and browser acceptance remain pending.
+The active-conversation deletion guard also covers saved-prompt edit mode, preventing a successful delete followed by a rejected reset.
