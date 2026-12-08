@@ -130,3 +130,38 @@ def test_readline_restricts_existing_history_before_reading(
     assert state == (fake_readline, history_path)
     assert fake_readline.read_path == history_path
     assert stat.S_IMODE(history_path.stat().st_mode) == 0o600
+
+
+def test_shell_reports_recoverable_command_errors_on_stderr_and_returns_failure(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    import builtins
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class Manager:
+        def stop(self):
+            pass
+
+    manager = Manager()
+    monkeypatch.setattr(shell, "load_config", lambda: Config())
+    monkeypatch.setattr(shell, "create_application", lambda _config: manager)
+    monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
+    lines = iter(("model", 'run "unterminated', "not-a-command", "exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = shell.handle_shell(SimpleNamespace(debug=None, quiet=True))
+    captured = capsys.readouterr()
+
+    assert result == 1
+    assert "Unknown or incomplete command" in captured.err
+    assert "Invalid command syntax" in captured.err
+    assert "unrecognized arguments" in captured.err
+    assert "Unknown or incomplete command" not in captured.out
+    assert "Invalid command syntax" not in captured.out
