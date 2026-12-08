@@ -3,6 +3,7 @@ import os
 import shlex
 import stat
 import sys
+import tempfile
 from pathlib import Path
 
 from vramd.main import create_application
@@ -119,14 +120,28 @@ def _save_readline_history(readline_state) -> None:
     readline, history_path = readline_state
     if history_path is None:
         return
+    temporary_path = None
     try:
-        readline.write_history_file(str(history_path))
-        try:
-            history_path.chmod(0o600)
-        except OSError:
-            pass
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=".shell_history.",
+            dir=str(history_path.parent),
+        )
+        temporary_path = Path(temporary_name)
+        os.fchmod(descriptor, 0o600)
+        os.close(descriptor)
+        readline.write_history_file(str(temporary_path))
+        temporary_path.chmod(0o600)
+        # Atomic replacement replaces a swapped symlink itself rather than
+        # following it and overwriting the symlink target.
+        os.replace(temporary_path, history_path)
     except OSError:
         pass
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def register_commands(subparsers) -> None:
