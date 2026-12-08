@@ -721,3 +721,15 @@ def test_chat_composer_supports_local_document_files_alongside_images_and_librar
     assert 'fileInput.disabled = false;' in app
     assert 'byId("chat-file-input").value = "";' in app
     assert "saved to the Library" in app
+
+
+def test_dashboard_offers_cancellation_for_queued_and_running_requests():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'if (["queued", "running"].includes(request.status))' in app
+    assert 'actionButton("Cancel", "cancel", String(request.request_id), "danger")' in app
+    assert 'Request cooperative cancellation of this running request.' in app
+    assert 'Cancel this request before it starts.' in app
+    assert '"/v1/requests/" + requestId + "/" + action' in app
