@@ -263,6 +263,9 @@ def test_memory_pressure_rejection_preserves_sleeping_retained_worker():
     alpha.is_asleep = True
     controller._model_gpu_layers["alpha"] = 8
     controller._model_gpu_policy["alpha"] = "auto"
+    controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
+        feasible=False, estimated_vram_mb=500
+    )
     controller.cache.list_cached.return_value = [{"name": "alpha"}]
     controller.select_model_configuration = Mock(
         side_effect=RuntimeError("no feasible configuration under RAM/VRAM pressure")
@@ -431,7 +434,8 @@ def test_switching_back_wakes_retained_model_after_sleeping_current_one():
     controller._model_gpu_layers["alpha"] = 4
     controller._model_gpu_policy["alpha"] = "auto"
     controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
-        estimated_vram_mb=100
+        estimated_vram_mb=100,
+        feasible=True,
     )
     budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=512)
 
@@ -703,7 +707,7 @@ def test_retained_worker_keeps_its_gpu_policy_when_woken_without_override():
         context_size=2048,
         parallel_requests=1,
         safety_margin=1.15,
-        estimate=Mock(return_value=SimpleNamespace(estimated_vram_mb=128)),
+        estimate=Mock(return_value=SimpleNamespace(estimated_vram_mb=128, feasible=True)),
     )
     budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=512)
 

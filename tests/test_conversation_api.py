@@ -32,6 +32,9 @@ class ConversationManager:
     def get_default_model(self):
         return "test-model"
 
+    def get_inference_model(self):
+        return "test-model"
+
     def run(self, **kwargs):
         callback = kwargs.get("on_request_started")
         if callable(callback):

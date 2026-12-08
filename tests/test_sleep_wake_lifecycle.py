@@ -36,7 +36,7 @@ def controller():
 def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
     controller.shutdown = Mock()
     controller._load_with_recovery = Mock()
-    estimate = SimpleNamespace(estimated_vram_mb=500)
+    estimate = SimpleNamespace(estimated_vram_mb=500, feasible=True)
     controller.layer_selector.estimator.estimate.return_value = estimate
     budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
 
@@ -51,7 +51,7 @@ def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
 
 
 def test_failed_retained_wake_falls_back_to_full_reload(controller):
-    estimate = SimpleNamespace(estimated_vram_mb=500)
+    estimate = SimpleNamespace(estimated_vram_mb=500, feasible=True)
     controller.layer_selector.estimator.estimate.return_value = estimate
     controller.worker.wake_model.side_effect = RuntimeError("wake failed")
     controller.shutdown = Mock()
@@ -414,7 +414,8 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         "mmproj_compatibility_reasons": ["projection dimensions differ"],
     }
     controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
-        estimated_vram_mb=999
+        estimated_vram_mb=999,
+        feasible=False,
     )
     controller.select_model_configuration = Mock(
         return_value=SimpleNamespace(feasible=False)
@@ -991,7 +992,8 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
         "mmproj_compatibility": "structurally_compatible_unverified",
     }
     controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
-        estimated_vram_mb=500
+        estimated_vram_mb=500,
+        feasible=True,
     )
     controller.select_model_configuration = Mock(
         return_value=SimpleNamespace(feasible=True)
@@ -1049,7 +1051,8 @@ def test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping(
         "mmproj_compatibility": "structurally_compatible_unverified",
     }
     controller.layer_selector.estimator.estimate.return_value = SimpleNamespace(
-        estimated_vram_mb=500
+        estimated_vram_mb=500,
+        feasible=True,
     )
     controller.select_model_configuration = Mock(
         return_value=SimpleNamespace(feasible=True)

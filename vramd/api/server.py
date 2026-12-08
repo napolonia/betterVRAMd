@@ -1269,8 +1269,13 @@ class BetterVRAMdAPI:
                 path = parsed.path.rstrip("/") or "/"
                 if method == "GET" and (
                     path in {
-                        "/", "/assets/app.js", "/assets/composer-editor.bundle.js",
-                        "/assets/request-history.js", "/assets/streaming.js", "/assets/style.css",
+                        "/",
+                        "/assets/app.js",
+                        "/assets/composer-editor.bundle.js",
+                        "/assets/request-history.js",
+                        "/assets/chat-context.js",
+                        "/assets/streaming.js",
+                        "/assets/style.css",
                     }
                     or path.startswith("/assets/vendor/")
                     and path in {

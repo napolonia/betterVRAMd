@@ -30,6 +30,7 @@ def manager():
     instance.lifecycle.get_model_state.return_value = "awake"
     instance.lifecycle.backend.is_ready.return_value = True
     instance.model_registry = Mock()
+    instance.model_registry.models = {"example": object()}
     instance.scheduler = Mock()
     instance.scheduler.is_cancel_requested.return_value = False
     instance.get_resource_budget = Mock(return_value=object())
@@ -266,7 +267,8 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     lifecycle.metadata_inspector = Mock()
     lifecycle.layer_selector = Mock()
     lifecycle.layer_selector.estimator.estimate.return_value = SimpleNamespace(
-        estimated_vram_mb=100
+        estimated_vram_mb=100,
+        feasible=True,
     )
     lifecycle.config = SimpleNamespace(gpu_offload="auto")
     lifecycle.worker = worker
@@ -413,8 +415,9 @@ def test_run_passes_force_to_inference_execution(manager):
 
 def test_run_without_model_or_default_fails_clearly(manager):
     manager.model_registry.default_model = None
+    manager.lifecycle.active_model = None
 
-    with pytest.raises(RuntimeError, match="No default model is selected"):
+    with pytest.raises(RuntimeError, match="No active or default model is available"):
         manager.run(prompt="hello")
 
 

@@ -805,3 +805,41 @@ Defaults of 256 reasoning tokens, 128 answer-reserve tokens, and an 8-token tran
 - Validation performed with Desktop Commander: `npm install` completed; `npm run build:composer` generated the bundle; all 10 `tests/test_composer_editor.mjs` tests passed; `tests/test_api_server.py::test_static_web_assets_are_served_with_security_headers` passed; `python3 -m compileall -q vramd` and `git diff --check` passed. A first targeted API run exposed stale assertions that expected chat-context helper code inside app.js; those assertions were updated to check the extracted helper and its call site.
 - Repeatable local browser fixture: from the repository root, run `python3 -m http.server 8765 --bind 127.0.0.1 --directory .`, then launch `/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe --headless --no-sandbox --disable-gpu --screenshot=/mnt/c/Users/HRamo/composer-browser-result.png http://127.0.0.1:8765/tests/browser/composer_editor.html`. The screenshot shows each check and the final pass count. Stop the static server after the check.
 - Browser keyboard acceptance was then run in the installed Windows Chrome 158 headless binary via WSL. The reusable `tests/browser/composer_editor.html` harness loads the committed bundle under a strict same-origin CSP meta policy and reports 8/8 passing checks: Enter submission, unordered and ordered Shift+Enter list continuation, plain-newline fallback, Tab indentation, Shift+Tab outdent, IME composition, and selected-text replacement. The harness is a standalone browser fixture rather than a full application visual/accessibility review; full-page styling/accessibility and undo behavior remain for the broader UI acceptance pass. No model load, inference, or GPU operation was performed.
+
+## Consolidated non-GPU validation attempt — 2026-12-08
+
+A consolidated validation run was performed after the composer editor and first reasoning-budget/recovery implementation slices. Results:
+
+- Full Python suite: **713 passed, 37 failed** in 97.42s. The initial collection blocker was a capitalization typo in the new VRAMdManager test import; corrected before the completed run.
+- Focused reasoning-budget arithmetic, manager assignment, and incomplete-result tests: **24 passed**.
+- Node regression suite: **36 passed**, including chat-context trimming, request-history restoration, streaming, Markdown rendering, and composer adapter coverage. A stale request-history expectation for a reasoning-only cancelled turn was corrected to assert the current incomplete-turn contract.
+- Frontend npm ci and npm run build:composer: passed.
+- Python compileall, JavaScript syntax checks, CLI help checks, configuration validation, and git diff --check: passed.
+- No model was loaded, no inference was run, and no GPU/CUDA operation was performed.
+
+The Python failures are not accepted as harmless. They cluster around test doubles and expectations that no longer match current interfaces/behavior (conversation API fakes missing active/default model lookup, lifecycle estimator mocks missing feasibility results, changed request metadata, and stale dashboard/source assertions), plus a static chat-context asset-serving assertion. These need individual reconciliation and focused reruns before the full suite can be called green. No live model/server compatibility or browser acceptance of the full Chat recovery workflow is claimed. The previously recorded 8/8 headless Chrome composer keyboard acceptance remains valid for its standalone fixture.
+
+
+## Consolidated validation repair and rerun — 2026-12-08
+
+The earlier 37-failure Python run has been reconciled and the complete non-GPU suite is now green.
+
+- Full Python suite: **750 passed in 94.69s**.
+- Node regression suite: **36 passed**.
+- Python compileall: passed.
+- JavaScript syntax checks for app.js, chat-context.js, request-history.js, and streaming.js: passed.
+- CLI root/model help checks: passed.
+- Configuration validation: passed.
+- `git diff --check`: passed.
+- The composer npm dependency install/build and 8/8 standalone Chrome 158 keyboard acceptance remain as recorded in the earlier composer section; they were not repeated during this rerun.
+- No model was loaded, no inference was run, and no GPU/CUDA operation was performed.
+
+Corrections made during reconciliation:
+
+- Added `/assets/chat-context.js` to the unauthenticated static GET dispatch set. The file was already in the static asset map, but the dispatch gate returned 404 before it could be served.
+- Updated the conversation API test manager double to implement the current `get_inference_model()` contract.
+- Completed lifecycle estimator test doubles with explicit feasibility values, including an infeasible result for the retained-worker memory-pressure rejection case.
+- Updated retry expectations for the current `reasoning_budget_tokens` request option.
+- Updated the reasoning recovery source assertion to inspect `chat-context.js`, where incomplete exchange filtering is implemented, rather than expecting that logic in `app.js`.
+
+The earlier 713-pass/37-failure entry is retained as validation history; it is superseded by this successful rerun. Live llama.cpp/model-template behavior and GPU-backed inference compatibility remain unverified and are not implied by these mock/unit tests.

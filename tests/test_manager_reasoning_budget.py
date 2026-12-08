@@ -10,12 +10,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from vramd.core.manager import ManagerState, VRAMDManager
+from vramd.core.manager import ManagerState, VRAMdManager
 
 
 @pytest.fixture
 def manager():
-    instance = VRAMDManager.__new__(VRAMDManager)
+    instance = VRAMdManager.__new__(VRAMdManager)
     instance._submission_lock = RLock()
     instance.state = ManagerState.RUNNING
     instance.config = SimpleNamespace(

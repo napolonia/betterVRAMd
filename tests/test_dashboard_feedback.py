@@ -662,14 +662,15 @@ def test_chat_model_fallback_prefers_active_worker_before_default():
 def test_reasoning_budget_policy_is_visible_and_incomplete_turns_are_recoverable():
     root = Path(__file__).parents[1] / "vramd" / "web"
     app = (root / "app.js").read_text(encoding="utf-8")
+    chat_context = (root / "chat-context.js").read_text(encoding="utf-8")
     api = (Path(__file__).parents[1] / "vramd" / "api" / "server.py").read_text(encoding="utf-8")
 
     assert "reasoning_budget_tokens" in app
     assert "reasoning_answer_reserve_tokens" in app
     assert "reasoning_transition_reserve_tokens" in app
-    assert "template reasoning end markers" in app
-    assert "item.incomplete" in app
-    assert "next.incomplete" in app
+    assert "reasoning end markers" in app
+    assert "item.incomplete" in chat_context
+    assert "next.incomplete" in chat_context
     assert 'savedContent.status === "incomplete"' in app
     assert 'completion?.choices?.[0]?.delta?.incomplete === true' in app
     assert 'completion?.choices?.[0]?.message?.incomplete === true' in app

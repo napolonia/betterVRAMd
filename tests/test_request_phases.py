@@ -132,6 +132,7 @@ def test_manager_retry_reuses_original_chat_input_and_generation_options(schedul
         stop=("END",),
         timeout=45,
         thinking=None,
+        reasoning_budget_tokens=None,
         force=True,
     )
 

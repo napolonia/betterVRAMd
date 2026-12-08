@@ -178,12 +178,13 @@ test("buildConversationFromRequest restores reasoning-only interrupted output", 
   };
 
   assert.deepEqual(buildConversationFromRequest(request), [
-    {role: "user", content: "Question"},
+    {role: "user", content: "Question", incomplete: true},
     {
       role: "assistant",
       content: "",
       thinking: "partial thought",
-      interruption: "cancelled",
+      incomplete: true,
+      interruption: "incomplete",
     },
   ]);
 });
