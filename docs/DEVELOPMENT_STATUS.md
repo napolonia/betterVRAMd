@@ -958,3 +958,8 @@ The user's full Python suite reported **826 passed, 15 failed**. The failures we
 - Updated the lifecycle controller fixture so its cache mock returns an empty cached-model inventory by default. This matches the real cache interface used by unload cleanup.
 - These are fixture corrections only; production behavior was not changed in this pass.
 - No tests, builds, model loads, or GPU operations were run. Awaiting the user's next collective validation run.
+
+
+## 2026-12-08 — CLI regression suite clean
+
+The user's collective full Python regression run passed: **845 passed in 114.88s**. This includes the latest Priority 3 CLI changes and the final two focused corrections. Python regression coverage is green; this does not replace the remaining real-terminal acceptance for TTY interaction, shell completion/history, command help/error guidance, and piping/redirection. No local tests, builds, model loads, inference, or GPU operations were run by the assistant.
