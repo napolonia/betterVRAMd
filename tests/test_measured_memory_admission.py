@@ -116,3 +116,61 @@ def test_model_memory_estimate_keeps_legacy_positional_constructor_shape():
         True, True, 900, 700, True, [],
     )
     assert estimate.llama_cpp is None
+
+
+def test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads():
+    from threading import RLock
+
+    calls = {}
+    class FakeWorker:
+        is_running = True
+        is_asleep = True
+        is_quarantined = False
+        backend = object()
+        config = SimpleNamespace(
+            context_size=2048,
+            threads=8,
+            worker_max_parallel_requests=1,
+        )
+        def wake_model(self):
+            calls["woke"] = True
+
+    worker = FakeWorker()
+    controller = LifecycleController.__new__(LifecycleController)
+    controller._lock = RLock()
+    controller.config = SimpleNamespace(
+        gpu_offload="auto",
+        context_size=2048,
+        threads=4,
+        worker_max_parallel_requests=1,
+    )
+    controller.registry = SimpleNamespace(
+        get=lambda name: SimpleNamespace(mmproj_path=None)
+    )
+    controller.worker_pool = object()
+    controller.layer_selector = object()
+    controller._model_gpu_layers = {"model": 4}
+    controller._model_gpu_policy = {"model": "auto"}
+    controller._active_model = None
+    controller._active_gpu_layers = None
+    controller._active_gpu_policy = None
+    controller.worker = worker
+    controller._worker_for = lambda name, create=False: worker
+    controller._touch_model = lambda name: None
+
+    def select(**kwargs):
+        calls["admission"] = kwargs
+        return SimpleNamespace(feasible=True, gpu_layers=4)
+
+    controller.select_model_configuration = select
+    result = controller.prepare_model_for_inference(
+        name="model",
+        budget=object(),
+        gpu="auto",
+    )
+
+    assert result is worker.backend
+    assert calls["admission"]["threads"] == 8
+    assert calls["admission"]["context_size"] == 2048
+    assert calls["admission"]["parallel_requests"] == 1
+    assert calls["woke"] is True
