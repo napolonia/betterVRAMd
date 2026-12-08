@@ -307,6 +307,59 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
     assert manager.conversation_database.get_conversation(source_id) == original_before
 
 
+def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    source_id = created["data"]["id"]
+    selected = manager.conversation_database.append_message(source_id, "user", "Repeat this prompt")
+    manager.conversation_database.append_message(source_id, "assistant", "Original answer")
+
+    status, branch_response = call(
+        base, f"/v1/conversations/{source_id}/branches", method="POST",
+        payload={
+            "operation": "regenerate",
+            "message_id": selected["id"],
+            "operation_id": "stream-reuse-branch-001",
+            "generation_options": {
+                "model": "test-model",
+                "max_tokens": 512,
+                "temperature": 0.7,
+                "top_p": 0.95,
+            },
+        },
+    )
+    assert status == 200
+    branch = branch_response["data"]
+    branch_prompt = branch["messages"][-1]
+    assert branch_prompt["client_message_id"] == "branch-" + branch["id"]
+
+    payload = {
+        "model": "test-model",
+        "messages": [{"role": "user", "content": "Repeat this prompt"}],
+        "stream": True,
+        "conversation_id": branch["id"],
+        "client_message_id": branch_prompt["client_message_id"],
+        "conversation_content": branch_prompt["content"],
+        "max_tokens": 512,
+        "temperature": 0.7,
+        "top_p": 0.95,
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        response.read()
+
+    saved = manager.conversation_database.get_conversation(branch["id"])["messages"]
+    assert [message["role"] for message in saved] == ["user", "assistant"]
+    assert saved[0]["id"] == branch_prompt["id"]
+    assert saved[0]["request_id"] == "200"
+    assert saved[1]["content"] == "persisted answer"
+
+
 def test_regenerate_branch_api_clones_managed_images(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
