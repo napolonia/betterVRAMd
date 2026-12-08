@@ -2212,6 +2212,11 @@
     byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
       button.disabled = enabled;
     });
+    byId("chat-messages").querySelectorAll(
+      "button[data-edit-message], button[data-regenerate-message]"
+    ).forEach((button) => {
+      button.disabled = enabled;
+    });
   }
 
   function beginEditingSavedMessage(messageId) {
@@ -2285,7 +2290,7 @@
       );
       const branch = result.data;
       await refreshConversationHistory();
-      await loadSavedConversation(branch.id);
+      await loadSavedConversation(branch.id, true);
       if (activeConversationId !== branch.id) {
         throw new Error("The new conversation was created, but could not be opened. It remains available in conversation history.");
       }
@@ -2369,7 +2374,11 @@
     return activeConversationId;
   }
 
-  async function loadSavedConversation(conversationId) {
+  async function loadSavedConversation(conversationId, allowEditSwitch = false) {
+    if (editingConversationMessage && !allowEditSwitch && conversationId !== activeConversationId) {
+      notice("Finish or cancel the current prompt edit before changing conversations.");
+      return;
+    }
     if (chatRequestInProgress || imageReadInProgress || libraryReadInProgress) {
       notice("Wait for the active chat operation or attachment read to finish before changing conversations.");
       return;
@@ -3563,6 +3572,9 @@
     }
     chatHistory = [];
     activeConversationId = null;
+    editingConversationMessage = null;
+    setComposerEditMode(false);
+    byId("chat-input").value = "";
     chatOmittedMessageCount = 0;
     pendingImages = [];
     pendingLibraryDocs = [];
