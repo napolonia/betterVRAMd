@@ -631,6 +631,7 @@ class ConversationDatabase:
         operation_id: str,
         replacement_content: Any | None = None,
         cloned_attachments: list[dict[str, Any]] | None = None,
+        include_target_message: bool = True,
     ) -> dict[str, Any]:
         """Atomically create an idempotent branch from an eligible message prefix.
 
@@ -651,6 +652,8 @@ class ConversationDatabase:
             raise ValueError("Source conversation ID is required.")
         if not isinstance(source_message_id, str) or not source_message_id:
             raise ValueError("Source message ID is required.")
+        if not isinstance(include_target_message, bool):
+            raise TypeError("include_target_message must be a boolean.")
         cloned_attachments = cloned_attachments or []
         if not isinstance(cloned_attachments, list):
             raise TypeError("Cloned attachments must be a list.")
@@ -722,7 +725,10 @@ class ConversationDatabase:
             )
 
             prefix = self._eligible_branch_prefix(source_messages, target_index)
-            messages_to_copy = [*prefix, {**target_message, "content": json.loads(target_content_json)}]
+            messages_to_copy = (
+                [*prefix, {**target_message, "content": json.loads(target_content_json)}]
+                if include_target_message else list(prefix)
+            )
             referenced_ids: set[str] = set()
             for message in messages_to_copy:
                 referenced_ids.update(self._attachment_ids(message["content"]))
