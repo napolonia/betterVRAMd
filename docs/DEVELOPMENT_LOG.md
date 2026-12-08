@@ -1359,3 +1359,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The existing limits remain in force: up to four documents, 128 KiB combined extracted text, 10 MiB per source file, and the existing 100-page PDF limit. Scanned/image-only PDFs remain unsupported without OCR.
 - Local files become durable Library references in conversation history, so saved-conversation restoration, edit/regenerate branching, and follow-up turns reuse the existing snapshot path. Partial upload failures preserve already prepared attachments and report that uploaded files may remain in the Library.
 - Added a focused dashboard source regression test. Tests, JavaScript checks, builds, and browser acceptance have not been run; this slice is queued for collective validation. No model or GPU activity occurred.
+
+## 2026-12-08 — Add local document attachments to CLI chat
+
+- Added `/file PATH` to interactive CLI chat alongside the existing `/image PATH` command. TXT, Markdown and text-based PDF files are supported; file paths with spaces can be quoted.
+- Local files are opened as regular files without following symlinks, bounded to 10 MiB, and checked for supported format and valid UTF-8 text. PDFs reuse the existing bounded pypdf extraction path; scanned/image-only PDFs remain unsupported without OCR.
+- Extracted document text is included with the next user message and retained in in-memory chat history. The conversation-wide limit is four documents and 128 KiB of extracted text; `/clear` removes both history and pending attachments. Document and image attachments can be combined in one turn.
+- Added focused regression coverage for attachment consumption/history, clearing, document-count and combined-text budgets, unsupported formats, and oversized text. Tests and syntax checks have not been run; collective validation remains pending. No model or GPU activity occurred.
