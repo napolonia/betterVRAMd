@@ -2335,6 +2335,9 @@
     }
 
     const sourceConversationId = activeConversationId;
+    const sourceConversationTitle = conversationRows.find(
+      (conversation) => conversation.id === sourceConversationId
+    )?.title || "the original conversation";
     const picker = byId("chat-model");
     const savedModelAvailable = operation === "regenerate"
       && typeof savedOptions.model === "string"
@@ -2409,8 +2412,8 @@
       byId("chat-input").readOnly = true;
       resizeChatInput();
       notice(operation === "edit"
-        ? "New edited conversation created. Submitting the corrected prompt…"
-        : "New regeneration branch created. Submitting the original prompt…");
+        ? "New edited conversation based on “" + sourceConversationTitle + "”. Submitting the corrected prompt…"
+        : "New regeneration branch based on “" + sourceConversationTitle + "”. Submitting the original prompt…");
       branchCreationInProgress = false;
       setBranchCreationControls(false);
       byId("chat-form").requestSubmit();
