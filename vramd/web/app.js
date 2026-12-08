@@ -2136,10 +2136,16 @@
             thinking = savedContent.reasoning_content || savedContent.thinking || "";
             if (savedContent.status === "failed" || savedContent.status === "cancelled") {
               interruption = savedContent.status;
-              if (!content) content = savedContent.status === "cancelled"
-                ? "Generation cancelled." : "Generation failed.";
-            } else if (savedContent.status === "incomplete") {
-              interruption = "incomplete";
+              if (!content) {
+                incomplete = true;
+                content = savedContent.status === "cancelled"
+                  ? "Generation cancelled." : "Generation failed.";
+              }
+            } else if (
+              savedContent.status === "incomplete"
+              || savedContent.status === "interrupted"
+            ) {
+              interruption = savedContent.status;
               incomplete = true;
               if (!content) content = "";
             } else if (!content && typeof savedContent.error === "string") {
