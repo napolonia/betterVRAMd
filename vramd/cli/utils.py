@@ -18,3 +18,14 @@ def parse_gpu_policy(value: str) -> str | float:
         )
 
     return ratio
+
+
+def positive_int(value: str) -> int:
+    """Parse a strictly positive integer for CLI limits and counts."""
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("value must be a positive integer.") from exc
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("value must be a positive integer.")
+    return parsed
