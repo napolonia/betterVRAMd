@@ -149,3 +149,16 @@ def test_chat_request_submission_preserves_explicit_retry_budget(manager):
     )
 
     assert request.reasoning_budget_tokens == 42
+
+
+def test_chat_request_budget_accounts_for_transition_reserve(manager):
+    manager.config.reasoning_budget_tokens = 1024
+    manager.config.reasoning_transition_reserve_tokens = 32
+    request = manager.submit_request(
+        "demo",
+        messages=[{"role": "user", "content": "Question"}],
+        max_tokens=512,
+        thinking=True,
+    )
+
+    assert request.reasoning_budget_tokens == 352
