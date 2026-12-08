@@ -164,3 +164,23 @@ test("buildConversationFromRequest restores reasoning-only interrupted output", 
     },
   ]);
 });
+
+
+test("restores reasoning-only completed output as an incomplete recoverable turn", () => {
+  const request = {
+    status: "completed",
+    messages: [["user", "Question"]],
+    result: {text: "", reasoning_text: "unfinished reasoning", finish_reason: "length"},
+  };
+
+  assert.deepEqual(buildConversationFromRequest(request), [
+    {role: "user", content: "Question", incomplete: true},
+    {
+      role: "assistant",
+      content: "",
+      thinking: "unfinished reasoning",
+      incomplete: true,
+      interruption: "incomplete",
+    },
+  ]);
+});
