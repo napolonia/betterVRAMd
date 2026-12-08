@@ -1641,3 +1641,9 @@ The backend's prompt-fit check already detects when the system prompt and latest
 
 - Added a request-sequence guard to conversation-history refreshes. If refreshes overlap, only the newest response may replace the visible list; an older failure also cannot overwrite the state or notice from a newer request.
 - Added a focused source regression test. No tests or browser checks were run; include this slice in the next collective validation session.
+
+## 2026-12-08 — Guard post-completion chat metadata against conversation switches
+
+- The post-completion request that attaches persisted message IDs for Edit/Regenerate now captures the active conversation, chat-load sequence, and history-array identity. It discards the response if any of them changed while the API request was pending.
+- This prevents a delayed response for an earlier conversation from assigning its message IDs and actions to a newly opened transcript.
+- Added a focused source regression test. No tests or browser checks were run; include both conversation-refresh guards in the next collective validation session.
