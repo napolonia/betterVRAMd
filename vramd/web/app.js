@@ -2512,6 +2512,54 @@
     }
   }
 
+  async function refreshLastTurnMessageActions() {
+    if (!activeConversationId) return;
+    try {
+      const result = await api("/v1/conversations/" + encodeURIComponent(activeConversationId));
+      const saved = (result.data.messages || []).filter(
+        (message) => message.role === "user" || message.role === "assistant"
+      );
+      if (saved.length < 2) return;
+      const savedUser = saved[saved.length - 2];
+      const savedAssistant = saved[saved.length - 1];
+      if (savedUser.role !== "user" || savedAssistant.role !== "assistant") return;
+
+      const userMessage = [...chatHistory].reverse().find((message) => message.role === "user");
+      const assistantMessage = [...chatHistory].reverse().find((message) => message.role === "assistant");
+      if (userMessage) {
+        userMessage.messageId = savedUser.id;
+        userMessage.savedContent = savedUser.content;
+        userMessage.generationOptions = savedUser.generation_options || null;
+      }
+      if (assistantMessage) {
+        assistantMessage.messageId = savedAssistant.id;
+        assistantMessage.sourceUserMessageId = savedUser.id;
+      }
+
+      const nodes = Array.from(byId("chat-messages").querySelectorAll(".chat-message"));
+      if (nodes.length < 2) return;
+      const userNode = nodes[nodes.length - 2];
+      const assistantNode = nodes[nodes.length - 1];
+      const userFooter = userNode.querySelector(".chat-message-footer");
+      const assistantFooter = assistantNode.querySelector(".chat-message-footer");
+      if (userFooter && !userFooter.querySelector("[data-edit-message]")) {
+        const button = addText(userFooter, "button", "Edit", "chat-message-action");
+        button.type = "button";
+        button.dataset.editMessage = savedUser.id;
+        button.setAttribute("aria-label", "Edit this prompt in a new conversation");
+      }
+      if (assistantFooter && !assistantFooter.querySelector("[data-regenerate-message]")) {
+        const button = addText(assistantFooter, "button", "Regenerate", "chat-message-action");
+        button.type = "button";
+        button.dataset.regenerateMessage = savedUser.id;
+        button.setAttribute("aria-label", "Regenerate this response in a new conversation");
+      }
+    } catch (error) {
+      // The response remains usable if the optional action metadata refresh fails.
+      console.debug("Could not refresh saved message actions:", error);
+    }
+  }
+
   byId("conversation-history").addEventListener("click", async (event) => {
     const open = event.target.closest("button[data-load-conversation]");
     const rename = event.target.closest("button[data-rename-conversation]");
@@ -3484,6 +3532,7 @@
       try {
         await refresh();
         await refreshConversationHistory();
+        await refreshLastTurnMessageActions();
       } catch (refreshError) {
         notice("Response completed, but dashboard refresh failed: " + refreshError.message);
       }
