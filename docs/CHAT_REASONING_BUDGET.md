@@ -18,14 +18,14 @@ The first source implementation slice has been added to betterVRAMd. **It has no
 - Relies on the fork's Chat-template parser to supply the actual model-specific reasoning start/end token sequences. The fork now reports `supports_reasoning_budget` in `chat_template_caps`, true only when the active template produces both a start tag and at least one end tag. betterVRAMd sends the budget only when this capability is true; older server builds fail closed.
 - Treats a result containing reasoning but no final answer as an incomplete conversation turn, preserves the reasoning in the conversation record, and marks the API result as incomplete.
 - Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly.
+- Displays the effective reasoning cap for the current `Max tokens` value and the answer reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
 
 Still outstanding:
 
 1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the request-level reasoning-budget plumbing and the new `supports_reasoning_budget` capability.
 2. Confirm that each supported model reports the capability accurately and that the forced transition works with its actual template markers. A reasoning channel alone does not prove a forced transition is available.
-3. Chat displays the effective cap calculated from the configured reasoning limit, current `Max tokens`, and answer reserve. It also distinguishes a server-confirmed template capability from a template for which enforcement is unavailable.
-4. Review the incomplete-turn UI and persistent conversation restore/follow-up paths, including failure and cancellation distinctions.
-5. Run the added regression tests and broader relevant suite in the user's designated test session. No tests, builds, model loads, or GPU validation were run during this source update.
+3. Review the incomplete-turn UI and persistent conversation restore/follow-up paths, including failure and cancellation distinctions.
+4. Run the added regression tests and broader relevant suite in the user's designated test session. No tests, builds, model loads, or GPU validation were run during this source update.
 
 The initial defaults are policy starting points, not hardware- or model-validated optimums. They can be adjusted in Settings → Configuration → Inference.
 
