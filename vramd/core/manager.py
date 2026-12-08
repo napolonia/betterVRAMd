@@ -890,6 +890,10 @@ class VRAMdManager:
                     isinstance(capabilities, dict)
                     and capabilities.get("supports_reasoning_channel") is True
                 )
+                reasoning_budget_supported = (
+                    isinstance(capabilities, dict)
+                    and capabilities.get("supports_reasoning_budget") is True
+                )
                 cancel_callback = getattr(backend, "cancel_active", None)
                 with self._active_cancel_lock:
                     self._active_cancel_request_id = request.request_id
@@ -912,6 +916,7 @@ class VRAMdManager:
                     generation_options["reasoning_channel"] = reasoning_channel
                     if (
                         reasoning_channel
+                        and reasoning_budget_supported
                         and request.thinking is not False
                         and request.reasoning_budget_tokens is not None
                     ):
