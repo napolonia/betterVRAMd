@@ -644,6 +644,49 @@ class ConversationDatabase:
             return result
         return content
 
+    def get_conversation_branch_by_operation(
+        self,
+        operation_id: str,
+        source_conversation_id: str,
+        source_message_id: str,
+        operation: str,
+    ) -> dict[str, Any] | None:
+        """Return an existing idempotent branch without touching source files."""
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT branch_conversation_id, source_conversation_id,
+                    source_message_id, operation
+                FROM conversation_fork_operations
+                WHERE operation_id = ?
+                """,
+                (operation_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if (
+                row["source_conversation_id"] != source_conversation_id
+                or row["source_message_id"] != source_message_id
+                or row["operation"] != operation
+            ):
+                raise ValueError(
+                    "Branch operation ID was already used for a different source or action."
+                )
+            branch_row = connection.execute(
+                "SELECT * FROM conversations WHERE id = ?",
+                (row["branch_conversation_id"],),
+            ).fetchone()
+            if branch_row is None:
+                raise ConversationDatabaseError("The previously created branch is unavailable.")
+            branch_messages = connection.execute(
+                "SELECT * FROM messages WHERE conversation_id = ? ORDER BY position",
+                (branch_row["id"],),
+            ).fetchall()
+        result = self._conversation(branch_row)
+        result["messages"] = [self._message(message) for message in branch_messages]
+        result["duplicate"] = True
+        return result
+
     def create_conversation_branch(
         self,
         source_conversation_id: str,
