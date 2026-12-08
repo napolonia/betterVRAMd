@@ -63,7 +63,11 @@ class FakeTextarea {
     this.value = this.value.slice(0, start) + text + this.value.slice(end);
     const cursor = start + text.length;
     this.selectionStart = selectionMode === "end" ? cursor : start;
-    this.selectionEnd = this.selectionStart;
+    this.selectionEnd = selectionMode === "select" ? cursor : this.selectionStart;
+  }
+  setSelectionRange(start, end) {
+    this.selectionStart = start;
+    this.selectionEnd = end;
   }
 }
 
@@ -86,6 +90,13 @@ function createEditor(value = "", { continueLists = true } = {}) {
     element.addEventListener("keydown", (event) => {
       if (event.key !== "Tab") return;
       tabEvents += 1;
+      const start = element.selectionStart;
+      const end = element.selectionEnd;
+      const selected = element.value.slice(start, end);
+      const updated = selected.split("\\n").map((line) => (
+        event.shiftKey ? line.replace(/^ {0,4}/, "") : "    " + line
+      )).join("\\n");
+      element.setRangeText(updated, start, end, "select");
       event.preventDefault();
     });
     return { dispose() { disposed = true; } };
@@ -140,16 +151,26 @@ test("Shift+Enter falls back to a plain newline outside a list", () => {
   assert.equal(state.textarea.value, "paragraph\\n");
 });
 
-test("Tab and Shift+Tab reach the editor indentation handler", () => {
-  const state = createEditor("item");
-  for (const shiftKey of [false, true]) {
-    const event = new FakeEvent("keydown", {
-      key: "Tab", code: "Tab", shiftKey, cancelable: true,
-    });
-    state.textarea.dispatchEvent(event);
-    assert.equal(event.defaultPrevented, true);
-  }
-  assert.equal(state.tabEvents, 2);
+test("Tab indents the current line and restores the caret", async () => {
+  const state = createEditor("- item");
+  state.textarea.dispatchEvent(new FakeEvent("keydown", {
+    key: "Tab", code: "Tab", cancelable: true,
+  }));
+  await new Promise((resolve) => queueMicrotask(resolve));
+  assert.equal(state.textarea.value, "    - item");
+  assert.equal(state.textarea.selectionStart, 10);
+  assert.equal(state.tabEvents, 1);
+});
+
+test("Shift+Tab outdents the current line and restores the caret", async () => {
+  const state = createEditor("    - item");
+  state.textarea.dispatchEvent(new FakeEvent("keydown", {
+    key: "Tab", code: "Tab", shiftKey: true, cancelable: true,
+  }));
+  await new Promise((resolve) => queueMicrotask(resolve));
+  assert.equal(state.textarea.value, "- item");
+  assert.equal(state.textarea.selectionStart, 6);
+  assert.equal(state.tabEvents, 1);
 });
 
 test("IME composition Enter is left untouched", () => {
