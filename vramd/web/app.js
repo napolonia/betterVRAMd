@@ -40,6 +40,9 @@
   let latestConfig = null;
   let latestQueue = null;
   let latestBudget = null;
+  let latestResources = null;
+  let resourcesUpdatedAt = null;
+  let resourceAvailability = {ram: false, vram: false};
   let modelActionInProgress = false;
   let chatContextSize = 2048;
   let requestPageLoading = false;
@@ -579,7 +582,37 @@
       : "Unload the active model while preserving its registration.";
   }
 
-  function renderResources(snapshot) {
+  function setResourceTelemetryState(kind, state, detail) {
+    const badge = byId(kind + "-telemetry-state");
+    const note = byId(kind + "-telemetry-detail");
+    if (badge) {
+      badge.textContent = state;
+      badge.title = detail || "";
+      badge.classList.toggle("is-stale", state === "Stale");
+      badge.classList.toggle("is-unavailable", state === "Unavailable");
+    }
+    if (note) note.textContent = detail || "";
+  }
+
+  function markResourcesStale(errorMessage) {
+    const updatedLabel = resourcesUpdatedAt
+      ? new Date(resourcesUpdatedAt).toLocaleTimeString() : null;
+    for (const kind of ["ram", "vram"]) {
+      const wasAvailable = resourceAvailability[kind];
+      const state = resourcesUpdatedAt && wasAvailable ? "Stale" : "Unavailable";
+      const detail = resourcesUpdatedAt
+        ? (wasAvailable
+          ? "Last successful update at " + updatedLabel + ". Refresh failed: " + errorMessage
+          : "Last successful snapshot at " + updatedLabel
+            + " did not contain complete telemetry. Refresh failed: " + errorMessage)
+        : "No successful telemetry snapshot yet. Refresh failed: " + errorMessage;
+      setResourceTelemetryState(kind, state, detail);
+    }
+  }
+
+  function renderResources(snapshot, updatedAt = Date.now()) {
+    snapshot = snapshot && typeof snapshot === "object" ? snapshot : {};
+    const updatedLabel = new Date(updatedAt).toLocaleTimeString();
     const hasMetric = (value) => value !== null && value !== undefined
       && Number.isFinite(Number(value));
     const system = snapshot.system || {};
@@ -588,6 +621,7 @@
     const ramAvailable = number(system.available_ram_mb);
     const systemAvailable = hasMetric(system.total_ram_mb) && ramTotal > 0
       && hasMetric(system.used_ram_mb) && ramUsed >= 0;
+    resourceAvailability.ram = systemAvailable;
 
     if (!systemAvailable) {
       byId("ram-meter").value = 0;
@@ -595,6 +629,8 @@
       byId("ram-used").textContent = "—";
       byId("ram-total").textContent = "—";
       byId("ram-available").textContent = "System RAM telemetry unavailable or incomplete";
+      setResourceTelemetryState("ram", "Unavailable",
+        "Latest response at " + updatedLabel + " did not contain complete system RAM telemetry.");
     } else {
       const ramPercent = percent(ramUsed, ramTotal);
       byId("ram-meter").value = ramPercent;
@@ -603,6 +639,7 @@
       byId("ram-total").textContent = mb(ramTotal) + " total";
       byId("ram-available").textContent = hasMetric(system.available_ram_mb)
         ? "Available " + mb(ramAvailable) : "Available —";
+      setResourceTelemetryState("ram", "Live", "Updated at " + updatedLabel + ".");
     }
 
     const gpu = snapshot.gpu;
@@ -610,6 +647,7 @@
       && number(gpu.total_vram_mb) > 0
       && hasMetric(gpu.used_vram_mb)
       && number(gpu.used_vram_mb) >= 0;
+    resourceAvailability.vram = Boolean(gpuAvailable);
     if (!gpuAvailable) {
       byId("vram-meter").value = 0;
       byId("vram-percent").textContent = "Unavailable";
@@ -617,6 +655,8 @@
       byId("vram-total").textContent = "—";
       byId("gpu-name").textContent = gpu
         ? "GPU telemetry is incomplete" : "GPU monitoring is disabled or unavailable";
+      setResourceTelemetryState("vram", "Unavailable",
+        "Latest response at " + updatedLabel + " did not contain complete GPU memory telemetry.");
       return;
     }
     const total = number(gpu.total_vram_mb);
@@ -627,6 +667,7 @@
     byId("vram-used").textContent = mb(used) + " used";
     byId("vram-total").textContent = mb(total) + " total";
     byId("gpu-name").textContent = gpu.device_name || "GPU";
+    setResourceTelemetryState("vram", "Live", "Updated at " + updatedLabel + ".");
   }
 
   function addText(parent, tag, text, className) {
@@ -1856,7 +1897,14 @@
       if (budget !== null) latestBudget = budget;
 
       if (status !== null) renderStatus(latestStatus);
-      if (resources !== null) renderResources(resources);
+      if (resources !== null) {
+        latestResources = resources;
+        resourcesUpdatedAt = Date.now();
+        renderResources(latestResources, resourcesUpdatedAt);
+      } else {
+        const resourceFailure = failures.find((failure) => failure.startsWith("RAM/VRAM telemetry: "));
+        if (resourceFailure) markResourcesStale(resourceFailure);
+      }
       if (latestBudget !== null && latestConfig !== null && (budget !== null || config !== null)) {
         renderBudget(latestBudget, latestConfig);
       }
