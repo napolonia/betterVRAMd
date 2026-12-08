@@ -12,7 +12,6 @@
   <script src="/assets/request-history.js" defer></script>
   <script src="/assets/chat-context.js" defer></script>
   <script src="/assets/streaming.js" defer></script>
-  <script src="/assets/vendor/overtype.min.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -135,7 +134,7 @@
         <p id="chat-context-note" class="chat-context-note" role="note" hidden></p>
         <form id="chat-form" class="chat-form">
           <div class="chat-input-column">
-            <div id="chat-input-editor" class="chat-editor"></div>
+            <textarea id="chat-input" rows="1" placeholder="Ask your model something…"></textarea>
             <div class="chat-attachment-tools">
               <label class="button secondary compact-button" for="chat-image-input">Attach images</label>
               <input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
