@@ -66,7 +66,7 @@ def register_commands(subparsers) -> None:
         help="Save the override for future application launches instead of changing this session.",
     )
     add_output_options(update, json_output=True)
-    update.set_defaults(handler=handle_set)
+    update.set_defaults(handler=handle_set, requires_manager=False)
 
     save = commands.add_parser(
         "save",
@@ -82,7 +82,7 @@ def register_commands(subparsers) -> None:
     )
     reset.add_argument("names", nargs="+", help="Configuration field names.")
     add_output_options(reset, json_output=True)
-    reset.set_defaults(handler=handle_reset)
+    reset.set_defaults(handler=handle_reset, requires_manager=False)
 
 def handle_show(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
@@ -227,16 +227,17 @@ def _parse_value(raw: str):
 
 
 def handle_set(args: argparse.Namespace, manager=None) -> int:
+    value = _parse_value(args.value)
+    if args.persist:
+        result = save_user_config_overrides({args.name: value})
+        emit(
+            {"saved": result["settings"], "path": result["path"], "restart_required": True},
+            title="Saved configuration override",
+            json_output=getattr(args, "json", False),
+        )
+        return 0
+
     def operation(app):
-        value = _parse_value(args.value)
-        if args.persist:
-            result = save_user_config_overrides({args.name: value})
-            emit(
-                {"saved": result["settings"], "path": result["path"], "restart_required": True},
-                title="Saved configuration override",
-                json_output=getattr(args, "json", False),
-            )
-            return 0
         if args.name not in CONFIG_RUNTIME_EDITABLE_FIELDS:
             raise ValueError(
                 f"'{args.name}' is not session-editable. Use 'config set {args.name} VALUE --persist' "
@@ -271,13 +272,10 @@ def handle_save(args: argparse.Namespace, manager=None) -> int:
 
 
 def handle_reset(args: argparse.Namespace, manager=None) -> int:
-    def operation(app):
-        result = reset_user_config_overrides(args.names)
-        emit(
-            {"reset": result["reset"], "remaining_overrides": result["settings"], "path": result["path"], "restart_required": bool(result["reset"])},
-            title="Configuration overrides reset",
-            json_output=getattr(args, "json", False),
-        )
-        return 0
-
-    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
+    result = reset_user_config_overrides(args.names)
+    emit(
+        {"reset": result["reset"], "remaining_overrides": result["settings"], "path": result["path"], "restart_required": bool(result["reset"])},
+        title="Configuration overrides reset",
+        json_output=getattr(args, "json", False),
+    )
+    return 0
