@@ -2382,6 +2382,7 @@
     if (!editingConversationMessage) return;
     byId("chat-input").value = editingConversationMessage.previousDraft;
     byId("chat-input").readOnly = Boolean(pendingBranchTurn);
+    byId("chat-input").readOnly = Boolean(pendingBranchTurn);
     pendingImages = editingConversationMessage.previousImages;
     pendingLibraryDocs = editingConversationMessage.previousLibraryDocs;
     const previousGenerationOptions = editingConversationMessage.previousGenerationOptions;
