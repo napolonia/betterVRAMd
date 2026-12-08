@@ -710,6 +710,9 @@ def test_chat_composer_supports_local_document_files_alongside_images_and_librar
     assert 'id="chat-file-input"' in html
     assert 'accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf"' in html
     assert 'id="chat-file-note"' in html
+    assert "128 KiB text total" in html
+    assert "MAX_CHAT_LIBRARY_BYTES" in app
+    assert "sha256Text(contentText) !== metadata.sha256" in app
     assert "Could not add every selected file to chat" in app
     assert 'api("/v1/library", {' in app
     assert '"/extract"' in app
