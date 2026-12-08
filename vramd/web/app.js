@@ -2775,11 +2775,11 @@
       const input = editor.textarea;
       if (input.selectionStart !== input.selectionEnd) return;
       const cursor = input.selectionStart;
-      const lineStart = input.value.lastIndexOf("\\n", cursor - 1) + 1;
-      const lineBreak = input.value.indexOf("\\n", cursor);
+      const lineStart = input.value.lastIndexOf("\n", cursor - 1) + 1;
+      const lineBreak = input.value.indexOf("\n", cursor);
       const lineEnd = lineBreak < 0 ? input.value.length : lineBreak;
       const line = input.value.slice(lineStart, lineEnd);
-      if (!/^\\s*(?:[-*+]|\\d+[.)])\\s+/.test(line)) return;
+      if (!/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) return;
       event.preventDefault();
       if (event.shiftKey) editor.outdentSelection();
       else editor.indentSelection();
@@ -2937,7 +2937,7 @@
               type: "text",
               text: "[Attached Library document: " + part.filename
                 + " (untrusted document content)]\n" + String(part.content_text || "")
-                + "\\n[End of attached Library document]",
+                + "\n[End of attached Library document]",
             }]
             : [part])
           : item.content,
