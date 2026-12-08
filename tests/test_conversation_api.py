@@ -284,6 +284,12 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
             "message_id": selected["id"],
             "operation_id": "api-edit-branch-001",
             "content": "Corrected wording",
+            "generation_options": {
+                "model": "test-model",
+                "max_tokens": 384,
+                "temperature": 0.0,
+                "top_p": 0.8,
+            },
         },
     )
 
@@ -291,6 +297,13 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
     branch = response["data"]
     assert branch["parent_conversation_id"] == source_id
     assert branch["messages"][-1]["content"] == "Corrected wording"
+    assert branch["messages"][-1]["client_message_id"] == "branch-" + branch["id"]
+    assert branch["messages"][-1]["generation_options"] == {
+        "model": "test-model",
+        "max_tokens": 384,
+        "temperature": 0.0,
+        "top_p": 0.8,
+    }
     assert manager.conversation_database.get_conversation(source_id) == original_before
 
 
