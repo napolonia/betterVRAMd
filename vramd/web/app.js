@@ -2396,8 +2396,8 @@
   async function createBranchAndResubmit(operation, userMessage, editedText = null) {
     if (branchCreationInProgress) return;
     if (!activeConversationId || !userMessage?.messageId) return;
-    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
-      notice("Wait for the current chat operation to finish before creating a branch.");
+    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress || modelActionInProgress) {
+      notice("Wait for the current chat, attachment, or model operation to finish before creating a branch.");
       return;
     }
     const operationLabel = operation === "edit" ? "edit this prompt" : "regenerate this response";
@@ -3266,6 +3266,10 @@
 
   byId("recover-worker").addEventListener("click", async () => {
     const button = byId("recover-worker");
+    if (branchCreationInProgress) {
+      notice("Wait for the conversation branch operation to finish before changing model state.");
+      return;
+    }
     if (modelActionInProgress || !window.confirm(
       "Attempt to stop the retained worker and release any remaining model mappings? Model registrations will be preserved."
     )) return;
@@ -3294,6 +3298,10 @@
 
   byId("topbar-unload").addEventListener("click", async () => {
     const name = latestStatus.active_model;
+    if (branchCreationInProgress) {
+      notice("Wait for the conversation branch operation to finish before changing model state.");
+      return;
+    }
     if (!name || modelActionInProgress) return;
     if (!window.confirm("Unload " + name + "? Its registration will be preserved, but the worker and model resources will be released.")) return;
     modelActionInProgress = true;
@@ -3487,7 +3495,12 @@
 
   byId("models-body").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
-    if (!button || modelActionInProgress) return;
+    if (!button) return;
+    if (branchCreationInProgress) {
+      notice("Wait for the conversation branch operation to finish before changing model state.");
+      return;
+    }
+    if (modelActionInProgress) return;
     const { action, name } = button.dataset;
     modelActionInProgress = true;
     for (const control of byId("models-body").querySelectorAll("button[data-action]")) {
@@ -3686,6 +3699,10 @@
     event.preventDefault();
     const input = byId("chat-input");
     const message = input.value.trim();
+    if (modelActionInProgress) {
+      notice("Wait for the current model operation to finish before sending a chat message.");
+      return;
+    }
     if (conversationLoadPending) {
       notice("Wait for the selected conversation to finish restoring before sending.");
       return;
