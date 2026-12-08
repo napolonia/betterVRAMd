@@ -1039,3 +1039,8 @@ The user-run `tests/test_dashboard_feedback.py` suite passed **43 tests in 0.60s
 ## SSE parser line-ending compatibility
 
 The browser stream consumer now handles all EventSource line-ending forms (LF, CRLF and CR), including CRLF split across arbitrary network chunks and the response-text fallback. Focused Node regression tests cover CR-only framing in both paths. Source implementation and tests are committed; validation remains pending.
+
+
+## SSE completion and framing
+
+The SSE consumer now cancels the response reader immediately after `[DONE]`, so completion does not depend on the server closing the connection. Regression tests cover prompt reader cancellation, actual CR-only separators, CRLF split across chunks, and the response-text fallback. The fixtures were reviewed and corrected to use real CR characters. Validation remains pending.
