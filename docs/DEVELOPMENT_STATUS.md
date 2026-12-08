@@ -990,4 +990,4 @@ Shell-level `help` now displays prompt syntax (`vramd> <command> ...`). The shel
 
 ## 2026-12-08 — Monitoring request diagnostics
 
-Request detail panels now show the effective scheduler Thinking budget, backend finish reason, and prompt/generated-token usage when those fields are supplied. Optional fields are omitted when unavailable rather than displayed as zero. Focused source regression coverage has been added; the 859-test full-suite result predates this slice, and browser acceptance remains pending.
+Request detail panels now show the effective scheduler Thinking budget, backend finish reason, prompt/generated-token usage when those fields are supplied, and explicitly label reasoning-only results as incomplete when no final answer exists. Optional fields are omitted when unavailable rather than displayed as zero. Focused source regression coverage has been added; the 859-test full-suite result predates this slice, and browser acceptance remains pending.
