@@ -583,3 +583,14 @@ Append a dated entry after each test block. Keep concise summaries here and deta
   - `exit` closed the shell process cleanly.
 - No model was loaded, no inference was sent, and no source/config/build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
 - Result: **PASS for basic interactive TTY command dispatch and clean exit**. This does not yet cover Tab completion/history, command cancellation, redirection/piping inside the shell, or explicit shell load/unload workflows.
+
+
+### Session 15 — P3 shell Tab completion/history interaction attempt
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `617d7f712a4923871e50704bcfd975f4c6502687`.
+- Started `.venv/bin/python -m vramd shell --debug`.
+- Attempted to send `mo<TAB>`, `history`, and an Up-arrow escape sequence through the Commander interactive-process input interface.
+- The interface submitted each payload as a complete command line rather than delivering raw terminal key events. The shell therefore parsed `mo`, `history`, and the literal escape sequence as commands and returned argparse invalid-choice errors. This does **not** demonstrate a defect in the application's Tab completion or readline history; the interaction mechanism did not expose raw key events.
+- Sent `exit`; shell process closed cleanly.
+- No model was loaded, no inference was sent, and no source/config/build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
+- Result: **NOT VALIDATED / TOOLING LIMITATION**. Repeat only in a terminal path that forwards raw Tab and arrow-key events; do not treat these parser errors as product failures.
