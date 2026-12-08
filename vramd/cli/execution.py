@@ -90,6 +90,7 @@ def run_with_manager(
                 app.stop()
             except Exception as exc:
                 report_error(exc, effective_debug)
-                result = 1
+                if result != 130:
+                    result = 1
 
     return result
