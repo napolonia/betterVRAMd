@@ -127,3 +127,34 @@ def test_ambiguous_model_prefix_does_not_prompt_for_json(monkeypatch):
     )
 
     assert selected == "qwen"
+
+
+
+def test_unique_case_insensitive_model_prefix_resolves_to_registered_name(monkeypatch):
+    monkeypatch.setattr(
+        "vramd.cli.model.sys.stdin",
+        SimpleNamespace(isatty=lambda: True),
+    )
+
+    selected = _select_model_match(
+        "QWEN3.5",
+        ModelSelectionManager(["qwen2.5-coder", "qwen3.5-instruct"]),
+        SimpleNamespace(json=False),
+    )
+
+    assert selected == "qwen3.5-instruct"
+
+
+def test_case_insensitive_exact_model_name_resolves_to_registered_name(monkeypatch):
+    monkeypatch.setattr(
+        "vramd.cli.model.sys.stdin",
+        SimpleNamespace(isatty=lambda: True),
+    )
+
+    selected = _select_model_match(
+        "QWEN3.5-INSTRUCT",
+        ModelSelectionManager(["qwen3.5-instruct"]),
+        SimpleNamespace(json=False),
+    )
+
+    assert selected == "qwen3.5-instruct"
