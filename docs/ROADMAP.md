@@ -38,6 +38,8 @@ Detailed design and fork-specific implementation notes are maintained in [CHAT_R
 
 Acceptance: a context/budget-exhausted reasoning turn is reported as incomplete and recoverable, its conversation remains open to new prompts, and the model has a supported path to produce a final answer within the overall generation/context limits. Genuine worker/runtime failures remain clearly distinguishable and retain their existing recovery behavior.
 
+Priority 0 diagnostic follow-through: Monitoring request details now label empty-answer results as incomplete whether or not Thinking was emitted; reasoning-only results retain their more specific explanation. Source regression coverage is committed and awaits collective validation.
+
 ## Priority 1 — Consolidated validation and WebUI acceptance
 
 **Implementation is substantially present.** The default-model live load/inference/SLEEP/WAKE/unload path passed on 2026-12-07. HTTP API/dashboard asset serving and real optional-pypdf parsing passed non-GPU acceptance on 2026-12-07. The user completed a manual browser pass on 2026-12-07: navigation, model listing, Library file management, Chat image attachment preview/removal, and normal-size layout were accepted. Composer editing is now implemented and its focused adapter/static-serving checks pass; interactive browser acceptance, deeper conversation/streaming workflows, multimodal/projector failure injection, and remaining dashboard/hardware scenarios are still outstanding.
