@@ -2288,9 +2288,10 @@
       + "? The original conversation and its later messages will remain unchanged."
     )) return;
 
-    const maxTokens = Number(byId("chat-max-tokens").value);
-    const temperature = Number(byId("chat-temperature").value);
-    const topP = Number(byId("chat-top-p").value);
+    const savedOptions = userMessage.generationOptions || {};
+    const maxTokens = Number(savedOptions.max_tokens ?? byId("chat-max-tokens").value);
+    const temperature = Number(savedOptions.temperature ?? byId("chat-temperature").value);
+    const topP = Number(savedOptions.top_p ?? byId("chat-top-p").value);
     if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
       notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
       return;
