@@ -39,6 +39,38 @@ def test_completion_candidates_follow_argparse_command_tree():
     assert "--json" in shell._completion_candidates(parser, ["model", "list"], "--j")
 
 
+def test_model_register_completion_includes_filesystem_paths(tmp_path):
+    parser = create_parser()
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+    model_file = model_dir / "model.gguf"
+    projector_file = model_dir / "mmproj.gguf"
+    model_file.write_text("", encoding="utf-8")
+    projector_file.write_text("", encoding="utf-8")
+
+    prefix = str(model_dir / "mo")
+    candidates = shell._completion_candidates(
+        parser, ["model", "register"], prefix
+    )
+
+    assert str(model_file) in candidates
+    assert str(projector_file) not in candidates
+
+    projector_prefix = str(model_dir / "mm")
+    projector_candidates = shell._completion_candidates(
+        parser,
+        ["model", "register", "model.gguf", "--mmproj"],
+        projector_prefix,
+    )
+    assert str(projector_file) in projector_candidates
+
+    # Once the required model path has been entered, completion must not
+    # suggest a second positional path unless --mmproj is awaiting a value.
+    assert not shell._expects_model_register_path(
+        ["model", "register", "model.gguf"]
+    )
+
+
 def test_leaf_commands_accept_quiet_flag():
     parser = create_parser()
 
