@@ -52,11 +52,19 @@ def register_commands(subparsers) -> None:
     load = commands.add_parser(
         "load",
         help="Load or wake a registered model without running inference.",
+        epilog=(
+            "Examples:\\n"
+            "  vramd model load my-model\\n"
+            "  vramd model load my-model --gpu 0.75 --context 8192\\n"
+            "  vramd model load my-model --estimate --context 8192\\n"
+            "--estimate reports resource requirements without loading or waking the model."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     load.add_argument(
         "name",
         nargs="?",
-        help="Registered model name or GGUF file path; defaults to the selected model.",
+        help="Registered model name or GGUF file path; defaults to the configured default model.",
     )
     load.add_argument(
         "--force",
