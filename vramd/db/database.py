@@ -601,6 +601,28 @@ class ConversationDatabase:
         return eligible
 
     @staticmethod
+    def replace_message_text(content: Any, text: str) -> Any:
+        """Replace only prompt text while retaining trusted attachment snapshots."""
+        if not isinstance(text, str):
+            raise TypeError("Edited prompt text must be a string.")
+        if isinstance(content, str):
+            return text
+        if not isinstance(content, list):
+            raise ValueError("The saved prompt content cannot be edited.")
+        result: list[Any] = []
+        inserted_text = False
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "text":
+                if text and not inserted_text:
+                    result.append({"type": "text", "text": text})
+                    inserted_text = True
+                continue
+            result.append(dict(part) if isinstance(part, dict) else part)
+        if text and not inserted_text:
+            result.insert(0, {"type": "text", "text": text})
+        return result
+
+    @staticmethod
     def _replace_attachment_references(
         content: Any, attachment_ids: dict[str, str]
     ) -> Any:
