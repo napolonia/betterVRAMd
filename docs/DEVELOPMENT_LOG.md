@@ -1492,3 +1492,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Updated the lifecycle controller fixture so its cache mock returns an empty cached-model inventory by default. This matches the real cache interface used by unload cleanup.
 - These are fixture corrections only; production behavior was not changed in this pass.
 - No tests, builds, model loads, or GPU operations were run. Awaiting the user's next collective validation run.
+
+
+## 2026-12-08 — Complete shell built-in Tab completion
+
+- Added the interactive shell's direct `help`, `exit`, and `quit` commands to root-level readline completion. They were handled by the shell loop but absent from argparse, so Tab previously could not discover them.
+- Added focused regression assertions for root candidates and prefix matching.
+- Tests have not been run; the latest user-run full suite remains 845 passed before this small follow-up. No builds, model loads, inference, or GPU operations were performed.
