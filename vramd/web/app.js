@@ -1155,8 +1155,12 @@
         const elapsed = Math.max(0, finished - request.started_at);
         addText(info, "small", "Runtime " + elapsed.toFixed(2) + " s");
       }
-      if (request.status === "queued") {
-        header.appendChild(actionButton("Cancel", "cancel", String(request.request_id), "danger"));
+      if (["queued", "running"].includes(request.status)) {
+        const cancel = actionButton("Cancel", "cancel", String(request.request_id), "danger");
+        cancel.title = request.status === "running"
+          ? "Request cooperative cancellation of this running request."
+          : "Cancel this request before it starts.";
+        header.appendChild(cancel);
       } else if (["completed", "failed", "cancelled"].includes(request.status)) {
         if (window.buildConversationFromRequest(request)) {
           header.appendChild(actionButton("Continue", "continue", String(request.request_id), "secondary"));
