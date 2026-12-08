@@ -13,6 +13,7 @@
   let chatLibraryPickerAppendInProgress = false;
   let activeConversationId = null;
   let editingConversationMessage = null;
+  let pendingBranchTurn = null;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
   let conversationLoadSequence = 0;
@@ -2452,6 +2453,7 @@
             role: "user",
             content,
             messageId: saved.id,
+            clientMessageId: saved.client_message_id || null,
             savedContent: saved.content,
             generationOptions: saved.generation_options || null,
           });
