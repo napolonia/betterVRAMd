@@ -71,6 +71,7 @@ class ModelRegistry:
                     allowed_capabilities = {
                         "supports_reasoning_channel",
                         "supports_thinking_toggle",
+                        "supports_reasoning_budget",
                     }
                     if (
                         not isinstance(chat_capabilities, dict)
@@ -87,6 +88,11 @@ class ModelRegistry:
                         and not chat_capabilities["supports_reasoning_channel"]
                     ):
                         raise ValueError("thinking toggle requires a reasoning channel")
+                    if (
+                        chat_capabilities["supports_reasoning_budget"]
+                        and not chat_capabilities["supports_reasoning_channel"]
+                    ):
+                        raise ValueError("reasoning budget requires a reasoning channel")
 
                 if (
                     not isinstance(name, str)
@@ -310,19 +316,25 @@ class ModelRegistry:
         allowed = {
             "supports_reasoning_channel",
             "supports_thinking_toggle",
+                        "supports_reasoning_budget",
         }
         if (
             not isinstance(capabilities, dict)
             or set(capabilities) != allowed
             or any(type(value) is not bool for value in capabilities.values())
         ):
-            raise ValueError("chat capabilities must contain two boolean capability fields")
+            raise ValueError("chat capabilities must contain three boolean capability fields")
         normalized = dict(capabilities)
         if (
             normalized["supports_thinking_toggle"]
             and not normalized["supports_reasoning_channel"]
         ):
             raise ValueError("thinking toggle requires a reasoning channel")
+        if (
+            normalized["supports_reasoning_budget"]
+            and not normalized["supports_reasoning_channel"]
+        ):
+            raise ValueError("reasoning budget requires a reasoning channel")
         previous = model.chat_capabilities
         if previous == normalized:
             return model
