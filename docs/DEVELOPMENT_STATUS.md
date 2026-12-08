@@ -1175,3 +1175,8 @@ Read-only `queue status --json`, `queue list --json`, and `cache status --json` 
 ## 2026-12-08 — CLI invalid argument rejection (Commander Session 19)
 
 Five invalid inputs were rejected at argparse time with exit code 2 and specific minimum-value guidance: zero token limits for `run` and `chat`, zero queue request ID, zero worker threads, and context size 511 (minimum 512). These cases did not start the manager or reach model/queue operations. No source/test/config/build files changed; the user's existing config modification was preserved. See Session 19 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — Multimodal estimate-only CLI validation (Commander Session 20)
+
+The Qwen3.5 4B + BF16 mmproj `model load --estimate --gpu auto --json` path completed successfully without loading weights. It selected 24/33 GPU layers and reported 3438 MiB estimated VRAM against 3462.09 MiB available; the llama.cpp no-allocation measurement included 2571 MiB CUDA model/context/compute, 1144 MiB Host model/context/compute, 867 MiB CUDA projector, and 24 MiB Host projector. A subsequent status confirmed the model remained unloaded, with no worker or retained model. This validates estimate-only behavior and measurement integration, not conservative live admission: Session 7's 3771.92 MiB device-wide MTMD peak discrepancy remains open. See Session 20 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
