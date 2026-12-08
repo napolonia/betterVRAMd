@@ -1460,3 +1460,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Invalid values now fail during argument parsing, before manager startup or model lookup; the manager's configuration validation remains the authoritative runtime safeguard.
 - Added regression cases for invalid values on both commands and for the accepted minimum boundary (512 context, one slot, one thread).
 - Tests were not run; collective validation remains pending. No model or GPU activity occurred.
+
+
+## 2026-12-08 — Keep persistent configuration recovery independent of manager startup
+
+- Changed `config set NAME VALUE --persist` and `config reset NAME...` to operate directly on the validated override file without creating the application manager.
+- This preserves a recovery path when an invalid or incompatible saved override prevents normal manager startup. Session-only `config set` still starts the manager and uses its runtime editability, active-worker, queue and schema validation.
+- Added regression tests asserting persistent set/reset do not call `run_with_manager`; existing output and persistence tests remain in place.
+- Tests were not run; collective validation remains pending. No model or GPU activity occurred.
