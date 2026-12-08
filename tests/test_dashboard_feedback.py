@@ -743,3 +743,24 @@ def test_model_load_progress_announces_lifecycle_updates_accessibly():
     assert 'progressMessage.setAttribute("role", failed ? "alert" : "status")' in app
     assert 'progressMessage.setAttribute("aria-live", failed ? "assertive" : "polite")' in app
     assert 'progressMessage.setAttribute("aria-atomic", "true")' in app
+
+
+def test_monitoring_refresh_exposes_busy_state_and_prevents_duplicate_manual_refresh():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    html = (
+        Path(__file__).parents[1] / "vramd" / "web" / "index.html"
+    ).read_text(encoding="utf-8")
+
+    assert 'const refreshButton = byId("monitoring-refresh");' in app
+    assert 'refreshButton.disabled = true;' in app
+    assert 'refreshButton.textContent = "Refreshing…";' in app
+    assert 'refreshButton.setAttribute("aria-busy", "true");' in app
+    assert 'monitoringView.setAttribute("aria-busy", "true");' in app
+    assert 'refreshStatus.textContent = "Refreshing monitoring and operational data…";' in app
+    assert 'refreshButton.disabled = false;' in app
+    assert 'refreshButton.textContent = "Refresh now";' in app
+    assert 'refreshButton.removeAttribute("aria-busy");' in app
+    assert 'monitoringView.removeAttribute("aria-busy");' in app
+    assert 'id="monitoring-refresh" class="button secondary" type="button">Refresh now</button>' in html
