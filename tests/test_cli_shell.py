@@ -65,7 +65,7 @@ def _fake_readline_module():
             self.read_path = Path(path)
 
         def write_history_file(self, path):
-            Path(path).write_text("status\\n", encoding="utf-8")
+            Path(path).write_text("status\n", encoding="utf-8")
 
         def set_history_length(self, _length):
             pass
@@ -115,7 +115,7 @@ def test_readline_restricts_existing_history_before_reading(
     history_home = tmp_path / "state"
     history_path = history_home / "bettervramd" / "shell_history"
     history_path.parent.mkdir(parents=True)
-    history_path.write_text("status\\n", encoding="utf-8")
+    history_path.write_text("status\n", encoding="utf-8")
     history_path.chmod(0o644)
 
     monkeypatch.setenv("XDG_STATE_HOME", str(history_home))
@@ -258,7 +258,7 @@ def test_non_tty_shell_omits_banner_and_prompt(monkeypatch, capsys):
     from vramd import __version__
 
     assert result == 0
-    assert captured.out == __version__ + "\\n"
+    assert captured.out == __version__ + "\n"
     assert captured.err == ""
     assert "management shell" not in captured.out
     assert "vramd>" not in captured.out
@@ -275,7 +275,7 @@ def test_readline_refuses_symlink_history_without_touching_target(
     history_dir = history_home / "bettervramd"
     history_dir.mkdir(parents=True)
     target = tmp_path / "unrelated.txt"
-    target.write_text("private unrelated content\\n", encoding="utf-8")
+    target.write_text("private unrelated content\n", encoding="utf-8")
     target.chmod(0o644)
     history_path = history_dir / "shell_history"
     try:
@@ -299,7 +299,7 @@ def test_readline_refuses_symlink_history_without_touching_target(
     assert state == (fake_readline, None)
     assert fake_readline.read_path is None
     assert history_path.is_symlink()
-    assert target.read_text(encoding="utf-8") == "private unrelated content\\n"
+    assert target.read_text(encoding="utf-8") == "private unrelated content\n"
     assert stat.S_IMODE(target.stat().st_mode) == 0o644
 
 
@@ -324,7 +324,7 @@ def test_readline_history_save_atomically_replaces_swapped_symlink(
     _, history_path = state
 
     target = tmp_path / "unrelated.txt"
-    target.write_text("do not overwrite\\n", encoding="utf-8")
+    target.write_text("do not overwrite\n", encoding="utf-8")
     history_path.unlink()
     history_path.symlink_to(target)
 
@@ -332,5 +332,5 @@ def test_readline_history_save_atomically_replaces_swapped_symlink(
 
     assert not history_path.is_symlink()
     assert history_path.is_file()
-    assert history_path.read_text(encoding="utf-8") == "status\\n"
-    assert target.read_text(encoding="utf-8") == "do not overwrite\\n"
+    assert history_path.read_text(encoding="utf-8") == "status\n"
+    assert target.read_text(encoding="utf-8") == "do not overwrite\n"
