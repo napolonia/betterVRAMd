@@ -479,7 +479,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 | P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
 | P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
 | P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
-| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; all 4 deterministic recovery/cleanup tests passed; full Python suite: 880 passed | Measured-admission peak discrepancy remains; full Python suite has 9 test failures, mostly stale fixture/assertion contracts; no production failure established |
+| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; 4 deterministic recovery/cleanup tests passed; explicit full-GPU rejection passed; repeat automatic load reached ready and unloaded cleanly | Session 7 peak discrepancy was not reproduced in Session 24 samples but remains unexplained; full Python suite 880 passed/9 failed |
 | P5 — CUDA temporary pool | PARTIAL | `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`; 2 CUDA VMM component/fault tests pass; live model-weight SLEEP/WAKE passed on same binary | Direct allocator-level evidence for ordinary temporary allocations using legacy pool remains outstanding |
 | P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
 | P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
@@ -691,3 +691,17 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Follow-up `.venv/bin/python -m vramd status --json` confirmed no active model, worker not running/tracked, model state unloaded, zero retained models, empty queue, and no last error. Manager start/stop was clean.
 - No model allocation or inference occurred. No source/test/config/build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
 - Interpretation: **PASS for fail-closed explicit placement rejection before load**. This supports P4 admission preflight behavior, but does not close the live measured-admission discrepancy: the automatic 24/33 estimate was 3438 MiB while Session 7's actual MTMD initialization reached 3771.92 MiB device-wide.
+
+
+### Session 24 — P4 automatic measured-admission repeatability check
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `0578c3ec3ff8c1fc76fdacdcef33ee89569155e9`.
+- Pre-load `nvidia-smi`: GTX 1050, 4096 MiB total, 51 MiB used, 3957 MiB free, 0% utilization.
+- Pre-load `resource budget --json`: 4096 MiB total, 139.27 MiB used, 3956.73 MiB available, **3444.73 MiB allocatable** after the 512 MiB reserve.
+- In a persistent manager shell, `model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --gpu auto` completed and reported the worker ready. No inference request was sent.
+- A separate sampler recorded 408 `nvidia-smi` used/free readings over 67.157 seconds during the load. Highest reported used memory was **3133 MiB** and lowest reported free memory was **875 MiB**.
+- After readiness, betterVRAMd `resource budget` reported **3221.6 MiB used**, 874.4 MiB available, and 362.4 MiB allocatable. The no-allocation estimate from Session 20 was 3438 MiB VRAM, 6.73 MiB below this run's pre-load allocatable budget; steady post-load manager usage was 216.4 MiB below that estimate.
+- Telemetry note: at the same post-load point, betterVRAMd's used counter (3221.6 MiB) was about 88.6 MiB higher than `nvidia-smi`'s highest observed used counter (3133 MiB), while the free readings were nearly identical (874.4 vs 875 MiB). Do not attribute this difference to Windows host use without a host-side measurement.
+- Explicit `model unload` reported `Resources Released: Yes`. `nvidia-smi` returned to 51 MiB used / 3957 MiB free. Shell exited cleanly; process listing showed no llama-server or sampler process.
+- Interpretation: **PASS for automatic admission reaching ready and clean unload in this repeat**. Session 7's 3771.92 MiB used / 323.95 MiB free peak was not reproduced by this run's 408 `nvidia-smi` samples or the post-ready manager reading. Because Session 7 recorded a different, higher peak and host-vs-WSL attribution remains unavailable, conservative measured admission is not accepted yet. A short-lived peak between samples or telemetry-source differences have not been ruled out.
+- No source, test, config, or build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
