@@ -221,3 +221,41 @@ def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
     capsys.readouterr()
 
     assert result == 130
+
+
+
+def test_non_tty_shell_omits_banner_and_prompt(monkeypatch, capsys):
+    import builtins
+    from types import SimpleNamespace
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class Manager:
+        def stop(self):
+            pass
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    monkeypatch.setattr(shell, "load_config", lambda: Config())
+    monkeypatch.setattr(shell, "create_application", lambda _config: Manager())
+    monkeypatch.setattr(shell.sys, "stdin", PipedInput())
+    monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
+    lines = iter(("version", "exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = shell.handle_shell(SimpleNamespace(debug=None, quiet=False))
+    captured = capsys.readouterr()
+
+    from vramd import __version__
+
+    assert result == 0
+    assert captured.out == __version__ + "\\n"
+    assert captured.err == ""
+    assert "management shell" not in captured.out
+    assert "vramd>" not in captured.out
