@@ -354,6 +354,22 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Result: PARTIAL; P4 admission remains BLOCKED pending retest.
 - Failures / fixes / evidence: Reasoning-capability registry fix; measured-admission commits `28183bf`, `5b721d9`, `4c60d5e`, `dbbd0c0`, `5938d1f`, `bb86bb2`, `8c0ca0c`, `28db754`. Commander stopped returning command results during the final graceful API shutdown attempt; no force-kill was issued. Last confirmed state was the Qwen3.5 worker asleep with approximately 3.36 GiB VRAM free.
 
+### P4 implementation review after Session 4 (not a Commander validation session)
+
+- Branch: `vmm-sleep-wake`; implementation changes followed the documented Session 4 baseline.
+- Reviewed `vramd/core/lifecycle.py`, `vramd/models/llama_estimator.py`, `vramd/core/manager.py`, `vramd/inference/llama_cpp.py`, and the estimator/admission regression coverage.
+- Findings and corrections:
+  - Automatic placement retries use `dataclasses.replace` on the resource budget; the original budget is not mutated. Successful admission reports the original allocatable RAM/VRAM values. Added a regression test.
+  - Relative helper fallback is now anchored to `project_root`; absent helper/server configuration returns unavailable instead of using `Path(".")`.
+  - `llama-fit-params` now receives `--device CUDA{device_index}`; the index was already part of the estimate cache key.
+  - Effective thread count now reaches manager estimate, measured admission, fresh load/reload, and retained-worker WAKE revalidation. Explicit model-load thread changes trigger worker replacement instead of conflicting with retained settings.
+  - `ModelMemoryEstimate.llama_cpp` remains the final optional dataclass field; positional compatibility is covered.
+  - WAKE revalidates the exact retained GPU-layer count with the retained worker's context, parallel-slot and thread settings before sending WAKE.
+- Commits: `d812fd3`, `ca0ddd5`, `fcf4aa9`, `7365567`, `2669560`, `aad0bf8`, `29304de`, `3fd34d4`, `59685db`.
+- Tests added/updated: `tests/test_llama_estimator.py`, `tests/test_measured_memory_admission.py`.
+- Result: IMPLEMENTATION REVIEW COMPLETE; **tests NOT RUN**. No Commander session, compile, full-suite, live model or GPU validation was performed.
+- Next step: one bounded P4-only Commander session. Run focused admission/helper tests and compile checks first; stop and document immediately after that objective. Do not proceed to P5 or unrelated acceptance.
+
 ### Session 5 — Priority 6 design gate
 - Date/time:
 - Decisions captured:
