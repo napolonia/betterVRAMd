@@ -1512,3 +1512,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added the interactive shell's direct `help`, `exit`, and `quit` commands to root-level readline completion. They were handled by the shell loop but absent from argparse, so Tab previously could not discover them.
 - Added focused regression assertions for root candidates and prefix matching.
 - Tests have not been run; the latest user-run full suite remains 845 passed before this small follow-up. No builds, model loads, inference, or GPU operations were performed.
+
+
+## 2026-12-08 — Tighten model-management CLI help
+
+- Corrected the model-register help regression assertion to normalize whitespace, so argparse terminal wrapping cannot split a phrase and cause a false failure.
+- Clarified MODEL argument labels and descriptions for model info, inspect, default, unload, and unregister. Unload help explicitly distinguishes the active model from the all-resources operation.
+- Added focused help-output regression coverage. Tests remain for the user's next collective validation run; no builds, model loads, inference, or GPU operations were performed.
