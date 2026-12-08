@@ -1839,6 +1839,7 @@ class BetterVRAMdAPI:
                         ]
                         image_state = {"count": 0, "total_bytes": 0}
                         document_state = {"count": 0, "total_bytes": 0}
+                        content_overrides = {}
                         for message in branch_messages:
                             if message["role"] == "user":
                                 _conversation_content_for_inference(
@@ -1850,6 +1851,7 @@ class BetterVRAMdAPI:
                                     document_state=document_state,
                                     allow_library_snapshots=True,
                                 )
+                                content_overrides[message["id"]] = message["content"]
                         messages_to_clone = (
                             branch_messages if include_target_message else prefix
                         )
@@ -1866,6 +1868,7 @@ class BetterVRAMdAPI:
                             cloned_attachments=staged,
                             include_target_message=include_target_message,
                             generation_options_override=generation_options_override,
+                            content_overrides=content_overrides,
                         )
                         if branch.get("duplicate"):
                             attachment_store.discard_staged_clones(staged)
