@@ -1165,3 +1165,8 @@ All CLI help entry points returned exit code 0 for root and the `status`, `versi
 ## 2026-12-08 — Configuration and read-only JSON CLI acceptance (Commander Session 17)
 
 `config validate` returned `Valid: Yes`. `model list --json` returned both registered models with correct default designation and Qwen3.5 BF16 projector/capability metadata; both models remained unloaded with no retained/running workers. `resource budget --json` returned structured RAM/VRAM totals, availability, allocatable budgets, GPU allowance and the configured 512 MiB reserve warnings. Manager-backed read-only commands started and stopped cleanly. No model load/inference or source/config/build changes occurred; the user's existing config modification was preserved. See Session 17 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — Queue and cache JSON smoke tests (Commander Session 18)
+
+Read-only `queue status --json`, `queue list --json`, and `cache status --json` all passed. Queue reported enabled with zero requests in every state; list returned an empty array; cache reported zero cached models. Each manager-backed command started and stopped cleanly. No destructive queue/cache operation, model load, inference, or source/config/build change occurred. See Session 18 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
