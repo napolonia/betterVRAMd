@@ -60,9 +60,9 @@ def test_queue_human_summary_uses_compact_operational_fields():
     summary = _request_summary(request)
 
     assert list(summary) == [
-        "request", "model", "status", "phase", "priority", "created"
+        "req_id", "model", "status", "phase", "priority", "created"
     ]
-    assert summary["request"] == 17
+    assert summary["req_id"] == 17
     assert summary["model"] == "qwen2.5-coder-3b-instruct"
     assert summary["status"] == "running"
     assert summary["phase"] == "generating"
@@ -87,7 +87,7 @@ def test_queue_json_mode_keeps_full_request_metadata():
 
     # The compact projection is intentionally separate from the JSON path;
     # JSON output continues to serialize the original scheduler snapshot.
-    assert _request_summary(request)["request"] == 9
+    assert _request_summary(request)["req_id"] == 9
     assert request["prompt"] == "original prompt"
     assert request["max_tokens"] == 512
 
