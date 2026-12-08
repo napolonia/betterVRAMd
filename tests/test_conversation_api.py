@@ -307,6 +307,7 @@ def test_regenerate_branch_api_clones_managed_images(conversation_api):
         source_id, "user",
         [{"type": "text", "text": "Describe this."}, source_reference],
     )
+    manager.conversation_database.append_message(source_id, "assistant", "Original image description")
     original_before = manager.conversation_database.get_conversation(source_id)
 
     status, response = call(
