@@ -978,3 +978,8 @@ Model-path completion now preserves tilde-prefixed home paths and recognizes pos
 ## CLI progress visibility and usage clarification
 
 Interactive model-load progress now stands out with a bold bright-cyan marker while retaining the single-line updating behavior. Redirected output stays plain; `--no-color`, `NO_COLOR`, and `TERM=dumb` disable styling. Root usage keeps argparse's correct `vramd [-h] <command> ...` ordering, while subcommand help is invoked after the command. Regression tests were added but have not yet been run.
+
+
+## Interactive shell help correction
+
+Shell-level `help` now displays prompt syntax (`vramd> <command> ...`). The shell accepts an optional `vramd` prefix and command-first help shorthand (`-h status` becomes `status --help`). Standalone executable usage remains conventional. Focused tests are authored and awaiting collective validation.
