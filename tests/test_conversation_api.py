@@ -656,6 +656,12 @@ def test_chat_completion_persists_verified_library_snapshot(conversation_api):
     saved_reference = persisted["messages"][0]["content"][0]
     assert saved_reference["content_text"] == source_text
     assert saved_reference["sha256"] == metadata["sha256"]
+    assert persisted["messages"][0]["generation_options"] == {
+        "model": "test-model",
+        "max_tokens": 512,
+        "temperature": 0.7,
+        "top_p": 0.95,
+    }
 
 
 def test_conversation_turn_rejects_forged_library_metadata(conversation_api):
