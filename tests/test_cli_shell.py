@@ -453,7 +453,7 @@ def test_shell_help_uses_prompt_syntax_not_executable_usage(capsys):
     shell._print_shell_help(create_parser())
     output = capsys.readouterr().out
 
-    assert output.startswith("usage: vramd> <command> ...\\n")
+    assert output.startswith("usage: vramd> <command> ...\n")
     assert "usage: vramd [-h]" not in output
     assert "-h, --help" in output
 
