@@ -165,3 +165,57 @@ def test_shell_reports_recoverable_command_errors_on_stderr_and_returns_failure(
     assert "unrecognized arguments" in captured.err
     assert "Unknown or incomplete command" not in captured.out
     assert "Invalid command syntax" not in captured.out
+
+
+def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
+    monkeypatch, capsys
+):
+    import builtins
+    from types import SimpleNamespace
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class Manager:
+        def stop(self):
+            pass
+
+    manager = Manager()
+    monkeypatch.setattr(shell, "load_config", lambda: Config())
+    monkeypatch.setattr(shell, "create_application", lambda _config: manager)
+    monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
+
+    def interrupted_command(_args, _manager):
+        return 130
+
+    class Parser:
+        def parse_args(self, _tokens):
+            return SimpleNamespace(
+                handler=interrupted_command,
+                requires_manager=True,
+                allow_in_shell=True,
+                debug=False,
+            )
+
+    monkeypatch.setattr(shell, "create_parser", lambda: Parser())
+    lines = iter(("interrupt", "exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = shell.handle_shell(SimpleNamespace(debug=None, quiet=True))
+    captured = capsys.readouterr()
+
+    assert result == 130
+    assert "Command exited with status 130" in captured.err
+
+    monkeypatch.setattr(
+        builtins,
+        "input",
+        lambda _prompt="": (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+    result = shell.handle_shell(SimpleNamespace(debug=None, quiet=True))
+    capsys.readouterr()
+
+    assert result == 130
