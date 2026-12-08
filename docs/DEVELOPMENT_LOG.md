@@ -1608,3 +1608,8 @@ The request diagnostic panel also explicitly labels a reasoning-only result as a
 ## 2026-12-08 — Missing request token counts remain unavailable
 
 Corrected the Monitoring request usage line so a missing prompt or completion token count is displayed as unavailable independently of the other count. This avoids turning absent backend metadata into a false zero. Added focused regression coverage. No tests or browser checks were run; collective validation remains pending.
+
+
+## 2026-12-08 — Monitoring polling announcement refinement
+
+Routine Monitoring polling no longer announces every successful refresh through the live status region. Explicit manual refresh still announces its busy and completion states; background polling announces failure/recovery transitions, and identical repeated failures do not retrigger the live region. This reduces assistive-technology noise while retaining operational feedback. Added focused regression coverage. No tests or browser checks were run; collective validation remains pending.
