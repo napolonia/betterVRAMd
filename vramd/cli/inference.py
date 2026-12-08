@@ -234,7 +234,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                         raise ValueError("Usage: /file PATH")
                     if history_document_count + len(pending_documents) >= MAX_CHAT_DOCUMENTS:
                         raise DocumentInputError(
-                            f"At most {MAX_CHAT_DOCUMENTS} documents may be attached to one turn."
+                            f"At most {MAX_CHAT_DOCUMENTS} documents may be attached "
+                            "to one conversation."
                         )
                     document = load_document(parsed[1])
                     combined_bytes = history_document_bytes + sum(
