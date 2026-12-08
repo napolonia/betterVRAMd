@@ -1468,3 +1468,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - This preserves a recovery path when an invalid or incompatible saved override prevents normal manager startup. Session-only `config set` still starts the manager and uses its runtime editability, active-worker, queue and schema validation.
 - Added regression tests asserting persistent set/reset do not call `run_with_manager`; existing output and persistence tests remain in place.
 - Tests were not run; collective validation remains pending. No model or GPU activity occurred.
+
+
+## 2026-12-08 — Make cache clear feedback explicit
+
+- Clarified `cache clear` help to state that it clears all cached model mappings from RAM.
+- The CLI now reports `cleared: true` and the post-clear cache status instead of rendering the manager's `None` return value as the command result.
+- Added plain-output and JSON regression cases for the success result and post-clear status.
+- Tests were not run; collective validation remains pending. No model or GPU activity occurred.
