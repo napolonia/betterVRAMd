@@ -2893,6 +2893,17 @@
       input.value = "";
       return;
     }
+    const existingTextBytes = pendingLibraryDocs.reduce(
+      (sum, item) => sum + new TextEncoder().encode(String(item.content_text || "")).length, 0
+    );
+    const selectedTextBytes = uploads.reduce(
+      (sum, item) => sum + (item.mimeType === "application/pdf" ? 0 : item.file.size), 0
+    );
+    if (existingTextBytes + selectedTextBytes > MAX_CHAT_LIBRARY_BYTES) {
+      notice("TXT/Markdown attachments and extracted PDF text cannot exceed 128 KiB combined.");
+      input.value = "";
+      return;
+    }
 
     input.disabled = true;
     libraryReadInProgress = true;
@@ -2957,7 +2968,7 @@
       pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
       renderPendingImages();
       void refreshLibrary();
-      byId("chat-file-note").textContent = "TXT, Markdown or text-based PDF · up to 4 files · 10 MiB each · saved to Library";
+      byId("chat-file-note").textContent = "TXT/Markdown or text-based PDF · 4 files · 128 KiB text total · 10 MiB each · saved to Library";
       notice(additions.length
         ? additions.length + " file(s) added to this message and saved to the Library."
         : "");
