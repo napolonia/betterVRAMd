@@ -1164,6 +1164,7 @@ class BetterVRAMdAPI:
                 assets = {
                     "/": "index.html",
                     "/assets/app.js": "app.js",
+                    "/assets/composer-editor.bundle.js": "composer-editor.bundle.js",
                     "/assets/markdown-renderer.js": "markdown-renderer.js",
                     "/assets/vendor/markdown-it.min.js": "vendor/markdown-it.min.js",
                     "/assets/vendor/purify.min.js": "vendor/purify.min.js",
@@ -1268,8 +1269,8 @@ class BetterVRAMdAPI:
                 path = parsed.path.rstrip("/") or "/"
                 if method == "GET" and (
                     path in {
-                        "/", "/assets/app.js", "/assets/request-history.js",
-                        "/assets/streaming.js", "/assets/style.css",
+                        "/", "/assets/app.js", "/assets/composer-editor.bundle.js",
+                        "/assets/request-history.js", "/assets/streaming.js", "/assets/style.css",
                     }
                     or path.startswith("/assets/vendor/")
                     and path in {

@@ -46,8 +46,8 @@ export function installComposerEditing(
     if (event.key === "Tab" && textarea.selectionStart === textarea.selectionEnd) {
       const value = textarea.value;
       const caret = textarea.selectionStart;
-      const lineStart = value.lastIndexOf("\\n", caret - 1) + 1;
-      const nextBreak = value.indexOf("\\n", caret);
+      const lineStart = value.lastIndexOf("\n", caret - 1) + 1;
+      const nextBreak = value.indexOf("\n", caret);
       const lineEnd = nextBreak === -1 ? value.length : nextBreak;
       if (lineEnd > lineStart) {
         const line = value.slice(lineStart, lineEnd);

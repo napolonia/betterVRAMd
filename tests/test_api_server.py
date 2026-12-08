@@ -1316,9 +1316,18 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'src="/assets/request-history.js" defer' in html
         assert 'src="/assets/chat-context.js" defer' in html
         assert 'src="/assets/streaming.js" defer' in html
+        assert 'src="/assets/composer-editor.bundle.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+    with urllib.request.urlopen(base + "/assets/composer-editor.bundle.js", timeout=3) as response:
+        bundle = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "betterVRAMdComposer" in bundle
+        assert "bootstrapTextareaMarkdown" in bundle
+        assert "script-src 'self'" in response.headers["Content-Security-Policy"]
+        assert "unsafe-inline" not in response.headers["Content-Security-Policy"]
 
     with urllib.request.urlopen(base + "/assets/app.js", timeout=3) as response:
         script = response.read().decode("utf-8")
@@ -1381,8 +1390,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="chat-status"' in html
         assert 'recoverButton.hidden = !(status.worker_tracked && !status.active_model)' in script
         assert 'id="chat-context-note"' in html
-        assert 'function prepareChatContext(messages)' in script
-        assert 'oversizedLatest: selected.length === 1 && (' in script
+        assert "betterVRAMdChatContext.prepareChatContext(pending" in script
+        assert "if (context.oversizedLatest)" in script
         assert 'let modelActionInProgress = false' in script
         assert 'messages: requestMessages' in script
         assert 'chatContextSize = Math.max(512, number(latestConfig.context_size) || 2048)' in script
@@ -1410,6 +1419,7 @@ def test_chat_context_helper_asset_is_served(api_server):
         assert response.status == 200
         assert "function prepareChatContext" in source
         assert "selectedGroups.flat()" in source
+        assert "oversizedLatest: selectedGroups.length === 1" in source
 
 
 def test_streaming_helper_asset_is_served(api_server):

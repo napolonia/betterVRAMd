@@ -81,9 +81,18 @@ function createEditor(value = "", { continueLists = true } = {}) {
     if (continueLists) {
       element.addEventListener("keydown", (event) => {
         if (event.code !== "Enter") return;
+        const cursor = element.selectionStart;
+        const lineStart = element.value.lastIndexOf("\n", cursor - 1) + 1;
+        const line = element.value.slice(lineStart, cursor);
+        const bullet = /^(\s*)([-*])\s+.*$/.exec(line);
+        const ordered = /^(\s*)(\d+)\.\s+.*$/.exec(line);
+        if (!bullet && !ordered) return;
         element.addEventListener("input", () => {
-          const cursor = element.selectionStart;
-          element.setRangeText("- ", cursor, cursor, "end");
+          const position = element.selectionStart;
+          const prefix = ordered
+            ? `${ordered[1]}${Number(ordered[2]) + 1}. `
+            : `${bullet[1]}${bullet[2]} `;
+          element.setRangeText(prefix, position, position, "end");
         }, { once: true });
       });
     }
@@ -133,6 +142,14 @@ test("Shift+Enter forwards the editor event and lets its list handler add a pref
   assert.equal(state.textarea.value, "- item\n- ");
 });
 
+test("Shift+Enter continues an ordered Markdown list", () => {
+  const state = createEditor("1. first item");
+  state.textarea.dispatchEvent(new FakeEvent("keydown", {
+    key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
+  }));
+  assert.equal(state.textarea.value, "1. first item\n2. ");
+});
+
 test("Shift+Enter preserves a selected range replacement", () => {
   const state = createEditor("before selected after");
   state.textarea.selectionStart = 7;
@@ -140,7 +157,7 @@ test("Shift+Enter preserves a selected range replacement", () => {
   state.textarea.dispatchEvent(new FakeEvent("keydown", {
     key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
   }));
-  assert.equal(state.textarea.value, "before\n-  after");
+  assert.equal(state.textarea.value, "before \n after");
 });
 
 test("Shift+Enter falls back to a plain newline outside a list", () => {
