@@ -2667,6 +2667,17 @@ class BetterVRAMdAPI:
                     else {}
                 ),
             }
+            if (
+                existing is not None
+                and client_message_id.startswith("branch-")
+                and existing.get("generation_options") != generation_options
+            ):
+                database.update_pending_message_generation_options(
+                    conversation_id,
+                    existing["id"],
+                    client_message_id,
+                    generation_options,
+                )
             user_message = database.append_message(
                 conversation_id,
                 "user",
