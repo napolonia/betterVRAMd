@@ -3708,7 +3708,7 @@
     const input = byId("chat-input");
     const message = input.value.trim();
     if (modelStateChangeInProgress) {
-      notice("Wait for the current model load/unload operation to finish before sending a chat message.");
+      notice("Wait for the current model state change to finish before sending a chat message.");
       return;
     }
     if (conversationLoadPending) {
