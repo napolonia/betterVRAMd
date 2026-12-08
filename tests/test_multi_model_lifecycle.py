@@ -114,7 +114,12 @@ def test_switching_models_sleeps_previous_worker_before_loading_next():
     assert beta.sleep_calls == 0
     assert controller.active_model == "beta"
     controller._load_with_recovery.assert_called_once_with(
-        name="beta", budget=budget, gpu="auto"
+        name="beta",
+        budget=budget,
+        gpu="auto",
+        context_size=2048,
+        parallel_requests=1,
+        threads=4,
     )
 
 
@@ -307,7 +312,7 @@ def test_exited_retained_worker_is_cleaned_and_replaced_on_next_load():
     replacement_backend = object()
     replacement_workers = []
 
-    def load_replacement(*, name, budget, gpu):
+    def load_replacement(*, name, budget, gpu, **worker_options):
         replacement = controller._worker_for(name)
         replacement.running = True
         replacement.process = object()
@@ -434,6 +439,11 @@ def test_switching_back_wakes_retained_model_after_sleeping_current_one():
     controller._active_model = "beta"
     controller._model_gpu_layers["alpha"] = 4
     controller._model_gpu_policy["alpha"] = "auto"
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048,
+        parallel_requests=1,
+        safety_margin=1.15,
+    )
     controller.layer_selector.select.return_value = SimpleNamespace(
         feasible=True,
         gpu_layers=4,
@@ -661,13 +671,15 @@ def test_per_model_context_and_threads_are_forwarded_to_worker_creation():
         budget=budget,
         gpu="max",
         context_size=8192,
-        threads=4,
+        parallel_requests=1,
+        threads=8,
     )
     controller._load_with_recovery.assert_called_once_with(
         name="alpha",
         budget=budget,
         gpu="max",
         context_size=8192,
+        parallel_requests=1,
         threads=8,
     )
 
