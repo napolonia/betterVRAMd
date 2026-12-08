@@ -1787,7 +1787,13 @@ class BetterVRAMdAPI:
                         if "content" in payload:
                             raise ApiRequestError(400, "Regenerate does not accept replacement content.")
                         replacement_content = None
-                    if set(payload) - {"operation", "message_id", "operation_id", "content"}:
+                    include_target_message = payload.get("include_target_message", True)
+                    if not isinstance(include_target_message, bool):
+                        raise ApiRequestError(400, "'include_target_message' must be a boolean.")
+                    if set(payload) - {
+                        "operation", "message_id", "operation_id", "content",
+                        "include_target_message",
+                    }:
                         raise ApiRequestError(400, "Branch request contains unsupported fields.")
 
                     database = owner.manager.conversation_database
@@ -1841,8 +1847,11 @@ class BetterVRAMdAPI:
                                     document_state=document_state,
                                     allow_library_snapshots=True,
                                 )
+                        messages_to_clone = (
+                            branch_messages if include_target_message else prefix
+                        )
                         attachment_ids = set()
-                        for message in branch_messages:
+                        for message in messages_to_clone:
                             attachment_ids.update(database._attachment_ids(message["content"]))
                         staged = attachment_store.stage_clones(attachment_ids)
                         branch = database.create_conversation_branch(
@@ -1852,6 +1861,7 @@ class BetterVRAMdAPI:
                             operation_id=operation_id,
                             replacement_content=replacement_content,
                             cloned_attachments=staged,
+                            include_target_message=include_target_message,
                         )
                         if branch.get("duplicate"):
                             attachment_store.discard_staged_clones(staged)
