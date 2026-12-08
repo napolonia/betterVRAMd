@@ -885,11 +885,20 @@ def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
     end = app.index('\n  byId("clear-chat").addEventListener', start)
     function = app[start:end]
 
-    guard = function.index("if (editingConversationMessage)")
-    refusal = function.index("Finish or cancel the current prompt edit")
+    branch_guard = function.index("if (branchCreationInProgress)")
+    edit_guard = function.index("if (editingConversationMessage)")
+    chat_guard = function.index("if (chatRequestInProgress)")
+    attachment_guard = function.index("if (imageReadInProgress || libraryReadInProgress)")
+    invalidate_restore = function.index("conversationLoadSequence += 1;")
+    clear_pending = function.index("conversationLoadPending = false;")
     reset = function.index("editingConversationMessage = null;")
-    assert guard < refusal < reset
-    assert "return false;" in function[guard:reset]
+    assert branch_guard < edit_guard < chat_guard < attachment_guard
+    assert attachment_guard < invalidate_restore < clear_pending < reset
+    assert "Finish or cancel the current prompt edit" in function[edit_guard:chat_guard]
+    assert "Wait for the current response to finish" in function[chat_guard:attachment_guard]
+    assert "Wait for attachments to finish reading" in function[attachment_guard:invalidate_restore]
+    assert function.count("conversationLoadSequence += 1;") == 1
+    assert function.count("conversationLoadPending = false;") == 1
 
 
 def test_chat_and_model_lifecycle_actions_are_serialized():
