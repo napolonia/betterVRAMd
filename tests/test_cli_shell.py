@@ -56,6 +56,11 @@ def test_model_register_completion_includes_filesystem_paths(tmp_path):
     assert str(model_file) in candidates
     assert str(projector_file) not in candidates
 
+    load_candidates = shell._completion_candidates(
+        parser, ["model", "load"], prefix
+    )
+    assert str(model_file) in load_candidates
+
     projector_prefix = str(model_dir / "mm")
     projector_candidates = shell._completion_candidates(
         parser,
@@ -66,7 +71,7 @@ def test_model_register_completion_includes_filesystem_paths(tmp_path):
 
     # Once the required model path has been entered, completion must not
     # suggest a second positional path unless --mmproj is awaiting a value.
-    assert not shell._expects_model_register_path(
+    assert not shell._expects_filesystem_path(
         ["model", "register", "model.gguf"]
     )
 
