@@ -881,3 +881,8 @@ The earlier 713-pass/37-failure entry is retained as validation history; it is s
 - API teardown closes request admission, stops accepting new connections, drains active handlers (including the shutdown request's response), then stops and joins the queue consumer. A still-running consumer remains owned and prevents an overlapping replacement on restart.
 - The shutdown endpoint rejects request options. Focused API tests cover the signal, invalid options, admission closure, stalled-request timeout, and stop/restart synchronization; dashboard source regression coverage checks the button and API action.
 - Source review confirms the intended ordering. Full browser acceptance and an end-to-end standalone-service shutdown run remain pending. No tests were run as part of this source review.
+
+
+## Conversation Edit/Regenerate branching
+
+The user approved non-destructive branching on 2026-12-08. The original conversation remains unchanged; Edit and Regenerate will create a new conversation branch. SQLite schema version 3 adds nullable parent-conversation/source-message metadata, a fork-operation idempotency table, and a nullable validated generation-options field on messages. Newly submitted conversation turns persist the effective model, max tokens, temperature, top-p, and explicitly selected Thinking state. The database serializer remains backward-compatible with legacy messages that have no saved options. This is implementation groundwork only: atomic fork creation, context-eligible prefix copying, managed-image cloning, API actions, and browser controls are not yet implemented. Regression tests have been authored but not executed.
