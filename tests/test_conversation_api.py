@@ -366,6 +366,54 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     assert saved[1]["content"] == "persisted answer"
 
 
+def test_branch_copies_validated_legacy_library_snapshot_without_mutating_source(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    source_id = created["data"]["id"]
+    source_text = "Legacy Library content remains available."
+    metadata = manager.library_store.save_file(
+        "legacy-notes.txt", "text/plain", source_text.encode("utf-8")
+    )
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": metadata["sha256"],
+    }
+    manager.conversation_database.append_message(
+        source_id, "user",
+        [{"type": "text", "text": "Earlier question"}, reference],
+    )
+    manager.conversation_database.append_message(source_id, "assistant", "Earlier answer")
+    selected = manager.conversation_database.append_message(source_id, "user", "Regenerate this")
+    manager.conversation_database.append_message(source_id, "assistant", "Old answer")
+    original_before = manager.conversation_database.get_conversation(source_id)
+
+    status, response = call(
+        base, f"/v1/conversations/{source_id}/branches", method="POST",
+        payload={
+            "operation": "regenerate",
+            "message_id": selected["id"],
+            "operation_id": "legacy-library-branch-001",
+            "generation_options": {
+                "model": "test-model",
+                "max_tokens": 512,
+                "temperature": 0.7,
+                "top_p": 0.95,
+            },
+        },
+    )
+
+    assert status == 200
+    branch = response["data"]
+    saved_reference = branch["messages"][0]["content"][1]
+    assert saved_reference["content_text"] == source_text
+    assert saved_reference["sha256"] == metadata["sha256"]
+    assert manager.conversation_database.get_conversation(source_id) == original_before
+
+
 def test_edit_branch_api_clones_managed_images_and_preserves_source(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
