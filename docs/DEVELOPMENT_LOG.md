@@ -1,3 +1,10 @@
+## 2026-12-08 — Reuse branch idempotency keys after uncertain responses
+
+- Edit/Regenerate now fingerprints the source conversation, selected message, operation, edited text, and effective generation options.
+- A retry with the same intent reuses its original operation ID. This covers the case where the server commits the branch but the HTTP response is lost; the server's existing idempotency record returns the same branch rather than creating a duplicate.
+- Changing the prompt or generation options creates a new operation identity. Cancelling an edit clears its retry identity; successful branch opening clears it before inference resubmission.
+- Added focused dashboard source regression coverage. The new implementation and tests await the next collective validation run. No model or GPU activity is required.
+
 ## 2026-12-08 — Distinguish branch creation from branch opening failure
 
 - The Edit/Regenerate flow now retains the created branch identity after the API confirms creation.
