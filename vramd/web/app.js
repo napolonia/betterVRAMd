@@ -1872,6 +1872,19 @@
   async function refresh(forceConfig = false) {
     if (refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
+    const refreshButton = byId("monitoring-refresh");
+    const monitoringView = byId("view-monitoring");
+    const refreshStatus = byId("monitoring-refresh-status");
+    if (refreshButton) {
+      refreshButton.disabled = true;
+      refreshButton.textContent = "Refreshing…";
+      refreshButton.setAttribute("aria-busy", "true");
+    }
+    if (monitoringView) monitoringView.setAttribute("aria-busy", "true");
+    if (refreshStatus) {
+      refreshStatus.textContent = "Refreshing monitoring and operational data…";
+      refreshStatus.classList.remove("request-error");
+    }
     const labels = [
       "application status", "RAM/VRAM telemetry", "resource budget",
       "models", "request queue", "request history", "configuration",
@@ -1974,6 +1987,12 @@
       notice(error);
     } finally {
       refreshInProgress = false;
+      if (refreshButton) {
+        refreshButton.disabled = false;
+        refreshButton.textContent = "Refresh now";
+        refreshButton.removeAttribute("aria-busy");
+      }
+      if (monitoringView) monitoringView.removeAttribute("aria-busy");
     }
   }
 
