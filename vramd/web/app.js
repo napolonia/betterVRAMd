@@ -362,6 +362,14 @@
     }
   });
 
+  function resizeChatInput() {
+    const input = byId("chat-input");
+    if (!input) return;
+    const maxHeight = Number.parseFloat(window.getComputedStyle(input).maxHeight) || 220;
+    input.style.height = "auto";
+    input.style.height = Math.min(Math.max(input.scrollHeight, 56), maxHeight) + "px";
+    input.style.overflowY = input.scrollHeight > maxHeight ? "auto" : "hidden";
+  }
   const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
   const mb = (value) => {
     const n = number(value);
@@ -2751,42 +2759,9 @@
     activeChatAbortController.abort();
   });
 
-  const [chatEditor] = new window.OverType("#chat-input-editor", {
-    placeholder: "Ask your model something…",
-    theme: "cave",
-    autoResize: true,
-    minHeight: 56,
-    maxHeight: 220,
-    toolbar: false,
-    smartLists: false,
-    spellcheck: true,
-    textareaProps: {
-      id: "chat-input",
-      rows: 1,
-      "aria-label": "Message to model",
-    },
-    onKeydown: (event, editor) => {
-      if (event.isComposing) return;
-      if (event.key === "Enter" && event.shiftKey) {
-        if (editor.handleSmartListContinuation()) event.preventDefault();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const input = editor.textarea;
-      if (input.selectionStart !== input.selectionEnd) return;
-      const cursor = input.selectionStart;
-      const lineStart = input.value.lastIndexOf("\n", cursor - 1) + 1;
-      const lineBreak = input.value.indexOf("\n", cursor);
-      const lineEnd = lineBreak < 0 ? input.value.length : lineBreak;
-      const line = input.value.slice(lineStart, lineEnd);
-      if (!/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) return;
-      event.preventDefault();
-      if (event.shiftKey) editor.outdentSelection();
-      else editor.indentSelection();
-    },
-  });
-
+  byId("chat-input").addEventListener("input", resizeChatInput);
   byId("chat-max-tokens").addEventListener("input", updateThinkingControl);
+  resizeChatInput();
 
   byId("chat-input").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -2866,7 +2841,8 @@
       : null;
     let streamedAnswer = "";
     let streamedThinking = "";
-    chatEditor.setValue("");
+    input.value = "";
+    resizeChatInput();
     const sendButton = byId("send-button");
     const modelPicker = byId("chat-model");
     const clearButton = byId("clear-chat");
