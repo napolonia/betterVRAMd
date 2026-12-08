@@ -88,3 +88,12 @@ def test_queue_json_mode_keeps_full_request_metadata():
     assert _request_summary(request)["request"] == 9
     assert request["prompt"] == "original prompt"
     assert request["max_tokens"] == 512
+
+
+
+def test_queue_cancel_rejects_non_positive_request_identifiers():
+    import pytest
+
+    for request_id in ("0", "-1"):
+        with pytest.raises(SystemExit):
+            create_parser().parse_args(["queue", "cancel", request_id])
