@@ -154,6 +154,42 @@ def test_branch_target_gets_submission_identity_and_selected_settings(tmp_path):
     }
 
 
+def test_pending_branch_prompt_settings_can_change_only_before_claim(tmp_path):
+    import pytest
+
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    source = database.create_conversation()
+    selected = database.append_message(
+        source["id"], "user", "Prompt",
+        generation_options={
+            "model": "old-model", "max_tokens": 256,
+            "temperature": 0.7, "top_p": 0.95,
+        },
+    )
+    branch = database.create_conversation_branch(
+        source["id"], selected["id"], operation="regenerate",
+        operation_id="regen-settings-update-001",
+    )
+    target = branch["messages"][-1]
+    options = {
+        "model": "new-model", "max_tokens": 384,
+        "temperature": 0.0, "top_p": 0.8,
+    }
+
+    updated = database.update_pending_message_generation_options(
+        branch["id"], target["id"], target["client_message_id"], options
+    )
+    assert updated["generation_options"] == options
+
+    database.claim_message_for_request(
+        branch["id"], target["id"], "pending:test-claim"
+    )
+    with pytest.raises(ValueError, match="unsubmitted branch prompt"):
+        database.update_pending_message_generation_options(
+            branch["id"], target["id"], target["client_message_id"], options
+        )
+
+
 def test_branch_rejects_reused_operation_id_for_different_action(tmp_path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation()
