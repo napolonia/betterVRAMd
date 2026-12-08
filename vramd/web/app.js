@@ -3041,7 +3041,9 @@
           interruption: cancelled ? "cancelled" : "failed",
         })
         : previousHistory;
-      chatOmittedMessageCount = previousOmitted;
+      chatOmittedMessageCount = persistentTurnSubmitted
+        ? previousOmitted + context.omitted
+        : previousOmitted;
       if (persistentTurnSubmitted) {
         // The attachment references are now part of the submitted turn. Do
         // not leave the same files queued in the composer for the next turn.
