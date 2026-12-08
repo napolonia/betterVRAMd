@@ -1345,7 +1345,7 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 ## 2026-12-08 — CLI redirected-output and JSON-purity audit
 
 - Strict JSON output now rejects non-finite numeric values instead of emitting the non-standard tokens NaN or Infinity. Existing deterministic set serialization is retained.
-- Model-load JSON mode suppresses console lifecycle logging; lifecycle progress remains on stderr and the JSON result remains on stdout.
+- Model-load JSON mode suppresses console lifecycle logging and progress, leaving stdout for the JSON result.
 - The management shell now detects non-TTY stdin and omits its interactive banner and prompt, keeping piped command output free of shell decoration. Interactive TTY behavior is unchanged.
 - Added regression coverage for strict JSON rejection, complete redirected table values, and non-TTY shell output. Existing lifecycle reporter tests continue to cover plain redirected lines versus concise TTY updates.
 - Tests and builds have not been run, as requested. This implementation slice is committed remotely and queued for collective validation. No model was loaded, no inference was run, and no GPU activity occurred.
