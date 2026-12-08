@@ -1167,7 +1167,7 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
         feasible=True,
     )
     controller.select_model_configuration = Mock(
-        return_value=SimpleNamespace(feasible=True)
+        return_value=SimpleNamespace(feasible=True, gpu_layers=4)
     )
     controller.cache.list_cached.return_value = [{"name": "example"}]
 
@@ -1226,7 +1226,7 @@ def test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping(
         feasible=True,
     )
     controller.select_model_configuration = Mock(
-        return_value=SimpleNamespace(feasible=True)
+        return_value=SimpleNamespace(feasible=True, gpu_layers=4)
     )
     controller.cache.list_cached.return_value = [{"name": "example"}]
 
