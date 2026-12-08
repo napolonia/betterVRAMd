@@ -1,6 +1,5 @@
 """Tests for safe, non-destructive conversation branches."""
 
-import json
 import sqlite3
 
 from vramd.db import ConversationDatabase
