@@ -946,3 +946,7 @@ The `run --predict` and `chat --predict` options now require a strictly positive
 ## Cache clear feedback
 
 `cache clear` now reports an explicit `cleared: true` result together with the post-clear cache status, rather than passing the manager's `None` return value to the output renderer. Help clarifies that the command clears all cached model mappings from RAM. Plain/JSON regression cases are authored but not run; collective validation remains pending.
+
+## 2026-12-08 collective validation repair
+
+The user's full Python suite reported **826 passed, 15 failed**. The failures were traced to a mixture of outdated test expectations/fixtures and one real validation gap: persisted conversation temperature accepted values above the supported maximum. Temperature is now constrained to the finite range 0–2. The CLI entry point now converts argparse help/error exits into integer return codes for in-process callers while preserving the same command-line status. Tests were aligned with the current schema version, non-TTY chat behavior, model-selection interface, WebUI conversation/progress wiring, lifecycle defaults, and shell diagnostics. These changes have not been tested locally; a fresh full-suite run is still required.
