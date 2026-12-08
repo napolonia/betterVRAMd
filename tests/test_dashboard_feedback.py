@@ -839,3 +839,16 @@ def test_saved_message_action_refresh_ignores_results_for_previous_chat():
     assert "activeConversationId !== conversationId" in function
     assert "conversationLoadSequence !== loadSequence" in function
     assert "chatHistory !== historySnapshot" in function
+
+
+def test_cancelling_edit_restores_pending_branch_prompt_read_only_state():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    start = app.index("  function cancelEditingSavedMessage() {")
+    end = app.index("\n  async function createBranchAndResubmit", start)
+    function = app[start:end]
+
+    assert 'byId("chat-input").value = editingConversationMessage.previousDraft;' in function
+    assert 'byId("chat-input").readOnly = Boolean(pendingBranchTurn);' in function
+    assert "setComposerEditMode(false);" in function
