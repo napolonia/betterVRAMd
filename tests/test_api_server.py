@@ -2349,3 +2349,95 @@ def test_operational_snapshot_faults_are_internal_errors(
     assert payload["error"]["message"] == (
         "The operation failed. Check the application logs."
     )
+
+
+
+def test_reasoning_only_length_stream_is_marked_incomplete(api_server):
+    manager, _, base_url = api_server
+
+    def stream_run(**kwargs):
+        manager.run_calls.append(kwargs)
+        kwargs["on_event"]("thinking", "unfinished reasoning")
+        return InferenceResult(
+            text="",
+            reasoning_text="unfinished reasoning",
+            finish_reason="length",
+        )
+
+    manager.run = stream_run
+    request = urllib.request.Request(
+        base_url + "/v1/chat/completions",
+        data=json.dumps({
+            "messages": [{"role": "user", "content": "Question"}],
+            "thinking": True,
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+
+    events = [
+        json.loads(line[6:])
+        for line in body.splitlines()
+        if line.startswith("data: {")
+    ]
+    assert any(
+        choice.get("delta", {}).get("incomplete") is True
+        for event in events
+        for choice in event.get("choices", [])
+    )
+
+
+def test_reasoning_only_non_stream_response_is_marked_incomplete(api_server):
+    manager, _, base_url = api_server
+    manager.run = lambda **kwargs: InferenceResult(
+        text="",
+        reasoning_text="unfinished reasoning",
+        finish_reason="length",
+    )
+
+    status, payload = request_json(
+        base_url + "/v1/chat/completions",
+        method="POST",
+        payload={
+            "messages": [{"role": "user", "content": "Question"}],
+            "thinking": True,
+            "stream": False,
+        },
+    )
+
+    assert status == 200
+    message = payload["choices"][0]["message"]
+    assert message["content"] == ""
+    assert message["incomplete"] is True
+    assert message["incomplete_reason"] == "no_final_answer"
+
+
+def test_reasoning_only_persistent_turn_is_saved_as_incomplete(api_server):
+    _, api, _ = api_server
+    saved = []
+
+    class Database:
+        def append_message(self, *args, **kwargs):
+            saved.append((args, kwargs))
+
+    api._finish_persistent_conversation_turn(
+        {
+            "database": Database(),
+            "request_id": 12,
+            "user_message": {"conversation_id": "conversation"},
+            "client_message_id": "client-turn",
+        },
+        status="completed",
+        result=InferenceResult(
+            text="",
+            reasoning_text="unfinished reasoning",
+            finish_reason="length",
+        ),
+    )
+
+    assert saved[0][0][1] == "assistant"
+    assert saved[0][0][2]["status"] == "incomplete"
+    assert saved[0][0][2]["reasoning_content"] == "unfinished reasoning"
