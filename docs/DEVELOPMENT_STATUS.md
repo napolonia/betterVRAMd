@@ -1030,3 +1030,7 @@ Conversation-history list refreshes now use a monotonically increasing request s
 ## Conversation refresh race protection
 
 Conversation-history list refreshes now reject stale overlapping responses and errors. The post-completion Edit/Regenerate metadata fetch also checks that the active conversation, chat-load sequence, and in-memory history snapshot still match before attaching persisted message IDs or adding actions to the transcript. Focused source regression coverage is authored; browser acceptance and the next collective test run remain pending.
+
+## 2026-12-08 focused dashboard validation
+
+The user-run `tests/test_dashboard_feedback.py` suite passed **43 tests in 0.60s** after correcting the two stale assertions for incomplete-chat classification and unavailable token usage. Two subsequent conversation-refresh race guards and their regression tests have since been added and are not included in that 43-test result; validate them in the next collective run.
