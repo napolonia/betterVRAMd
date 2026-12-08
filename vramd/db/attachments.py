@@ -133,6 +133,47 @@ class AttachmentStore:
             "sha256": metadata["sha256"],
         }
 
+    def stage_clones(self, attachment_ids: set[str]) -> list[dict[str, Any]]:
+        """Verify and write independent attachment files for a future branch transaction.
+
+        The returned files are staged only: the database branch operation must
+        register their metadata. Call discard_staged_clones if that operation
+        fails or reports an idempotent duplicate.
+        """
+        if not isinstance(attachment_ids, set):
+            raise TypeError("Attachment IDs must be supplied as a set.")
+        staged: list[dict[str, Any]] = []
+        try:
+            for source_id in sorted(attachment_ids):
+                source_metadata, data = self.get_image(source_id)
+                attachment_id = uuid.uuid4().hex
+                storage_key = self._storage_key(attachment_id)
+                self._write_atomic(storage_key, data)
+                staged.append({
+                    "source_id": source_id,
+                    "id": attachment_id,
+                    "storage_key": storage_key,
+                    "mime_type": source_metadata["mime_type"],
+                    "size_bytes": source_metadata["size_bytes"],
+                    "sha256": source_metadata["sha256"],
+                })
+        except Exception:
+            self.discard_staged_clones(staged)
+            raise
+        return staged
+
+    def discard_staged_clones(self, staged: list[dict[str, Any]]) -> None:
+        """Remove files written by stage_clones when no DB record owns them."""
+        for item in staged:
+            try:
+                storage_key = item.get("storage_key")
+                if isinstance(storage_key, str):
+                    self._path(storage_key).unlink(missing_ok=True)
+            except OSError:
+                # A later storage audit can remove an orphan if the filesystem
+                # refuses immediate cleanup.
+                pass
+
     def get_image(self, attachment_id: str) -> tuple[dict[str, Any], bytes]:
         try:
             metadata = self.database.get_attachment(attachment_id)
