@@ -15,9 +15,20 @@ def register_commands(subparsers) -> None:
 
     register = commands.add_parser(
         "register",
-        help="Register a GGUF model.",
+        help="Register a GGUF model without loading it.",
+        epilog=(
+            "Example:\\n"
+            "  vramd model register ~/models/my-model.gguf\\n"
+            "  vramd model register ~/models/my-model.gguf --mmproj ~/models/mmproj.gguf\\n"
+            "Registration records model metadata; use 'vramd model load' before inference."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    register.add_argument("path")
+    register.add_argument(
+        "path",
+        metavar="GGUF_PATH",
+        help="Path to the local GGUF model file; registration does not load model weights.",
+    )
     register.add_argument(
         "--mmproj",
         dest="mmproj_path",
