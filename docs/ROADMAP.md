@@ -137,3 +137,11 @@ During implementation, add focused regression coverage and keep documentation ac
 ### 2026-12-08 validation follow-up
 
 The user's collective Python run reported 826 passed and 15 failed. Implementation fixes and stale test-fixture/assertion updates have been committed for the identified failures. The full suite must be rerun before Priority 3 CLI acceptance can be considered complete; no additional tests, builds, model loads, or GPU operations were run during the repair pass.
+
+## 2026-12-08 — Final two validation fixture corrections
+
+- The next user-run full suite reported 843 passed and 2 failed.
+- Updated the config-list test manager to provide the current value for `worker_max_parallel_requests`, which the human-readable renderer correctly displays when present.
+- Updated the lifecycle controller fixture so its cache mock returns an empty cached-model inventory by default. This matches the real cache interface used by unload cleanup.
+- These are fixture corrections only; production behavior was not changed in this pass.
+- No tests, builds, model loads, or GPU operations were run. Awaiting the user's next collective validation run.
