@@ -257,6 +257,12 @@ def test_conversation_turn_can_retry_after_submission_fails_before_queueing(conv
     persisted = manager.conversation_database.get_conversation(conversation_id)["messages"]
     assert [message["role"] for message in persisted] == ["user"]
     assert persisted[0]["request_id"] == "100"
+    assert persisted[0]["generation_options"] == {
+        "model": "test-model",
+        "max_tokens": 512,
+        "temperature": 0.7,
+        "top_p": 0.95,
+    }
 
 
 def test_conversation_turn_submits_managed_image_attachment(conversation_api):
