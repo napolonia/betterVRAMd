@@ -378,11 +378,27 @@ Append a dated entry after each test block. Keep concise summaries here and deta
   - `.venv/bin/python -m pytest -q tests/test_llama_estimator.py tests/test_measured_memory_admission.py`
   - `.venv/bin/python -m compileall -q vramd`
 - Result: **18 passed, 1 failed** in 2.38s; compileall completed silently with exit status 0.
-- Failure: `test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads` failed at `vramd/core/lifecycle.py:842` because its `FakeWorker` fixture omits the `process` attribute accessed by the dead/quarantined-worker guard. This is currently a test-fixture contract mismatch; it does not establish a production worker failure. Add `process = None` to the fake worker (or otherwise model the real worker interface) before rerunning the same focused checkpoint.
+- Failure: `test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads` failed at `vramd/core/lifecycle.py:842` because its `FakeWorker` fixture omits the `process` attribute accessed by the dead/quarantined-worker guard. This is currently a test-fixture contract mismatch; it does not establish a production worker failure.
 - Other focused estimator/admission tests passed. No full Python suite, Node suite, hardware admission, live model or GPU test was run.
 - Stop condition observed: testing stopped after this single bounded objective. No second Commander session was combined with it.
 - Follow-up outside the test session: the fixture-only correction (`process = None`) was committed at `a55b6b9` (`test: complete retained worker fixture for WAKE admission`). This changes test setup only; it is not evidence that the regression tests pass.
-- Next action: rerun the same focused tests and compileall as one bounded P4 regression checkpoint. Record that result before planning hardware validation.
+
+### Session 6 — P4 focused measured-memory admission retest
+
+- Date: 2026-12-08.
+- Device: Desktop Commander `HRamosPC` (online; app 0.3.5).
+- Repository: `~/projects/betterVRAMd`; remote `origin` = `https://github.com/napolonia/betterVRAMd.git`.
+- Branch / code commit: `vmm-sleep-wake`, `a55b6b9e5ccc4fb4efe1d42a6322521fc7dcd7ae`; local `origin/vmm-sleep-wake` matched HEAD.
+- Worktree: `config/default.toml` was modified before testing and was preserved. Its diff changes `gpu.max_vram_mb` from 1800 to 4000, `automatic_budget` from true to false, `minimum_free_vram_mb` from 512 to 0, and `[api].enabled` from false to true. No other worktree changes were reported.
+- Commands:
+  - `.venv/bin/python -m pytest -q tests/test_llama_estimator.py tests/test_measured_memory_admission.py`
+  - `.venv/bin/python -m compileall -q vramd`
+- Result: **19 passed in 0.31s**; pytest exit 0. Compileall completed silently; exit 0.
+- Failures: none in this focused checkpoint.
+- Scope limits: no full Python suite, Node suite, live model, hardware admission, GPU allocation, MTMD/projector reconstruction-failure injection, or recovery/quarantine test was run.
+- Stop condition observed: the session ended immediately after the focused pytest and compileall commands. No second test objective was combined with this session.
+- Interpretation: the focused estimator/measured-admission regression group now passes after the fixture-only correction. This is source-level regression evidence, not proof of actual measured-memory admission behavior on the GTX 1050 or of MTMD failure recovery.
+- Next action: plan a separate bounded P4 live measured-memory admission runtime test. Keep MTMD/projector reconstruction failure and recovery/quarantine as a subsequent separate objective.
 
 ### Session 5 — Priority 6 design gate
 - Date/time:
