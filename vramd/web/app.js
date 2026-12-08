@@ -3653,6 +3653,7 @@
       byId("chat-messages").removeAttribute("aria-busy");
       input.focus();
       void refreshConversationHistory();
+      if (persistentTurnSubmitted) void refreshLastTurnMessageActions();
     }
   });
 
