@@ -183,7 +183,7 @@ def test_attachment_database_schema_migrates_from_version_one(tmp_path: Path):
     restored = migrated.get_conversation("legacy-chat")
 
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
         assert connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='attachments'"
         ).fetchone() is not None
