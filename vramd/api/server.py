@@ -2012,6 +2012,8 @@ class BetterVRAMdAPI:
                 if path == "/v1/models/load":
                     name = payload.get("name")
                     gpu = payload.get("gpu")
+                    context_size = payload.get("context_size")
+                    parallel_requests = payload.get("parallel_requests")
                     force = payload.get("force", False)
                     if name is not None and (
                         not isinstance(name, str) or not name.strip()
@@ -2019,6 +2021,16 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'name' must be a non-empty string.")
                     if not isinstance(force, bool):
                         raise ApiRequestError(400, "'force' must be a boolean.")
+                    if context_size is not None and (
+                        isinstance(context_size, bool)
+                        or not isinstance(context_size, int)
+                    ):
+                        raise ApiRequestError(400, "'context_size' must be an integer.")
+                    if parallel_requests is not None and (
+                        isinstance(parallel_requests, bool)
+                        or not isinstance(parallel_requests, int)
+                    ):
+                        raise ApiRequestError(400, "'parallel_requests' must be an integer.")
                     if not owner._begin_model_load(name):
                         raise ApiRequestError(
                             409,
@@ -2032,6 +2044,8 @@ class BetterVRAMdAPI:
                                 name,
                                 gpu,
                                 force=force,
+                                context_size=context_size,
+                                parallel_requests=parallel_requests,
                                 progress_callback=owner._update_model_load_progress,
                             ),
                         )
