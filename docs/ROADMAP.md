@@ -283,3 +283,8 @@ The Qwen3.5 4B + BF16 projector estimate-only load returned 24/33 GPU layers and
 ### 2026-12-08 — llama.cpp model VMM transaction regression (Commander Session 21)
 
 `test-model-vmm-transaction` passed **1/1** in the existing CUDA build tree. This adds transaction-level VMM regression evidence; it does not replace the missing allocator-level proof for ordinary temporary allocations, so P5 remains partial. See Session 21 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Consolidated VMM CTest group (Commander Session 22)
+
+The existing CUDA build tree passed `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` (**3/3**). This consolidates targeted VMM regression evidence; allocator-level proof for ordinary temporary allocations remains outstanding, so P5 is still partial. See Session 22 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
