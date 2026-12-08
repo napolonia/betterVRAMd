@@ -936,3 +936,8 @@ Regression tests have been authored for schema-v2 migration, database branching,
 ## CLI inference argument validation
 
 The `run --predict` and `chat --predict` options now require a strictly positive integer, and `queue cancel` requires a positive request identifier. Invalid zero/negative limits fail during argument parsing rather than reaching inference execution. Model-load and resource-estimate overrides also validate the 512-token minimum context size and positive parallel-slot/thread counts before manager startup. Focused parser regression cases cover inference limits, queue IDs, invalid worker overrides, and accepted minimum boundaries; these additions have not been run and remain queued for collective validation.
+
+
+## Configuration recovery commands
+
+`config set NAME VALUE --persist` and `config reset NAME...` now run without constructing the application manager. This allows persistent overrides to be repaired or removed even when the current saved configuration prevents normal manager startup. Session-only `config set` continues to use the manager and its runtime validation/worker-safety checks. Focused regression cases assert the persistent paths do not call `run_with_manager`; tests have not been run and remain queued for collective validation.
