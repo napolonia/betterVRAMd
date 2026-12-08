@@ -227,3 +227,25 @@ def test_model_load_estimate_rejects_force_without_loading(capsys):
     assert manager.estimate is None
     assert manager.load_calls == 0
     assert "--force cannot be combined with --estimate" in capsys.readouterr().err
+
+
+
+def test_ambiguous_model_prefix_does_not_prompt_for_non_tty(monkeypatch):
+    monkeypatch.setattr(
+        "vramd.cli.model.sys.stdin",
+        SimpleNamespace(isatty=lambda: False),
+    )
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: pytest.fail("Non-interactive mode must not prompt"),
+    )
+
+    selected = _select_model_match(
+        "qwen",
+        ModelSelectionManager(["qwen2.5-coder", "qwen3.5-instruct"]),
+        SimpleNamespace(json=False),
+    )
+
+    # Leave the ambiguous input intact so the manager can report its normal
+    # non-interactive model-resolution error.
+    assert selected == "qwen"
