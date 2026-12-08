@@ -1535,3 +1535,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The completion parser now recognizes model-load path positions after value-taking options such as --gpu, --context, --parallel, and --threads, and avoids offering a second positional path after a model name is already present.
 - Registration completion recognizes option ordering and the pending --mmproj value while avoiding a second projector path after its value is complete.
 - Added regression coverage for home-prefix preservation and option-aware path positions. Tests remain queued for the next collective run; no builds, model loads, inference, or GPU operations were performed.
+
+
+## 2026-12-08 — Give interactive model-load progress stronger visual emphasis
+
+- Kept the existing in-place single-line lifecycle updates and added a visible marker plus bold bright-cyan styling on interactive terminals.
+- Preserved plain, line-oriented redirected output. The `--no-color` option, the `NO_COLOR` environment variable, and `TERM=dumb` suppress ANSI styling.
+- Added regression coverage for colored TTY updates, explicit no-color behavior, and the root usage convention (`vramd [-h] <command> ...`). The usage order is intentional: root `-h` is an option to the root parser; command-specific help follows the command, e.g. `vramd model --help`.
+- Tests have not been run; this slice is queued for the next collective validation. No build, model load, inference, or GPU operation was performed.
