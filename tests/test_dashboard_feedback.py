@@ -221,7 +221,8 @@ def test_dashboard_projector_actions_and_request_pagination_are_guarded():
     assert "Projector association cleared." in app
 
     # Model actions are serialized, and older request pages advance by rows returned.
-    assert "if (!button || modelActionInProgress) return;" in app
+    assert "if (!button) return;" in app
+    assert "if (modelActionInProgress) return;" in app
     assert "modelActionInProgress = true;" in app
     assert "modelActionInProgress = false;" in app
     assert "if (requestPageLoading || refreshInProgress) return;" in app
@@ -878,7 +879,7 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
     assert guard < remove < active_delete_guard < delete_confirmation < api_delete
     assert "Wait for the conversation branch operation to finish" in handler
     assert "editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress" in handler
-    assert "Wait for the active chat, conversation restore, or attachment read to finish" in handler
+    assert "or wait for the active chat, conversation restore, or attachment read to finish" in handler
 
 
 def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
