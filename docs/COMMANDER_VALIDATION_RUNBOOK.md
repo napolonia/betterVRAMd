@@ -296,37 +296,50 @@ Pass: limits and failure feedback are clear; explicit snapshots restore; deletin
 Append a dated entry after each test block. Keep concise summaries here and detailed logs/screenshots in a separate local evidence directory.
 
 ### Session 1 — Baseline
-- Date/time:
-- Branch / commit:
-- Python suite:
-- Node suites:
-- Compileall:
-- CLI/config smoke:
-- Result: NOT RUN
-- Notes / evidence:
+- Date/time: 2026-12-08, Commander/WSL session
+- Branch / commit: `vmm-sleep-wake`; started at `7d6f8d8`. A local modification to `config/default.toml` was preserved throughout.
+- Python suite: **882 passed** after the reasoning-capability registry fix; this run predates the later measured-admission patch.
+- Node suites: **43 passed** across the request-history/streaming/Markdown and chat-context/composer/message-action suites.
+- Compileall: PASS (`.venv/bin/python -m compileall -q vramd`).
+- CLI/config smoke: PASS for root/model/resource help and `config validate`.
+- Result: PARTIAL
+- Notes / evidence: WSL Python 3.14.4, Node 22.22.1, GTX 1050 4 GiB; custom llama.cpp checkout `ec3cab9ef`, CUDA 12.6 `build-cuda`. The branch has since advanced to `28db75453641a48d92ea0fb6b33c4d535395b7ae`; rerun the full suites after pulling the measured-admission changes.
 
 ### Session 2 — Priorities 1, 2 and 7 (browser)
-- Date/time / branch / commit:
-- P1-A / P1-B / P1-C / P1-D / P1-E / P1-F:
-- P2:
-- P7:
-- Result: NOT RUN
-- Failures / fixes / evidence:
+- Date/time / branch / commit: 2026-12-08; `vmm-sleep-wake`, latest code at `28db75453641a48d92ea0fb6b33c4d535395b7ae`.
+- P1-A: API conversation create/read/rename/delete PASS. Disposable records were deleted.
+- P1-B: API Edit and Regenerate branch creation PASS. Identical operation retry returned the same branch; reusing the operation ID with changed content returned HTTP 409; source conversation remained unchanged. Disposable branches were deleted.
+- P1-C: API image attachment upload/read/delete PASS using a disposable PNG. Browser preview, reload restoration and actual multimodal attachment UI remain untested.
+- P1-D: Streaming disconnect was acknowledged as cancellation; a partial response was retained and a same-conversation follow-up succeeded. Browser retry/cancel UI remains untested.
+- P1-E: Explicit API model load/unload and retained-worker SLEEP were exercised. Interactive CLI default-model chat was also tested. Full same-manager UI model-switch/recovery flow remains untested.
+- P1-F: BLOCKED. No Chromium/Chrome/Edge or Playwright/Puppeteer runtime was available to Commander; no browser interaction/accessibility run was possible.
+- P2: API status/resource polling returned stable state and did not alter conversations. Dashboard polling, stale telemetry and recovery UI remain untested.
+- P7: TXT Library upload/metadata/content/delete PASS. PDF upload PASS; extraction returned clear optional-dependency-unavailable feedback because `pypdf` is not installed. Text PDF extraction, scanned-PDF feedback, size/page limits, durable snapshots and no-implicit-retrieval browser checks remain BLOCKED/NOT RUN.
+- Result: PARTIAL
+- Failures / fixes / evidence: Browser acceptance requires a browser runtime. PDF extraction requires the optional `pypdf` dependency. Disposable API test data was cleaned up.
 
 ### Session 3 — Priority 3 (CLI)
-- Date/time / branch / commit:
-- P3-A / P3-B / P3-C / P3-D:
-- Result: NOT RUN
-- Failures / fixes / evidence:
+- Date/time / branch / commit: 2026-12-08; `vmm-sleep-wake`, latest code at `28db75453641a48d92ea0fb6b33c4d535395b7ae`.
+- P3-A: Root/model/resource help, config validation, readable `config list`, JSON model/resource estimates PASS. Estimate commands exposed RAM, VRAM, KV, recurrent state, compute-buffer and projector details; no model was loaded by estimate-only commands.
+- P3-B: Piped interactive `chat` without `-m` selected the configured default Qwen2.5-Coder model and produced the requested exact response. PASS.
+- P3-C: `model load --estimate`, `resource estimate`, model load/unload help and API explicit load/unload PASS. CLI interactive explicit load then unload in one shell remains NOT RUN.
+- P3-D: Piped chat/EOF was exercised. Shell completion/history permissions, /file and /image commands, queue command UX, Ctrl-C exit 130, and redirection matrix remain NOT RUN.
+- Result: PARTIAL
+- Failures / fixes / evidence: `config/default.toml` local modification was not overwritten.
 
 ### Session 4 — Priorities 0, 4 and 5 (live model / GPU)
-- Date/time / branch / commit:
-- Model / mmproj:
-- llama.cpp commit / binary / build flags:
-- P0-A / P0-B / P0-C / P0-D:
-- P4 / P5:
-- Result: NOT RUN
-- Failures / fixes / evidence:
+- Date/time / branch / commit: 2026-12-08; `vmm-sleep-wake`; current measured-admission implementation ends at `28db75453641a48d92ea0fb6b33c4d535395b7ae`.
+- Model / mmproj: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` plus `mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf`.
+- llama.cpp commit / binary / build flags: checkout `ec3cab9ef`; `build-cuda/bin/llama-server`; CUDA 12.6, GTX 1050 4 GiB. Full CMake cache/build flags were not re-captured in this session.
+- P0-A: Actual worker advertised reasoning-channel, thinking-toggle and reasoning-budget support. Initial registry refresh failed because only two capability keys were accepted; the registry was fixed to persist all three and migrate older two-key entries with budget support false.
+- P0-B: Thinking ON completed with a correct final answer; reasoning budget was 256 tokens and completion usage was 262 tokens including final output. Thinking OFF produced a final-only response without a reasoning channel. PASS for these cases.
+- P0-C: A 5,000-word prompt exceeded the 2,048-token context and returned a clear HTTP 400 error. A smaller follow-up in the same conversation then succeeded. PASS.
+- P0-D: Client disconnect during SSE was acknowledged as cancellation; request history retained a 16-character partial response and a same-conversation retry succeeded. PASS for this path.
+- P4: Fresh projector load and two image inferences (including SLEEP→WAKE reconstruction) succeeded. Logs showed MTMD release before main-model VMM unmap. Observed VRAM: approximately 0 MiB free at peak MTMD initialization, 594 MiB free after projector release, and 3,362 MiB free after main-model VMM unmap. Worker remained tracked and sleeping.
+- P4 admission defect: the primary estimator reported a full-GPU projector placement feasible, while llama.cpp's no-allocation estimate was about 4,059 MiB against about 3,445 MiB allocatable. Runtime MTMD initialization consumed the remaining VRAM. A follow-up fix now incorporates llama.cpp's measured context/compute/projector footprint into admission, caches measurements and rechecks retained placements on WAKE. **This fix has not yet been tested.** The deterministic MTMD reconstruction-failure/quarantine path was not injected.
+- P5: NOT RUN. The intended `GGML_CUDA_NO_POOL_VMM` build was not verified in this session.
+- Result: PARTIAL; P4 admission remains BLOCKED pending retest.
+- Failures / fixes / evidence: Reasoning-capability registry fix; measured-admission commits `28183bf`, `5b721d9`, `4c60d5e`, `dbbd0c0`, `5938d1f`, `bb86bb2`, `8c0ca0c`, `28db754`. Commander stopped returning command results during the final graceful API shutdown attempt; no force-kill was issued. Last confirmed state was the Qwen3.5 worker asleep with approximately 3.36 GiB VRAM free.
 
 ### Session 5 — Priority 6 design gate
 - Date/time:
@@ -339,14 +352,14 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 
 | Priority | Status | Evidence / fix commit | Remaining blockers |
 |---|---|---|---|
-| P0 — Chat completion safety | NOT RUN | | |
-| P1 — Conversations / WebUI | NOT RUN | | |
-| P2 — Monitoring | NOT RUN | | |
-| P3 — CLI | NOT RUN | | |
-| P4 — Multimodal recovery | NOT RUN | | |
-| P5 — CUDA temporary pool | NOT RUN | | |
-| P6 — Tools/Plugins design | NOT RUN | | |
-| P7 — Library | NOT RUN | | |
+| P0 — Chat completion safety | PARTIAL | Live reasoning, context-overflow recovery and SSE cancellation paths passed | Broader interrupted-turn/retry matrix |
+| P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
+| P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
+| P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
+| P4 — Multimodal recovery | BLOCKED | Fresh load and repeated MTMD SLEEP/WAKE image inference passed | Measured-admission fix untested; deterministic failure/quarantine not injected |
+| P5 — CUDA temporary pool | NOT RUN | | Intended build flags not confirmed |
+| P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
+| P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
 
 ## 14. Resume instructions for a future chat
 
