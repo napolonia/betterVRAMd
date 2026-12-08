@@ -1452,3 +1452,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Reused the shared positive-integer parser for `queue cancel`, rejecting zero and negative request IDs before manager startup or cancellation calls.
 - Added parser regression coverage for non-positive identifiers; the existing positive integer acceptance remains unchanged.
 - Updated the Priority 3 roadmap and development status. Tests were not run; collective validation remains pending. No model or GPU activity occurred.
+
+
+## 2026-12-08 — Validate CLI worker override boundaries
+
+- Added shared minimum-integer parsing for model-load and resource-estimate overrides. Context size must be at least 512 tokens, while parallel slots and CPU threads must be positive.
+- Invalid values now fail during argument parsing, before manager startup or model lookup; the manager's configuration validation remains the authoritative runtime safeguard.
+- Added regression cases for invalid values on both commands and for the accepted minimum boundary (512 context, one slot, one thread).
+- Tests were not run; collective validation remains pending. No model or GPU activity occurred.
