@@ -2309,13 +2309,31 @@
     }
 
     const sourceConversationId = activeConversationId;
+    const modelName = byId("chat-model").value
+      || latestStatus.active_model
+      || latestStatus.default_model
+      || savedOptions.model;
+    if (!modelName) {
+      notice("Select a registered model before creating a conversation branch.");
+      return;
+    }
+    const capabilities = modelCapabilitiesByName.get(modelName);
+    const supportsThinking = capabilities?.supports_reasoning_channel === true
+      && capabilities?.supports_thinking_toggle === true;
+    const generationOptions = {
+      model: modelName,
+      max_tokens: maxTokens,
+      temperature,
+      top_p: topP,
+      ...(supportsThinking ? {thinking: byId("chat-thinking").checked} : {}),
+    };
     const payload = {
       operation,
       message_id: userMessage.messageId,
       operation_id: typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : "branch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
-      include_target_message: false,
+      generation_options: generationOptions,
     };
     if (operation === "edit") {
       payload.content = window.betterVRAMdMessageActions.buildEditedPersistedContent(
@@ -2337,13 +2355,23 @@
       if (activeConversationId !== branch.id) {
         throw new Error("The new conversation was created, but could not be opened. It remains available in conversation history.");
       }
+      const branchUserMessage = [...chatHistory].reverse().find(
+        (message) => message.role === "user"
+      );
+      if (!branchUserMessage?.clientMessageId) {
+        throw new Error("The new branch is missing its resumable prompt metadata.");
+      }
+      chatHistory = chatHistory.filter(
+        (message) => message.messageId !== branchUserMessage.messageId
+      );
+      pendingBranchTurn = {message: branchUserMessage};
       editingConversationMessage = null;
       setComposerEditMode(false);
-      restoreMessageAttachments(userMessage.content);
-      restoreMessageGenerationOptions(userMessage.generationOptions);
+      restoreMessageAttachments(branchUserMessage.content);
+      restoreMessageGenerationOptions(branchUserMessage.generationOptions);
       byId("chat-input").value = operation === "edit"
         ? String(editedText || "")
-        : messageTextForComposer(userMessage.content);
+        : window.betterVRAMdMessageActions.messageTextForComposer(branchUserMessage.content);
       resizeChatInput();
       notice(operation === "edit"
         ? "New edited conversation created. Submitting the corrected prompt…"
