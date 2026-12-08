@@ -869,6 +869,72 @@
       const loadButton = actionButton(loadLabel, "load", name, "primary");
       loadButton.disabled = active && state === "running";
       actions.appendChild(loadButton);
+
+      const loadAdvanced = document.createElement("details");
+      loadAdvanced.className = "model-load-advanced";
+      const loadAdvancedSummary = document.createElement("summary");
+      loadAdvancedSummary.textContent = "Advanced";
+      loadAdvanced.appendChild(loadAdvancedSummary);
+      const loadAdvancedFields = document.createElement("div");
+      loadAdvancedFields.className = "model-load-advanced-fields";
+
+      const gpuPolicyLabel = document.createElement("label");
+      gpuPolicyLabel.textContent = "GPU offload policy";
+      const gpuPolicy = document.createElement("select");
+      gpuPolicy.dataset.loadGpuPolicy = "true";
+      for (const [value, label] of [
+        ["", "Global default"],
+        ["auto", "Automatic"],
+        ["off", "CPU only"],
+        ["max", "Maximum GPU layers"],
+        ["ratio", "Layer ratio"],
+      ]) {
+        gpuPolicy.add(new Option(label, value));
+      }
+      gpuPolicyLabel.appendChild(gpuPolicy);
+      loadAdvancedFields.appendChild(gpuPolicyLabel);
+
+      const gpuRatioLabel = document.createElement("label");
+      gpuRatioLabel.textContent = "GPU layer ratio";
+      const gpuRatio = document.createElement("input");
+      gpuRatio.type = "number";
+      gpuRatio.min = "0";
+      gpuRatio.max = "1";
+      gpuRatio.step = "any";
+      gpuRatio.placeholder = "0.5";
+      gpuRatio.dataset.loadGpuRatio = "true";
+      gpuRatioLabel.appendChild(gpuRatio);
+      gpuRatioLabel.hidden = true;
+      loadAdvancedFields.appendChild(gpuRatioLabel);
+      gpuPolicy.addEventListener("change", () => {
+        gpuRatioLabel.hidden = gpuPolicy.value !== "ratio";
+      });
+
+      const contextLabel = document.createElement("label");
+      contextLabel.textContent = "Context size";
+      const contextInput = document.createElement("input");
+      contextInput.type = "number";
+      contextInput.min = "512";
+      contextInput.step = "1";
+      contextInput.placeholder = "Global default";
+      contextInput.dataset.loadContextSize = "true";
+      contextLabel.appendChild(contextInput);
+      loadAdvancedFields.appendChild(contextLabel);
+
+      const parallelLabel = document.createElement("label");
+      parallelLabel.textContent = "Parallel slots";
+      const parallelInput = document.createElement("input");
+      parallelInput.type = "number";
+      parallelInput.min = "1";
+      parallelInput.step = "1";
+      parallelInput.placeholder = "Global default";
+      parallelInput.dataset.loadParallelRequests = "true";
+      parallelLabel.appendChild(parallelInput);
+      loadAdvancedFields.appendChild(parallelLabel);
+
+      loadAdvanced.appendChild(loadAdvancedFields);
+      actions.appendChild(loadAdvanced);
+
       if (active || model.worker_retained || model.cached || state === "cleanup_required") {
         actions.appendChild(actionButton("Unload model", "unload", name));
       }
@@ -2735,7 +2801,44 @@
         button.textContent = previousName && previousName !== name ? "Switching…" : "Loading…";
         const stopProgressWatch = startModelLoadProgressWatch(name);
         try {
-          await api("/v1/models/load", { method: "POST", body: JSON.stringify({ name }) });
+          const loadPayload = { name };
+          const modelRow = button.closest("tr");
+          const advanced = modelRow?.querySelector(".model-load-advanced");
+          if (advanced) {
+            const gpuPolicy = advanced.querySelector("[data-load-gpu-policy]")?.value || "";
+            if (gpuPolicy === "ratio") {
+              const ratioText = advanced.querySelector("[data-load-gpu-ratio]")?.value.trim();
+              const ratio = Number(ratioText);
+              if (!ratioText || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) {
+                throw new Error("Enter a GPU layer ratio between 0 and 1.");
+              }
+              loadPayload.gpu = ratio;
+            } else if (gpuPolicy) {
+              loadPayload.gpu = gpuPolicy;
+            }
+
+            const contextText = advanced.querySelector("[data-load-context-size]")?.value.trim();
+            if (contextText) {
+              const value = Number(contextText);
+              if (!Number.isInteger(value) || value < 512) {
+                throw new Error("Context size must be an integer of at least 512.");
+              }
+              loadPayload.context_size = value;
+            }
+
+            const parallelText = advanced.querySelector("[data-load-parallel-requests]")?.value.trim();
+            if (parallelText) {
+              const value = Number(parallelText);
+              if (!Number.isInteger(value) || value < 1) {
+                throw new Error("Parallel slots must be a positive integer.");
+              }
+              loadPayload.parallel_requests = value;
+            }
+          }
+          await api("/v1/models/load", {
+            method: "POST",
+            body: JSON.stringify(loadPayload),
+          });
         } finally {
           await stopProgressWatch();
         }
