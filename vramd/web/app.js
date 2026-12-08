@@ -12,6 +12,7 @@
   let chatLibraryPickerSequence = 0;
   let chatLibraryPickerAppendInProgress = false;
   let activeConversationId = null;
+  let editingConversationMessage = null;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
   let conversationLoadSequence = 0;
@@ -2176,6 +2177,7 @@
       const conversation = result.data;
       const messages = [];
       const renderedMessages = [];
+      let previousUserMessageId = null;
       // Hydrate all managed images before changing the visible transcript. If
       // the user selects another conversation while an image is being read,
       // the stale load is discarded without clearing or partially replacing chat.
@@ -2184,8 +2186,20 @@
         if (saved.role === "user") {
           const content = await hydrateConversationContent(conversationId, saved.content);
           if (loadSequence !== conversationLoadSequence) return;
-          messages.push({role: "user", content});
-          renderedMessages.push({role: "user", content});
+          messages.push({
+            role: "user",
+            content,
+            messageId: saved.id,
+            savedContent: saved.content,
+            generationOptions: saved.generation_options || null,
+          });
+          renderedMessages.push({
+            role: "user",
+            content,
+            messageId: saved.id,
+            generationOptions: saved.generation_options || null,
+          });
+          previousUserMessageId = saved.id;
         } else {
           const savedContent = saved.content;
           let content = savedContent;
@@ -2220,6 +2234,8 @@
           messages.push({
             role: "assistant",
             content,
+            messageId: saved.id,
+            sourceUserMessageId: previousUserMessageId,
             ...(thinking ? {thinking} : {}),
             ...(incomplete ? {incomplete: true} : {}),
           });
@@ -2232,6 +2248,8 @@
               : content,
             thinking,
             interruption,
+            messageId: saved.id,
+            sourceUserMessageId: previousUserMessageId,
           });
         }
       }
@@ -2242,8 +2260,16 @@
         addText(area, "div", "This conversation is empty. Send a message to begin.", "chat-empty");
       } else {
         for (const message of renderedMessages) {
-          if (message.role === "user") appendMessage("user", message.content);
-          else appendMessage("assistant", message.content, message.thinking, message.interruption);
+          if (message.role === "user") {
+            appendMessage("user", message.content, "", null, {
+              messageId: message.messageId,
+            });
+          } else {
+            appendMessage("assistant", message.content, message.thinking, message.interruption, {
+              messageId: message.messageId,
+              sourceUserMessageId: message.sourceUserMessageId,
+            });
+          }
         }
       }
       activeConversationId = conversationId;
