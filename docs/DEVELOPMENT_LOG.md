@@ -1655,3 +1655,12 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - Applied the same normalization to the response-text fallback path.
 - Added regression coverage for CR-only event framing in both streamed and fallback response bodies.
 - Tests were not run; include the Node streaming suite in the next collective validation. No browser, model, or GPU checks were performed.
+
+
+## 2026-12-08 — Complete SSE framing and completion handling
+
+- Corrected CR-only regression fixtures so they exercise actual carriage-return characters rather than literal backslash sequences.
+- Added explicit coverage for a CRLF delimiter split across stream chunks.
+- Changed the SSE reader to cancel the underlying response body as soon as `[DONE]` arrives. A valid completed response no longer waits for the server or intermediary to close the connection.
+- Added a regression test with a deliberately open stream that confirms the reader is cancelled immediately on `[DONE]`.
+- Tests were not run; include the Node streaming suite in the next collective validation. No browser, model, or GPU checks were performed.
