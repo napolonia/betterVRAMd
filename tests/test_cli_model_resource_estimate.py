@@ -13,6 +13,9 @@ class EstimateManager:
         self.estimate_call = None
         self.load_call = None
 
+    def list_models(self):
+        return [{"name": "demo"}]
+
     def get_default_model(self):
         return "demo"
 
