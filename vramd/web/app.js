@@ -2288,6 +2288,32 @@
       + "? The original conversation and its later messages will remain unchanged."
     )) return;
 
+    const maxTokens = Number(byId("chat-max-tokens").value);
+    const temperature = Number(byId("chat-temperature").value);
+    const topP = Number(byId("chat-top-p").value);
+    if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
+      notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
+      return;
+    }
+    if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+      notice("Temperature must be between 0 and 2.");
+      return;
+    }
+    if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+      notice("Top-p must be greater than 0 and no greater than 1.");
+      return;
+    }
+    try {
+      const queue = await api("/v1/queue");
+      if (number(queue.queued) > 0 || number(queue.running) > 0) {
+        notice("Wait for queued or running requests to finish before creating a conversation branch.");
+        return;
+      }
+    } catch (error) {
+      notice("Could not verify the inference queue: " + formatError(error));
+      return;
+    }
+
     const sourceConversationId = activeConversationId;
     const payload = {
       operation,
