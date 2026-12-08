@@ -1246,3 +1246,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Conversation-turn submission now persists the effective model, max tokens, temperature, top-p, and explicitly selected Thinking state on the user message. The API excludes transient timeout/force/stop controls and secrets from the saved options.
 - Added regression coverage for option round-tripping, validation, legacy messages, and API persistence. Updated the schema migration expectation.
 - Tests and syntax checks were not run. Atomic fork creation, context-eligible prefix copying, managed-image cloning, API actions, and browser controls remain outstanding. No model was loaded, no inference was run, and no GPU activity occurred.
+
+
+## 2026-12-08 — Implement conversation branch persistence and API
+
+- Implemented atomic SQLite branch creation with a stable parent/source-message relationship, fresh message IDs, no copied scheduler request IDs, and operation-ID idempotency bound to the source and operation type.
+- Added prefix filtering for incomplete/unanswered exchanges and useful partial text from failed, cancelled or interrupted turns. The selected user prompt is copied as-is for Regenerate or replaced for Edit.
+- Added managed-image clone staging. Source image bytes are integrity-verified, copied to new storage keys, and registered with new conversation-scoped IDs in the branch transaction. Source ownership and MIME/size/SHA-256 metadata are revalidated in the transaction. Staged files are removed on failure or duplicate idempotent retry.
+- Added POST /v1/conversations/{id}/branches for Edit and Regenerate. Regenerate requires a persisted terminal assistant outcome. Edit/Regenerate generation settings are retained on the selected user message; the branch does not inherit request IDs.
+- Added database and HTTP regression tests for source immutability, eligible-prefix filtering, idempotency, edit/regenerate behavior, and image cloning. Updated the design, roadmap, development status, and HTTP API reference.
+- Tests and syntax checks have not been run. Browser controls and branch switching remain outstanding. No model or GPU was used.
