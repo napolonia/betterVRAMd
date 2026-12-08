@@ -30,7 +30,12 @@ def register_commands(subparsers) -> None:
         "cancel",
         help="Cancel a queued request or request cooperative cancellation of a running one.",
     )
-    cancel.add_argument("request_id", type=positive_int)
+    cancel.add_argument(
+        "request_id",
+        type=positive_int,
+        metavar="REQUEST_ID",
+        help="Numeric request ID shown by 'vramd queue list'.",
+    )
     add_output_options(cancel, json_output=True)
     cancel.set_defaults(handler=handle_cancel)
 
