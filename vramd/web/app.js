@@ -2250,6 +2250,7 @@
       },
     };
     byId("chat-input").value = window.betterVRAMdMessageActions.messageTextForComposer(userMessage.content);
+    byId("chat-input").readOnly = false;
     restoreMessageAttachments(userMessage.content);
     restoreMessageGenerationOptions(userMessage.generationOptions);
     setComposerEditMode(true);
@@ -2261,6 +2262,7 @@
   function cancelEditingSavedMessage() {
     if (!editingConversationMessage) return;
     byId("chat-input").value = editingConversationMessage.previousDraft;
+    byId("chat-input").readOnly = Boolean(pendingBranchTurn);
     pendingImages = editingConversationMessage.previousImages;
     pendingLibraryDocs = editingConversationMessage.previousLibraryDocs;
     const previousGenerationOptions = editingConversationMessage.previousGenerationOptions;
