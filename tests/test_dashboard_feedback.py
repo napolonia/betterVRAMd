@@ -161,6 +161,23 @@ def test_monitoring_does_not_render_missing_memory_telemetry_as_zero():
     assert '"GPU telemetry is incomplete"' in app
 
 
+def test_monitoring_memory_cards_show_live_stale_and_unavailable_freshness():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+    styles = (root / "style.css").read_text(encoding="utf-8")
+
+    for kind in ("ram", "vram"):
+        assert f'id="{kind}-telemetry-state"' in html
+        assert f'id="{kind}-telemetry-detail"' in html
+        assert f'setResourceTelemetryState("{kind}", "Live"' in app
+        assert f'setResourceTelemetryState("{kind}", "Unavailable"' in app
+    assert 'const state = resourcesUpdatedAt && wasAvailable ? "Stale" : "Unavailable";' in app
+    assert "Last successful update at " in app
+    assert ".telemetry-state.is-stale" in styles
+    assert ".telemetry-state.is-unavailable" in styles
+
+
 def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_output():
     root = Path(__file__).parents[1] / "vramd" / "web"
     html = (root / "index.html").read_text(encoding="utf-8")
@@ -570,7 +587,10 @@ def test_monitoring_refresh_keeps_successful_sections_when_an_endpoint_fails():
     assert "Promise.allSettled([" in app
     assert 'api("/v1/resources")' in app
     assert 'api("/v1/queue")' in app
-    assert "if (resources !== null) renderResources(resources);" in app
+    assert "latestResources = resources;" in app
+    assert "renderResources(latestResources, resourcesUpdatedAt);" in app
+    assert 'markResourcesStale(resourceFailure);' in app
+    assert 'startsWith("RAM/VRAM telemetry: ")' in app
     assert "latestBudget !== null && latestConfig !== null" in app
     assert "API partially available" in app
     assert "stale: " in app
