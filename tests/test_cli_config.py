@@ -184,3 +184,51 @@ def test_parent_command_without_subcommand_shows_its_own_help(capsys):
     assert "usage: vramd model" in model_help
     assert "register" in model_help
     assert "available commands" not in model_help
+
+
+
+def test_config_set_persist_does_not_start_manager(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+    import vramd.cli.main as cli_main
+
+    saved = {}
+    monkeypatch.setattr(
+        cli_config,
+        "save_user_config_overrides",
+        lambda updates: saved.update(updates) or {
+            "settings": updates,
+            "path": "/tmp/overrides.json",
+        },
+    )
+    monkeypatch.setattr(
+        cli_main,
+        "run_with_manager",
+        lambda *args, **kwargs: pytest.fail("persistent set must not start a manager"),
+    )
+
+    assert cli_main.main(["config", "set", "threads", "8", "--persist", "--json"]) == 0
+    assert saved == {"threads": 8}
+    assert json.loads(capsys.readouterr().out)["restart_required"] is True
+
+
+def test_config_reset_does_not_start_manager(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+    import vramd.cli.main as cli_main
+
+    monkeypatch.setattr(
+        cli_config,
+        "reset_user_config_overrides",
+        lambda names: {
+            "reset": names,
+            "settings": {},
+            "path": "/tmp/overrides.json",
+        },
+    )
+    monkeypatch.setattr(
+        cli_main,
+        "run_with_manager",
+        lambda *args, **kwargs: pytest.fail("config reset must not start a manager"),
+    )
+
+    assert cli_main.main(["config", "reset", "threads", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["reset"] == ["threads"]
