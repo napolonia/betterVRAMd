@@ -1558,3 +1558,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The human-readable `vramd queue list` summary now labels the numeric scheduler identifier `req_id`, matching the value users pass to `vramd queue cancel`.
 - JSON output remains unchanged and retains the full `request_id` field for scripts and API-oriented tooling.
 - Updated queue summary regression assertions to lock in the human-readable name. Tests have not been run; they remain queued for the next collective validation session. No builds, model loads, inference, or GPU operations were performed.
+
+
+## 2026-12-08 — Expose running-request cancellation in the dashboard
+
+- The Monitoring request list and Queue drawer now offer Cancel for both queued and running requests. Running cancellation is explicitly described as cooperative; queued cancellation prevents execution.
+- Both actions use the request ID already carried by each rendered request row and share the existing API cancellation route.
+- Added dashboard source regression coverage for both states and the request-ID route. Tests have not been run; they remain queued for the next collective validation session. Live-worker cancellation remains part of browser/hardware acceptance. No model loads, inference, or GPU operations were performed.
