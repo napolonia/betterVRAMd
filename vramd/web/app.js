@@ -2358,9 +2358,7 @@
       generation_options: generationOptions,
     };
     if (operation === "edit") {
-      payload.content = window.betterVRAMdMessageActions.buildEditedPersistedContent(
-        userMessage.savedContent, editedText
-      );
+      payload.content = String(editedText || "");
     }
     const actionButtons = byId("chat-messages").querySelectorAll(
       "button[data-edit-message], button[data-regenerate-message]"
