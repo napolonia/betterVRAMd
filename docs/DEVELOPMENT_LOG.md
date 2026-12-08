@@ -1579,3 +1579,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The Monitoring request list and Queue drawer now offer Cancel for both queued and running requests. Running cancellation is explicitly described as cooperative; queued cancellation prevents execution.
 - Both actions use the request ID already carried by each rendered request row and share the existing API cancellation route.
 - Added dashboard source regression coverage for both states and the request-ID route. Tests have not been run; they remain queued for the next collective validation session. Live-worker cancellation remains part of browser/hardware acceptance. No model loads, inference, or GPU operations were performed.
+
+
+## 2026-12-08 — Confirm clean collective Python regression baseline
+
+- The user's full local run passed: **859 passed in 111.95s**.
+- This confirms the four CLI regression repairs from the preceding pass: cache-clear help wording, chat model-selection help wording, tilde-aware path completion, and the shell-help newline assertion.
+- No tests were run remotely, and no builds, model loads, inference, or GPU operations were performed.
