@@ -165,7 +165,7 @@ def test_shell_reports_recoverable_command_errors_on_stderr_and_returns_failure(
     assert result == 1
     assert "Unknown or incomplete command" in captured.err
     assert "Invalid command syntax" in captured.err
-    assert "unrecognized arguments" in captured.err
+    assert "invalid choice" in captured.err
     assert "Unknown or incomplete command" not in captured.out
     assert "Invalid command syntax" not in captured.out
 
