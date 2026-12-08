@@ -2539,6 +2539,22 @@
     }
   });
 
+  byId("chat-messages").addEventListener("click", (event) => {
+    const edit = event.target.closest("button[data-edit-message]");
+    const regenerate = event.target.closest("button[data-regenerate-message]");
+    if (edit) {
+      beginEditingSavedMessage(edit.dataset.editMessage);
+    } else if (regenerate) {
+      const userMessage = chatHistory.find(
+        (message) => message.role === "user"
+          && message.messageId === regenerate.dataset.regenerateMessage
+      );
+      if (userMessage) createBranchAndResubmit("regenerate", userMessage);
+    }
+  });
+
+  byId("chat-edit-cancel").addEventListener("click", cancelEditingSavedMessage);
+
   function readImageAsDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -3205,6 +3221,11 @@
       return;
     }
     if (!message && pendingImages.length === 0 && pendingLibraryDocs.length === 0) return;
+    if (editingConversationMessage) {
+      const editState = editingConversationMessage;
+      await createBranchAndResubmit("edit", editState.userMessage, message);
+      return;
+    }
     const answerStartedAt = window.performance?.now?.() ?? Date.now();
     const model = byId("chat-model").value;
     const hasComposerAttachments = pendingImages.length > 0 || pendingLibraryDocs.length > 0;
@@ -3345,7 +3366,7 @@
       let persistedContent = hasComposerAttachments
         ? [
           ...(message ? [{type: "text", text: message}] : []),
-          ...libraryReferences,
+          ...libraryContextParts,
         ]
         : message;
       if (pendingImages.length) {
