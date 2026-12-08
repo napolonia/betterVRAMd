@@ -258,3 +258,8 @@ Commander could not forward raw Tab or Up-arrow key events; its interactive inpu
 ### 2026-12-08 — CLI help entry points and compile check (Commander Session 16)
 
 Root and all ten command-group `--help` entry points returned successfully, and Python `compileall` passed. This verifies parser/help execution and syntax compilation, not detailed help-text correctness. Interactive Tab/history still require a raw-key terminal path. See Session 16 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Configuration and read-only JSON CLI acceptance (Commander Session 17)
+
+Configuration validation passed. Read-only `model list --json` and `resource budget --json` returned structured, consistent model/resource data, and their managers shut down cleanly. No model was loaded or inference submitted. See Session 17 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
