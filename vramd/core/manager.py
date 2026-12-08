@@ -1163,6 +1163,7 @@ class VRAMdManager:
                         max_tokens,
                         self.config.reasoning_budget_tokens,
                         self.config.reasoning_answer_reserve_tokens,
+                        self.config.reasoning_transition_reserve_tokens,
                     )
             else:
                 kwargs["reasoning_budget_tokens"] = None
