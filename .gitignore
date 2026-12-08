@@ -23,3 +23,6 @@ dist/
 build/
 *.egg-info/
 .aider*
+
+# Frontend build tooling
+scripts/frontend/node_modules/
