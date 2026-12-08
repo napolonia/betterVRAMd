@@ -950,3 +950,11 @@ The `run --predict` and `chat --predict` options now require a strictly positive
 ## 2026-12-08 collective validation repair
 
 The user's full Python suite reported **826 passed, 15 failed**. The failures were traced to a mixture of outdated test expectations/fixtures and one real validation gap: persisted conversation temperature accepted values above the supported maximum. Temperature is now constrained to the finite range 0–2. The CLI entry point now converts argparse help/error exits into integer return codes for in-process callers while preserving the same command-line status. Tests were aligned with the current schema version, non-TTY chat behavior, model-selection interface, WebUI conversation/progress wiring, lifecycle defaults, and shell diagnostics. These changes have not been tested locally; a fresh full-suite run is still required.
+
+## 2026-12-08 — Final two validation fixture corrections
+
+- The next user-run full suite reported 843 passed and 2 failed.
+- Updated the config-list test manager to provide the current value for `worker_max_parallel_requests`, which the human-readable renderer correctly displays when present.
+- Updated the lifecycle controller fixture so its cache mock returns an empty cached-model inventory by default. This matches the real cache interface used by unload cleanup.
+- These are fixture corrections only; production behavior was not changed in this pass.
+- No tests, builds, model loads, or GPU operations were run. Awaiting the user's next collective validation run.
