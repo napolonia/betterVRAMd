@@ -1373,3 +1373,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - History is saved to a mode-`0600` temporary file in the mode-`0700` state directory and atomically replaces the target. A swapped symlink is replaced as a directory entry rather than followed to its target.
 - Fixed unique case-insensitive model-prefix resolution to pass the canonical registered name to the application, including case-insensitive exact names.
 - Added regression coverage for pre-existing/swapped history symlinks and canonical model-name resolution. No tests, builds, or model/GPU activity were performed; collective validation remains pending.
+
+## 2026-12-08 — CLI default-model chat acceptance coverage
+
+- Added a regression test that verifies chat without `-m` delegates model selection to the manager, preserving active-model-first and persisted-default-second behavior.
+- Added chat help assertions for `/file PATH`, `/image PATH`, and the implicit model selection order.
+- Tests remain unrun for collective validation. No model or GPU activity occurred.
