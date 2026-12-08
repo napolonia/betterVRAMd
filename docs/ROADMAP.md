@@ -145,3 +145,8 @@ The user's collective Python run reported 826 passed and 15 failed. Implementati
 - Updated the lifecycle controller fixture so its cache mock returns an empty cached-model inventory by default. This matches the real cache interface used by unload cleanup.
 - These are fixture corrections only; production behavior was not changed in this pass.
 - No tests, builds, model loads, or GPU operations were run. Awaiting the user's next collective validation run.
+
+
+### CLI model-load progress visibility
+
+Interactive lifecycle progress now uses a bold bright-cyan status line with a visible marker, while continuing to update in place. Redirected output remains plain and line-oriented. `--no-color`, `NO_COLOR`, and dumb terminals disable ANSI styling.
