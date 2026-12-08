@@ -1686,3 +1686,11 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - Removed a duplicate assignment of the composer read-only state in `cancelEditingSavedMessage()`; the cancellation path now applies the pending-branch lock exactly once.
 - Tightened the dashboard source regression test to assert the assignment occurs exactly once, preventing accidental duplicate logic from being silently accepted.
 - The user has already validated the previous pending-prompt cancellation fix in the 870-test Python suite. This small cleanup and stricter assertion were added afterward and await the next collective validation.
+
+
+## 2026-12-08 — Lock conversation-history mutations during branch creation
+
+- Audited the non-destructive Edit/Regenerate lifecycle after the pending-prompt cancellation fix.
+- Found that conversation switching was already blocked while a branch was being created, but the history sidebar's Rename and Delete actions were not. Deleting the source conversation during branch creation could invalidate the active source or race the branch transaction.
+- Added a guard at the conversation-history click boundary so opening, renaming, or deleting conversations is rejected while branch creation is in progress. This complements the existing composer and message-action locks.
+- Added a dashboard source regression test asserting the guard precedes both PATCH and DELETE operations. The latest user validation (870 Python / 22 Node) predates this change; include it in the next collective run.
