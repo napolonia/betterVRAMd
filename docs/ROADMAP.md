@@ -278,3 +278,8 @@ Parser-level validation rejected zero token limits, zero queue request ID, zero 
 ### 2026-12-08 — Multimodal estimate-only CLI validation (Commander Session 20)
 
 The Qwen3.5 4B + BF16 projector estimate-only load returned 24/33 GPU layers and 3438 MiB estimated VRAM against 3462.09 MiB available, including llama.cpp's no-allocation model/context/compute/projector breakdown. Follow-up status confirmed no model or worker was loaded. This validates the no-load estimate path only; the live MTMD peak discrepancy remains unresolved. See Session 20 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — llama.cpp model VMM transaction regression (Commander Session 21)
+
+`test-model-vmm-transaction` passed **1/1** in the existing CUDA build tree. This adds transaction-level VMM regression evidence; it does not replace the missing allocator-level proof for ordinary temporary allocations, so P5 remains partial. See Session 21 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
