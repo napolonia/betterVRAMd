@@ -243,3 +243,8 @@ The full Python suite on `vmm-sleep-wake` commit `79bcf6e` reported **880 passed
 ### 2026-12-08 — Full Node regression checkpoint (Commander Session 13)
 
 The current Node regression suite passed **43/43** using `node --test tests/test_*.js tests/test_*.mjs`. Chat context, composer keyboard/IME, Markdown, message actions, request history, and SSE behavior are covered. This is automated Node regression evidence only; full application browser/accessibility acceptance remains open. See Session 13 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Interactive CLI smoke acceptance (Commander Session 14)
+
+A persistent CLI shell passed basic TTY command dispatch for `help`, `version`, `status`, `model list`, and `resource budget`, and exited cleanly. No model load or inference was performed. Tab completion/history, cancellation, shell redirection/piping, and explicit load/unload workflows remain outstanding. See Session 14 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
