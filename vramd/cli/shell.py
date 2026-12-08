@@ -42,6 +42,10 @@ def _completion_candidates(
     subparsers = _current_subparser(active)
     if subparsers is not None and not current_token.startswith("-"):
         candidates = list(subparsers.choices)
+        if active is parser and not completed_tokens:
+            # These commands are handled directly by the shell loop rather
+            # than argparse, but should be discoverable through Tab completion.
+            candidates.extend(("help", "exit", "quit"))
     else:
         candidates = [
             option
