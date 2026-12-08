@@ -152,7 +152,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
         quiet = getattr(args, "quiet", False)
         if not quiet:
-            selected_model = args.model or app.get_default_model() or "default model"
+            implicit_model = getattr(app, "get_inference_model", None)
+            selected_model = args.model or (
+                implicit_model() if callable(implicit_model) else app.get_default_model()
+            ) or "default model"
             print(
                 f"Chatting with {selected_model}. "
                 "Use /image PATH to attach an image, /clear to reset context, "
