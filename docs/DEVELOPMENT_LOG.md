@@ -1,3 +1,9 @@
+## 2026-12-08 — Accessible model-load progress announcements
+
+- Model-load progress messages now expose a polite status live region; terminal load failures use an assertive alert. Updates remain text-only and preserve the existing visual progress panel.
+- Added a focused dashboard source regression test for the live-region semantics.
+- Tests and full-browser/assistive-technology acceptance have not been run. No model was loaded and no GPU operation was performed.
+
 ## 2026-12-08 — Clarify model, resource and queue command help
 
 - Model registration help now labels the positional model file as `GGUF_PATH`, explains that registration does not load model weights, documents the optional projector path, and gives the follow-up load command.
