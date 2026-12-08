@@ -844,3 +844,12 @@ Corrections made during reconciliation:
 - Updated the reasoning recovery source assertion to inspect `chat-context.js`, where incomplete exchange filtering is implemented, rather than expecting that logic in `app.js`.
 
 The earlier 713-pass/37-failure entry is retained as validation history; it is superseded by this successful rerun. Live llama.cpp/model-template behavior and GPU-backed inference compatibility remain unverified and are not implied by these mock/unit tests.
+
+
+## Local llama.cpp reasoning-budget integration — 2026-12-08
+
+- The local `~/llama.cpp` checkout was two commits behind `fork/bettervramd-vmm`. The remote already contained the template-level `supports_reasoning_budget` capability implementation and its regression assertions; the local checkout had not yet received them.
+- Fast-forwarded the local checkout to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7` (`fork/bettervramd-vmm`).
+- Rebuilt `build-cuda/bin/llama-server` and `test-chat-template` from that commit. The binary reports build 394 / commit `ec3cab9ef`.
+- `ctest --test-dir build-cuda -R '^test-chat-template$' --output-on-failure`: **1/1 passed**. The capability regression covers templates with a reasoning channel and both markers, fixed-thinking templates, and plain templates without reasoning support.
+- No model was loaded and no GPU/CUDA runtime validation was performed. The next acceptance step is to query the actual loaded model's `/props` capability and verify a natural and budget-forced transition to a final answer.

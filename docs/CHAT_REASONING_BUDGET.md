@@ -5,11 +5,11 @@
 **Decision date:** 2026-12-07  
 **Related roadmap:** [ROADMAP.md](ROADMAP.md#priority-0--chat-completion-safety-and-conversation-recovery)
 
-This document records the intended design, fork-specific capabilities, and current implementation state. It is an implementation guide, not evidence of live model acceptance. The non-GPU Python and Node regression suites have since passed; the exact local server binary/model-template behavior and GPU-backed inference remain unverified.
+This document records the intended design, fork-specific capabilities, and current implementation state. It is an implementation guide, not evidence of live model acceptance. The non-GPU Python and Node regression suites have passed. The local llama.cpp checkout now matches `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. The actual loaded model's capability response, forced transition, and GPU-backed inference remain unverified.
 
 ## Current implementation checkpoint — 2026-12-08
 
-The first source implementation slice has been added to betterVRAMd. The full non-GPU validation now passes: 750 Python tests and 36 Node regression tests, plus compileall, JavaScript syntax, CLI help, configuration validation, and diff checks. No live model or GPU validation has been performed. The current code now:
+The first source implementation slice has been added to betterVRAMd. The full non-GPU validation passes: 750 Python tests and 36 Node regression tests, plus compileall, JavaScript syntax, CLI help, configuration validation, and diff checks. The local fork is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. No live model or GPU validation has been performed. The current code now:
 
 - Adds runtime-editable and persistent inference settings `reasoning_budget_tokens` (default 256), `reasoning_answer_reserve_tokens` (default 128), and `reasoning_transition_reserve_tokens` (default 8).
 - Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve - transition_reserve)`, clamped at zero. The transition margin accounts for forced end-marker tokens. This never increases the request's total `max_tokens`.
@@ -22,7 +22,7 @@ The first source implementation slice has been added to betterVRAMd. The full no
 
 Still outstanding:
 
-1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the request-level reasoning-budget plumbing and the new `supports_reasoning_budget` capability.
+1. The local `bettervramd-vmm` checkout is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; the server and template test targets were rebuilt, and the capability regression passes. Query `/props` with the actual supported model to confirm its runtime capability response.
 2. Confirm that each supported model reports the capability accurately and that the forced transition works with its actual template markers. A reasoning channel alone does not prove a forced transition is available.
 3. Browser restoration and in-memory follow-up filtering are implemented. The persistent `/turns` endpoint excludes an incomplete exchange from rebuilt context. API, retry, context-trimming, and request-history regressions pass; full-application browser restore/follow-up acceptance remains outstanding.
 4. The added regression tests and broader non-GPU suite pass. Verify the exact local llama.cpp binary and supported model templates, then perform browser acceptance. Reserve model/GPU validation for an explicitly authorized idle-GPU session.
@@ -77,7 +77,7 @@ The server schema contains request-level configuration names:
 
 The server context also handles a runtime reasoning-end control action. It rejects the action unless reasoning control was enabled for that completion, otherwise it forces the sampler to end the reasoning phase.
 
-**Important:** this is a low-level mechanism, not a complete accepted betterVRAMd feature. Source inspection confirms the server parses `reasoning_budget_tokens`, derives template tags, and forwards them to sampling. The fork now also exposes `supports_reasoning_budget` in template capabilities, and betterVRAMd uses that signal to fail closed. Verify these changes are present in the exact local fork commit and compiled binary before relying on them.
+**Important:** this is a low-level mechanism, not a complete accepted betterVRAMd feature. Source inspection confirms the server parses `reasoning_budget_tokens`, derives template tags, and forwards them to sampling. The fork now also exposes `supports_reasoning_budget` in template capabilities, and betterVRAMd uses that signal to fail closed. The local checkout and rebuilt server were verified on 2026-12-08 at commit `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; the template capability unit test passes. Verify the actual model's `/props` response before relying on the budget.
 
 ## 3. Required betterVRAMd responsibilities
 
@@ -191,6 +191,6 @@ The custom llama.cpp fork was inspected on 2026-12-07 and updated on 2026-12-08,
 
 The capability regression assertions were added to `tests/test-chat-template.cpp` (blob SHA `8d16e2ce028bf170f3dd3851a2f2476e9517e722`). The llama.cpp branch head at the time of this documentation update was `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`.
 
-These SHAs are source provenance, not a guarantee that the user's local checkout or compiled binary matches them. Re-check the branch/commit before building or accepting the feature.
+The local checkout matches the recorded branch head as of 2026-12-08. The `llama-server` and `test-chat-template` targets were rebuilt from it; the capability test passed. The actual model-specific runtime capability and forced transition still require model acceptance.
 
 The research snapshot records source provenance. Subsequent betterVRAMd non-GPU validation passed (750 Python tests and 36 Node tests); no live model load or GPU validation is implied.
