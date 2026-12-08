@@ -963,6 +963,44 @@ class ConversationDatabase:
             connection.commit()
         return self._message(row)
 
+    def update_pending_message_generation_options(
+        self,
+        conversation_id: str,
+        message_id: str,
+        client_message_id: str,
+        generation_options: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Update settings on a branch prompt only before its first submission."""
+        serialized = self._serialize_generation_options(generation_options)
+        if serialized is None:
+            raise ValueError("Generation options are required for a pending branch prompt.")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT * FROM messages
+                WHERE id = ? AND conversation_id = ? AND role = 'user'
+                """,
+                (message_id, conversation_id),
+            ).fetchone()
+            if (
+                row is None
+                or row["client_message_id"] != client_message_id
+                or not client_message_id.startswith("branch-")
+                or row["request_id"] is not None
+            ):
+                connection.rollback()
+                raise ValueError("Only an unsubmitted branch prompt can change generation settings.")
+            connection.execute(
+                "UPDATE messages SET generation_options_json = ? WHERE id = ?",
+                (serialized, message_id),
+            )
+            updated = connection.execute(
+                "SELECT * FROM messages WHERE id = ?", (message_id,)
+            ).fetchone()
+            connection.commit()
+        return self._message(updated)
+
     def claim_message_for_request(
         self,
         conversation_id: str,
