@@ -272,7 +272,7 @@ def test_branch_rejects_reused_operation_id_for_different_action(tmp_path):
     )
 
     import pytest
-    with pytest.raises(ValueError, match="different source"):
+    with pytest.raises(ConversationOperationConflictError, match="different source"):
         database.create_conversation_branch(
             source["id"], selected["id"], operation="edit",
             operation_id="same-operation-id", replacement_content="Edited",
