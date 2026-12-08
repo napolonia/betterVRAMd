@@ -1,0 +1,106 @@
+"use strict";
+
+function dataUrlByteLength(value) {
+  if (typeof value !== "string") return 0;
+  const comma = value.indexOf(",");
+  if (comma < 0) return 0;
+  const encoded = value.slice(comma + 1);
+  const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor(encoded.length * 3 / 4) - padding);
+}
+
+function prepareChatContext(messages, options = {}) {
+  const maxChars = Math.max(1, Number(options.maxChars) || 1);
+  const messageLimit = Math.max(1, Number(options.messageLimit) || 1);
+  const maxImages = Math.max(0, Number(options.maxImages) || 0);
+  const maxImageBytes = Math.max(0, Number(options.maxImageBytes) || 0);
+
+  // Incomplete turns remain visible in the transcript but must not be sent
+  // back as model context.
+  const eligibleMessages = messages.filter((item, index) => {
+    if (item.incomplete) return false;
+    const next = messages[index + 1];
+    return !(
+      item.role === "user"
+      && next?.role === "assistant"
+      && next.incomplete
+    );
+  });
+
+  // Keep each completed user/assistant exchange atomic while trimming from
+  // the oldest end. The newest user prompt is a singleton and is always kept.
+  const groups = [];
+  for (let index = 0; index < eligibleMessages.length; index += 1) {
+    const current = eligibleMessages[index];
+    const next = eligibleMessages[index + 1];
+    if (current.role === "user" && next?.role === "assistant") {
+      groups.push([current, next]);
+      index += 1;
+    } else {
+      groups.push([current]);
+    }
+  }
+
+  const selectedGroups = [];
+  let selectedCount = 0;
+  let usedChars = 0;
+  let imageCount = 0;
+  let imageBytes = 0;
+  for (let index = groups.length - 1; index >= 0; index -= 1) {
+    const group = groups[index];
+    let groupChars = 0;
+    let groupImages = 0;
+    let groupImageBytes = 0;
+    for (const item of group) {
+      const parts = Array.isArray(item.content) ? item.content : [];
+      const images = parts.filter((part) => part?.type === "image_url");
+      groupImageBytes += images.reduce(
+        (total, part) => total + dataUrlByteLength(part.image_url?.url), 0
+      );
+      groupImages += images.length;
+      const contentChars = Array.isArray(item.content)
+        ? parts.reduce((total, part) => total + (
+          part?.type === "text" ? String(part.text || "").length
+            : part?.type === "library_document"
+              ? Math.max(256, String(part.content_text || "").length) : 256
+        ), 0)
+        : String(item.content || "").length;
+      groupChars += contentChars + String(item.role || "").length + 8;
+    }
+
+    if (selectedCount > 0 && (
+      selectedCount + group.length > messageLimit
+      || usedChars + groupChars > maxChars
+      || imageCount + groupImages > maxImages
+      || imageBytes + groupImageBytes > maxImageBytes
+    )) break;
+
+    selectedGroups.unshift(group);
+    selectedCount += group.length;
+    usedChars += groupChars;
+    imageCount += groupImages;
+    imageBytes += groupImageBytes;
+    if (selectedCount >= messageLimit) break;
+  }
+
+  const selected = selectedGroups.flat();
+  return {
+    messages: selected,
+    omitted: messages.length - selected.length,
+    oversizedLatest: selectedGroups.length === 1
+      && selectedGroups[0].length === 1
+      && selected.length === 1
+      && (
+        usedChars > maxChars
+        || imageCount > maxImages
+        || imageBytes > maxImageBytes
+      ),
+    maxChars,
+  };
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { prepareChatContext };
+} else if (typeof window !== "undefined") {
+  window.betterVRAMdChatContext = { prepareChatContext };
+}
