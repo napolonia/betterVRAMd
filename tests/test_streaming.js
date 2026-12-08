@@ -113,6 +113,7 @@ test("shared API error formatter classifies HTTP, network, timeout, and malforme
   assert.equal(timeout.code, "request_timeout");
 
   for (const [code, title, recoveryPattern] of [
+    ["context_overflow", "The prompt exceeds the available context window.", /Shorten the latest prompt/],
     ["configuration_persistence_failed", "Persistent settings could not be saved.", /configuration directory permissions/],
     ["library_listing_failed", "The Library could not be loaded.", /storage directory/],
     ["library_read_failed", "The Library document could not be read.", /integrity/],
