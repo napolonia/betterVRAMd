@@ -22,7 +22,7 @@ def register_commands(subparsers) -> None:
         "clear",
         help="Clear cached model mappings from RAM without unregistering models.",
         description=(
-            "Releases cached RAM mappings. Registered model metadata is preserved; "
+            "Releases cached model mappings from RAM. Registered model metadata is preserved; "
             "this does not unload an active inference worker or unregister a model."
         ),
     )
