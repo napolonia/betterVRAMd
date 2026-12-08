@@ -15,6 +15,7 @@
   let editingConversationMessage = null;
   let pendingBranchTurn = null;
   let branchCreationInProgress = false;
+  let branchOperationRetry = null;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
   let conversationHistoryLoadSequence = 0;
@@ -2387,6 +2388,7 @@
     pendingLibraryDocs = editingConversationMessage.previousLibraryDocs;
     const previousGenerationOptions = editingConversationMessage.previousGenerationOptions;
     editingConversationMessage = null;
+    branchOperationRetry = null;
     restoreMessageGenerationOptions(previousGenerationOptions);
     setComposerEditMode(false);
     renderPendingImages();
@@ -2487,12 +2489,23 @@
           ? savedOptions.thinking : byId("chat-thinking").checked,
       } : {}),
     };
+    const operationFingerprint = JSON.stringify({
+      source_conversation_id: sourceConversationId,
+      operation,
+      message_id: userMessage.messageId,
+      content: operation === "edit" ? String(editedText || "") : null,
+      generation_options: generationOptions,
+    });
+    const operationId = branchOperationRetry?.fingerprint === operationFingerprint
+      ? branchOperationRetry.operationId
+      : (typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : "branch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+    branchOperationRetry = {fingerprint: operationFingerprint, operationId};
     const payload = {
       operation,
       message_id: userMessage.messageId,
-      operation_id: typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : "branch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
+      operation_id: operationId,
       generation_options: generationOptions,
     };
     if (operation === "edit") {
@@ -2541,6 +2554,7 @@
         : "New regeneration branch based on “" + sourceConversationTitle + "”. Submitting the original prompt…");
       branchCreationInProgress = false;
       setBranchCreationControls(false);
+      branchOperationRetry = null;
       byId("chat-form").requestSubmit();
     } catch (error) {
       branchCreationInProgress = false;
