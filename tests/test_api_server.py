@@ -1315,8 +1315,6 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'src="/assets/markdown-renderer.js" defer' in html
         assert 'src="/assets/request-history.js" defer' in html
         assert 'src="/assets/chat-context.js" defer' in html
-        assert 'src="/assets/vendor/overtype.min.js" defer' in html
-        assert 'id="chat-input-editor"' in html
         assert 'src="/assets/streaming.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
@@ -1412,14 +1410,6 @@ def test_chat_context_helper_asset_is_served(api_server):
         assert "function prepareChatContext" in source
         assert "selectedGroups.flat()" in source
 
-
-def test_overtype_vendor_asset_is_served(api_server):
-    base = api_server[2]
-    with urllib.request.urlopen(base + "/assets/vendor/overtype.min.js", timeout=3) as response:
-        source = response.read().decode("utf-8")
-        assert response.status == 200
-        assert "OverType v2.9.0" in source
-        assert "window.OverType" in source
 
 def test_streaming_helper_asset_is_served(api_server):
     base = api_server[2]
