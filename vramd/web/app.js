@@ -2149,9 +2149,9 @@
     }
     if (typeof options.model === "string") {
       const picker = byId("chat-model");
-      if (Array.from(picker.options).some((option) => option.value === options.model)) {
-        picker.value = options.model;
-      }
+      picker.value = Array.from(picker.options).some(
+        (option) => option.value === options.model
+      ) ? options.model : "";
     }
     if (Number.isInteger(options.max_tokens) && options.max_tokens > 0) {
       byId("chat-max-tokens").value = String(options.max_tokens);
@@ -2243,6 +2243,13 @@
       previousDraft: byId("chat-input").value,
       previousImages: pendingImages.slice(),
       previousLibraryDocs: pendingLibraryDocs.slice(),
+      previousGenerationOptions: {
+        model: byId("chat-model").value,
+        max_tokens: Number(byId("chat-max-tokens").value) || 512,
+        temperature: Number(byId("chat-temperature").value) || 0.7,
+        top_p: Number(byId("chat-top-p").value) || 0.95,
+        thinking: byId("chat-thinking").checked,
+      },
     };
     byId("chat-input").value = messageTextForComposer(userMessage.content);
     restoreMessageAttachments(userMessage.content);
@@ -2258,7 +2265,9 @@
     byId("chat-input").value = editingConversationMessage.previousDraft;
     pendingImages = editingConversationMessage.previousImages;
     pendingLibraryDocs = editingConversationMessage.previousLibraryDocs;
+    const previousGenerationOptions = editingConversationMessage.previousGenerationOptions;
     editingConversationMessage = null;
+    restoreMessageGenerationOptions(previousGenerationOptions);
     setComposerEditMode(false);
     renderPendingImages();
     resizeChatInput();
