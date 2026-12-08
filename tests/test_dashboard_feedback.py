@@ -696,7 +696,7 @@ def test_reasoning_budget_policy_is_visible_and_incomplete_turns_are_recoverable
     assert 'savedContent.status === "incomplete"' in app
     assert 'completion?.choices?.[0]?.delta?.incomplete === true' in app
     assert 'completion?.choices?.[0]?.message?.incomplete === true' in app
-    assert "def _is_incomplete_reasoning_result(result: Any) -> bool:" in api
+    assert "def _is_incomplete_chat_result(result: Any) -> bool:" in api
     assert 'status = "incomplete"' in api
 
 
@@ -782,7 +782,10 @@ def test_request_details_expose_reasoning_budget_completion_reason_and_usage():
     assert '"Finish reason: " + String(request.result.finish_reason)' in app
     assert 'request.result.prompt_tokens' in app
     assert 'request.result.completion_tokens' in app
-    assert '"Usage: " + number(request.result.prompt_tokens)' in app
+    assert 'const promptUsage = request.result.prompt_tokens == null' in app
+    assert 'const completionUsage = request.result.completion_tokens == null' in app
+    assert '"Usage: " + promptUsage + " prompt · "' in app
+    assert 'number(request.result.completion_tokens)' in app
 
 
 
