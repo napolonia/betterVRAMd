@@ -20,7 +20,7 @@ def register_commands(subparsers) -> None:
 
     clear = commands.add_parser(
         "clear",
-        help="Clear cached model data.",
+        help="Clear all cached model mappings from RAM.",
     )
     add_output_options(clear, json_output=True)
     clear.set_defaults(handler=handle_clear)
@@ -35,8 +35,15 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
 
 
 def handle_clear(args: argparse.Namespace, manager=None) -> int:
+    def operation(app):
+        app.clear_cache()
+        return _print_result(
+            {"cleared": True, "cache": app.get_cache_status()},
+            args,
+        )
+
     return run_with_manager(
-        lambda app: _print_result(app.clear_cache(), args),
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
