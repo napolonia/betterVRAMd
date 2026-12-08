@@ -193,7 +193,8 @@ def handle_shell(args: argparse.Namespace) -> int:
             try:
                 tokens = shlex.split(line)
             except ValueError as exc:
-                print(f"Invalid command syntax: {exc}")
+                print(f"Invalid command syntax: {exc}", file=sys.stderr)
+                exit_code = 1
                 continue
             
             command_debug = debug
@@ -207,11 +208,13 @@ def handle_shell(args: argparse.Namespace) -> int:
                 command_debug = command_args.debug
                 
                 if handler is None:
-                    print("Unknown or incomplete command. Type 'help'.")
+                    print("Unknown or incomplete command. Type 'help'.", file=sys.stderr)
+                    exit_code = 1
                     continue
 
                 if not getattr(command_args, "allow_in_shell", True):
-                    print("This command cannot be run from inside the shell.")
+                    print("This command cannot be run from inside the shell.", file=sys.stderr)
+                    exit_code = 1
                     continue
 
                 if getattr(command_args, "requires_manager", True):
@@ -226,10 +229,15 @@ def handle_shell(args: argparse.Namespace) -> int:
                 command_debug = command_args.debug
                 
                 if result != 0:
-                    print(f"Command exited with status {result}")
+                    print(f"Command exited with status {result}", file=sys.stderr)
                     exit_code = 1
 
-            except SystemExit:
+            except SystemExit as exc:
+                # argparse uses SystemExit(0) for help and non-zero codes for
+                # malformed commands. Keep the shell alive, but preserve failure
+                # in the shell's eventual process exit status.
+                if exc.code not in (None, 0):
+                    exit_code = 1
                 continue
             except Exception as exc:
                 report_error(exc, command_debug)
