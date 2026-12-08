@@ -27,6 +27,7 @@ class ModelMemoryEstimate:
     available_vram_mb: float
     feasible: bool
     warnings: list[str]
+    llama_cpp: dict | None = None
 
 
 class ModelMemoryEstimator:
@@ -822,4 +823,7 @@ class ModelMemoryEstimator:
 
     @staticmethod
     def to_dict(estimate: ModelMemoryEstimate) -> dict:
-        return asdict(estimate)
+        result = asdict(estimate)
+        if result.get("llama_cpp") is None:
+            result.pop("llama_cpp", None)
+        return result
