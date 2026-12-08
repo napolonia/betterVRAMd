@@ -47,6 +47,7 @@ def test_model_register_completion_includes_filesystem_paths(tmp_path):
     projector_file = model_dir / "mmproj.gguf"
     model_file.write_text("", encoding="utf-8")
     projector_file.write_text("", encoding="utf-8")
+    (model_dir / "notes.txt").write_text("", encoding="utf-8")
 
     prefix = str(model_dir / "mo")
     candidates = shell._completion_candidates(
@@ -55,6 +56,7 @@ def test_model_register_completion_includes_filesystem_paths(tmp_path):
 
     assert str(model_file) in candidates
     assert str(projector_file) not in candidates
+    assert str(model_dir / "notes.txt") not in candidates
 
     load_candidates = shell._completion_candidates(
         parser, ["model", "load"], prefix
