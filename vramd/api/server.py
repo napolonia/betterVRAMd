@@ -1778,17 +1778,13 @@ class BetterVRAMdAPI:
                     ):
                         raise ApiRequestError(400, "'operation_id' must contain 1 to 128 characters.")
                     if operation == "edit":
-                        replacement_content = payload.get("content")
-                        if not isinstance(replacement_content, str) and not (
-                            isinstance(replacement_content, list) and replacement_content
-                        ):
-                            raise ApiRequestError(400, "Edited 'content' must be non-empty text or content parts.")
-                        if isinstance(replacement_content, str) and not replacement_content.strip():
-                            raise ApiRequestError(400, "Edited 'content' cannot be empty.")
+                        replacement_text = payload.get("content")
+                        if not isinstance(replacement_text, str):
+                            raise ApiRequestError(400, "Edited 'content' must be text.")
                     else:
                         if "content" in payload:
                             raise ApiRequestError(400, "Regenerate does not accept replacement content.")
-                        replacement_content = None
+                        replacement_text = None
                     include_target_message = payload.get("include_target_message", True)
                     if not isinstance(include_target_message, bool):
                         raise ApiRequestError(400, "'include_target_message' must be a boolean.")
@@ -1831,8 +1827,8 @@ class BetterVRAMdAPI:
                                     "The selected turn must reach a terminal outcome before it can be regenerated.",
                                 )
                         branch_target_content = (
-                            replacement_content if operation == "edit"
-                            else target["content"]
+                            database.replace_message_text(target["content"], replacement_text)
+                            if operation == "edit" else target["content"]
                         )
                         prefix = database._eligible_branch_prefix(
                             source["messages"], target["position"]
@@ -1866,7 +1862,7 @@ class BetterVRAMdAPI:
                             source_message_id,
                             operation=operation,
                             operation_id=operation_id,
-                            replacement_content=replacement_content,
+                            replacement_content=branch_target_content if operation == "edit" else None,
                             cloned_attachments=staged,
                             include_target_message=include_target_message,
                             generation_options_override=generation_options_override,
