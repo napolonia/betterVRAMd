@@ -39,7 +39,20 @@ def controller():
     return instance
 
 
+def configure_retained_wake_admission(controller):
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048,
+        parallel_requests=1,
+        safety_margin=1.15,
+    )
+    controller.layer_selector.select.return_value = SimpleNamespace(
+        feasible=True,
+        gpu_layers=4,
+    )
+
+
 def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
+    configure_retained_wake_admission(controller)
     controller.shutdown = Mock()
     controller._load_with_recovery = Mock()
     estimate = SimpleNamespace(estimated_vram_mb=500, feasible=True)
@@ -57,6 +70,7 @@ def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
 
 
 def test_failed_retained_wake_falls_back_to_full_reload(controller):
+    configure_retained_wake_admission(controller)
     estimate = SimpleNamespace(estimated_vram_mb=500, feasible=True)
     controller.layer_selector.estimator.estimate.return_value = estimate
     controller.worker.wake_model.side_effect = RuntimeError("wake failed")
@@ -72,7 +86,7 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto"
+        name="example", budget=budget, gpu="auto", threads=4
     )
 
 
@@ -393,6 +407,7 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         force=False,
         context_size=2048,
         parallel_requests=1,
+        threads=4,
     )
 
 
@@ -435,19 +450,25 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
             "example", budget, gpu="auto", force=True
         )
 
-    expected_options = {
+    assert controller.select_model_configuration.call_count == 2
+    retained_check, replacement_check = (
+        item.kwargs
+        for item in controller.select_model_configuration.call_args_list
+    )
+    assert retained_check == {
         "name": "example",
         "budget": budget,
         "gpu": "auto",
-        "context_size": 2048,
-        "parallel_requests": 1,
+        "context_size": None,
+        "parallel_requests": None,
+        "threads": None,
+    }
+    assert replacement_check == {
+        "name": "example",
+        "budget": budget,
+        "gpu": "auto",
         "threads": 4,
     }
-    assert controller.select_model_configuration.call_count == 2
-    assert all(
-        item.kwargs == expected_options
-        for item in controller.select_model_configuration.call_args_list
-    )
     controller.worker.wake_model.assert_not_called()
 
 
