@@ -1,3 +1,10 @@
+## 2026-12-08 — Distinguish branch creation from branch opening failure
+
+- The Edit/Regenerate flow now retains the created branch identity after the API confirms creation.
+- If opening that branch subsequently fails, the UI reports that the branch exists and remains in conversation history instead of incorrectly saying branch creation failed. This avoids misleading users into retrying an operation that already succeeded.
+- Added a focused dashboard source regression test for both outcomes.
+- User ran the focused dashboard suite immediately before this change: **49 passed**. The new regression test and source change await the next collective validation run. No model or GPU activity is required.
+
 ## 2026-12-08 — Fix CLI regression failures from full-suite run
 
 - Restored the cache-clear help phrase describing cached model mappings from RAM.
