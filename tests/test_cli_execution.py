@@ -100,5 +100,6 @@ def test_run_with_manager_preserves_interrupt_status_when_shutdown_fails(
         raise KeyboardInterrupt
 
     assert run_with_manager(interrupted) == 130
-    assert "Interrupted." in capsys.readouterr().err
-    assert "shutdown failed" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "Interrupted." in captured.err
+    assert "shutdown failed" in captured.err
