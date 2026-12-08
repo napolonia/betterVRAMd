@@ -2929,7 +2929,7 @@
           }),
         });
         const metadata = stored?.data;
-        if (!metadata?.id || metadata.filename !== file.name) {
+        if (!metadata?.id || typeof metadata.filename !== "string" || !metadata.filename) {
           throw new Error(file.name + " was stored but returned invalid Library metadata.");
         }
 
