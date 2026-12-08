@@ -87,6 +87,7 @@ class LlamaCppMemoryEstimator:
         gpu_layers: int,
         mmproj_path: str | Path | None = None,
         parallel_requests: int = 1,
+        threads: int | None = None,
     ) -> dict[str, Any]:
         """Measure main-model and optional MTMD projector memory without weights allocation.
 
@@ -129,7 +130,7 @@ class LlamaCppMemoryEstimator:
             "--cache-type-v", "f16",
             "--kv-offload",
             "--no-kv-unified",
-            "--threads", str(self.config.threads),
+            "--threads", str(self.config.threads if threads is None else threads),
             "--parallel", str(parallel_requests),
             "--fit-print", "on",
         ]
