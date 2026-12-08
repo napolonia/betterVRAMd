@@ -906,6 +906,21 @@ def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
     assert function.count("conversationLoadPending = false;") == 1
 
 
+def test_branch_creation_failure_distinguishes_created_but_unopened_branch():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    branch_start = app.index("async function createBranchAndResubmit")
+    branch_end = app.index("\\n  function conversationTimestamp", branch_start)
+    branch = app[branch_start:branch_end]
+
+    assert "let createdBranch = null;" in branch
+    assert "createdBranch = result.data || null;" in branch
+    assert 'if (!createdBranch?.id)' in branch
+    assert "The branch was created, but could not be opened. It remains available in conversation history." in branch
+    assert 'Could not create conversation branch: " + detail' in branch
+
+
 def test_chat_and_model_lifecycle_actions_are_serialized():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
