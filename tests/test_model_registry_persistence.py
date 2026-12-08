@@ -434,7 +434,7 @@ def test_chat_capability_update_rejects_non_boolean_or_unknown_fields(tmp_path: 
     registry = ModelRegistry(tmp_path, tmp_path / "models.json")
     registry.register(model_path)
 
-    with pytest.raises(ValueError, match="two boolean capability fields"):
+    with pytest.raises(ValueError, match="three boolean capability fields"):
         registry.set_chat_capabilities("reasoning", {
             "supports_reasoning_channel": True,
             "supports_thinking_toggle": 1,
