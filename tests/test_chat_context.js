@@ -86,6 +86,67 @@ test("context trimming excludes incomplete exchanges and retains the latest prom
   assert.equal(result.omitted, 2);
 });
 
+test("a failed turn with no answer is marked incomplete and excluded from follow-up context", () => {
+  const failed = appendFailedTurn(
+    [{role: "user", content: "Unanswered prompt"}],
+    {answer: "", thinking: "Partial reasoning", interruption: "failed"}
+  );
+
+  assert.deepEqual(failed, [
+    {role: "user", content: "Unanswered prompt", incomplete: true},
+    {
+      role: "assistant",
+      content: "",
+      thinking: "Partial reasoning",
+      interruption: "failed",
+      incomplete: true,
+    },
+  ]);
+  const next = prepareChatContext([
+    ...failed,
+    {role: "user", content: "A new follow-up"},
+  ], {
+    maxChars: 1000,
+    messageLimit: 24,
+    maxImages: 4,
+    maxImageBytes: 1024,
+  });
+  assert.deepEqual(next.messages, [
+    {role: "user", content: "A new follow-up"},
+  ]);
+});
+
+test("a failed turn with useful partial output remains available as context", () => {
+  const failed = appendFailedTurn(
+    [{role: "user", content: "Partially answered prompt"}],
+    {answer: "Useful partial answer", thinking: "Reasoning", interruption: "cancelled"}
+  );
+
+  assert.deepEqual(failed, [
+    {role: "user", content: "Partially answered prompt"},
+    {
+      role: "assistant",
+      content: "Useful partial answer",
+      thinking: "Reasoning",
+      interruption: "cancelled",
+    },
+  ]);
+  const next = prepareChatContext([
+    ...failed,
+    {role: "user", content: "Continue from that result"},
+  ], {
+    maxChars: 1000,
+    messageLimit: 24,
+    maxImages: 4,
+    maxImageBytes: 1024,
+  });
+  assert.deepEqual(next.messages, [
+    ...failed,
+    {role: "user", content: "Continue from that result"},
+  ]);
+});
+
+
 test("the newest prompt is retained intact when it alone exceeds the approximate budget", () => {
   const messages = [{role: "user", content: "A".repeat(300)}];
 
