@@ -632,6 +632,7 @@ class ConversationDatabase:
         replacement_content: Any | None = None,
         cloned_attachments: list[dict[str, Any]] | None = None,
         include_target_message: bool = True,
+        generation_options_override: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Atomically create an idempotent branch from an eligible message prefix.
 
@@ -721,7 +722,9 @@ class ConversationDatabase:
                 target_content = target_message["content"]
             target_content_json = self._serialize_content(target_content)
             target_options_json = self._serialize_generation_options(
-                target_message.get("generation_options")
+                generation_options_override
+                if generation_options_override is not None
+                else target_message.get("generation_options")
             )
 
             prefix = self._eligible_branch_prefix(source_messages, target_index)
@@ -819,7 +822,7 @@ class ConversationDatabase:
                         id, conversation_id, position, role, content_json,
                         created_at, request_id, client_message_id,
                         generation_options_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)
                     """,
                     (
                         uuid.uuid4().hex,
@@ -828,6 +831,7 @@ class ConversationDatabase:
                         message["role"],
                         content_json,
                         now,
+                        f"branch-{branch_id}" if is_target else None,
                         target_options_json if is_target else (
                             self._serialize_generation_options(message.get("generation_options"))
                             if message["role"] == "user" else None
