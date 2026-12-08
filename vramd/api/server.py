@@ -1784,12 +1784,26 @@ class BetterVRAMdAPI:
                         history = []
                         image_state = {"count": 0, "total_bytes": 0}
                         document_state = {"count": 0, "total_bytes": 0}
-                        for message in history_messages:
+                        for index, message in enumerate(history_messages):
                             role = message["role"]
                             if role not in {"system", "developer", "user", "assistant"}:
                                 continue
                             saved_content = message["content"]
+                            if role == "user" and index + 1 < len(history_messages):
+                                following = history_messages[index + 1]
+                                following_content = following["content"]
+                                if (
+                                    following["role"] == "assistant"
+                                    and isinstance(following_content, dict)
+                                    and following_content.get("status") == "incomplete"
+                                ):
+                                    # Keep the incomplete exchange visible in storage,
+                                    # but never feed its unanswered user prompt back
+                                    # into a later completion.
+                                    continue
                             if role == "assistant" and isinstance(saved_content, dict):
+                                if saved_content.get("status") == "incomplete":
+                                    continue
                                 if saved_content.get("status") in {"failed", "cancelled"}:
                                     saved_content = saved_content.get("partial_text", "")
                                 elif isinstance(saved_content.get("text"), str):
