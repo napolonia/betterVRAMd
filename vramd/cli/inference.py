@@ -19,9 +19,9 @@ def register_commands(subparsers) -> None:
         "run",
         help="Generate a single response from a required prompt.",
         epilog=(
-            "Examples:\\n"
-            '  vramd run "Explain CUDA virtual memory management"\\n'
-            '  vramd run -m my-model --image diagram.png "Explain this image"\\n'
+            "Examples:\n"
+            '  vramd run "Explain CUDA virtual memory management"\n'
+            '  vramd run -m my-model --image diagram.png "Explain this image"\n'
             "The prompt is positional and required. Quote it when it contains spaces."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -60,8 +60,8 @@ def register_commands(subparsers) -> None:
         "chat",
         help="Start an interactive conversation.",
         epilog=(
-            "Example:\\n"
-            "  vramd chat -m my-model\\n"
+            "Example:\n"
+            "  vramd chat -m my-model\n"
             "If -m is omitted, the active model is used, then the default model."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
