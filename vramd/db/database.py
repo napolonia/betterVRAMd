@@ -978,15 +978,18 @@ class ConversationDatabase:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """
-                SELECT * FROM messages
-                WHERE id = ? AND conversation_id = ? AND role = 'user'
+                SELECT messages.*, conversations.parent_conversation_id
+                FROM messages
+                JOIN conversations ON conversations.id = messages.conversation_id
+                WHERE messages.id = ? AND messages.conversation_id = ? AND messages.role = 'user'
                 """,
                 (message_id, conversation_id),
             ).fetchone()
             if (
                 row is None
                 or row["client_message_id"] != client_message_id
-                or not client_message_id.startswith("branch-")
+                or row["parent_conversation_id"] is None
+                or client_message_id != f"branch-{conversation_id}"
                 or row["request_id"] is not None
             ):
                 connection.rollback()
