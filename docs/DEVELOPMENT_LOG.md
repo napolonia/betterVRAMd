@@ -1,7 +1,7 @@
 ## 2026-12-08 — Complete model registration path completion
 
 - Extended interactive readline completion to list filesystem entries for the required `model register PATH` argument and the optional `--mmproj PATH` value.
-- Directory candidates include a trailing path separator; completion is limited to the two path-valued positions and does not suggest a second positional model path.
+- Directory candidates include a trailing path separator; completion is limited to the supported path-valued positions and does not suggest a second positional model path.
 - Added a focused regression test using temporary model/projector files. Tests have not been run; this change remains queued for the next collective validation session. No builds, model loads, inference, or GPU operations were performed.
 
 ## 2026-12-08 — Clarify CLI command help and examples
