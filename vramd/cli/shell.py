@@ -284,6 +284,7 @@ def handle_shell(args: argparse.Namespace) -> int:
             manager.stop()
         except Exception as exc:
             report_error(exc, debug)
-            exit_code = 1
+            if exit_code != 130:
+                exit_code = 1
 
     return exit_code
