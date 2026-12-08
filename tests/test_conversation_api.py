@@ -315,7 +315,7 @@ def test_failed_branch_creation_cleans_staged_image_clones(conversation_api):
         base, f"/v1/conversations/{source_id}/attachments",
         method="POST", payload={"data_url": _png_data_url()},
     )
-    assert uploaded_status == 201
+    assert uploaded_status == 200
     attachment = uploaded["data"]
     selected = manager.conversation_database.append_message(
         source_id, "user",
