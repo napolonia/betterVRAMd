@@ -30,6 +30,17 @@ def test_cli_help_documents_quoted_prompts_and_common_load_estimate_flows(capsys
             assert fragment in output
 
 
+def test_chat_banner_uses_the_same_implicit_model_as_inference():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).parents[1] / "vramd" / "cli" / "inference.py"
+    ).read_text(encoding="utf-8")
+
+    assert 'getattr(app, "get_inference_model", None)' in source
+    assert "implicit_model() if callable(implicit_model) else app.get_default_model()" in source
+
+
 def test_render_panel_uses_ascii_structure_and_formats_nested_sections():
     rendered = render_panel(
         "betterVRAMd status",
