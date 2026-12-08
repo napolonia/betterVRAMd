@@ -17,9 +17,9 @@ def register_commands(subparsers) -> None:
         "register",
         help="Register a GGUF model without loading it.",
         epilog=(
-            "Example:\\n"
-            "  vramd model register ~/models/my-model.gguf\\n"
-            "  vramd model register ~/models/my-model.gguf --mmproj ~/models/mmproj.gguf\\n"
+            "Example:\n"
+            "  vramd model register ~/models/my-model.gguf\n"
+            "  vramd model register ~/models/my-model.gguf --mmproj ~/models/mmproj.gguf\n"
             "Registration records model metadata; use 'vramd model load' before inference."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -32,7 +32,8 @@ def register_commands(subparsers) -> None:
     register.add_argument(
         "--mmproj",
         dest="mmproj_path",
-        help="Explicit GGUF multimodal projector for this model.",
+        metavar="GGUF_PATH",
+        help="Optional GGUF multimodal projector file for this model.",
     )
     add_output_options(register, json_output=True)
     register.set_defaults(handler=handle_register)
