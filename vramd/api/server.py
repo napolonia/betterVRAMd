@@ -1897,6 +1897,17 @@ class BetterVRAMdAPI:
                             user_message = owner.manager.conversation_database.append_message(
                                 conversation_id, "user", content,
                                 client_message_id=client_message_id,
+                                generation_options={
+                                    "model": model_name,
+                                    "max_tokens": options["max_tokens"],
+                                    "temperature": options["temperature"],
+                                    "top_p": options["top_p"],
+                                    **(
+                                        {"thinking": options["thinking"]}
+                                        if options.get("thinking") is not None
+                                        else {}
+                                    ),
+                                },
                             )
                         linked_messages = []
                         request = owner.manager.submit_request(
