@@ -102,3 +102,20 @@ def test_run_help_explains_required_quoted_prompt(capsys):
     assert "PROMPT" in output
     assert "positional and required" in output
     assert "Quote it when it contains spaces" in output
+
+
+def test_model_management_help_identifies_model_arguments_and_unload_scope(capsys):
+    from vramd.cli.main import main
+
+    expected = {
+        "info": "Registered model name to display",
+        "inspect": "Registered model name to inspect",
+        "default": "Registered model name; omit to show the current default",
+        "unload": "use 'all' to release every model resource",
+        "unregister": "Registered model name to remove from the registry",
+    }
+    for command, phrase in expected.items():
+        assert main(["model", command, "--help"]) == 0
+        output = " ".join(capsys.readouterr().out.split())
+        assert "MODEL" in output
+        assert phrase in output
