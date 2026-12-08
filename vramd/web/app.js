@@ -2532,6 +2532,7 @@
             content,
             messageId: saved.id,
             clientMessageId: saved.client_message_id || null,
+            requestId: saved.request_id ?? null,
             savedContent: saved.content,
             generationOptions: saved.generation_options || null,
           });
@@ -2616,11 +2617,28 @@
       }
       activeConversationId = conversationId;
       chatHistory = messages;
+      pendingBranchTurn = null;
       const latestUserMessage = [...messages].reverse().find(
         (message) => message.role === "user"
       );
       if (latestUserMessage?.generationOptions) {
         restoreMessageGenerationOptions(latestUserMessage.generationOptions);
+      }
+      const lastMessage = messages[messages.length - 1];
+      if (
+        !allowEditSwitch
+        && lastMessage?.role === "user"
+        && lastMessage.clientMessageId === "branch-" + conversationId
+        && lastMessage.requestId == null
+      ) {
+        pendingBranchTurn = {message: lastMessage};
+        chatHistory = messages.slice(0, -1);
+        restoreMessageAttachments(lastMessage.content);
+        byId("chat-input").value =
+          window.betterVRAMdMessageActions.messageTextForComposer(lastMessage.content);
+        byId("chat-input").readOnly = true;
+        setComposerEditMode(false);
+        notice("This branch has a saved prompt awaiting submission. Press Send to continue.");
       }
       chatOmittedMessageCount = 0;
       pendingImages = [];
