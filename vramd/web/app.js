@@ -2323,7 +2323,11 @@
     }
 
     const sourceConversationId = activeConversationId;
-    const modelName = byId("chat-model").value
+    const picker = byId("chat-model");
+    const savedModelAvailable = operation === "regenerate"
+      && typeof savedOptions.model === "string"
+      && Array.from(picker.options).some((option) => option.value === savedOptions.model);
+    const modelName = (savedModelAvailable ? savedOptions.model : picker.value)
       || latestStatus.active_model
       || latestStatus.default_model
       || savedOptions.model;
@@ -2339,7 +2343,11 @@
       max_tokens: maxTokens,
       temperature,
       top_p: topP,
-      ...(supportsThinking ? {thinking: byId("chat-thinking").checked} : {}),
+      ...(supportsThinking ? {
+        thinking: operation === "regenerate" && savedModelAvailable
+          && typeof savedOptions.thinking === "boolean"
+          ? savedOptions.thinking : byId("chat-thinking").checked,
+      } : {}),
     };
     const payload = {
       operation,
