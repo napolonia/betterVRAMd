@@ -693,7 +693,8 @@ def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
     assert "gpu_overcommit_available" in estimator
     assert 'getattr(self.config, "gpu_enabled", False)' in lifecycle
     assert "budget.total_vram_mb > 0" in lifecycle
-    assert "current_estimate.feasible and current_estimate.gpu_layers == retained_layers" in lifecycle
+    assert "current_estimate.feasible" in lifecycle
+    assert "current_estimate.gpu_layers == retained_layers" in lifecycle
 
 
 def test_chat_model_fallback_prefers_active_worker_before_default():
