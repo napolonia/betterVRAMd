@@ -2246,8 +2246,10 @@
       previousGenerationOptions: {
         model: byId("chat-model").value,
         max_tokens: Number(byId("chat-max-tokens").value) || 512,
-        temperature: Number(byId("chat-temperature").value) || 0.7,
-        top_p: Number(byId("chat-top-p").value) || 0.95,
+        temperature: Number.isFinite(Number(byId("chat-temperature").value))
+          ? Number(byId("chat-temperature").value) : 0.7,
+        top_p: Number.isFinite(Number(byId("chat-top-p").value))
+          ? Number(byId("chat-top-p").value) : 0.95,
         thinking: byId("chat-thinking").checked,
       },
     };
