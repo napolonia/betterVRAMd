@@ -682,3 +682,14 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Explicit `model unload` reported `Resources Released: Yes`. `nvidia-smi` returned to 51 MiB used / 3957 MiB free. Shell exited cleanly; process listing showed no llama-server or sampler process.
 - Interpretation: **PASS for automatic admission reaching ready and clean unload in this repeat**. Session 7's 3771.92 MiB used / 323.95 MiB free peak was not reproduced by this run's 408 `nvidia-smi` samples or the post-ready manager reading. Because Session 7 recorded a different, higher peak and host-vs-WSL attribution remains unavailable, conservative measured admission is not accepted yet. A short-lived peak between samples or telemetry-source differences have not been ruled out.
 - No source, test, config, or build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
+
+### Session 25 — Full Python regression suite after test-only corrections
+
+- Date: 2026-12-08.
+- Branch: `vmm-sleep-wake`; run performed by the user in the local WSL checkout after pulling the latest test-only corrections.
+- Command: `.venv/bin/python -m pytest -q`.
+- Result: **889 passed in 111.16s (0:01:51)**; pytest reported no failures or errors.
+- The focused group covering dashboard feedback, manager module lifecycle, multi-model lifecycle, and SLEEP/WAKE lifecycle had immediately beforehand passed **175/175 in 1.71s**.
+- This full-suite run supersedes the earlier 880 passed / 9 failed checkpoint (Session 12) and subsequent intermediate full-suite results. The nine outstanding failures were resolved through authorized test-only fixture/assertion corrections; no production implementation, configuration, or build files were changed in that correction pass.
+- Scope: Python automated regression only. This run did not execute Node tests, compileall, browser acceptance, interactive TTY acceptance, model inference, or GPU/hardware validation. Those evidence categories retain their separately recorded status.
+- Result: **PASS for the complete Python test suite at this checkpoint**.
