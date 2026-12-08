@@ -17,14 +17,14 @@ The first source implementation slice has been added to betterVRAMd. **It has no
 - Passes the cap through native and multimodal Chat requests to the custom llama.cpp server.
 - Relies on the fork's Chat-template parser to supply the actual model-specific reasoning start/end token sequences. The fork now reports `supports_reasoning_budget` in `chat_template_caps`, true only when the active template produces both a start tag and at least one end tag. betterVRAMd sends the budget only when this capability is true; older server builds fail closed.
 - Treats a result containing reasoning but no final answer as an incomplete conversation turn, preserves the reasoning in the conversation record, and marks the API result as incomplete.
-- Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly.
+- Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly. The SQLite-backed `/turns` API now also skips the persisted incomplete pair when reconstructing history, while retaining earlier completed exchanges.
 - Displays the effective reasoning cap for the current `Max tokens` value, the answer reserve, and the transition reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
 
 Still outstanding:
 
 1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the request-level reasoning-budget plumbing and the new `supports_reasoning_budget` capability.
 2. Confirm that each supported model reports the capability accurately and that the forced transition works with its actual template markers. A reasoning channel alone does not prove a forced transition is available.
-3. Review the incomplete-turn UI and persistent conversation restore/follow-up paths, including failure and cancellation distinctions.
+3. Browser restoration and in-memory follow-up filtering are implemented. The persistent `/turns` endpoint now excludes an incomplete exchange from rebuilt context; a regression test was added but is unrun. Continue reviewing restore/follow-up behavior and failure/cancellation distinctions.
 4. Run the added regression tests and broader relevant suite in the user's designated test session. No tests, builds, model loads, or GPU validation were run during this source update.
 
 The initial defaults are policy starting points, not hardware- or model-validated optimums. They can be adjusted in Settings → Configuration → Inference.
@@ -162,7 +162,7 @@ Review both browser state and API persistence. The browser currently retains a f
 4. **Implement budget calculation and propagation.** Add validated per-model reasoning configuration, calculate the bounded reasoning allowance and answer reserve, and pass supported fields to llama.cpp.
 5. **Implement incomplete-turn semantics.** Persist partial output and a recoverable status; preserve conversation usability and define context inclusion rules.
 6. **Update UI and diagnostics.** Show effective limits and distinguish recoverable incomplete output from real inference failure.
-7. **Add regression tests before hardware acceptance.** Cover sampler integration/request serialization where testable, budget arithmetic, natural and forced transitions, unsupported templates, context exhaustion before generation, reasoning-only output, same-conversation follow-up, persistence/restore, retry, cancellation, and genuine worker failure.
+7. **Add regression tests before hardware acceptance.** Coverage now includes budget arithmetic, manager assignment, native/multimodal payload forwarding, reasoning-only API results, and a persistent `/turns` follow-up after an incomplete exchange. The latest manager and follow-up tests are authored but unrun. Remaining coverage includes sampler integration/request serialization where testable, natural and forced transitions, unsupported templates, context exhaustion before generation, full browser persistence/restore, retry, cancellation, and genuine worker failure.
 8. **Run model/GPU acceptance only in a separately authorized idle-GPU session.** Verify the actual model template and server binary, natural Thinking completion, forced transition to final answer, answer reserve, repeated turns in the same conversation, and SLEEP/WAKE compatibility.
 
 ## 7. Acceptance criteria
