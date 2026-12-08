@@ -30,6 +30,28 @@ def register_commands(subparsers) -> None:
         default=None,
         help="GPU offload policy: auto, off, max, or a ratio from 0 to 1.",
     )
+    estimate.add_argument(
+        "--context",
+        "--context-size",
+        dest="context_size",
+        type=int,
+        default=None,
+        help="Context size to include in the estimate; defaults to global Settings.",
+    )
+    estimate.add_argument(
+        "--parallel",
+        "--parallel-requests",
+        dest="parallel_requests",
+        type=int,
+        default=None,
+        help="Parallel inference slots to include in the estimate; defaults to global Settings.",
+    )
+    estimate.add_argument(
+        "--threads",
+        type=int,
+        default=None,
+        help="Worker CPU thread count for llama.cpp's compute-buffer estimate.",
+    )
     add_output_options(estimate, json_output=True)
     estimate.set_defaults(handler=handle_estimate)
 
@@ -52,7 +74,14 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
 def handle_estimate(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(
-            app.estimate_model_memory(args.name, gpu=args.gpu), args
+            app.estimate_model_memory(
+                args.name,
+                gpu=args.gpu,
+                context_size=args.context_size,
+                parallel_requests=args.parallel_requests,
+                threads=args.threads,
+            ),
+            args,
         ),
         manager,
         debug=getattr(args, "debug", None),
