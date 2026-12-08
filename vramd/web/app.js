@@ -14,6 +14,7 @@
   let activeConversationId = null;
   let editingConversationMessage = null;
   let pendingBranchTurn = null;
+  let branchCreationInProgress = false;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
   let conversationLoadSequence = 0;
@@ -2210,6 +2211,16 @@
     });
   }
 
+  function setBranchCreationControls(disabled) {
+    [
+      "chat-input", "chat-model", "chat-max-tokens", "chat-temperature",
+      "chat-top-p", "chat-thinking", "send-button", "chat-edit-cancel",
+    ].forEach((id) => {
+      const control = byId(id);
+      if (control) control.disabled = disabled;
+    });
+  }
+
   function beginEditingSavedMessage(messageId) {
     if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
       notice("Wait for the current chat operation to finish before editing a saved prompt.");
@@ -2352,6 +2363,8 @@
       "button[data-edit-message], button[data-regenerate-message]"
     );
     actionButtons.forEach((button) => { button.disabled = true; });
+    branchCreationInProgress = true;
+    setBranchCreationControls(true);
     try {
       const result = await api(
         "/v1/conversations/" + encodeURIComponent(sourceConversationId) + "/branches",
@@ -2385,12 +2398,20 @@
       notice(operation === "edit"
         ? "New edited conversation created. Submitting the corrected prompt…"
         : "New regeneration branch created. Submitting the original prompt…");
+      branchCreationInProgress = false;
+      setBranchCreationControls(false);
       byId("chat-form").requestSubmit();
     } catch (error) {
+      branchCreationInProgress = false;
+      setBranchCreationControls(false);
       notice("Could not create conversation branch: " + formatError(error));
       if (editingConversationMessage) setComposerEditMode(true);
       await refreshConversationHistory();
     } finally {
+      if (branchCreationInProgress) {
+        branchCreationInProgress = false;
+        if (!chatRequestInProgress) setBranchCreationControls(false);
+      }
       actionButtons.forEach((button) => { button.disabled = false; });
     }
   }
