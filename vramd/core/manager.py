@@ -381,15 +381,47 @@ class VRAMdManager:
         self,
         name: str,
         gpu: str | float | None = None,
+        *,
+        context_size: int | None = None,
+        parallel_requests: int | None = None,
+        threads: int | None = None,
     ) -> dict:
-        """Combine betterVRAMd policy estimates with llama.cpp's dry-run breakdown."""
+        """Estimate resources using the same launch options as a model worker."""
 
         with self._operation_lock:
+            load_updates = {}
+            if gpu is not None:
+                load_updates["gpu_offload"] = gpu
+            if context_size is not None:
+                load_updates["context_size"] = context_size
+            if parallel_requests is not None:
+                load_updates["worker_max_parallel_requests"] = parallel_requests
+            if threads is not None:
+                load_updates["threads"] = threads
+            if load_updates:
+                # Validate overrides without changing the manager's global config.
+                VRAMdConfig.model_validate({
+                    **self.config.model_dump(mode="python"),
+                    **load_updates,
+                })
+
+            effective_context_size = (
+                self.config.context_size if context_size is None else context_size
+            )
+            effective_parallel_requests = (
+                self.config.worker_max_parallel_requests
+                if parallel_requests is None else parallel_requests
+            )
+            effective_threads = self.config.threads if threads is None else threads
+            effective_gpu = self.config.gpu_offload if gpu is None else gpu
+
             budget = self.get_resource_budget()
             estimate = self.lifecycle.select_model_configuration(
                 name=name,
                 budget=budget,
-                gpu=gpu,
+                gpu=effective_gpu,
+                context_size=effective_context_size,
+                parallel_requests=effective_parallel_requests,
             )
             result = self.memory_estimator.to_dict(estimate)
             model = self.model_registry.get(name)
@@ -397,11 +429,18 @@ class VRAMdManager:
                 self.config
             ).estimate(
                 model.path,
-                context_size=self.config.context_size,
+                context_size=effective_context_size,
                 gpu_layers=estimate.gpu_layers,
                 mmproj_path=model.mmproj_path,
-                parallel_requests=self.config.worker_max_parallel_requests,
+                parallel_requests=effective_parallel_requests,
+                threads=effective_threads,
             )
+            result["worker_options"] = {
+                "gpu": effective_gpu,
+                "context_size": effective_context_size,
+                "parallel_requests": effective_parallel_requests,
+                "threads": effective_threads,
+            }
             return result
         
     def select_model_configuration(
