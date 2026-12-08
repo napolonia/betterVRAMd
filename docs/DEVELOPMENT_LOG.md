@@ -1366,3 +1366,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Local files are opened as regular files without following symlinks, bounded to 10 MiB, and checked for supported format and valid UTF-8 text. PDFs reuse the existing bounded pypdf extraction path; scanned/image-only PDFs remain unsupported without OCR.
 - Extracted document text is included with the next user message and retained in in-memory chat history. The conversation-wide limit is four documents and 128 KiB of extracted text; `/clear` removes both history and pending attachments. Document and image attachments can be combined in one turn.
 - Added focused regression coverage for attachment consumption/history, clearing, document-count and combined-text budgets, unsupported formats, and oversized text. Tests and syntax checks have not been run; collective validation remains pending. No model or GPU activity occurred.
+
+## 2026-12-08 — CLI shell history and model selection hardening
+
+- Hardened readline history against symlink redirection. Startup opens the history path with `O_NOFOLLOW` where available, checks the opened descriptor is a regular file, and enforces `0600`; inaccessible or unsafe history disables persistence without preventing shell use.
+- History is saved to a mode-`0600` temporary file in the mode-`0700` state directory and atomically replaces the target. A swapped symlink is replaced as a directory entry rather than followed to its target.
+- Fixed unique case-insensitive model-prefix resolution to pass the canonical registered name to the application, including case-insensitive exact names.
+- Added regression coverage for pre-existing/swapped history symlinks and canonical model-name resolution. No tests, builds, or model/GPU activity were performed; collective validation remains pending.
