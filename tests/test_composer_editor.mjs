@@ -93,9 +93,9 @@ function createEditor(value = "", { continueLists = true } = {}) {
       const start = element.selectionStart;
       const end = element.selectionEnd;
       const selected = element.value.slice(start, end);
-      const updated = selected.split("\\n").map((line) => (
+      const updated = selected.split("\n").map((line) => (
         event.shiftKey ? line.replace(/^ {0,4}/, "") : "    " + line
-      )).join("\\n");
+      )).join("\n");
       element.setRangeText(updated, start, end, "select");
       event.preventDefault();
     });
@@ -130,7 +130,7 @@ test("Shift+Enter forwards the editor event and lets its list handler add a pref
     key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
   }));
   assert.equal(state.submits, 0);
-  assert.equal(state.textarea.value, "- item\\n- ");
+  assert.equal(state.textarea.value, "- item\n- ");
 });
 
 test("Shift+Enter preserves a selected range replacement", () => {
@@ -140,7 +140,7 @@ test("Shift+Enter preserves a selected range replacement", () => {
   state.textarea.dispatchEvent(new FakeEvent("keydown", {
     key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
   }));
-  assert.equal(state.textarea.value, "before\\n-  after");
+  assert.equal(state.textarea.value, "before\n-  after");
 });
 
 test("Shift+Enter falls back to a plain newline outside a list", () => {
@@ -148,7 +148,7 @@ test("Shift+Enter falls back to a plain newline outside a list", () => {
   state.textarea.dispatchEvent(new FakeEvent("keydown", {
     key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
   }));
-  assert.equal(state.textarea.value, "paragraph\\n");
+  assert.equal(state.textarea.value, "paragraph\n");
 });
 
 test("Tab indents the current line and restores the caret", async () => {
