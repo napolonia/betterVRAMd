@@ -20,9 +20,7 @@ function buildConversationFromRequest(request) {
     ? result.reasoning_text : "";
   const hasAnswer = Boolean(result.text.trim());
   const hasReasoning = Boolean(reasoning.trim());
-  const terminalWithoutAnswer = request.status !== "completed" && !hasAnswer;
-  if (!hasAnswer && !hasReasoning && !terminalWithoutAnswer) return null;
-  const incomplete = !hasAnswer && (hasReasoning || terminalWithoutAnswer);
+  const incomplete = !hasAnswer;
   if (incomplete && messages.length) {
     messages[messages.length - 1].incomplete = true;
   }
