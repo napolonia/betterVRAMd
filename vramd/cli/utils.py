@@ -20,12 +20,26 @@ def parse_gpu_policy(value: str) -> str | float:
     return ratio
 
 
-def positive_int(value: str) -> int:
-    """Parse a strictly positive integer for CLI limits and counts."""
+def int_at_least(value: str, minimum: int) -> int:
+    """Parse an integer constrained to a minimum value."""
     try:
         parsed = int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError("value must be a positive integer.") from exc
-    if parsed <= 0:
-        raise argparse.ArgumentTypeError("value must be a positive integer.")
+        raise argparse.ArgumentTypeError(
+            f"value must be an integer greater than or equal to {minimum}."
+        ) from exc
+    if parsed < minimum:
+        raise argparse.ArgumentTypeError(
+            f"value must be an integer greater than or equal to {minimum}."
+        )
     return parsed
+
+
+def positive_int(value: str) -> int:
+    """Parse a strictly positive integer for CLI limits and counts."""
+    return int_at_least(value, 1)
+
+
+def context_size_int(value: str) -> int:
+    """Parse a context size at or above the application's 512-token minimum."""
+    return int_at_least(value, 512)
