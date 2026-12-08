@@ -1026,3 +1026,7 @@ The Monitoring refresh status now announces an in-progress/successful refresh on
 ## Conversation history refresh ordering
 
 Conversation-history list refreshes now use a monotonically increasing request sequence. Only the newest response may replace the visible conversation list or report a refresh error, preventing slower overlapping requests from restoring stale history after a newer refresh has completed. A focused source regression test is authored; browser acceptance and the next collective test run remain pending.
+
+## Conversation refresh race protection
+
+Conversation-history list refreshes now reject stale overlapping responses and errors. The post-completion Edit/Regenerate metadata fetch also checks that the active conversation, chat-load sequence, and in-memory history snapshot still match before attaching persisted message IDs or adding actions to the transcript. Focused source regression coverage is authored; browser acceptance and the next collective test run remain pending.
