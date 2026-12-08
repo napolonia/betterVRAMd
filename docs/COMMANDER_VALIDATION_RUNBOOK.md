@@ -669,3 +669,15 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Command: `ctest --test-dir ~/llama.cpp/build-cuda --output-on-failure -R 'test-model-vmm-transaction$'`.
 - Result: **1/1 passed** in 0.02s (CTest total 0.04s).
 - No source or build changes were made. This adds transaction-level VMM regression evidence but does not validate allocator selection for ordinary temporary allocations; P5 remains partial.
+
+
+### Session 22 — Consolidated CUDA/model VMM CTest group
+
+- Device: Commander `HRamosPC`; test tree: `~/llama.cpp/build-cuda`.
+- Command: `ctest --test-dir ~/llama.cpp/build-cuda --output-on-failure -R 'test-cuda-vmm$|test-cuda-vmm-fault$|test-model-vmm-transaction$'`.
+- Result: **3/3 passed** in 0.79s total:
+  - `test-model-vmm-transaction`: passed.
+  - `test-cuda-vmm`: passed.
+  - `test-cuda-vmm-fault`: passed.
+- This is a consolidated rerun of the model transaction, CUDA VMM behavior and CUDA VMM fault tests against the existing build tree. No source or build changes were made.
+- Result: **PASS for the targeted VMM CTest group**. P5 remains partial because these tests do not instrument representative inference temporary allocations to prove their use of the legacy pool.
