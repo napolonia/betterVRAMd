@@ -99,8 +99,29 @@ function prepareChatContext(messages, options = {}) {
   };
 }
 
+function appendFailedTurn(messages, {answer = "", thinking = "", interruption = "failed"} = {}) {
+  const hasPartialAnswer = typeof answer === "string" && Boolean(answer.trim());
+  const previous = messages.map((item, index) => (
+    !hasPartialAnswer
+    && index === messages.length - 1
+    && item.role === "user"
+      ? {...item, incomplete: true}
+      : item
+  ));
+  return [
+    ...previous,
+    {
+      role: "assistant",
+      content: typeof answer === "string" ? answer : "",
+      ...(typeof thinking === "string" && thinking ? {thinking} : {}),
+      interruption,
+      ...(!hasPartialAnswer ? {incomplete: true} : {}),
+    },
+  ];
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { prepareChatContext };
+  module.exports = { prepareChatContext, appendFailedTurn };
 } else if (typeof window !== "undefined") {
-  window.betterVRAMdChatContext = { prepareChatContext };
+  window.betterVRAMdChatContext = { prepareChatContext, appendFailedTurn };
 }
