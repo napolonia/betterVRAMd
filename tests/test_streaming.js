@@ -76,7 +76,7 @@ test("consumeSSE cancels the reader as soon as DONE arrives", async () => {
   const encoder = new TextEncoder();
   const body = new ReadableStream({
     start(controller) {
-      controller.enqueue(encoder.encode("data: [DONE]\\n\\n"));
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
     },
     cancel() {
       cancelled = true;
@@ -93,9 +93,9 @@ test("consumeSSE cancels the reader as soon as DONE arrives", async () => {
 });
 
 test("consumeSSE preserves CRLF pairs split across stream chunks", async () => {
-  const first = 'data: {"choices":[{"delta":{"content":"split"}}]}\\r';
-  const second = '\\n\\r';
-  const third = '\\ndata: [DONE]\\r\\n\\r';
+  const first = 'data: {"choices":[{"delta":{"content":"split"}}]}\r';
+  const second = '\n\r';
+  const third = '\ndata: [DONE]\r\n\r';
   const tokens = [];
   await consumeSSE(responseFromChunks([first, second, third]), token => tokens.push(token));
   assert.deepEqual(tokens, ["split"]);
