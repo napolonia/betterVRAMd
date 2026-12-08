@@ -45,6 +45,7 @@
   let resourcesUpdatedAt = null;
   let resourceAvailability = {ram: false, vram: false};
   let modelActionInProgress = false;
+  let modelStateChangeInProgress = false;
   let chatContextSize = 2048;
   let requestPageLoading = false;
   const requestPageSize = 50;
@@ -2396,8 +2397,8 @@
   async function createBranchAndResubmit(operation, userMessage, editedText = null) {
     if (branchCreationInProgress) return;
     if (!activeConversationId || !userMessage?.messageId) return;
-    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress || modelActionInProgress) {
-      notice("Wait for the current chat, attachment, or model operation to finish before creating a branch.");
+    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress || modelStateChangeInProgress) {
+      notice("Wait for the current chat, attachment, or model lifecycle operation to finish before creating a branch.");
       return;
     }
     const operationLabel = operation === "edit" ? "edit this prompt" : "regenerate this response";
@@ -3274,6 +3275,7 @@
       "Attempt to stop the retained worker and release any remaining model mappings? Model registrations will be preserved."
     )) return;
     modelActionInProgress = true;
+    modelStateChangeInProgress = true;
     button.disabled = true;
     button.textContent = "Recovering…";
     let actionError = "";
@@ -3283,6 +3285,7 @@
       actionError = error;
     } finally {
       modelActionInProgress = false;
+      modelStateChangeInProgress = false;
       button.disabled = false;
       button.textContent = "Recover retained worker";
       await refresh();
@@ -3305,6 +3308,7 @@
     if (!name || modelActionInProgress) return;
     if (!window.confirm("Unload " + name + "? Its registration will be preserved, but the worker and model resources will be released.")) return;
     modelActionInProgress = true;
+    modelStateChangeInProgress = true;
     const button = byId("topbar-unload");
     button.disabled = true;
     button.textContent = "Unloading…";
@@ -3318,6 +3322,7 @@
       actionError = error;
     } finally {
       modelActionInProgress = false;
+      modelStateChangeInProgress = false;
       button.textContent = "Unload";
       await refresh();
       if (actionError) {
@@ -3502,6 +3507,8 @@
     }
     if (modelActionInProgress) return;
     const { action, name } = button.dataset;
+    const changesModelState = ["load", "unload", "remove", "projector"].includes(action);
+    if (changesModelState) modelStateChangeInProgress = true;
     modelActionInProgress = true;
     for (const control of byId("models-body").querySelectorAll("button[data-action]")) {
       control.disabled = true;
@@ -3616,6 +3623,7 @@
       }
     } finally {
       modelActionInProgress = false;
+      if (changesModelState) modelStateChangeInProgress = false;
       button.textContent = originalLabel;
       button.disabled = false;
       await refresh();
@@ -3699,8 +3707,8 @@
     event.preventDefault();
     const input = byId("chat-input");
     const message = input.value.trim();
-    if (modelActionInProgress) {
-      notice("Wait for the current model operation to finish before sending a chat message.");
+    if (modelStateChangeInProgress) {
+      notice("Wait for the current model load/unload operation to finish before sending a chat message.");
       return;
     }
     if (conversationLoadPending) {
