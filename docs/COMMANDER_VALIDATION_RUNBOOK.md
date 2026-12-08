@@ -492,7 +492,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 4. Read the latest dated Results log and continue at the first NOT RUN, BLOCKED or unresolved FAIL item.
 5. Never repeat a destructive test without checking whether it already ran and what state it left behind.
 6. Update this runbook after each session with results, evidence and fix commits.
-`.
+
 - Result: **2/2 passed** — `test-cuda-vmm` (4.02s) and `test-cuda-vmm-fault` (0.63s), total 4.72s.
 - Relevant live evidence: Session 8's betterVRAMd retained-worker run used the same `build-cuda/bin/llama-server` binary, loaded the model, completed inference, performed SLEEP with CUDA VMM weight unmap, woke the retained worker, reconstructed MTMD, completed inference and slept again. The current build cache confirms that run's binary was built with `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remained enabled (`GGML_CUDA_NO_VMM=OFF`).
 - Result: **PARTIAL PASS**. Exact build options and CUDA VMM component/fault tests are confirmed; live model-weight SLEEP/WAKE on that build passed in Session 8. This does not yet directly instrument ordinary temporary allocations to prove they use the legacy pool under representative inference workloads. Do not mark the entire P5 runtime objective complete.
@@ -505,29 +505,6 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Open questions:
 - Approved to proceed?:
 - Result: NOT RUN
-
-## 13. Final acceptance summary
-
-| Priority | Status | Evidence / fix commit | Remaining blockers |
-|---|---|---|---|
-| P0 — Chat completion safety | PARTIAL | Live reasoning, context-overflow recovery and SSE cancellation paths passed | Broader interrupted-turn/retry matrix |
-| P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
-| P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
-| P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
-| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; all 4 deterministic recovery/cleanup tests passed after test-only fixture correction | Measured-admission peak discrepancy remains; full lifecycle module has 4 unrelated stale fixture/assertion failures |
-| P5 — CUDA temporary pool | PARTIAL PASS | Build flags confirmed; `test-cuda-vmm`, `test-cuda-vmm-fault`, and `test-model-vmm-transaction` passed; live model-weight SLEEP/WAKE passed on same binary | No allocator-level proof that ordinary temporary allocations use the legacy pool |
-| P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
-| P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
-
-## 14. Resume instructions for a future chat
-
-1. Read this file first.
-2. Read docs/ROADMAP.md and docs/DEVELOPMENT_STATUS.md for scope and current evidence.
-3. Check latest branch head and local git status; do not assume the previous session's commit is current.
-4. Read the latest dated Results log and continue at the first NOT RUN, BLOCKED or unresolved FAIL item.
-5. Never repeat a destructive test without checking whether it already ran and what state it left behind.
-6. Update this runbook after each session with results, evidence and fix commits.
-
 
 ### Session 11 — P4 deterministic MTMD recovery tests (fixture-only correction)
 
