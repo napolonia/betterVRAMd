@@ -1379,3 +1379,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added a regression test that verifies chat without `-m` delegates model selection to the manager, preserving active-model-first and persisted-default-second behavior.
 - Added chat help assertions for `/file PATH`, `/image PATH`, and the implicit model selection order.
 - Tests remain unrun for collective validation. No model or GPU activity occurred.
+
+
+## 2026-12-08 — Non-interactive CLI model prefix resolution
+
+- Extended model-load name resolution so unique case-insensitive prefixes and exact names resolve to the canonical registered name in interactive, piped, and JSON invocations. Ambiguous prefixes still prompt only in an interactive terminal; JSON and redirected stdin remain prompt-free and pass the unresolved name through for a clear manager error.
+- Added regression coverage for unique prefixes in both JSON and non-TTY modes. Corrected the piped-chat output assertion to compare actual newline characters rather than literal backslash-n text.
+- No tests, builds, or model/GPU activity were performed; collective validation remains pending.
