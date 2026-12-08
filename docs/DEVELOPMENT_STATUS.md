@@ -973,3 +973,8 @@ The user's latest collective full Python regression run passed: **849 passed in 
 ## 2026-12-08 — Shell path completion edge cases
 
 Model-path completion now preserves tilde-prefixed home paths and recognizes positional GGUF paths after model-load options. Focused tests cover these cases and registration's optional projector argument; validation awaits the next collective test run.
+
+
+## CLI progress visibility and usage clarification
+
+Interactive model-load progress now stands out with a bold bright-cyan marker while retaining the single-line updating behavior. Redirected output stays plain; `--no-color`, `NO_COLOR`, and `TERM=dumb` disable styling. Root usage keeps argparse's correct `vramd [-h] <command> ...` ordering, while subcommand help is invoked after the command. Regression tests were added but have not yet been run.
