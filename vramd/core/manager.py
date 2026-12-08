@@ -1150,14 +1150,15 @@ class VRAMdManager:
             messages = kwargs.get("messages")
             thinking = kwargs.get("thinking")
             if messages is not None and thinking is not False:
-                max_tokens = kwargs.get("max_tokens", 512)
-                if max_tokens is None:
-                    max_tokens = 512
-                kwargs["reasoning_budget_tokens"] = calculate_reasoning_budget(
-                    max_tokens,
-                    self.config.reasoning_budget_tokens,
-                    self.config.reasoning_answer_reserve_tokens,
-                )
+                if kwargs.get("reasoning_budget_tokens") is None:
+                    max_tokens = kwargs.get("max_tokens", 512)
+                    if max_tokens is None:
+                        max_tokens = 512
+                    kwargs["reasoning_budget_tokens"] = calculate_reasoning_budget(
+                        max_tokens,
+                        self.config.reasoning_budget_tokens,
+                        self.config.reasoning_answer_reserve_tokens,
+                    )
             else:
                 kwargs["reasoning_budget_tokens"] = None
             request = self.scheduler.submit(
