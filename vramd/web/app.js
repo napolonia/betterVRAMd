@@ -3906,7 +3906,9 @@
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true
         || completion?.choices?.[0]?.message?.incomplete === true;
       if (incomplete) {
-        const incompleteNotice = "The model ended after Thinking without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry.";
+        const incompleteNotice = streamedThinking
+          ? "The model ended after Thinking without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry."
+          : "The model ended without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry.";
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(incompleteNotice);
         else assistantContent.textContent = incompleteNotice;
         if (thinkingContent && streamedThinking) {
