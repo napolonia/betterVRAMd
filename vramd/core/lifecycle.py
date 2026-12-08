@@ -431,6 +431,10 @@ class LifecycleController:
                     or getattr(worker_config, "context_size", None) != effective_context_size
                     or getattr(worker_config, "worker_max_parallel_requests", None)
                     != effective_parallel_requests
+                    or (
+                        threads is not None
+                        and getattr(worker_config, "threads", None) != threads
+                    )
                 ):
                     self._unload_model(name)
             options = {
