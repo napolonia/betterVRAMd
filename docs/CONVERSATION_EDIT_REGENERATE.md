@@ -114,13 +114,14 @@ Implemented:
 - Effective model and sampling/Thinking settings are persisted for both streamed browser chat and non-streamed/API queue turns. Pending branch settings can be updated until the first submission is claimed.
 - Atomic branch creation with fresh message IDs, no inherited scheduler request IDs, eligible-prefix filtering, source/action-bound idempotency, and a branch-scoped client message ID for safe streaming resubmission.
 - Managed images are integrity-verified and cloned into independent branch-owned files/records. Staged files are cleaned on transaction failure or duplicate idempotent retry.
-- POST /v1/conversations/{id}/branches supports Edit and Regenerate. The selected user message is copied with a branch-scoped client message ID and cloned attachments. The browser reuses that persisted message through the existing streaming endpoint, so it does not duplicate the prompt or re-upload its images. The optional prefix-only mode remains available to other clients.
+- POST /v1/conversations/{id}/branches supports Edit and Regenerate. The selected user message is copied with a branch-scoped client message ID and cloned attachments. The browser reuses that persisted message through the existing streaming endpoint, so it does not duplicate the prompt or re-upload its images. The optional prefix-only mode remains available to other clients. Regenerate explicitly rejects in-progress or unknown assistant outcomes while allowing persisted completed, failed, cancelled, incomplete and interrupted outcomes to be retried.
 - Browser Edit and Regenerate controls are available on persisted messages. Edit opens the composer with saved attachments preserved; the API merges only replacement text into trusted stored content, then clones images and retains immutable Library snapshots. Regenerate confirms, creates a branch and resubmits the original prompt. Both reuse the persisted branch prompt through the existing streaming endpoint. The source remains untouched, and history/toasts identify branch ancestry.
 - Legacy turns without saved generation settings explicitly use current defaults. An unsubmitted branch prompt is restored to the composer when its conversation is reopened.
 
 Remaining:
 - Execute Python and Node regression suites, including schema-v2 migration and staged-image cleanup, and inspect any failures.
 - Run browser acceptance for editing, regeneration, attachment preservation, failure recovery, keyboard operation, and switching only after successful branch creation.
+- Confirm the new terminal-outcome guard with the local API regression suite; no live model or GPU is needed.
 - Verify cleanup under forced filesystem/database failures and test restart persistence on the local application.
 
 Tests have been authored but not executed. No live model or GPU testing is required for this feature.
