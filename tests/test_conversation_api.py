@@ -340,9 +340,9 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
         "conversation_id": branch["id"],
         "client_message_id": branch_prompt["client_message_id"],
         "conversation_content": branch_prompt["content"],
-        "max_tokens": 512,
-        "temperature": 0.7,
-        "top_p": 0.95,
+        "max_tokens": 384,
+        "temperature": 0.0,
+        "top_p": 0.8,
     }
     request = urllib.request.Request(
         base + "/v1/chat/completions",
@@ -357,6 +357,12 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     assert [message["role"] for message in saved] == ["user", "assistant"]
     assert saved[0]["id"] == branch_prompt["id"]
     assert saved[0]["request_id"] == "200"
+    assert saved[0]["generation_options"] == {
+        "model": "test-model",
+        "max_tokens": 384,
+        "temperature": 0.0,
+        "top_p": 0.8,
+    }
     assert saved[1]["content"] == "persisted answer"
 
 
