@@ -968,3 +968,8 @@ The user's collective full Python regression run passed: **845 passed in 114.88s
 ## 2026-12-08 — CLI help audit checkpoint
 
 The user's latest collective full Python regression run passed: **849 passed in 112.46s**. Subsequent help-only changes clarify config persistence/value arguments, cache-clear scope, and run/chat model/token arguments. Focused regression tests for this new slice are committed but await the next collective run. Real-terminal acceptance remains outstanding.
+
+
+## 2026-12-08 — Shell path completion edge cases
+
+Model-path completion now preserves tilde-prefixed home paths and recognizes positional GGUF paths after model-load options. Focused tests cover these cases and registration's optional projector argument; validation awaits the next collective test run.
