@@ -1476,3 +1476,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The CLI now reports `cleared: true` and the post-clear cache status instead of rendering the manager's `None` return value as the command result.
 - Added plain-output and JSON regression cases for the success result and post-clear status.
 - Tests were not run; collective validation remains pending. No model or GPU activity occurred.
+
+## 2026-12-08 — Reconcile collective validation failures
+
+- The user's full Python run reported 826 passed and 15 failed. Traced the failures and separated stale assertions/fixtures from implementation defects.
+- Made `main()` return argparse's help/error exit code instead of leaking `SystemExit` to in-process callers; command-line exit semantics remain intact.
+- Tightened persisted conversation generation-option validation so temperature is finite and within the supported 0–2 range.
+- Updated stale regression expectations and fakes for the current conversation schema, non-TTY chat output, model selection, WebUI conversation restoration/progress wiring, lifecycle worker defaults, argparse terminal sizing, and shell invalid-command diagnostics.
+- No tests, builds, model loads, or GPU operations were run during this repair pass. The user will rerun the full suite as the next collective validation checkpoint.
