@@ -5,6 +5,12 @@ import sys
 from vramd.cli.execution import report_error, run_with_manager
 from vramd.cli.output import InferenceStream
 from vramd.inference.base import InferenceCancelledError
+from vramd.inference.documents import (
+    MAX_CHAT_DOCUMENTS,
+    MAX_CHAT_DOCUMENT_TEXT_BYTES,
+    DocumentInputError,
+    load_document,
+)
 from vramd.inference.media import (
     DEFAULT_MAX_IMAGES,
     DEFAULT_MAX_TOTAL_IMAGE_BYTES,
@@ -62,6 +68,7 @@ def register_commands(subparsers) -> None:
         epilog=(
             "Example:\n"
             "  vramd chat -m my-model\n"
+            "Inside chat, use /image PATH or /file PATH to attach local files.\n"
             "If -m is omitted, the active model is used, then the default model."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -149,6 +156,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         history: list[dict[str, object]] = []
         pending_images = []
+        pending_documents: list[dict[str, object]] = []
 
         quiet = getattr(args, "quiet", False)
         interactive = bool(getattr(sys.stdin, "isatty", lambda: False)())
@@ -160,8 +168,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             ) or "default model"
             print(
                 f"Chatting with {selected_model}. "
-                "Use /image PATH to attach an image, /clear to reset context, "
-                "or /exit to leave."
+                "Use /image PATH or /file PATH to attach media/documents, "
+                "/clear to reset context, or /exit to leave."
             )
 
         while True:
@@ -181,8 +189,9 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             if command == "/clear":
                 history.clear()
                 pending_images.clear()
+                pending_documents.clear()
                 if show_chat_ui:
-                    print("Conversation context and pending images cleared.")
+                    print("Conversation context and pending attachments cleared.")
                 continue
             if command.startswith("/image"):
                 try:
@@ -214,13 +223,47 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 except Exception as exc:
                     report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
+            if message.lower().startswith("/file"):
+                try:
+                    parsed = shlex.split(message)
+                    if len(parsed) != 2 or parsed[0].lower() != "/file":
+                        raise ValueError("Usage: /file PATH")
+                    if len(pending_documents) >= MAX_CHAT_DOCUMENTS:
+                        raise DocumentInputError(
+                            f"At most {MAX_CHAT_DOCUMENTS} documents may be attached to one turn."
+                        )
+                    document = load_document(parsed[1])
+                    combined_bytes = sum(
+                        int(item["content_text_size_bytes"]) for item in pending_documents
+                    ) + int(document["content_text_size_bytes"])
+                    if combined_bytes > MAX_CHAT_DOCUMENT_TEXT_BYTES:
+                        raise DocumentInputError(
+                            "Combined extracted document text exceeds the 128 KiB chat attachment limit."
+                        )
+                    pending_documents.append(document)
+                    if show_chat_ui:
+                        print("Attached document: " + str(document["filename"]))
+                except Exception as exc:
+                    report_error(exc, getattr(args, "debug", app.config.debug))
+                continue
 
-            user_content: object = message
+            user_text = message
+            if pending_documents:
+                document_blocks = [
+                    f"--- Attached document: {item['filename']} ---\\n"
+                    f"{item['content_text']}\\n"
+                    f"--- End attached document: {item['filename']} ---"
+                    for item in pending_documents
+                ]
+                user_text += "\\n\\n" + "\\n\\n".join(document_blocks)
+
+            user_content: object = user_text
             if pending_images:
-                parts = [{"type": "text", "text": message}]
+                parts = [{"type": "text", "text": user_text}]
                 parts.extend(image.to_message_part() for image in pending_images)
                 user_content = parts
-                pending_images.clear()
+            pending_images.clear()
+            pending_documents.clear()
             pending_messages = [*history, {"role": "user", "content": user_content}]
 
             stream = InferenceStream(content_title="Assistant", quiet=quiet)
