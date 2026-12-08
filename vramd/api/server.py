@@ -1167,7 +1167,6 @@ class BetterVRAMdAPI:
                     "/assets/markdown-renderer.js": "markdown-renderer.js",
                     "/assets/vendor/markdown-it.min.js": "vendor/markdown-it.min.js",
                     "/assets/vendor/purify.min.js": "vendor/purify.min.js",
-                    "/assets/vendor/overtype.min.js": "vendor/overtype.min.js",
                     "/assets/request-history.js": "request-history.js",
                     "/assets/chat-context.js": "chat-context.js",
                     "/assets/streaming.js": "streaming.js",
