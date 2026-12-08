@@ -274,7 +274,12 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
         estimated_vram_mb=100,
         feasible=True,
     )
-    lifecycle.config = SimpleNamespace(gpu_offload="auto")
+    lifecycle.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True, gpu_layers=4)
+    )
+    lifecycle._model_gpu_layers = {"example": 4}
+    lifecycle._model_gpu_policy = {"example": "auto"}
+    lifecycle.config = SimpleNamespace(gpu_offload="auto", threads=4)
     lifecycle.worker = worker
     lifecycle._active_model = "example"
     lifecycle._active_gpu_layers = 4
