@@ -455,6 +455,50 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Result: **PARTIAL / BLOCKED**. Two adjacent fail-closed cleanup assertions passed, but the MTMD failure-injection tests did not reach their target path. No hardware failure injection was attempted, no model was loaded, and no application code or config was changed.
 - Next: correct/validate the test fixture contract only with explicit implementation authorization, then rerun the two deterministic mocked failure tests. Separately, collect host and WSL GPU accounting using an approved Windows-side observation path before attributing Session 7's VRAM discrepancy.
 
+### Session 10 — P5 CUDA temporary-pool build/component checkpoint
+
+- Date: 2026-12-08.
+- Device: Commander `HRamosPC`; llama.cpp checkout `~/llama.cpp`, build directory `build-cuda`.
+- Build-cache verification:
+  - `GGML_CUDA:BOOL=ON`
+  - `GGML_CUDA_NO_POOL_VMM:BOOL=ON`
+  - `GGML_CUDA_NO_VMM:BOOL=OFF`
+  - `build-cuda/bin/llama-server` timestamp: 2026-12-08 10:08:08 UTC.
+- Component test command: `ctest --test-dir ~/llama.cpp/build-cuda --output-on-failure -R 'test-cuda-vmm$|test-cuda-vmm-fault
+- Date/time:
+- Decisions captured:
+- Open questions:
+- Approved to proceed?:
+- Result: NOT RUN
+
+## 13. Final acceptance summary
+
+| Priority | Status | Evidence / fix commit | Remaining blockers |
+|---|---|---|---|
+| P0 — Chat completion safety | PARTIAL | Live reasoning, context-overflow recovery and SSE cancellation paths passed | Broader interrupted-turn/retry matrix |
+| P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
+| P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
+| P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
+| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; 2 adjacent cleanup tests passed | MTMD failure-injection tests blocked by incomplete estimate fixtures; measured-admission peak discrepancy remains |
+| P5 — CUDA temporary pool | PARTIAL | `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`; 2 CUDA VMM component/fault tests pass; live model-weight SLEEP/WAKE passed on same binary | Direct allocator-level evidence for ordinary temporary allocations using legacy pool remains outstanding |
+| P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
+| P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
+
+## 14. Resume instructions for a future chat
+
+1. Read this file first.
+2. Read docs/ROADMAP.md and docs/DEVELOPMENT_STATUS.md for scope and current evidence.
+3. Check latest branch head and local git status; do not assume the previous session's commit is current.
+4. Read the latest dated Results log and continue at the first NOT RUN, BLOCKED or unresolved FAIL item.
+5. Never repeat a destructive test without checking whether it already ran and what state it left behind.
+6. Update this runbook after each session with results, evidence and fix commits.
+`.
+- Result: **2/2 passed** — `test-cuda-vmm` (4.02s) and `test-cuda-vmm-fault` (0.63s), total 4.72s.
+- Relevant live evidence: Session 8's betterVRAMd retained-worker run used the same `build-cuda/bin/llama-server` binary, loaded the model, completed inference, performed SLEEP with CUDA VMM weight unmap, woke the retained worker, reconstructed MTMD, completed inference and slept again. The current build cache confirms that run's binary was built with `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remained enabled (`GGML_CUDA_NO_VMM=OFF`).
+- Result: **PARTIAL PASS**. Exact build options and CUDA VMM component/fault tests are confirmed; live model-weight SLEEP/WAKE on that build passed in Session 8. This does not yet directly instrument ordinary temporary allocations to prove they use the legacy pool under representative inference workloads. Do not mark the entire P5 runtime objective complete.
+- No source/build changes were made. User's betterVRAMd config modification remains untouched. Final GPU state after this checkpoint was 51 MiB used / 3957 MiB free, 0% utilization, with no betterVRAMd or llama-server worker active.
+- Next: if further P5 acceptance is required, use a bounded inference workload with allocator-level evidence distinguishing temporary allocations from model-weight VMM; otherwise retain P5 as partial. Continue P4 recovery after the test-fixture contract is authorized for correction.
+
 ### Session 5 — Priority 6 design gate
 - Date/time:
 - Decisions captured:
