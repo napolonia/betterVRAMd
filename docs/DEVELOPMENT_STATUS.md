@@ -783,11 +783,11 @@ The first source implementation slice for Priority 0 has been added. **It has no
 Defaults of 256 reasoning tokens, 128 answer-reserve tokens, and an 8-token transition reserve are initial policy values, not model- or hardware-validated optima. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) for the implementation reference and acceptance plan.
 
 
-## Chat composer Markdown list continuation — implementation — 2026-12-08
+## Chat composer editing library evaluation — 2026-12-08
 
-- Added a small standalone browser helper for Markdown list continuation in the native chat textarea.
-- Enter after a non-empty ordered item increments its number; unordered items continue with the same marker and indentation. Enter on an empty list marker exits the list cleanly.
-- Shift+Enter remains a normal newline. Enter outside a recognized list item retains the existing submit behavior. IME composition is left untouched.
-- The helper is served as a local API asset, with no new dependency or runtime network requirement.
-- Added Node regression cases for ordered/unordered continuation, indentation, empty-list exit, ordinary text, cursor/selection guards, and large ordered-list numbers. Added an API asset-serving regression.
-- Tests and browser keyboard acceptance have not been run. No model or GPU operations were performed.
+- The attempted custom list-continuation helper was removed. It incorrectly intercepted Enter, which must submit the prompt.
+- The native textarea contract is restored: Enter submits; Shift+Enter inserts a newline; IME composition is respected.
+- Evaluated OverType 2.9.0 from its upstream repository. It is MIT-licensed and ships as a roughly 154 KB minified bundle. Its smartLists option can disable Enter interception, its handleSmartListContinuation() method can be called for Shift+Enter, and its indentation methods can support list nesting.
+- OverType injects inline style elements and style attributes at runtime. The current dashboard Content Security Policy sets style-src 'self', so a straightforward integration would be blocked. Do not relax this policy without an explicit security review/decision.
+- OverType was not retained or vendored. No dependency, asset, or runtime change remains from that evaluation. A CSP-compatible editor/library is still needed before implementing list continuation and Tab sub-bullets.
+- No tests, builds, or browser acceptance were run for this evaluation. No model or GPU operations were performed.
