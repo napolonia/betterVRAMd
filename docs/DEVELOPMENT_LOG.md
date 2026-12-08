@@ -1288,3 +1288,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Branch API validation now carries server-validated user-message content into the atomic database copy. This materializes snapshots for legacy Library references that predate snapshot persistence without mutating the source conversation.
 - Added an early idempotency lookup before source attachment/Library validation or image staging. A retry now returns the existing branch even if the original attachment or Library source has since been removed; the transactional duplicate check remains as the race-safe fallback.
 - Added regression coverage for legacy Library snapshot preservation, unchanged source content, and retries after deleting the original Library file.
+
+
+## 2026-12-08 — Complete pending-branch recovery and failure-path coverage
+
+- Reopening a branch whose selected prompt has not yet been submitted now restores that saved prompt, cloned attachments, and generation settings into the composer. The target prompt is removed only from the in-memory context before resubmission; its saved bubble remains visible, and the API reuses its branch-scoped client message ID.
+- Generation settings can be changed while a branch prompt is still unsubmitted. The API updates only that generated branch prompt's settings before its first claim; ordinary message idempotency remains strict, and settings become immutable once claimed.
+- Added explicit schema-v2 migration coverage and a failure-path API test proving staged image clones are removed when branch validation fails.
+- Added source-conversation identity to branch notices and guarded against duplicate branch actions or switching chats during branch creation. JavaScript source syntax was checked; Python/Node suites and browser acceptance remain unexecuted.
