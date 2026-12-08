@@ -9,11 +9,16 @@ from vramd.cli.main import create_parser
 class CacheManager:
     config = SimpleNamespace(debug=False)
 
+    def __init__(self):
+        self.cleared = False
+
     def get_cache_status(self):
+        if self.cleared:
+            return {"cached_models": 0, "used_mb": 0}
         return {"cached_models": 2, "used_mb": 512}
 
     def clear_cache(self):
-        return None
+        self.cleared = True
 
 
 def test_cache_status_uses_shared_ascii_output(capsys):
@@ -45,19 +50,12 @@ def test_cache_clear_reports_success_and_remaining_cache_status(capsys):
     assert handle_clear(args, CacheManager()) == 0
     assert json.loads(capsys.readouterr().out) == {
         "cleared": True,
-        "cache": {"cached_models": 2, "used_mb": 512},
+        "cache": {"cached_models": 0, "used_mb": 0},
     }
 
 
 def test_cache_clear_calls_manager_and_reports_plain_result(capsys):
-    class ClearingManager(CacheManager):
-        def __init__(self):
-            self.cleared = False
-
-        def clear_cache(self):
-            self.cleared = True
-
-    manager = ClearingManager()
+    manager = CacheManager()
     args = create_parser().parse_args(["cache", "clear"])
 
     assert handle_clear(args, manager) == 0
