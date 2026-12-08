@@ -253,3 +253,8 @@ A persistent CLI shell passed basic TTY command dispatch for `help`, `version`, 
 ### 2026-12-08 — CLI Tab/history acceptance attempt (Commander Session 15)
 
 Commander could not forward raw Tab or Up-arrow key events; its interactive input submitted each payload as a complete command line. The resulting invalid-command responses do not establish an application defect. Tab completion/history remain unvalidated and require a real terminal interaction path. See Session 15 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — CLI help entry points and compile check (Commander Session 16)
+
+Root and all ten command-group `--help` entry points returned successfully, and Python `compileall` passed. This verifies parser/help execution and syntax compilation, not detailed help-text correctness. Interactive Tab/history still require a raw-key terminal path. See Session 16 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
