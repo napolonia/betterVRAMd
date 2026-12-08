@@ -567,3 +567,19 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - The frontend package has no aggregate test script; the explicit Node test-file glob above ran all six `tests/test_*` JS/MJS test files present under `tests/`.
 - No source, test, config, or build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
 - Result: **PASS** for the current Node regression suite. This does not constitute full browser/WebUI acceptance.
+
+
+### Session 14 — P3 interactive CLI smoke acceptance
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `1846dc477231a4f6bc9e054a9c8cb3622f3f053f`.
+- Started persistent shell with `.venv/bin/python -m vramd shell --debug`.
+- Interactive commands exercised: `help`, `version`, `status`, `model list`, `resource budget`, and `exit`.
+- Results:
+  - `help` displayed the interactive usage form `vramd> <command> ...` and the available command groups.
+  - `version` returned `0.1.0`.
+  - `status` reported running manager, both monitors active, 2 registered models, the expected Qwen2.5 coder default, no active model, no worker, unloaded model state, zero retained models, empty queue counters, and no last error.
+  - `model list` displayed both registered models and sizes; default designation was correct.
+  - `resource budget` returned live RAM/VRAM values and the configured 512 MiB runtime reserves; GPU placement was allowed.
+  - `exit` closed the shell process cleanly.
+- No model was loaded, no inference was sent, and no source/config/build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
+- Result: **PASS for basic interactive TTY command dispatch and clean exit**. This does not yet cover Tab completion/history, command cancellation, redirection/piping inside the shell, or explicit shell load/unload workflows.
