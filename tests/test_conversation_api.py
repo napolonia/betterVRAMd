@@ -1009,6 +1009,12 @@ def test_streamed_conversation_turn_persists_user_request_and_assistant_outcome(
     assert [message["role"] for message in saved] == ["user", "assistant"]
     assert saved[0]["content"] == "Hello"
     assert saved[0]["request_id"] == "200"
+    assert saved[0]["generation_options"] == {
+        "model": "test-model",
+        "max_tokens": 512,
+        "temperature": 0.7,
+        "top_p": 0.95,
+    }
     assert saved[1]["content"] == "persisted answer"
     assert saved[1]["request_id"] == "200"
 
