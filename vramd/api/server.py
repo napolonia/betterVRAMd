@@ -36,6 +36,7 @@ from vramd.db import (
     AttachmentStoreError,
     ConversationDatabaseError,
     ConversationNotFoundError,
+    ConversationOperationConflictError,
     LibraryFileNotFoundError,
     LibraryStoreError,
     MAX_LIBRARY_FILE_BYTES,
@@ -1823,13 +1824,36 @@ class BetterVRAMdAPI:
                         "include_target_message", "generation_options",
                     }:
                         raise ApiRequestError(400, "Branch request contains unsupported fields.")
+                    try:
+                        fingerprint_payload = {
+                            "source_conversation_id": conversation_id,
+                            "source_message_id": source_message_id,
+                            "operation": operation,
+                            "replacement_text": replacement_text,
+                            "include_target_message": include_target_message,
+                            "generation_options": generation_options_override,
+                        }
+                        request_fingerprint = hashlib.sha256(
+                            json.dumps(
+                                fingerprint_payload,
+                                ensure_ascii=False,
+                                sort_keys=True,
+                                separators=(",", ":"),
+                                allow_nan=False,
+                            ).encode("utf-8")
+                        ).hexdigest()
+                    except (TypeError, ValueError) as exc:
+                        raise ApiRequestError(
+                            400, "Branch request contains invalid JSON values."
+                        ) from exc
 
                     database = owner.manager.conversation_database
                     attachment_store = owner.manager.attachment_store
                     staged = []
                     try:
                         existing_branch = database.get_conversation_branch_by_operation(
-                            operation_id, conversation_id, source_message_id, operation
+                            operation_id, conversation_id, source_message_id, operation,
+                            request_fingerprint,
                         )
                         if existing_branch is not None:
                             return {"data": existing_branch}
@@ -1919,6 +1943,7 @@ class BetterVRAMdAPI:
                             include_target_message=include_target_message,
                             generation_options_override=generation_options_override,
                             content_overrides=content_overrides,
+                            request_fingerprint=request_fingerprint,
                         )
                         if branch.get("duplicate"):
                             attachment_store.discard_staged_clones(staged)
@@ -1929,6 +1954,9 @@ class BetterVRAMdAPI:
                     except ConversationNotFoundError as exc:
                         attachment_store.discard_staged_clones(staged)
                         raise ApiRequestError(404, str(exc)) from exc
+                    except ConversationOperationConflictError as exc:
+                        attachment_store.discard_staged_clones(staged)
+                        raise ApiRequestError(409, str(exc)) from exc
                     except (ValueError, TypeError) as exc:
                         attachment_store.discard_staged_clones(staged)
                         raise ApiRequestError(400, str(exc)) from exc
