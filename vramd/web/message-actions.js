@@ -46,20 +46,6 @@
       .join("\n");
   }
 
-  function buildEditedPersistedContent(savedContent, editedText) {
-    if (typeof savedContent === "string") return editedText;
-    if (!Array.isArray(savedContent)) return editedText;
-    const parts = savedContent.map((part) => ({...part}));
-    const textIndex = parts.findIndex((part) => part?.type === "text");
-    if (textIndex >= 0) {
-      if (editedText) parts[textIndex] = {...parts[textIndex], text: editedText};
-      else parts.splice(textIndex, 1);
-    } else if (editedText) {
-      parts.unshift({type: "text", text: editedText});
-    }
-    return parts;
-  }
-
   function createCopyButton(getText, callbacks = {}) {
     const button = document.createElement("button");
     button.type = "button";
@@ -95,6 +81,5 @@
     createCopyButton,
     messageCopyText,
     messageTextForComposer,
-    buildEditedPersistedContent,
   };
 })();
