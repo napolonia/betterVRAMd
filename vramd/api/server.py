@@ -2371,7 +2371,7 @@ class BetterVRAMdAPI:
                     choice["message"] = {"role": "assistant", "content": result.text}
                     if result.reasoning_text:
                         choice["message"]["reasoning_content"] = result.reasoning_text
-                    if _is_incomplete_reasoning_result(result):
+                    if _is_incomplete_chat_result(result):
                         choice["message"]["incomplete"] = True
                         choice["message"]["incomplete_reason"] = "no_final_answer"
                 else:
@@ -2761,7 +2761,7 @@ class BetterVRAMdAPI:
         reasoning_text = (
             getattr(result, "reasoning_text", "") if result is not None else ""
         )
-        if status == "completed" and _is_incomplete_reasoning_result(result):
+        if status == "completed" and _is_incomplete_chat_result(result):
             status = "incomplete"
             error = "Generation ended before a final answer was produced."
         if status == "completed":
@@ -2851,8 +2851,10 @@ class BetterVRAMdAPI:
             result = getattr(request, "result", None)
             result_text = getattr(result, "text", "") if result is not None else ""
             reasoning_text = getattr(result, "reasoning_text", "") if result is not None else ""
-            if status == "completed" and _is_incomplete_reasoning_result(result):
+            error = getattr(request, "error", None)
+            if status == "completed" and _is_incomplete_chat_result(result):
                 status = "incomplete"
+                error = "Generation ended before a final answer was produced."
             if status == "completed":
                 content = (
                     {"text": result_text, "reasoning_content": reasoning_text}
@@ -2861,7 +2863,7 @@ class BetterVRAMdAPI:
             else:
                 content = {
                     "status": status,
-                    "error": getattr(request, "error", None),
+                    "error": error,
                     "partial_text": result_text,
                     "reasoning_content": reasoning_text,
                 }
