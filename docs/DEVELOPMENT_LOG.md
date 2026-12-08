@@ -1349,3 +1349,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The management shell and interactive chat now detect non-TTY stdin and omit interactive banners, prompts, and chat-only notices, keeping piped command output free of UI decoration. Interactive TTY behavior is unchanged.
 - Added regression coverage for strict JSON rejection, complete redirected table values, and non-TTY shell output. Existing lifecycle reporter tests continue to cover plain redirected lines versus concise TTY updates.
 - Tests and builds have not been run, as requested. This implementation slice is committed remotely and queued for collective validation. No model was loaded, no inference was run, and no GPU activity occurred.
+
+
+## 2026-12-08 — Local document attachments in Chat
+
+- Added an **Add files** control to the chat composer alongside the existing image picker and Attach from Library workflow.
+- The local picker accepts TXT, Markdown (.md/.markdown), and PDF files. Selected files are saved through the existing Library upload API and attached to the current message immediately; this makes the retention behavior explicit rather than creating temporary, untracked uploads.
+- Text files are read back from managed Library storage and checked against the stored byte size and SHA-256 metadata. PDFs use the existing explicit pypdf extraction endpoint and verify the extracted text digest before entering the prompt.
+- The existing limits remain in force: up to four documents, 128 KiB combined extracted text, 10 MiB per source file, and the existing 100-page PDF limit. Scanned/image-only PDFs remain unsupported without OCR.
+- Local files become durable Library references in conversation history, so saved-conversation restoration, edit/regenerate branching, and follow-up turns reuse the existing snapshot path. Partial upload failures preserve already prepared attachments and report that uploaded files may remain in the Library.
+- Added a focused dashboard source regression test. Tests, JavaScript checks, builds, and browser acceptance have not been run; this slice is queued for collective validation. No model or GPU activity occurred.
