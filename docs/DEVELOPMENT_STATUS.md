@@ -1195,3 +1195,10 @@ The existing `~/llama.cpp/build-cuda` test tree passed all three targeted VMM te
 ## 2026-12-08 — Explicit full-GPU placement rejection (Commander Session 23)
 
 An estimate-only load request for Qwen3.5 4B with explicit `--gpu max` was rejected before allocation: llama.cpp measured **543.00/3584.00 MiB RAM** and **4059.00/3462.09 MiB VRAM**, exit code 1. Follow-up status confirmed no worker, active model, retained model or last error. This validates fail-closed explicit placement preflight. It does not resolve the automatic 24/33 live MTMD peak discrepancy from Session 7. No source/test/config/build changes occurred. See Session 23 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — P4 automatic measured-admission repeatability (Commander Session 24)
+
+The Qwen3.5 4B + BF16 mmproj automatic load completed and reported worker ready; no inference was sent. Pre-load allocatable VRAM was 3444.73 MiB. A 408-record `nvidia-smi` sampler spanning 67.157 seconds observed a maximum 3133 MiB used / minimum 875 MiB free. After readiness, betterVRAMd reported 3221.6 MiB used / 874.4 MiB free, with 362.4 MiB remaining above the 512 MiB reserve. This steady usage was 216.4 MiB below the 3438 MiB no-allocation estimate. The model unloaded with `Resources Released: Yes`; GPU usage returned to 51 MiB used / 3957 MiB free, the shell exited, and no llama-server remained.
+
+This repeat did not reproduce Session 7's 3771.92 MiB device-wide peak, but it does not explain that earlier observation or establish host-versus-WSL attribution. betterVRAMd and `nvidia-smi` used-memory counters differed by about 88.6 MiB at the post-ready point while free-memory readings were nearly identical. P4 measured admission remains partial pending reconciliation of the earlier peak and telemetry sources. No source/test/config/build files changed; the user's config modification was preserved. See Session 24 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
