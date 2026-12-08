@@ -2,7 +2,7 @@
 
 - Added copyable `vramd run "..."` examples to make the required positional prompt and shell quoting explicit; documented image input alongside it.
 - Added common `model load` and `resource estimate` examples, including the no-load `--estimate` path.
-- Clarified that implicit run/chat model selection uses the active model first and the configured default model otherwise.
+- Clarified that implicit run/chat model selection uses the active model first and the configured default model otherwise; corrected the interactive chat banner to display the same resolved model as inference.
 - Added parser-help regression coverage. Tests and CLI runtime smoke checks have not been run.
 
 ## 2026-12-08 — Show per-card RAM/VRAM telemetry freshness
