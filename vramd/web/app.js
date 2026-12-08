@@ -2886,11 +2886,6 @@
         input.value = "";
         return;
       }
-      if (file.type && file.type.toLowerCase() !== mimeType) {
-        notice(file.name + " does not match its supported file type.");
-        input.value = "";
-        return;
-      }
       uploads.push({file, mimeType});
     }
     if (pendingLibraryDocs.length + uploads.length > MAX_CHAT_LIBRARY_DOCUMENTS) {
@@ -2963,7 +2958,11 @@
         ? additions.length + " file(s) added to this message and saved to the Library."
         : "");
     } catch (error) {
-      notice("Could not add file to chat: " + formatError(error));
+      if (additions.length) {
+        pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
+        renderPendingImages();
+      }
+      notice("Could not add every selected file to chat: " + formatError(error));
       byId("chat-file-note").textContent = "Some uploaded files may already be saved in the Library.";
       void refreshLibrary();
     } finally {
