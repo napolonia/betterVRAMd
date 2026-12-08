@@ -621,3 +621,16 @@ Append a dated entry after each test block. Keep concise summaries here and deta
   - Both manager-backed read-only commands started and stopped their manager cleanly.
 - No model load or inference was performed. No source, test, config, or build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
 - Result: **PASS for config validation and read-only model/resource JSON output**.
+
+
+### Session 18 — P3 read-only queue/cache JSON acceptance
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `1dca45df44e0e3092a93cccc103f18a7dbac0e8d`.
+- Commands: `.venv/bin/python -m vramd queue status --json`, `queue list --json`, and `cache status --json`.
+- Results:
+  - Queue status returned valid JSON with scheduler enabled and all lifecycle counters at zero.
+  - Queue list returned an empty JSON array.
+  - Cache status returned valid JSON with zero cached models and an empty model list.
+  - Each manager-backed read-only command started and stopped the manager cleanly.
+- No queue cancellation, cache clearing, model loading, or inference was performed. No source/test/config/build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
+- Result: **PASS for read-only queue/cache JSON status and list paths**.
