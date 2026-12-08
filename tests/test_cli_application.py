@@ -119,3 +119,57 @@ def test_model_management_help_identifies_model_arguments_and_unload_scope(capsy
         output = " ".join(capsys.readouterr().out.split())
         assert "MODEL" in output
         assert phrase in output
+
+
+def test_config_help_explains_persistence_and_value_arguments(capsys):
+    from vramd.cli.main import main
+
+    assert main(["config", "set", "--help"]) == 0
+    set_help = " ".join(capsys.readouterr().out.split())
+    assert "SETTING" in set_help
+    assert "VALUE" in set_help
+    assert "JSON values" in set_help
+    assert "--persist" in set_help
+
+    assert main(["config", "save", "--help"]) == 0
+    save_help = " ".join(capsys.readouterr().out.split())
+    assert "SETTING" in save_help
+    assert "current configuration field names to save" in save_help
+
+    assert main(["config", "reset", "--help"]) == 0
+    reset_help = " ".join(capsys.readouterr().out.split())
+    assert "SETTING" in reset_help
+    assert "base TOML values apply after restart" in reset_help
+
+    assert main(["config", "validate", "--help"]) == 0
+    validate_help = " ".join(capsys.readouterr().out.split())
+    assert "PATH" in validate_help
+    assert "instead of the active application configuration" in validate_help
+
+
+def test_cache_clear_help_explains_what_it_does_not_change(capsys):
+    from vramd.cli.main import main
+
+    assert main(["cache", "clear", "--help"]) == 0
+    output = " ".join(capsys.readouterr().out.split())
+    assert "cached model mappings from RAM" in output
+    assert "does not unload an active inference worker" in output
+    assert "unregister a model" in output
+
+
+def test_run_and_chat_help_label_model_and_token_arguments(capsys):
+    from vramd.cli.main import main
+
+    assert main(["run", "--help"]) == 0
+    run_help = " ".join(capsys.readouterr().out.split())
+    assert "MODEL" in run_help
+    assert "TOKENS" in run_help
+    assert "configured default" in run_help
+
+    assert main(["chat", "--help"]) == 0
+    chat_help = " ".join(capsys.readouterr().out.split())
+    assert "MODEL" in chat_help
+    assert "TOKENS" in chat_help
+    assert "default: 512" in chat_help
+    assert "/image PATH" in chat_help
+    assert "/file PATH" in chat_help
