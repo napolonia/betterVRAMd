@@ -321,8 +321,10 @@ The authenticated API exposes:
 - `POST /v1/conversations/{conversation_id}/branches` to create a
   non-destructive Edit or Regenerate branch. The JSON body requires
   `operation` (`edit` or `regenerate`), `message_id`, and a client-generated
-  `operation_id`. Edit also requires replacement `content`; Regenerate must
-  omit it and is accepted only after the selected user turn has a persisted
+  `operation_id`. Edit also requires replacement prompt-text `content`; the
+  server merges it into the saved message so trusted image references and
+  immutable Library snapshots are retained. Regenerate must omit it and is
+  accepted only after the selected user turn has a persisted
   terminal assistant outcome. The response contains the new conversation,
   including its `parent_conversation_id` and `forked_from_message_id`.
   Repeating the same operation ID for the same action returns the existing
