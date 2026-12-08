@@ -136,7 +136,7 @@ During implementation, add focused regression coverage and keep documentation ac
 
 ### 2026-12-08 validation follow-up
 
-The user's collective Python run reported 826 passed and 15 failed. Implementation fixes and stale test-fixture/assertion updates have been committed for the identified failures. The full suite must be rerun before Priority 3 CLI acceptance can be considered complete; no additional tests, builds, model loads, or GPU operations were run during the repair pass.
+The user's collective Python run reported 826 passed and 15 failed. Implementation fixes and stale test-fixture/assertion updates have been committed for the identified failures. The user's next collective full Python regression run passed: **845 passed in 114.88s**. This closes the current Python-suite validation loop. Remaining Priority 3 work is terminal acceptance of interactive TTY behavior, shell completion/history in a real terminal, help/error guidance review, and piping/redirection checks. No builds, model loads, inference, or GPU operations were performed during this repair pass.
 
 ## 2026-12-08 — Final two validation fixture corrections
 
