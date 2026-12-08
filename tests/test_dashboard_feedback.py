@@ -813,3 +813,13 @@ def test_monitoring_auto_refresh_does_not_reannounce_success_every_poll():
     assert 'refreshStatus.textContent = "Refreshing monitoring and operational data…";' in app
     assert 'byId("monitoring-refresh").addEventListener("click", () => refresh(false, true));' in app
     assert "if (freshness.textContent !== message) freshness.textContent = message;" in app
+
+def test_conversation_history_refresh_ignores_stale_responses():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "let conversationHistoryLoadSequence = 0;" in app
+    assert "const loadSequence = ++conversationHistoryLoadSequence;" in app
+    assert "if (loadSequence !== conversationHistoryLoadSequence) return;" in app
+    assert app.count("if (loadSequence !== conversationHistoryLoadSequence) return;") == 2
