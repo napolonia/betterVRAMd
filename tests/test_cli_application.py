@@ -84,7 +84,7 @@ def test_resource_estimate_and_queue_cancel_help_identify_arguments(capsys):
     assert main(["resource", "estimate", "--help"]) == 0
     estimate_help = capsys.readouterr().out
     assert "MODEL" in estimate_help
-    assert "Registered model name or GGUF file path" in estimate_help
+    assert "Name of a registered model to estimate" in estimate_help
 
     assert main(["queue", "cancel", "--help"]) == 0
     cancel_help = capsys.readouterr().out
