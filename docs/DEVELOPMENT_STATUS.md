@@ -1022,3 +1022,7 @@ The Monitoring refresh status now announces an in-progress/successful refresh on
 
 - Monitoring request details now identify completed chat results with no final answer text as incomplete even when the model emitted no Thinking/reasoning text. The existing reasoning-only wording remains for results that contain Thinking but no answer.
 - Added source regression coverage for both diagnostic messages. No tests or browser checks were run; this change is queued for collective validation.
+
+## Conversation history refresh ordering
+
+Conversation-history list refreshes now use a monotonically increasing request sequence. Only the newest response may replace the visible conversation list or report a refresh error, preventing slower overlapping requests from restoring stale history after a newer refresh has completed. A focused source regression test is authored; browser acceptance and the next collective test run remain pending.
