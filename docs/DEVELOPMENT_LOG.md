@@ -1274,3 +1274,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The browser now loads the complete branch, removes only the target prompt from its in-memory context (the rendered saved prompt remains visible), and submits the existing persisted message through the established streaming endpoint using its client message ID. The API claims that message instead of appending a duplicate.
 - This preserves the branch's cloned managed-image references and trusted Library snapshots. It also avoids re-uploading images or sending server-managed Library snapshots as client-authored content.
 - Added a database regression test for branch submission identity and generation-setting overrides. Tests and browser acceptance remain unexecuted.
+
+
+## 2026-12-08 — Keep Edit payloads text-only and preserve trusted snapshots server-side
+
+- Changed Edit API payloads to carry only replacement prompt text. The server merges that text into the saved source content, retaining the original managed-image references and Library snapshots before cloning the branch.
+- This avoids trusting client-supplied PDF extraction snapshots and avoids sending server-managed Library snapshots back as client-authored content. The branch stream path then reuses the saved target message and its trusted content.
+- Added regression coverage for text replacement preserving PDF snapshot metadata and image references, and changed the HTTP image-branch test to exercise Edit cloning.
