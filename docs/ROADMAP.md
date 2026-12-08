@@ -110,10 +110,10 @@ No model-initiated tool execution or automatic permission grants should be added
 
 ## Priority 7 — Library document capabilities
 
-The Library stores and manages TXT, Markdown, and PDF files. Explicit chat attachment supports bounded TXT/Markdown text and text-based PDF extraction, with verified durable snapshots in conversation history. PDF extraction is opt-in per attachment and uses the optional pypdf dependency, a 10 MiB source cap, 100-page limit and 128 KiB extracted-text cap. The parser is in-process and does not provide hard CPU/memory isolation.
+The Library stores and manages TXT, Markdown, and PDF files. The chat composer now has a local **Add files** picker alongside image attachment and Attach from Library. Selected TXT/Markdown/PDF files are saved into the Library and attached immediately; text-based PDFs use the existing bounded extraction path. Attachments retain verified durable snapshots in conversation history. The local picker supports up to 4 documents and 128 KiB of extracted text combined, with a 10 MiB source-file cap. PDF extraction is opt-in per attachment and uses the optional pypdf dependency, a 10 MiB source cap, 100-page limit and 128 KiB extracted-text cap. The parser is in-process and does not provide hard CPU/memory isolation.
 
 1. Real pypdf parsing plus encrypted/malformed rejection and the 237-test PDF/conversation/API regression group passed on 2026-12-07. Complete browser acceptance for page/text limits, scanned-file feedback, API snapshots and follow-up after source deletion.
-2. Browser-accept PDF selection, extraction feedback, text-budget accounting, and saved conversation restoration.
+2. Browser-accept the new local Add files flow, PDF selection/extraction feedback, text-budget accounting, saved conversation restoration, and confirmation that local uploads are also retained in the Library.
 3. If stronger protection against hostile PDFs is required, isolate parsing in a resource-limited subprocess before broadening exposure.
 4. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
 5. Preserve provenance, source identity, integrity metadata, and bounded context when retrieval is eventually introduced.
