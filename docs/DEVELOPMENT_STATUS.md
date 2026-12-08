@@ -1016,3 +1016,9 @@ The Monitoring refresh status now announces an in-progress/successful refresh on
 - The llama.cpp backend already fails before generation when the system prompt plus latest user message cannot fit after older-turn trimming. The API previously flattened this into a generic inference failure.
 - Added a narrow classifier for that explicit backend error. Streaming and non-streaming Chat now return the distinct `context_overflow` code with actionable guidance, and persistent turn outcomes retain the same explanation. Generation that actually starts and ends without a final answer remains an incomplete turn instead.
 - Added API coverage for both response modes and persisted failure details, plus shared Chat error-guidance coverage. Tests and live model acceptance have not been run; collective validation remains pending.
+
+
+## 2026-12-08 — Show empty-answer outcomes in request diagnostics
+
+- Monitoring request details now identify completed chat results with no final answer text as incomplete even when the model emitted no Thinking/reasoning text. The existing reasoning-only wording remains for results that contain Thinking but no answer.
+- Added source regression coverage for both diagnostic messages. No tests or browser checks were run; this change is queued for collective validation.
