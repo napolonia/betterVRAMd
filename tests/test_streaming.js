@@ -131,6 +131,22 @@ test("shared API error formatter classifies HTTP, network, timeout, and malforme
   assert.equal(normalize(Object.assign(new Error("cancelled"), { name: "AbortError" })).name, "AbortError");
 });
 
+test("consumeSSE preserves the final incomplete-turn marker", async () => {
+  const response = responseFromChunks([
+    'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n',
+    'data: {"choices":[{"delta":{"incomplete":true,"incomplete_reason":"no_final_answer"},"finish_reason":"length"}]}\n\n',
+    'data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":12,"total_tokens":20}}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+  const completion = await consumeSSE(response, () => {});
+
+  assert.equal(completion.choices[0].delta.incomplete, true);
+  assert.equal(completion.choices[0].delta.incomplete_reason, "no_final_answer");
+  assert.equal(completion.choices[0].finish_reason, "length");
+  assert.equal(completion.usage.completion_tokens, 12);
+});
+
+
 test("consumeSSE preserves separate reasoning and answer deltas", async () => {
   const events = [];
   const tokens = [];
