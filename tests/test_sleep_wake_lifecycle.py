@@ -18,6 +18,7 @@ def controller():
     instance.registry = Mock()
     instance.registry.get.return_value = object()
     instance.cache = Mock()
+    instance.cache.list_cached.return_value = []
     instance.metadata_inspector = Mock()
     instance.layer_selector = Mock()
     instance.config = SimpleNamespace(
