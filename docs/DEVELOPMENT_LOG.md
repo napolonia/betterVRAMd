@@ -1603,3 +1603,8 @@ Monitoring request details now show the scheduler's effective Thinking budget, t
 
 
 The request diagnostic panel also explicitly labels a reasoning-only result as an incomplete outcome when the backend returned reasoning text but no final answer. This avoids presenting a scheduler-level completed transport as a user-facing completed answer. Regression coverage was extended; validation remains pending.
+
+
+## 2026-12-08 — Missing request token counts remain unavailable
+
+Corrected the Monitoring request usage line so a missing prompt or completion token count is displayed as unavailable independently of the other count. This avoids turning absent backend metadata into a false zero. Added focused regression coverage. No tests or browser checks were run; collective validation remains pending.
