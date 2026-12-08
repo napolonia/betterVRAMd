@@ -48,8 +48,12 @@ def _filesystem_candidates(current_token: str) -> list[str]:
     return candidates
 
 
-def _expects_model_register_path(completed_tokens: list[str]) -> bool:
-    """Identify the GGUF path and --mmproj path positions in model register."""
+def _expects_filesystem_path(completed_tokens: list[str]) -> bool:
+    """Identify supported model path positions in the shell command tree."""
+    if completed_tokens[:2] == ["model", "load"]:
+        # Load accepts either a registered model name or a GGUF path.
+        return len(completed_tokens) == 2
+
     if completed_tokens[:2] != ["model", "register"]:
         return False
     arguments = completed_tokens[2:]
@@ -85,7 +89,7 @@ def _completion_candidates(
             for action in active._actions
             for option in getattr(action, "option_strings", [])
         ]
-        if _expects_model_register_path(completed_tokens):
+        if _expects_filesystem_path(completed_tokens):
             candidates.extend(_filesystem_candidates(current_token))
     return candidates
 
