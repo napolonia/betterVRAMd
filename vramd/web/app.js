@@ -2378,7 +2378,6 @@
       "button[data-edit-message], button[data-regenerate-message]"
     );
     actionButtons.forEach((button) => { button.disabled = true; });
-    setBranchCreationControls(true);
     try {
       const result = await api(
         "/v1/conversations/" + encodeURIComponent(sourceConversationId) + "/branches",
