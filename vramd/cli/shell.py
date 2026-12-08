@@ -30,8 +30,12 @@ def _current_subparser(active_parser):
 def _filesystem_candidates(current_token: str) -> list[str]:
     """Return matching filesystem entries while preserving the typed path."""
     directory_text, name_prefix = os.path.split(current_token)
-    expanded_directory = os.path.expanduser(directory_text) if directory_text else "."
-    directory = Path(expanded_directory)
+    if directory_text == "~":
+        directory = Path.home()
+    elif directory_text.startswith("~/"):
+        directory = Path.home() / directory_text[2:]
+    else:
+        directory = Path(os.path.expanduser(directory_text)) if directory_text else Path(".")
     try:
         entries = sorted(directory.iterdir(), key=lambda item: item.name.casefold())
     except OSError:
