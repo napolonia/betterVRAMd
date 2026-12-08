@@ -6,6 +6,19 @@
 
 This campaign validates implemented priorities against the actual local application, browser, model runtime and CUDA hardware. Automated tests are necessary but do not replace interactive or hardware acceptance.
 
+### Mandatory one-session workflow
+
+**One Commander connection/session is one bounded test block. Do not chain multiple priority sessions together.** The purpose of this limit is to preserve test evidence and avoid exhausting the ChatGPT conversation before results have been written down.
+
+1. Before connecting, choose one objective with a clear scope and stopping point. A session may include the baseline checks strictly needed for that objective, but must not roll into another priority or unrelated test campaign.
+2. At the end of that objective, stop testing even if Commander is still connected and time remains. If an unexpected issue blocks the objective, record it and stop or perform only the minimum safe checks needed to characterize that issue.
+3. **Immediately update this runbook before starting another Commander session.** Record the date, branch/starting and ending commits, environment, exact commands/actions, PASS/FAIL/BLOCKED/NOT RUN outcomes, test counts, relevant output/logs, deviations, unresolved issues and the next safe step. Preserve failures and partial results; do not wait for a later session to document them.
+4. Commit the runbook update to GitHub. Verify that the commit and updated file are present on the project branch.
+5. Update `DEVELOPMENT_STATUS.md` and/or `ROADMAP.md` in the same handover when the evidence changes implementation status, priority acceptance, known risks or next steps. Keep claims limited to what was actually tested.
+6. Only after the documentation is committed should another test session be planned. A new chat must be able to resume from the runbook without relying on chat history or recollection.
+
+**This workflow is mandatory even when Commander remains available. Protecting and preserving completed test evidence takes priority over running more tests in the same session.** Never combine several priorities into one extended Commander session merely to make progress faster.
+
 - Work from the exact branch and commit recorded in the session log.
 - Mark every test group PASS, FAIL, BLOCKED or NOT RUN. Never silently skip a test.
 - On failure, capture the action/command, output, relevant logs and smallest reproducible sequence.
