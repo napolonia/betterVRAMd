@@ -554,51 +554,49 @@ class ConversationDatabase:
             connection.commit()
         return self._message(row)
 
-    @staticmethod
-    def _branch_message_is_complete(message: dict[str, Any]) -> bool:
-        content = message.get("content")
-        if isinstance(content, str):
-            return bool(content.strip())
-        if not isinstance(content, dict):
-            return False
-        if content.get("status") is not None:
-            return False
-        return bool(
-            str(content.get("text", "")).strip()
-            or str(content.get("reasoning_content", "")).strip()
-        )
-
     @classmethod
     def _eligible_branch_prefix(
         cls, messages: list[dict[str, Any]], target_index: int
     ) -> list[dict[str, Any]]:
-        """Keep setup messages and complete prior user/assistant exchanges."""
+        """Mirror the conversation API's existing history-recovery rules."""
         prefix = messages[:target_index]
         eligible: list[dict[str, Any]] = []
-        index = 0
-        while index < len(prefix):
-            message = prefix[index]
-            if message["role"] in {"system", "developer"}:
-                eligible.append(message)
-                index += 1
-                continue
-            if message["role"] != "user":
-                index += 1
-                continue
-            next_index = index + 1
-            while next_index < len(prefix) and prefix[next_index]["role"] not in {"user", "assistant"}:
-                next_index += 1
-            if next_index < len(prefix) and prefix[next_index]["role"] == "assistant":
-                assistant = prefix[next_index]
-                request_matches = (
-                    message["request_id"] is None
-                    or assistant["request_id"] == message["request_id"]
-                )
-                if request_matches and cls._branch_message_is_complete(assistant):
-                    eligible.extend((message, assistant))
-                    index = next_index + 1
+        for index, original in enumerate(prefix):
+            message = dict(original)
+            role = message["role"]
+            content = message["content"]
+            if role == "user" and index + 1 < len(prefix):
+                following = prefix[index + 1]
+                following_content = following["content"]
+                if following["role"] == "assistant" and isinstance(following_content, dict):
+                    outcome = following_content.get("status")
+                    partial_text = following_content.get("partial_text", "")
+                    unanswered = (
+                        outcome in {"incomplete", "interrupted"}
+                        or (
+                            outcome in {"failed", "cancelled"}
+                            and not (
+                                isinstance(partial_text, str)
+                                and partial_text.strip()
+                            )
+                        )
+                    )
+                    if unanswered:
+                        continue
+            if role == "assistant" and isinstance(content, dict):
+                outcome = content.get("status")
+                if outcome == "incomplete":
                     continue
-            index += 1
+                if outcome in {"failed", "cancelled", "interrupted"}:
+                    message["content"] = content.get("partial_text", "")
+                elif isinstance(content.get("text"), str):
+                    message["content"] = content["text"]
+            if role == "assistant" and not (
+                isinstance(message["content"], str)
+                and message["content"].strip()
+            ):
+                continue
+            eligible.append(message)
         return eligible
 
     @staticmethod
