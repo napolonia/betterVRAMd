@@ -438,6 +438,23 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Scope limits: this session validates the lifecycle on the current configured environment, not conservative admission budgeting. The Session 7 measured-admission discrepancy remains unresolved and P4 admission remains blocked. No MTMD reconstruction-failure injection, quarantine, cleanup-failure, full Python/Node suite, or source changes were performed.
 - Next testing objective: continue the P4 failure/recovery validation sequence as a separate bounded test. Do not mix failure injection into this successful lifecycle session.
 
+### Session 9 — P4 deterministic recovery-test checkpoint
+
+- Date: 2026-12-08.
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; local checkout was synchronized through Session 8 docs commit `e3d0f0f0ff483a8dc1ddbafc00d52ef31a1865bc` before this test. User's local `config/default.toml` changes remain preserved.
+- Test command:
+  ```bash
+  .venv/bin/python -m pytest -q \
+    tests/test_sleep_wake_lifecycle.py::test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker \
+    tests/test_sleep_wake_lifecycle.py::test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping \
+    tests/test_sleep_wake_lifecycle.py::test_worker_start_retains_quarantined_state_when_failed_cleanup_times_out \
+    tests/test_sleep_wake_lifecycle.py::test_lifecycle_shutdown_failure_preserves_active_mapping
+  ```
+- Result: **2 passed, 2 failed in 0.54s**. Startup cleanup-timeout quarantine retention passed; shutdown failure preserving active model mapping passed. Both MTMD WAKE failure-injection tests failed before reaching the injected backend WAKE failure: their mocked `select_model_configuration` returns `SimpleNamespace(feasible=True)`, but the lifecycle path reads `current_estimate.gpu_layers`, raising `AttributeError`. The two failure-injection scenarios therefore remain untested. This points to stale/incomplete test fixtures at the current call contract; it does not demonstrate a production MTMD recovery failure. No fixture or production code was changed.
+- GPU observation while idle after tests: WSL `nvidia-smi` reported GTX 1050, 4096 MiB total, 33 MiB used / 3975 MiB free, 0% utilization; `nvidia-smi --query-compute-apps` returned no compute-process rows. `/dev/dxg` exists. This WSL-side snapshot cannot identify Windows DWM/desktop allocations or split host and guest accounting. An attempted PowerShell invocation was rejected by Commander command policy and did not execute; no Windows-host VRAM measurement was obtained.
+- Result: **PARTIAL / BLOCKED**. Two adjacent fail-closed cleanup assertions passed, but the MTMD failure-injection tests did not reach their target path. No hardware failure injection was attempted, no model was loaded, and no application code or config was changed.
+- Next: correct/validate the test fixture contract only with explicit implementation authorization, then rerun the two deterministic mocked failure tests. Separately, collect host and WSL GPU accounting using an approved Windows-side observation path before attributing Session 7's VRAM discrepancy.
+
 ### Session 5 — Priority 6 design gate
 - Date/time:
 - Decisions captured:
@@ -453,7 +470,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 | P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
 | P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
 | P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
-| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 focused tests; live retained-worker SLEEP/WAKE with MTMD reconstruction and clean unload passed | Measured-admission peak discrepancy remains; MTMD failure/quarantine not injected |
+| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 estimator/admission tests; retained-worker SLEEP/WAKE passed; 2 adjacent cleanup tests passed | MTMD failure-injection tests blocked by incomplete estimate fixtures; measured-admission peak discrepancy remains |
 | P5 — CUDA temporary pool | NOT RUN | | Intended build flags not confirmed |
 | P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
 | P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
