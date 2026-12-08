@@ -911,7 +911,7 @@ def test_branch_creation_retries_reuse_idempotency_key_for_same_intent():
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
     branch_start = app.index("async function createBranchAndResubmit")
-    branch_end = app.index("\\n  function conversationTimestamp", branch_start)
+    branch_end = app.index("\n  function conversationTimestamp", branch_start)
     branch = app[branch_start:branch_end]
 
     assert "const operationFingerprint = JSON.stringify({" in branch
@@ -928,7 +928,7 @@ def test_branch_creation_failure_distinguishes_created_but_unopened_branch():
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
     branch_start = app.index("async function createBranchAndResubmit")
-    branch_end = app.index("\\n  function conversationTimestamp", branch_start)
+    branch_end = app.index("\n  function conversationTimestamp", branch_start)
     branch = app[branch_start:branch_end]
 
     assert "let createdBranch = null;" in branch
