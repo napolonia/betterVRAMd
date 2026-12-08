@@ -2852,6 +2852,10 @@
   }
 
   byId("conversation-history").addEventListener("click", async (event) => {
+    if (branchCreationInProgress) {
+      notice("Wait for the conversation branch operation to finish before managing conversation history.");
+      return;
+    }
     const open = event.target.closest("button[data-load-conversation]");
     const rename = event.target.closest("button[data-rename-conversation]");
     const remove = event.target.closest("button[data-delete-conversation]");
