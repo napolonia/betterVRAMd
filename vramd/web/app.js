@@ -2937,8 +2937,12 @@
         } else {
           const response = await fetchLibraryContent(metadata.id);
           contentText = await response.text();
-          if (new TextEncoder().encode(contentText).length !== Number(metadata.size_bytes)) {
-            throw new Error(file.name + " was saved to the Library, but its content changed during upload.");
+          const sourceBytes = new TextEncoder().encode(contentText);
+          if (
+            sourceBytes.length !== Number(metadata.size_bytes)
+            || await sha256Text(contentText) !== metadata.sha256
+          ) {
+            throw new Error(file.name + " was saved to the Library, but its content failed integrity verification.");
           }
         }
 
@@ -3749,7 +3753,9 @@
       }));
       const conversationId = branchTurn
         ? activeConversationId
-        : await ensureActiveConversation(message || "Image conversation");
+        : await ensureActiveConversation(
+          message || (pendingImages.length ? "Image conversation" : "File conversation")
+        );
       const clientMessageId = branchTurn
         ? branchTurn.message.clientMessageId
         : typeof crypto !== "undefined" && crypto.randomUUID
