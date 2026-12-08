@@ -875,3 +875,18 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
     assert guard < rename < api_mutation
     assert guard < remove < api_delete
     assert "Wait for the conversation branch operation to finish" in handler
+
+
+def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    start = app.index("  function resetCurrentChat() {")
+    end = app.index('\n  byId("clear-chat").addEventListener', start)
+    function = app[start:end]
+
+    guard = function.index("if (editingConversationMessage)")
+    refusal = function.index("Finish or cancel the current prompt edit")
+    reset = function.index("editingConversationMessage = null;")
+    assert guard < refusal < reset
+    assert "return false;" in function[guard:reset]
