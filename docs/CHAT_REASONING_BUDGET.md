@@ -23,7 +23,7 @@ Still outstanding:
 
 1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the inspected request-level reasoning-budget plumbing.
 2. Confirm whether each supported model template exposes the end tags needed by the sampler. A reasoning channel alone does not prove a forced transition is available.
-3. Display the effective reasoning cap and answer reserve clearly in Chat, including a truthful indication when a model/template cannot apply the transition.
+3. Chat now displays the effective cap calculated from the configured reasoning limit, the current `Max tokens` value, and the answer reserve. It warns that enforcement requires template reasoning end markers. A reliable per-model signal confirming whether the active template supplied those markers is still outstanding.
 4. Review the incomplete-turn UI and persistent conversation restore/follow-up paths, including failure and cancellation distinctions.
 5. Run the added regression tests and broader relevant suite in the user's designated test session. No tests, builds, model loads, or GPU validation were run during this source update.
 
