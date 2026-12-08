@@ -1795,16 +1795,30 @@ class BetterVRAMdAPI:
                                 if (
                                     following["role"] == "assistant"
                                     and isinstance(following_content, dict)
-                                    and following_content.get("status") == "incomplete"
                                 ):
-                                    # Keep the incomplete exchange visible in storage,
-                                    # but never feed its unanswered user prompt back
-                                    # into a later completion.
-                                    continue
+                                    outcome = following_content.get("status")
+                                    partial_text = following_content.get("partial_text", "")
+                                    unanswered = (
+                                        outcome in {"incomplete", "interrupted"}
+                                        or (
+                                            outcome in {"failed", "cancelled"}
+                                            and not (
+                                                isinstance(partial_text, str)
+                                                and partial_text.strip()
+                                            )
+                                        )
+                                    )
+                                    if unanswered:
+                                        # Keep the exchange visible in storage, but
+                                        # do not replay a prompt that has no assistant
+                                        # response into a later completion.
+                                        continue
                             if role == "assistant" and isinstance(saved_content, dict):
                                 if saved_content.get("status") == "incomplete":
                                     continue
-                                if saved_content.get("status") in {"failed", "cancelled"}:
+                                if saved_content.get("status") in {
+                                    "failed", "cancelled", "interrupted"
+                                }:
                                     saved_content = saved_content.get("partial_text", "")
                                 elif isinstance(saved_content.get("text"), str):
                                     saved_content = saved_content["text"]
