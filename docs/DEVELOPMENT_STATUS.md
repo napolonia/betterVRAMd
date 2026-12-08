@@ -1140,3 +1140,8 @@ The nine failures are:
 - Four lifecycle tests already identified in Session 11: missing `mmproj_path` or `threads` on fixtures, plus an outdated force-placement mock-call assertion.
 
 These are currently test-contract failures and do not by themselves establish production defects. The suite is not green; all nine remain open for separate test-only triage and, where needed, runtime reproduction. No fixtures were changed during this session. The focused deterministic MTMD recovery group remains green at 4/4 from Session 11. P4 overall remains blocked by the live measured-admission peak discrepancy. See Session 12 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — Full Node regression checkpoint (Commander Session 13)
+
+The full current Node regression set was run on `vmm-sleep-wake` using `node --test tests/test_*.js tests/test_*.mjs`: **43 passed, 0 failed, 0 skipped** in 1180.07 ms. Coverage includes chat-context trimming/incomplete-turn attachment behavior, composer keyboard and IME handling, Markdown rendering, message actions, request-history restoration, and SSE parsing/cancellation/framing/error handling. No source, test, config, or build files changed. The pre-existing local `config/default.toml` modification remains preserved. This closes the current Node regression checkpoint only; full browser/WebUI acceptance remains outstanding. See Session 13 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
