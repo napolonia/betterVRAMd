@@ -2222,7 +2222,7 @@
   }
 
   function beginEditingSavedMessage(messageId) {
-    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
+    if (branchCreationInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
       notice("Wait for the current chat operation to finish before editing a saved prompt.");
       return;
     }
@@ -2495,6 +2495,10 @@
   }
 
   async function loadSavedConversation(conversationId, allowEditSwitch = false) {
+    if (branchCreationInProgress && !allowEditSwitch) {
+      notice("Wait for the conversation branch operation to finish before switching chats.");
+      return;
+    }
     if (editingConversationMessage && !allowEditSwitch && conversationId !== activeConversationId) {
       notice("Finish or cancel the current prompt edit before changing conversations.");
       return;
@@ -3762,6 +3766,10 @@
   });
 
   function resetCurrentChat() {
+    if (branchCreationInProgress) {
+      notice("Wait for the conversation branch operation to finish before starting a new chat.");
+      return false;
+    }
     conversationLoadSequence += 1;
     conversationLoadPending = false;
     if (chatRequestInProgress) {
