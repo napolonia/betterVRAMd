@@ -1642,12 +1642,15 @@
       : failed
         ? "model-action-progress request-error"
         : "chat-progress model-action-progress";
-    addText(
+    const progressMessage = addText(
       panel,
       "p",
       progress?.message || "Waiting for backend lifecycle status…",
       messageClass
     );
+    progressMessage.setAttribute("role", failed ? "alert" : "status");
+    progressMessage.setAttribute("aria-live", failed ? "assertive" : "polite");
+    progressMessage.setAttribute("aria-atomic", "true");
     scrollMessageIntoView(panel);
   }
 
