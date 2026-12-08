@@ -1049,3 +1049,4 @@ The SSE consumer now cancels the response reader immediately after `[DONE]`, so 
 ## Conversation reset and deletion race guards
 
 New Chat now validates all blocking conditions before invalidating an in-progress conversation restore. This preserves the restore if a chat response or attachment read causes the reset to be rejected. Deleting the active conversation is likewise blocked while chat submission, conversation restoration, or attachment reading is active. Source regression tests cover both orderings and await the next collective run. No browser acceptance was performed.
+The active-conversation deletion guard also covers an open saved-prompt edit, so the subsequent reset cannot be rejected after the conversation has already been deleted.
