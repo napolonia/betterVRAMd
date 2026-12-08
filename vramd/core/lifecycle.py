@@ -265,7 +265,8 @@ class LifecycleController:
     ) -> InferenceBackend:
         """Load or wake a registered model without submitting inference."""
         with self._lock:
-            self.registry.get(name)
+            # The shared prepare/load path validates registration before it
+            # uses model metadata. Avoid an eager duplicate registry lookup.
             effective_gpu = self.config.gpu_offload if gpu is None else gpu
             effective_context_size = (
                 self.config.context_size if context_size is None else context_size
