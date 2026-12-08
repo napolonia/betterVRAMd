@@ -213,7 +213,9 @@ def _select_model_match(name: str | None, app, args) -> str | None:
         candidate for candidate in names
         if candidate.casefold().startswith(name.casefold())
     ]
-    if len(matches) <= 1:
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
         return name
 
     print(f"Multiple registered models match '{name}':", file=sys.stderr)
