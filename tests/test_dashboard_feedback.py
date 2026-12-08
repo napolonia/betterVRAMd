@@ -764,3 +764,18 @@ def test_monitoring_refresh_exposes_busy_state_and_prevents_duplicate_manual_ref
     assert 'refreshButton.removeAttribute("aria-busy");' in app
     assert 'monitoringView.removeAttribute("aria-busy");' in app
     assert 'id="monitoring-refresh" class="button secondary" type="button">Refresh now</button>' in html
+
+
+
+def test_request_details_expose_reasoning_budget_completion_reason_and_usage():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'request.reasoning_budget_tokens !== null' in app
+    assert '"Thinking budget: " + number(request.reasoning_budget_tokens) + " tokens"' in app
+    assert 'request.result?.finish_reason' in app
+    assert '"Finish reason: " + String(request.result.finish_reason)' in app
+    assert 'request.result.prompt_tokens' in app
+    assert 'request.result.completion_tokens' in app
+    assert '"Usage: " + number(request.result.prompt_tokens)' in app
