@@ -97,7 +97,7 @@ Acceptance: all CLI commands are discoverable from help, output remains readable
 
 ## Priority 5 — Optional CUDA temporary-pool runtime validation
 
-Earlier build/component-test evidence for `GGML_CUDA_NO_POOL_VMM` is recorded, but the exact binary and CMake option were not re-confirmed in the 2026-12-08 Commander session. Runtime allocation validation remains pending; do not infer that the tested binary used `GGML_CUDA_NO_POOL_VMM` until its build cache is checked.
+**Partial validation.** Commander Session 10 confirmed the exact `build-cuda` cache: `GGML_CUDA=ON`, `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`. Both `test-cuda-vmm` and `test-cuda-vmm-fault` passed. Session 8's live betterVRAMd model-weight SLEEP/WAKE run used this same `llama-server` binary and confirmed VMM weight unmap/restore. Direct allocator-level evidence that ordinary temporary allocations use the legacy pool under representative inference is still outstanding; do not mark P5 complete.
 
 1. Verify ordinary temporary allocations use the legacy pool while model-weight SLEEP/WAKE still releases/restores model weights.
 2. Record runtime behavior under controlled GPU conditions.
@@ -223,3 +223,8 @@ A persistent manager loaded Qwen3.5 4B with its BF16 projector and retained the 
 ### 2026-12-08 — P4 deterministic recovery-test checkpoint (Commander Session 9)
 
 The focused four-test group reported 2 passed and 2 failed. The startup cleanup-timeout and lifecycle shutdown-failure tests passed. Both MTMD WAKE failure-injection tests failed at the retained-WAKE admission precondition because their mocked estimate omits `gpu_layers`; they never reached the injected MTMD reconstruction failure. Treat these as incomplete/stale fixtures, not a production recovery failure. No code or fixture changes were made. An idle WSL-side GPU sample showed 33 MiB used / 3975 MiB free and no compute-process rows; this cannot attribute Windows desktop usage. Host-versus-WSL VRAM accounting remains an unmeasured follow-up. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — P5 CUDA temporary-pool checkpoint (Commander Session 10)
+
+Confirmed `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF` in the exact `build-cuda` cache. `test-cuda-vmm` and `test-cuda-vmm-fault` both passed. The same binary was used in Session 8's live model-weight SLEEP/WAKE validation. This is partial validation only; temporary allocations were not directly instrumented to prove legacy-pool usage. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
