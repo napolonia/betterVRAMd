@@ -925,3 +925,9 @@ Regression tests have been authored for schema-v2 migration, database branching,
 - Preserved exit status 130 when Ctrl-C interrupts a command or the interactive shell, even if application shutdown subsequently raises an error. The shutdown error is still reported to stderr.
 - Applied the same rule to normal one-shot CLI execution and the interactive management shell.
 - Added regression coverage for both shutdown paths. Tests and builds were not run; collective validation remains pending.
+
+
+## Redirected CLI output control-character assertion
+
+- Corrected the redirected-table regression test to reject actual carriage-return and ANSI escape characters rather than literal backslash sequences.
+- No runtime behaviour changed. The test remains unrun for collective validation.
