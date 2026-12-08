@@ -370,6 +370,19 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Result: IMPLEMENTATION REVIEW COMPLETE; **tests NOT RUN**. No Commander session, compile, full-suite, live model or GPU validation was performed.
 - Next step: one bounded P4-only Commander session. Run focused admission/helper tests and compile checks first; stop and document immediately after that objective. Do not proceed to P5 or unrelated acceptance.
 
+### Session 5 — P4 focused admission regression checkpoint
+
+- Date: 2026-12-08.
+- Branch: `vmm-sleep-wake`; user pulled through documentation commit `3cf94a7c5b75f0c6a5b254a0c1041bad84e758b9`.
+- Commands:
+  - `.venv/bin/python -m pytest -q tests/test_llama_estimator.py tests/test_measured_memory_admission.py`
+  - `.venv/bin/python -m compileall -q vramd`
+- Result: **18 passed, 1 failed** in 2.38s; compileall completed silently with exit status 0.
+- Failure: `test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads` failed at `vramd/core/lifecycle.py:842` because its `FakeWorker` fixture omits the `process` attribute accessed by the dead/quarantined-worker guard. This is currently a test-fixture contract mismatch; it does not establish a production worker failure. Add `process = None` to the fake worker (or otherwise model the real worker interface) before rerunning the same focused checkpoint.
+- Other focused estimator/admission tests passed. No full Python suite, Node suite, hardware admission, live model or GPU test was run.
+- Stop condition observed: testing stopped after this single bounded objective. No second Commander session was combined with it.
+- Next action: correct only the fake-worker fixture, commit the correction, then run the same focused tests and compileall as a new bounded checkpoint. Record that result before planning hardware validation.
+
 ### Session 5 — Priority 6 design gate
 - Date/time:
 - Decisions captured:
