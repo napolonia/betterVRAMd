@@ -183,3 +183,72 @@ def test_case_insensitive_exact_model_name_resolves_to_registered_name(monkeypat
     )
 
     assert selected == "qwen3.5-instruct"
+
+
+
+class ModelEstimateManager(ModelLoadManager):
+    def __init__(self):
+        super().__init__()
+        self.estimate = None
+        self.load_calls = 0
+
+    def list_models(self):
+        return [{"name": "qwen3.5-instruct"}]
+
+    def get_default_model(self):
+        return "qwen3.5-instruct"
+
+    def estimate_model_memory(self, name, **options):
+        self.estimate = {"name": name, **options}
+        return {"model": name, "ram_mb": 4096, "vram_mb": 2048}
+
+    def load_model(self, name, **options):
+        self.load_calls += 1
+        raise AssertionError("An estimate must never load or wake a model")
+
+
+def test_model_load_estimate_forwards_all_overrides_without_loading(capsys):
+    manager = ModelEstimateManager()
+    args = create_parser().parse_args([
+        "model", "load", "qwen3.5", "--estimate",
+        "--gpu", "0.5", "--context", "8192",
+        "--parallel", "2", "--threads", "6", "--json",
+    ])
+
+    assert handle_load(args, manager) == 0
+    assert manager.estimate == {
+        "name": "qwen3.5-instruct",
+        "gpu": 0.5,
+        "context_size": 8192,
+        "parallel_requests": 2,
+        "threads": 6,
+    }
+    assert manager.load_calls == 0
+    assert manager.options is None
+    assert json.loads(capsys.readouterr().out) == {
+        "model": "qwen3.5-instruct",
+        "ram_mb": 4096,
+        "vram_mb": 2048,
+    }
+
+
+def test_model_load_estimate_uses_default_model_when_name_is_omitted(capsys):
+    manager = ModelEstimateManager()
+    args = create_parser().parse_args(["model", "load", "--estimate", "--json"])
+
+    assert handle_load(args, manager) == 0
+    assert manager.estimate == {"name": "qwen3.5-instruct"}
+    assert manager.load_calls == 0
+    assert json.loads(capsys.readouterr().out)["model"] == "qwen3.5-instruct"
+
+
+def test_model_load_estimate_rejects_force_without_loading(capsys):
+    manager = ModelEstimateManager()
+    args = create_parser().parse_args([
+        "model", "load", "qwen3.5", "--estimate", "--force",
+    ])
+
+    assert handle_load(args, manager) == 1
+    assert manager.estimate is None
+    assert manager.load_calls == 0
+    assert "--force cannot be combined with --estimate" in capsys.readouterr().err
