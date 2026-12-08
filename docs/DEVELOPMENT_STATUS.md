@@ -918,3 +918,10 @@ Regression tests have been authored for schema-v2 migration, database branching,
 - Added a focused chat regression ensuring an omitted `-m` remains omitted when calling the manager, allowing the manager to select the active model first and the persisted default second.
 - Added chat-help coverage for the local `/file PATH` and `/image PATH` attachment commands and the documented implicit model-selection order.
 - This is source-level/mock coverage only. No tests, builds, or live model inference were run; collective validation remains pending.
+
+
+## CLI cancellation status during shutdown
+
+- Preserved exit status 130 when Ctrl-C interrupts a command or the interactive shell, even if application shutdown subsequently raises an error. The shutdown error is still reported to stderr.
+- Applied the same rule to normal one-shot CLI execution and the interactive management shell.
+- Added regression coverage for both shutdown paths. Tests and builds were not run; collective validation remains pending.
