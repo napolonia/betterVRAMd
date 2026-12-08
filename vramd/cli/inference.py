@@ -18,11 +18,18 @@ def register_commands(subparsers) -> None:
     run = subparsers.add_parser(
         "run",
         help="Generate a single response from a required prompt.",
+        epilog=(
+            "Examples:\\n"
+            '  vramd run "Explain CUDA virtual memory management"\\n'
+            '  vramd run -m my-model --image diagram.png "Explain this image"\\n'
+            "The prompt is positional and required. Quote it when it contains spaces."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     run.add_argument(
         "-m", "--model",
         default=None,
-        help="Registered model name or GGUF file path (defaults to the selected model).",
+        help="Registered model name or GGUF file path (defaults to the active model, then the default model).",
     )
     run.add_argument(
         "--image",
@@ -52,11 +59,17 @@ def register_commands(subparsers) -> None:
     chat = subparsers.add_parser(
         "chat",
         help="Start an interactive conversation.",
+        epilog=(
+            "Example:\\n"
+            "  vramd chat -m my-model\\n"
+            "If -m is omitted, the active model is used, then the default model."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     chat.add_argument(
         "-m", "--model",
         default=None,
-        help="Registered model name or GGUF file path (defaults to the selected model).",
+        help="Registered model name or GGUF file path (defaults to the active model, then the default model).",
     )
     chat.add_argument(
         "--force",
