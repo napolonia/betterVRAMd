@@ -127,8 +127,10 @@ def _save_readline_history(readline_state) -> None:
             dir=str(history_path.parent),
         )
         temporary_path = Path(temporary_name)
-        os.fchmod(descriptor, 0o600)
-        os.close(descriptor)
+        try:
+            os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
         readline.write_history_file(str(temporary_path))
         temporary_path.chmod(0o600)
         # Atomic replacement replaces a swapped symlink itself rather than
