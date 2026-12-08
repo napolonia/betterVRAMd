@@ -267,11 +267,19 @@ class LlamaCppBackend(InferenceBackend):
             return None
         reasoning = capabilities.get("supports_reasoning_channel")
         toggle = capabilities.get("supports_thinking_toggle")
-        if type(reasoning) is not bool or type(toggle) is not bool:
+        # Older server builds do not report the reasoning-budget capability.
+        # Fail closed for budget enforcement while retaining normal Chat support.
+        budget = capabilities.get("supports_reasoning_budget", False)
+        if (
+            type(reasoning) is not bool
+            or type(toggle) is not bool
+            or type(budget) is not bool
+        ):
             return None
         return {
             "supports_reasoning_channel": reasoning,
             "supports_thinking_toggle": toggle,
+            "supports_reasoning_budget": budget,
         }
 
     def generate_messages(
