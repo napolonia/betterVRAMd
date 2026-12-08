@@ -64,6 +64,9 @@ def _fake_readline_module():
         def read_history_file(self, path):
             self.read_path = Path(path)
 
+        def write_history_file(self, path):
+            Path(path).write_text("status\\n", encoding="utf-8")
+
         def set_history_length(self, _length):
             pass
 
@@ -298,3 +301,36 @@ def test_readline_refuses_symlink_history_without_touching_target(
     assert history_path.is_symlink()
     assert target.read_text(encoding="utf-8") == "private unrelated content\\n"
     assert stat.S_IMODE(target.stat().st_mode) == 0o644
+
+
+
+def test_readline_history_save_atomically_replaces_swapped_symlink(
+    monkeypatch, tmp_path
+):
+    import sys
+
+    history_home = tmp_path / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(history_home))
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    fake_readline = _fake_readline_module()
+    monkeypatch.setattr(shell.sys, "stdin", InteractiveInput())
+    monkeypatch.setitem(sys.modules, "readline", fake_readline)
+    state = shell._configure_readline(create_parser())
+    assert state is not None
+    _, history_path = state
+
+    target = tmp_path / "unrelated.txt"
+    target.write_text("do not overwrite\\n", encoding="utf-8")
+    history_path.unlink()
+    history_path.symlink_to(target)
+
+    shell._save_readline_history(state)
+
+    assert not history_path.is_symlink()
+    assert history_path.is_file()
+    assert history_path.read_text(encoding="utf-8") == "status\\n"
+    assert target.read_text(encoding="utf-8") == "do not overwrite\\n"
