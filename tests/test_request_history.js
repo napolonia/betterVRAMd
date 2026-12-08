@@ -190,6 +190,25 @@ test("buildConversationFromRequest restores reasoning-only interrupted output", 
 });
 
 
+test("restores a completed empty response without reasoning as an incomplete recoverable turn", () => {
+  const request = {
+    status: "completed",
+    messages: [["user", "Question with no answer"]],
+    result: {text: "", reasoning_text: "", finish_reason: "length"},
+  };
+
+  assert.deepEqual(buildConversationFromRequest(request), [
+    {role: "user", content: "Question with no answer", incomplete: true},
+    {
+      role: "assistant",
+      content: "",
+      incomplete: true,
+      interruption: "incomplete",
+    },
+  ]);
+});
+
+
 test("restores reasoning-only completed output as an incomplete recoverable turn", () => {
   const request = {
     status: "completed",
