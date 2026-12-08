@@ -273,3 +273,8 @@ Queue status/list and cache status JSON paths passed; the scheduler and cache we
 ### 2026-12-08 — CLI invalid argument rejection (Commander Session 19)
 
 Parser-level validation rejected zero token limits, zero queue request ID, zero worker threads, and a 511-token context with exit code 2 and actionable minimum-value messages. No manager or model operation was started. See Session 19 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — Multimodal estimate-only CLI validation (Commander Session 20)
+
+The Qwen3.5 4B + BF16 projector estimate-only load returned 24/33 GPU layers and 3438 MiB estimated VRAM against 3462.09 MiB available, including llama.cpp's no-allocation model/context/compute/projector breakdown. Follow-up status confirmed no model or worker was loaded. This validates the no-load estimate path only; the live MTMD peak discrepancy remains unresolved. See Session 20 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
