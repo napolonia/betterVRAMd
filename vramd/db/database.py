@@ -655,6 +655,7 @@ class ConversationDatabase:
         cloned_attachments: list[dict[str, Any]] | None = None,
         include_target_message: bool = True,
         generation_options_override: dict[str, Any] | None = None,
+        content_overrides: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Atomically create an idempotent branch from an eligible message prefix.
 
@@ -677,6 +678,9 @@ class ConversationDatabase:
             raise ValueError("Source message ID is required.")
         if not isinstance(include_target_message, bool):
             raise TypeError("include_target_message must be a boolean.")
+        if content_overrides is not None and not isinstance(content_overrides, dict):
+            raise TypeError("Branch content overrides must be an object.")
+        content_overrides = content_overrides or {}
         cloned_attachments = cloned_attachments or []
         if not isinstance(cloned_attachments, list):
             raise TypeError("Cloned attachments must be a list.")
@@ -724,6 +728,13 @@ class ConversationDatabase:
                 (source_conversation_id,),
             ).fetchall()
             source_messages = [self._message(row) for row in source_rows]
+            source_message_ids = {message["id"] for message in source_messages}
+            if set(content_overrides) - source_message_ids:
+                connection.rollback()
+                raise ValueError("A branch content override references an unknown source message.")
+            for message in source_messages:
+                if message["id"] in content_overrides:
+                    message["content"] = content_overrides[message["id"]]
             target_index = next(
                 (i for i, message in enumerate(source_messages) if message["id"] == source_message_id),
                 None,
