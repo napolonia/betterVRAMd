@@ -201,3 +201,8 @@ Live acceptance during this session:
 - P7: TXT Library upload/content/delete passed. PDF upload returned the expected optional-`pypdf`-dependency feedback; PDF extraction and browser acceptance remain open in the current base environment.
 
 The complete per-step evidence and remaining work are in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md). The user's local `config/default.toml` modification was preserved. The final graceful API shutdown attempt stopped returning Commander results; no force-kill was issued, and API process exit was not confirmed.
+
+
+### 2026-12-08 — P4 focused measured-memory admission retest
+
+Commander Session 6 passed the focused estimator/admission regression group (**19 passed in 0.31s**) and Python `compileall`. The local `config/default.toml` user modification was preserved. This closes the focused source-regression retest only; it does not validate measured-memory admission against the live GTX 1050 runtime. Next, plan one bounded live P4 admission test. MTMD/projector reconstruction-failure and recovery/quarantine injection remains a separate later P4 objective. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
