@@ -326,7 +326,10 @@ The authenticated API exposes:
   terminal assistant outcome. The response contains the new conversation,
   including its `parent_conversation_id` and `forked_from_message_id`.
   Repeating the same operation ID for the same action returns the existing
-  branch; reusing it for another source or action is rejected.
+  branch; reusing it for another source or action is rejected. The optional
+  `include_target_message` boolean defaults to true. Clients that set it to
+  false receive a branch containing only the eligible prefix and must submit
+  the selected prompt as the next turn themselves.
 
 A branch is a separate conversation. The source conversation and its later
 messages are never changed. The server copies only the eligible prefix before
