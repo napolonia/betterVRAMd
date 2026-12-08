@@ -24,10 +24,14 @@ class ConversationNotFoundError(ConversationDatabaseError):
     """Raised when a requested conversation or message does not exist."""
 
 
+class ConversationOperationConflictError(ConversationDatabaseError):
+    """Raised when an idempotency key is reused for a different branch request."""
+
+
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 3
+    SCHEMA_VERSION = 4
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -151,6 +155,10 @@ class ConversationDatabase:
                             created_at REAL NOT NULL
                         )
                         """
+                    )
+                if version < 4:
+                    connection.execute(
+                        "ALTER TABLE conversation_fork_operations ADD COLUMN request_fingerprint TEXT"
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
@@ -650,13 +658,14 @@ class ConversationDatabase:
         source_conversation_id: str,
         source_message_id: str,
         operation: str,
+        request_fingerprint: str | None = None,
     ) -> dict[str, Any] | None:
         """Return an existing idempotent branch without touching source files."""
         with self._connection() as connection:
             row = connection.execute(
                 """
                 SELECT branch_conversation_id, source_conversation_id,
-                    source_message_id, operation
+                    source_message_id, operation, request_fingerprint
                 FROM conversation_fork_operations
                 WHERE operation_id = ?
                 """,
@@ -669,8 +678,16 @@ class ConversationDatabase:
                 or row["source_message_id"] != source_message_id
                 or row["operation"] != operation
             ):
-                raise ValueError(
+                raise ConversationOperationConflictError(
                     "Branch operation ID was already used for a different source or action."
+                )
+            if (
+                request_fingerprint is not None
+                and row["request_fingerprint"] is not None
+                and row["request_fingerprint"] != request_fingerprint
+            ):
+                raise ConversationOperationConflictError(
+                    "Branch operation ID was already used for different request content or settings."
                 )
             branch_row = connection.execute(
                 "SELECT * FROM conversations WHERE id = ?",
@@ -699,6 +716,7 @@ class ConversationDatabase:
         include_target_message: bool = True,
         generation_options_override: dict[str, Any] | None = None,
         content_overrides: dict[str, Any] | None = None,
+        request_fingerprint: str | None = None,
     ) -> dict[str, Any]:
         """Atomically create an idempotent branch from an eligible message prefix.
 
@@ -721,6 +739,12 @@ class ConversationDatabase:
             raise ValueError("Source message ID is required.")
         if not isinstance(include_target_message, bool):
             raise TypeError("include_target_message must be a boolean.")
+        if request_fingerprint is not None and (
+            not isinstance(request_fingerprint, str)
+            or len(request_fingerprint) != 64
+            or any(char not in "0123456789abcdef" for char in request_fingerprint)
+        ):
+            raise ValueError("Branch request fingerprint must be a SHA-256 hex digest.")
         if content_overrides is not None and not isinstance(content_overrides, dict):
             raise TypeError("Branch content overrides must be an object.")
         content_overrides = content_overrides or {}
@@ -731,7 +755,7 @@ class ConversationDatabase:
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing_operation = connection.execute(
-                "SELECT branch_conversation_id, source_conversation_id, source_message_id, operation FROM conversation_fork_operations WHERE operation_id = ?",
+                "SELECT branch_conversation_id, source_conversation_id, source_message_id, operation, request_fingerprint FROM conversation_fork_operations WHERE operation_id = ?",
                 (operation_id,),
             ).fetchone()
             if existing_operation is not None:
@@ -741,7 +765,18 @@ class ConversationDatabase:
                     or existing_operation["operation"] != operation
                 ):
                     connection.rollback()
-                    raise ValueError("Branch operation ID was already used for a different source or action.")
+                    raise ConversationOperationConflictError(
+                        "Branch operation ID was already used for a different source or action."
+                    )
+                if (
+                    request_fingerprint is not None
+                    and existing_operation["request_fingerprint"] is not None
+                    and existing_operation["request_fingerprint"] != request_fingerprint
+                ):
+                    connection.rollback()
+                    raise ConversationOperationConflictError(
+                        "Branch operation ID was already used for different request content or settings."
+                    )
                 branch_row = connection.execute(
                     "SELECT * FROM conversations WHERE id = ?",
                     (existing_operation["branch_conversation_id"],),
@@ -921,10 +956,13 @@ class ConversationDatabase:
                 """
                 INSERT INTO conversation_fork_operations(
                     operation_id, source_conversation_id, source_message_id,
-                    branch_conversation_id, operation, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    branch_conversation_id, operation, created_at, request_fingerprint
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (operation_id, source_conversation_id, source_message_id, branch_id, operation, now),
+                (
+                    operation_id, source_conversation_id, source_message_id,
+                    branch_id, operation, now, request_fingerprint,
+                ),
             )
             branch_row = connection.execute(
                 "SELECT * FROM conversations WHERE id = ?", (branch_id,)
