@@ -1803,6 +1803,11 @@ class BetterVRAMdAPI:
                     attachment_store = owner.manager.attachment_store
                     staged = []
                     try:
+                        existing_branch = database.get_conversation_branch_by_operation(
+                            operation_id, conversation_id, source_message_id, operation
+                        )
+                        if existing_branch is not None:
+                            return {"data": existing_branch}
                         source = database.get_conversation(conversation_id)
                         target = next(
                             (
