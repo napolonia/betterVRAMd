@@ -265,6 +265,72 @@ def test_conversation_turn_can_retry_after_submission_fails_before_queueing(conv
     }
 
 
+def test_edit_branch_api_preserves_original_conversation(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={"title": "API branch"})
+    source_id = created["data"]["id"]
+    manager.conversation_database.append_message(source_id, "user", "Original prompt")
+    selected = manager.conversation_database.append_message(
+        source_id, "user", "Please fix this wording",
+        generation_options={"model": "test-model", "max_tokens": 128, "temperature": 0.7, "top_p": 0.95},
+    )
+    manager.conversation_database.append_message(source_id, "assistant", "Original answer")
+    original_before = manager.conversation_database.get_conversation(source_id)
+
+    status, response = call(
+        base, f"/v1/conversations/{source_id}/branches", method="POST",
+        payload={
+            "operation": "edit",
+            "message_id": selected["id"],
+            "operation_id": "api-edit-branch-001",
+            "content": "Corrected wording",
+        },
+    )
+
+    assert status == 200
+    branch = response["data"]
+    assert branch["parent_conversation_id"] == source_id
+    assert branch["messages"][-1]["content"] == "Corrected wording"
+    assert manager.conversation_database.get_conversation(source_id) == original_before
+
+
+def test_regenerate_branch_api_clones_managed_images(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    source_id = created["data"]["id"]
+    _, uploaded = call(
+        base, f"/v1/conversations/{source_id}/attachments",
+        method="POST", payload={"data_url": _png_data_url()},
+    )
+    source_reference = uploaded["data"]
+    selected = manager.conversation_database.append_message(
+        source_id, "user",
+        [{"type": "text", "text": "Describe this."}, source_reference],
+    )
+    original_before = manager.conversation_database.get_conversation(source_id)
+
+    status, response = call(
+        base, f"/v1/conversations/{source_id}/branches", method="POST",
+        payload={
+            "operation": "regenerate",
+            "message_id": selected["id"],
+            "operation_id": "api-regenerate-image-001",
+        },
+    )
+
+    assert status == 200
+    branch = response["data"]
+    cloned_reference = branch["messages"][-1]["content"][1]
+    assert cloned_reference["attachment_id"] != source_reference["attachment_id"]
+    assert manager.conversation_database.get_attachment(
+        cloned_reference["attachment_id"]
+    )["conversation_id"] == branch["id"]
+    _, cloned_bytes = manager.attachment_store.get_image(cloned_reference["attachment_id"])
+    _, original_bytes = manager.attachment_store.get_image(source_reference["attachment_id"])
+    assert cloned_bytes == original_bytes
+    assert manager.conversation_database.get_conversation(source_id) == original_before
+
+
 def test_conversation_turn_submits_managed_image_attachment(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
