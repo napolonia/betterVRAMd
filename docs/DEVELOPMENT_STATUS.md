@@ -1044,3 +1044,8 @@ The browser stream consumer now handles all EventSource line-ending forms (LF, C
 ## SSE completion and framing
 
 The SSE consumer now cancels the response reader immediately after `[DONE]`, so completion does not depend on the server closing the connection. Regression tests cover prompt reader cancellation, actual CR-only separators, CRLF split across chunks, and the response-text fallback. The fixtures were reviewed and corrected to use real CR characters. Validation remains pending.
+
+
+## Conversation reset and deletion race guards
+
+New Chat now validates all blocking conditions before invalidating an in-progress conversation restore. This preserves the restore if a chat response or attachment read causes the reset to be rejected. Deleting the active conversation is likewise blocked while chat submission, conversation restoration, or attachment reading is active. Source regression tests cover both orderings and await the next collective run. No browser acceptance was performed.
