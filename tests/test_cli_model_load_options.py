@@ -191,8 +191,10 @@ class ModelEstimateManager(ModelLoadManager):
         super().__init__()
         self.estimate = None
         self.load_calls = 0
+        self.list_models_calls = 0
 
     def list_models(self):
+        self.list_models_calls += 1
         return [{"name": "qwen3.5-instruct"}]
 
     def get_default_model(self):
@@ -226,6 +228,7 @@ def test_model_load_estimate_rejects_force_without_loading(capsys):
     assert handle_load(args, manager) == 1
     assert manager.estimate is None
     assert manager.load_calls == 0
+    assert manager.list_models_calls == 0
     assert "--force cannot be combined with --estimate" in capsys.readouterr().err
 
 
