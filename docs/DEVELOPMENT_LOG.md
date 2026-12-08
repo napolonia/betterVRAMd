@@ -1,3 +1,10 @@
+## 2026-12-08 — Clarify CLI command help and examples
+
+- Added copyable `vramd run "..."` examples to make the required positional prompt and shell quoting explicit; documented image input alongside it.
+- Added common `model load` and `resource estimate` examples, including the no-load `--estimate` path.
+- Clarified that implicit run/chat model selection uses the active model first and the configured default model otherwise.
+- Added parser-help regression coverage. Tests and CLI runtime smoke checks have not been run.
+
 ## 2026-12-08 — Show per-card RAM/VRAM telemetry freshness
 
 - Added separate Live, Stale, and Unavailable states to the RAM and VRAM cards in Monitoring.
