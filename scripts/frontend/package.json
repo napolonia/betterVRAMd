@@ -1,0 +1,12 @@
+{
+  "name": "bettervramd-web-assets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:composer": "node build-composer.mjs"
+  },
+  "devDependencies": {
+    "@can3p/headless-mde": "0.0.5",
+    "esbuild": "0.28.2"
+  }
+}
