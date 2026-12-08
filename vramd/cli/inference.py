@@ -36,7 +36,8 @@ def register_commands(subparsers) -> None:
     run.add_argument(
         "-m", "--model",
         default=None,
-        help="Registered model name or GGUF file path (defaults to the active model, then the default model).",
+        metavar="MODEL",
+        help="Registered model name or GGUF path; defaults to the active model, then the configured default.",
     )
     run.add_argument(
         "--image",
@@ -59,6 +60,7 @@ def register_commands(subparsers) -> None:
         "-n", "--predict",
         type=positive_int,
         default=None,
+        metavar="TOKENS",
         help="Positive maximum number of tokens to generate.",
     )
     run.set_defaults(handler=handle_run)
@@ -77,7 +79,8 @@ def register_commands(subparsers) -> None:
     chat.add_argument(
         "-m", "--model",
         default=None,
-        help="Registered model name or GGUF file path (defaults to the active model, then the default model).",
+        metavar="MODEL",
+        help="Registered model name or GGUF path; defaults to the active model, then the configured default.",
     )
     chat.add_argument(
         "--force",
@@ -88,7 +91,8 @@ def register_commands(subparsers) -> None:
         "-n", "--predict",
         type=positive_int,
         default=512,
-        help="Positive maximum number of tokens per response.",
+        metavar="TOKENS",
+        help="Positive maximum number of tokens per response (default: 512).",
     )
     chat.set_defaults(handler=handle_chat)
 
