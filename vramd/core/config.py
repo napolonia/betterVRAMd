@@ -66,6 +66,9 @@ class VRAMdConfig(BaseModel):
     max_retained_sleeping_workers: int = Field(default=2, ge=0)
     worker_timeout_seconds: int = Field(default=300, ge=1)
     context_size: int = Field(default=2048, ge=512)
+    # Chat reasoning is bounded independently from the total generation limit.
+    reasoning_budget_tokens: int = Field(default=256, ge=0)
+    reasoning_answer_reserve_tokens: int = Field(default=128, ge=1)
     default_gpu_layers: int = Field(default=10, ge=0)
     threads: int = Field(default=4, ge=1)
     gpu_offload: str | float = "auto"
@@ -208,6 +211,8 @@ TOML_MAPPING = {
         "max_retained_sleeping_workers": "max_retained_sleeping_workers",
         "worker_timeout_seconds": "worker_timeout_seconds",
         "context_size": "context_size",
+        "reasoning_budget_tokens": "reasoning_budget_tokens",
+        "reasoning_answer_reserve_tokens": "reasoning_answer_reserve_tokens",
         "default_gpu_layers": "default_gpu_layers",
         "threads": "threads",
         "gpu_offload": "gpu_offload",
@@ -255,6 +260,8 @@ TOML_MAPPING = {
 CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
     "gpu_offload",
     "context_size",
+    "reasoning_budget_tokens",
+    "reasoning_answer_reserve_tokens",
     "threads",
     "max_vram_mb",
     "minimum_free_vram_mb",
