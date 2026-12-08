@@ -1,3 +1,10 @@
+## 2026-12-08 — Show per-card RAM/VRAM telemetry freshness
+
+- Added separate Live, Stale, and Unavailable states to the RAM and VRAM cards in Monitoring.
+- When the resources endpoint fails, retain the last successful values only when they were complete and explicitly mark them stale with the last-success timestamp and refresh error; incomplete or missing telemetry remains Unavailable.
+- Added focused source regression assertions and updated the Priority 2 roadmap/status records.
+- Tests and full-browser acceptance have not been run. No model or GPU activity is required.
+
 ## 2026-12-08 — Reject regeneration of nonterminal conversation turns
 
 - Tightened the Edit/Regenerate branch API so Regenerate verifies the saved assistant outcome is terminal, rather than treating the mere presence of an assistant row as completion.
