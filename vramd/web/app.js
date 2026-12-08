@@ -1966,7 +1966,7 @@
     return minutes + "m " + remainder + "s total";
   }
 
-  function appendMessage(role, content, thinking = "", interruption = null) {
+  function appendMessage(role, content, thinking = "", interruption = null, actionMeta = {}) {
     const area = byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
@@ -2034,6 +2034,21 @@
       },
     );
     if (copyButton) footer.appendChild(copyButton);
+    if (role === "user" && typeof actionMeta.messageId === "string") {
+      const editButton = addText(footer, "button", "Edit", "chat-message-action");
+      editButton.type = "button";
+      editButton.dataset.editMessage = actionMeta.messageId;
+      editButton.setAttribute("aria-label", "Edit this prompt in a new conversation");
+    } else if (
+      role === "assistant"
+      && typeof actionMeta.messageId === "string"
+      && typeof actionMeta.sourceUserMessageId === "string"
+    ) {
+      const regenerateButton = addText(footer, "button", "Regenerate", "chat-message-action");
+      regenerateButton.type = "button";
+      regenerateButton.dataset.regenerateMessage = actionMeta.sourceUserMessageId;
+      regenerateButton.setAttribute("aria-label", "Regenerate this response in a new conversation");
+    }
     area.scrollTop = area.scrollHeight;
     return {
       contentNode,
