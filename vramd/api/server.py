@@ -2024,13 +2024,19 @@ class BetterVRAMdAPI:
                     if context_size is not None and (
                         isinstance(context_size, bool)
                         or not isinstance(context_size, int)
+                        or context_size < 512
                     ):
-                        raise ApiRequestError(400, "'context_size' must be an integer.")
+                        raise ApiRequestError(
+                            400, "'context_size' must be an integer of at least 512."
+                        )
                     if parallel_requests is not None and (
                         isinstance(parallel_requests, bool)
                         or not isinstance(parallel_requests, int)
+                        or parallel_requests < 1
                     ):
-                        raise ApiRequestError(400, "'parallel_requests' must be an integer.")
+                        raise ApiRequestError(
+                            400, "'parallel_requests' must be a positive integer."
+                        )
                     if not owner._begin_model_load(name):
                         raise ApiRequestError(
                             409,
