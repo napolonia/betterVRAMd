@@ -5,7 +5,7 @@
 **Decision date:** 2026-12-07  
 **Related roadmap:** [ROADMAP.md](ROADMAP.md#priority-0--chat-completion-safety-and-conversation-recovery)
 
-This document records the intended design and the relevant capability already found in the custom llama.cpp fork. It is an implementation guide, not evidence that the feature is integrated or accepted. No source code or tests were changed as part of this research.
+This document records the intended design, fork-specific capabilities, and current implementation state. It is an implementation guide, not evidence that the feature is accepted. Source changes and regression tests have been added, but none have been run or hardware-validated.
 
 ## Current implementation checkpoint — 2026-12-08
 
@@ -15,15 +15,15 @@ The first source implementation slice has been added to betterVRAMd. **It has no
 - Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve)`, clamped at zero. This never increases the request's total `max_tokens`.
 - Stores the calculated cap on the scheduler request, so request metadata/history and retry snapshots retain it.
 - Passes the cap through native and multimodal Chat requests to the custom llama.cpp server.
-- Relies on the fork's existing Chat-template parser to supply the actual model-specific reasoning start/end token sequences. The fork only attaches the sampler when it finds end tags for the active template.
+- Relies on the fork's Chat-template parser to supply the actual model-specific reasoning start/end token sequences. The fork now reports `supports_reasoning_budget` in `chat_template_caps`, true only when the active template produces both a start tag and at least one end tag. betterVRAMd sends the budget only when this capability is true; older server builds fail closed.
 - Treats a result containing reasoning but no final answer as an incomplete conversation turn, preserves the reasoning in the conversation record, and marks the API result as incomplete.
 - Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly.
 
 Still outstanding:
 
-1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the inspected request-level reasoning-budget plumbing.
-2. Confirm whether each supported model template exposes the end tags needed by the sampler. A reasoning channel alone does not prove a forced transition is available.
-3. Chat now displays the effective cap calculated from the configured reasoning limit, the current `Max tokens` value, and the answer reserve. It warns that enforcement requires template reasoning end markers. A reliable per-model signal confirming whether the active template supplied those markers is still outstanding.
+1. Verify the exact local llama.cpp branch/commit and compiled server binary contain the request-level reasoning-budget plumbing and the new `supports_reasoning_budget` capability.
+2. Confirm that each supported model reports the capability accurately and that the forced transition works with its actual template markers. A reasoning channel alone does not prove a forced transition is available.
+3. Chat displays the effective cap calculated from the configured reasoning limit, current `Max tokens`, and answer reserve. It also distinguishes a server-confirmed template capability from a template for which enforcement is unavailable.
 4. Review the incomplete-turn UI and persistent conversation restore/follow-up paths, including failure and cancellation distinctions.
 5. Run the added regression tests and broader relevant suite in the user's designated test session. No tests, builds, model loads, or GPU validation were run during this source update.
 
@@ -77,7 +77,7 @@ The server schema contains request-level configuration names:
 
 The server context also handles a runtime reasoning-end control action. It rejects the action unless reasoning control was enabled for that completion, otherwise it forces the sampler to end the reasoning phase.
 
-**Important:** this is a low-level mechanism, not a complete betterVRAMd feature. Before integration, verify on the exact fork commit used by the local build how each request field is parsed, converted to token sequences, propagated into chat-completion sampling parameters, and exposed in streaming/non-streaming responses. The presence of schema fields alone does not prove the full request path works.
+**Important:** this is a low-level mechanism, not a complete accepted betterVRAMd feature. Source inspection confirms the server parses `reasoning_budget_tokens`, derives template tags, and forwards them to sampling. The fork now also exposes `supports_reasoning_budget` in template capabilities, and betterVRAMd uses that signal to fail closed. Verify these changes are present in the exact local fork commit and compiled binary before relying on them.
 
 ## 3. Required betterVRAMd responsibilities
 
