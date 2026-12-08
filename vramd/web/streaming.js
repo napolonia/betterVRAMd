@@ -161,6 +161,10 @@
             buffer = buffer.slice(boundary + 2);
             if (!completed && eventText.trim()) dispatch(eventText);
           }
+          if (completed) {
+            try { await reader.cancel(); } catch {}
+            break;
+          }
           if (done) break;
         }
         if (!completed && buffer.trim()) dispatch(buffer);
