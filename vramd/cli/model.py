@@ -49,7 +49,11 @@ def register_commands(subparsers) -> None:
         "info",
         help="Show registered model information.",
     )
-    info.add_argument("name")
+    info.add_argument(
+        "name",
+        metavar="MODEL",
+        help="Registered model name to display.",
+    )
     add_output_options(info, json_output=True)
     info.set_defaults(handler=handle_info)
 
@@ -57,7 +61,11 @@ def register_commands(subparsers) -> None:
         "inspect",
         help="Inspect model metadata.",
     )
-    inspect.add_argument("name")
+    inspect.add_argument(
+        "name",
+        metavar="MODEL",
+        help="Registered model name to inspect.",
+    )
     add_output_options(inspect, json_output=True)
     inspect.set_defaults(handler=handle_inspect)
 
@@ -127,6 +135,7 @@ def register_commands(subparsers) -> None:
     default.add_argument(
         "name",
         nargs="?",
+        metavar="MODEL",
         help="Registered model name; omit to show the current default.",
     )
     add_output_options(default, json_output=True)
@@ -139,7 +148,8 @@ def register_commands(subparsers) -> None:
     unload.add_argument(
         "name",
         nargs="?",
-        help="Model name, 'all' to release every model resource, or omit for the active model.",
+        metavar="MODEL",
+        help="Registered model name; use 'all' to release every model resource, or omit to unload only the active model.",
     )
     add_output_options(unload, json_output=True)
     unload.set_defaults(handler=handle_unload)
@@ -148,7 +158,11 @@ def register_commands(subparsers) -> None:
         "unregister",
         help="Remove a model from the registry.",
     )
-    unregister.add_argument("name")
+    unregister.add_argument(
+        "name",
+        metavar="MODEL",
+        help="Registered model name to remove from the registry.",
+    )
     add_output_options(unregister, json_output=True)
     unregister.set_defaults(handler=handle_unregister)
 
