@@ -39,9 +39,10 @@ class LlamaCppMemoryEstimator:
         configured = getattr(self.config, "llama_fit_params", None)
         if configured:
             return Path(configured).expanduser()
-        return Path(self.config.llama_server).expanduser().with_name(
-            "llama-fit-params"
-        )
+        server = getattr(self.config, "llama_server", None)
+        if not server:
+            return Path()
+        return Path(server).expanduser().with_name("llama-fit-params")
 
     @staticmethod
     def _unavailable(reason: str, *, projector_included: bool) -> dict[str, Any]:
@@ -116,6 +117,7 @@ class LlamaCppMemoryEstimator:
             gpu_layers,
             parallel_requests,
             effective_threads,
+            getattr(self.config, "device_index", 0),
         )
         with self._cache_lock:
             cached = self._cache.get(key)
