@@ -26,7 +26,7 @@ class ConversationNotFoundError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 2
+    SCHEMA_VERSION = 3
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -134,6 +134,23 @@ class ConversationDatabase:
                         ON attachments(conversation_id, created_at, id)
                         """
                     )
+                if version < 3:
+                    connection.execute("""ALTER TABLE conversations ADD COLUMN parent_conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL""")
+                    connection.execute("""ALTER TABLE conversations ADD COLUMN forked_from_message_id TEXT""")
+                    connection.execute("""CREATE INDEX conversations_parent ON conversations(parent_conversation_id, created_at, id)""")
+                    connection.execute("""ALTER TABLE messages ADD COLUMN generation_options_json TEXT""")
+                    connection.execute(
+                        """
+                        CREATE TABLE conversation_fork_operations (
+                            operation_id TEXT PRIMARY KEY,
+                            source_conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                            source_message_id TEXT NOT NULL,
+                            branch_conversation_id TEXT NOT NULL UNIQUE REFERENCES conversations(id) ON DELETE CASCADE,
+                            operation TEXT NOT NULL CHECK(operation IN ('edit', 'regenerate')),
+                            created_at REAL NOT NULL
+                        )
+                        """
+                    )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
@@ -201,6 +218,43 @@ class ConversationDatabase:
             raise ValueError("Message content must contain valid JSON values.") from exc
 
     @staticmethod
+    def _serialize_generation_options(options: dict[str, Any] | None) -> str | None:
+        """Validate and serialize only the public options needed to retry a turn."""
+        if options is None:
+            return None
+        if not isinstance(options, dict):
+            raise TypeError("Generation options must be an object.")
+        allowed = {"model", "max_tokens", "temperature", "top_p", "thinking"}
+        if set(options) - allowed:
+            raise ValueError("Generation options contain unsupported fields.")
+        normalized: dict[str, Any] = {}
+        if "model" in options:
+            model = options["model"]
+            if not isinstance(model, str) or not model.strip() or len(model) > 200:
+                raise ValueError("Generation option model must be a non-empty name.")
+            normalized["model"] = model.strip()
+        if "max_tokens" in options:
+            value = options["max_tokens"]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError("Generation option max_tokens must be a positive integer.")
+            normalized["max_tokens"] = value
+        if "temperature" in options:
+            value = options["temperature"]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= float(value) <= 2:
+                raise ValueError("Generation option temperature is outside its permitted range.")
+            normalized["temperature"] = float(value)
+        if "top_p" in options:
+            value = options["top_p"]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < float(value) <= 1:
+                raise ValueError("Generation option top_p is outside its permitted range.")
+            normalized["top_p"] = float(value)
+        if "thinking" in options:
+            if not isinstance(options["thinking"], bool):
+                raise ValueError("Generation option thinking must be boolean.")
+            normalized["thinking"] = options["thinking"]
+        return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    @staticmethod
     def _attachment_references(content: Any, attachment_id: str) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
 
@@ -248,6 +302,8 @@ class ConversationDatabase:
             "title": row["title"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+            "parent_conversation_id": row["parent_conversation_id"] if "parent_conversation_id" in row.keys() else None,
+            "forked_from_message_id": row["forked_from_message_id"] if "forked_from_message_id" in row.keys() else None,
             **(
                 {"message_count": row["message_count"]}
                 if "message_count" in row.keys()
@@ -266,6 +322,11 @@ class ConversationDatabase:
             "created_at": row["created_at"],
             "request_id": row["request_id"],
             "client_message_id": row["client_message_id"],
+            "generation_options": (
+                json.loads(row["generation_options_json"])
+                if "generation_options_json" in row.keys() and row["generation_options_json"] is not None
+                else None
+            ),
         }
 
     def create_conversation(
@@ -381,10 +442,12 @@ class ConversationDatabase:
         *,
         request_id: str | int | None = None,
         client_message_id: str | None = None,
+        generation_options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if not isinstance(role, str) or role not in self.MESSAGE_ROLES:
             raise ValueError("Unsupported conversation message role.")
         content_json = self._serialize_content(content)
+        generation_options_json = self._serialize_generation_options(generation_options)
         if request_id is not None:
             request_id = str(request_id)
             if not request_id:
@@ -458,8 +521,8 @@ class ConversationDatabase:
                 """
                 INSERT INTO messages(
                     id, conversation_id, position, role, content_json,
-                    created_at, request_id, client_message_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, request_id, client_message_id, generation_options_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message_id,
@@ -470,6 +533,7 @@ class ConversationDatabase:
                     created_at,
                     request_id,
                     client_message_id,
+                    generation_options_json,
                 ),
             )
             connection.execute(
