@@ -236,6 +236,24 @@ def register_commands(subparsers) -> None:
         allow_in_shell=False,
     )
 
+def _print_shell_help(parser: argparse.ArgumentParser) -> None:
+    """Render root help using the command syntax available at the shell prompt."""
+    lines = parser.format_help().splitlines()
+    if lines and lines[0].startswith("usage: vramd "):
+        lines[0] = "usage: vramd> <command> ..."
+    print("\n".join(lines))
+
+
+def _normalize_shell_tokens(tokens: list[str]) -> list[str]:
+    """Accept executable-style commands and shell-friendly help shorthand."""
+    normalized = list(tokens)
+    if normalized and normalized[0] == "vramd":
+        normalized.pop(0)
+    # At the prompt, -h COMMAND is a convenient spelling for COMMAND --help;
+    # argparse would otherwise consume -h as root help before parsing COMMAND.
+    if len(normalized) == 2 and normalized[0] in {"-h", "--help"}:
+        return [normalized[1], "--help"]
+    return normalized
 def handle_shell(args: argparse.Namespace) -> int:
     config = load_config()
     debug_override = getattr(args, "debug", None)
@@ -293,7 +311,7 @@ def handle_shell(args: argparse.Namespace) -> int:
                 break
 
             if line == "help":
-                parser.print_help()
+                _print_shell_help(parser)
                 continue
 
             try:
@@ -303,6 +321,7 @@ def handle_shell(args: argparse.Namespace) -> int:
                 exit_code = 1
                 continue
             
+            tokens = _normalize_shell_tokens(tokens)
             command_debug = debug
 
             try:
