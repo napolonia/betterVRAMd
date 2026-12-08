@@ -67,20 +67,30 @@ class FakeTextarea {
   }
 }
 
-function createEditor(value = "") {
+function createEditor(value = "", { continueLists = true } = {}) {
   const textarea = new FakeTextarea(value);
   let submits = 0;
+  let tabEvents = 0;
   let disposed = false;
+
   const bootstrapTextareaMarkdown = (element) => {
-    element.addEventListener("keydown", (event) => {
-      if (event.code === "Enter") {
+    if (continueLists) {
+      element.addEventListener("keydown", (event) => {
+        if (event.code !== "Enter") return;
         element.addEventListener("input", () => {
-          element.value = element.value.replace(/\n$/, "\n- ");
+          const cursor = element.selectionStart;
+          element.setRangeText("- ", cursor, cursor, "end");
         }, { once: true });
-      }
+      });
+    }
+    element.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab") return;
+      tabEvents += 1;
+      event.preventDefault();
     });
     return { dispose() { disposed = true; } };
   };
+
   const editor = installComposerEditing(textarea, {
     bootstrapTextareaMarkdown,
     onSubmit: () => { submits += 1; },
@@ -103,14 +113,13 @@ test("Enter submits and does not alter the textarea", () => {
   assert.equal(event.defaultPrevented, true);
 });
 
-test("Shift+Enter inserts a newline and forwards the editor key event", () => {
-  const state = createEditor("prompt");
-  const event = new FakeEvent("keydown", {
+test("Shift+Enter forwards the editor event and lets its list handler add a prefix", () => {
+  const state = createEditor("- item");
+  state.textarea.dispatchEvent(new FakeEvent("keydown", {
     key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
-  });
-  state.textarea.dispatchEvent(event);
+  }));
   assert.equal(state.submits, 0);
-  assert.equal(state.textarea.value, "prompt\n- ");
+  assert.equal(state.textarea.value, "- item\\n- ");
 });
 
 test("Shift+Enter preserves a selected range replacement", () => {
@@ -120,7 +129,27 @@ test("Shift+Enter preserves a selected range replacement", () => {
   state.textarea.dispatchEvent(new FakeEvent("keydown", {
     key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
   }));
-  assert.equal(state.textarea.value, "before\n-  after");
+  assert.equal(state.textarea.value, "before\\n-  after");
+});
+
+test("Shift+Enter falls back to a plain newline outside a list", () => {
+  const state = createEditor("paragraph", { continueLists: false });
+  state.textarea.dispatchEvent(new FakeEvent("keydown", {
+    key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
+  }));
+  assert.equal(state.textarea.value, "paragraph\\n");
+});
+
+test("Tab and Shift+Tab reach the editor indentation handler", () => {
+  const state = createEditor("item");
+  for (const shiftKey of [false, true]) {
+    const event = new FakeEvent("keydown", {
+      key: "Tab", code: "Tab", shiftKey, cancelable: true,
+    });
+    state.textarea.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+  }
+  assert.equal(state.tabEvents, 2);
 });
 
 test("IME composition Enter is left untouched", () => {
@@ -151,20 +180,4 @@ test("dispose removes the adapter and disposes the editor", () => {
   state.textarea.dispatchEvent(event);
   assert.equal(state.submits, 0);
   assert.equal(state.disposed, true);
-});
-
-test("Shift+Enter falls back to a plain newline outside a list", () => {
-  const state = createEditor("paragraph", { continueLists: false });
-  state.textarea.dispatchEvent(new FakeEvent("keydown", {
-    key: "Enter", code: "Enter", shiftKey: true, cancelable: true,
-  }));
-  assert.equal(state.textarea.value, "paragraph\\n");
-});
-
-test("Tab reaches the editor indentation handler", () => {
-  const state = createEditor("item");
-  const event = new FakeEvent("keydown", { key: "Tab", code: "Tab", cancelable: true });
-  state.textarea.dispatchEvent(event);
-  assert.equal(state.tabEvents, 1);
-  assert.equal(event.defaultPrevented, true);
 });
