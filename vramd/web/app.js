@@ -2880,6 +2880,13 @@
           (item) => item.id === remove.dataset.deleteConversation
         );
         if (!conversation) return;
+        if (
+          activeConversationId === conversation.id
+          && (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)
+        ) {
+          notice("Wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation.");
+          return;
+        }
         if (!window.confirm("Delete this conversation and its saved image attachments?")) return;
         await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
           method: "DELETE",
