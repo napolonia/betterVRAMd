@@ -1197,11 +1197,15 @@
         && (request.result.prompt_tokens !== null && request.result.prompt_tokens !== undefined
           || request.result.completion_tokens !== null && request.result.completion_tokens !== undefined)
       ) {
+        const promptUsage = request.result.prompt_tokens == null
+          ? "unavailable" : number(request.result.prompt_tokens);
+        const completionUsage = request.result.completion_tokens == null
+          ? "unavailable" : number(request.result.completion_tokens);
         addText(
           detailBody,
           "p",
-          "Usage: " + number(request.result.prompt_tokens) + " prompt · "
-            + number(request.result.completion_tokens) + " generated tokens"
+          "Usage: " + promptUsage + " prompt · "
+            + completionUsage + " generated tokens"
         );
       }
       if (request.result?.reasoning_text) {
