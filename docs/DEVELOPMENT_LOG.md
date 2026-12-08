@@ -1672,3 +1672,10 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - The user ran `tests/test_request_history.js`, `tests/test_streaming.js`, and `tests/test_markdown_renderer.js`: **22 passed, 0 failed**.
 - This validates the recent conversation recovery, SSE LF/CRLF/CR framing (including split CRLF chunks), immediate response-reader cancellation after `[DONE]`, and Markdown renderer coverage.
 - This remains non-GPU regression evidence. Full application browser acceptance, real terminal interaction, exact loaded-model reasoning-template behavior, and hardware failure injection remain separate acceptance tasks.
+
+
+## 2026-12-08 — Preserve pending branch prompt on edit cancellation
+
+- Found an edge case in the non-destructive Edit/Regenerate workflow: a branch prompt can be persisted before its first submission so it can be safely resumed after a reload.
+- If the user opened Edit on that pending prompt and cancelled, the composer restored the draft but did not restore its read-only state. This allowed the editable composer to diverge from the persisted prompt that the pending branch would actually submit.
+- Cancellation now restores `readOnly` according to whether a pending branch turn exists. Added a focused dashboard source regression test. The test has not yet been run; include it in the next collective validation. No inference or GPU activity was performed.
