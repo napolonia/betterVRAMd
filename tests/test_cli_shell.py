@@ -410,3 +410,39 @@ def test_shell_preserves_interrupt_status_when_manager_shutdown_fails(
 
     assert result == 130
     assert "shutdown failed" in captured.err
+
+
+def test_model_path_completion_preserves_home_prefix_and_handles_options(
+    monkeypatch, tmp_path
+):
+    parser = create_parser()
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+    model_file = model_dir / "model.gguf"
+    model_file.write_text("", encoding="utf-8")
+
+    assert shell._filesystem_candidates("~/models/mo") == [
+        "~/models/model.gguf"
+    ]
+
+    assert shell._expects_filesystem_path(["model", "load", "--gpu", "0.75"])
+    assert shell._expects_filesystem_path(
+        ["model", "load", "--context", "8192", "--threads", "4"]
+    )
+    assert not shell._expects_filesystem_path(
+        ["model", "load", "--context"]
+    )
+    assert not shell._expects_filesystem_path(
+        ["model", "load", "registered-model", "--gpu", "0.75"]
+    )
+
+    assert shell._expects_filesystem_path(
+        ["model", "register", "--json"]
+    )
+    assert shell._expects_filesystem_path(
+        ["model", "register", "model.gguf", "--mmproj"]
+    )
+    assert not shell._expects_filesystem_path(
+        ["model", "register", "model.gguf", "--mmproj", "projector.gguf"]
+    )
