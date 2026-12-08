@@ -2764,6 +2764,7 @@
   resizeChatInput();
 
   byId("chat-input").addEventListener("keydown", (event) => {
+    if (event.__betterVRAMdSyntheticEnter) return;
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     byId("chat-form").requestSubmit();
