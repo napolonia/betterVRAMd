@@ -3,7 +3,9 @@
 import os
 import re
 import subprocess
+from copy import deepcopy
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 
@@ -19,6 +21,19 @@ class LlamaCppMemoryEstimator:
 
     def __init__(self, config):
         self.config = config
+        self._cache: dict[tuple, dict[str, Any]] = {}
+        self._cache_lock = RLock()
+
+    @staticmethod
+    def _fingerprint(path: str | Path | None):
+        if path is None:
+            return None
+        candidate = Path(path).expanduser()
+        try:
+            stat = candidate.stat()
+            return (str(candidate.resolve()), stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            return (str(candidate), None, None)
 
     def _executable(self) -> Path:
         configured = getattr(self.config, "llama_fit_params", None)
@@ -89,6 +104,48 @@ class LlamaCppMemoryEstimator:
         parallel_requests: int = 1,
         threads: int | None = None,
     ) -> dict[str, Any]:
+        effective_threads = (
+            getattr(self.config, "threads", 4) if threads is None else threads
+        )
+        executable = self._executable()
+        key = (
+            self._fingerprint(model_path),
+            self._fingerprint(mmproj_path),
+            self._fingerprint(executable),
+            context_size,
+            gpu_layers,
+            parallel_requests,
+            effective_threads,
+        )
+        with self._cache_lock:
+            cached = self._cache.get(key)
+            if cached is not None:
+                return deepcopy(cached)
+
+        result = self._estimate_uncached(
+            model_path,
+            context_size=context_size,
+            gpu_layers=gpu_layers,
+            mmproj_path=mmproj_path,
+            parallel_requests=parallel_requests,
+            threads=effective_threads,
+        )
+        with self._cache_lock:
+            if len(self._cache) >= 64:
+                self._cache.pop(next(iter(self._cache)))
+            self._cache[key] = deepcopy(result)
+        return result
+
+    def _estimate_uncached(
+        self,
+        model_path: str | Path,
+        *,
+        context_size: int,
+        gpu_layers: int,
+        mmproj_path: str | Path | None = None,
+        parallel_requests: int = 1,
+        threads: int | None = None,
+    ) -> dict[str, Any]:
         """Measure main-model and optional MTMD projector memory without weights allocation.
 
         The helper initializes llama.cpp's backend and reads model metadata,
@@ -130,7 +187,7 @@ class LlamaCppMemoryEstimator:
             "--cache-type-v", "f16",
             "--kv-offload",
             "--no-kv-unified",
-            "--threads", str(self.config.threads if threads is None else threads),
+            "--threads", str(getattr(self.config, "threads", 4) if threads is None else threads),
             "--parallel", str(parallel_requests),
             "--fit-print", "on",
         ]
