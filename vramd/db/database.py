@@ -565,10 +565,11 @@ class ConversationDatabase:
             message = dict(original)
             role = message["role"]
             content = message["content"]
-            if role == "user" and index + 1 < len(prefix):
-                following = prefix[index + 1]
-                following_content = following["content"]
-                if following["role"] == "assistant" and isinstance(following_content, dict):
+            if role == "user":
+                if index + 1 >= len(prefix) or prefix[index + 1]["role"] != "assistant":
+                    continue
+                following_content = prefix[index + 1]["content"]
+                if isinstance(following_content, dict):
                     outcome = following_content.get("status")
                     partial_text = following_content.get("partial_text", "")
                     unanswered = (
