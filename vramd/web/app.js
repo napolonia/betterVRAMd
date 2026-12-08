@@ -1177,6 +1177,24 @@
         : "");
       if (input) addText(detailBody, "p", "Input: " + String(input).slice(0, 320));
       addText(detailBody, "p", "Options: " + number(request.max_tokens) + " max tokens · temperature " + number(request.temperature) + " · top-p " + number(request.top_p) + " · priority " + number(request.priority));
+      if (request.reasoning_budget_tokens !== null && request.reasoning_budget_tokens !== undefined) {
+        addText(detailBody, "p", "Thinking budget: " + number(request.reasoning_budget_tokens) + " tokens");
+      }
+      if (request.result?.finish_reason) {
+        addText(detailBody, "p", "Finish reason: " + String(request.result.finish_reason));
+      }
+      if (
+        request.result
+        && (request.result.prompt_tokens !== null && request.result.prompt_tokens !== undefined
+          || request.result.completion_tokens !== null && request.result.completion_tokens !== undefined)
+      ) {
+        addText(
+          detailBody,
+          "p",
+          "Usage: " + number(request.result.prompt_tokens) + " prompt · "
+            + number(request.result.completion_tokens) + " generated tokens"
+        );
+      }
       if (request.result?.reasoning_text) {
         addText(detailBody, "p", "Thinking: " + String(request.result.reasoning_text).slice(0, 420), "muted");
       }
