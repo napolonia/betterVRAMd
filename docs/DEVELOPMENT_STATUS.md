@@ -1074,3 +1074,8 @@ The first collective Commander session exercised the local API, CLI and GTX 1050
 - Shutdown: Commander stopped returning results during the final graceful API shutdown attempt. No force-kill was issued; the last confirmed state was the Qwen3.5 worker sleeping with approximately 3.36 GiB VRAM free. API process exit was not confirmed.
 
 The local `config/default.toml` modification was preserved throughout. No test result in this entry implies full browser acceptance or completion of all roadmap priorities.
+
+
+## 2026-12-08 — P4 focused regression checkpoint
+
+The user ran `tests/test_llama_estimator.py` and `tests/test_measured_memory_admission.py`: **18 passed, 1 failed** in 2.38s. The sole failure is `test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads`; the test's `FakeWorker` lacks the `process` attribute accessed by the retained-worker guard in `prepare_model_for_inference()`. This currently indicates an incomplete test double, not a demonstrated production worker failure. Python `compileall -q vramd` completed successfully. No full suite, Node suite or hardware test was run. See the Session 5 entry in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md). P4 remains unvalidated and blocked.
