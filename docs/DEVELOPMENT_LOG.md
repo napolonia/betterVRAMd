@@ -1218,3 +1218,13 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Blank values inherit global Settings. Explicit GPU/context/parallel values must not mutate global configuration or the model registry; ordinary one-click Load continues to use global defaults.
 - This records the user's clarified product decision and prevents the earlier roadmap wording from reintroducing persistent per-model overrides.
 - No source code or tests were changed or run in this documentation-only correction.
+
+
+## 2026-12-08 — Design conversation prompt editing and regeneration
+
+- Reviewed the current SQLite conversation schema, durable turn submission/recovery API, managed attachment ownership, Library snapshots, and Chat transcript/context handling.
+- Added `docs/CONVERSATION_EDIT_REGENERATE.md`. The proposal recommends non-destructive branching for both editing a prior user prompt and regenerating its assistant response, preserving the original conversation and its later turns.
+- The design identifies required schema work for branch ancestry and saved generation options, server-side managed-image cloning, Library snapshot preservation, idempotent fork creation, existing incomplete-turn context rules, UI behavior, and regression coverage.
+- Updated Priority 1 item 12 in `ROADMAP.md` to mark the design prepared and implementation pending explicit product approval. No message history mutation, schema change, API route, or UI action was implemented.
+- Also reconciled Priority 1 item 14 to retain the agreed temporary per-load Advanced Load Options behavior; no persistent per-model overrides.
+- No tests or builds were run. This was source review and documentation work only; no model or GPU activity occurred.
