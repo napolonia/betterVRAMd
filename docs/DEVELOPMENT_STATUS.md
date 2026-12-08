@@ -905,3 +905,10 @@ Regression tests have been authored for schema-v2 migration, database branching,
 - Attached documents are bounded, extracted to text, included with the next user message, and retained in the in-memory conversation history. `/clear` resets both pending attachments and conversation context.
 - Limits match the WebUI chat attachment policy: four documents and 128 KiB combined extracted text across the conversation, with a 10 MiB source-file cap and the existing 100-page PDF limit. Scanned/image-only PDFs remain unsupported without OCR.
 - Focused CLI regression tests have been added. Tests, syntax checks and terminal acceptance have not been run; validation remains queued for the collective session.
+
+## CLI shell history and model selection hardening
+
+- Interactive shell history now opens history files with `O_NOFOLLOW` where supported, verifies the opened descriptor is a regular file, and enforces mode `0600`. An existing symlink is rejected without changing its target.
+- History saves use a private temporary file in the protected state directory and atomic replacement, so a symlink swapped in after startup is replaced rather than followed.
+- Model load's unique case-insensitive prefix resolver now returns the canonical registered model name, including for case-insensitive exact-name input. Ambiguous prefixes retain the interactive numbered selection and JSON/non-TTY non-prompting behavior.
+- Regression tests cover existing and swapped history symlinks and canonical-name resolution. No tests or builds were run; collective CLI validation remains pending.
