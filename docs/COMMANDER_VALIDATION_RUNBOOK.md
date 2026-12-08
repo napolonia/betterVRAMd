@@ -381,7 +381,8 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Failure: `test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads` failed at `vramd/core/lifecycle.py:842` because its `FakeWorker` fixture omits the `process` attribute accessed by the dead/quarantined-worker guard. This is currently a test-fixture contract mismatch; it does not establish a production worker failure. Add `process = None` to the fake worker (or otherwise model the real worker interface) before rerunning the same focused checkpoint.
 - Other focused estimator/admission tests passed. No full Python suite, Node suite, hardware admission, live model or GPU test was run.
 - Stop condition observed: testing stopped after this single bounded objective. No second Commander session was combined with it.
-- Next action: correct only the fake-worker fixture, commit the correction, then run the same focused tests and compileall as a new bounded checkpoint. Record that result before planning hardware validation.
+- Follow-up outside the test session: the fixture-only correction (`process = None`) was committed at `a55b6b9` (`test: complete retained worker fixture for WAKE admission`). This changes test setup only; it is not evidence that the regression tests pass.
+- Next action: rerun the same focused tests and compileall as one bounded P4 regression checkpoint. Record that result before planning hardware validation.
 
 ### Session 5 — Priority 6 design gate
 - Date/time:
