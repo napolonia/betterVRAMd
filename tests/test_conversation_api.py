@@ -1104,6 +1104,35 @@ def test_queue_worker_persists_failed_and_cancelled_turns(conversation_api, stat
     assert outcome["reasoning_content"] == "Partial reasoning"
 
 
+def test_queue_worker_persists_empty_completed_chat_as_incomplete(conversation_api):
+    manager, _ = conversation_api
+    conversation = manager.conversation_database.create_conversation()
+    user = manager.conversation_database.append_message(
+        conversation["id"], "user", "Question with no answer",
+        client_message_id="empty-queued-user",
+    )
+    manager.conversation_database.link_message_to_request(
+        conversation["id"], user["id"], 251
+    )
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=251,
+        status="completed",
+        result=InferenceResult(
+            text="", reasoning_text="", finish_reason="length"
+        ),
+        error=None,
+    )
+
+    api._persist_conversation_request(request)
+
+    saved = manager.conversation_database.get_conversation(conversation["id"])
+    outcome = saved["messages"][-1]["content"]
+    assert outcome["status"] == "incomplete"
+    assert outcome["error"] == "Generation ended before a final answer was produced."
+    assert outcome["partial_text"] == ""
+
+
 def test_api_restart_marks_orphaned_conversation_turn_interrupted(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
