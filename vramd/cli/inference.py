@@ -72,7 +72,7 @@ def register_commands(subparsers) -> None:
             "Example:\n"
             "  vramd chat -m my-model\n"
             "Inside chat, use /image PATH or /file PATH to attach local files.\n"
-            "If -m is omitted, the active model is used, then the default model."
+            "If -m is omitted, model selection uses the active model, then the default model."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
