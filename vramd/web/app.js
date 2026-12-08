@@ -3032,7 +3032,14 @@
       // message in the in-memory context. The backend records failed and
       // cancelled outcomes, so rolling back here would make the next prompt
       // disagree with the saved transcript.
-      chatHistory = persistentTurnSubmitted ? context.messages : previousHistory;
+      const cancelled = Boolean(activeChatAbortController?.signal.aborted);
+      chatHistory = persistentTurnSubmitted
+        ? window.betterVRAMdChatContext.appendFailedTurn(context.messages, {
+          answer: streamedAnswer,
+          thinking: streamedThinking,
+          interruption: cancelled ? "cancelled" : "failed",
+        })
+        : previousHistory;
       chatOmittedMessageCount = previousOmitted;
       if (persistentTurnSubmitted) {
         // The attachment references are now part of the submitted turn. Do
@@ -3042,7 +3049,6 @@
         imageInput.value = "";
         renderPendingImages();
       }
-      const cancelled = Boolean(activeChatAbortController?.signal.aborted);
       if (cancelled) {
         const cancelledAnswer = streamedAnswer
           ? streamedAnswer + "\n\n[Generation cancelled]"
