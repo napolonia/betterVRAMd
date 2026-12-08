@@ -9,6 +9,7 @@
     queue_worker_execution_failed: ["Queue worker execution failed.", "Check the application logs and worker/manager health; the worker will retry after a short cooldown."],
     request_cancelled: ["Request cancelled.", "Submit a new request when you are ready; partial output may be retained in request history."],
     inference_failed: ["Inference failed.", "Check model and worker status, resource availability, and application logs before retrying."],
+    context_overflow: ["The prompt exceeds the available context window.", "Shorten the latest prompt or reduce attached content, or adjust the context and max-token settings."],
     model_discovery_failed: ["Model discovery failed.", "Check that the selected directory exists and is readable, then retry."],
     model_registration_failed: ["Model registration failed.", "Check the model and projector paths, file permissions, and model metadata."],
     model_lookup_failed: ["Model lookup failed.", "Refresh the model list and verify that the model is still registered."],
