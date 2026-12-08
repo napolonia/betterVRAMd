@@ -2099,10 +2099,10 @@
           });
           renderedMessages.push({
             role: "assistant",
-            content: incomplete && !content
+            content: incomplete && !(typeof content === "string" && content.trim())
               ? interruption === "interrupted"
                 ? "The application restarted before this turn completed. You can continue this conversation."
-                : "The model ended after Thinking without a final answer. You can continue this conversation."
+                : "The model ended without a final answer. You can continue this conversation."
               : content,
             thinking,
             interruption,
