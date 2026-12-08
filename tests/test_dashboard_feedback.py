@@ -906,7 +906,7 @@ def test_chat_and_model_lifecycle_actions_are_serialized():
     chat_end = app.index("\n  function resetCurrentChat()", chat_start)
     chat_submit = app[chat_start:chat_end]
     assert "if (modelStateChangeInProgress)" in chat_submit
-    assert "Wait for the current model load/unload operation to finish before sending" in chat_submit
+    assert "Wait for the current model state change to finish before sending" in chat_submit
 
     model_start = app.index('byId("models-body").addEventListener("click"')
     model_end = app.index('\n  byId("model-details").addEventListener', model_start)
