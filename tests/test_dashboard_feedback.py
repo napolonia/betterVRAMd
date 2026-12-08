@@ -656,3 +656,21 @@ def test_chat_model_fallback_prefers_active_worker_before_default():
     app = (root / "web" / "app.js").read_text(encoding="utf-8")
     assert 'status.active_model ? "Use active model (" + status.active_model + ")"' in app
     assert "latestStatus.active_model" in app
+
+
+
+def test_reasoning_budget_policy_is_visible_and_incomplete_turns_are_recoverable():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    app = (root / "app.js").read_text(encoding="utf-8")
+    api = (Path(__file__).parents[1] / "vramd" / "api" / "server.py").read_text(encoding="utf-8")
+
+    assert "reasoning_budget_tokens" in app
+    assert "reasoning_answer_reserve_tokens" in app
+    assert "template reasoning end markers" in app
+    assert "item.incomplete" in app
+    assert "next.incomplete" in app
+    assert 'savedContent.status === "incomplete"' in app
+    assert 'completion?.choices?.[0]?.delta?.incomplete === true' in app
+    assert 'completion?.choices?.[0]?.message?.incomplete === true' in app
+    assert "def _is_incomplete_reasoning_result(result: Any) -> bool:" in api
+    assert 'status = "incomplete"' in api
