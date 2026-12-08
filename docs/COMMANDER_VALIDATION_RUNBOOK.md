@@ -594,3 +594,14 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Sent `exit`; shell process closed cleanly.
 - No model was loaded, no inference was sent, and no source/config/build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
 - Result: **NOT VALIDATED / TOOLING LIMITATION**. Repeat only in a terminal path that forwards raw Tab and arrow-key events; do not treat these parser errors as product failures.
+
+
+### Session 16 — P3 CLI help entry points and Python compile check
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `3de52f16e0a7c8a56fb5d180a6a8496e7c3c0d31`.
+- Ran `.venv/bin/python -m vramd <command> --help` for `status`, `version`, `model`, `resource`, `run`, `chat`, `queue`, `cache`, `config`, and `shell`; every command returned exit code 0.
+- Root `.venv/bin/python -m vramd --help` returned exit code 0.
+- Ran `.venv/bin/python -m compileall -q vramd`; exit code 0.
+- Help output was redirected to `/dev/null`; this confirms parser/help execution succeeds for each entry point, but does not independently verify every help phrase/default or wrapped formatting.
+- No source, test, config, or build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
+- Result: **PASS for CLI help entry-point execution and Python syntax compilation**. Detailed help-content assertions and raw TTY completion/history remain separate acceptance items.
