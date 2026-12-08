@@ -20,7 +20,7 @@ The first source implementation slice has been added to betterVRAMd. The full no
 - Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly. The SQLite-backed `/turns` API now also skips the persisted incomplete pair when reconstructing history, while retaining earlier completed exchanges.
 - Displays the effective reasoning cap for the current `Max tokens` value, the answer reserve, and the transition reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
 
-Still outstanding:
+Prompt-fit failures that remain after older-turn trimming now surface as the distinct `context_overflow` API error in streaming and non-streaming Chat. They remain failed/retryable submissions, separate from a generation that reaches its limit without producing a final answer. Regression coverage is authored but awaits the next collective validation run.\n\nStill outstanding:
 
 1. The local `bettervramd-vmm` checkout is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; the server and template test targets were rebuilt, and the capability regression passes. Query `/props` with the actual supported model to confirm its runtime capability response.
 2. Confirm that each supported model reports the capability accurately and that the forced transition works with its actual template markers. A reasoning channel alone does not prove a forced transition is available.
