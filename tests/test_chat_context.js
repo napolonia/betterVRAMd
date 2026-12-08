@@ -160,3 +160,79 @@ test("the newest prompt is retained intact when it alone exceeds the approximate
   assert.deepEqual(result.messages, messages);
   assert.equal(result.oversizedLatest, true);
 });
+
+
+test("image-bearing exchanges are trimmed atomically against image count and byte limits", () => {
+  const image = (size) => ({
+    type: "image_url",
+    image_url: {url: "data:image/png;base64," + "A".repeat(size)},
+  });
+  const messages = [
+    {role: "user", content: [{type: "text", text: "Older image question"}, image(400)]},
+    {role: "assistant", content: "Older image answer"},
+    {role: "user", content: "Newest prompt"},
+  ];
+
+  const result = prepareChatContext(messages, {
+    maxChars: 2000,
+    messageLimit: 24,
+    maxImages: 4,
+    maxImageBytes: 128,
+  });
+
+  assert.deepEqual(result.messages, [
+    {role: "user", content: "Newest prompt"},
+  ]);
+  assert.equal(result.omitted, 2);
+});
+
+test("failed turns preserve submitted image and Library attachment content", () => {
+  const submittedContent = [
+    {type: "text", text: "Describe and summarize these"},
+    {type: "library_document", filename: "notes.md", content_text: "Saved document snapshot"},
+    {type: "image_url", image_url: {url: "data:image/png;base64,AAAA"}},
+  ];
+  const failed = appendFailedTurn(
+    [{role: "user", content: submittedContent}],
+    {answer: "Partial visual summary", interruption: "cancelled"}
+  );
+
+  assert.deepEqual(failed[0].content, submittedContent);
+  const followup = prepareChatContext([
+    ...failed,
+    {role: "user", content: "Continue from the partial summary"},
+  ], {
+    maxChars: 2000,
+    messageLimit: 24,
+    maxImages: 4,
+    maxImageBytes: 1024,
+  });
+  assert.deepEqual(followup.messages, [
+    ...failed,
+    {role: "user", content: "Continue from the partial summary"},
+  ]);
+});
+
+test("unanswered failed turns exclude their submitted attachments from follow-up context", () => {
+  const submittedContent = [
+    {type: "text", text: "Describe this"},
+    {type: "image_url", image_url: {url: "data:image/png;base64,AAAA"}},
+  ];
+  const failed = appendFailedTurn(
+    [{role: "user", content: submittedContent}],
+    {answer: "", thinking: "Partial reasoning", interruption: "failed"}
+  );
+  const followup = prepareChatContext([
+    ...failed,
+    {role: "user", content: "Try a different question"},
+  ], {
+    maxChars: 2000,
+    messageLimit: 24,
+    maxImages: 4,
+    maxImageBytes: 1024,
+  });
+
+  assert.deepEqual(followup.messages, [
+    {role: "user", content: "Try a different question"},
+  ]);
+});
