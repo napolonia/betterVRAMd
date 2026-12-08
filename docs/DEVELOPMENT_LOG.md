@@ -1332,3 +1332,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The shell continues after recoverable command errors, but now preserves a non-zero eventual process exit status. Non-zero argparse failures such as unknown commands are also reflected; successful help requests remain non-failing.
 - Added a shell regression test covering invalid quoting, incomplete commands, argparse errors, stderr routing, and the final exit code.
 - Tests have not been run; this slice is queued for collective validation. No model was loaded, no inference was run, and no GPU activity was performed.
+
+
+## 2026-12-08 — Preserve interruption status in the management shell
+
+- The shell now returns status 130 when Ctrl-C interrupts its input prompt or a command handler reports cooperative cancellation with status 130.
+- Subsequent recoverable errors do not downgrade an already-recorded interruption status.
+- Added regression coverage for command cancellation and Ctrl-C at the shell prompt.
+- Tests have not been run; this slice remains queued for collective validation. No model was loaded, no inference was run, and no GPU activity was performed.
