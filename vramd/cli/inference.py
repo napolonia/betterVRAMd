@@ -177,10 +177,15 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         while True:
             try:
                 message = input("You> " if show_chat_ui else "").strip()
-            except (EOFError, KeyboardInterrupt):
+            except EOFError:
                 if interactive:
                     print()
                 break
+            except KeyboardInterrupt:
+                if interactive:
+                    print()
+                print("Interrupted.", file=sys.stderr)
+                return 130
 
             if not message:
                 continue
