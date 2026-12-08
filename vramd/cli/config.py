@@ -1,5 +1,7 @@
 import argparse
 import json
+import shutil
+import textwrap
 from pathlib import Path
 
 from vramd.cli.execution import report_error, run_with_manager
@@ -104,13 +106,110 @@ def handle_validate(args: argparse.Namespace) -> int:
         report_error(exc, getattr(args, "debug", False))
         return 1
 
+def _render_config_inventory(inventory: list[dict]) -> str:
+    """Render settings as readable grouped records instead of a wide metadata table."""
+    width = max(60, shutil.get_terminal_size((100, 24)).columns)
+    width = min(width, 120)
+    lines = ["Configuration settings", "=" * 22]
+    current_group = None
+
+    for item in inventory:
+        group = str(item.get("group") or "Other")
+        if group != current_group:
+            if current_group is not None:
+                lines.append("")
+            lines.extend((f"[ {group} ]", "-" * (len(group) + 4)))
+            current_group = group
+
+        name = str(item.get("name") or "unknown")
+        label = item.get("label")
+        heading = f"{name} ({label})" if label and label != name else name
+        lines.append(heading)
+
+        disposition = item.get("disposition")
+        if item.get("editable"):
+            editability = "Session editable"
+        elif disposition == "restart_required":
+            editability = "Restart required"
+        else:
+            editability = "Internal / read-only"
+
+        if item.get("persisted"):
+            persisted = f"Saved override: {_config_value_text(item.get('persisted_value'))}"
+        else:
+            persisted = "No saved override"
+
+        details = (
+            ("Current", item.get("current")),
+            ("Default", item.get("default")),
+            ("Type", item.get("type")),
+            ("Editability", editability),
+            ("Persistence", persisted),
+        )
+        for key, value in details:
+            if value is None:
+                continue
+            prefix = f"  {key:<12}: "
+            wrapped = textwrap.wrap(
+                _config_value_text(value),
+                width=max(20, width - len(prefix)),
+                subsequent_indent=" " * len(prefix),
+                break_long_words=True,
+                break_on_hyphens=False,
+            ) or [""]
+            lines.extend(prefix + part if index == 0 else part
+                         for index, part in enumerate(wrapped))
+
+        constraints = item.get("constraints")
+        if constraints:
+            prefix = "  Constraints : "
+            wrapped = textwrap.wrap(
+                json.dumps(constraints, ensure_ascii=False, sort_keys=True),
+                width=max(20, width - len(prefix)),
+                subsequent_indent=" " * len(prefix),
+                break_long_words=True,
+                break_on_hyphens=False,
+            )
+            lines.extend(prefix + part if index == 0 else part
+                         for index, part in enumerate(wrapped))
+
+        description = item.get("description")
+        if description:
+            prefix = "  Description : "
+            wrapped = textwrap.wrap(
+                str(description),
+                width=max(20, width - len(prefix)),
+                subsequent_indent=" " * len(prefix),
+                break_long_words=True,
+                break_on_hyphens=False,
+            )
+            lines.extend(prefix + part if index == 0 else part
+                         for index, part in enumerate(wrapped))
+        lines.append("")
+
+    return "\n".join(lines).rstrip()
+
+
+def _config_value_text(value) -> str:
+    if isinstance(value, (dict, list, tuple)):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+    if value is None:
+        return "None"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    return str(value)
+
+
 def handle_list(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         current = app.get_config()
         inventory = get_config_field_inventory()
         for item in inventory:
             item["current"] = current.get(item["name"])
-        emit(inventory, title="Configuration settings", json_output=getattr(args, "json", False))
+        if getattr(args, "json", False):
+            emit(inventory, title="Configuration settings", json_output=True)
+        else:
+            print(_render_config_inventory(inventory))
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
