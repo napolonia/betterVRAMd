@@ -1393,3 +1393,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Fixed both one-shot CLI execution and the interactive management shell so an application shutdown error no longer overwrites an already-established Ctrl-C exit status of 130. The shutdown failure remains visible on stderr.
 - Added regression coverage for both paths, including the combination of KeyboardInterrupt followed by a failing manager stop.
 - No tests, builds, or model/GPU activity were performed; collective validation remains pending.
+
+
+## 2026-12-08 — Tighten redirected-output control-character test
+
+- Corrected the redirected table-output test so it checks actual carriage-return and ANSI escape characters. The previous assertion strings represented literal backslash sequences and could not detect those terminal controls.
+- No runtime code changed. Tests remain unrun for collective validation.
