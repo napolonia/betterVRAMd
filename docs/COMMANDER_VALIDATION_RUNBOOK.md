@@ -420,6 +420,24 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Scope limits: no inference request was sent during this session; no full Python/Node suite or compileall was run; no retained-worker WAKE revalidation, MTMD reconstruction-failure injection, quarantine, or cleanup-failure test was performed.
 - Stop condition: stop after this one P4 admission objective. The next step is to analyze the estimate-versus-actual peak discrepancy and determine a safe validation scenario; any code change requires explicit user authorization. Keep deterministic MTMD failure/quarantine as a separate later test objective.
 
+### Session 8 — P4 retained-worker SLEEP/WAKE validation
+
+- Date: 2026-12-08.
+- Device: Desktop Commander `HRamosPC`, app 0.3.5.
+- Repository: `~/projects/betterVRAMd`; branch `vmm-sleep-wake`; HEAD `5e41772760eaad6fa3299b41df284c846d066580`. Worktree contained only the user's pre-existing `config/default.toml` modification. It was not changed.
+- Environment: NVIDIA GeForce GTX 1050, 4096 MiB. Initial `nvidia-smi` reported 17 MiB used / 3991 MiB free. Two registered models; target Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M with matching BF16 mmproj. No worker was active at test start.
+- Persistent manager: `.venv/bin/python -m vramd shell --debug` (without a `VRAMD_MAX_VRAM_MB` override).
+- Commands exercised inside the persistent shell: `status`; `model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`; short bounded `run -n 8` requests; `status`; `model unload Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`; final `status`; `exit`.
+- Fresh load: passed. betterVRAMd reported the model ready, active, cached, worker running and tracked, and state awake. The llama-server process remained a child of the persistent manager (PID 11953). Its selected command line used `--n-gpu-layers 23`, context 2048, parallel 1, threads 4 and the matching BF16 projector.
+- Initial inference and SLEEP: the request completed; llama.cpp logged inference timing and then manager-originated `SLEEP 2.0`. The log confirmed MTMD release, inference-context release, CUDA VMM weight unmap, and `SLEEP 2.0 completed: model weights are asleep; llama-server remains running`. Device-wide memory after unmap was 733.92 MiB used / 3361.95 MiB free. betterVRAMd status confirmed `Worker Running: Yes`, `Worker Tracked: Yes`, `Model State: sleeping`, and one retained model.
+- Retained-worker WAKE: a subsequent short inference request triggered WAKE on the same worker. llama.cpp logged `wake-after-mtmd-reconstruction`, with 3699.92 MiB used / 395.95 MiB free, followed by `WAKE completed: model weights and inference context are ready`. The request then completed with prompt/eval timing. This is direct runtime evidence that the retained worker reconstructed MTMD and resumed inference after SLEEP.
+- Second SLEEP: after the subsequent inference, betterVRAMd again sent `SLEEP 2.0`; MTMD and main context were released and CUDA VMM weights unmapped. The worker process remained alive and sleeping. Queue status showed 3 completed, 0 failed, 0 running, 0 queued, and no last error.
+- Explicit unload: `model unload Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M` reported `Resources Released: Yes`. Final manager status showed 2 registered models preserved, no active model, worker not running, worker not tracked, model state unloaded, and 0 retained models. The persistent shell was exited cleanly.
+- Final cleanup: no `vramd shell`, `llama-server` or `llama-worker` process remained. `nvidia-smi` reported 67 MiB used / 3941 MiB free, 0% utilization. The local config modification remained the only worktree change.
+- Result: **PASS — retained-worker SLEEP/WAKE lifecycle and clean unload**. Fresh load, worker tracking, inference, manager-controlled SLEEP, retained-worker WAKE with MTMD reconstruction, post-WAKE inference, second SLEEP, explicit unload, registration preservation, process exit and VRAM release all passed.
+- Scope limits: this session validates the lifecycle on the current configured environment, not conservative admission budgeting. The Session 7 measured-admission discrepancy remains unresolved and P4 admission remains blocked. No MTMD reconstruction-failure injection, quarantine, cleanup-failure, full Python/Node suite, or source changes were performed.
+- Next testing objective: continue the P4 failure/recovery validation sequence as a separate bounded test. Do not mix failure injection into this successful lifecycle session.
+
 ### Session 5 — Priority 6 design gate
 - Date/time:
 - Decisions captured:
@@ -435,7 +453,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 | P1 — Conversations / WebUI | PARTIAL | API CRUD, branch idempotency, attachment API and model lifecycle paths | Browser runtime unavailable; full UI acceptance |
 | P2 — Monitoring | PARTIAL | API status/resource polling | Dashboard, stale telemetry and recovery UI |
 | P3 — CLI | PARTIAL | Help, config, estimates, default-model piped chat | Shell completion/history, explicit shell load/unload, Ctrl-C and attachment UX |
-| P4 — Multimodal recovery | BLOCKED | 19 focused tests pass; live 24/33-layer admission reached worker-ready state | Actual peak exceeded configured allocatable budget by ~293 MiB; MTMD failure/quarantine not injected |
+| P4 — Multimodal recovery | PARTIAL / BLOCKED | 19 focused tests; live retained-worker SLEEP/WAKE with MTMD reconstruction and clean unload passed | Measured-admission peak discrepancy remains; MTMD failure/quarantine not injected |
 | P5 — CUDA temporary pool | NOT RUN | | Intended build flags not confirmed |
 | P6 — Tools/Plugins design | NOT RUN | | User-approved design gate outstanding |
 | P7 — Library | PARTIAL | TXT upload/content/delete; PDF optional-dependency feedback | PDF extraction and durable snapshots/browser acceptance |
