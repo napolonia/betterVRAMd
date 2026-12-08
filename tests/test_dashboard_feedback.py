@@ -775,6 +775,8 @@ def test_request_details_expose_reasoning_budget_completion_reason_and_usage():
     assert 'request.reasoning_budget_tokens !== null' in app
     assert '"Thinking budget: " + number(request.reasoning_budget_tokens) + " tokens"' in app
     assert 'request.result?.finish_reason' in app
+    assert 'request.result.reasoning_text.trim()' in app
+    assert '"Outcome: incomplete · reasoning ended without a final answer"' in app
     assert '"Finish reason: " + String(request.result.finish_reason)' in app
     assert 'request.result.prompt_tokens' in app
     assert 'request.result.completion_tokens' in app
