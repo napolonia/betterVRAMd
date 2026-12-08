@@ -1185,6 +1185,15 @@
       }
       if (
         request.result
+        && typeof request.result.text === "string"
+        && !request.result.text.trim()
+        && typeof request.result.reasoning_text === "string"
+        && request.result.reasoning_text.trim()
+      ) {
+        addText(detailBody, "p", "Outcome: incomplete · reasoning ended without a final answer", "muted");
+      }
+      if (
+        request.result
         && (request.result.prompt_tokens !== null && request.result.prompt_tokens !== undefined
           || request.result.completion_tokens !== null && request.result.completion_tokens !== undefined)
       ) {
