@@ -2286,6 +2286,7 @@
       + "? The original conversation and its later messages will remain unchanged."
     )) return;
     branchCreationInProgress = true;
+    setBranchCreationControls(true);
 
     const savedOptions = userMessage.generationOptions || {};
     const maxTokens = Number(
@@ -2302,16 +2303,19 @@
     );
     if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
       branchCreationInProgress = false;
+      setBranchCreationControls(false);
       notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
       return;
     }
     if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
       branchCreationInProgress = false;
+      setBranchCreationControls(false);
       notice("Temperature must be between 0 and 2.");
       return;
     }
     if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
       branchCreationInProgress = false;
+      setBranchCreationControls(false);
       notice("Top-p must be greater than 0 and no greater than 1.");
       return;
     }
@@ -2319,11 +2323,13 @@
       const queue = await api("/v1/queue");
       if (number(queue.queued) > 0 || number(queue.running) > 0) {
         branchCreationInProgress = false;
+        setBranchCreationControls(false);
         notice("Wait for queued or running requests to finish before creating a conversation branch.");
         return;
       }
     } catch (error) {
       branchCreationInProgress = false;
+      setBranchCreationControls(false);
       notice("Could not verify the inference queue: " + formatError(error));
       return;
     }
@@ -2339,6 +2345,7 @@
       || savedOptions.model;
     if (!modelName) {
       branchCreationInProgress = false;
+      setBranchCreationControls(false);
       notice("Select a registered model before creating a conversation branch.");
       return;
     }
