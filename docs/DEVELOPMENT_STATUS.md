@@ -771,7 +771,7 @@ The first source implementation slice for Priority 0 has been added. **It has no
 ### Remaining work before acceptance
 
 1. Add/verify focused same-conversation follow-up and reload/restore tests, including interaction with context trimming and attachments.
-2. Expose the configured/effective reasoning budget clearly in Chat and indicate when the active template cannot apply the transition.
+2. Chat now displays the effective configured cap for the current Max tokens value and the answer reserve, with a warning that enforcement requires template reasoning end markers. Add a reliable per-model signal confirming whether the active template actually supplies those markers.
 3. Verify that the exact local llama.cpp branch and compiled server binary contain the request-level budget parser/sampler implementation.
 4. Verify the supported model templates expose reasoning end tags and that forced transition produces a final answer while staying within the original total `max_tokens`.
 5. Run the new and related regression tests, then perform browser acceptance. Reserve model/GPU acceptance for an explicitly authorized idle-GPU session.
