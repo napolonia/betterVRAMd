@@ -37,8 +37,6 @@ export function installComposerEditing(
     throw new TypeError("A composer submit callback is required.");
   }
 
-  let forwardingShiftEnter = false;
-
   const keydownCapture = (event) => {
     if (event[SYNTHETIC_ENTER_FLAG]) return;
     if (event.key !== "Enter" || isImeKey(event)) return;
@@ -60,14 +58,9 @@ export function installComposerEditing(
     });
     Object.defineProperty(forwarded, SYNTHETIC_ENTER_FLAG, { value: true });
 
-    forwardingShiftEnter = true;
-    try {
-      textarea.dispatchEvent(forwarded);
-      if (!forwarded.defaultPrevented) {
-        insertNewline(textarea);
-      }
-    } finally {
-      forwardingShiftEnter = false;
+    textarea.dispatchEvent(forwarded);
+    if (!forwarded.defaultPrevented) {
+      insertNewline(textarea);
     }
   };
 
