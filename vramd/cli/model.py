@@ -79,10 +79,23 @@ def register_commands(subparsers) -> None:
         help="Context size for this model worker; retained workers keep their original context.",
     )
     load.add_argument(
+        "--parallel",
+        "--parallel-requests",
+        dest="parallel_requests",
+        type=int,
+        default=None,
+        help="Parallel inference slots for this worker; retained workers keep their original slot count.",
+    )
+    load.add_argument(
         "--threads",
         type=int,
         default=None,
         help="CPU thread count for this model worker; retained workers keep their original count.",
+    )
+    load.add_argument(
+        "--estimate",
+        action="store_true",
+        help="Show the resource estimate for these options without loading or waking the model.",
     )
     add_output_options(load, json_output=True)
     load.set_defaults(handler=handle_load)
@@ -215,18 +228,37 @@ def _select_model_match(name: str | None, app, args) -> str | None:
 def handle_load(args, manager=None) -> int:
     def operation(app):
         selected_name = _select_model_match(args.name, app, args)
+        option_names = ("gpu", "context_size", "parallel_requests", "threads")
+        load_options = {
+            option: getattr(args, option, None)
+            for option in option_names
+            if getattr(args, option, None) is not None
+        }
+
+        if args.estimate:
+            if args.force:
+                raise ValueError("--force cannot be combined with --estimate; an estimate never loads a model.")
+            estimate_name = selected_name or app.get_default_model()
+            if estimate_name is None:
+                raise RuntimeError(
+                    "No model was specified and no default model is selected."
+                )
+            estimate = app.estimate_model_memory(estimate_name, **load_options)
+            emit(
+                estimate,
+                title="Model resource estimate",
+                json_output=getattr(args, "json", False),
+            )
+            return 0
+
         progress = LifecycleReporter(enabled=not getattr(args, "quiet", False))
         if progress.enabled:
             progress.update("prepare", "Preparing model load")
         try:
-            load_options = {
+            load_options.update({
                 "force": args.force,
                 "progress_callback": progress.update,
-            }
-            for option in ("gpu", "context_size", "threads"):
-                value = getattr(args, option, None)
-                if value is not None:
-                    load_options[option] = value
+            })
             loaded = app.load_model(selected_name, **load_options)
         finally:
             progress.finish()
