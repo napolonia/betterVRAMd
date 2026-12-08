@@ -916,7 +916,9 @@ class BetterVRAMdAPI:
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
                 conversation_turn = (
-                    owner._prepare_persistent_conversation_turn(payload)
+                    owner._prepare_persistent_conversation_turn(
+                        payload, model_name=response_model, options=options
+                    )
                     if is_chat else None
                 )
 
@@ -2290,7 +2292,7 @@ class BetterVRAMdAPI:
                             image_directory=Path(image_directory),
                         )
                         conversation_turn = owner._prepare_persistent_conversation_turn(
-                            payload
+                            payload, model_name=model, options=options
                         )
                         run_options = dict(options)
                         if conversation_turn is not None:
@@ -2571,7 +2573,11 @@ class BetterVRAMdAPI:
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
     def _prepare_persistent_conversation_turn(
-        self, payload: dict[str, Any]
+        self,
+        payload: dict[str, Any],
+        *,
+        model_name: str | None = None,
+        options: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """Validate and durably append the user message for a streamed turn."""
         fields = {"conversation_id", "client_message_id", "conversation_content"}
@@ -2647,11 +2653,24 @@ class BetterVRAMdAPI:
                     library_store=getattr(self.manager, "library_store", None),
                     document_state={"count": 0, "total_bytes": 0},
                 )
+            saved_options = options or {}
+            generation_options = {
+                "model": model_name or payload.get("model") or self.manager.get_inference_model(),
+                "max_tokens": saved_options.get("max_tokens", 512),
+                "temperature": saved_options.get("temperature", 0.7),
+                "top_p": saved_options.get("top_p", 0.95),
+                **(
+                    {"thinking": saved_options["thinking"]}
+                    if isinstance(saved_options.get("thinking"), bool)
+                    else {}
+                ),
+            }
             user_message = database.append_message(
                 conversation_id,
                 "user",
                 content,
                 client_message_id=client_message_id,
+                generation_options=generation_options,
             )
             claim_id = f"pending:{uuid.uuid4().hex}"
             claimed_message = database.claim_message_for_request(
