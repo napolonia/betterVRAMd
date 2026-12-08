@@ -1629,3 +1629,10 @@ The backend's prompt-fit check already detects when the system prompt and latest
 
 - Monitoring request details now identify completed chat results with no final answer text as incomplete even when the model emitted no Thinking/reasoning text. The existing reasoning-only wording remains for results that contain Thinking but no answer.
 - Added source regression coverage for both diagnostic messages. No tests or browser checks were run; this change is queued for collective validation.
+
+## 2026-12-08: Align dashboard regression assertions with current behavior
+
+- Corrected the incomplete-chat source assertion to reference `_is_incomplete_chat_result`, which classifies every empty final answer as incomplete rather than only reasoning-specific cases.
+- Updated the Monitoring usage assertion to match the separate prompt/completion display values, including the `unavailable` fallback for missing counts.
+- These were stale test expectations found during the user's targeted dashboard test run; no application behavior change was required.
+- The targeted test file has not yet been rerun after this correction. Include it in the next collective validation run.
