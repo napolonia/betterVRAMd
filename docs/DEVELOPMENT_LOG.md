@@ -1743,3 +1743,11 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - Active-conversation deletion is also blocked while a chat request, conversation restore, or attachment read is active. This prevents deletion from racing persistence or causing the post-delete reset to cancel a different conversation's restore.
 Active-conversation deletion also refuses to proceed while a saved-prompt edit is open, avoiding deletion followed by a reset refusal that would strand the composer on a deleted conversation.
 - Added source regression assertions for both guard orderings. These tests have not been run and await the next collective validation; no browser, model, or GPU checks were performed.
+
+
+## 2026-12-08 — Reconcile full-suite assertion failures
+
+- The user's full Python run reported **875 passed and 3 failed**. The failures were stale assertions: the static-asset test expected an obsolete combined model-action guard, and two database tests still expected schema version 3 after the schema-v4 fingerprint migration.
+- Updated the static-asset test to assert the current separate missing-button, branch-operation, and model-action guards. Updated both database expectations to schema version 4.
+- The user reran the three affected tests: **3 passed in 4.19s**.
+- This is focused confirmation only; the full Python suite has not yet been rerun after these test corrections. No production code, browser, model, or GPU behavior changed in this repair.
