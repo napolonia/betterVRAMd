@@ -221,5 +221,5 @@ def test_redirected_table_output_preserves_complete_values(monkeypatch):
 
     rendered = stream.getvalue()
     assert long_name in rendered
-    assert "\\r" not in rendered
-    assert "\\x1b[" not in rendered
+    assert "\r" not in rendered
+    assert "\x1b[" not in rendered
