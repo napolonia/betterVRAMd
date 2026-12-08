@@ -885,4 +885,14 @@ The earlier 713-pass/37-failure entry is retained as validation history; it is s
 
 ## Conversation Edit/Regenerate branching
 
-The user approved non-destructive branching on 2026-12-08. The original conversation remains unchanged; Edit and Regenerate will create a new conversation branch. SQLite schema version 3 adds nullable parent-conversation/source-message metadata, a fork-operation idempotency table, and a nullable validated generation-options field on messages. Newly submitted conversation turns persist the effective model, max tokens, temperature, top-p, and explicitly selected Thinking state. The database serializer remains backward-compatible with legacy messages that have no saved options. This is implementation groundwork only: atomic fork creation, context-eligible prefix copying, managed-image cloning, API actions, and browser controls are not yet implemented. Regression tests have been authored but not executed.
+The user approved non-destructive branching on 2026-12-08. The original conversation remains unchanged; Edit and Regenerate create a separate branch.
+
+Implemented backend:
+- SQLite schema version 3 stores nullable parent/source-message ancestry, a fork-operation idempotency table, and validated per-user-message generation options. Legacy messages without saved options remain supported.
+- New turn submission persists the effective model, max tokens, temperature, top-p, and explicitly supplied Thinking state.
+- ConversationDatabase.create_conversation_branch creates the branch and copies its eligible message prefix in one SQLite transaction. New messages receive new IDs and do not inherit scheduler request IDs. Repeated operation IDs return the existing branch and cannot be reused for a different source/action.
+- Branch prefix filtering excludes incomplete/unanswered exchanges and retains useful partial text from failed/cancelled/interrupted outcomes, matching the documented recovery policy.
+- Managed images are integrity-checked and staged as independent files; the branch transaction registers new conversation-scoped attachment metadata and rewrites references. Staged files are cleaned if the transaction fails or returns an idempotent duplicate.
+- POST /v1/conversations/{id}/branches supports edit and regenerate. Regeneration requires a persisted terminal assistant outcome.
+
+Regression tests have been authored for database branching, source immutability, prefix filtering, idempotency, API actions, and managed-image cloning. They have not been executed. Browser Edit/Regenerate controls, confirmation, attachment-preserving composer integration, and branch switching remain outstanding.
