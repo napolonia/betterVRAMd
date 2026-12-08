@@ -1257,6 +1257,62 @@ def test_attachment_http_upload_rejects_invalid_image_data(conversation_api, dat
     assert status == 400
     assert response["error"]["code"] == "invalid_request"
 
+def test_non_streaming_empty_chat_result_is_persisted_as_incomplete_and_excluded_from_followup(
+    conversation_api, monkeypatch
+):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+
+    def empty_completion(**kwargs):
+        callback = kwargs.get("on_request_started")
+        if callable(callback):
+            callback(250)
+        return InferenceResult(
+            text="",
+            reasoning_text="",
+            prompt_tokens=4,
+            completion_tokens=1,
+            finish_reason="length",
+        )
+
+    monkeypatch.setattr(manager, "run", empty_completion)
+    status, response = call(
+        base,
+        "/v1/chat/completions",
+        method="POST",
+        payload={
+            "model": "test-model",
+            "messages": [{"role": "user", "content": "Question with no answer"}],
+            "stream": False,
+            "conversation_id": conversation_id,
+            "client_message_id": "empty-completed-turn",
+            "conversation_content": "Question with no answer",
+        },
+    )
+
+    assert status == 200
+    message = response["choices"][0]["message"]
+    assert message["content"] == ""
+    assert message["incomplete"] is True
+    assert message["incomplete_reason"] == "no_final_answer"
+
+    saved = manager.conversation_database.get_conversation(conversation_id)["messages"]
+    assert saved[1]["content"]["status"] == "incomplete"
+    assert saved[1]["content"]["partial_text"] == ""
+
+    followup_status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={"content": "Try again", "client_message_id": "after-empty-turn"},
+    )
+    assert followup_status == 200
+    assert manager.submitted[-1].messages == [
+        {"role": "user", "content": "Try again"}
+    ]
+
+
 def test_streamed_conversation_turn_persists_user_request_and_assistant_outcome(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={"title": "Streamed chat"})
