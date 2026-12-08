@@ -2129,15 +2129,6 @@
     return Math.max(0, Math.floor(encoded.length * 3 / 4) - padding);
   }
 
-  function messageTextForComposer(content) {
-    if (typeof content === "string") return content;
-    if (!Array.isArray(content)) return "";
-    return content
-      .filter((part) => part?.type === "text" && typeof part.text === "string")
-      .map((part) => part.text)
-      .join("\n");
-  }
-
   function restoreMessageGenerationOptions(options) {
     if (!options || typeof options !== "object") {
       byId("chat-model").value = "";
@@ -2254,7 +2245,7 @@
         thinking: byId("chat-thinking").checked,
       },
     };
-    byId("chat-input").value = messageTextForComposer(userMessage.content);
+    byId("chat-input").value = window.betterVRAMdMessageActions.messageTextForComposer(userMessage.content);
     restoreMessageAttachments(userMessage.content);
     restoreMessageGenerationOptions(userMessage.generationOptions);
     setComposerEditMode(true);
@@ -2326,7 +2317,9 @@
       include_target_message: false,
     };
     if (operation === "edit") {
-      payload.content = buildEditedPersistedContent(userMessage.savedContent, editedText);
+      payload.content = window.betterVRAMdMessageActions.buildEditedPersistedContent(
+        userMessage.savedContent, editedText
+      );
     }
     const actionButtons = byId("chat-messages").querySelectorAll(
       "button[data-edit-message], button[data-regenerate-message]"
