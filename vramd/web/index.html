@@ -147,7 +147,7 @@
               <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
               <label class="button secondary compact-button" for="chat-file-input">Add files</label>
               <input id="chat-file-input" type="file" accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" multiple hidden>
-              <span id="chat-file-note" class="muted compact">TXT, Markdown or text-based PDF · up to 4 files · 10 MiB each · saved to Library</span>
+              <span id="chat-file-note" class="muted compact">TXT/Markdown or text-based PDF · 4 files · 128 KiB text total · 10 MiB each · saved to Library</span>
               <details id="chat-library-picker" class="chat-library-picker">
                 <summary class="button secondary compact-button">Attach from Library</summary>
                 <div class="chat-library-picker-panel">
@@ -179,7 +179,7 @@
           </div>
           <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
         </form>
-        <p class="muted compact">Text-only turns stream as they are generated. Image turns use the bounded multimodal path and return when complete. JPEG, PNG and WebP are supported; audio input is not implemented. Multimodal retained SLEEP 2.0 remains subject to the existing safety restrictions.</p>
+        <p class="muted compact">Text-only turns stream as they are generated. Image turns use the bounded multimodal path and return when complete. TXT/Markdown and text-based PDF files are saved to the Library and included as bounded document context. JPEG, PNG and WebP images are supported; audio input is not implemented. Multimodal retained SLEEP 2.0 remains subject to the existing safety restrictions.</p>
       </article>
       </section>
     </section>
