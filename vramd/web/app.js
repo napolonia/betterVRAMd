@@ -2139,7 +2139,14 @@
   }
 
   function restoreMessageGenerationOptions(options) {
-    if (!options || typeof options !== "object") return;
+    if (!options || typeof options !== "object") {
+      byId("chat-model").value = "";
+      byId("chat-max-tokens").value = "512";
+      byId("chat-temperature").value = "0.7";
+      byId("chat-top-p").value = "0.95";
+      updateThinkingControl();
+      return;
+    }
     if (typeof options.model === "string") {
       const picker = byId("chat-model");
       if (Array.from(picker.options).some((option) => option.value === options.model)) {
