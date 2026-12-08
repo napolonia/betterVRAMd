@@ -161,7 +161,7 @@ def emit(
     output = stream or sys.stdout
     value = _to_data(value)
     if json_output:
-        print(json.dumps(value, indent=2, ensure_ascii=False, default=str), file=output)
+        print(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False, default=str), file=output)
         return
     if isinstance(value, Mapping):
         print(render_panel(title, value), file=output)
