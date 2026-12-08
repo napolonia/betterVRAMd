@@ -30,7 +30,11 @@ def test_readline_features_are_disabled_for_non_tty(monkeypatch):
 def test_completion_candidates_follow_argparse_command_tree():
     parser = create_parser()
 
+    root_candidates = shell._completion_candidates(parser, [], "")
+    assert {"model", "help", "exit", "quit"}.issubset(root_candidates)
     assert "model" in shell._completion_candidates(parser, [], "mo")
+    assert "help" in shell._completion_candidates(parser, [], "he")
+    assert "exit" in shell._completion_candidates(parser, [], "ex")
     assert "list" in shell._completion_candidates(parser, ["model"], "li")
     assert "--json" in shell._completion_candidates(parser, ["model", "list"], "--j")
 
