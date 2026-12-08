@@ -1519,3 +1519,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Corrected the model-register help regression assertion to normalize whitespace, so argparse terminal wrapping cannot split a phrase and cause a false failure.
 - Clarified MODEL argument labels and descriptions for model info, inspect, default, unload, and unregister. Unload help explicitly distinguishes the active model from the all-resources operation.
 - Added focused help-output regression coverage. Tests remain for the user's next collective validation run; no builds, model loads, inference, or GPU operations were performed.
+
+
+## 2026-12-08 — Continue command-help audit
+
+- Clarified config argument labels and persistence semantics, including JSON-compatible values, persistent overrides, reset behavior, and alternate-file validation.
+- Clarified that cache clear releases cached RAM mappings but does not unload an active inference worker or unregister models.
+- Labeled run/chat model and token arguments and documented the chat token default in help output.
+- Added focused regression coverage for config, cache, run, and chat help. The user's preceding full Python suite passed with 849 tests; this new help slice has not yet been run. No builds, model loads, inference, or GPU operations were performed.
