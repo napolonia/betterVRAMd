@@ -209,8 +209,9 @@ class LifecycleReporter:
     def update(self, stage: str, message: str) -> None:
         if not self.enabled:
             return
-        line = f"◆ [{stage.upper()}] {message}"
+        line = f"[{stage}] {message}"
         if self._interactive:
+            line = f"◆ [{stage.upper()}] {message}"
             padding = max(0, self._line_width - len(line))
             display_line = f"\x1b[1;96m{line}\x1b[0m" if self._color else line
             print("\r" + display_line + (" " * padding), end="", file=self.stream, flush=True)
