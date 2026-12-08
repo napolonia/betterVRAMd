@@ -200,7 +200,9 @@ def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
                 debug=False,
             )
 
-    monkeypatch.setattr(shell, "create_parser", lambda: Parser())
+    from vramd.cli import main as cli_main
+
+    monkeypatch.setattr(cli_main, "create_parser", lambda: Parser())
     lines = iter(("interrupt", "exit"))
     monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
 
