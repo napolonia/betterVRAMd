@@ -1180,3 +1180,8 @@ Five invalid inputs were rejected at argparse time with exit code 2 and specific
 ## 2026-12-08 — Multimodal estimate-only CLI validation (Commander Session 20)
 
 The Qwen3.5 4B + BF16 mmproj `model load --estimate --gpu auto --json` path completed successfully without loading weights. It selected 24/33 GPU layers and reported 3438 MiB estimated VRAM against 3462.09 MiB available; the llama.cpp no-allocation measurement included 2571 MiB CUDA model/context/compute, 1144 MiB Host model/context/compute, 867 MiB CUDA projector, and 24 MiB Host projector. A subsequent status confirmed the model remained unloaded, with no worker or retained model. This validates estimate-only behavior and measurement integration, not conservative live admission: Session 7's 3771.92 MiB device-wide MTMD peak discrepancy remains open. See Session 20 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — llama.cpp model VMM transaction test (Commander Session 21)
+
+The custom `~/llama.cpp/build-cuda` CTest tree discovered and ran `test-model-vmm-transaction`: **1/1 passed** (0.02s test time). No source/build changes were made. This supplements the prior CUDA VMM component/fault tests, but does not directly prove ordinary temporary allocations use the legacy pool; P5 remains partial. See Session 21 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
