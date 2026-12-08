@@ -992,3 +992,45 @@ def test_chat_and_model_lifecycle_actions_are_serialized():
     unload_end = app.index('\n  byId("app-close").addEventListener', unload_start)
     unload = app[unload_start:unload_end]
     assert "if (branchCreationInProgress)" in unload
+
+
+
+def test_pending_branch_prompt_is_restored_when_submission_fails_before_persistence():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    start = app.index('byId("chat-form").addEventListener("submit"')
+    end = app.index("\\n  function resetCurrentChat()", start)
+    submit = app[start:end]
+
+    branch_capture = submit.index("const branchTurn = pendingBranchTurn;")
+    clear_composer = submit.index("input.value = \"\";", branch_capture)
+    pre_persistence_restore = submit.index("if (branchTurn && !persistentTurnSubmitted)")
+    restore_content = submit.index("branchTurn.message.content", pre_persistence_restore)
+    restore_attachments = submit.index("restoreMessageAttachments(branchTurn.message.content)", pre_persistence_restore)
+    restore_read_only = submit.index("input.readOnly = true;", pre_persistence_restore)
+    persistent_submission = submit.index("persistentTurnSubmitted = true;")
+
+    assert branch_capture < clear_composer < persistent_submission
+    assert persistent_submission < pre_persistence_restore
+    assert restore_content < restore_attachments < restore_read_only
+    assert "branchTurn.message.clientMessageId" in submit
+
+
+def test_submitted_pending_branch_prompt_is_not_left_queued_for_next_turn():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+    start = app.index('byId("chat-form").addEventListener("submit"')
+    end = app.index("\\n  function resetCurrentChat()", start)
+    submit = app[start:end]
+
+    submitted_cleanup = submit.index("if (persistentTurnSubmitted)")
+    clear_pending_turn = submit.index("pendingBranchTurn = null;", submitted_cleanup)
+    clear_images = submit.index("pendingImages = [];", submitted_cleanup)
+    clear_documents = submit.index("pendingLibraryDocs = [];", submitted_cleanup)
+    clear_image_input = submit.index("imageInput.value = \"\";", submitted_cleanup)
+    clear_file_input = submit.index("fileInput.value = \"\";", submitted_cleanup)
+    assert submitted_cleanup < clear_pending_turn < clear_images < clear_documents
+    assert clear_documents < clear_image_input < clear_file_input
+    assert "The attachment references are now part of the submitted turn." in submit
