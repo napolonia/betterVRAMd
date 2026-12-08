@@ -114,7 +114,7 @@ Implemented:
 - Effective model and sampling/Thinking settings are persisted for both streamed browser chat and non-streamed/API queue turns.
 - Atomic branch creation with fresh message IDs, no inherited scheduler request IDs, eligible-prefix filtering, and source/action-bound idempotency.
 - Managed images are integrity-verified and cloned into independent branch-owned files/records. Staged files are cleaned on transaction failure or duplicate idempotent retry.
-- POST /v1/conversations/{id}/branches supports Edit and Regenerate. The default copies the selected user message; the browser uses prefix-only mode and submits the edited/original prompt as the next turn.
+- POST /v1/conversations/{id}/branches supports Edit and Regenerate. The selected user message is copied with a branch-scoped client message ID and cloned attachments. The browser reuses that persisted message through the existing streaming endpoint, so it does not duplicate the prompt or re-upload its images. The optional prefix-only mode remains available to other clients.
 - Browser Edit and Regenerate controls are available on persisted messages. Edit opens the composer with saved attachments preserved; submit creates a separate branch and sends the corrected prompt. Regenerate confirms, creates a branch and resubmits the original prompt. The source remains untouched, and history identifies branch ancestry.
 - Legacy turns without saved generation settings explicitly use current defaults.
 
