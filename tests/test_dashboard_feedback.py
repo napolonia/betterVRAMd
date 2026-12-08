@@ -666,6 +666,7 @@ def test_reasoning_budget_policy_is_visible_and_incomplete_turns_are_recoverable
 
     assert "reasoning_budget_tokens" in app
     assert "reasoning_answer_reserve_tokens" in app
+    assert "reasoning_transition_reserve_tokens" in app
     assert "template reasoning end markers" in app
     assert "item.incomplete" in app
     assert "next.incomplete" in app
