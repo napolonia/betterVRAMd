@@ -103,3 +103,42 @@ def test_chat_help_documents_local_document_attachment(capsys):
     assert "/file PATH" in output
     assert "/image PATH" in output
     assert "active model, then the default model" in output
+
+
+
+def test_chat_prompt_interrupt_returns_130(monkeypatch, capsys):
+    import builtins
+    import sys
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def run(self, **_kwargs):
+            raise AssertionError("Chat must not submit a request after prompt interruption")
+
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    monkeypatch.setattr(
+        builtins,
+        "input",
+        lambda _prompt="": (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None,
+            predict=32,
+            force=False,
+            quiet=True,
+            debug=None,
+        ),
+        Manager(),
+    )
+    captured = capsys.readouterr()
+
+    assert result == 130
+    assert "Interrupted." in captured.err
+    assert captured.out == ""
