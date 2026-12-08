@@ -26,7 +26,7 @@ function buildConversationFromRequest(request) {
   if (incomplete && messages.length) {
     messages[messages.length - 1].incomplete = true;
   }
-  const assistant = { role: "assistant", content: result.text };
+  const assistant = { role: "assistant", content: hasAnswer ? result.text : "" };
   if (reasoning) assistant.thinking = reasoning;
   if (incomplete) {
     assistant.incomplete = true;
