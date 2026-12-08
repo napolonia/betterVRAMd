@@ -35,7 +35,7 @@ def test_non_tty_chat_omits_banner_and_prompt(monkeypatch, capsys):
     captured = capsys.readouterr()
 
     assert result == 0
-    assert captured.out == "Assistant:\\nanswer\\n\\n"
+    assert captured.out == "Assistant:\nanswer\n\n"
     assert captured.err == ""
     assert "Chatting with" not in captured.out
     assert "You>" not in captured.out
