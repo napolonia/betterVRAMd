@@ -176,7 +176,7 @@ def test_config_list_human_output_uses_readable_setting_records(monkeypatch, cap
     assert "Default" in output
     assert "Restart required" in output
     assert "Saved override: 3" in output
-    assert "without being truncated." in output
+    assert "without being truncated." in " ".join(output.split())
     assert all(len(line) <= 76 for line in output.splitlines())
 
 
