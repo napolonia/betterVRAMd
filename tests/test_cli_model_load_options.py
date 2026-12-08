@@ -279,5 +279,13 @@ def test_model_and_resource_commands_accept_minimum_worker_counts():
         "resource", "estimate", "qwen", "--context", "512", "--parallel", "1", "--threads", "1"
     ])
 
-    assert (model_args.context_size, model_args.parallel_requests, model_args.threads) == (512, 1, 1)
-    assert (estimate_args.context_size, estimate_args.parallel_requests, estimate_args.threads) == (512, 1, 1)
+    assert (
+        model_args.context_size,
+        model_args.parallel_requests,
+        model_args.threads,
+    ) == (512, 1, 1)
+    assert (
+        estimate_args.context_size,
+        estimate_args.parallel_requests,
+        estimate_args.threads,
+    ) == (512, 1, 1)
