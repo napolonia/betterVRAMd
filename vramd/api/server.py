@@ -1826,7 +1826,27 @@ class BetterVRAMdAPI:
                                 ),
                                 None,
                             )
-                            if following is None or following["role"] != "assistant":
+                            following_content = (
+                                following.get("content") if following is not None else None
+                            )
+                            terminal_outcomes = {
+                                "completed", "failed", "cancelled", "incomplete", "interrupted"
+                            }
+                            if isinstance(following_content, dict):
+                                outcome = following_content.get("status")
+                                terminal = (
+                                    outcome in terminal_outcomes
+                                    if outcome is not None
+                                    else isinstance(following_content.get("text"), str)
+                                )
+                            else:
+                                # Legacy successful assistant messages are stored as plain text.
+                                terminal = isinstance(following_content, str)
+                            if (
+                                following is None
+                                or following["role"] != "assistant"
+                                or not terminal
+                            ):
                                 raise ApiRequestError(
                                     409,
                                     "The selected turn must reach a terminal outcome before it can be regenerated.",
