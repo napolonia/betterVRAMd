@@ -1983,6 +1983,7 @@
     pendingImages = [];
     pendingLibraryDocs = [];
     byId("chat-image-input").value = "";
+    byId("chat-file-input").value = "";
     renderPendingImages();
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
@@ -2241,6 +2242,7 @@
       }));
     renderPendingImages();
     byId("chat-image-input").value = "";
+    byId("chat-file-input").value = "";
   }
 
   function setComposerEditMode(enabled) {
@@ -2858,6 +2860,118 @@
       ? pendingImages.length + " image(s) attached · " + (total / (1024 * 1024)).toFixed(2) + " / 16 MiB"
       : "JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total";
   }
+
+  byId("chat-file-input").addEventListener("change", async (event) => {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    const input = event.target;
+    const supportedTypes = {
+      txt: "text/plain",
+      md: "text/markdown",
+      markdown: "text/markdown",
+      pdf: "application/pdf",
+    };
+    const uploads = [];
+    for (const file of files) {
+      const extension = file.name.split(".").pop().toLowerCase();
+      const mimeType = supportedTypes[extension];
+      if (!mimeType) {
+        notice(file.name + " is not a supported TXT, Markdown or PDF file.");
+        input.value = "";
+        return;
+      }
+      if (!file.size || file.size > 10 * 1024 * 1024) {
+        notice(file.name + " must be between 1 byte and 10 MiB.");
+        input.value = "";
+        return;
+      }
+      if (file.type && file.type.toLowerCase() !== mimeType) {
+        notice(file.name + " does not match its supported file type.");
+        input.value = "";
+        return;
+      }
+      uploads.push({file, mimeType});
+    }
+    if (pendingLibraryDocs.length + uploads.length > MAX_CHAT_LIBRARY_DOCUMENTS) {
+      notice("A maximum of " + MAX_CHAT_LIBRARY_DOCUMENTS + " documents can be attached to one message.");
+      input.value = "";
+      return;
+    }
+
+    input.disabled = true;
+    libraryReadInProgress = true;
+    byId("chat-file-note").textContent = "Adding files to the Library and preparing chat context…";
+    byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
+      button.disabled = true;
+    });
+    const additions = [];
+    try {
+      let totalBytes = pendingLibraryDocs.reduce(
+        (sum, item) => sum + new TextEncoder().encode(String(item.content_text || "")).length, 0
+      );
+      for (const {file, mimeType} of uploads) {
+        const dataUrl = await readLibraryFile(file);
+        const separator = dataUrl.indexOf(",");
+        if (separator < 0) throw new Error("Could not encode " + file.name + ".");
+        const stored = await api("/v1/library", {
+          method: "POST",
+          body: JSON.stringify({
+            filename: file.name,
+            mime_type: mimeType,
+            data_base64: dataUrl.slice(separator + 1),
+          }),
+        });
+        const metadata = stored?.data;
+        if (!metadata?.id || metadata.filename !== file.name) {
+          throw new Error(file.name + " was stored but returned invalid Library metadata.");
+        }
+
+        let contentText;
+        if (metadata.extension === ".pdf") {
+          const extracted = await api("/v1/library/" + encodeURIComponent(metadata.id) + "/extract");
+          contentText = extracted?.data?.text;
+          const extractedBytes = new TextEncoder().encode(String(contentText || "")).length;
+          if (
+            typeof contentText !== "string"
+            || extractedBytes !== Number(extracted?.data?.size_bytes)
+            || extracted?.data?.sha256 !== await sha256Text(contentText)
+          ) {
+            throw new Error(file.name + " was saved to the Library, but its extracted text could not be verified.");
+          }
+        } else {
+          const response = await fetchLibraryContent(metadata.id);
+          contentText = await response.text();
+          if (new TextEncoder().encode(contentText).length !== Number(metadata.size_bytes)) {
+            throw new Error(file.name + " was saved to the Library, but its content changed during upload.");
+          }
+        }
+
+        const contentBytes = new TextEncoder().encode(contentText).length;
+        if (totalBytes + contentBytes > MAX_CHAT_LIBRARY_BYTES) {
+          throw new Error(file.name + " was saved to the Library, but attached document text cannot exceed 128 KiB combined.");
+        }
+        totalBytes += contentBytes;
+        additions.push({...metadata, content_text: contentText});
+      }
+
+      pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
+      renderPendingImages();
+      void refreshLibrary();
+      byId("chat-file-note").textContent = "TXT, Markdown or text-based PDF · up to 4 files · 10 MiB each · saved to Library";
+      notice(additions.length
+        ? additions.length + " file(s) added to this message and saved to the Library."
+        : "");
+    } catch (error) {
+      notice("Could not add file to chat: " + formatError(error));
+      byId("chat-file-note").textContent = "Some uploaded files may already be saved in the Library.";
+      void refreshLibrary();
+    } finally {
+      libraryReadInProgress = false;
+      input.value = "";
+      input.disabled = false;
+      renderPendingImages();
+    }
+  });
 
   byId("chat-image-input").addEventListener("change", async (event) => {
     const files = Array.from(event.target.files || []);
@@ -3561,6 +3675,7 @@
     const clearButton = byId("clear-chat");
     const cancelButton = byId("chat-cancel");
     const imageInput = byId("chat-image-input");
+    const fileInput = byId("chat-file-input");
     const chatStatus = byId("chat-status");
     sendButton.disabled = true;
     sendButton.textContent = "Working…";
@@ -3568,6 +3683,7 @@
     modelPicker.disabled = true;
     clearButton.disabled = true;
     imageInput.disabled = true;
+    fileInput.disabled = true;
     byId("chat-library-select").disabled = true;
     byId("chat-library-add").disabled = true;
     byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
@@ -3750,6 +3866,7 @@
       pendingImages = [];
       pendingLibraryDocs = [];
       imageInput.value = "";
+      fileInput.value = "";
       renderPendingImages();
       try {
         await refresh();
@@ -3787,6 +3904,7 @@
         pendingImages = [];
         pendingLibraryDocs = [];
         imageInput.value = "";
+        fileInput.value = "";
         renderPendingImages();
       }
       if (cancelled) {
@@ -3866,6 +3984,7 @@
     pendingImages = [];
     pendingLibraryDocs = [];
     byId("chat-image-input").value = "";
+    byId("chat-file-input").value = "";
     renderPendingImages();
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
