@@ -59,6 +59,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .resource-values { display: flex; justify-content: space-between; align-items: baseline; }
 .resource-values strong { font-size: 19px; }
 .resource-values span { color: var(--muted); font-size: 11px; }
+.resource-heading-status { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.telemetry-state { color: #b8d7a2; border-color: #3d6040; background: #17251b; }
+.telemetry-state.is-stale { color: #f0c77b; border-color: #806334; background: #2b2418; }
+.telemetry-state.is-unavailable { color: #d3a9b2; border-color: #67434c; background: #291d22; }
+.telemetry-detail { min-height: 12px; overflow-wrap: anywhere; }
 .compact { font-size: 10px; margin: 5px 0 0; }
 .button { border: 1px solid transparent; border-radius: 9px; padding: 9px 13px; font-size: 11px; font-weight: 750; transition: .15s ease; white-space: nowrap; }
 .button:disabled { opacity: .5; cursor: wait; }
