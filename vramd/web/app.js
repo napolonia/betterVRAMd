@@ -1886,8 +1886,13 @@
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
-    addText(node, "span", role === "user" ? "YOU" : String(role).toUpperCase(), "role");
+    node.setAttribute("role", "group");
+    node.setAttribute(
+      "aria-label",
+      role === "user" ? "Your message" : role === "assistant" ? "Assistant response" : String(role) + " message",
+    );
     let thinkingNode = null;
+    let copyText = window.betterVRAMdMessageActions?.messageCopyText(content) || "";
     if (role === "assistant") {
       const details = addText(node, "details", "", "chat-thinking");
       details.hidden = !thinking;
@@ -1933,8 +1938,25 @@
           : "Generation interrupted";
       addText(contentNode, "small", label, "chat-interruption");
     }
+    const copyButton = window.betterVRAMdMessageActions?.createCopyButton(
+      () => copyText,
+      {
+        onCopied: () => notice("Message copied."),
+        onError: () => notice("Could not copy this message. Check browser clipboard permissions."),
+      },
+    );
+    if (copyButton) node.appendChild(copyButton);
     area.scrollTop = area.scrollHeight;
-    return {contentNode, markdownNode: markdownNode || contentNode, thinkingNode};
+    return {
+      contentNode,
+      markdownNode: markdownNode || contentNode,
+      thinkingNode,
+      copyButton,
+      setCopyText(value) {
+        copyText = typeof value === "string" ? value : "";
+        copyButton?.refresh();
+      },
+    };
   }
 
   async function fetchConversationAttachmentDataUrl(conversationId, attachmentId) {
@@ -2970,6 +2992,7 @@
         streamedAnswer += token;
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.update(streamedAnswer);
         else assistantContent.textContent = streamedAnswer;
+        assistantNodes.setCopyText(streamedAnswer);
         const area = byId("chat-messages");
         area.scrollTop = area.scrollHeight;
       }, (channel, token) => {

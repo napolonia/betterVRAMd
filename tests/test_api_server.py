@@ -1317,6 +1317,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'src="/assets/chat-context.js" defer' in html
         assert 'src="/assets/streaming.js" defer' in html
         assert 'src="/assets/composer-editor.bundle.js" defer' in html
+        assert 'src="/assets/message-actions.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -1340,6 +1341,12 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'renderer.render(markdownNode, content)' in script
         assert "createStreamRenderer(assistantContent)" in script
         assert "streamedMarkdownRenderer.flush(streamedAnswer)" in script
+        assert "messageCopyText(content)" in script
+        assert "role === \"user\" ? \"YOU\"" not in script
+        assert "assistantNodes.setCopyText(streamedAnswer)" in script
+        assert "betterVRAMdMessageActions?.createCopyButton" in script
+        assert 'node.setAttribute("role", "group")' in script
+        assert '"Your message"' in script and '"Assistant response"' in script
         assert "activeChatAbortController.abort()" in script
         assert "Disconnecting stream and requesting worker cancellation" in script
         assert 'actionButton("Retry", "retry", String(request.request_id)' in script
@@ -1420,6 +1427,16 @@ def test_chat_context_helper_asset_is_served(api_server):
         assert "function prepareChatContext" in source
         assert "selectedGroups.flat()" in source
         assert "oversizedLatest: selectedGroups.length === 1" in source
+
+
+def test_message_actions_helper_asset_is_served(api_server):
+    base = api_server[2]
+    with urllib.request.urlopen(base + "/assets/message-actions.js", timeout=3) as response:
+        source = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "betterVRAMdMessageActions" in source
+        assert "function createCopyButton" in source
+        assert 'button.setAttribute("aria-label", "Copy message")' in source
 
 
 def test_streaming_helper_asset_is_served(api_server):

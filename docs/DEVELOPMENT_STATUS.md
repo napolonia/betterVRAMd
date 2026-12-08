@@ -23,7 +23,7 @@ The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off
 
 Implicit Chat/API inference prefers the active model worker and uses the persisted default only when no model is active. The Chat picker hint and Thinking capability selection follow the same active-first rule. The reported Qwen Aggressive failure when Thinking is off remains unresolved pending the corresponding backend exception from the application log; no model/GPU reproduction has been attempted.
 
-The bounded reasoning-budget work is approved Priority 0 scope. The persistent `/v1/conversations/{id}/turns` context builder, browser restoration, live streaming error/cancellation handling (including omission-count retention after submitted failures), and request-history restoration for whitespace-only failed output omit incomplete/interrupted exchanges and failed/cancelled exchanges with no partial answer from future model context, while retaining useful partial output. Earlier completed exchanges remain intact, and restored interrupted turns explain that the application restarted. The browser keeps incomplete turns visible but excludes unanswered user/assistant pairs from subsequent model context. Configurable reasoning, answer-reserve and transition-reserve settings calculate and record a per-request cap without increasing `max_tokens`; native and multimodal chat forward it only when the custom server reports `supports_reasoning_budget`. Reasoning-only/no-final-answer outcomes are marked incomplete and recoverable. Validation on 2026-12-08 passed the full Python suite (750 tests), the Node regression suite (36 tests), compileall, JavaScript syntax checks, CLI help, configuration validation, and diff checks. The exact local llama.cpp binary/model-template behavior, live inference, and full application browser restoration workflow remain unverified. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) and Priority 0 of [ROADMAP.md](ROADMAP.md) for acceptance requirements.
+The bounded reasoning-budget work is approved Priority 0 scope. The persistent `/v1/conversations/{id}/turns` context builder, browser restoration, live streaming error/cancellation handling (including omission-count retention after submitted failures), and request-history restoration for whitespace-only failed output omit incomplete/interrupted exchanges and failed/cancelled exchanges with no partial answer from future model context, while retaining useful partial output. Earlier completed exchanges remain intact, and restored interrupted turns explain that the application restarted. The browser keeps incomplete turns visible but excludes unanswered user/assistant pairs from subsequent model context. Configurable reasoning, answer-reserve and transition-reserve settings calculate and record a per-request cap without increasing `max_tokens`; native and multimodal chat forward it only when the custom server reports `supports_reasoning_budget`. Reasoning-only/no-final-answer outcomes are marked incomplete and recoverable. Validation on 2026-12-08 passed the full Python suite (751 tests), the Node regression suite (36 tests), compileall, JavaScript syntax checks, CLI help, configuration validation, and diff checks. The exact local llama.cpp binary/model-template behavior, live inference, and full application browser restoration workflow remain unverified. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) and Priority 0 of [ROADMAP.md](ROADMAP.md) for acceptance requirements.
 
 ## betterVRAMd application
 
@@ -741,7 +741,7 @@ The WebUI continues polling live operational data every five seconds. The advanc
 
 ## Chat reasoning budget and incomplete-turn recovery — 2026-12-08
 
-The first source implementation slice for Priority 0 is implemented and has passed the full non-GPU regression suite (750 Python tests and 36 Node tests). Compile, syntax, CLI, configuration, and diff checks also pass. It has not yet been accepted against the exact local llama.cpp binary/model templates or through live model/GPU inference.
+The first source implementation slice for Priority 0 is implemented and has passed the full non-GPU regression suite (751 Python tests and 36 Node tests). Compile, syntax, CLI, configuration, and diff checks also pass. It has not yet been accepted against the exact local llama.cpp binary/model templates or through live model/GPU inference.
 
 ### Reasoning-budget plumbing
 
@@ -771,7 +771,7 @@ The first source implementation slice for Priority 0 is implemented and has pass
 - llama.cpp native and multimodal request payload forwarding and invalid-value rejection.
 - Custom llama.cpp chat-template capability detection for reasoning start/end markers, with positive and negative template fixtures.
 - API streaming/non-streaming incomplete markers and persistent incomplete-turn storage.
-- Full non-GPU validation: 750 Python tests and 36 Node tests passed; compileall, JavaScript syntax, CLI help, configuration validation, and diff checks passed.
+- Full non-GPU validation: 751 Python tests and 36 Node tests passed; compileall, JavaScript syntax, CLI help, configuration validation, and diff checks passed.
 
 ### Remaining work before acceptance
 
@@ -853,3 +853,12 @@ The earlier 713-pass/37-failure entry is retained as validation history; it is s
 - Rebuilt `build-cuda/bin/llama-server` and `test-chat-template` from that commit. The binary reports build 394 / commit `ec3cab9ef`.
 - `ctest --test-dir build-cuda -R '^test-chat-template$' --output-on-failure`: **1/1 passed**. The capability regression covers templates with a reasoning channel and both markers, fixed-thinking templates, and plain templates without reasoning support.
 - No model was loaded and no GPU/CUDA runtime validation was performed. The next acceptance step is to query the actual loaded model's `/props` capability and verify a natural and budget-forced transition to a final answer.
+
+
+## Chat transcript copy controls — 2026-12-08
+
+- Removed visible YOU / ASSISTANT labels from transcript bubbles. Each message is now an accessible role="group" with a role-specific accessible name, while existing user/assistant styling and alignment distinguish the speakers visually.
+- Added a compact icon-only copy control to each message. Assistant copy text tracks streamed response text and remains disabled until there is content. User message copying preserves typed text and identifies attached Library documents and images without attempting to copy binary attachment data.
+- Added a small local message-actions.js helper with Clipboard API support and a document.execCommand("copy") fallback, accessible button naming, disabled-state refresh, and copy error handling. It is served as a same-origin static asset under the existing CSP.
+- Added tests/test_message_actions.js coverage for message text extraction, icon/accessibility labels, empty-state disabling, clipboard success/failure, and fallback copying. Added tests/browser/message_actions.html and message_actions.js for real-browser interaction acceptance.
+- Validation after this slice: **751 Python tests passed**; all **36 Node regression tests** passed, plus the new message-actions helper test. The static web asset/security-header test and message-actions asset route test pass. Python compileall, JavaScript syntax checks, CLI help, configuration validation, and composer bundle rebuild pass. The Chrome headless invocation in this session returned no DOM output, so browser acceptance is not claimed. No model or GPU was used.
