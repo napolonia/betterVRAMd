@@ -1228,3 +1228,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Updated Priority 1 item 12 in `ROADMAP.md` to mark the design prepared and implementation pending explicit product approval. No message history mutation, schema change, API route, or UI action was implemented.
 - Also reconciled Priority 1 item 14 to retain the agreed temporary per-load Advanced Load Options behavior; no persistent per-model overrides.
 - No tests or builds were run. This was source review and documentation work only; no model or GPU activity occurred.
+
+
+## 2026-12-08 — Audit orderly application shutdown
+
+- Audited the existing WebUI Close Application action, `POST /v1/app/shutdown`, standalone API entrypoint, API request-admission/drain logic, queue-consumer stop, and manager cleanup ordering.
+- Confirmed the feature is already implemented at source level: the standalone entrypoint waits for the shutdown signal, API teardown drains active handlers before stopping the queue consumer, and `manager.stop()` runs in the entrypoint's `finally` path.
+- Confirmed focused API regression tests cover shutdown signaling, invalid options, admission closure, stalled-request timeout, and stop/restart synchronization; dashboard source regression coverage checks the button and API call.
+- Updated `ROADMAP.md` and `DEVELOPMENT_STATUS.md` to reflect the implementation and retain full browser/end-to-end service acceptance as pending. No source changes were needed.
+- No tests or builds were run. No model or GPU activity occurred.
