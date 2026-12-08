@@ -1792,9 +1792,14 @@ class BetterVRAMdAPI:
                     include_target_message = payload.get("include_target_message", True)
                     if not isinstance(include_target_message, bool):
                         raise ApiRequestError(400, "'include_target_message' must be a boolean.")
+                    generation_options_override = payload.get("generation_options")
+                    if generation_options_override is not None and not isinstance(
+                        generation_options_override, dict
+                    ):
+                        raise ApiRequestError(400, "'generation_options' must be an object.")
                     if set(payload) - {
                         "operation", "message_id", "operation_id", "content",
-                        "include_target_message",
+                        "include_target_message", "generation_options",
                     }:
                         raise ApiRequestError(400, "Branch request contains unsupported fields.")
 
@@ -1864,6 +1869,7 @@ class BetterVRAMdAPI:
                             replacement_content=replacement_content,
                             cloned_attachments=staged,
                             include_target_message=include_target_message,
+                            generation_options_override=generation_options_override,
                         )
                         if branch.get("duplicate"):
                             attachment_store.discard_staged_clones(staged)
