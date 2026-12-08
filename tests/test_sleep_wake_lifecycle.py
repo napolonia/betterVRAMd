@@ -44,6 +44,7 @@ def configure_retained_wake_admission(controller):
         context_size=2048,
         parallel_requests=1,
         safety_margin=1.15,
+        estimate=Mock(),
     )
     controller.layer_selector.select.return_value = SimpleNamespace(
         feasible=True,
