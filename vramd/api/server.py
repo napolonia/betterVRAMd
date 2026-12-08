@@ -1804,6 +1804,19 @@ class BetterVRAMdAPI:
                         )
                         if target is None or target["role"] != "user":
                             raise ApiRequestError(404, "Source user message not found.")
+                        if operation == "regenerate":
+                            following = next(
+                                (
+                                    message for message in source["messages"]
+                                    if message["position"] == target["position"] + 1
+                                ),
+                                None,
+                            )
+                            if following is None or following["role"] != "assistant":
+                                raise ApiRequestError(
+                                    409,
+                                    "The selected turn must reach a terminal outcome before it can be regenerated.",
+                                )
                         branch_target_content = (
                             replacement_content if operation == "edit"
                             else target["content"]
