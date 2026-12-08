@@ -3,6 +3,7 @@ from datetime import datetime
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import add_output_options, emit
+from vramd.cli.utils import positive_int
 
 def register_commands(subparsers) -> None:
     parser = subparsers.add_parser(
@@ -29,7 +30,7 @@ def register_commands(subparsers) -> None:
         "cancel",
         help="Cancel a queued request or request cooperative cancellation of a running one.",
     )
-    cancel.add_argument("request_id", type=int)
+    cancel.add_argument("request_id", type=positive_int)
     add_output_options(cancel, json_output=True)
     cancel.set_defaults(handler=handle_cancel)
 
