@@ -1461,7 +1461,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'actionButton("Continue", "continue", String(request.request_id)' in script
         assert "restoreConversation(request)" in script
         assert "buildConversationFromRequest(request)" in script
-        assert "ensureActiveConversation(message ||" in script
+        assert "await ensureActiveConversation(" in script
+        assert "message || (pendingImages.length" in script
         assert "conversation_content: persistedContent" in script
         assert "loadSavedConversation" in script
         assert "fetchConversationAttachmentDataUrl" in script
