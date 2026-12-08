@@ -449,6 +449,7 @@ class VRAMdManager:
         *,
         force: bool = False,
         context_size: int | None = None,
+        parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
     ) -> str:
@@ -471,8 +472,12 @@ class VRAMdManager:
             else:
                 model_name = self._resolve_model(model)
             load_updates = {}
+            if gpu is not None:
+                load_updates["gpu_offload"] = gpu
             if context_size is not None:
                 load_updates["context_size"] = context_size
+            if parallel_requests is not None:
+                load_updates["worker_max_parallel_requests"] = parallel_requests
             if threads is not None:
                 load_updates["threads"] = threads
             if load_updates:
@@ -496,6 +501,8 @@ class VRAMdManager:
             }
             if context_size is not None:
                 load_options["context_size"] = context_size
+            if parallel_requests is not None:
+                load_options["parallel_requests"] = parallel_requests
             if threads is not None:
                 load_options["threads"] = threads
             if callable(progress_callback):
