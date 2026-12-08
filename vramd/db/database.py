@@ -448,6 +448,8 @@ class ConversationDatabase:
             raise ValueError("Unsupported conversation message role.")
         content_json = self._serialize_content(content)
         generation_options_json = self._serialize_generation_options(generation_options)
+        if generation_options_json is not None and role != "user":
+            raise ValueError("Generation options may be stored only on user messages.")
         if request_id is not None:
             request_id = str(request_id)
             if not request_id:
@@ -500,7 +502,11 @@ class ConversationDatabase:
                     (conversation_id, client_message_id),
                 ).fetchone()
                 if existing is not None:
-                    if existing["role"] != role or existing["content_json"] != content_json:
+                    if (
+                        existing["role"] != role
+                        or existing["content_json"] != content_json
+                        or existing["generation_options_json"] != generation_options_json
+                    ):
                         connection.rollback()
                         raise ValueError(
                             "Client message ID was already used for different content."
