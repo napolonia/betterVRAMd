@@ -1586,3 +1586,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The user's full local run passed: **859 passed in 111.95s**.
 - This confirms the four CLI regression repairs from the preceding pass: cache-clear help wording, chat model-selection help wording, tilde-aware path completion, and the shell-help newline assertion.
 - No tests were run remotely, and no builds, model loads, inference, or GPU operations were performed.
+
+
+## 2026-12-08 — Monitoring refresh accessibility
+
+- The Monitoring refresh path now marks the Monitoring workspace `aria-busy` while its seven-section background/manual refresh is active.
+- The manual refresh button is disabled and changes to “Refreshing…” during the operation, then returns to “Refresh now” in `finally`, including partial API failures.
+- The polite refresh status announces that monitoring and operational data are being refreshed. Existing independent endpoint handling and stale-data behavior are unchanged.
+- Added focused source regression coverage. Not run yet; the user's prior 859-test full Python pass predates this slice. No browser, build, model, or GPU validation was performed.
