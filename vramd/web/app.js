@@ -3544,7 +3544,7 @@
         : hasComposerAttachments
           ? [
             ...(message ? [{type: "text", text: message}] : []),
-            ...libraryContextParts,
+            ...libraryReferences,
           ]
           : message;
       if (pendingImages.length && !branchTurn) {
