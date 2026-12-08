@@ -45,7 +45,7 @@ Acceptance: a context/budget-exhausted reasoning turn is reported as incomplete 
 1. Browser-accept persistent conversations: create and submit multiple turns, refresh/reopen, switch conversations rapidly, rename/delete, and verify failed/cancelled turns remain recoverable.
 2. Browser-accept managed image attachment upload, preview/removal, persisted restoration, and failure handling.
 3. Browser-accept explicit Library TXT/Markdown/PDF attachment, document chips, extracted-text limits/errors, saved snapshots, and continuation after the source Library file is deleted.
-4. Exercise dashboard Cancel against a live worker; API-level active and stream cancellation have already passed.
+4. Dashboard request lists now expose Cancel for both queued requests and running requests (with cooperative-cancellation guidance); API-level active and stream cancellation have already passed. Exercise the running-request action against a live worker.
 5. Exercise dashboard projector edits, model switching, and failed-recovery feedback against real lifecycle transitions.
 6. Verify Settings session Apply versus persistent Save/reset, restart-required notices, token-file path metadata, configuration inventory refresh, and the opt-in GPU budget overcommit switch. Confirm normal budget refusal remains the default; with overcommit enabled, confirm a full-layer request reaches CUDA while RAM and estimator safeguards still reject unsafe/unmodelled configurations.
 7. Verify model load/unload and retained-worker recovery failure panels, including preserved registration and retry guidance.
