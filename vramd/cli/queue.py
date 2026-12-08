@@ -80,7 +80,7 @@ def _request_summary(request) -> dict:
     status = value("status", "unknown")
     status = getattr(status, "value", status)
     return {
-        "request": value("request_id", "?"),
+        "req_id": value("request_id", "?"),
         "model": value("model_name", "Unknown"),
         "status": status,
         "phase": value("phase", "unknown"),
