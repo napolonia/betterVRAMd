@@ -1399,3 +1399,12 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 
 - Corrected the redirected table-output test so it checks actual carriage-return and ANSI escape characters. The previous assertion strings represented literal backslash sequences and could not detect those terminal controls.
 - No runtime code changed. Tests remain unrun for collective validation.
+
+
+
+### CLI model-load estimate safety coverage
+
+- Added regression cases proving `model load --estimate` forwards GPU, context, parallel-slot and CPU-thread overrides to the resource estimator.
+- Verified at source level that an omitted model name uses the configured default for estimates.
+- Added explicit no-load assertions, including rejection of the incompatible `--force --estimate` combination.
+- Tests were committed but not executed; collective CLI validation remains pending.
