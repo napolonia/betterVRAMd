@@ -71,6 +71,27 @@ test("SSE parser handles chunking, error events, missing DONE, and HTTP errors",
 });
 
 
+test("consumeSSE cancels the reader as soon as DONE arrives", async () => {
+  let cancelled = false;
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode("data: [DONE]\\n\\n"));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const response = new Response(body, {
+    status: 200,
+    headers: {"Content-Type": "text/event-stream"},
+  });
+
+  const completion = await consumeSSE(response, () => {});
+  assert.equal(completion, null);
+  assert.equal(cancelled, true);
+});
+
 test("consumeSSE preserves CRLF pairs split across stream chunks", async () => {
   const first = 'data: {"choices":[{"delta":{"content":"split"}}]}\\r';
   const second = '\\n\\r';
