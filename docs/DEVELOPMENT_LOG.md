@@ -1679,3 +1679,10 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - Found an edge case in the non-destructive Edit/Regenerate workflow: a branch prompt can be persisted before its first submission so it can be safely resumed after a reload.
 - If the user opened Edit on that pending prompt and cancelled, the composer restored the draft but did not restore its read-only state. This allowed the editable composer to diverge from the persisted prompt that the pending branch would actually submit.
 - Cancellation now restores `readOnly` according to whether a pending branch turn exists. Added a focused dashboard source regression test. The test has not yet been run; include it in the next collective validation. No inference or GPU activity was performed.
+
+
+## 2026-12-08 — Pending branch prompt cancellation cleanup
+
+- Removed a duplicate assignment of the composer read-only state in `cancelEditingSavedMessage()`; the cancellation path now applies the pending-branch lock exactly once.
+- Tightened the dashboard source regression test to assert the assignment occurs exactly once, preventing accidental duplicate logic from being silently accepted.
+- The user has already validated the previous pending-prompt cancellation fix in the 870-test Python suite. This small cleanup and stricter assertion were added afterward and await the next collective validation.
