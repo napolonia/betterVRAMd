@@ -1430,3 +1430,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Moved the incompatible `--force --estimate` check ahead of model-prefix resolution.
 - Invalid estimate combinations now fail before listing models or prompting for an ambiguous prefix, as well as before any estimate/load/wake operation.
 - Extended regression coverage to assert that model lookup is not attempted. Test committed but not executed.
+
+
+### CLI chat prompt interruption status
+
+- Corrected Ctrl-C at the chat input prompt to report `Interrupted.` on stderr and return exit status 130.
+- EOF remains a normal chat exit (status 0); interruption during generation retains its existing cooperative-cancellation path.
+- Added a regression test proving prompt interruption does not submit an inference request. Test committed but not executed.
