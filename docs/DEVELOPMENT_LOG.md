@@ -1709,3 +1709,9 @@ The backend's prompt-fit check already detects when the system prompt and latest
 - A further concurrency audit found that Chat/Edit/Regenerate could start while a model load, unload, or worker recovery action was active. Conversely, model lifecycle actions could be started while a conversation branch was being created.
 - Chat submission and branch creation now refuse to start during a model state-changing operation (load, unload, unregister, projector reassociation, or retained-worker recovery), while read-only inspect/estimate and default selection do not unnecessarily block Chat. Model-list actions, top-bar unload, and retained-worker recovery refuse to start while branch creation is in progress.
 - Added dashboard source regression coverage for both directions of the lock. The test is authored but not run; include it with the other post-870 changes in the next collective validation.
+## 2026-12-08 — Preserve conversation restores across rejected resets
+
+- The New Chat reset path previously advanced the conversation-load sequence and cleared its pending flag before checking whether an active chat response or attachment read would reject the reset. A rejected reset could therefore invalidate an unrelated in-progress conversation restore.
+- Reset validation now runs first. Only after all blocking conditions pass does New Chat intentionally supersede a pending restore and clear the pending flag.
+- Active-conversation deletion is also blocked while a chat request, conversation restore, or attachment read is active. This prevents deletion from racing persistence or causing the post-delete reset to cancel a different conversation's restore.
+- Added source regression assertions for both guard orderings. These tests have not been run and await the next collective validation; no browser, model, or GPU checks were performed.
