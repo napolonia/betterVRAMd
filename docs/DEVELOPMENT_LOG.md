@@ -1594,3 +1594,9 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - The manual refresh button is disabled and changes to “Refreshing…” during the operation, then returns to “Refresh now” in `finally`, including partial API failures.
 - The polite refresh status announces that monitoring and operational data are being refreshed. Existing independent endpoint handling and stale-data behavior are unchanged.
 - Added focused source regression coverage. Not run yet; the user's prior 859-test full Python pass predates this slice. No browser, build, model, or GPU validation was performed.
+
+
+
+## 2026-12-08 — Request-level reasoning diagnostics
+
+Monitoring request details now show the scheduler's effective Thinking budget, the backend-reported completion finish reason, and prompt/generated-token usage when those fields are available. This gives the user a direct diagnostic view of whether a reasoning-budgeted request ended by stop/length and how much context/generation it consumed, without copying operational data into persistent conversation history. Missing optional fields remain omitted rather than being presented as zero. A focused source regression test was added. No tests, browser checks, model loads, or GPU operations were run; the earlier 859-test result predates this slice.
