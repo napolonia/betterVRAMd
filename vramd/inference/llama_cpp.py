@@ -285,6 +285,7 @@ class LlamaCppBackend(InferenceBackend):
         timeout: float | None = None,
         thinking: bool | None = None,
         reasoning_channel: bool = False,
+        reasoning_budget_tokens: int | None = None,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
@@ -297,6 +298,16 @@ class LlamaCppBackend(InferenceBackend):
             raise TypeError("thinking must be a boolean or None.")
         if type(reasoning_channel) is not bool:
             raise TypeError("reasoning_channel must be a boolean.")
+        if reasoning_budget_tokens is not None and (
+            isinstance(reasoning_budget_tokens, bool)
+            or not isinstance(reasoning_budget_tokens, int)
+            or reasoning_budget_tokens < 0
+        ):
+            raise ValueError("reasoning_budget_tokens must be a non-negative integer or None.")
+        if reasoning_budget_tokens is not None and not reasoning_channel:
+            raise InferenceRequestError(
+                "A reasoning budget requires explicit reasoning-channel support."
+            )
         if thinking is not None and not reasoning_channel:
             raise InferenceRequestError(
                 "A per-request thinking toggle requires explicit reasoning-channel support."
@@ -337,6 +348,7 @@ class LlamaCppBackend(InferenceBackend):
                 timeout=timeout,
                 thinking=thinking,
                 reasoning_channel=reasoning_channel,
+                reasoning_budget_tokens=reasoning_budget_tokens,
                 on_token=on_token,
                 on_event=on_event,
             )
@@ -440,6 +452,7 @@ class LlamaCppBackend(InferenceBackend):
                         active_messages,
                         thinking=thinking,
                         reasoning_channel=reasoning_channel,
+                        reasoning_budget_tokens=reasoning_budget_tokens,
                         max_tokens=max_tokens,
                         temperature=temperature,
                         top_p=top_p,
@@ -481,6 +494,7 @@ class LlamaCppBackend(InferenceBackend):
         *,
         thinking: bool | None,
         reasoning_channel: bool,
+        reasoning_budget_tokens: int | None,
         max_tokens: int,
         temperature: float,
         top_p: float,
@@ -499,6 +513,8 @@ class LlamaCppBackend(InferenceBackend):
         }
         if thinking is not None:
             payload["chat_template_kwargs"] = {"enable_thinking": thinking}
+        if reasoning_budget_tokens is not None:
+            payload["reasoning_budget_tokens"] = reasoning_budget_tokens
         reasoning_allowed = reasoning_channel and thinking is not False
         if stop:
             payload["stop"] = list(stop)
@@ -637,6 +653,7 @@ class LlamaCppBackend(InferenceBackend):
         timeout: float | None,
         thinking: bool | None,
         reasoning_channel: bool,
+        reasoning_budget_tokens: int | None,
         on_token: Callable[[str], None] | None,
         on_event: Callable[[str, str], None] | None,
     ) -> InferenceResult:
@@ -704,6 +721,8 @@ class LlamaCppBackend(InferenceBackend):
         }
         if thinking is not None:
             payload["chat_template_kwargs"] = {"enable_thinking": thinking}
+        if reasoning_budget_tokens is not None:
+            payload["reasoning_budget_tokens"] = reasoning_budget_tokens
         reasoning_allowed = reasoning_channel and thinking is not False
         if stop:
             payload["stop"] = list(stop)
