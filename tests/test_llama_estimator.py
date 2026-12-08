@@ -12,6 +12,8 @@ def make_estimator(tmp_path):
         llama_fit_params=executable,
         llama_server=tmp_path / "llama-server",
         threads=8,
+        device_index=2,
+        project_root=tmp_path,
     )
     return LlamaCppMemoryEstimator(config), executable
 
@@ -114,6 +116,7 @@ def test_estimate_uses_requested_thread_count(tmp_path, monkeypatch):
     assert command[command.index("--ctx-size") + 1] == "4096"
     assert command[command.index("--parallel") + 1] == "2"
     assert command[command.index("--threads") + 1] == "12"
+    assert command[command.index("--device") + 1] == "CUDA2"
 
 
 def test_estimate_without_mmproj_does_not_pass_projector_argument(
@@ -420,3 +423,31 @@ def test_helper_uses_estimate_only_arguments_and_bounded_subprocess_options(
         "check": False,
     }
     assert result["available"] is True
+
+
+def test_relative_helper_path_is_resolved_under_project_root(tmp_path):
+    project = tmp_path / "project"
+    binary_dir = project / "build" / "bin"
+    binary_dir.mkdir(parents=True)
+    helper = binary_dir / "llama-fit-params"
+    helper.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+    helper.chmod(0o755)
+    estimator = LlamaCppMemoryEstimator(SimpleNamespace(
+        llama_fit_params=None,
+        llama_server=binary_dir / "llama-server",
+        project_root=project,
+        threads=4,
+        device_index=0,
+    ))
+    assert estimator._executable() == helper.resolve()
+
+
+def test_missing_helper_configuration_does_not_resolve_to_current_directory():
+    estimator = LlamaCppMemoryEstimator(SimpleNamespace(
+        llama_fit_params=None,
+        llama_server=None,
+        project_root=None,
+        threads=4,
+        device_index=0,
+    ))
+    assert estimator._executable() is None
