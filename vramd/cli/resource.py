@@ -23,9 +23,9 @@ def register_commands(subparsers) -> None:
         "estimate",
         help="Estimate model memory requirements.",
         epilog=(
-            "Examples:\\n"
-            "  vramd resource estimate my-model\\n"
-            "  vramd resource estimate my-model --gpu 0.75 --context 8192 --parallel 2\\n"
+            "Examples:\n"
+            "  vramd resource estimate my-model\n"
+            "  vramd resource estimate my-model --gpu 0.75 --context 8192 --parallel 2\n"
             "Values omitted here inherit the corresponding global Settings values."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
