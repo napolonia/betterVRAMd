@@ -17,6 +17,7 @@
   let branchCreationInProgress = false;
   let conversationRows = [];
   let conversationHistoryLoaded = false;
+  let conversationHistoryLoadSequence = 0;
   let conversationLoadSequence = 0;
   let conversationLoadPending = false;
   let imageReadInProgress = false;
@@ -2593,12 +2594,15 @@
   }
 
   async function refreshConversationHistory() {
+    const loadSequence = ++conversationHistoryLoadSequence;
     try {
       const result = await api("/v1/conversations?limit=50&offset=0");
+      if (loadSequence !== conversationHistoryLoadSequence) return;
       conversationRows = Array.isArray(result.data) ? result.data : [];
       conversationHistoryLoaded = true;
       renderConversationHistory();
     } catch (error) {
+      if (loadSequence !== conversationHistoryLoadSequence) return;
       conversationHistoryLoaded = false;
       notice("Could not load conversation history: " + formatError(error));
     }
