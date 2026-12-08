@@ -1002,10 +1002,19 @@
       const answerReserve = Math.max(
         1, number(latestConfig?.reasoning_answer_reserve_tokens ?? 128)
       );
+      const transitionReserve = Math.max(
+        0, number(latestConfig?.reasoning_transition_reserve_tokens ?? 8)
+      );
       const maxTokens = Number(byId("chat-max-tokens").value);
       const effectiveBudget = Number.isInteger(maxTokens) && maxTokens >= 1
-        ? Math.min(reasoningBudget, Math.max(0, maxTokens - answerReserve))
+        ? Math.min(
+          reasoningBudget,
+          Math.max(0, maxTokens - answerReserve - transitionReserve)
+        )
         : null;
+      const effectiveAnswerReserve = Number.isInteger(maxTokens) && maxTokens >= 1
+        ? Math.min(answerReserve, Math.max(0, maxTokens - transitionReserve))
+        : 0;
       const policyPrefix = supported
         ? (toggle.checked ? "Thinking is enabled. " : "When Thinking is enabled, ")
         : "When this template emits reasoning, ";
@@ -1013,11 +1022,13 @@
         ? "Enter a valid Max tokens value to calculate the current Thinking budget."
         : !hasReasoningBudget
           ? "The configured Thinking budget would be " + effectiveBudget
-            + " tokens with at least " + Math.min(maxTokens, answerReserve)
-            + " tokens reserved for the answer, but this server/template has not confirmed usable reasoning end markers. The budget will not be enforced."
+            + " tokens with at least " + effectiveAnswerReserve
+            + " tokens reserved for the answer and " + transitionReserve
+            + " transition tokens, but this server/template has not confirmed usable reasoning end markers. The budget will not be enforced."
           : policyPrefix + "the current Thinking budget is up to " + effectiveBudget
-            + " tokens, preserving at least " + Math.min(maxTokens, answerReserve)
-            + " tokens for the final answer. The active template exposes reasoning end markers for enforcement.";
+            + " tokens, preserving at least " + effectiveAnswerReserve
+            + " tokens for the final answer plus " + transitionReserve
+            + " transition tokens. The active template exposes reasoning end markers for enforcement.";
     } else {
       note.textContent = "This model/template does not expose a separate reasoning channel, so a separate Thinking budget cannot be applied.";
     }
