@@ -2766,6 +2766,23 @@
 
   byId("chat-input").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    const input = event.currentTarget;
+    const listAction = window.betterVRAMdComposerEditing?.getMarkdownListEnterAction(
+      input.value,
+      input.selectionStart,
+      input.selectionEnd
+    );
+    if (listAction) {
+      event.preventDefault();
+      input.setRangeText(
+        listAction.insertText,
+        listAction.replaceStart,
+        listAction.replaceEnd,
+        "end"
+      );
+      input.dispatchEvent(new Event("input", {bubbles: true}));
+      return;
+    }
     event.preventDefault();
     byId("chat-form").requestSubmit();
   });
