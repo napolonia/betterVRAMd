@@ -1707,5 +1707,5 @@ The backend's prompt-fit check already detects when the system prompt and latest
 ## 2026-12-08 — Serialize chat submission and model lifecycle operations
 
 - A further concurrency audit found that Chat/Edit/Regenerate could start while a model load, unload, or worker recovery action was active. Conversely, model lifecycle actions could be started while a conversation branch was being created.
-- Chat submission and branch creation now refuse to start during an active model operation. Model-list actions, top-bar unload, and retained-worker recovery now refuse to start while branch creation is in progress.
+- Chat submission and branch creation now refuse to start during a model state-changing operation (load, unload, unregister, projector reassociation, or retained-worker recovery), while read-only inspect/estimate and default selection do not unnecessarily block Chat. Model-list actions, top-bar unload, and retained-worker recovery refuse to start while branch creation is in progress.
 - Added dashboard source regression coverage for both directions of the lock. The test is authored but not run; include it with the other post-870 changes in the next collective validation.
