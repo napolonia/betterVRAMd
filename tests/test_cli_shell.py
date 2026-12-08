@@ -259,3 +259,42 @@ def test_non_tty_shell_omits_banner_and_prompt(monkeypatch, capsys):
     assert captured.err == ""
     assert "management shell" not in captured.out
     assert "vramd>" not in captured.out
+
+
+
+def test_readline_refuses_symlink_history_without_touching_target(
+    monkeypatch, tmp_path
+):
+    import stat
+    import sys
+
+    history_home = tmp_path / "state"
+    history_dir = history_home / "bettervramd"
+    history_dir.mkdir(parents=True)
+    target = tmp_path / "unrelated.txt"
+    target.write_text("private unrelated content\\n", encoding="utf-8")
+    target.chmod(0o644)
+    history_path = history_dir / "shell_history"
+    try:
+        history_path.symlink_to(target)
+    except (NotImplementedError, OSError):
+        import pytest
+        pytest.skip("Symlinks are unavailable in this environment.")
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(history_home))
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    fake_readline = _fake_readline_module()
+    monkeypatch.setattr(shell.sys, "stdin", InteractiveInput())
+    monkeypatch.setitem(sys.modules, "readline", fake_readline)
+
+    state = shell._configure_readline(create_parser())
+
+    assert state == (fake_readline, None)
+    assert fake_readline.read_path is None
+    assert history_path.is_symlink()
+    assert target.read_text(encoding="utf-8") == "private unrelated content\\n"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
