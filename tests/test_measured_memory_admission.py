@@ -126,6 +126,7 @@ def test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads():
         is_running = True
         is_asleep = True
         is_quarantined = False
+        process = None
         backend = object()
         config = SimpleNamespace(
             context_size=2048,
