@@ -1210,3 +1210,11 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Added parallel-slot configuration to `model load`. Expanded `resource estimate` with context size, parallel slots, and thread count, in addition to GPU policy. The manager validates temporary options without mutating global configuration; context/parallel values feed both betterVRAMd's estimator and llama.cpp's no-allocation fit helper, while threads configure the helper's compute-buffer estimate.
 - Replaced the compressed human-readable `config list` table with grouped, wrapped records showing current/default values, type, editability, persistence, constraints, and descriptions. The existing JSON inventory remains unchanged.
 - Added focused CLI, config-rendering, and llama-fit thread-override regression tests. **Tests and syntax checks were not run**; they remain for the user's consolidated validation session. No model was loaded, no inference was run, and no GPU activity was performed.
+
+
+## 2026-12-08 — Reconcile Advanced Load Options scope
+
+- Corrected Priority 1 item 14 in `ROADMAP.md`: Advanced Load Options are temporary per-load/worker-lifetime overrides, not persistent per-model settings.
+- Blank values inherit global Settings. Explicit GPU/context/parallel values must not mutate global configuration or the model registry; ordinary one-click Load continues to use global defaults.
+- This records the user's clarified product decision and prevents the earlier roadmap wording from reintroducing persistent per-model overrides.
+- No source code or tests were changed or run in this documentation-only correction.
