@@ -1,3 +1,10 @@
+## 2026-12-08 — Reject regeneration of nonterminal conversation turns
+
+- Tightened the Edit/Regenerate branch API so Regenerate verifies the saved assistant outcome is terminal, rather than treating the mere presence of an assistant row as completion.
+- Plain-text legacy answers and completed responses with reasoning metadata remain eligible; failed, cancelled, incomplete and interrupted outcomes remain eligible for deliberate retry. Explicit in-progress/unknown outcome states are rejected with HTTP 409.
+- Added a regression test asserting a running assistant outcome cannot create a branch and leaves the source conversation unchanged.
+- Tests have been authored but not executed. No model or GPU activity is required.
+
 ## 2026-12-07 — Chat model routing and follow-up investigation
 
 - Changed implicit inference model resolution to prefer the currently active/loaded model, falling back to the persisted default only when no model is active. Applied to manager-level inference, streaming and non-streaming completion routes, and queued API request submission.
