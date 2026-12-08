@@ -85,6 +85,37 @@ def test_estimate_passes_mmproj_and_reports_combined_and_projector_totals(
     assert result["projector_estimated_ram_mb"] == 10
 
 
+def test_estimate_uses_requested_thread_count(tmp_path, monkeypatch):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        return SimpleNamespace(
+            returncode=0,
+            stdout="CUDA0 100 20 30\nHost 200 0 0\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fake_run,
+    )
+    estimator.estimate(
+        model,
+        context_size=4096,
+        gpu_layers=8,
+        parallel_requests=2,
+        threads=12,
+    )
+
+    command = captured["command"]
+    assert command[command.index("--ctx-size") + 1] == "4096"
+    assert command[command.index("--parallel") + 1] == "2"
+    assert command[command.index("--threads") + 1] == "12"
+
+
 def test_estimate_without_mmproj_does_not_pass_projector_argument(
     tmp_path, monkeypatch
 ):
