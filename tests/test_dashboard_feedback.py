@@ -1000,7 +1000,7 @@ def test_pending_branch_prompt_is_restored_when_submission_fails_before_persiste
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
     start = app.index('byId("chat-form").addEventListener("submit"')
-    end = app.index("\\n  function resetCurrentChat()", start)
+    end = app.index("\n  function resetCurrentChat()", start)
     submit = app[start:end]
 
     branch_capture = submit.index("const branchTurn = pendingBranchTurn;")
@@ -1022,7 +1022,7 @@ def test_submitted_pending_branch_prompt_is_not_left_queued_for_next_turn():
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
     start = app.index('byId("chat-form").addEventListener("submit"')
-    end = app.index("\\n  function resetCurrentChat()", start)
+    end = app.index("\n  function resetCurrentChat()", start)
     submit = app[start:end]
 
     submitted_cleanup = submit.index("if (persistentTurnSubmitted)")
