@@ -634,3 +634,17 @@ Append a dated entry after each test block. Keep concise summaries here and deta
   - Each manager-backed read-only command started and stopped the manager cleanly.
 - No queue cancellation, cache clearing, model loading, or inference was performed. No source/test/config/build files changed; the pre-existing `M config/default.toml` user modification remains untouched.
 - Result: **PASS for read-only queue/cache JSON status and list paths**.
+
+
+### Session 19 — P3 invalid CLI argument rejection
+
+- Device: Commander `HRamosPC`; branch `vmm-sleep-wake`; starting HEAD `4b062ac8b609fe9e7e8392e7ad47b01e7d96ea40`.
+- Verified that invalid values are rejected during argument parsing with exit code 2 and actionable minimum-value messages:
+  - `run --predict 0`: token limit must be at least 1.
+  - `chat --predict 0`: token limit must be at least 1.
+  - `queue cancel 0`: request ID must be at least 1.
+  - `model load example --threads 0`: thread count must be at least 1.
+  - `resource estimate example --context 511`: context size must be at least 512.
+- These cases rejected before manager startup; no model lookup/load, queue cancellation, or inference occurred.
+- No source/test/config/build files changed. The pre-existing `M config/default.toml` user modification remains untouched.
+- Result: **PASS for parser-level rejection of invalid token limits, request IDs, thread counts, and context sizes**.
