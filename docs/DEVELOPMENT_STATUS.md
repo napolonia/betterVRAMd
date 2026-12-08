@@ -1,6 +1,6 @@
 # Development status
 
-**Snapshot:** 2026-12-07  
+**Snapshot:** 2026-12-08  
 **betterVRAMd evidence baseline:** earlier user-verified checkpoints remain recorded below (including 6dc47f8 and 0957b5a). The branch has since advanced through the chat-first WebUI, Queue workspace, API hardening, SQLite conversation storage, managed attachments, conversation CRUD/message/text-turn routes, and startup reconciliation. On 2026-12-06, the user validated the API server + conversation API + managed attachment suites after HTTP attachment transport and multimodal turn submission: **155 passed in 73.30s**; Python compileall passed. The wider conversation/database/attachment/API/queue/API-server suite had previously passed **176 tests in 70.78s**, and configuration validation passed.
 **llama.cpp source baseline reviewed:** c3cbdee (branch bettervramd-vmm; llama-server and test-server-component build verified, 1/1 test passed)
 
@@ -19,9 +19,11 @@ This document is the current status source. A feature is not considered verified
 
 The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off by default. When enabled and GPU telemetry is present, model placement may exceed betterVRAMd's effective VRAM budget, including the configured VRAM cap and free-memory reserves. RAM admission and KV/recurrent-state estimation safeguards remain enforced. The reported estimate and effective budget are not falsified; the estimate carries a warning that CUDA allocation may fail if physical free VRAM is insufficient. Source and regression coverage are implemented, but this change has not been tested, browser-accepted or exercised on hardware.
 
-## Chat follow-up
+## Chat follow-up and reasoning completion safety
 
-Implicit Chat/API inference now prefers the active model worker and uses the persisted default only when no model is active. The Chat picker hint and Thinking capability selection follow the same active-first rule. API regression coverage is added but has not been run or browser-accepted. The reported Qwen Aggressive failure when Thinking is off remains unresolved pending the corresponding backend exception from the application log; no model/GPU reproduction has been attempted. A separate bounded-thinking-budget idea with reserved answer capacity is recorded in FUTURE_IDEAS.md and is not approved implementation scope yet.
+Implicit Chat/API inference prefers the active model worker and uses the persisted default only when no model is active. The Chat picker hint and Thinking capability selection follow the same active-first rule. The reported Qwen Aggressive failure when Thinking is off remains unresolved pending the corresponding backend exception from the application log; no model/GPU reproduction has been attempted.
+
+The bounded reasoning-budget work is now approved Priority 0 scope, not a future idea. Source implementation adds configurable reasoning, answer-reserve and transition-reserve settings; computes a per-request cap without increasing `max_tokens`; records it on scheduler requests; forwards it through native and multimodal chat only when the custom server reports `supports_reasoning_budget`; and marks reasoning-only/no-final-answer outcomes as incomplete and recoverable. The browser keeps incomplete turns visible but excludes the unanswered user/assistant pair from subsequent model context. `tests/test_reasoning_budget.py`, API regression cases, and `tests/test_manager_reasoning_budget.py` cover arithmetic, manager assignment, and incomplete-result handling. The manager-assignment test was added on 2026-12-08. These latest source/test changes are **authored but unrun**; no build, local-server compatibility check, model load, inference, or GPU validation is claimed. See [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md) and Priority 0 of [ROADMAP.md](ROADMAP.md) for acceptance requirements.
 
 ## betterVRAMd application
 
