@@ -13,6 +13,7 @@ from vramd.core.budget import ResourceBudgetCalculator
 from vramd.core.config import CONFIG_RUNTIME_EDITABLE_FIELDS, VRAMdConfig, load_config
 from vramd.core.lifecycle import LifecycleController
 from vramd.core.logging import configure_logging
+from vramd.core.reasoning import calculate_reasoning_budget
 from vramd.db import AttachmentStore, ConversationDatabase, LibraryStore
 from vramd.core.scheduler import (
     InferenceRequest,
@@ -909,6 +910,14 @@ class VRAMdManager:
                 if request.messages is not None:
                     generation_options["thinking"] = request.thinking
                     generation_options["reasoning_channel"] = reasoning_channel
+                    if (
+                        reasoning_channel
+                        and request.thinking is not False
+                        and request.reasoning_budget_tokens is not None
+                    ):
+                        generation_options["reasoning_budget_tokens"] = (
+                            request.reasoning_budget_tokens
+                        )
                     if on_token is not None:
                         generation_options["on_token"] = on_token
                     if on_event is not None or on_token is not None or reasoning_channel:
@@ -1138,6 +1147,19 @@ class VRAMdManager:
                 raise RuntimeError(
                     "VRAMDManager must be running to submit inference requests."
                 )
+            messages = kwargs.get("messages")
+            thinking = kwargs.get("thinking")
+            if messages is not None and thinking is not False:
+                max_tokens = kwargs.get("max_tokens", 512)
+                if max_tokens is None:
+                    max_tokens = 512
+                kwargs["reasoning_budget_tokens"] = calculate_reasoning_budget(
+                    max_tokens,
+                    self.config.reasoning_budget_tokens,
+                    self.config.reasoning_answer_reserve_tokens,
+                )
+            else:
+                kwargs["reasoning_budget_tokens"] = None
             request = self.scheduler.submit(
                 model_name=model_name,
                 prompt=prompt,
@@ -1194,6 +1216,7 @@ class VRAMdManager:
             stop=request.stop,
             timeout=request.timeout,
             thinking=request.thinking,
+            reasoning_budget_tokens=request.reasoning_budget_tokens,
             force=request.force,
         )
 
