@@ -1155,3 +1155,8 @@ A persistent `.venv/bin/python -m vramd shell --debug` session successfully hand
 ## 2026-12-08 — CLI Tab/history acceptance attempt (Commander Session 15)
 
 Tab completion and Up-arrow history could not be validated through Commander's interactive-process input: it submits each input payload as a complete command line rather than forwarding raw terminal key events. Attempts with Tab, `history`, and an Up-arrow escape sequence were consequently parsed as invalid command names. This is a tooling limitation, not evidence that the CLI completion/history implementation is broken. The shell exited cleanly; no model/inference or source/config/build changes. Repeat these checks in a terminal that supports raw key events. See Session 15 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — CLI help entry points and compile check (Commander Session 16)
+
+All CLI help entry points returned exit code 0 for root and the `status`, `version`, `model`, `resource`, `run`, `chat`, `queue`, `cache`, `config`, and `shell` command groups. `.venv/bin/python -m compileall -q vramd` also passed. Help output was redirected, so this validates successful parser/help execution, not detailed phrase/default correctness. No source/test/config/build files changed and the user's config modification was preserved. See Session 16 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
