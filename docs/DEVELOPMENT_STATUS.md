@@ -1160,3 +1160,8 @@ Tab completion and Up-arrow history could not be validated through Commander's i
 ## 2026-12-08 — CLI help entry points and compile check (Commander Session 16)
 
 All CLI help entry points returned exit code 0 for root and the `status`, `version`, `model`, `resource`, `run`, `chat`, `queue`, `cache`, `config`, and `shell` command groups. `.venv/bin/python -m compileall -q vramd` also passed. Help output was redirected, so this validates successful parser/help execution, not detailed phrase/default correctness. No source/test/config/build files changed and the user's config modification was preserved. See Session 16 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — Configuration and read-only JSON CLI acceptance (Commander Session 17)
+
+`config validate` returned `Valid: Yes`. `model list --json` returned both registered models with correct default designation and Qwen3.5 BF16 projector/capability metadata; both models remained unloaded with no retained/running workers. `resource budget --json` returned structured RAM/VRAM totals, availability, allocatable budgets, GPU allowance and the configured 512 MiB reserve warnings. Manager-backed read-only commands started and stopped cleanly. No model load/inference or source/config/build changes occurred; the user's existing config modification was preserved. See Session 17 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
