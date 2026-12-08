@@ -349,12 +349,51 @@ def test_chat_capabilities_persist_and_restore(tmp_path: Path):
     capabilities = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": True,
     }
     registry.set_chat_capabilities("reasoning", capabilities)
 
     restored = ModelRegistry(tmp_path, manifest)
     assert restored.get("reasoning").chat_capabilities == capabilities
     assert restored.list_models()[0]["chat_capabilities"] == capabilities
+
+
+def test_legacy_two_field_chat_capabilities_default_budget_to_false(tmp_path: Path):
+    import json
+
+    model_path = tmp_path / "legacy.gguf"
+    model_path.write_bytes(b"placeholder")
+    manifest = tmp_path / "models.json"
+    registry = ModelRegistry(tmp_path, manifest)
+    registry.register(model_path)
+
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload["models"][0]["chat_capabilities"] = {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+    }
+    manifest.write_text(json.dumps(payload), encoding="utf-8")
+
+    restored = ModelRegistry(tmp_path, manifest)
+    assert restored.get("legacy").chat_capabilities == {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+        "supports_reasoning_budget": False,
+    }
+
+
+def test_chat_capabilities_reject_budget_without_reasoning_channel(tmp_path: Path):
+    model_path = tmp_path / "plain.gguf"
+    model_path.write_bytes(b"placeholder")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(model_path)
+
+    with pytest.raises(ValueError, match="reasoning budget requires a reasoning channel"):
+        registry.set_chat_capabilities("plain", {
+            "supports_reasoning_channel": False,
+            "supports_thinking_toggle": False,
+            "supports_reasoning_budget": True,
+        })
 
 
 def test_chat_capability_update_rolls_back_when_manifest_save_fails(
@@ -367,6 +406,7 @@ def test_chat_capability_update_rolls_back_when_manifest_save_fails(
     previous = {
         "supports_reasoning_channel": False,
         "supports_thinking_toggle": False,
+        "supports_reasoning_budget": False,
     }
     registry.set_chat_capabilities("reasoning", previous)
 
@@ -377,6 +417,7 @@ def test_chat_capability_update_rolls_back_when_manifest_save_fails(
     updated = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
+        "supports_reasoning_budget": True,
     }
     import pytest
     with pytest.raises(RuntimeError, match="manifest write failed"):
@@ -397,6 +438,7 @@ def test_chat_capability_update_rejects_non_boolean_or_unknown_fields(tmp_path: 
         registry.set_chat_capabilities("reasoning", {
             "supports_reasoning_channel": True,
             "supports_thinking_toggle": 1,
+            "supports_reasoning_budget": False,
         })
 
 
@@ -413,6 +455,7 @@ def test_chat_capabilities_reject_toggle_without_reasoning_channel(tmp_path: Pat
         registry.set_chat_capabilities("reasoning", {
             "supports_reasoning_channel": False,
             "supports_thinking_toggle": True,
+            "supports_reasoning_budget": True,
         })
 
 
