@@ -2165,6 +2165,7 @@
     if (
       typeof options.thinking === "boolean"
       && typeof options.model === "string"
+      && Boolean(options.model)
       && byId("chat-model").value === options.model
     ) {
       thinkingPreferences[options.model] = options.thinking;
