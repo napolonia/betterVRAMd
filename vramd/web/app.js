@@ -3368,6 +3368,7 @@
       return;
     }
     const answerStartedAt = window.performance?.now?.() ?? Date.now();
+    const branchTurn = pendingBranchTurn;
     const model = byId("chat-model").value;
     const hasComposerAttachments = pendingImages.length > 0 || pendingLibraryDocs.length > 0;
     const libraryReferences = pendingLibraryDocs.map((file) => ({
@@ -3382,16 +3383,18 @@
       ...libraryReferences[index],
       content_text: file.content_text,
     }));
-    const userContent = hasComposerAttachments
-      ? [
-        ...(message ? [{type: "text", text: message}] : []),
-        ...libraryContextParts,
-        ...pendingImages.map((item) => ({
-          type: "image_url",
-          image_url: {url: item.dataUrl},
-        })),
-      ]
-      : message;
+    const userContent = branchTurn
+      ? branchTurn.message.content
+      : hasComposerAttachments
+        ? [
+          ...(message ? [{type: "text", text: message}] : []),
+          ...libraryContextParts,
+          ...pendingImages.map((item) => ({
+            type: "image_url",
+            image_url: {url: item.dataUrl},
+          })),
+        ]
+        : message;
     const previousHistory = chatHistory;
     const previousOmitted = chatOmittedMessageCount;
     let persistentTurnSubmitted = false;
@@ -3414,7 +3417,7 @@
     }
     contextNote.hidden = contextWarnings.length === 0;
     contextNote.textContent = contextWarnings.join(" ");
-    appendMessage("user", userContent);
+    if (!branchTurn) appendMessage("user", userContent);
     const assistantNodes = appendMessage("assistant", "");
     const assistantContent = assistantNodes.markdownNode;
     const thinkingContent = assistantNodes.thinkingNode;
@@ -3500,17 +3503,23 @@
             : [part])
           : item.content,
       }));
-      const conversationId = await ensureActiveConversation(message || "Image conversation");
-      const clientMessageId = typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-      let persistedContent = hasComposerAttachments
-        ? [
-          ...(message ? [{type: "text", text: message}] : []),
-          ...libraryContextParts,
-        ]
-        : message;
-      if (pendingImages.length) {
+      const conversationId = branchTurn
+        ? activeConversationId
+        : await ensureActiveConversation(message || "Image conversation");
+      const clientMessageId = branchTurn
+        ? branchTurn.message.clientMessageId
+        : typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      let persistedContent = branchTurn
+        ? branchTurn.message.savedContent
+        : hasComposerAttachments
+          ? [
+            ...(message ? [{type: "text", text: message}] : []),
+            ...libraryContextParts,
+          ]
+          : message;
+      if (pendingImages.length && !branchTurn) {
         const attachmentParts = [];
         for (const item of pendingImages) {
           const uploaded = await api(
