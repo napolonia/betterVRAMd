@@ -157,6 +157,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         history: list[dict[str, object]] = []
         pending_images = []
         pending_documents: list[dict[str, object]] = []
+        history_document_count = 0
+        history_document_bytes = 0
 
         quiet = getattr(args, "quiet", False)
         interactive = bool(getattr(sys.stdin, "isatty", lambda: False)())
@@ -190,6 +192,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 history.clear()
                 pending_images.clear()
                 pending_documents.clear()
+                history_document_count = 0
+                history_document_bytes = 0
                 if show_chat_ui:
                     print("Conversation context and pending attachments cleared.")
                 continue
@@ -228,12 +232,12 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     parsed = shlex.split(message)
                     if len(parsed) != 2 or parsed[0].lower() != "/file":
                         raise ValueError("Usage: /file PATH")
-                    if len(pending_documents) >= MAX_CHAT_DOCUMENTS:
+                    if history_document_count + len(pending_documents) >= MAX_CHAT_DOCUMENTS:
                         raise DocumentInputError(
                             f"At most {MAX_CHAT_DOCUMENTS} documents may be attached to one turn."
                         )
                     document = load_document(parsed[1])
-                    combined_bytes = sum(
+                    combined_bytes = history_document_bytes + sum(
                         int(item["content_text_size_bytes"]) for item in pending_documents
                     ) + int(document["content_text_size_bytes"])
                     if combined_bytes > MAX_CHAT_DOCUMENT_TEXT_BYTES:
@@ -257,6 +261,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 ]
                 user_text += "\n\n" + "\n\n".join(document_blocks)
 
+            turn_documents = list(pending_documents)
             user_content: object = user_text
             if pending_images:
                 parts = [{"type": "text", "text": user_text}]
@@ -301,6 +306,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 {"role": "user", "content": user_content},
                 {"role": "assistant", "content": response},
             ))
+            history_document_count += len(turn_documents)
+            history_document_bytes += sum(
+                int(item["content_text_size_bytes"]) for item in turn_documents
+            )
 
         return 0
 
