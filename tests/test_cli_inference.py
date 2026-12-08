@@ -39,3 +39,67 @@ def test_non_tty_chat_omits_banner_and_prompt(monkeypatch, capsys):
     assert captured.err == ""
     assert "Chatting with" not in captured.out
     assert "You>" not in captured.out
+
+
+
+def test_chat_without_model_flag_preserves_manager_active_then_default_resolution(
+    monkeypatch, capsys
+):
+    import builtins
+    import sys
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def __init__(self):
+            self.resolved_model = None
+
+        def get_inference_model(self):
+            return "active-model"
+
+        def get_default_model(self):
+            return "default-model"
+
+        def run(self, *, model, **_kwargs):
+            self.resolved_model = model or self.get_inference_model()
+            return SimpleNamespace(text="answer", reasoning_text="")
+
+    manager = Manager()
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    lines = iter(("hello", "/exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None,
+            predict=32,
+            force=False,
+            quiet=True,
+            debug=None,
+        ),
+        manager,
+    )
+    capsys.readouterr()
+
+    assert result == 0
+    assert manager.resolved_model == "active-model"
+
+
+def test_chat_help_documents_local_document_attachment(capsys):
+    from vramd.cli.main import create_parser
+
+    try:
+        create_parser().parse_args(["chat", "--help"])
+    except SystemExit as exc:
+        assert exc.code == 0
+    else:
+        raise AssertionError("Expected chat help to exit successfully")
+
+    output = capsys.readouterr().out
+    assert "/file PATH" in output
+    assert "/image PATH" in output
+    assert "active model, then the default model" in output
