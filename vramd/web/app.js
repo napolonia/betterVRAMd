@@ -1900,7 +1900,7 @@
     return configFieldInventory;
   }
 
-  async function refresh(forceConfig = false) {
+  async function refresh(forceConfig = false, announce = false) {
     if (refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
     const refreshButton = byId("monitoring-refresh");
@@ -1912,7 +1912,7 @@
       refreshButton.setAttribute("aria-busy", "true");
     }
     if (monitoringView) monitoringView.setAttribute("aria-busy", "true");
-    if (refreshStatus) {
+    if (refreshStatus && announce) {
       refreshStatus.textContent = "Refreshing monitoring and operational data…";
       refreshStatus.classList.remove("request-error");
     }
@@ -2000,11 +2000,15 @@
 
       const freshness = byId("monitoring-refresh-status");
       if (freshness) {
-        freshness.textContent = failures.length
-          ? (succeeded ? "Partially updated · stale: " : "Refresh unavailable · ")
-            + failures.join(" | ")
-          : "All monitoring and operational data updated at " + new Date().toLocaleTimeString() + ".";
-        freshness.classList.toggle("request-error", failures.length > 0);
+        if (failures.length) {
+          const message = (succeeded ? "Partially updated · stale: " : "Refresh unavailable · ")
+            + failures.join(" | ");
+          if (freshness.textContent !== message) freshness.textContent = message;
+          freshness.classList.add("request-error");
+        } else if (announce || freshness.classList.contains("request-error")) {
+          freshness.textContent = "All monitoring and operational data updated at " + new Date().toLocaleTimeString() + ".";
+          freshness.classList.remove("request-error");
+        }
       }
       if (failures.length && succeeded === 0) notice(failures.join(" | "));
       else if (!failures.length) notice("");
@@ -2012,7 +2016,8 @@
       setConnection(false, "API unavailable");
       const freshness = byId("monitoring-refresh-status");
       if (freshness) {
-        freshness.textContent = "Refresh failed: " + formatError(error);
+        const message = "Refresh failed: " + formatError(error);
+        if (freshness.textContent !== message) freshness.textContent = message;
         freshness.classList.add("request-error");
       }
       notice(error);
@@ -4124,7 +4129,7 @@
     }
   });
 
-  byId("monitoring-refresh").addEventListener("click", () => refresh());
+  byId("monitoring-refresh").addEventListener("click", () => refresh(false, true));
 
   initializeNavigation();
   refresh();
