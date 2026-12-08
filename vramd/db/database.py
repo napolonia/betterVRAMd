@@ -734,6 +734,9 @@ class ConversationDatabase:
                 raise ValueError("A branch content override references an unknown source message.")
             for message in source_messages:
                 if message["id"] in content_overrides:
+                    if message["role"] != "user":
+                        connection.rollback()
+                        raise ValueError("Only user-message content may be overridden in a branch.")
                     message["content"] = content_overrides[message["id"]]
             target_index = next(
                 (i for i, message in enumerate(source_messages) if message["id"] == source_message_id),
