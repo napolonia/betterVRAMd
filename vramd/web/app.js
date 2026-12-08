@@ -977,13 +977,15 @@
       || ""
     );
     const capabilities = modelCapabilitiesByName.get(selectedName);
-    const supported = capabilities?.supports_reasoning_channel === true
+    const hasReasoningChannel = capabilities?.supports_reasoning_channel === true;
+    const supported = hasReasoningChannel
       && capabilities?.supports_thinking_toggle === true;
     const wrap = byId("chat-thinking-wrap");
     const toggle = byId("chat-thinking");
+    const note = byId("chat-thinking-note");
     wrap.hidden = false;
     toggle.disabled = !supported;
-    byId("chat-thinking-note").hidden = supported;
+    note.hidden = false;
     if (supported) {
       toggle.checked = typeof thinkingPreferences[selectedName] === "boolean"
         ? thinkingPreferences[selectedName] : false;
@@ -991,6 +993,19 @@
     } else {
       toggle.checked = false;
       wrap.title = "";
+    }
+    if (hasReasoningChannel) {
+      const reasoningBudget = Math.max(
+        0, number(latestConfig?.reasoning_budget_tokens ?? 256)
+      );
+      const answerReserve = Math.max(
+        1, number(latestConfig?.reasoning_answer_reserve_tokens ?? 128)
+      );
+      note.textContent = "Configured Thinking policy: up to " + reasoningBudget
+        + " reasoning tokens, preserving at least " + answerReserve
+        + " tokens for the final answer. The effective cap is reduced when Max tokens is smaller; enforcement requires template reasoning end markers.";
+    } else {
+      note.textContent = "This model/template does not expose a separate reasoning channel, so a separate Thinking budget cannot be applied.";
     }
   }
 
@@ -1828,6 +1843,7 @@
       }
       if (config !== null) {
         chatContextSize = Math.max(512, number(latestConfig.context_size) || 2048);
+        updateThinkingControl();
         const configSchema = await loadConfigFieldInventory();
         renderConfig(latestConfig, latestStatus, latestQueue || {}, configSchema, forceConfig);
         if (!discoveryInitialScanDone && latestConfig.model_directory) {
