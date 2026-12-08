@@ -175,11 +175,13 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
     def request(command, payload, timeout=None, *, on_event=None):
         assert command == "chat_completion"
         assert payload["stream"] is True
+        assert payload["stream_options"] == {"include_usage": True}
         assert payload["chat_template_kwargs"] == {"enable_thinking": True}
         on_event('data: {"choices":[{"delta":{"reasoning_content":"think "},"finish_reason":null}]}\n\n')
         on_event('data: {"choices":[{"delta":{"reasoning_content":"through"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{"content":"answer"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+        on_event('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3},"timings":{"predicted_per_second":31.5}}\n\n')
         return {"streamed": True}
 
     backend._request = request
@@ -199,6 +201,9 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
     assert result.text == "answer"
     assert result.reasoning_text == "think through"
     assert result.finish_reason == "stop"
+    assert result.prompt_tokens == 12
+    assert result.completion_tokens == 3
+    assert result.generation_tokens_per_second == 31.5
     assert events == [
         ("thinking", "think "),
         ("thinking", "through"),
@@ -252,6 +257,7 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
             "finish_reason": "stop",
         }],
         "usage": {"prompt_tokens": 4, "completion_tokens": 3},
+        "timings": {"predicted_per_second": 22.75},
     })
     backend._post_json.side_effect = [
         {"prompt": "formatted prompt"},
@@ -269,6 +275,7 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
     assert result.reasoning_text == "model-emitted reasoning"
     assert result.prompt_tokens == 4
     assert result.completion_tokens == 3
+    assert result.generation_tokens_per_second == 22.75
     assert backend._request.call_args.args[0] == "chat_completion"
     assert backend._request.call_args.args[1]["stream"] is False
 
@@ -479,6 +486,7 @@ def test_multimodal_chat_applies_thinking_mode_and_separates_reasoning(backend, 
             "finish_reason": "stop",
         }],
         "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        "timings": {"predicted_per_second": 18.0},
     })
 
     result = backend.generate_messages(
@@ -501,6 +509,9 @@ def test_multimodal_chat_applies_thinking_mode_and_separates_reasoning(backend, 
     assert payload["messages"][0]["content"][1]["type"] == "image_url"
     assert result.text == "image answer"
     assert result.reasoning_text == "image reasoning"
+    assert result.prompt_tokens == 10
+    assert result.completion_tokens == 5
+    assert result.generation_tokens_per_second == 18.0
 
 
 
@@ -593,3 +604,10 @@ def test_backend_fails_closed_when_older_server_omits_reasoning_budget_capabilit
         "supports_thinking_toggle": True,
         "supports_reasoning_budget": False,
     }
+
+
+
+@pytest.mark.parametrize("rate", [True, float("nan"), float("inf"), -0.1, "fast"])
+def test_inference_result_rejects_invalid_generation_rate(rate):
+    with pytest.raises((TypeError, ValueError)):
+        InferenceResult(text="answer", generation_tokens_per_second=rate)

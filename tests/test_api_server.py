@@ -169,6 +169,7 @@ class FakeManager:
             prompt_tokens=4,
             completion_tokens=2,
             finish_reason="stop",
+            generation_tokens_per_second=27.5,
         )
 
 
@@ -483,6 +484,14 @@ def test_streaming_chat_completion_prefers_active_model_over_default(api_server)
 
     assert chunks
     assert chunks[0]["model"] == "other"
+    assert chunks[-2]["choices"][0]["finish_reason"] == "stop"
+    assert chunks[-1]["choices"] == []
+    assert chunks[-1]["usage"] == {
+        "prompt_tokens": 4,
+        "completion_tokens": 2,
+        "total_tokens": 6,
+    }
+    assert chunks[-1]["timings"]["predicted_per_second"] == 27.5
     assert manager.run_calls[0]["model"] == "other"
 
 
@@ -506,6 +515,7 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
         "content": "mock answer",
     }
     assert payload["usage"]["total_tokens"] == 6
+    assert payload["timings"]["predicted_per_second"] == 27.5
     assert manager.run_calls[0]["messages"] == [
         {"role": "user", "content": "Hello"},
     ]
@@ -946,16 +956,16 @@ def test_streaming_completion_emits_sse_chunks(
 
     streamed = [
         chunk["choices"][0][choice_field]
-        for chunk in chunks[1:-1]
+        for chunk in chunks[1:-2]
     ]
     if choice_field == "delta":
         assert streamed == [{"content": "mock "}, {"content": "answer"}]
         assert chunks[0]["choices"][0]["delta"] == {"role": "assistant"}
-        assert chunks[-1]["choices"][0]["delta"] == {}
+        assert chunks[-2]["choices"][0]["delta"] == {}
     else:
         assert streamed == ["mock ", "answer"]
-        assert chunks[-1]["choices"][0]["text"] == ""
-    assert chunks[-1]["choices"][0]["finish_reason"] == "stop"
+        assert chunks[-2]["choices"][0]["text"] == ""
+    assert chunks[-2]["choices"][0]["finish_reason"] == "stop"
 
 
 def test_streaming_completion_handles_cancellation_without_error_log(api_server, caplog):
@@ -1344,6 +1354,11 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "messageCopyText(content)" in script
         assert "role === \"user\" ? \"YOU\"" not in script
         assert "assistantNodes.setCopyText(streamedAnswer)" in script
+        assert "assistantNodes.setCompletionStats" in script
+        assert "usage: completion?.usage" in script
+        assert "timings: completion?.timings" in script
+        assert "Tokens unavailable" in script
+        assert "Speed unavailable" in script
         assert "betterVRAMdMessageActions?.createCopyButton" in script
         assert 'node.setAttribute("role", "group")' in script
         assert '"Your message"' in script and '"Assistant response"' in script

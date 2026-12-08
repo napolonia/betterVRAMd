@@ -1069,12 +1069,31 @@ class BetterVRAMdAPI:
                                 "text": "",
                                 "finish_reason": result.finish_reason or "stop",
                             }
-                        write_data({
+                        response_metadata = {
                             "id": response_id,
                             "object": "chat.completion.chunk" if is_chat else "text_completion",
                             "created": created,
                             "model": response_model,
+                        }
+                        write_data({
+                            **response_metadata,
                             "choices": [final_choice],
+                        })
+                        write_data({
+                            **response_metadata,
+                            "choices": [],
+                            "usage": {
+                                "prompt_tokens": result.prompt_tokens,
+                                "completion_tokens": result.completion_tokens,
+                                "total_tokens": (
+                                    result.prompt_tokens + result.completion_tokens
+                                    if result.prompt_tokens is not None and result.completion_tokens is not None
+                                    else None
+                                ),
+                            },
+                            "timings": {
+                                "predicted_per_second": result.generation_tokens_per_second,
+                            },
                         })
                         write_done()
                 except InferenceCancelledError as exc:
@@ -2169,6 +2188,9 @@ class BetterVRAMdAPI:
                             if result.prompt_tokens is not None and result.completion_tokens is not None
                             else None
                         ),
+                    },
+                    "timings": {
+                        "predicted_per_second": result.generation_tokens_per_second,
                     },
                 }
 

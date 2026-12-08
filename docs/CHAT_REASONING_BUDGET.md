@@ -9,7 +9,7 @@ This document records the intended design, fork-specific capabilities, and curre
 
 ## Current implementation checkpoint — 2026-12-08
 
-The first source implementation slice has been added to betterVRAMd. The full non-GPU validation passes: 751 Python tests and 36 Node regression tests, plus compileall, JavaScript syntax, CLI help, configuration validation, and diff checks. The local fork is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. No live model or GPU validation has been performed. The current code now:
+The first source implementation slice has been added to betterVRAMd. The full non-GPU validation passes: 756 Python tests and 36 Node regression tests, plus compileall, JavaScript syntax, CLI help, configuration validation, and diff checks. The local fork is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. No live model or GPU validation has been performed. The current code now:
 
 - Adds runtime-editable and persistent inference settings `reasoning_budget_tokens` (default 256), `reasoning_answer_reserve_tokens` (default 128), and `reasoning_transition_reserve_tokens` (default 8).
 - Calculates the per-request reasoning cap as `min(configured_reasoning_cap, max_tokens - answer_reserve - transition_reserve)`, clamped at zero. The transition margin accounts for forced end-marker tokens. This never increases the request's total `max_tokens`.
@@ -162,7 +162,7 @@ Review both browser state and API persistence. The browser currently retains a f
 4. **Implement budget calculation and propagation.** Add validated per-model reasoning configuration, calculate the bounded reasoning allowance and answer reserve, and pass supported fields to llama.cpp.
 5. **Implement incomplete-turn semantics.** Persist partial output and a recoverable status; preserve conversation usability and define context inclusion rules.
 6. **Update UI and diagnostics.** Show effective limits and distinguish recoverable incomplete output from real inference failure.
-7. **Add regression tests before hardware acceptance.** Coverage now includes budget arithmetic, manager assignment, native/multimodal payload forwarding, reasoning-only API results, and a persistent `/turns` follow-up after an incomplete exchange. The manager and follow-up tests pass in the full non-GPU suite (751 Python tests; 36 Node regression tests). Remaining coverage includes sampler integration/request serialization where testable, natural and forced transitions, unsupported templates, context exhaustion before generation, full browser persistence/restore, retry, cancellation, and genuine worker failure.
+7. **Add regression tests before hardware acceptance.** Coverage now includes budget arithmetic, manager assignment, native/multimodal payload forwarding, reasoning-only API results, and a persistent `/turns` follow-up after an incomplete exchange. The manager and follow-up tests pass in the full non-GPU suite (756 Python tests; 36 Node regression tests). Remaining coverage includes sampler integration/request serialization where testable, natural and forced transitions, unsupported templates, context exhaustion before generation, full browser persistence/restore, retry, cancellation, and genuine worker failure.
 8. **Run model/GPU acceptance only in a separately authorized idle-GPU session.** Verify the actual model template and server binary, natural Thinking completion, forced transition to final answer, answer reserve, repeated turns in the same conversation, and SLEEP/WAKE compatibility.
 
 ## 7. Acceptance criteria
@@ -193,4 +193,4 @@ The capability regression assertions were added to `tests/test-chat-template.cpp
 
 The local checkout matches the recorded branch head as of 2026-12-08. The `llama-server` and `test-chat-template` targets were rebuilt from it; the capability test passed. The actual model-specific runtime capability and forced transition still require model acceptance.
 
-The research snapshot records source provenance. Subsequent betterVRAMd non-GPU validation passed (751 Python tests and 36 Node tests); no live model load or GPU validation is implied.
+The research snapshot records source provenance. Subsequent betterVRAMd non-GPU validation passed (756 Python tests and 36 Node tests); no live model load or GPU validation is implied.

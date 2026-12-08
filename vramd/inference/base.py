@@ -38,6 +38,7 @@ class InferenceResult:
     total_duration_seconds: float | None = None
     finish_reason: str | None = None
     reasoning_text: str = ""
+    generation_tokens_per_second: float | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -77,6 +78,15 @@ class InferenceResult:
                 raise ValueError(
                     "total_duration_seconds must be finite "
                     "and non-negative."
+                )
+
+        rate = self.generation_tokens_per_second
+        if rate is not None:
+            if isinstance(rate, bool) or not isinstance(rate, (int, float)):
+                raise TypeError("generation_tokens_per_second must be numeric or None.")
+            if not math.isfinite(rate) or rate < 0:
+                raise ValueError(
+                    "generation_tokens_per_second must be finite and non-negative."
                 )
 
         if (

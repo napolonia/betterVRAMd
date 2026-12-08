@@ -519,6 +519,8 @@ class LlamaCppBackend(InferenceBackend):
             "top_p": top_p,
             "stream": on_token is not None or on_event is not None,
         }
+        if payload["stream"]:
+            payload["stream_options"] = {"include_usage": True}
         if thinking is not None:
             payload["chat_template_kwargs"] = {"enable_thinking": thinking}
         if reasoning_budget_tokens is not None:
@@ -532,6 +534,9 @@ class LlamaCppBackend(InferenceBackend):
             "text": "",
             "reasoning_text": "",
             "finish_reason": None,
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "generation_tokens_per_second": None,
         }
 
         def emit(channel: str, value: str) -> None:
@@ -574,6 +579,32 @@ class LlamaCppBackend(InferenceBackend):
                         if isinstance(error, dict) else str(error)
                     )
                     raise InferenceRequestError(message)
+                usage = event_data.get("usage")
+                if isinstance(usage, dict):
+                    prompt_count = usage.get("prompt_tokens")
+                    completion_count = usage.get("completion_tokens")
+                    if (
+                        isinstance(prompt_count, int)
+                        and not isinstance(prompt_count, bool)
+                        and prompt_count >= 0
+                    ):
+                        state["prompt_tokens"] = prompt_count
+                    if (
+                        isinstance(completion_count, int)
+                        and not isinstance(completion_count, bool)
+                        and completion_count >= 0
+                    ):
+                        state["completion_tokens"] = completion_count
+                timings = event_data.get("timings")
+                if isinstance(timings, dict):
+                    generation_rate = timings.get("predicted_per_second")
+                    if (
+                        isinstance(generation_rate, (int, float))
+                        and not isinstance(generation_rate, bool)
+                        and math.isfinite(generation_rate)
+                        and generation_rate >= 0
+                    ):
+                        state["generation_tokens_per_second"] = generation_rate
                 choices = event_data.get("choices")
                 if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
                     continue
@@ -602,8 +633,9 @@ class LlamaCppBackend(InferenceBackend):
             text = state["text"]
             reasoning_text = state["reasoning_text"]
             finish_reason = state["finish_reason"]
-            prompt_tokens = None
-            completion_tokens = None
+            prompt_tokens = state["prompt_tokens"]
+            completion_tokens = state["completion_tokens"]
+            generation_rate = state["generation_tokens_per_second"]
         else:
             data = self._request("chat_completion", payload, timeout)
             choices = data.get("choices")
@@ -637,10 +669,29 @@ class LlamaCppBackend(InferenceBackend):
                 usage = {}
             prompt_tokens = usage.get("prompt_tokens")
             completion_tokens = usage.get("completion_tokens")
-            if isinstance(prompt_tokens, bool) or not isinstance(prompt_tokens, int):
+            if (
+                isinstance(prompt_tokens, bool)
+                or not isinstance(prompt_tokens, int)
+                or prompt_tokens < 0
+            ):
                 prompt_tokens = None
-            if isinstance(completion_tokens, bool) or not isinstance(completion_tokens, int):
+            if (
+                isinstance(completion_tokens, bool)
+                or not isinstance(completion_tokens, int)
+                or completion_tokens < 0
+            ):
                 completion_tokens = None
+            timings = data.get("timings")
+            if not isinstance(timings, dict):
+                timings = {}
+            generation_rate = timings.get("predicted_per_second")
+            if (
+                isinstance(generation_rate, bool)
+                or not isinstance(generation_rate, (int, float))
+                or not math.isfinite(generation_rate)
+                or generation_rate < 0
+            ):
+                generation_rate = None
 
         return InferenceResult(
             text=text,
@@ -648,6 +699,7 @@ class LlamaCppBackend(InferenceBackend):
             completion_tokens=completion_tokens,
             finish_reason=finish_reason,
             reasoning_text=reasoning_text,
+            generation_tokens_per_second=generation_rate,
         )
 
     def _generate_multimodal_messages(
@@ -766,10 +818,29 @@ class LlamaCppBackend(InferenceBackend):
             usage = {}
         prompt_tokens = usage.get("prompt_tokens")
         completion_tokens = usage.get("completion_tokens")
-        if isinstance(prompt_tokens, bool) or not isinstance(prompt_tokens, int):
+        if (
+            isinstance(prompt_tokens, bool)
+            or not isinstance(prompt_tokens, int)
+            or prompt_tokens < 0
+        ):
             prompt_tokens = None
-        if isinstance(completion_tokens, bool) or not isinstance(completion_tokens, int):
+        if (
+            isinstance(completion_tokens, bool)
+            or not isinstance(completion_tokens, int)
+            or completion_tokens < 0
+        ):
             completion_tokens = None
+        timings = data.get("timings")
+        if not isinstance(timings, dict):
+            timings = {}
+        generation_rate = timings.get("predicted_per_second")
+        if (
+            isinstance(generation_rate, bool)
+            or not isinstance(generation_rate, (int, float))
+            or not math.isfinite(generation_rate)
+            or generation_rate < 0
+        ):
+            generation_rate = None
         finish_reason = choice.get("finish_reason")
         if not isinstance(finish_reason, str):
             finish_reason = None
@@ -779,6 +850,7 @@ class LlamaCppBackend(InferenceBackend):
             completion_tokens=completion_tokens,
             finish_reason=finish_reason,
             reasoning_text=reasoning_text,
+            generation_tokens_per_second=generation_rate,
         )
 
     def generate(
@@ -919,16 +991,29 @@ class LlamaCppBackend(InferenceBackend):
 
         prompt_tokens = data.get("tokens_evaluated")
         completion_tokens = data.get("tokens_predicted")
-        if isinstance(prompt_tokens, bool) or not isinstance(prompt_tokens, int):
+        if (
+            isinstance(prompt_tokens, bool)
+            or not isinstance(prompt_tokens, int)
+            or prompt_tokens < 0
+        ):
             prompt_tokens = None
         if (
             isinstance(completion_tokens, bool)
             or not isinstance(completion_tokens, int)
+            or completion_tokens < 0
         ):
             completion_tokens = None
         finish_reason = data.get("stop_type")
         if not isinstance(finish_reason, str):
             finish_reason = None
+        generation_rate = timings.get("predicted_per_second")
+        if (
+            isinstance(generation_rate, bool)
+            or not isinstance(generation_rate, (int, float))
+            or not math.isfinite(generation_rate)
+            or generation_rate < 0
+        ):
+            generation_rate = None
 
         return InferenceResult(
             text=data["content"],
@@ -936,4 +1021,5 @@ class LlamaCppBackend(InferenceBackend):
             completion_tokens=completion_tokens,
             total_duration_seconds=duration,
             finish_reason=finish_reason,
+            generation_tokens_per_second=generation_rate,
         )

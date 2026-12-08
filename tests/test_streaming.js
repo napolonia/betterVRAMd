@@ -139,6 +139,8 @@ test("consumeSSE preserves separate reasoning and answer deltas", async () => {
     'data: {"choices":[{"delta":{"reasoning_content":"think "}}]}',
     'data: {"choices":[{"delta":{"reasoning_content":"through"}}]}',
     'data: {"choices":[{"delta":{"content":"answer"}}]}',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+    'data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14},"timings":{"predicted_per_second":25.5}}',
     'data: [DONE]',
     '',
   ].join("\n\n");
@@ -147,10 +149,13 @@ test("consumeSSE preserves separate reasoning and answer deltas", async () => {
     headers: {"Content-Type": "text/event-stream"},
   });
 
-  await consumeSSE(response, token => tokens.push(token), (channel, text) => {
+  const completion = await consumeSSE(response, token => tokens.push(token), (channel, text) => {
     events.push({channel, text});
   });
 
+  assert.equal(completion.choices[0].finish_reason, "stop");
+  assert.equal(completion.usage.completion_tokens, 4);
+  assert.equal(completion.timings.predicted_per_second, 25.5);
   assert.deepEqual(tokens, ["answer"]);
   assert.deepEqual(events, [
     {channel: "thinking", text: "think "},

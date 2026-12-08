@@ -1881,6 +1881,14 @@
       : "Restored request #" + request.request_id + ", but its original model is no longer registered. Select a model before continuing.");
   }
 
+  function formatCompletionElapsed(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return "Time unavailable";
+    if (seconds < 60) return seconds.toFixed(seconds < 10 ? 2 : 1) + "s total";
+    const minutes = Math.floor(seconds / 60);
+    const remainder = Math.floor(seconds % 60).toString().padStart(2, "0");
+    return minutes + "m " + remainder + "s total";
+  }
+
   function appendMessage(role, content, thinking = "", interruption = null) {
     const area = byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
@@ -1900,6 +1908,9 @@
       thinkingNode = addText(details, "div", thinking, "chat-thinking-content");
     }
     const contentNode = addText(node, "div", "", "message-content");
+    const footer = addText(node, "div", "", "chat-message-footer");
+    const statsNode = addText(footer, "small", "", "chat-completion-stats");
+    statsNode.hidden = true;
     let markdownNode = null;
     if (Array.isArray(content)) {
       for (const part of content) {
@@ -1945,7 +1956,7 @@
         onError: () => notice("Could not copy this message. Check browser clipboard permissions."),
       },
     );
-    if (copyButton) node.appendChild(copyButton);
+    if (copyButton) footer.appendChild(copyButton);
     area.scrollTop = area.scrollHeight;
     return {
       contentNode,
@@ -1955,6 +1966,24 @@
       setCopyText(value) {
         copyText = typeof value === "string" ? value : "";
         copyButton?.refresh();
+      },
+      setCompletionStats({elapsedSeconds, usage, timings} = {}) {
+        if (role !== "assistant") return;
+        const parts = [formatCompletionElapsed(elapsedSeconds)];
+        const completionTokens = usage?.completion_tokens;
+        parts.push(
+          Number.isInteger(completionTokens) && completionTokens >= 0
+            ? completionTokens + " tokens"
+            : "Tokens unavailable",
+        );
+        const generationRate = timings?.predicted_per_second;
+        parts.push(
+          typeof generationRate === "number" && Number.isFinite(generationRate) && generationRate >= 0
+            ? generationRate.toFixed(1) + " tok/s"
+            : "Speed unavailable",
+        );
+        statsNode.textContent = parts.join(" · ");
+        statsNode.hidden = false;
       },
     };
   }
@@ -2809,6 +2838,7 @@
       return;
     }
     if (!message && pendingImages.length === 0 && pendingLibraryDocs.length === 0) return;
+    const answerStartedAt = window.performance?.now?.() ?? Date.now();
     const model = byId("chat-model").value;
     const hasComposerAttachments = pendingImages.length > 0 || pendingLibraryDocs.length > 0;
     const libraryReferences = pendingLibraryDocs.map((file) => ({
@@ -3007,6 +3037,10 @@
         area.scrollTop = area.scrollHeight;
       });
 
+      const answerElapsedSeconds = Math.max(
+        0,
+        ((window.performance?.now?.() ?? Date.now()) - answerStartedAt) / 1000,
+      );
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true
         || completion?.choices?.[0]?.message?.incomplete === true;
       if (incomplete) {
@@ -3036,6 +3070,11 @@
         if (thinkingContent && streamedThinking) {
           thinkingContent.parentElement.open = false;
         }
+        assistantNodes.setCompletionStats({
+          elapsedSeconds: answerElapsedSeconds,
+          usage: completion?.usage,
+          timings: completion?.timings,
+        });
         chatHistory = [
           ...context.messages,
           {role: "assistant", content: streamedAnswer, ...(streamedThinking ? {thinking: streamedThinking} : {})},

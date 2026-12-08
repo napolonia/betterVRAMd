@@ -55,7 +55,7 @@ def test_backend_formats_tokenizes_and_completes_over_ipc():
             "tokens_evaluated": 3,
             "tokens_predicted": 2,
             "stop_type": "limit",
-            "timings": {"prompt_ms": 4, "predicted_ms": 6},
+            "timings": {"prompt_ms": 4, "predicted_ms": 6, "predicted_per_second": 333.3},
         },
     ]
 
@@ -70,6 +70,7 @@ def test_backend_formats_tokenizes_and_completes_over_ipc():
     assert result.prompt_tokens == 3
     assert result.completion_tokens == 2
     assert result.total_duration_seconds == 0.01
+    assert result.generation_tokens_per_second == 333.3
     assert result.finish_reason == "limit"
     assert [entry.args[0] for entry in client.request.call_args_list] == [
         "apply_template",
@@ -159,7 +160,7 @@ def test_backend_streams_text_deltas_and_returns_final_completion_metadata():
         on_chunk('data: {"content":"Hello","stop":false}\n')
         on_chunk('\ndata: {"content":"Hello!","stop":true,"tokens_evaluated":3,'
                  '"tokens_predicted":2,"stop_type":"eos",'
-                 '"timings":{"prompt_ms":4,"predicted_ms":6}}\n\n')
+                 '"timings":{"prompt_ms":4,"predicted_ms":6,"predicted_per_second":333.3}}\n\n')
         return {"streamed": True}
 
     client.request_stream.side_effect = stream_response
@@ -175,6 +176,7 @@ def test_backend_streams_text_deltas_and_returns_final_completion_metadata():
     assert result.prompt_tokens == 3
     assert result.completion_tokens == 2
     assert result.total_duration_seconds == 0.01
+    assert result.generation_tokens_per_second == 333.3
     assert result.finish_reason == "eos"
 
 

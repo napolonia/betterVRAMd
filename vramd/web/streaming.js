@@ -95,6 +95,8 @@
 
     let completed = false;
     let lastPayload = null;
+    let lastChoicePayload = null;
+    let usagePayload = null;
 
     function dispatch(eventText) {
       const data = eventText.split(/\r?\n/)
@@ -113,6 +115,12 @@
         throw fromResponse(200, payload);
       }
       lastPayload = payload;
+      if (Array.isArray(payload?.choices) && payload.choices.length > 0) {
+        lastChoicePayload = payload;
+      }
+      if (payload?.usage && typeof payload.usage === "object") {
+        usagePayload = payload;
+      }
       const choice = payload?.choices?.[0];
       const reasoning = choice?.delta?.reasoning_content;
       if (typeof reasoning === "string" && reasoning && typeof onEvent === "function") {
@@ -158,6 +166,13 @@
 
     if (!completed) {
       throw makeError("stream_interrupted");
+    }
+    if (lastChoicePayload && usagePayload) {
+      return {
+        ...lastChoicePayload,
+        usage: usagePayload.usage,
+        ...(usagePayload.timings ? {timings: usagePayload.timings} : {}),
+      };
     }
     return lastPayload;
   }
