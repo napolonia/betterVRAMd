@@ -91,6 +91,7 @@ class VRAMdManager:
         self.metadata_inspector = ModelMetadataInspector(
             self.config
         )
+        self.llama_cpp_estimator = LlamaCppMemoryEstimator(self.config)
 
         # Memory estimation and GPU-layer selection.
         self.memory_estimator = ModelMemoryEstimator(
@@ -110,6 +111,7 @@ class VRAMdManager:
             metadata_inspector=self.metadata_inspector,
             layer_selector=self.layer_selector,
             config=self.config,
+            llama_cpp_estimator=self.llama_cpp_estimator,
         )
 
         # Inference scheduling.
@@ -424,17 +426,6 @@ class VRAMdManager:
                 parallel_requests=effective_parallel_requests,
             )
             result = self.memory_estimator.to_dict(estimate)
-            model = self.model_registry.get(name)
-            result["llama_cpp"] = LlamaCppMemoryEstimator(
-                self.config
-            ).estimate(
-                model.path,
-                context_size=effective_context_size,
-                gpu_layers=estimate.gpu_layers,
-                mmproj_path=model.mmproj_path,
-                parallel_requests=effective_parallel_requests,
-                threads=effective_threads,
-            )
             result["worker_options"] = {
                 "gpu": effective_gpu,
                 "context_size": effective_context_size,
