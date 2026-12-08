@@ -781,3 +781,16 @@ def test_request_details_expose_reasoning_budget_completion_reason_and_usage():
     assert 'request.result.prompt_tokens' in app
     assert 'request.result.completion_tokens' in app
     assert '"Usage: " + number(request.result.prompt_tokens)' in app
+
+
+
+def test_request_details_do_not_present_missing_token_usage_as_zero():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'const promptUsage = request.result.prompt_tokens == null' in app
+    assert 'const completionUsage = request.result.completion_tokens == null' in app
+    assert '? "unavailable" : number(request.result.prompt_tokens)' in app
+    assert '? "unavailable" : number(request.result.completion_tokens)' in app
+    assert '"Usage: " + promptUsage + " prompt · "' in app
