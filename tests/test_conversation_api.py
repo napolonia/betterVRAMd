@@ -307,6 +307,51 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
     assert manager.conversation_database.get_conversation(source_id) == original_before
 
 
+def test_failed_branch_creation_cleans_staged_image_clones(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    source_id = created["data"]["id"]
+    uploaded_status, uploaded = call(
+        base, f"/v1/conversations/{source_id}/attachments",
+        method="POST", payload={"data_url": _png_data_url()},
+    )
+    assert uploaded_status == 201
+    attachment = uploaded["data"]
+    selected = manager.conversation_database.append_message(
+        source_id, "user",
+        [
+            {"type": "text", "text": "Describe this image"},
+            {
+                "type": "image_attachment",
+                "attachment_id": attachment["attachment_id"],
+                "mime_type": attachment["mime_type"],
+                "size_bytes": attachment["size_bytes"],
+                "sha256": attachment["sha256"],
+            },
+        ],
+    )
+    manager.conversation_database.append_message(source_id, "assistant", "Original")
+    source_before = manager.conversation_database.get_conversation(source_id)
+    storage = manager.attachment_store.directory
+    files_before = sorted(path.relative_to(storage) for path in storage.rglob("*.bin"))
+
+    status, _ = call(
+        base, f"/v1/conversations/{source_id}/branches", method="POST",
+        payload={
+            "operation": "edit",
+            "message_id": selected["id"],
+            "operation_id": "failed-image-branch-001",
+            "content": "Edited image description",
+            "generation_options": {"api_key": "must-not-be-persisted"},
+        },
+    )
+
+    files_after = sorted(path.relative_to(storage) for path in storage.rglob("*.bin"))
+    assert status == 400
+    assert files_after == files_before
+    assert manager.conversation_database.get_conversation(source_id) == source_before
+
+
 def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
