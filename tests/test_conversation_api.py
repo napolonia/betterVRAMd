@@ -307,6 +307,61 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
     assert manager.conversation_database.get_conversation(source_id) == original_before
 
 
+def test_branch_api_rejects_reused_operation_id_for_different_request_payload(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    source_id = created["data"]["id"]
+    selected = manager.conversation_database.append_message(
+        source_id, "user", "Original prompt"
+    )
+    payload = {
+        "operation": "edit",
+        "message_id": selected["id"],
+        "operation_id": "same-api-branch-operation",
+        "content": "Edited prompt",
+        "generation_options": {
+            "model": "test-model",
+            "max_tokens": 256,
+            "temperature": 0.7,
+            "top_p": 0.95,
+        },
+    }
+
+    status, created_branch = call(
+        base, f"/v1/conversations/{source_id}/branches",
+        method="POST", payload=payload,
+    )
+    assert status == 200
+
+    retry_status, retry = call(
+        base, f"/v1/conversations/{source_id}/branches",
+        method="POST", payload=payload,
+    )
+    assert retry_status == 200
+    assert retry["data"]["duplicate"] is True
+    assert retry["data"]["id"] == created_branch["data"]["id"]
+
+    changed_content = {**payload, "content": "A different edit"}
+    content_status, content_error = call(
+        base, f"/v1/conversations/{source_id}/branches",
+        method="POST", payload=changed_content,
+    )
+    assert content_status == 409
+    assert "different request content or settings" in content_error["error"]["message"]
+
+    changed_settings = {
+        **payload,
+        "generation_options": {**payload["generation_options"], "temperature": 0.2},
+    }
+    settings_status, settings_error = call(
+        base, f"/v1/conversations/{source_id}/branches",
+        method="POST", payload=changed_settings,
+    )
+    assert settings_status == 409
+    assert "different request content or settings" in settings_error["error"]["message"]
+    assert manager.conversation_database.list_conversations()["pagination"]["total"] == 2
+
+
 def test_regenerate_branch_api_replays_selected_prompt_and_eligible_prefix(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={"title": "Regenerate API"})
