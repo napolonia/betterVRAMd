@@ -2155,9 +2155,12 @@
     if (typeof options.top_p === "number") {
       byId("chat-top-p").value = String(options.top_p);
     }
-    if (typeof options.thinking === "boolean") {
-      const model = byId("chat-model").value;
-      if (model) thinkingPreferences[model] = options.thinking;
+    if (
+      typeof options.thinking === "boolean"
+      && typeof options.model === "string"
+      && byId("chat-model").value === options.model
+    ) {
+      thinkingPreferences[options.model] = options.thinking;
       saveThinkingPreferences();
     }
     updateThinkingControl();
@@ -2488,6 +2491,12 @@
       }
       activeConversationId = conversationId;
       chatHistory = messages;
+      const latestUserMessage = [...messages].reverse().find(
+        (message) => message.role === "user"
+      );
+      if (latestUserMessage?.generationOptions) {
+        restoreMessageGenerationOptions(latestUserMessage.generationOptions);
+      }
       chatOmittedMessageCount = 0;
       pendingImages = [];
       byId("chat-image-input").value = "";
