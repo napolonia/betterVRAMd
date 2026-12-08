@@ -27,12 +27,44 @@ def _current_subparser(active_parser):
     return None
 
 
+def _filesystem_candidates(current_token: str) -> list[str]:
+    """Return matching filesystem entries for a path-valued argument."""
+    expanded = os.path.expanduser(current_token)
+    directory_text, name_prefix = os.path.split(expanded)
+    directory = Path(directory_text or ".")
+    try:
+        entries = sorted(directory.iterdir(), key=lambda item: item.name.casefold())
+    except OSError:
+        return []
+
+    candidates = []
+    for entry in entries:
+        if not entry.name.startswith(name_prefix):
+            continue
+        candidate = os.path.join(directory_text, entry.name) if directory_text else entry.name
+        if entry.is_dir():
+            candidate += os.sep
+        candidates.append(candidate)
+    return candidates
+
+
+def _expects_model_register_path(completed_tokens: list[str]) -> bool:
+    """Identify the GGUF path and --mmproj path positions in model register."""
+    if completed_tokens[:2] != ["model", "register"]:
+        return False
+    arguments = completed_tokens[2:]
+    if arguments and arguments[-1] == "--mmproj":
+        return True
+    # The required positional model path comes before optional arguments.
+    return not any(token == "--mmproj" for token in arguments)
+
+
 def _completion_candidates(
     parser: argparse.ArgumentParser,
     completed_tokens: list[str],
     current_token: str,
 ) -> list[str]:
-    """Return command or option candidates for the current shell token."""
+    """Return command, option, or applicable filesystem candidates."""
     active = parser
     for token in completed_tokens:
         subparsers = _current_subparser(active)
@@ -52,6 +84,8 @@ def _completion_candidates(
             for action in active._actions
             for option in getattr(action, "option_strings", [])
         ]
+        if _expects_model_register_path(completed_tokens):
+            candidates.extend(_filesystem_candidates(current_token))
     return candidates
 
 
