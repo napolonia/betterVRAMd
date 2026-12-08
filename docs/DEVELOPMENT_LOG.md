@@ -1203,3 +1203,10 @@ This is a concise milestone history, not a copy of every exploratory note. Exact
 - Background dashboard refresh continues to update live operational and monitoring data every five seconds, but it no longer rebuilds the advanced Settings editor after its initial successful render.
 - Explicit advanced-setting save/reset operations remain responsible for refreshing the configuration inventory. Regular Settings form edits continue to be protected by the existing dirty-state guard.
 - Added a source regression test to ensure the periodic refresh path cannot repeatedly recreate advanced editor controls. Tests and browser acceptance for this change remain pending.
+
+## 2026-12-08 — CLI load estimates and readable configuration inventory
+
+- Added `model load --estimate`, which uses the selected/default registered model and the same GPU, context, parallel-slot, and thread overrides as a load, but does not start or wake a worker. `--force` is rejected with estimate mode because no load/admission override occurs.
+- Added parallel-slot configuration to `model load`. Expanded `resource estimate` with context size, parallel slots, and thread count, in addition to GPU policy. The manager validates temporary options without mutating global configuration; context/parallel values feed both betterVRAMd's estimator and llama.cpp's no-allocation fit helper, while threads configure the helper's compute-buffer estimate.
+- Replaced the compressed human-readable `config list` table with grouped, wrapped records showing current/default values, type, editability, persistence, constraints, and descriptions. The existing JSON inventory remains unchanged.
+- Added focused CLI, config-rendering, and llama-fit thread-override regression tests. **Tests and syntax checks were not run**; they remain for the user's consolidated validation session. No model was loaded, no inference was run, and no GPU activity was performed.
