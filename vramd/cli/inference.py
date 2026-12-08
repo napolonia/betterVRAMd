@@ -4,6 +4,7 @@ import sys
 
 from vramd.cli.execution import report_error, run_with_manager
 from vramd.cli.output import InferenceStream
+from vramd.cli.utils import positive_int
 from vramd.inference.base import InferenceCancelledError
 from vramd.inference.documents import (
     MAX_CHAT_DOCUMENTS,
@@ -56,9 +57,9 @@ def register_commands(subparsers) -> None:
     )
     run.add_argument(
         "-n", "--predict",
-        type=int,
+        type=positive_int,
         default=None,
-        help="Maximum number of tokens to generate.",
+        help="Positive maximum number of tokens to generate.",
     )
     run.set_defaults(handler=handle_run)
 
@@ -85,9 +86,9 @@ def register_commands(subparsers) -> None:
     )
     chat.add_argument(
         "-n", "--predict",
-        type=int,
+        type=positive_int,
         default=512,
-        help="Maximum number of tokens per response.",
+        help="Positive maximum number of tokens per response.",
     )
     chat.set_defaults(handler=handle_chat)
 
