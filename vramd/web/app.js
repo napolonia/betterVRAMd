@@ -2229,6 +2229,9 @@
     }
     const userMessage = chatHistory.find(
       (message) => message.role === "user" && message.messageId === messageId
+    ) || (
+      pendingBranchTurn?.message?.messageId === messageId
+        ? pendingBranchTurn.message : null
     );
     if (!userMessage) return;
     editingConversationMessage = {
@@ -2372,6 +2375,7 @@
       byId("chat-input").value = operation === "edit"
         ? String(editedText || "")
         : window.betterVRAMdMessageActions.messageTextForComposer(branchUserMessage.content);
+      byId("chat-input").readOnly = true;
       resizeChatInput();
       notice(operation === "edit"
         ? "New edited conversation created. Submitting the corrected prompt…"
@@ -3361,7 +3365,12 @@
       notice("Wait for Library attachments to finish reading before sending.");
       return;
     }
-    if (!message && pendingImages.length === 0 && pendingLibraryDocs.length === 0) return;
+    if (
+      !pendingBranchTurn
+      && !message
+      && pendingImages.length === 0
+      && pendingLibraryDocs.length === 0
+    ) return;
     if (editingConversationMessage) {
       const editState = editingConversationMessage;
       await createBranchAndResubmit("edit", editState.userMessage, message);
@@ -3643,6 +3652,13 @@
           interruption: cancelled ? "cancelled" : "failed",
         })
         : previousHistory;
+      if (branchTurn && !persistentTurnSubmitted) {
+        input.value = window.betterVRAMdMessageActions.messageTextForComposer(
+          branchTurn.message.content
+        );
+        restoreMessageAttachments(branchTurn.message.content);
+        input.readOnly = true;
+      }
       chatOmittedMessageCount = persistentTurnSubmitted
         ? previousOmitted + context.omitted
         : previousOmitted;
@@ -3682,6 +3698,7 @@
       sendButton.disabled = false;
       sendButton.textContent = "Send ↗";
       input.disabled = false;
+      if (!pendingBranchTurn) input.readOnly = false;
       modelPicker.disabled = false;
       clearButton.disabled = false;
       imageInput.disabled = false;
@@ -3721,6 +3738,7 @@
     pendingBranchTurn = null;
     setComposerEditMode(false);
     byId("chat-input").value = "";
+    byId("chat-input").readOnly = false;
     chatOmittedMessageCount = 0;
     pendingImages = [];
     pendingLibraryDocs = [];
