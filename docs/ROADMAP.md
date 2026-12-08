@@ -293,3 +293,8 @@ The existing CUDA build tree passed `test-model-vmm-transaction`, `test-cuda-vmm
 ### 2026-12-08 — Explicit full-GPU placement rejection (Commander Session 23)
 
 The Qwen3.5 4B explicit `--gpu max` estimate was rejected before allocation because llama.cpp measured 4059 MiB VRAM against 3462.09 MiB allocatable; post-check confirmed no worker/model was loaded. This validates fail-closed explicit placement preflight, not conservative automatic live admission. See Session 23 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+### 2026-12-08 — P4 automatic measured-admission repeatability (Commander Session 24)
+
+The Qwen3.5 4B + BF16 mmproj automatic load reached ready and unloaded cleanly. During 408 `nvidia-smi` samples over 67.157 seconds, maximum reported use was 3133 MiB / minimum free 875 MiB; betterVRAMd reported 3221.6 MiB used after readiness. This did not reproduce Session 7's 3771.92 MiB peak. The earlier peak and an approximately 88.6 MiB difference in used-memory counters remain unexplained, so conservative measured admission is still not accepted. See Session 24 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
