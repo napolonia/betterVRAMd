@@ -871,10 +871,14 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
     rename = handler.index('button[data-rename-conversation]')
     remove = handler.index('button[data-delete-conversation]')
     api_mutation = handler.index('method: "PATCH"')
+    active_delete_guard = handler.index("activeConversationId === conversation.id")
+    delete_confirmation = handler.index("Delete this conversation and its saved image attachments?")
     api_delete = handler.index('method: "DELETE"')
     assert guard < rename < api_mutation
-    assert guard < remove < api_delete
+    assert guard < remove < active_delete_guard < delete_confirmation < api_delete
     assert "Wait for the conversation branch operation to finish" in handler
+    assert "chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress" in handler
+    assert "Wait for the active chat, conversation restore, or attachment read to finish" in handler
 
 
 def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
