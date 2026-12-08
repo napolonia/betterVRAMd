@@ -19,9 +19,18 @@ function buildConversationFromRequest(request) {
   const reasoning = typeof result.reasoning_text === "string"
     ? result.reasoning_text : "";
   if (!result.text && !reasoning) return null;
+  const incomplete = !result.text.trim() && Boolean(reasoning.trim());
+  if (incomplete && messages.length) {
+    messages[messages.length - 1].incomplete = true;
+  }
   const assistant = { role: "assistant", content: result.text };
   if (reasoning) assistant.thinking = reasoning;
-  if (request.status !== "completed") assistant.interruption = request.status;
+  if (incomplete) {
+    assistant.incomplete = true;
+    assistant.interruption = "incomplete";
+  } else if (request.status !== "completed") {
+    assistant.interruption = request.status;
+  }
   messages.push(assistant);
   return messages;
 }
