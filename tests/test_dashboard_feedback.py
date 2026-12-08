@@ -890,3 +890,35 @@ def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
     reset = function.index("editingConversationMessage = null;")
     assert guard < refusal < reset
     assert "return false;" in function[guard:reset]
+
+
+def test_chat_and_model_lifecycle_actions_are_serialized():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    branch_start = app.index("async function createBranchAndResubmit")
+    branch_end = app.index("\n  function conversationTimestamp", branch_start)
+    branch = app[branch_start:branch_end]
+    assert "|| modelActionInProgress" in branch
+
+    chat_start = app.index('byId("chat-form").addEventListener("submit"')
+    chat_end = app.index("\n  function resetCurrentChat()", chat_start)
+    chat_submit = app[chat_start:chat_end]
+    assert "if (modelActionInProgress)" in chat_submit
+    assert "Wait for the current model operation to finish before sending" in chat_submit
+
+    model_start = app.index('byId("models-body").addEventListener("click"')
+    model_end = app.index('\n  byId("model-details").addEventListener', model_start)
+    model_actions = app[model_start:model_end]
+    assert "if (branchCreationInProgress)" in model_actions
+
+    recovery_start = app.index('byId("recover-worker").addEventListener("click"')
+    recovery_end = app.index('\n  byId("topbar-unload").addEventListener', recovery_start)
+    recovery = app[recovery_start:recovery_end]
+    assert "if (branchCreationInProgress)" in recovery
+
+    unload_start = app.index('byId("topbar-unload").addEventListener("click"')
+    unload_end = app.index('\n  byId("app-close").addEventListener', unload_start)
+    unload = app[unload_start:unload_end]
+    assert "if (branchCreationInProgress)" in unload
