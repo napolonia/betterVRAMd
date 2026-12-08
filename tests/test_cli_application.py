@@ -71,11 +71,12 @@ def test_model_register_help_explains_registration_and_projector(capsys):
 
     assert main(["model", "register", "--help"]) == 0
     output = capsys.readouterr().out
+    normalized_output = " ".join(output.split())
 
-    assert "GGUF_PATH" in output
-    assert "does not load model weights" in output
-    assert "--mmproj GGUF_PATH" in output
-    assert "use 'vramd model load' before inference" in output
+    assert "GGUF_PATH" in normalized_output
+    assert "does not load model weights" in normalized_output
+    assert "--mmproj GGUF_PATH" in normalized_output
+    assert "use 'vramd model load' before inference" in normalized_output
 
 
 def test_resource_estimate_and_queue_cancel_help_identify_arguments(capsys):
