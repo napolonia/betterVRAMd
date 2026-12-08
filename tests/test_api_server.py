@@ -1315,6 +1315,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'src="/assets/markdown-renderer.js" defer' in html
         assert 'src="/assets/request-history.js" defer' in html
         assert 'src="/assets/chat-context.js" defer' in html
+        assert 'src="/assets/composer-editing.js" defer' in html
         assert 'src="/assets/streaming.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
@@ -1410,6 +1411,14 @@ def test_chat_context_helper_asset_is_served(api_server):
         assert "function prepareChatContext" in source
         assert "selectedGroups.flat()" in source
 
+
+def test_composer_editing_helper_asset_is_served(api_server):
+    base = api_server[2]
+    with urllib.request.urlopen(base + "/assets/composer-editing.js", timeout=3) as response:
+        source = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "function getMarkdownListEnterAction" in source
+        assert "window.betterVRAMdComposerEditing" in source
 
 def test_streaming_helper_asset_is_served(api_server):
     base = api_server[2]
