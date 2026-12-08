@@ -446,3 +446,27 @@ def test_model_path_completion_preserves_home_prefix_and_handles_options(
     assert not shell._expects_filesystem_path(
         ["model", "register", "model.gguf", "--mmproj", "projector.gguf"]
     )
+
+
+
+def test_shell_help_uses_prompt_syntax_not_executable_usage(capsys):
+    shell._print_shell_help(create_parser())
+    output = capsys.readouterr().out
+
+    assert output.startswith("usage: vramd> <command> ...\\n")
+    assert "usage: vramd [-h]" not in output
+    assert "-h, --help" in output
+
+
+def test_shell_normalizes_executable_prefix_and_help_shorthand():
+    assert shell._normalize_shell_tokens(["vramd", "-h"]) == ["-h"]
+    assert shell._normalize_shell_tokens(["vramd", "status"]) == ["status"]
+    assert shell._normalize_shell_tokens(["-h", "status"]) == [
+        "status", "--help"
+    ]
+    assert shell._normalize_shell_tokens(["--help", "model"]) == [
+        "model", "--help"
+    ]
+    assert shell._normalize_shell_tokens(["model", "list"]) == [
+        "model", "list"
+    ]
