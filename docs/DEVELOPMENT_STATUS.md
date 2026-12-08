@@ -1170,3 +1170,8 @@ All CLI help entry points returned exit code 0 for root and the `status`, `versi
 ## 2026-12-08 — Queue and cache JSON smoke tests (Commander Session 18)
 
 Read-only `queue status --json`, `queue list --json`, and `cache status --json` all passed. Queue reported enabled with zero requests in every state; list returned an empty array; cache reported zero cached models. Each manager-backed command started and stopped cleanly. No destructive queue/cache operation, model load, inference, or source/config/build change occurred. See Session 18 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+
+
+## 2026-12-08 — CLI invalid argument rejection (Commander Session 19)
+
+Five invalid inputs were rejected at argparse time with exit code 2 and specific minimum-value guidance: zero token limits for `run` and `chat`, zero queue request ID, zero worker threads, and context size 511 (minimum 512). These cases did not start the manager or reach model/queue operations. No source/test/config/build files changed; the user's existing config modification was preserved. See Session 19 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
