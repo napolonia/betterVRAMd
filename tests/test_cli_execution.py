@@ -75,3 +75,30 @@ def test_quiet_model_load_disables_console_lifecycle_logs(monkeypatch):
 
     assert model.handle_load(args) == 0
     assert captured["suppress_console_logs"] is True
+
+
+
+def test_run_with_manager_preserves_interrupt_status_when_shutdown_fails(
+    monkeypatch, capsys
+):
+    from vramd.cli import execution
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class App:
+        def stop(self):
+            raise RuntimeError("shutdown failed")
+
+    monkeypatch.setattr(execution, "load_config", lambda: Config())
+    monkeypatch.setattr(execution, "create_application", lambda _config: App())
+
+    def interrupted(_app):
+        raise KeyboardInterrupt
+
+    assert run_with_manager(interrupted) == 130
+    assert "Interrupted." in capsys.readouterr().err
+    assert "shutdown failed" in capsys.readouterr().err
