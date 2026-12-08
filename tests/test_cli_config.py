@@ -3,7 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from vramd.cli.config import handle_list, handle_reset, handle_save, handle_set
+from vramd.cli.config import (
+    _render_config_inventory,
+    handle_list,
+    handle_reset,
+    handle_save,
+    handle_set,
+)
 from vramd.cli.main import create_parser
 
 
@@ -118,6 +124,50 @@ def test_config_list_includes_current_values_and_editability(monkeypatch, capsys
     assert data[0]["current"] == 2048
     assert data[0]["editable"] is True
 
+
+
+def test_config_list_human_output_uses_readable_setting_records(monkeypatch, capsys):
+    import os
+    import vramd.cli.config as cli_config
+
+    monkeypatch.setattr(
+        cli_config.shutil,
+        "get_terminal_size",
+        lambda fallback: os.terminal_size((76, 24)),
+    )
+    manager = ConfigManager()
+    monkeypatch.setattr(
+        cli_config,
+        "get_config_field_inventory",
+        lambda: [
+            {
+                "name": "worker_max_parallel_requests",
+                "label": "Worker Max Parallel Requests",
+                "group": "Inference",
+                "editable": False,
+                "persisted": True,
+                "persisted_value": 3,
+                "disposition": "restart_required",
+                "description": "A long description that should wrap across lines without being truncated.",
+                "default": 1,
+                "constraints": {"minimum": 1},
+                "type": "int",
+            }
+        ],
+    )
+
+    args = create_parser().parse_args(["config", "list"])
+    assert handle_list(args, manager) == 0
+    output = capsys.readouterr().out
+
+    assert "[ Inference ]" in output
+    assert "worker_max_parallel_requests" in output
+    assert "Current" in output
+    assert "Default" in output
+    assert "Restart required" in output
+    assert "Saved override: 3" in output
+    assert "without being truncated." in output
+    assert all(len(line) <= 76 for line in output.splitlines())
 
 
 def test_parent_command_without_subcommand_shows_its_own_help(capsys):
