@@ -910,7 +910,7 @@ Regression tests have been authored for schema-v2 migration, database branching,
 
 - Interactive shell history now opens history files with `O_NOFOLLOW` where supported, verifies the opened descriptor is a regular file, and enforces mode `0600`. An existing symlink is rejected without changing its target.
 - History saves use a private temporary file in the protected state directory and atomic replacement, so a symlink swapped in after startup is replaced rather than followed.
-- Model load's unique case-insensitive prefix resolver now returns the canonical registered model name, including for case-insensitive exact-name input. Ambiguous prefixes retain the interactive numbered selection and JSON/non-TTY non-prompting behavior.
+- Model load's unique case-insensitive prefix resolver now returns the canonical registered model name in interactive, non-TTY, and JSON modes, including for case-insensitive exact-name input. Ambiguous prefixes retain the interactive numbered selection and remain prompt-free in JSON/non-TTY use.
 - Regression tests cover existing and swapped history symlinks and canonical-name resolution. No tests or builds were run; collective CLI validation remains pending.
 
 ## CLI default-model chat acceptance coverage
