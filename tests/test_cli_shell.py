@@ -334,3 +334,36 @@ def test_readline_history_save_atomically_replaces_swapped_symlink(
     assert history_path.is_file()
     assert history_path.read_text(encoding="utf-8") == "status\n"
     assert target.read_text(encoding="utf-8") == "do not overwrite\n"
+
+
+
+def test_shell_preserves_interrupt_status_when_manager_shutdown_fails(
+    monkeypatch, capsys
+):
+    import builtins
+    from types import SimpleNamespace
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class Manager:
+        def stop(self):
+            raise RuntimeError("shutdown failed")
+
+    monkeypatch.setattr(shell, "load_config", lambda: Config())
+    monkeypatch.setattr(shell, "create_application", lambda _config: Manager())
+    monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
+    monkeypatch.setattr(
+        builtins,
+        "input",
+        lambda _prompt="": (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+
+    result = shell.handle_shell(SimpleNamespace(debug=None, quiet=True))
+    captured = capsys.readouterr()
+
+    assert result == 130
+    assert "shutdown failed" in captured.err
