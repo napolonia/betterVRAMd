@@ -199,6 +199,7 @@ class LifecycleController:
         *,
         context_size: int | None = None,
         parallel_requests: int | None = None,
+        threads: int | None = None,
     ) -> ModelMemoryEstimate:
         """Select a feasible CPU/GPU configuration without loading."""
         with self._lock:
@@ -233,6 +234,10 @@ class LifecycleController:
                 if parallel_requests is not None
                 else original_estimator.parallel_requests
             )
+            effective_threads = (
+                threads if threads is not None
+                else getattr(self.config, "threads", 4)
+            )
             if (
                 effective_context_size != original_estimator.context_size
                 or effective_parallel_requests != original_estimator.parallel_requests
@@ -263,6 +268,7 @@ class LifecycleController:
                     estimate=estimate,
                     context_size=effective_context_size,
                     parallel_requests=effective_parallel_requests,
+                    threads=effective_threads,
                     allow_gpu_overcommit=allow_gpu_overcommit,
                 )
             finally:
@@ -279,6 +285,7 @@ class LifecycleController:
         estimate: ModelMemoryEstimate,
         context_size: int,
         parallel_requests: int,
+        threads: int,
         allow_gpu_overcommit: bool,
     ) -> ModelMemoryEstimate:
         """Use llama.cpp's measured context/compute/projector footprint for admission."""
@@ -296,7 +303,7 @@ class LifecycleController:
                 gpu_layers=current.gpu_layers,
                 mmproj_path=getattr(model, "mmproj_path", None),
                 parallel_requests=parallel_requests,
-                threads=getattr(self.config, "threads", 4),
+                threads=threads,
             )
             current.llama_cpp = measurement
             if not measurement.get("available"):
@@ -515,6 +522,7 @@ class LifecycleController:
                 estimate_options["context_size"] = context_size
             if parallel_requests is not None:
                 estimate_options["parallel_requests"] = parallel_requests
+            estimate_options["threads"] = worker_config.threads
             estimate = self.select_model_configuration(**estimate_options)
 
             if not estimate.feasible:
@@ -896,6 +904,7 @@ class LifecycleController:
                         gpu=retained_policy,
                         context_size=effective_context_size,
                         parallel_requests=effective_parallel_requests,
+                        threads=effective_threads,
                     )
                     if (
                         current_estimate.feasible
@@ -939,6 +948,10 @@ class LifecycleController:
                 estimate_options["context_size"] = effective_context_size
             if effective_parallel_requests is not None:
                 estimate_options["parallel_requests"] = effective_parallel_requests
+            estimate_options["threads"] = (
+                effective_threads if effective_threads is not None
+                else getattr(self.config, "threads", 4)
+            )
             estimate = self.select_model_configuration(**estimate_options)
             if not estimate.feasible:
                 raise RuntimeError(
