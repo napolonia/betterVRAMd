@@ -554,6 +554,281 @@ class ConversationDatabase:
             connection.commit()
         return self._message(row)
 
+    @staticmethod
+    def _branch_message_is_complete(message: dict[str, Any]) -> bool:
+        content = message.get("content")
+        if isinstance(content, str):
+            return bool(content.strip())
+        if not isinstance(content, dict):
+            return False
+        if content.get("status") is not None:
+            return False
+        return bool(
+            str(content.get("text", "")).strip()
+            or str(content.get("reasoning_content", "")).strip()
+        )
+
+    @classmethod
+    def _eligible_branch_prefix(
+        cls, messages: list[dict[str, Any]], target_index: int
+    ) -> list[dict[str, Any]]:
+        """Keep setup messages and complete prior user/assistant exchanges."""
+        prefix = messages[:target_index]
+        eligible: list[dict[str, Any]] = []
+        index = 0
+        while index < len(prefix):
+            message = prefix[index]
+            if message["role"] in {"system", "developer"}:
+                eligible.append(message)
+                index += 1
+                continue
+            if message["role"] != "user":
+                index += 1
+                continue
+            next_index = index + 1
+            while next_index < len(prefix) and prefix[next_index]["role"] not in {"user", "assistant"}:
+                next_index += 1
+            if next_index < len(prefix) and prefix[next_index]["role"] == "assistant":
+                assistant = prefix[next_index]
+                request_matches = (
+                    message["request_id"] is None
+                    or assistant["request_id"] == message["request_id"]
+                )
+                if request_matches and cls._branch_message_is_complete(assistant):
+                    eligible.extend((message, assistant))
+                    index = next_index + 1
+                    continue
+            index += 1
+        return eligible
+
+    @staticmethod
+    def _replace_attachment_references(
+        content: Any, attachment_ids: dict[str, str]
+    ) -> Any:
+        if isinstance(content, list):
+            return [
+                ConversationDatabase._replace_attachment_references(item, attachment_ids)
+                for item in content
+            ]
+        if isinstance(content, dict):
+            result = {
+                key: ConversationDatabase._replace_attachment_references(value, attachment_ids)
+                for key, value in content.items()
+            }
+            if result.get("type") == "image_attachment":
+                old_id = result.get("attachment_id")
+                if old_id not in attachment_ids:
+                    raise ValueError("A branch message references an attachment that was not cloned.")
+                result["attachment_id"] = attachment_ids[old_id]
+            return result
+        return content
+
+    def create_conversation_branch(
+        self,
+        source_conversation_id: str,
+        source_message_id: str,
+        *,
+        operation: str,
+        operation_id: str,
+        replacement_content: Any | None = None,
+        cloned_attachments: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Atomically create an idempotent branch from an eligible message prefix.
+
+        Attachment files must be staged by AttachmentStore before this call.
+        Each cloned attachment item contains source_id, id, storage_key,
+        mime_type, size_bytes, and sha256. The caller removes staged files if
+        this transaction fails or returns an existing idempotent result.
+        """
+        if operation not in {"edit", "regenerate"}:
+            raise ValueError("Branch operation must be 'edit' or 'regenerate'.")
+        if (
+            not isinstance(operation_id, str)
+            or not operation_id.strip()
+            or len(operation_id) > 128
+        ):
+            raise ValueError("Branch operation ID must contain 1 to 128 characters.")
+        if not isinstance(source_conversation_id, str) or not source_conversation_id:
+            raise ValueError("Source conversation ID is required.")
+        if not isinstance(source_message_id, str) or not source_message_id:
+            raise ValueError("Source message ID is required.")
+        cloned_attachments = cloned_attachments or []
+        if not isinstance(cloned_attachments, list):
+            raise TypeError("Cloned attachments must be a list.")
+
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing_operation = connection.execute(
+                "SELECT branch_conversation_id FROM conversation_fork_operations WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if existing_operation is not None:
+                if (
+                    existing_operation["source_conversation_id"] != source_conversation_id
+                    or existing_operation["source_message_id"] != source_message_id
+                ):
+                    connection.rollback()
+                    raise ValueError("Branch operation ID was already used for a different source.")
+                branch_row = connection.execute(
+                    "SELECT * FROM conversations WHERE id = ?",
+                    (existing_operation["branch_conversation_id"],),
+                ).fetchone()
+                if branch_row is None:
+                    connection.rollback()
+                    raise ConversationDatabaseError("The previously created branch is unavailable.")
+                branch_messages = connection.execute(
+                    "SELECT * FROM messages WHERE conversation_id = ? ORDER BY position",
+                    (branch_row["id"],),
+                ).fetchall()
+                connection.commit()
+                result = self._conversation(branch_row)
+                result["messages"] = [self._message(row) for row in branch_messages]
+                result["duplicate"] = True
+                return result
+
+            source_row = connection.execute(
+                "SELECT * FROM conversations WHERE id = ?",
+                (source_conversation_id,),
+            ).fetchone()
+            if source_row is None:
+                connection.rollback()
+                raise ConversationNotFoundError("Source conversation not found.")
+            source_rows = connection.execute(
+                "SELECT * FROM messages WHERE conversation_id = ? ORDER BY position",
+                (source_conversation_id,),
+            ).fetchall()
+            source_messages = [self._message(row) for row in source_rows]
+            target_index = next(
+                (i for i, message in enumerate(source_messages) if message["id"] == source_message_id),
+                None,
+            )
+            if target_index is None or source_messages[target_index]["role"] != "user":
+                connection.rollback()
+                raise ConversationNotFoundError("Source user message not found.")
+            target_message = source_messages[target_index]
+            if operation == "edit":
+                if replacement_content is None:
+                    connection.rollback()
+                    raise ValueError("Edited content is required.")
+                target_content = replacement_content
+            else:
+                if replacement_content is not None:
+                    connection.rollback()
+                    raise ValueError("Regenerate does not accept replacement content.")
+                target_content = target_message["content"]
+            target_content_json = self._serialize_content(target_content)
+            target_options_json = self._serialize_generation_options(
+                target_message.get("generation_options")
+            )
+
+            prefix = self._eligible_branch_prefix(source_messages, target_index)
+            messages_to_copy = [*prefix, {**target_message, "content": json.loads(target_content_json)}]
+            referenced_ids: set[str] = set()
+            for message in messages_to_copy:
+                referenced_ids.update(self._attachment_ids(message["content"]))
+            attachment_map: dict[str, str] = {}
+            cloned_by_source: dict[str, dict[str, Any]] = {}
+            for item in cloned_attachments:
+                if not isinstance(item, dict):
+                    connection.rollback()
+                    raise TypeError("Cloned attachment metadata must be objects.")
+                source_id = item.get("source_id")
+                if not isinstance(source_id, str) or source_id in cloned_by_source:
+                    connection.rollback()
+                    raise ValueError("Cloned attachment source IDs must be unique.")
+                cloned_by_source[source_id] = item
+            if referenced_ids != set(cloned_by_source):
+                connection.rollback()
+                raise ValueError("Cloned attachments do not match the branch message references.")
+
+            branch_id = uuid.uuid4().hex
+            now = time.time()
+            title_suffix = " (edited)" if operation == "edit" else " (regenerated)"
+            title = self._validate_title((source_row["title"][:200 - len(title_suffix)] + title_suffix))
+            connection.execute(
+                """
+                INSERT INTO conversations(
+                    id, title, created_at, updated_at,
+                    parent_conversation_id, forked_from_message_id
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (branch_id, title, now, now, source_conversation_id, source_message_id),
+            )
+            for source_id in sorted(referenced_ids):
+                item = cloned_by_source[source_id]
+                attachment_id = item.get("id")
+                storage_key = item.get("storage_key")
+                mime_type = item.get("mime_type")
+                size_bytes = item.get("size_bytes")
+                sha256 = item.get("sha256")
+                if (
+                    not isinstance(attachment_id, str)
+                    or len(attachment_id) != 32
+                    or any(char not in "0123456789abcdef" for char in attachment_id)
+                    or storage_key != f"{attachment_id[:2]}/{attachment_id}.bin"
+                ):
+                    connection.rollback()
+                    raise ValueError("Cloned attachment identity or storage key is invalid.")
+                attachment_map[source_id] = attachment_id
+                connection.execute(
+                    """
+                    INSERT INTO attachments(
+                        id, conversation_id, storage_key, mime_type,
+                        size_bytes, sha256, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (attachment_id, branch_id, storage_key, mime_type, size_bytes, sha256, now),
+                )
+
+            for position, message in enumerate(messages_to_copy):
+                content = self._replace_attachment_references(
+                    message["content"], attachment_map
+                )
+                content_json = self._serialize_content(content)
+                is_target = message["id"] == source_message_id
+                connection.execute(
+                    """
+                    INSERT INTO messages(
+                        id, conversation_id, position, role, content_json,
+                        created_at, request_id, client_message_id,
+                        generation_options_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)
+                    """,
+                    (
+                        uuid.uuid4().hex,
+                        branch_id,
+                        position,
+                        message["role"],
+                        content_json,
+                        now,
+                        target_options_json if is_target else (
+                            self._serialize_generation_options(message.get("generation_options"))
+                            if message["role"] == "user" else None
+                        ),
+                    ),
+                )
+            connection.execute(
+                """
+                INSERT INTO conversation_fork_operations(
+                    operation_id, source_conversation_id, source_message_id,
+                    branch_conversation_id, operation, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (operation_id, source_conversation_id, source_message_id, branch_id, operation, now),
+            )
+            branch_row = connection.execute(
+                "SELECT * FROM conversations WHERE id = ?", (branch_id,)
+            ).fetchone()
+            branch_rows = connection.execute(
+                "SELECT * FROM messages WHERE conversation_id = ? ORDER BY position",
+                (branch_id,),
+            ).fetchall()
+            connection.commit()
+        result = self._conversation(branch_row)
+        result["messages"] = [self._message(row) for row in branch_rows]
+        result["duplicate"] = False
+        return result
+
     def list_pending_turns(self) -> list[dict[str, Any]]:
         """Return submitted user turns without a persisted assistant outcome."""
         with self._connection() as connection:
