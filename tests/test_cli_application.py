@@ -173,3 +173,13 @@ def test_run_and_chat_help_label_model_and_token_arguments(capsys):
     assert "default: 512" in chat_help
     assert "/image PATH" in chat_help
     assert "/file PATH" in chat_help
+
+
+
+def test_root_usage_places_help_before_the_required_command(capsys):
+    from vramd.cli.main import main
+
+    assert main([]) == 0
+    output = capsys.readouterr().out
+    usage = next(line for line in output.splitlines() if line.startswith("usage:"))
+    assert usage.startswith("usage: vramd [-h] <command>")
