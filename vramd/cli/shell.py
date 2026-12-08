@@ -1,6 +1,7 @@
 import argparse
 import os
 import shlex
+import stat
 import sys
 from pathlib import Path
 
@@ -65,23 +66,25 @@ def _configure_readline(parser: argparse.ArgumentParser):
             history_path.parent.chmod(0o700)
         except OSError:
             pass
-        # Ensure an existing history file is private before reading it,
-        # and create a missing one with restrictive permissions so it is never
-        # briefly exposed using the process umask's default mode.
-        if history_path.exists():
-            try:
-                history_path.chmod(0o600)
-            except OSError:
-                pass
-        else:
-            descriptor = os.open(
-                history_path,
-                os.O_CREAT | os.O_APPEND | os.O_WRONLY,
-                0o600,
-            )
+        # Open with O_NOFOLLOW so a pre-existing symlink cannot redirect
+        # history reads or permission changes to an unrelated file. Verify
+        # the opened object itself before allowing readline to consume it.
+        flags = (
+            os.O_CREAT
+            | os.O_APPEND
+            | os.O_RDWR
+            | getattr(os, "O_CLOEXEC", 0)
+            | getattr(os, "O_NOFOLLOW", 0)
+        )
+        descriptor = os.open(history_path, flags, 0o600)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise OSError("Shell history path is not a regular file.")
+            os.fchmod(descriptor, 0o600)
+        finally:
             os.close(descriptor)
-        if history_path.is_file():
-            readline.read_history_file(str(history_path))
+        readline.read_history_file(str(history_path))
         readline.set_history_length(1000)
     except OSError:
         # A read-only or unavailable state directory must not prevent shell use.
