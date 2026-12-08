@@ -1623,3 +1623,9 @@ Completed chat results with no non-empty answer text are now classified as incom
 ## 2026-12-08 — Keep prompt overflow distinct from generation exhaustion
 
 The backend's prompt-fit check already detects when the system prompt and latest user message cannot fit the configured context window after older turns are removed. The API now preserves that specific condition as `context_overflow` for streaming and non-streaming Chat, with guidance to shorten the prompt/reduce attachments or adjust context and max-token settings. Persistent conversation outcomes retain the explanation. This remains distinct from a generation that starts but reaches its limit without producing a final answer, which is stored as an incomplete turn. Added API and shared error-guidance regression coverage. No tests or live model checks were run; collective validation remains pending.
+
+
+## 2026-12-08 — Show empty-answer outcomes in request diagnostics
+
+- Monitoring request details now identify completed chat results with no final answer text as incomplete even when the model emitted no Thinking/reasoning text. The existing reasoning-only wording remains for results that contain Thinking but no answer.
+- Added source regression coverage for both diagnostic messages. No tests or browser checks were run; this change is queued for collective validation.
