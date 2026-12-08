@@ -2633,18 +2633,21 @@
       ) {
         pendingBranchTurn = {message: lastMessage};
         chatHistory = messages.slice(0, -1);
-        restoreMessageAttachments(lastMessage.content);
-        byId("chat-input").value =
-          window.betterVRAMdMessageActions.messageTextForComposer(lastMessage.content);
-        byId("chat-input").readOnly = true;
-        setComposerEditMode(false);
-        notice("This branch has a saved prompt awaiting submission. Press Send to continue.");
       }
       chatOmittedMessageCount = 0;
       pendingImages = [];
       byId("chat-image-input").value = "";
       pendingLibraryDocs = [];
       renderPendingImages();
+      if (pendingBranchTurn) {
+        restoreMessageAttachments(pendingBranchTurn.message.content);
+        byId("chat-input").value =
+          window.betterVRAMdMessageActions.messageTextForComposer(pendingBranchTurn.message.content);
+        byId("chat-input").readOnly = true;
+        setComposerEditMode(false);
+      } else {
+        byId("chat-input").readOnly = false;
+      }
       byId("chat-context-note").hidden = true;
       byId("chat-context-note").textContent = "";
       renderConversationHistory();
@@ -2654,7 +2657,9 @@
         byId("sidebar-toggle").setAttribute("aria-expanded", "false");
       }
       byId("chat-input").focus();
-      notice("");
+      notice(pendingBranchTurn
+        ? "This branch has a saved prompt awaiting submission. Press Send to continue."
+        : "");
     } catch (error) {
       if (loadSequence === conversationLoadSequence) {
         notice("Could not restore conversation: " + formatError(error));
