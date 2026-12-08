@@ -342,3 +342,30 @@ def test_cli_document_loader_rejects_unsupported_and_oversized_text(tmp_path):
     oversized.write_text("x" * (128 * 1024 + 1), encoding="utf-8")
     with pytest.raises(DocumentInputError, match="128 KiB"):
         load_document(oversized)
+
+
+
+def test_cli_chat_enforces_combined_document_text_budget_across_history(
+    tmp_path, monkeypatch, capsys
+):
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.txt"
+    first.write_text("a" * (70 * 1024), encoding="utf-8")
+    second.write_text("b" * (70 * 1024), encoding="utf-8")
+    app = StreamingApp()
+    args = Namespace(model=None, predict=16, force=False, debug=False)
+    inputs = iter([
+        f"/file {first}",
+        "Read the first document.",
+        f"/file {second}",
+        "Read the second document.",
+        "/exit",
+    ])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs))
+
+    assert handle_chat(args, app) == 0
+    captured = capsys.readouterr()
+    assert "Combined extracted document text exceeds" in captured.err
+    assert len(app.calls) == 2
+    assert "first.txt" in app.calls[1]["messages"][0]["content"]
+    assert "second.txt" not in app.calls[1]["messages"][-1]["content"]
