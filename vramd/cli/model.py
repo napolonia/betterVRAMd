@@ -259,7 +259,11 @@ def handle_load(args, manager=None) -> int:
             )
             return 0
 
-        progress = LifecycleReporter(enabled=not getattr(args, "quiet", False))
+        progress = LifecycleReporter(
+            enabled=not (
+                getattr(args, "quiet", False) or getattr(args, "json", False)
+            )
+        )
         if progress.enabled:
             progress.update("prepare", "Preparing model load")
         try:
