@@ -397,3 +397,55 @@ def test_assistant_responses_are_inserted_after_their_own_user_turn(tmp_path: Pa
         ("assistant", "Second answer"),
     ]
     assert [item["position"] for item in messages] == [0, 1, 2, 3]
+
+
+def test_queued_turn_context_includes_completed_answers_and_skips_pending_turns(
+    tmp_path: Path,
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Queued context")
+    first = database.append_message(
+        conversation["id"], "user", "First prompt", client_message_id="client-first"
+    )
+    database.link_message_to_request(conversation["id"], first["id"], 101)
+    pending = database.append_message(
+        conversation["id"], "user", "Pending prompt", client_message_id="client-pending"
+    )
+    database.link_message_to_request(conversation["id"], pending["id"], 102)
+    current = database.append_message(
+        conversation["id"], "user", "Current prompt", client_message_id="client-current"
+    )
+    database.link_message_to_request(conversation["id"], current["id"], 103)
+    database.append_assistant_response(
+        conversation["id"], "First answer", request_id=101
+    )
+
+    context = database.get_context_messages_for_turn(
+        conversation["id"],
+        ["client-first", "client-pending", "client-current"],
+        "client-current",
+    )
+
+    assert [(item["role"], item["content"]) for item in context] == [
+        ("user", "First prompt"),
+        ("assistant", "First answer"),
+        ("user", "Current prompt"),
+    ]
+
+
+def test_queued_turn_context_rejects_ids_outside_conversation_order(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Queued context")
+    first = database.append_message(
+        conversation["id"], "user", "First prompt", client_message_id="client-first"
+    )
+    current = database.append_message(
+        conversation["id"], "user", "Current prompt", client_message_id="client-current"
+    )
+
+    with pytest.raises(ValueError, match="conversation order"):
+        database.get_context_messages_for_turn(
+            conversation["id"],
+            ["client-current", "client-first"],
+            "client-first",
+        )
