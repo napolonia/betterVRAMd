@@ -110,9 +110,9 @@
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg><span>Tools / Plugins</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="sidebar-nav-submenu" id="tools-submenu" hidden>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugin-add-form">Discover / Add</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugins-registry">Registry</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugins-list">Manage / Activate</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-discover">Discover / Add</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-registry">Registry</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-manage">Manage / Activate</button>
           </div>
         </section>
 
@@ -577,34 +577,46 @@
     </section>
 
     <section id="view-tools" class="view-panel" data-view-panel="tools" hidden>
-      <section id="plugins-registry" class="panel tools-panel">
-        <div class="section-heading">
-          <div><p class="eyebrow">INTEGRATION CATALOG</p><h2>Tools / Plugins</h2></div>
+      <section class="panel tools-panel">
+        <div class="section-heading tools-page-heading">
+          <div><p class="eyebrow">TOOLS / PLUGINS</p><h2 id="tools-page-title">Discover / Add</h2></div>
           <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
         </div>
-        <p class="muted">Manage integration descriptors and review their requested permissions. Catalog entries are metadata only: betterVRAMd does not load plugin code or execute tools yet. Enabling an entry or granting permissions does not activate execution.</p>
         <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Loading catalog…</p>
-        <div id="plugins-list" class="plugins-list" aria-live="polite"></div>
-      </section>
-      <section class="panel tools-add-panel">
-        <div class="section-heading">
-          <div><p class="eyebrow">LOCAL CONFIGURATION</p><h2>Add catalog descriptor</h2></div>
-        </div>
-        <p class="muted compact">This records an integration's identity and permission request only. It does not install software, connect to a service, or make the integration executable.</p>
-        <form id="plugin-add-form" class="plugin-add-form">
-          <label>Identifier<input id="plugin-id" required pattern="[a-z][a-z0-9._-]{1,63}" maxlength="64" placeholder="vendor.integration"></label>
-          <label>Display name<input id="plugin-name" required maxlength="80" placeholder="Integration name"></label>
-          <label class="plugin-description-field">Description<textarea id="plugin-description" rows="2" maxlength="500" placeholder="What this integration is intended to provide"></textarea></label>
-          <fieldset class="plugin-permission-options">
-            <legend>Requested permissions</legend>
-            <label><input type="checkbox" name="plugin-permission" value="models.read"> Read registered model metadata</label>
-            <label><input type="checkbox" name="plugin-permission" value="library.read"> Read Library documents</label>
-            <label><input type="checkbox" name="plugin-permission" value="library.write"> Add or modify Library documents</label>
-            <label><input type="checkbox" name="plugin-permission" value="chat.context"> Receive explicitly selected chat context</label>
-            <label><input type="checkbox" name="plugin-permission" value="inference.submit"> Submit inference requests</label>
-          </fieldset>
-          <div class="actions"><button class="button primary" type="submit">Add descriptor</button></div>
-        </form>
+        <section id="tools-discover" class="tools-subview">
+          <div class="tools-subview-intro">
+            <h3>Add a catalog descriptor</h3>
+            <p class="muted compact">This local catalog currently records integration metadata only. There is no external discovery service, installation, service connection, or executable plugin runtime.</p>
+          </div>
+          <form id="plugin-add-form" class="plugin-add-form">
+            <label>Identifier<input id="plugin-id" required pattern="[a-z][a-z0-9._-]{1,63}" maxlength="64" placeholder="vendor.integration"></label>
+            <label>Display name<input id="plugin-name" required maxlength="80" placeholder="Integration name"></label>
+            <label class="plugin-description-field">Description<textarea id="plugin-description" rows="2" maxlength="500" placeholder="What this integration is intended to provide"></textarea></label>
+            <fieldset class="plugin-permission-options">
+              <legend>Requested permissions</legend>
+              <label><input type="checkbox" name="plugin-permission" value="models.read"> Read registered model metadata</label>
+              <label><input type="checkbox" name="plugin-permission" value="library.read"> Read Library documents</label>
+              <label><input type="checkbox" name="plugin-permission" value="library.write"> Add or modify Library documents</label>
+              <label><input type="checkbox" name="plugin-permission" value="chat.context"> Receive explicitly selected chat context</label>
+              <label><input type="checkbox" name="plugin-permission" value="inference.submit"> Submit inference requests</label>
+            </fieldset>
+            <div class="actions"><button class="button primary" type="submit">Add descriptor</button></div>
+          </form>
+        </section>
+        <section id="tools-registry" class="tools-subview" hidden>
+          <div class="tools-subview-intro">
+            <h3>Registered descriptors</h3>
+            <p class="muted compact">A read-only view of the integration identities and permission requests stored in the local catalog.</p>
+          </div>
+          <div id="plugins-registry-list" class="plugins-list" aria-live="polite"></div>
+        </section>
+        <section id="tools-manage" class="tools-subview" hidden>
+          <div class="tools-subview-intro">
+            <h3>Manage catalog entries</h3>
+            <p class="muted compact">You can enable a descriptor and review permission grants here. These are configuration flags only: they do not activate execution, connect services, or allow a model to invoke tools.</p>
+          </div>
+          <div id="plugins-manage-list" class="plugins-list" aria-live="polite"></div>
+        </section>
       </section>
     </section>
 
