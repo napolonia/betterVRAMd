@@ -1456,24 +1456,24 @@
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
       actions.appendChild(actionButton("Inspect", "inspect", name));
       actions.appendChild(actionButton("Estimate", "estimate", name));
+      let loadButton;
       if (state === "cleanup_required") {
-        actions.appendChild(actionButton("Recover", "load", name, "primary"));
+        loadButton = actionButton("Recover", "load", name, "primary");
       } else if (state === "sleeping") {
-        actions.appendChild(actionButton("Awake", "load", name, "primary"));
+        loadButton = actionButton("Awake", "load", name, "primary");
       } else if (state === "running" && model.worker_retained) {
-        if (model.gpu_layers === 0) {
-          actions.appendChild(actionButton("Unload", "unload", name, "primary"));
-        } else {
-          actions.appendChild(actionButton("Sleep", "sleep", name, "primary"));
-        }
+        loadButton = model.gpu_layers === 0
+          ? actionButton("Unload", "unload", name, "primary")
+          : actionButton("Sleep", "sleep", name, "primary");
       } else {
-        actions.appendChild(actionButton(
+        loadButton = actionButton(
           awakeModel ? "Switch to this" : "Load model",
           "load",
           name,
           "primary"
-        ));
+        );
       }
+      actions.appendChild(loadButton);
 
       const loadAdvanced = document.createElement("details");
       loadAdvanced.className = "model-load-advanced";
