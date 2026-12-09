@@ -346,3 +346,15 @@ No automated tests, browser tests, or visual acceptance have been run for this s
 - Settings now overlays the current workspace instead of replacing it. Escape and backdrop close the modal; the contextual drawers remain mutually exclusive.
 
 No automated tests, browser tests, or visual acceptance have been run for this slice.
+
+
+### Slice 5 — History refinement
+
+**Source implemented, validation pending.**
+- Added client-side title search over the currently loaded conversation records.
+- Grouped conversations by recency: Today, Yesterday, Previous 7 days, Earlier this month, Earlier this year, and older years.
+- Added incremental loading in 50-record pages using the existing conversation list endpoint's limit/offset parameters.
+- Existing rename, delete, reopen, and New Chat actions remain in place.
+- Archive is not exposed because the current conversation API does not provide an archive operation. Search is explicitly scoped to loaded records, and the Load older action retrieves additional pages.
+
+No automated tests, browser tests, or visual acceptance have been run for this slice.
