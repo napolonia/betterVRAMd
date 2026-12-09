@@ -1124,9 +1124,10 @@ The temporary session runbook has been retired. This section retains the durable
 - `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` passed **3/3**.
 - **Outcome: PASS at compiled source-path and representative runtime level.** No per-allocation runtime trace was available; this is not a dynamic log of every temporary allocation.
 
-### WebUI and Library acceptance
+### Historical pre-redesign browser findings and Library acceptance
 
-- WebUI browser acceptance remains **PARTIAL**. In the current pre-redesign UI, New Chat/history did not reliably create distinct conversations; unsubmitted draft text and a selected image attachment were lost on refresh. Monitoring appeared correct provisionally. Streaming/SSE completion, cancellation/retry, pending-state, Library attachment, telemetry-unavailable recovery, and detailed accessibility/responsive checks were not fully accepted. Retest against the redesigned UI.
+- **Historical pre-redesign result (2026-12-09):** the earlier UI did not reliably create distinct conversations through New Chat/History, and unsent prompt text plus a selected image attachment were lost on refresh. These findings were carried into the redesign and are no longer listed as current redesign defects. The user reports completing the redesigned UI's visual/interaction review and necessary tests in the dedicated 2026-12-09 session; see the current status summary above.
+- The exact manual browser test matrix and individual outcomes were not supplied during this documentation reconciliation. Do not invent detailed test counts or attribute the earlier automated baseline to the final redesign.
 - Library/PDF browser acceptance remains **DEFERRED** by user choice. Existing automated and real parser evidence does not substitute for the deferred browser workflow.
 
 ### Preserved environment
