@@ -510,3 +510,15 @@ The following source changes have now been made on `vmm-sleep-wake`:
 
 These changes are source implementation only. No tests, builds, or browser checks were run; the user will validate the visual and interaction behavior locally. Remaining Slice 9 findings (9.6 onward) are still pending.
 
+#### Slice 9 implementation update — navigation and Models pass
+
+The remaining Slice 9 refinements have now been implemented in the WebUI source:
+
+- **9.6 In-app Back/Forward:** view changes and saved-conversation selections create browser-history entries using the current URL. Back from a selected conversation returns to the preceding in-app view (including History); Forward restores the selected conversation. The browser's normal navigation is not globally disabled.
+- **9.7 Models refresh state:** each registered model row now preserves its Advanced disclosure state and entered per-model GPU policy, GPU ratio, context size, and parallel-slot values when model data is refreshed. The Models refresh action is positioned in the page heading and has a clearer label.
+- **9.8 Destination naming:** the former Models → Load destination is now **Model Operations**, reflecting directory discovery and registration as well as lifecycle workflows.
+- **9.9 Distinct Models destinations:** Model Operations now has its own discovery/registration view, while Registry opens a separate registered-model table view. The page heading and active navigation item follow the selected destination. Existing load/switch/unload actions remain in the Registry; the Model Operations view links directly to it.
+- **9.10 Operation feedback:** model-operation success and error messages now have a dedicated status area separate from polled model data and the transient global notice. Refresh polling does not overwrite this feedback; it remains visible until dismissed.
+
+The source changes do not introduce new backend endpoints or claim unsupported backend capabilities. As requested, no tests, builds, or browser acceptance checks have been run. Local validation remains with the user.
+
