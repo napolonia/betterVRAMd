@@ -1134,6 +1134,32 @@ class VRAMdManager:
                 })
             return discovered
 
+    def browse_model_directories(self, directory: str | Path | None = None) -> dict:
+        """List immediate child directories for the WebUI model-folder picker."""
+        selected = directory if directory is not None else self.config.model_directory
+        try:
+            current = Path(selected).expanduser().resolve(strict=True)
+            if not current.is_dir():
+                raise ValueError(f"Not a directory: {current}")
+            directories = []
+            with __import__("os").scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            child = Path(entry.path)
+                            directories.append({"name": entry.name, "path": str(child)})
+                    except OSError:
+                        continue
+            directories.sort(key=lambda item: item["name"].casefold())
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(f"Unable to browse this directory: {exc}") from exc
+        parent = current.parent if current.parent != current else current
+        return {
+            "current": str(current),
+            "parent": str(parent),
+            "directories": directories,
+        }
+
     def list_models(self) -> list[dict]:
         """List registered models, residency states and default selection."""
 
