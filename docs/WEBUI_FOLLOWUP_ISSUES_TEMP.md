@@ -2,14 +2,14 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Working checkpoint for three agreed follow-up items. Not yet implemented.
+**Status:** Queue-enabled chat implementation in progress; per-conversation drafts and pinned chats remain queued behind it.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all three items are complete and validated.
 
 ## 1. Queue-enabled chat submission
 
 **Priority:** First  
-**Status:** Backend scheduler integration started; WebUI concurrency work remains.
+**Status:** Backend scheduler streaming is implemented; WebUI multi-request handling remains.
 
 ### Problem
 
@@ -54,9 +54,10 @@ Backend work now in progress:
 - Streamed completions handled by an API instance with its queue worker enabled are submitted through `manager.submit_request()`; per-request token/reasoning events are relayed from the queue worker to the matching SSE connection.
 - Queued cancellation and disconnect handling are request-ID scoped. A queued persistent turn cancelled before execution is persisted as cancelled.
 - Assistant outcomes are inserted after their originating user prompt, preserving transcript order when several prompts from one conversation are queued before earlier responses finish.
-- A focused API regression test covers scheduler-backed SSE streaming and confirms the direct `manager.run()` path is not used for that execution mode. A database regression test covers response ordering.
+- A focused API regression test covers scheduler-backed SSE streaming and confirms the direct `manager.run()` path is not used for that execution mode. It now also checks that staged image files remain available while queued work executes and are cleaned up afterward.
+- The WebUI now uses SSE for image chats when the browser supports streaming, allowing those requests to enter the scheduler-backed route rather than the non-streaming direct path.
 
-This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and queued non-streaming image turns before this issue can be accepted.
+This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and request-specific UI state before this issue can be accepted. Non-streaming API chat requests also remain a separate synchronous compatibility path; the WebUI should use the streaming route.
 
 ### Acceptance checks
 
