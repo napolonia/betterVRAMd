@@ -752,3 +752,22 @@ footer { max-width: 1160px; margin: 0 auto; }
   .monitoring-runtime-grid { grid-template-columns: 1fr; }
 }
 
+
+
+/* Dedicated conversation history workspace */
+.history-view > .panel { max-width: 920px; }
+.history-list { display: grid; gap: 8px; margin-top: 18px; }
+.history-list .conversation-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 10px; margin: 0; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(13, 19, 27, .78);
+}
+.history-list .conversation-item { min-width: 0; padding: 4px 6px; }
+.history-list .conversation-item-title { font-size: 12px; }
+.history-list .conversation-item small { color: var(--muted); font-size: 10px; }
+.history-list .conversation-actions { padding: 0; }
+@media (max-width: 620px) {
+  .history-list .conversation-row { grid-template-columns: minmax(0, 1fr); }
+  .history-list .conversation-actions { justify-content: flex-start; padding-left: 5px; }
+}
