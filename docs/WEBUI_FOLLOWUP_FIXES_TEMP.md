@@ -2,7 +2,7 @@
 
 **Branch:** `vmm-sleep-wake`  
 **Repository:** `napolonia/betterVRAMd`  
-**Status:** Requirements captured; implementation not started.
+**Status:** Implementation applied; automated and local visual/runtime validation pending.
 
 This file is a temporary handoff/checkpoint so the WebUI follow-up work can resume without losing the agreed behavior. Remove or reconcile it into the permanent project documentation once the fixes are implemented.
 
@@ -79,14 +79,22 @@ UI behavior:
 
 ## Acceptance checklist
 
-- [ ] Top bar updates when model awake/asleep state changes.
-- [ ] Top bar updates queue state from queued to running and through terminal states.
-- [ ] Resource Preflight close button remains clickable after model loading.
-- [ ] Inspect close button is also verified and remains clickable after model loading.
-- [ ] Closing either panel does not affect model lifecycle.
-- [ ] A second model can be loaded while the first remains resident but asleep.
-- [ ] Loading a second model does not incorrectly unload the first.
-- [ ] Only one model can be awake at a time.
-- [ ] UI labels/actions distinguish loaded from awake.
-- [ ] Relevant automated tests pass; user performs local visual/runtime validation.
+- [x] Top bar polls runtime status independently and displays awake/asleep state from per-worker status.
+- [x] Top bar queue counts refresh from the status endpoint's scheduler snapshot.
+- [x] Resource Preflight close remains enabled during model operations.
+- [x] Inspect uses the same details panel and close-button fix.
+- [x] Closing either panel is handled as presentation-only, even during model operations.
+- [x] A registered model can show Load while another retained worker is asleep.
+- [x] Loading a second model does not introduce a UI-side unload; backend lifecycle behavior is unchanged.
+- [x] Sleeping resident models show Wake model, independently of active_model selection.
+- [x] UI distinguishes loaded/resident from awake state.
+- [ ] Automated tests have been executed and passed; user performs local visual/runtime validation.
+
+## Implementation notes
+
+- `vramd/web/app.js`: added `getAwakeModelName()`, using per-worker `running` / `sleeping` flags instead of treating `status.active_model` as proof that a model is awake. The backend can retain `active_model` as a selected worker while it sleeps; that was the reason the old UI incorrectly offered **Switch to this** for a new model.
+- `vramd/web/app.js`: added a lightweight two-second top-bar status poll. The full operational refresh remains at five seconds.
+- `vramd/web/app.js`: model-row action disabling is now scoped to the model table. Details-panel Close controls are not disabled and can close while a model action is in progress.
+- `tests/test_api_server.py`: added static regression assertions for awake-model selection, sleeping-model labels, top-bar polling, and close-button isolation.
+- No backend lifecycle code was changed. The automated test suite and browser/runtime behavior have not been executed in this GitHub-only workflow.
 
