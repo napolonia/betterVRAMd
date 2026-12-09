@@ -1073,6 +1073,89 @@ class ConversationDatabase:
             ).fetchone()
         return self._message(row) if row is not None else None
 
+    def get_context_messages_for_turn(
+        self,
+        conversation_id: str,
+        client_message_ids: list[str],
+        current_client_message_id: str,
+    ) -> list[dict[str, Any]]:
+        """Return selected completed turns plus the current user message.
+
+        Pending earlier turns are omitted until their assistant outcomes have
+        been persisted. This lets a queued request build context at execution
+        time without including unanswered prompts.
+        """
+        if (
+            not isinstance(client_message_ids, list)
+            or not client_message_ids
+            or any(
+                not isinstance(item, str)
+                or not item.strip()
+                or len(item) > 128
+                for item in client_message_ids
+            )
+            or len(set(client_message_ids)) != len(client_message_ids)
+        ):
+            raise ValueError("Context message IDs must be a non-empty list of unique client message IDs.")
+        if (
+            not isinstance(current_client_message_id, str)
+            or not current_client_message_id.strip()
+            or client_message_ids[-1] != current_client_message_id
+        ):
+            raise ValueError("The current client message ID must be the final context message ID.")
+
+        conversation = self.get_conversation(conversation_id)
+        users = {
+            message["client_message_id"]: message
+            for message in conversation["messages"]
+            if message["role"] == "user"
+            and isinstance(message.get("client_message_id"), str)
+        }
+        selected_users = []
+        previous_position = -1
+        for client_message_id in client_message_ids:
+            user_message = users.get(client_message_id)
+            if user_message is None:
+                raise ConversationNotFoundError(
+                    "A selected context message does not belong to this conversation."
+                )
+            position = int(user_message["position"])
+            if position <= previous_position:
+                raise ValueError("Context message IDs must follow conversation order.")
+            previous_position = position
+            selected_users.append(user_message)
+
+        all_messages = conversation["messages"]
+        result: list[dict[str, Any]] = []
+        for user_message in selected_users:
+            if user_message["client_message_id"] == current_client_message_id:
+                result.append(user_message)
+                continue
+
+            request_id = user_message.get("request_id")
+            assistant_message = next(
+                (
+                    message for message in all_messages
+                    if message["role"] == "assistant"
+                    and (
+                        (
+                            request_id is not None
+                            and message.get("request_id") == request_id
+                        )
+                        or message.get("client_message_id")
+                        == f"assistant-{user_message['client_message_id']}"
+                    )
+                ),
+                None,
+            )
+            if assistant_message is None:
+                continue
+            eligible_pair = self._eligible_branch_prefix(
+                [user_message, assistant_message], 2
+            )
+            result.extend(eligible_pair)
+        return result
+
     def link_message_to_request(
         self,
         conversation_id: str,
