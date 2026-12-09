@@ -237,18 +237,27 @@ def test_dashboard_navigation_separates_workspace_views_without_removing_existin
     app = (root / "app.js").read_text(encoding="utf-8")
     styles = (root / "style.css").read_text(encoding="utf-8")
 
-    for view in ("chat", "models", "monitoring", "settings"):
+    for view in ("chat", "history", "models", "monitoring", "tools", "library"):
         assert f'data-view-target="{view}"' in html
         assert f'data-view-panel="{view}"' in html
+    assert 'id="view-settings" class="settings-modal" role="dialog" aria-modal="true"' in html
+    assert 'data-view-target="settings"' not in html
+    assert 'data-view-panel="settings"' not in html
     assert 'id="chat-form"' in html
     assert 'id="models-body"' in html
     assert 'id="ram-meter"' in html
     assert 'id="config-form"' in html
     assert 'id="auth-form"' in html
     assert "function initializeNavigation()" in app
-    assert "function activateView(viewName, persist = true)" in app
-    assert "betterVRAMd.activeView.v1" in app
+    assert "function activateView(viewName, anchor = null)" in app
+    assert 'const initialView = "chat";' in app
+    assert "betterVRAMd.activeView.v1" not in app
     assert "initializeNavigation();" in app
+    activate_start = app.index("function activateView(")
+    initialize_start = app.index("function initializeNavigation()", activate_start)
+    assert "addEventListener" not in app[activate_start:initialize_start]
+    assert app.count('byId("topbar-monitor").addEventListener') == 1
+    assert app.count('byId("settings-open").addEventListener') == 1
     assert '.view-panel[hidden] { display: none !important; }' in styles
 
 
@@ -265,9 +274,10 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert '>Current chat</span>' in html
     assert "Not saved yet" in html
     assert 'data-view-target="chat"' in html
-    for view in ("models", "monitoring", "tools", "library", "settings"):
+    for view in ("models", "monitoring", "tools", "library"):
         assert f'data-view-target="{view}"' in html
         assert f'data-view-panel="{view}"' in html
+    assert 'id="view-settings" class="settings-modal"' in html
     assert "Model Operations, without the guesswork." in html
     for status_id in ("connection-label", "app-state", "active-model", "queue-count"):
         assert f'id="{status_id}"' in html
@@ -1035,3 +1045,71 @@ def test_submitted_pending_branch_prompt_is_not_left_queued_for_next_turn():
     assert submitted_cleanup < clear_pending_turn < clear_images < clear_documents
     assert clear_documents < clear_image_input < clear_file_input
     assert "The attachment references are now part of the submitted turn." in submit
+
+
+def test_chat_generation_defaults_are_distinct_from_conversation_turn_settings():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="chat-config-scope-status"' in html
+    assert 'id="chat-use-defaults"' in html
+    assert 'id="chat-save-defaults"' in html
+    assert "betterVRAMd.chatGenerationDefaults.v1" in app
+    assert "window.localStorage.getItem(CHAT_GENERATION_DEFAULTS_KEY)" in app
+    assert "window.localStorage.setItem(CHAT_GENERATION_DEFAULTS_KEY" in app
+    assert "applyGlobalChatGenerationDefaults();" in app
+    assert "Next-request override for this conversation." in app
+    assert "Using this conversation's most recently saved turn settings." in app
+    assert "Global defaults are unchanged." in app
+    assert "Maximum response tokens must be a positive whole number." in app
+
+    reset_start = app.index("function resetCurrentChat()")
+    reset_end = app.index('byId("clear-chat").addEventListener', reset_start)
+    assert "applyGlobalChatGenerationDefaults();" in app[reset_start:reset_end]
+
+    restore_start = app.index("async function loadSavedConversation(")
+    restore_end = app.index("\n  function ", restore_start + 10)
+    restore = app[restore_start:restore_end]
+    assert "latestUserMessage?.generationOptions" in restore
+    assert "restoreMessageGenerationOptions(latestUserMessage.generationOptions)" in restore
+
+
+def test_monitoring_drawer_keeps_chat_visible_and_discloses_missing_cpu_metric():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="monitoring-drawer-resources-title">CPU / GPU</h3>' in html
+    assert "CPU utilization" in html
+    assert "Not exposed by the current telemetry API" in html
+    assert "The current telemetry API does not expose CPU utilization." in html
+    start = app.index("function openMonitoringDrawer()")
+    end = app.index("\n  function closeMonitoringDrawer", start)
+    assert 'activateView("chat");' in app[start:end]
+
+
+def test_settings_modal_restores_focus_and_traps_keyboard_navigation():
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.js").read_text(encoding="utf-8")
+
+    assert 'role="dialog" aria-modal="true"' in html
+    assert "let settingsReturnFocus = null;" in app
+    assert "settingsReturnFocus = document.activeElement;" in app
+    assert "returnTarget.focus();" in app
+    assert 'if (settingsOpen && event.key === "Tab")' in app
+    assert 'event.key !== "Escape"' in app
+    assert 'setAttribute("aria-current", "location")' in app
+
+
+def test_history_date_groups_are_dst_safe_and_pagination_remains_available_during_search():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())" in app
+    assert "Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())" in app
+    assert 'byId("history-load-more").hidden = !conversationHistoryHasMore;' in app
+    assert 'byId("history-load-more").hidden = !conversationHistoryHasMore || Boolean(query);' not in app
+
