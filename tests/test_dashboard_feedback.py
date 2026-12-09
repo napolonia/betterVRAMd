@@ -270,7 +270,8 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert 'id="app-sidebar"' in html
     assert 'id="new-chat"' in html
     assert 'id="conversation-history"' in html
-    assert "Saved conversations will appear here" in html
+    assert "Search and reopen recent conversations." in html
+    assert "Saved conversations will appear here" not in html
     assert '>Current chat</span>' in html
     assert "Not saved yet" in html
     assert 'data-view-target="chat"' in html
@@ -441,7 +442,8 @@ def test_dashboard_queue_drawer_reuses_live_request_history_and_actions():
     assert 'bindRequestList("queue-drawer-list")' in app
     assert 'api("/v1/requests/" + requestId + "/" + action' in app
     assert 'api("/v1/requests/" + requestId)' in app
-    assert 'event.key === "Escape"' in app
+    assert 'if (event.key !== "Escape") return;' in app
+    assert 'else if (!byId("queue-drawer").hidden) closeQueueDrawer();' in app
     assert 'aria-expanded", "true"' in app
     assert ".queue-drawer" in styles
     assert ".queue-backdrop" in styles
@@ -1113,3 +1115,29 @@ def test_history_date_groups_are_dst_safe_and_pagination_remains_available_durin
     assert 'byId("history-load-more").hidden = !conversationHistoryHasMore;' in app
     assert 'byId("history-load-more").hidden = !conversationHistoryHasMore || Boolean(query);' not in app
 
+
+
+def test_dashboard_shutdown_stops_polling_and_suppresses_late_refresh_errors():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert "let shutdownInProgress = false;" in app
+    assert "let applicationShutdown = false;" in app
+    assert "if (applicationShutdown || shutdownInProgress || refreshInProgress || requestPageLoading) return;" in app
+    assert "if (applicationShutdown) return;" in app
+    assert "applicationShutdown = true;" in app
+    assert "if (!applicationShutdown && !shutdownInProgress) refresh();" in app
+    assert 'byId("monitoring-refresh").disabled = true;' in app
+    assert 'byId("monitoring-refresh-status").textContent = "Application stopped. Start betterVRAMd to reconnect.";'.strip() in app
+
+
+def test_dashboard_total_api_disconnect_uses_one_concise_reconnecting_message():
+    app = (
+        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    ).read_text(encoding="utf-8")
+
+    assert 'const message = "API unavailable · showing last known data; retrying automatically.";'.strip() in app
+    assert 'notice("betterVRAMd API unavailable. Check that it is running; reconnecting automatically.");' in app
+    assert 'markResourcesStale("API unavailable; reconnecting automatically.");' in app
+    assert 'const message = "Partially updated · stale: " + failures.join(" | ");' in app
