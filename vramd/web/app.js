@@ -199,18 +199,18 @@
   function activateView(viewName, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
     const selectedAnchor = selected === "models"
-      ? (anchor === "model-load" ? "model-load" : "model-registry")
+      ? (anchor === "model-manage" ? "model-manage" : "model-registry")
       : anchor;
     activeViewAnchor = selectedAnchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== selected;
     });
     if (selected === "models") {
-      const loadSelected = selectedAnchor === "model-load";
+      const loadSelected = selectedAnchor === "model-manage";
       byId("model-registry-view").hidden = loadSelected;
       byId("model-load-view").hidden = !loadSelected;
-      byId("models-page-eyebrow").textContent = loadSelected ? "MODEL LIFECYCLE" : "REGISTERED MODELS";
-      byId("models-page-title").textContent = loadSelected ? "Load" : "Model Registry";
+      byId("models-page-eyebrow").textContent = loadSelected ? "MODEL MANAGEMENT" : "REGISTERED MODELS";
+      byId("models-page-title").textContent = loadSelected ? "Manage" : "Model Registry";
     }
     if (selected === "monitoring") {
       const monitoringViews = ["monitoring-resources", "monitoring-scheduler", "monitoring-workers", "monitoring-requests"];
@@ -1308,19 +1308,19 @@
       // Keep the disclosure after every lifecycle button, at the end of the row.
       actions.appendChild(loadAdvanced);
 
-      // The Registry keeps administrative actions; the Load view keeps only
-      // lifecycle actions and per-load options.
-      const loadRow = row.cloneNode(true);
+      // Registry is strictly for adding/removing available models. Manage
+      // receives the full operational action set, including Advanced last.
+      const manageRow = row.cloneNode(true);
       const registryActions = row.querySelector(".actions");
-      registryActions.querySelectorAll('button[data-action="load"], button[data-action="unload"], .model-load-advanced')
+      registryActions.querySelectorAll('button:not([data-action="remove"])')
         .forEach((control) => control.remove());
-      const loadActions = loadRow.querySelector(".actions");
-      loadActions.querySelectorAll('button[data-action="default"], button[data-action="inspect"], button[data-action="estimate"], button[data-action="projector"], button[data-action="remove"]')
+      const manageActions = manageRow.querySelector(".actions");
+      manageActions.querySelectorAll('button[data-action="remove"]')
         .forEach((control) => control.remove());
       if (modelActionInProgress) {
-        for (const control of [...registryActions.querySelectorAll("button"), ...loadActions.querySelectorAll("button")]) control.disabled = true;
+        for (const control of [...registryActions.querySelectorAll("button"), ...manageActions.querySelectorAll("button")]) control.disabled = true;
       }
-      loadBody.appendChild(loadRow);
+      loadBody.appendChild(manageRow);
     }
     if (models.some((item) => item.name === previous)) picker.value = previous;
     updateThinkingControl(models);
