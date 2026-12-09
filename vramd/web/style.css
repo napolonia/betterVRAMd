@@ -897,7 +897,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .topbar-actions .ui-icon, .queue-toggle .ui-icon { width: 14px; height: 14px; margin-right: 4px; }
 .topbar-action, .queue-toggle { display: inline-flex; align-items: center; gap: 3px; }
 .chat-panel {
-  min-height: calc(100dvh - 112px);
+  min-height: calc(100dvh - 150px);
   padding: clamp(18px, 2.2vw, 30px) clamp(18px, 3vw, 42px) 24px;
   border-color: rgba(54, 69, 87, .62);
   background: linear-gradient(160deg, rgba(17, 24, 34, .78), rgba(11, 16, 23, .94));
@@ -984,7 +984,14 @@ footer { max-width: 1160px; margin: 0 auto; }
 .chat-form textarea:focus { border: 0; box-shadow: none; }
 .chat-form textarea::placeholder { color: #8291a4; }
 .chat-attachment-tools { gap: 7px; padding: 0 2px; }
-.chat-attachment-tools > .muted { display: none; }
+.chat-attachment-tools > .muted {
+  display: block;
+  flex: 1 1 100%;
+  margin: -3px 0 1px 5px;
+  color: #7f8ea1;
+  font-size: 9px;
+  line-height: 1.35;
+}
 .composer-attach-button { display: inline-flex; align-items: center; gap: 7px; min-height: 31px !important; padding: 6px 9px; font-size: 10px; }
 .composer-attach-button .ui-icon { width: 14px; height: 14px; color: #aab8c8; }
 .chat-library-picker > summary { cursor: pointer; }
