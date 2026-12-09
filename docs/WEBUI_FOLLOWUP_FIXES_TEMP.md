@@ -79,22 +79,26 @@ UI behavior:
 
 ## Acceptance checklist
 
-- [x] Top bar polls runtime status independently and displays awake/asleep state from per-worker status.
-- [x] Top bar queue counts refresh from the status endpoint's scheduler snapshot.
+- [x] Top bar displays awake/asleep state from per-worker status on the full operational refresh.
+- [x] Top bar queue counts refresh independently through `/v1/queue`, so synchronous inference cannot block the queue poll.
 - [x] Resource Preflight close remains enabled during model operations.
 - [x] Inspect uses the same details panel and close-button fix.
 - [x] Closing either panel is handled as presentation-only, even during model operations.
 - [x] A registered model can show Load while another retained worker is asleep.
 - [x] Loading a second model does not introduce a UI-side unload; backend lifecycle behavior is unchanged.
-- [x] Sleeping resident models show Wake model, independently of active_model selection.
+- [x] Sleeping resident models show **Awake**, independently of `active_model` selection.
+- [x] Awake retained GPU models show **Sleep**; CPU-only models show **Unload** because the backend cannot retain them asleep.
 - [x] UI distinguishes loaded/resident from awake state.
-- [ ] Automated tests have been executed and passed; user performs local visual/runtime validation.
+- [x] User confirmed Resource Preflight can now be closed after a model is loaded.
+- [ ] Focused tests for the manual Sleep action have been run; user performs local visual/runtime validation.
 
 ## Implementation notes
 
 - `vramd/web/app.js`: added `getAwakeModelName()`, using per-worker `running` / `sleeping` flags instead of treating `status.active_model` as proof that a model is awake. The backend can retain `active_model` as a selected worker while it sleeps; that was the reason the old UI incorrectly offered **Switch to this** for a new model.
-- `vramd/web/app.js`: added a lightweight two-second top-bar status poll. The full operational refresh remains at five seconds.
+- `vramd/web/app.js`: added a lightweight two-second `/v1/queue` poll. It does not wait for `/v1/status`, because synchronous inference holds the manager operation lock; the full operational refresh remains at five seconds.
 - `vramd/web/app.js`: model-row action disabling is now scoped to the model table. Details-panel Close controls are not disabled and can close while a model action is in progress.
-- `tests/test_api_server.py`: added static regression assertions for awake-model selection, sleeping-model labels, top-bar polling, and close-button isolation.
-- No backend lifecycle code was changed. The automated test suite and browser/runtime behavior have not been executed in this GitHub-only workflow.
+- `vramd/web/app.js`: the Manage row action now toggles between **Sleep** for an awake retained GPU worker and **Awake** for a sleeping worker. CPU-only workers expose **Unload**, since they cannot use retained CUDA sleep.
+- `vramd/api/server.py` and `vramd/core/manager.py`: added `POST /v1/models/sleep`, routed through the manager operation lock to the existing lifecycle sleep implementation. The underlying lifecycle policy was not changed; if sleep cannot be retained, its existing fallback unload behavior is reported to the UI.
+- `tests/test_api_server.py`: added API coverage for the sleep endpoint and static regression assertions for the new row actions, alongside the existing status/queue and close-button checks.
+- The full suite passed **895 tests** before this latest manual-Sleep addition. The newly added sleep endpoint tests have not yet been executed. Browser/runtime behavior has not been tested locally because loading a model currently freezes the user's PC.
 
