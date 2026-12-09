@@ -2658,8 +2658,14 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
             self.pending = []
             self.pending_lock = threading.Lock()
             self.submitted_priority = None
+            self.image_path = None
 
         def submit_request(self, model_name, prompt=None, *, on_submitted=None, **kwargs):
+            image_parts = kwargs["messages"][0]["content"]
+            self.image_path = next(
+                part["path"] for part in image_parts if part.get("type") == "image_file"
+            )
+            assert Path(self.image_path).exists()
             request = SimpleNamespace(
                 request_id=41,
                 model_name=model_name,
@@ -2678,6 +2684,7 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
                 request = self.pending.pop(0) if self.pending else None
             if request is None:
                 return None
+            assert Path(self.image_path).exists()
             if callable(on_request_started):
                 on_request_started(request.request_id)
             if callable(on_event):
@@ -2705,7 +2712,18 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
     request = urllib.request.Request(
         f"http://{host}:{port}/v1/chat/completions",
         data=json.dumps({
-            "messages": [{"role": "user", "content": "Question"}],
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Question"},
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": "data:image/png;base64," + PNG_1X1_BASE64,
+                        },
+                    },
+                ],
+            }],
             "thinking": True,
             "priority": 1,
             "stream": True,
@@ -2734,3 +2752,4 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
     assert {"content": "queued answer"} in deltas
     assert manager.submitted_priority == 1
     assert manager.run_calls == []
+    assert not Path(manager.image_path).exists()
