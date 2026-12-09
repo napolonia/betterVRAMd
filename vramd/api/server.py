@@ -2355,6 +2355,15 @@ class BetterVRAMdAPI:
                         raise
                     owner._finish_model_load()
                     return {"loaded_model": loaded_model}
+                if path == "/v1/models/sleep":
+                    name = payload.get("name")
+                    if not isinstance(name, str) or not name.strip():
+                        raise ApiRequestError(400, "'name' must be a non-empty string.")
+                    retained = self._manager_operation(
+                        "model_sleep_failed",
+                        lambda: owner.manager.sleep_model(name),
+                    )
+                    return {"sleeping_model": name, "retained": retained}
                 if path == "/v1/models/unload":
                     name = payload.get("name")
                     if name is not None and not isinstance(name, str):
