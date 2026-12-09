@@ -920,6 +920,288 @@ Then run the no-load estimate for the registered Qwen3.5 multimodal model (adjus
 .venv/bin/python -m vramd status --json
 ~~~
 
+**Ran ouput:**
+
+~~~bash
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+
+# Inspect before pulling. The known local config edit is intentional.
+git status --short --branch
+git diff -- config/default.toml
+git rev-parse HEAD
+git log -1 --oneline
+
+# Fast-forward only. Do not reset or discard local changes.
+git pull --ff-only origin vmm-sleep-wake
+
+git status --short --branch
+git rev-parse HEAD
+git log -1 --oneline
+.venv/bin/python --version
+node --version
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+diff --git a/config/default.toml b/config/default.toml
+index bfd8f88..386365a 100644
+--- a/config/default.toml
++++ b/config/default.toml
+@@ -41,14 +41,14 @@ enabled = true
+ device_index = 0
+
+ # Conservative initial budget for GTX 1050 (4 GB)
+-max_vram_mb = 1800
++max_vram_mb = 4000
+
+ monitor_interval_seconds = 1
+ verify_memory_release = true
+
+ # Future automatic budgeting
+-automatic_budget = true
+-minimum_free_vram_mb = 512
++automatic_budget = false
++minimum_free_vram_mb = 0
+
+ # ============================================================
+ # SYSTEM MEMORY
+@@ -129,7 +129,7 @@ supported_formats = ["gguf"]
+ # ============================================================
+
+ [api]
+-enabled = false
++enabled = true
+ host = "127.0.0.1"
+ port = 8765
+ authentication = false
+af70cad988522a427b1e6f342e29d0daeb0453bd
+af70cad (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: clarify open New Chat acceptance issue
+From https://github.com/napolonia/betterVRAMd
+ * branch            vmm-sleep-wake -> FETCH_HEAD
+Already up to date.
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+af70cad988522a427b1e6f342e29d0daeb0453bd
+af70cad (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: clarify open New Chat acceptance issue
+Python 3.14.4
+v22.22.1
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+
+.venv/bin/python -m pytest -q tests/test_llama_estimator.py tests/test_measured_memory_admission.py
+.venv/bin/python -m pytest -q tests/test_sleep_wake_lifecycle.py
+.venv/bin/python -m compileall -q vramd
+
+nvidia-smi
+nvidia-smi --query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu,driver_version --format=csv
+
+.venv/bin/python -m vramd config validate
+.venv/bin/python -m vramd resource budget --json
+.venv/bin/python -m vramd model list --json
+...................                                                                                              [100%]
+19 passed in 3.29s
+..........................................                                                                       [100%]
+42 passed in 0.67s
+Wed Dec  9 09:00:16 2026
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 550.65                 Driver Version: 551.86         CUDA Version: 12.4     |
+|-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+Segmentation fault         nvidia-smi
+name, memory.total [MiB], memory.used [MiB], memory.free [MiB], utilization.gpu [%], driver_version
+NVIDIA GeForce GTX 1050, 4096 MiB, 150 MiB, 3858 MiB, 0 %, 551.86
++--------------------------+
+| Configuration validation |
++--------------------------+
+| Valid : Yes              |
++--------------------------+
+2026-12-09 09:00:17 INFO vramd.core.manager: betterVRAMd manager started
+{
+  "total_vram_mb": 4096.0,
+  "used_vram_mb": 238.82,
+  "available_vram_mb": 3857.18,
+  "allocatable_vram_mb": 3345.18,
+  "total_ram_mb": 9947.66,
+  "available_ram_mb": 9356.84,
+  "allocatable_ram_mb": 3584,
+  "gpu_allowed": true,
+  "warnings": [
+    "A runtime-overhead reserve of 512 MiB is excluded from the RAM allocation budget.",
+    "A runtime-overhead reserve of 512 MiB is excluded from the VRAM allocation budget."
+  ]
+}
+2026-12-09 09:00:17 INFO vramd.core.manager: betterVRAMd manager stopped
+2026-12-09 09:00:18 INFO vramd.core.manager: betterVRAMd manager started
+[
+  {
+    "name": "qwen2.5-coder-3b-instruct-q4_k_m",
+    "path": "/home/hramos/models-tmp/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+    "mmproj_path": null,
+    "chat_capabilities": {
+      "supports_reasoning_channel": false,
+      "supports_thinking_toggle": false,
+      "supports_reasoning_budget": false
+    },
+    "size_bytes": 2104932800,
+    "size_mb": 2007.42,
+    "state": "registered",
+    "active": false,
+    "worker_retained": false,
+    "worker_running": false,
+    "worker_tracked": false,
+    "worker_pid": null,
+    "worker_quarantined": false,
+    "cached": false,
+    "cache_size_bytes": null,
+    "cache_warmed": false,
+    "gpu_layers": null,
+    "gpu_policy": null,
+    "is_default": true
+  },
+  {
+    "name": "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M",
+    "path": "/home/hramos/models-tmp/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+    "mmproj_path": "/home/hramos/models-tmp/mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+    "chat_capabilities": {
+      "supports_reasoning_channel": true,
+      "supports_thinking_toggle": true,
+      "supports_reasoning_budget": true
+    },
+    "size_bytes": 2707513696,
+    "size_mb": 2582.09,
+    "state": "registered",
+    "active": false,
+    "worker_retained": false,
+    "worker_running": false,
+    "worker_tracked": false,
+    "worker_pid": null,
+    "worker_quarantined": false,
+    "cached": false,
+    "cache_size_bytes": null,
+    "cache_warmed": false,
+    "gpu_layers": null,
+    "gpu_policy": null,
+    "is_default": false
+  }
+]
+2026-12-09 09:00:18 INFO vramd.core.manager: betterVRAMd manager stopped
+hramos@HRamosPC:~/projects/betterVRAMd$ .venv/bin/python -m vramd model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --estimate --gpu auto --json
+.venv/bin/python -m vramd status --json
+2026-12-09 09:00:26 INFO vramd.core.manager: betterVRAMd manager started
+{
+  "mode": "hybrid",
+  "gpu_layers": 22,
+  "total_layers": 33,
+  "context_size": 2048,
+  "effective_context_size": 2048,
+  "parallel_requests": 1,
+  "estimated_ram_mb": 1304.0,
+  "estimated_vram_mb": 3302.0,
+  "estimated_kv_ram_mb": 16.0,
+  "estimated_kv_vram_mb": 48.0,
+  "estimated_auxiliary_ram_mb": 0.0,
+  "estimated_auxiliary_vram_mb": 644.27,
+  "estimated_recurrent_ram_mb": 18.84,
+  "estimated_recurrent_vram_mb": 31.41,
+  "kv_cache_estimated": true,
+  "recurrent_state_estimated": true,
+  "available_ram_mb": 3584,
+  "available_vram_mb": 3344.75,
+  "feasible": true,
+  "warnings": [
+    "No output.weight tensor was found; estimating the llama.cpp tied token-embedding output duplicate on the GPU while retaining the input embedding in RAM.",
+    "Known output-layer prefixes are counted on the output device; other architecture-specific placement may remain conservative.",
+    "KV-cache estimate uses the model's attention-layer layout and the maximum regular/sliding-window dimensions.",
+    "Qwen3.5 recurrent-state memory is included using F32 R/S tensors and the configured parallel slot count.",
+    "Auxiliary GGUF file-size headroom is included separately in the VRAM estimate; this is not measured MTMD runtime usage.",
+    "Computation buffers, graph/workspace allocations and other inference runtime overhead are not included.",
+    "Higher GPU offload was rejected: estimated VRAM 3330.15 MiB exceeds the effective budget 2615.90 MiB.",
+    "Admission includes llama.cpp's no-allocation measurement for context, compute buffers and projector: 1304.00 MiB RAM, 3302.00 MiB VRAM.",
+    "Automatic GPU placement was reduced because higher placement (33/33 GPU layers) rejected by llama.cpp measurement (4059.00 MiB VRAM); selected 22/33 GPU layers."
+  ],
+  "llama_cpp": {
+    "available": true,
+    "source": "llama.cpp no-allocation measurement",
+    "estimated_ram_mb": 1304,
+    "estimated_vram_mb": 3302,
+    "devices": [
+      {
+        "device": "CUDA0",
+        "component": "model",
+        "model_mb": 1851,
+        "context_mb": 79,
+        "compute_mb": 505,
+        "total_mb": 2435
+      },
+      {
+        "device": "Host",
+        "component": "model",
+        "model_mb": 1217,
+        "context_mb": 35,
+        "compute_mb": 28,
+        "total_mb": 1280
+      },
+      {
+        "device": "CUDA0",
+        "component": "mmproj",
+        "total_mb": 867
+      },
+      {
+        "device": "Host",
+        "component": "mmproj",
+        "total_mb": 24
+      }
+    ],
+    "projector_included": true,
+    "projector_estimated_ram_mb": 24,
+    "projector_estimated_vram_mb": 867,
+    "warnings": [
+      "This is a no-allocation estimate, not measured runtime usage. Backend initialization may create a small driver/device context; model tensor weights are not allocated. Later execution-path allocations are not included, and betterVRAMd RAM/VRAM limits and reserves remain authoritative."
+    ]
+  },
+  "worker_options": {
+    "gpu": "auto",
+    "context_size": 2048,
+    "parallel_requests": 1,
+    "threads": 4
+  }
+}
+2026-12-09 09:00:44 INFO vramd.core.manager: betterVRAMd manager stopped
+2026-12-09 09:00:45 INFO vramd.core.manager: betterVRAMd manager started
+{
+  "application": "betterVRAMd",
+  "version": "0.1.0",
+  "state": "running",
+  "registered_components": [
+    "system_monitor",
+    "gpu_monitor"
+  ],
+  "active_components": [
+    "system_monitor",
+    "gpu_monitor"
+  ],
+  "registered_models": 2,
+  "default_model": "qwen2.5-coder-3b-instruct-q4_k_m",
+  "cached_models": 0,
+  "active_model": null,
+  "worker_running": false,
+  "worker_tracked": false,
+  "model_state": "unloaded",
+  "retained_models": 0,
+  "workers": {},
+  "scheduler": {
+    "enabled": true,
+    "queued": 0,
+    "running": 0,
+    "completed": 0,
+    "failed": 0,
+    "cancelled": 0
+  },
+  "last_error": null
+}
+2026-12-09 09:00:45 INFO vramd.core.manager: betterVRAMd manager stopped
+hramos@HRamosPC:~/projects/betterVRAMd$
+~~~
 **Important configuration gate:** inspect the actual effective GPU budget, automatic-budget setting, VRAM cap and minimum-free reserve before interpreting the estimate. The user's local `config/default.toml` has previously been customized; do not assume the documented 512 MiB reserve is currently active. Do not change it during this session.
 
 **Pass:** focused tests and compileall pass; estimate includes llama.cpp model/context/compute/projector measurement; estimate-only leaves model unloaded and no worker running; all budget inputs are recorded.
