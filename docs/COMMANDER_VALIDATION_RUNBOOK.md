@@ -1,308 +1,361 @@
-# Desktop Commander Validation Runbook
+# Local Validation Runbook
 
-> Temporary acceptance runbook for branch vmm-sleep-wake. Keep this file until the acceptance campaign is complete. Record results here so a new chat can resume without reconstructing the plan.
+> Validation plan for branch `vmm-sleep-wake`. The user runs the commands locally in WSL and performs browser checks directly. Commander is not required. Keep this file until the acceptance campaign is complete.
 
-## 1. Purpose and rules
+## 1. Purpose and operating rules
 
-This campaign validates implemented priorities against the actual local application, browser, model runtime and CUDA hardware. Automated tests are necessary but do not replace interactive or hardware acceptance.
+This runbook consolidates the remaining validation into ordered, independently executable sessions. Each session has one objective, explicit commands, prerequisites, expected outcomes and a stopping point.
 
-### Mandatory one-session workflow
+- Run sessions in order unless a prerequisite blocks progress. Do not combine separate live-GPU or failure-injection sessions.
+- Start every session with the baseline commands in Section 2. Record the exact commit and worktree state.
+- Preserve the user's local `config/default.toml` changes. **Do not stash, reset, checkout, overwrite, or automatically restore that file.**
+- Do not change persistent configuration as part of a smoke test. If a test requires a different setting, stop and agree on a reversible change first.
+- Record every test group as PASS, FAIL, BLOCKED or NOT RUN. Include exact command, counts, duration, key output and unresolved issues.
+- If a test fails, preserve the complete failure output. Do not change production code while conducting an acceptance session. Test-only corrections require explicit authorization.
+- Do not claim browser, runtime or hardware acceptance from Python/Node mock tests.
+- betterVRAMd owns scheduling and worker lifecycle policy. Do not use llama.cpp `/internal/sleep` as the lifecycle controller.
+- Use disposable conversations, Library files and model requests. Back up persistent application data before destructive database/migration tests.
+- Never inject a worker/GPU failure or terminate a process until the target and cleanup procedure are understood.
+- After each session, append its result under Section 12 before starting the next one. Update Development Status/Roadmap only when the evidence changes. Commit documentation after recording results.
 
-**One Commander connection/session is one bounded test block. Do not chain multiple priority sessions together.** The purpose of this limit is to preserve test evidence and avoid exhausting the ChatGPT conversation before results have been written down.
+### Evidence labels
 
-1. Before connecting, choose one objective with a clear scope and stopping point. A session may include the baseline checks strictly needed for that objective, but must not roll into another priority or unrelated test campaign.
-2. At the end of that objective, stop testing even if Commander is still connected and time remains. If an unexpected issue blocks the objective, record it and stop or perform only the minimum safe checks needed to characterize that issue.
-3. **Immediately update this runbook before starting another Commander session.** Record the date, branch/starting and ending commits, environment, exact commands/actions, PASS/FAIL/BLOCKED/NOT RUN outcomes, test counts, relevant output/logs, deviations, unresolved issues and the next safe step. Preserve failures and partial results; do not wait for a later session to document them.
-4. Commit the runbook update to GitHub. Verify that the commit and updated file are present on the project branch.
-5. Update `DEVELOPMENT_STATUS.md` and/or `ROADMAP.md` in the same handover when the evidence changes implementation status, priority acceptance, known risks or next steps. Keep claims limited to what was actually tested.
-6. Only after the documentation is committed should another test session be planned. A new chat must be able to resume from the runbook without relying on chat history or recollection.
+- **Automated regression:** Python/Node/CTest test results.
+- **CLI acceptance:** command-line behavior and terminal interaction.
+- **Browser acceptance:** actual WebUI interaction in a real browser.
+- **Runtime acceptance:** actual worker/model inference and lifecycle behavior.
+- **Hardware acceptance:** measured device/host resource behavior.
+- A PASS in one category does not imply a PASS in another.
 
-**This workflow is mandatory even when Commander remains available. Protecting and preserving completed test evidence takes priority over running more tests in the same session.** Never combine several priorities into one extended Commander session merely to make progress faster.
-
-- Work from the exact branch and commit recorded in the session log.
-- Mark every test group PASS, FAIL, BLOCKED or NOT RUN. Never silently skip a test.
-- On failure, capture the action/command, output, relevant logs and smallest reproducible sequence.
-- Avoid patching midway through a test block unless the failure blocks further safe testing. Record the failure, finish independent checks, then fix and rerun affected tests.
-- Do not claim acceptance solely because source-level/mock tests pass.
-- betterVRAMd owns scheduling and worker lifecycle policy. Do not use llama.cpp /internal/sleep as the lifecycle controller.
-- Use disposable conversations and documents. Back up persistent state before migration, deletion or failure-injection tests.
-- Do not kill processes, corrupt files or inject GPU/runtime failures without confirming the target and cleanup procedure.
-
-## 2. Session baseline
-
-Run from the repository:
+## 2. Baseline commands (run at the start of every session)
 
 ~~~bash
 cd ~/projects/betterVRAMd
+
+# Inspect before pulling. The known local config edit is intentional.
+git status --short --branch
+git diff -- config/default.toml
+git rev-parse HEAD
+git log -1 --oneline
+
+# Fast-forward only. Do not reset or discard local changes.
+git pull --ff-only origin vmm-sleep-wake
+
 git status --short --branch
 git rev-parse HEAD
 git log -1 --oneline
-git pull --ff-only origin vmm-sleep-wake
-git status --short --branch
-git rev-parse HEAD
 .venv/bin/python --version
 node --version
 ~~~
 
-Record branch, starting and ending commit, clean/dirty working tree, date/time, Desktop Commander device, OS/WSL, Python/Node versions, GPU/driver/CUDA, model GGUF path, matching mmproj path, betterVRAMd state/config location, llama.cpp commit, binary and build directory.
+Record date/time, branch, starting/ending commit, dirty files, Python/Node versions, OS/WSL, GPU/driver/CUDA, model GGUF and mmproj paths, betterVRAMd state/config location, and llama.cpp commit/build path where relevant.
 
-Do not start destructive or live-runtime checks until the working tree, branch, model paths and state directory are understood.
+If the pull refuses because of local changes, stop and resolve deliberately. Never use `git reset --hard`, `git clean`, or stash the user's config automatically.
 
-## 3. Automated regression baseline
+## 3. Latest verified automated baseline
 
-Run once before browser or hardware acceptance. Save full output and exit codes.
+The user most recently ran the complete Python suite:
 
-### 3.1 Python
+- `.venv/bin/python -m pytest -q`: **889 passed in 111.16s**.
+- Focused dashboard/manager/multi-model/SLEEP-WAKE group: **175 passed in 1.71s**.
+- The separately recorded Node checkpoint is **43/43**, but predates the latest full Python run and should be refreshed in Session 26.
+- These results do not close browser, full TTY, P4 measured-admission or P5 allocator-level validation.
+
+## 4. Consolidated upcoming sessions
+
+Run these in order. Each session is deliberately bounded. The commands below are intended to be copied into the WSL terminal from the repository root.
+
+### Session 26 — Automated regression refresh (Python, Node, compile and CLI)
+
+**Objective:** establish a fresh automated baseline for the current branch before more manual acceptance.
+
+**Commands:**
 
 ~~~bash
 cd ~/projects/betterVRAMd
+
 .venv/bin/python -m compileall -q vramd
 .venv/bin/python -m pytest -q
-~~~
 
-Expected: all tests pass. Record exact counts and duration. Historical results are not a substitute for this fresh run.
+node --test tests/test_*.js tests/test_*.mjs
 
-### 3.2 JavaScript
-
-~~~bash
-cd ~/projects/betterVRAMd
-node --test tests/test_request_history.js tests/test_streaming.js tests/test_markdown_renderer.js
-node --test tests/test_chat_context.js tests/test_composer_editor.mjs tests/test_message_actions.js
-~~~
-
-Expected: all selected suites pass. If a test requires a different runner, record the error and inspect its runner rather than omitting it.
-
-### 3.3 CLI/config smoke checks
-
-~~~bash
-cd ~/projects/betterVRAMd
 .venv/bin/python -m vramd --help
 .venv/bin/python -m vramd config validate
-.venv/bin/python -m vramd model --help
-.venv/bin/python -m vramd resource --help
+
+for command in status version model resource run chat queue cache config shell; do
+  .venv/bin/python -m vramd "$command" --help >/dev/null || exit 1
+done
+
+.venv/bin/python -m vramd model list --json
+.venv/bin/python -m vramd resource budget --json
+.venv/bin/python -m vramd queue status --json
+.venv/bin/python -m vramd queue list --json
+.venv/bin/python -m vramd cache status --json
 ~~~
 
-Expected: clean help output, valid configuration and documented command options. Do not change persistent settings during smoke checks.
+**Pass:** compileall exits 0; all Python and Node tests pass; every help command exits 0; config validates; read-only JSON commands return valid JSON and do not load a model.
 
-## 4. Priority 0 — Chat completion safety and recovery
+**Stop:** on any failure, capture the failing command and complete output. Do not continue into model/GPU work until the automated baseline is understood.
 
-Prerequisites: betterVRAMd running, compatible local llama.cpp worker binary, registered model and disposable conversation. Template-specific checks require a model whose active template advertises reasoning-budget support.
+### Session 27 — Interactive CLI/TTY acceptance
 
-### P0-A. Actual template capability and budget propagation
-1. Record model/GGUF, template metadata, llama.cpp binary and commit.
-2. Load the model through betterVRAMd.
-3. Inspect diagnostics for reasoning-budget capability.
-4. Submit a Thinking request. Record effective reasoning budget, answer reserve, transition reserve, total max-token limit and backend finish reason.
-5. Confirm the budget is forwarded only when the active template supports both reasoning boundary markers.
-6. If unsupported, confirm safe degradation without malformed request options.
+**Objective:** finish the real-terminal checks that Commander could not perform, especially raw Tab/arrow-key events.
 
-Pass: capability and budget match the actual loaded model/template and worker binary; unsupported templates do not receive unsupported controls.
+**Read-only baseline:**
 
-### P0-B. Thinking-to-final transition
-1. Submit a prompt that reliably produces short Thinking and a concise final answer.
-2. Confirm Thinking and final answer are separated in UI/API.
-3. Confirm final answer is emitted within the overall generation limit.
-4. Repeat with an unsupported template if available.
-
-Pass: expected final answer is produced; reasoning-only output is never marked complete.
-
-### P0-C. Context exhaustion and same-conversation recovery
-1. In a disposable conversation, submit enough context to trigger explicit context overflow.
-2. Confirm a specific context-window error, not a generic inference failure.
-3. Submit a smaller prompt in the same conversation.
-4. If safely reproducible, test generation ending at its limit after generation starts.
-5. Refresh and verify the incomplete turn remains visible and recoverable.
-
-Pass: prompt context overflow and incomplete generation are distinguishable; same-conversation follow-up works; unanswered turns are not fed back as completed context.
-
-### P0-D. Interrupted, cancelled and retry paths
-1. Start a streamed response and cancel while tokens are arriving.
-2. Verify partial output and terminal state.
-3. Retry in the same conversation.
-4. Refresh during or immediately after a disposable request and inspect restoration.
-5. Test non-streaming/API completion if available.
-
-Pass: partial/blank output is not represented as a successful complete answer; retry and recovery work; request history and persisted turns agree.
-
-Evidence: request diagnostics, API/SSE terminal metadata, transcript before/after refresh and worker logs. Exclude secrets.
-
-## 5. Priority 1 — Persistent conversations and WebUI
-
-Prerequisites: local WebUI/API and disposable conversations/files.
-
-### P1-A. Conversation lifecycle
-- Create a conversation and submit at least two turns.
-- Create a second conversation; switch rapidly between them.
-- Refresh/reopen both; rename one and delete only the disposable second.
-- Verify active conversation and transcript after each action.
-
-Pass: no lost, duplicated, cross-contaminated or stale messages; rename/delete affect only the intended conversation.
-
-### P1-B. Edit and Regenerate branching
-- Edit an earlier saved user message and submit the replacement.
-- Confirm a new branch is created and the source conversation is unchanged.
-- Regenerate a saved assistant response; confirm generation settings are restored.
-- Refresh with a pending branch prompt; confirm it restores read-only and can be retried.
-- Exercise cancel and a reproducible pre-persistence failure if safe.
-- Confirm retries do not create duplicate branches/messages.
-
-Pass: source is immutable; ancestry and messages are correct; retry/cancel/reload do not duplicate or lose the pending prompt.
-
-### P1-C. Attachments
-- Attach, preview, remove and submit an image.
-- Refresh/reopen and verify managed image references restore.
-- Attach a Library document and verify its explicit snapshot is retained.
-- Test missing/deleted source and over-limit/unsupported files.
-
-Pass: preview, pending queues, persisted references and restored messages remain consistent; no accidental attachment carry-over.
-
-### P1-D. Streaming and composer interaction
-- Submit, cancel, retry and switch conversations during active streaming.
-- Exercise Edit, Regenerate, New Chat and delete guards while editing a prompt or reading an attachment.
-- Confirm pending branch prompt remains read-only and is not reset.
-- Confirm SSE completion works when [DONE] arrives before server connection close.
-
-Pass: stale requests cannot overwrite newer conversations; blocked actions preserve in-progress state; stream completion/cancellation is deterministic.
-
-### P1-E. Model controls and shutdown
-- Switch registered models and inspect loading/recovery feedback.
-- Explicitly load and unload a model.
-- Confirm registration alone does not load model weights into VRAM.
-- Shut down through the UI and verify managed worker cleanup.
-- Confirm lifecycle does not rely on llama.cpp built-in sleep endpoint.
-
-Pass: state is truthful; explicit load/unload works; orderly shutdown cleans managed workers.
-
-### P1-F. Layout and accessibility
-- Check desktop and narrow/mobile widths.
-- Navigate core workflows by keyboard.
-- Check focus visibility, labels, live announcements, dialog focus and readable errors.
-- Confirm routine Monitoring polling does not steal focus or repeatedly announce success.
-
-Pass: core workflows remain operable and feedback is perceivable.
-
-## 6. Priority 2 — Monitoring and operational visibility
-
-Prerequisites: active worker and, where possible, a retained sleeping worker.
-
-1. Open Monitoring and record manager, active/default model, worker counts, retention cap, per-worker state and process details.
-2. Select a worker/request detail; wait through several automatic refreshes and verify selection/context remains stable.
-3. Trigger manual refresh and verify explicit refresh status.
-4. Confirm routine successful polling does not repeatedly announce success.
-5. If feasible, make telemetry unavailable in a controlled reversible way; verify stale/unavailable differs from zero.
-6. Restore telemetry and verify recovery.
-7. Inspect request details for Thinking budget, finish reason, token usage, speed and incomplete/empty-answer explanations when present.
-
-Pass: display matches manager/worker reality; stale, unavailable and zero are distinct; polling does not disrupt context.
-
-## 7. Priority 3 — CLI and terminal acceptance
-
-Use a registered test model and reversible config changes.
-
-### P3-A. Help and output modes
 ~~~bash
 cd ~/projects/betterVRAMd
 .venv/bin/python -m vramd --help
-.venv/bin/python -m vramd model --help
-.venv/bin/python -m vramd resource --help
-.venv/bin/python -m vramd config --help
+.venv/bin/python -m vramd shell --help
+.venv/bin/python -m vramd model list
+.venv/bin/python -m vramd status
 ~~~
-- Check shell help, vramd prefix shorthand and subcommand usage.
-- Compare normal, quiet, JSON, redirected and TERM=dumb output.
-- Confirm redirected output has no ANSI/control characters.
-- Pipe JSON to a parser and confirm strict machine-readable output.
 
-### P3-B. Model selection and lifecycle
-- List and inspect registered models.
-- Register a disposable model if needed; verify registration does not load it.
-- Set/inspect default model and Chat without -m.
-- Test unique case-insensitive prefix and ambiguous prefix handling.
-- Run model load --estimate and verify it has no load side effect.
-- Explicitly load with overrides, inspect status, then unload.
-- Confirm explicit load/unload commands and help remain available.
+**Interactive shell:**
 
-Pass: default model works; estimates are side-effect-free; registration/load/unload semantics are correct.
+~~~bash
+cd ~/projects/betterVRAMd
+.venv/bin/python -m vramd shell --debug
+~~~
 
-### P3-C. Resource estimates and configuration
-- Run resource estimate for GPU and all other supported resource dimensions.
-- Check model-load estimates with and without overrides.
-- Inspect grouped config list for readability and correct current/default/persisted values.
-- Test persistent config set/reset only on a known reversible setting.
-- Validate config and restore the original value.
+At the `vramd>` prompt, manually exercise:
 
-Pass: estimates expose documented dimensions and assumptions; config is readable; persistent recovery commands work.
+1. `help`, `version`, `status`, `model list`, `resource budget`.
+2. Enter `mo` then press the physical Tab key; verify model-command completion.
+3. Enter a model-path prefix and press Tab; verify path completion without changing files.
+4. Run `version`, then press Up-arrow; verify command history.
+5. Exit and restart the shell; verify history persists.
+6. Verify shell history directory/file permissions are private (directory 0700, file 0600).
+7. Test `vramd` prefix shorthand and `-h COMMAND` / `--help COMMAND` normalization.
+8. Test Ctrl-C during a harmless long-running command only if one is available; verify the documented cancellation/exit status. Do not interrupt model loading during this session.
+9. Type `exit` and confirm clean shutdown.
 
-### P3-D. Shell, attachments, queue and cancellation
-- Exercise completion, model path completion, history save/reload and file permissions.
-- Test /file PATH and /image PATH with disposable files; verify /clear clears pending attachments and context.
-- Inspect queue list/details/cancel with a disposable request.
-- Interrupt a command and interactive shell with Ctrl-C; verify exit code 130.
-- Check piping, redirection and non-TTY behaviour.
+**Non-TTY/output checks:**
 
-Pass: shell is predictable; history is private; cancellation status is correct; output is clean; attachments and queue commands work.
+~~~bash
+cd ~/projects/betterVRAMd
+printf 'version\nexit\n' | .venv/bin/python -m vramd shell
+.venv/bin/python -m vramd version --no-color
+TERM=dumb .venv/bin/python -m vramd version
+.venv/bin/python -m vramd model list --json | .venv/bin/python -c 'import json,sys; json.load(sys.stdin); print("valid JSON")'
+~~~
 
-## 8. Priority 4 — Multimodal resource accounting and recovery
+If a command rejects an option because it is not supported by that leaf command, record the exact response rather than silently dropping the check.
 
-Prerequisites: compatible multimodal model and matching mmproj, GPU monitoring, confirmed test paths and disposable worker. Only inject failures after reviewing the exact mechanism and cleanup plan.
+**Pass:** real Tab completion and Up-arrow history work; history permissions are correct; shell commands and prefix/help syntax behave as documented; redirected/JSON output is clean; exit is orderly.
 
-1. Capture device-wide VRAM before model load, after main model load, after projector load, before/after SLEEP and before/after WAKE.
-2. Run image inference after fresh load.
-3. Run repeated manager-controlled SLEEP/WAKE and repeat image inference after each wake.
-4. Reproduce projector/MTMD reconstruction failure only if a safe deterministic test hook exists.
-5. Verify quarantine, process cleanup, mapping/allocation ownership and successful replacement load.
-6. Verify fail-closed behaviour if cleanup cannot be confirmed.
-7. Compare VRAM snapshots, logs and process state.
+**Stop:** do not load a model in this session. Record any TTY limitation separately from a product failure.
 
-Pass: projector reconstruction works or failure is contained; stale ownership/mappings are not reused; diagnostics explain resource changes.
+### Session 28 — WebUI conversations, streaming, monitoring and accessibility
 
-Do not infer projector memory behaviour from main-model VMM tests. MMProj/MTMD is reconstructed from its configured file on WAKE.
+**Objective:** close the outstanding browser-only P0/P1/P2 checks. This session requires a real browser; API-only tests do not count.
 
-## 9. Priority 5 — Optional CUDA temporary-pool runtime validation
+**Start the manager/API:**
 
-Prerequisites: correct custom llama.cpp CUDA build, known flags, compatible GPU and repeatable model.
+~~~bash
+cd ~/projects/betterVRAMd
+.venv/bin/python -m vramd shell --debug
+~~~
 
-1. Confirm tested binary/library is the intended GGML_CUDA_NO_POOL_VMM build, not GGML_CUDA_NO_VMM.
-2. Record CMake cache options, compiler, CUDA toolkit, GPU and driver.
-3. Capture baseline VRAM and run an ordinary temporary-allocation workload.
-4. Observe whether ordinary temporary allocations use the legacy CUDA pool.
-5. Load through betterVRAMd, perform manager-controlled SLEEP/WAKE and verify model-weight VMM still releases/restores.
-6. Repeat to detect leaks/cumulative VRAM growth.
-7. Compare with normal VMM build only if both builds are available and comparison is controlled.
+Keep this terminal open. Confirm from startup output/configuration that the API is enabled and note the actual bind address and port. Do not assume a port if the application reports another value. If the API does not start, stop and record the startup error; do not change persistent config as part of this test.
 
-Pass: temporary allocations use intended legacy pool while model-weight SLEEP/WAKE still uses VMM; no unexplained cumulative VRAM growth.
+Open the reported local WebUI address in the browser.
 
-GGML_CUDA_NO_POOL_VMM is not equivalent to disabling all VMM with GGML_CUDA_NO_VMM.
+**Browser checklist (use disposable conversations):**
 
-## 10. Priority 6 — Tools/Plugins design gate
+- Conversation lifecycle: create two conversations, submit multiple turns, switch rapidly, refresh/reopen, rename one, delete only the disposable one.
+- Edit/Regenerate: edit an earlier user message; regenerate an assistant answer; verify source conversation remains unchanged and generation settings restore.
+- Pending branch prompt: refresh with a saved-but-unsubmitted branch prompt; verify it is read-only and retryable. Test cancel and a safe pre-persistence failure if reproducible. Confirm retries do not duplicate branches.
+- Attachments: image select/preview/remove/submit; refresh and restore; attach a Library document; verify no attachment leaks into another turn or conversation.
+- Streaming: submit, cancel while tokens arrive, retry in the same conversation, and switch conversations during an active stream. Confirm stale responses cannot overwrite the newly selected conversation.
+- Context safety: verify incomplete/interrupted and failed-without-answer turns remain visible but are not silently included as completed context. Check same-conversation follow-up after an interrupted turn.
+- Composer guards: test New Chat, Edit, Regenerate and delete while a prompt is being edited or an attachment is being read. Blocked actions must preserve pending state.
+- SSE completion: verify the UI finishes when the `[DONE]` event arrives even if the server connection remains open.
+- Monitoring: compare manager/model/worker counts and request state with CLI/API truth; allow several polling refreshes; verify selection remains stable and successful polling does not steal focus or repeatedly announce success.
+- Telemetry: only if a safe reversible method is already available, make telemetry unavailable and verify Stale/Unavailable differs from zero; restore it and verify recovery. Do not kill monitoring processes or manipulate GPU drivers.
+- Accessibility/layout: desktop and narrow viewport; keyboard-only navigation; focus visibility; labels; dialog focus; live announcements; readable error states.
+- Model controls: inspect registration vs load state and shutdown controls. Do not perform live model switching/load/unload here unless the GPU session has been explicitly scheduled.
 
-This is not a runtime test yet. No executable plugin or external service connection is authorized by current scope.
+**Pass:** no lost/duplicated/cross-contaminated turns; branch/source immutability; correct attachment restoration; deterministic streaming/cancellation; monitoring reflects actual state; core workflows are keyboard-usable and responsive.
 
-Record explicit decisions for:
-- Integration types: built-in adapters, user-supplied HTTP/API, MCP-compatible servers, or staged combination.
-- Manifest: stable identity, version, compatibility, provenance, integrity, capabilities and permissions.
-- Separate discovery, registration, installation, enablement, disablement and removal semantics.
-- Credential storage, redaction, rotation and access boundaries.
-- User approval and per-tool/action permission model.
-- Execution isolation, audit, timeout/cancellation, resource admission and worker lifecycle.
-- Whether/how model-initiated tool calls may ever be enabled.
+**Stop:** close the browser and shut down the manager using the application's normal exit path. Confirm no managed worker/API process remains before the next session. Do not force-kill.
 
-Exit criterion: written, user-approved architecture and threat model. Do not implement execution until this gate is explicitly approved.
+### Session 29 — Library document and PDF acceptance
 
-## 11. Priority 7 — Library document capabilities
+**Objective:** verify real PDF extraction and browser attachment snapshots, separately from the broader WebUI session.
 
-Prerequisites: disposable TXT, Markdown and PDF files, including scanned/image-only PDF and files near size/page/text limits.
+**Check optional dependency first:**
 
-1. Add TXT and Markdown to Library; inspect metadata and extracted content.
-2. Add a text PDF and verify extraction/page handling.
-3. Add scanned/image-only PDF and verify clear unsupported/OCR feedback.
-4. Exercise source-size, page-count, extracted-text and attachment-count limits.
-5. Explicitly attach a Library document to a disposable conversation and verify it is included only for that attachment.
-6. Refresh/reopen and verify durable attachment snapshot.
-7. Delete original Library source and verify conversation snapshot retention.
-8. Test missing/corrupt source and optional pypdf absence if safely reproducible.
-9. Confirm no automatic/background Library retrieval injects prompt content.
+~~~bash
+cd ~/projects/betterVRAMd
+.venv/bin/python -c 'import pypdf; print("pypdf", pypdf.__version__)'
+~~~
 
-Pass: limits and failure feedback are clear; explicit snapshots restore; deleting source does not silently corrupt saved snapshot; no implicit prompt injection occurs.
+If this reports ModuleNotFoundError and PDF extraction is to be tested, install the project's optional dependency into the project virtual environment:
+
+~~~bash
+cd ~/projects/betterVRAMd
+.venv/bin/python -m pip install -r requirements-pdf.txt
+.venv/bin/python -c 'import pypdf; print("pypdf", pypdf.__version__)'
+~~~
+
+**Focused regression commands:**
+
+~~~bash
+cd ~/projects/betterVRAMd
+.venv/bin/python -m pytest -q tests/test_library.py tests/test_conversation_attachments.py tests/test_conversation_api.py
+~~~
+
+Use disposable files and the WebUI/API started as in Session 28. Test:
+
+1. TXT and Markdown upload, metadata, content, download and delete.
+2. Text PDF extraction, page count and extracted-text metadata.
+3. Encrypted and malformed PDF rejection.
+4. Scanned/image-only PDF feedback (no OCR is expected).
+5. Source-size, page-count, extracted-text and four-document attachment limits.
+6. Explicitly attach a Library document; refresh/reopen and verify the saved snapshot.
+7. Delete the original Library source and confirm the conversation snapshot still works.
+8. Confirm no automatic/background Library retrieval injects document content into prompts.
+
+**Pass:** valid text PDF extracts; invalid/encrypted/scanned PDFs fail with clear feedback; limits are enforced; explicit snapshots survive reload and source deletion; no implicit retrieval occurs.
+
+**Stop:** remove only disposable test records/files created for this session. Do not delete the user's existing Library content.
+
+### Session 30 — P4 measured-admission regression and estimate-only gate
+
+**Objective:** validate the measured-admission implementation and capture current effective budgets before another live load.
+
+**Commands:**
+
+~~~bash
+cd ~/projects/betterVRAMd
+
+.venv/bin/python -m pytest -q tests/test_llama_estimator.py tests/test_measured_memory_admission.py
+.venv/bin/python -m pytest -q tests/test_sleep_wake_lifecycle.py
+.venv/bin/python -m compileall -q vramd
+
+nvidia-smi
+nvidia-smi --query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu,driver_version --format=csv
+
+.venv/bin/python -m vramd config validate
+.venv/bin/python -m vramd resource budget --json
+.venv/bin/python -m vramd model list --json
+~~~
+
+Then run the no-load estimate for the registered Qwen3.5 multimodal model (adjust the model identifier only if `model list` shows a different exact registered name):
+
+~~~bash
+.venv/bin/python -m vramd model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --estimate --gpu auto --json
+.venv/bin/python -m vramd status --json
+~~~
+
+**Important configuration gate:** inspect the actual effective GPU budget, automatic-budget setting, VRAM cap and minimum-free reserve before interpreting the estimate. The user's local `config/default.toml` has previously been customized; do not assume the documented 512 MiB reserve is currently active. Do not change it during this session.
+
+**Pass:** focused tests and compileall pass; estimate includes llama.cpp model/context/compute/projector measurement; estimate-only leaves model unloaded and no worker running; all budget inputs are recorded.
+
+**Stop:** this session does not load model weights or perform inference. If estimate and budget are inconsistent or the helper is unavailable, record BLOCKED and stop before live GPU allocation.
+
+### Session 31 — P4 live measured-admission and multimodal SLEEP/WAKE
+
+**Prerequisites:** Session 30 passes; the effective budget/reserve is understood; GPU is idle; exact GGUF and matching mmproj paths are confirmed; user explicitly chooses to run the live GPU test.
+
+**Terminal A — record one-second device telemetry:**
+
+~~~bash
+nvidia-smi --query-gpu=timestamp,memory.used,memory.free,utilization.gpu --format=csv -l 1
+~~~
+
+Leave sampling running only for the bounded load/inference test. Stop it with Ctrl-C after unload.
+
+**Terminal B — start persistent manager:**
+
+~~~bash
+cd ~/projects/betterVRAMd
+.venv/bin/python -m vramd shell --debug
+~~~
+
+At the prompt, record `status` and `resource budget`, then run:
+
+~~~text
+model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --gpu auto
+status
+resource budget
+~~~
+
+Use the exact registered model name and verify its configured mmproj path before loading. Once ready, send a short text inference and an image inference using a disposable image and the documented CLI syntax. Then repeat image inference after manager-controlled SLEEP/WAKE. Record worker PID/state and relevant llama.cpp MTMD/VMM logs. Finally:
+
+~~~text
+model unload
+status
+exit
+~~~
+
+After the shell exits, confirm the worker is gone and VRAM returns close to the pre-test baseline.
+
+**Capture:** pre-load budget; all telemetry samples; maximum used/minimum free; betterVRAMd post-ready budget; estimate; selected GPU layers; worker logs; inference outcomes; unload result; post-unload VRAM.
+
+**Pass:** automatic admission remains within the effective safety budget at the observed peak, inference succeeds before/after WAKE, the same retained worker wakes as expected, and unload releases resources. Compare with Session 7's 3771.92 MiB peak and Session 24's 3133 MiB sampled maximum. A repeat that does not reproduce the peak is useful evidence but does not by itself explain the earlier discrepancy.
+
+**Stop:** if memory approaches exhaustion, the worker fails to become ready, cleanup is uncertain, or the effective budget is exceeded, stop issuing requests and follow the normal manager unload/shutdown path. Do not force-kill or continue repeated allocation attempts.
+
+### Session 32 — P4 deterministic MTMD recovery/quarantine regression
+
+**Objective:** verify the failure-injection paths using test doubles only; no live GPU failure injection.
+
+**Commands:**
+
+~~~bash
+cd ~/projects/betterVRAMd
+.venv/bin/python -m pytest -q tests/test_sleep_wake_lifecycle.py
+.venv/bin/python -m pytest -q tests/test_manager_module_lifecycle.py tests/test_multi_model_lifecycle.py
+~~~
+
+Inspect the results for the cases covering MTMD reconstruction failure, worker quarantine, stop/cleanup failure, cache mapping ownership and replacement load. Record each case separately. If a targeted case fails, preserve the traceback and stop; do not edit production code as part of this test session.
+
+**Pass:** successful cleanup quarantines/stops/removes the failed worker, releases only confirmed-owned mappings and requests replacement; failed stop remains fail-closed and does not release/reuse mappings prematurely.
+
+**Stop:** no live model or GPU failure injection in this session.
+
+### Session 33 — P5 CUDA VMM and temporary-pool validation
+
+**Objective:** rerun the available CUDA/model VMM tests and explicitly determine whether allocator-level legacy-pool proof exists.
+
+**Commands:**
+
+~~~bash
+cd ~/llama.cpp
+
+git status --short --branch
+git rev-parse HEAD
+grep -E 'GGML_CUDA_NO_POOL_VMM|GGML_CUDA_NO_VMM|CMAKE_CUDA_ARCHITECTURES|CMAKE_BUILD_TYPE' build-cuda/CMakeCache.txt
+
+ctest --test-dir build-cuda --output-on-failure -R 'test-cuda-vmm$|test-cuda-vmm-fault$|test-model-vmm-transaction$'
+~~~
+
+**Expected build configuration:** `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`. If the cache differs, do not rebuild or change flags in this session; record BLOCKED and stop.
+
+**Pass for existing regression group:** all three named CTest tests pass. This is not sufficient to claim ordinary temporary allocations use the legacy CUDA pool.
+
+**Outstanding acceptance requirement:** direct instrumentation or an equivalent observable test must prove representative ordinary inference temporary allocations use the intended legacy pool while model-weight SLEEP/WAKE continues to use VMM. The existing three CTest cases do not establish this. If no such instrumented target/workload exists, mark allocator-level proof BLOCKED; do not invent a command or infer success from the CTest group.
+
+### Deferred design gate — Tools/Plugins
+
+This is a user design/approval discussion, not a test session. No executable plugin, external service connection, arbitrary code loading or model-initiated tool invocation is authorized. Do not add implementation/testing commands until the integration architecture, manifest, permissions, credentials, isolation, auditing and user-approval model have been explicitly agreed.
+
+## 5. Session completion template
+
+After each session, append an entry under Section 12 with:
+
+- Session number and objective.
+- Date/time, branch, starting and ending commit.
+- Exact commands/actions executed.
+- PASS/FAIL/BLOCKED/NOT RUN for every checklist item.
+- Test counts and durations; important stdout/stderr excerpts.
+- GPU/config/model details for runtime sessions.
+- Cleanup confirmation and remaining risks.
+- Next session and any prerequisite.
+
+Do not rewrite historical results to make them look like they were run under the new local workflow. The existing Commander entries below remain valid historical evidence; future sessions use the local commands above.
 
 ## 12. Results log
 
