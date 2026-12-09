@@ -19,7 +19,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-brand">
-      <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Toggle navigation" aria-expanded="true" aria-controls="app-sidebar">☰</button>
+      <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Toggle navigation" aria-expanded="true" aria-controls="app-sidebar"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <a class="brand" href="/" aria-label="betterVRAMd home">
         <span class="brand-mark">V</span>
         <span><strong>betterVRAMd</strong><small>Model Operations, without the guesswork.</small></span>
@@ -51,29 +51,29 @@
         <small id="queue-detail" class="status-detail">0 running · 0 queued</small>
       </div>
       <button id="queue-toggle" class="button small secondary queue-toggle" type="button"
-        aria-controls="queue-drawer" aria-expanded="false">☷ Queue</button>
+        aria-controls="queue-drawer" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg> Queue</button>
       <div class="topbar-actions" aria-label="Application actions">
         <button id="topbar-monitor" class="button small secondary topbar-action" type="button"
-          aria-controls="monitoring-drawer" aria-expanded="false" title="Open monitoring without leaving Chat">▥ Monitor</button>
+          aria-controls="monitoring-drawer" aria-expanded="false" title="Open monitoring without leaving Chat"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6m4 6V4"/></svg> Monitor</button>
         <button id="topbar-restart" class="button small secondary topbar-action" type="button"
-          disabled title="Restart is unavailable until the application restart API is implemented.">↻ Restart</button>
+          disabled title="Restart is unavailable until the application restart API is implemented."><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4.8 9A7.5 7.5 0 0 1 18 6l2 1M4 17v-5h5m10.2 3A7.5 7.5 0 0 1 6 18l-2-1"/></svg> Restart</button>
         <button id="app-close" class="button small danger topbar-action" type="button"
-          title="Stop betterVRAMd and release its managed resources.">⏻ Exit</button>
+          title="Stop betterVRAMd and release its managed resources."><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-6.4-6.4a9 9 0 1 0 12.8 0"/></svg> Exit</button>
       </div>
     </div>
   </header>
 
   <div class="app-shell" id="app-shell">
     <aside class="sidebar" id="app-sidebar" aria-label="Workspace navigation">
-      <button id="new-chat" class="new-chat-button" type="button"><span aria-hidden="true">＋</span> New chat</button>
+      <button id="new-chat" class="new-chat-button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> New chat</button>
       <nav class="sidebar-nav" aria-label="Workspace">
         <p class="sidebar-heading">Workspace</p>
-        <button class="sidebar-nav-item" type="button" data-view-target="chat"><span class="nav-glyph" aria-hidden="true">◫</span> Chat</button>
-        <button class="sidebar-nav-item" type="button" data-view-target="history"><span class="nav-glyph" aria-hidden="true">◷</span> History</button>
+        <button class="sidebar-nav-item" type="button" data-view-target="chat"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5.5A1.5 1.5 0 0 1 4 18.5zM8 4v16"/></svg> Chat</button>
+        <button class="sidebar-nav-item" type="button" data-view-target="history"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg> History</button>
 
         <section class="sidebar-nav-group">
           <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="models-submenu">
-            <span class="nav-glyph" aria-hidden="true">▤</span><span>Models</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7 12 3l8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4"/></svg><span>Models</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="sidebar-nav-submenu" id="models-submenu">
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
@@ -83,7 +83,7 @@
 
         <section class="sidebar-nav-group">
           <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="monitoring-submenu">
-            <span class="nav-glyph" aria-hidden="true">▥</span><span>Monitoring</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5m0 14h18M7 16v-5m5 5V7m5 9v-8"/></svg><span>Monitoring</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="sidebar-nav-submenu" id="monitoring-submenu">
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-resources">CPU / GPU</button>
@@ -95,7 +95,7 @@
 
         <section class="sidebar-nav-group">
           <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="tools-submenu">
-            <span class="nav-glyph" aria-hidden="true">⌘</span><span>Tools / Plugins</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg><span>Tools / Plugins</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="sidebar-nav-submenu" id="tools-submenu">
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugin-add-form">Discover / Add</button>
@@ -104,8 +104,8 @@
           </div>
         </section>
 
-        <button class="sidebar-nav-item" type="button" data-view-target="library"><span class="nav-glyph" aria-hidden="true">▧</span> Library</button>
-        <button id="settings-open" class="sidebar-nav-item" type="button"><span class="nav-glyph" aria-hidden="true">⚙</span> Settings</button>
+        <button class="sidebar-nav-item" type="button" data-view-target="library"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM8 8h7M8 12h7M8 16h5M18 7h2v13"/></svg> Library</button>
+        <button id="settings-open" class="sidebar-nav-item" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Settings</button>
       </nav>
       <p class="sidebar-footer">Local workspace</p>
     </aside>
@@ -226,11 +226,11 @@
       <section class="workspace-grid">
       <article class="panel chat-panel">
         <div class="section-heading">
-          <div><p class="eyebrow">INFERENCE</p><h2>Chat</h2></div>
-          <div class="chat-heading-actions"><button id="chat-config-open" class="button secondary compact-button" type="button" aria-controls="chat-config-drawer" aria-expanded="false">⚙ Configure</button><button id="clear-chat" class="button quiet" type="button">Clear</button></div>
+          <div class="chat-title-block"><p class="eyebrow">WORKSPACE</p><h2>Chat</h2><p class="chat-subtitle">A focused space for your local models.</p></div>
+          <div class="chat-heading-actions"><button id="chat-config-open" class="button secondary compact-button chat-config-trigger" type="button" aria-controls="chat-config-drawer" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Configure</button><button id="clear-chat" class="button quiet" type="button">Clear</button></div>
         </div>
         <div id="chat-messages" class="chat-messages" aria-live="polite">
-          <div class="chat-empty">Select a model, then send a message to begin.</div>
+          <div class="chat-empty"><span class="chat-empty-mark"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 11.5A5.5 5.5 0 0 1 14.5 6h19a5.5 5.5 0 0 1 5.5 5.5v17a5.5 5.5 0 0 1-5.5 5.5H22l-9 7v-7.5a5.5 5.5 0 0 1-4-5zM16 18h16M16 25h11"/></svg></span><strong>Start a conversation</strong><span>Choose a model and send your first message.</span></div>
         </div>
         <div class="chat-progress-row">
           <p id="chat-status" class="chat-progress" role="status" aria-live="polite" hidden></p>
@@ -245,14 +245,14 @@
           <div class="chat-input-column">
             <textarea id="chat-input" rows="1" placeholder="Ask your model something…"></textarea>
             <div class="chat-attachment-tools">
-              <label class="button secondary compact-button" for="chat-image-input">Attach images</label>
+              <label class="button secondary compact-button composer-attach-button" for="chat-image-input"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg> Images</label>
               <input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
               <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
-              <label class="button secondary compact-button" for="chat-file-input">Add files</label>
+              <label class="button secondary compact-button composer-attach-button" for="chat-file-input"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 14h8M8 17h8"/></svg> Files</label>
               <input id="chat-file-input" type="file" accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" multiple hidden>
               <span id="chat-file-note" class="muted compact">TXT/Markdown or text-based PDF · 4 files · 128 KiB text total · 10 MiB each · saved to Library</span>
               <details id="chat-library-picker" class="chat-library-picker">
-                <summary class="button secondary compact-button">Attach from Library</summary>
+                <summary class="button secondary compact-button composer-attach-button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM8 8h7M8 12h7M8 16h5M18 7h2v13"/></svg> Library</summary>
                 <div class="chat-library-picker-panel">
                   <label for="chat-library-select">Choose TXT, Markdown or text-based PDF documents</label>
                   <select id="chat-library-select" multiple size="5" aria-describedby="chat-library-note"></select>
@@ -280,7 +280,7 @@
               </details>
             </div>
           </div>
-          <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
+          <button id="send-button" class="button primary send-button" type="submit">Send <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 19 5l-4 14-3-6zM12 13l7-8"/></svg></button>
         </form>
       </article>
       </section>
