@@ -794,6 +794,19 @@ TERM=dumb .venv/bin/python -m vramd version
 2026-12-09 07:19:19 INFO vramd.core.manager: betterVRAMd manager stopped
 valid JSON
 hramos@HRamosPC:~/projects/betterVRAMd$
+
+hramos@HRamosPC:~/projects/betterVRAMd$ .venv/bin/python -m vramd shell
++------------------------------------------------------------------------------------+
+| betterVRAMd management shell                                                       |
++------------------------------------------------------------------------------------+
+| Commands : help, status, version, model, resource, run, chat, queue, cache, config |
+| Exit     : exit / quit / Ctrl-D                                                    |
+| Debug    : Use --debug on a command for diagnostic tracebacks                      |
++------------------------------------------------------------------------------------+
+Enter commands at the vramd> prompt.
+vramd> vramd version
+0.1.0
+vramd>
 ~~~
 
 If a command rejects an option because it is not supported by that leaf command, record the exact response rather than silently dropping the check.
