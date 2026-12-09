@@ -77,7 +77,7 @@
           </button>
           <div class="sidebar-nav-submenu" id="models-submenu">
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-load-workflow">Load</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-load-actions">Load</button>
           </div>
         </section>
 
@@ -257,7 +257,7 @@
       </details>
       <div id="model-registry" class="table-wrap">
         <table>
-          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
+          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th id="model-load-actions">ACTIONS</th></tr></thead>
           <tbody id="models-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
         </table>
       </div>
@@ -332,8 +332,10 @@
           <span id="queue-pill" class="pill">0 requests</span>
         </div>
         <div id="queue-summary" class="queue-summary"></div>
-        <div id="monitoring-requests" class="requests-list">
-          <p class="empty">No requests yet.</p>
+        <div id="monitoring-requests">
+          <div id="requests-list" class="requests-list">
+            <p class="empty">No requests yet.</p>
+          </div>
         </div>
         <button id="load-older-requests" class="button secondary load-older" type="button" hidden>Load older requests</button>
       </article>
