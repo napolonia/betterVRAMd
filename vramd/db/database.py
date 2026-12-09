@@ -540,22 +540,31 @@ class ConversationDatabase:
                         "The user turn for this inference response no longer exists."
                     )
                 position = int(anchor["position"]) + 1
-                # Move later rows into a temporary negative range first so the
-                # UNIQUE(conversation_id, position) constraint is not violated
-                # while their positions are shifted to make room.
+                # Move later rows above the current maximum first. Negative
+                # temporary positions are forbidden by the schema CHECK
+                # constraint, and shifting in place can collide with the
+                # UNIQUE(conversation_id, position) constraint.
+                max_position = connection.execute(
+                    """
+                    SELECT COALESCE(MAX(position), -1)
+                    FROM messages WHERE conversation_id = ?
+                    """,
+                    (conversation_id,),
+                ).fetchone()[0]
+                offset = int(max_position) + 2
                 connection.execute(
                     """
-                    UPDATE messages SET position = -position - 1
+                    UPDATE messages SET position = position + ?
                     WHERE conversation_id = ? AND position >= ?
                     """,
-                    (conversation_id, position),
+                    (offset, conversation_id, position),
                 )
                 connection.execute(
                     """
-                    UPDATE messages SET position = -position
-                    WHERE conversation_id = ? AND position < 0
+                    UPDATE messages SET position = position - ? + 1
+                    WHERE conversation_id = ? AND position >= ?
                     """,
-                    (conversation_id,),
+                    (offset, conversation_id, position + offset),
                 )
             else:
                 position = connection.execute(
