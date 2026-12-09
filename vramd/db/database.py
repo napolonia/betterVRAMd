@@ -452,6 +452,7 @@ class ConversationDatabase:
         request_id: str | int | None = None,
         client_message_id: str | None = None,
         generation_options: dict[str, Any] | None = None,
+        insert_after_request_id: str | int | None = None,
     ) -> dict[str, Any]:
         if not isinstance(role, str) or role not in self.MESSAGE_ROLES:
             raise ValueError("Unsupported conversation message role.")
@@ -523,13 +524,47 @@ class ConversationDatabase:
                     connection.commit()
                     return self._message(existing)
 
-            position = connection.execute(
-                """
-                SELECT COALESCE(MAX(position), -1) + 1
-                FROM messages WHERE conversation_id = ?
-                """,
-                (conversation_id,),
-            ).fetchone()[0]
+            if insert_after_request_id is not None:
+                anchor_request_id = str(insert_after_request_id)
+                anchor = connection.execute(
+                    """
+                    SELECT position FROM messages
+                    WHERE conversation_id = ? AND request_id = ? AND role = 'user'
+                    ORDER BY position LIMIT 1
+                    """,
+                    (conversation_id, anchor_request_id),
+                ).fetchone()
+                if anchor is None:
+                    connection.rollback()
+                    raise ConversationNotFoundError(
+                        "The user turn for this inference response no longer exists."
+                    )
+                position = int(anchor["position"]) + 1
+                # Move later rows into a temporary negative range first so the
+                # UNIQUE(conversation_id, position) constraint is not violated
+                # while their positions are shifted to make room.
+                connection.execute(
+                    """
+                    UPDATE messages SET position = -position - 1
+                    WHERE conversation_id = ? AND position >= ?
+                    """,
+                    (conversation_id, position),
+                )
+                connection.execute(
+                    """
+                    UPDATE messages SET position = -position
+                    WHERE conversation_id = ? AND position < 0
+                    """,
+                    (conversation_id,),
+                )
+            else:
+                position = connection.execute(
+                    """
+                    SELECT COALESCE(MAX(position), -1) + 1
+                    FROM messages WHERE conversation_id = ?
+                    """,
+                    (conversation_id,),
+                ).fetchone()[0]
             message_id = uuid.uuid4().hex
             created_at = time.time()
             connection.execute(
@@ -561,6 +596,24 @@ class ConversationDatabase:
             ).fetchone()
             connection.commit()
         return self._message(row)
+
+    def append_assistant_response(
+        self,
+        conversation_id: str,
+        content: Any,
+        *,
+        request_id: str | int,
+        client_message_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert a request outcome directly after its originating user turn."""
+        return self.append_message(
+            conversation_id,
+            "assistant",
+            content,
+            request_id=request_id,
+            client_message_id=client_message_id or f"assistant-request-{request_id}",
+            insert_after_request_id=request_id,
+        )
 
     @classmethod
     def _eligible_branch_prefix(
