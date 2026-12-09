@@ -566,3 +566,15 @@ No backend endpoints were added. No tests, builds, or browser checks were run.
 ### Settings category visibility correction
 
 The shared runtime configuration form is now shown only for Resources & VRAM and Models & inference. Advanced configuration and API & networking display their own panels without the unrelated runtime-settings heading and session Apply controls, while the underlying configuration values and persistence behavior remain unchanged.
+
+
+### Slice 12 — Chat empty state, Monitoring metric colours, and Models destinations
+
+**Source updated on `vmm-sleep-wake`; visual acceptance pending.**
+
+- The Chat transcript no longer displays a scrollbar while its empty-state placeholder is the only content. The empty-state placeholder is removed as soon as a message is rendered, restoring normal transcript scrolling.
+- The compact Monitor drawer now uses the same green telemetry accent as the Monitoring page's RAM/VRAM meters for System RAM and GPU memory. The incorrect blue/white CPU styling has been removed; CPU uses the normal neutral treatment because utilization is unavailable.
+- Models navigation is restored to the intended two-workspace structure: **Registry** for discovery/registration/removal, and **Manage** for the complete operational table. Manage includes Inspect, Estimate, default selection, projector association, load/wake/switch/unload, and the per-model Advanced disclosure at the end of the action group. Registry retains only Remove among registered-model actions.
+- Inspect/Estimate detail output now appears in Manage, where those actions are available.
+
+No backend behavior or API endpoints were changed. No tests, builds, or browser checks were run.
