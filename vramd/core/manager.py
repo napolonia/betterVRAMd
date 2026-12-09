@@ -545,6 +545,15 @@ class VRAMdManager:
             return model_name
 
         
+    def sleep_model(self, name: str) -> bool:
+        """Put one retained model to sleep without unregistering it."""
+
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("Model sleeping requires a running manager.")
+            model_name = self._resolve_model(name)
+            return self.lifecycle.sleep_model(model_name)
+
     def unload_model(self, name: str | None = None) -> str | None:
         """Release one model's resources while preserving its registration."""
 
