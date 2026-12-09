@@ -94,12 +94,25 @@
   }
 
   function currentChatGenerationOptions() {
-    return normalizeChatGenerationOptions({
-      max_tokens: byId("chat-max-tokens").value,
-      temperature: byId("chat-temperature").value,
-      top_p: byId("chat-top-p").value,
-      priority: byId("chat-priority").value,
-    });
+    const options = {
+      max_tokens: Number(byId("chat-max-tokens").value),
+      temperature: Number(byId("chat-temperature").value),
+      top_p: Number(byId("chat-top-p").value),
+      priority: Number(byId("chat-priority").value),
+    };
+    if (!Number.isInteger(options.max_tokens) || options.max_tokens <= 0) {
+      throw new Error("Maximum response tokens must be a positive whole number.");
+    }
+    if (!Number.isFinite(options.temperature) || options.temperature < 0 || options.temperature > 2) {
+      throw new Error("Temperature must be between 0 and 2.");
+    }
+    if (!Number.isFinite(options.top_p) || options.top_p <= 0 || options.top_p > 1) {
+      throw new Error("Top-p must be greater than 0 and no greater than 1.");
+    }
+    if (![-1, 0, 1].includes(options.priority)) {
+      throw new Error("Queue priority must be Low, Normal, or High.");
+    }
+    return options;
   }
 
   function applyChatGenerationOptions(options) {
@@ -129,11 +142,15 @@
   }
 
   function saveCurrentChatGenerationDefaults() {
+    let options;
     try {
-      window.localStorage.setItem(
-        CHAT_GENERATION_DEFAULTS_KEY,
-        JSON.stringify(currentChatGenerationOptions())
-      );
+      options = currentChatGenerationOptions();
+    } catch (error) {
+      setChatGenerationScopeStatus(error.message);
+      return false;
+    }
+    try {
+      window.localStorage.setItem(CHAT_GENERATION_DEFAULTS_KEY, JSON.stringify(options));
       setChatGenerationScopeStatus(
         "Global defaults saved in this browser. Existing conversations keep their latest-turn settings."
       );
