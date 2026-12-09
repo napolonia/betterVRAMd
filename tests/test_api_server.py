@@ -1491,6 +1491,14 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
             "        || state === \"cleanup_required\"" in script
         )
         assert 'Switch to this' in script
+        assert (
+            'state === "sleeping"\n'
+            '          ? "Wake model"' in script
+        )
+        assert "async function refreshTopbar()" in script
+        assert 'void refreshTopbar();' in script
+        assert 'byId("models-load-body").querySelectorAll("button[data-action]")' in script
+        assert 'if (action === "close-details")' in script
         assert 'let modelActionInProgress = false' in script
         assert 'if (!button) return' in script
         assert 'if (branchCreationInProgress)' in script
