@@ -1554,6 +1554,7 @@
     document.querySelectorAll(".settings-modal-content [data-settings-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.settingsPanel !== selected;
     });
+    byId("config-panel").hidden = !["settings-resources", "settings-inference"].includes(selected);
   }
 
   function openSettingsModal() {
