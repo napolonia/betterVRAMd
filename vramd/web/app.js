@@ -4287,7 +4287,7 @@
     const fileInput = byId("chat-file-input");
     const chatStatus = byId("chat-status");
     sendButton.disabled = true;
-    sendButton.textContent = "Working…";
+    sendButton.querySelector(".send-button-label").textContent = "Working…";
     input.disabled = true;
     modelPicker.disabled = true;
     imageInput.disabled = true;
@@ -4544,11 +4544,10 @@
       }
     } finally {
       sendButton.disabled = false;
-      sendButton.textContent = "Send ↗";
+      sendButton.querySelector(".send-button-label").textContent = "Send";
       input.disabled = false;
       if (!pendingBranchTurn) input.readOnly = false;
       modelPicker.disabled = false;
-      clearButton.disabled = false;
       imageInput.disabled = false;
       fileInput.disabled = false;
       byId("chat-library-select").disabled = false;
