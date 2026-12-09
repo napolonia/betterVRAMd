@@ -549,7 +549,7 @@
       const cell = document.createElement("td");
       cell.colSpan = 5;
       cell.className = "empty";
-      cell.textContent = "Your Library is empty. Add a TXT, Markdown or PDF document above.";
+      cell.textContent = "Your Library is empty. Add documents or images above.";
       row.append(cell);
       body.append(row);
       return;
@@ -619,8 +619,8 @@
       renderLibraryFiles();
       const total = Number(result.pagination?.total ?? libraryRows.length);
       loadMore.hidden = result.pagination?.has_more !== true;
-      status.textContent = "Showing " + libraryRows.length + " of " + total + " document"
-        + (total === 1 ? "" : "s") + " stored locally. Documents are not automatically indexed or sent to inference.";
+      status.textContent = "Showing " + libraryRows.length + " of " + total + " file"
+        + (total === 1 ? "" : "s") + " stored locally. Files are not automatically indexed or sent to inference.";
     } catch (error) {
       if (requestId !== libraryRequestSequence) return;
       status.textContent = "Could not load Library: " + formatError(error);
@@ -674,12 +674,33 @@
   async function previewLibraryFile(fileId) {
     const file = libraryRows.find((item) => item.id === fileId);
     if (!file || file.mime_type === "application/pdf") return;
-    const response = await fetchLibraryContent(fileId);
-    const text = await response.text();
+    const preview = byId("library-preview");
+    const image = byId("library-preview-image");
+    const content = byId("library-preview-content");
     byId("library-preview-title").textContent = file.filename;
-    byId("library-preview-content").textContent = text;
-    byId("library-preview").hidden = false;
-    byId("library-preview").scrollIntoView({behavior: "smooth", block: "nearest"});
+    if (file.mime_type.startsWith("image/")) {
+      const response = await fetchLibraryContent(fileId);
+      const blob = await response.blob();
+      if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
+      const url = URL.createObjectURL(blob);
+      image.dataset.objectUrl = url;
+      image.src = url;
+      image.hidden = false;
+      content.hidden = true;
+      content.textContent = "";
+    } else {
+      const response = await fetchLibraryContent(fileId);
+      content.textContent = await response.text();
+      content.hidden = false;
+      image.hidden = true;
+      image.removeAttribute("src");
+      if (image.dataset.objectUrl) {
+        URL.revokeObjectURL(image.dataset.objectUrl);
+        delete image.dataset.objectUrl;
+      }
+    }
+    preview.hidden = false;
+    preview.scrollIntoView({behavior: "smooth", block: "nearest"});
   }
 
   byId("library-refresh").addEventListener("click", refreshLibrary);
@@ -687,6 +708,14 @@
   byId("library-preview-close").addEventListener("click", () => {
     byId("library-preview").hidden = true;
     byId("library-preview-content").textContent = "";
+    byId("library-preview-content").hidden = false;
+    const image = byId("library-preview-image");
+    image.hidden = true;
+    image.removeAttribute("src");
+    if (image.dataset.objectUrl) {
+      URL.revokeObjectURL(image.dataset.objectUrl);
+      delete image.dataset.objectUrl;
+    }
   });
   byId("library-files-body").addEventListener("click", async (event) => {
     const preview = event.target.closest("button[data-library-preview]");
@@ -718,6 +747,8 @@
     const types = {
       txt: "text/plain", md: "text/markdown",
       markdown: "text/markdown", pdf: "application/pdf",
+      jpg: "image/jpeg", jpeg: "image/jpeg",
+      png: "image/png", webp: "image/webp",
     };
     const uploads = [];
     for (const file of files) {
@@ -728,7 +759,7 @@
       const extension = file.name.split(".").pop().toLowerCase();
       const mimeType = types[extension];
       if (!mimeType) {
-        notice(file.name + " is not a supported TXT, Markdown or PDF file. No files were uploaded.");
+        notice(file.name + " is not a supported document or image file. No files were uploaded.");
         return;
       }
       uploads.push({file, mimeType});
@@ -770,7 +801,7 @@
           + failures.join(" | ")
         );
       } else {
-        notice(added + " document" + (added === 1 ? "" : "s") + " added to the Library.");
+        notice(added + " file" + (added === 1 ? "" : "s") + " added to the Library.");
       }
     } finally {
       button.disabled = false;
