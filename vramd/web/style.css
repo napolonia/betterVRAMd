@@ -703,6 +703,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .library-upload-form input[type="file"] { flex: 1 1 280px; min-width: 0; color: var(--muted); font-size: 11px; }
 .library-preview { margin-top: 18px; padding: 14px; border: 1px solid #354354; border-radius: 10px; background: #0d131b; }
 .library-preview pre { max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #d7e1ed; font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.library-preview-image { display: block; max-width: 100%; max-height: 520px; margin: 0 auto; object-fit: contain; border-radius: 8px; }
 .library-file-name { font-weight: 650; overflow-wrap: anywhere; }
 .library-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
