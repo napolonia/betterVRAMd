@@ -403,6 +403,399 @@ TERM=dumb .venv/bin/python -m vramd version
 .venv/bin/python -m vramd model list --json | .venv/bin/python -c 'import json,sys; json.load(sys.stdin); print("valid JSON")'
 ~~~
 
+
+**Ran Ouput:**
+
+~~~bash
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+
+# Inspect before pulling. The known local config edit is intentional.
+git status --short --branch
+git diff -- config/default.toml
+git rev-parse HEAD
+git log -1 --oneline
+
+# Fast-forward only. Do not reset or discard local changes.
+git pull --ff-only origin vmm-sleep-wake
+
+git status --short --branch
+git rev-parse HEAD
+git log -1 --oneline
+.venv/bin/python --version
+node --version
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+diff --git a/config/default.toml b/config/default.toml
+index bfd8f88..386365a 100644
+--- a/config/default.toml
++++ b/config/default.toml
+@@ -41,14 +41,14 @@ enabled = true
+ device_index = 0
+
+ # Conservative initial budget for GTX 1050 (4 GB)
+-max_vram_mb = 1800
++max_vram_mb = 4000
+
+ monitor_interval_seconds = 1
+ verify_memory_release = true
+
+ # Future automatic budgeting
+-automatic_budget = true
+-minimum_free_vram_mb = 512
++automatic_budget = false
++minimum_free_vram_mb = 0
+
+ # ============================================================
+ # SYSTEM MEMORY
+@@ -129,7 +129,7 @@ supported_formats = ["gguf"]
+ # ============================================================
+
+ [api]
+-enabled = false
++enabled = true
+ host = "127.0.0.1"
+ port = 8765
+ authentication = false
+ef4277a81ce14046abdd363de11b8ee2a958e5b4
+ef4277a (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: record session 26 automated validation results
+From https://github.com/napolonia/betterVRAMd
+ * branch            vmm-sleep-wake -> FETCH_HEAD
+Already up to date.
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+ef4277a81ce14046abdd363de11b8ee2a958e5b4
+ef4277a (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: record session 26 automated validation results
+Python 3.14.4
+v22.22.1
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+.venv/bin/python -m vramd --help
+.venv/bin/python -m vramd shell --help
+.venv/bin/python -m vramd model list
+.venv/bin/python -m vramd status
+usage: vramd [-h] <command> ...
+
+betterVRAMd - Resource-aware local LLM management.
+
+options:
+  -h, --help  show this help message and exit
+
+available commands:
+  <command>
+    status    Show application and resource status.
+    version   Show betterVRAMd version.
+    model     Register and manage models.
+    resource  Inspect RAM, VRAM and resource budgets.
+    run       Generate a single response from a required prompt.
+    chat      Start an interactive conversation.
+    queue     Inspect and manage inference requests.
+    cache     Inspect and manage the RAM cache.
+    config    Inspect, edit, persist, and validate application configuration.
+    shell     Start the interactive management shell.
+usage: vramd shell [-h] [--debug | --no-debug] [--no-color] [--quiet]
+
+options:
+  -h, --help  show this help message and exit
+  --debug     Enable debug output and tracebacks.
+  --no-debug  Disable debug output and tracebacks.
+  --no-color  Disable automatic colors in interactive terminal output.
+  --quiet     Suppress banners and lifecycle progress; keep results and errors.
+2026-12-09 07:11:37 INFO vramd.core.manager: betterVRAMd manager started
+Registered models
++--------------------------------------------------+---------+------------+------------+
+| Name                                             | Size Mb | State      | Is Default |
++--------------------------------------------------+---------+------------+------------+
+| qwen2.5-coder-3b-instruct-q4_k_m                 | 2007.42 | registered | Yes        |
+| Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M | 2582.09 | registered | No         |
++--------------------------------------------------+---------+------------+------------+
+2026-12-09 07:11:37 INFO vramd.core.manager: betterVRAMd manager stopped
+2026-12-09 07:11:37 INFO vramd.core.manager: betterVRAMd manager started
++----------------------------------------------------------+
+| betterVRAMd status                                       |
++----------------------------------------------------------+
+| Application           : betterVRAMd                      |
+| Version               : 0.1.0                            |
+| State                 : running                          |
+| Registered Components : system_monitor, gpu_monitor      |
+| Active Components     : system_monitor, gpu_monitor      |
+| Registered Models     : 2                                |
+| Default Model         : qwen2.5-coder-3b-instruct-q4_k_m |
+| Cached Models         : 0                                |
+| Active Model          : None                             |
+| Worker Running        : No                               |
+| Worker Tracked        : No                               |
+| Model State           : unloaded                         |
+| Retained Models       : 0                                |
+|                                                          |
+| [ Workers ]                                              |
+|                                                          |
+| [ Scheduler ]                                            |
+| Enabled   : Yes                                          |
+| Queued    : 0                                            |
+| Running   : 0                                            |
+| Completed : 0                                            |
+| Failed    : 0                                            |
+| Cancelled : 0                                            |
+|                                                          |
+| Last Error : None                                        |
++----------------------------------------------------------+
+2026-12-09 07:11:37 INFO vramd.core.manager: betterVRAMd manager stopped
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+.venv/bin/python -m vramd shell --debug
++------------------------------------------------------------------------------------+
+| betterVRAMd management shell                                                       |
++------------------------------------------------------------------------------------+
+| Commands : help, status, version, model, resource, run, chat, queue, cache, config |
+| Exit     : exit / quit / Ctrl-D                                                    |
+| Debug    : Use --debug on a command for diagnostic tracebacks                      |
++------------------------------------------------------------------------------------+
+Enter commands at the vramd> prompt.
+vramd> help
+usage: vramd [-h] <command> ...
+
+betterVRAMd - Resource-aware local LLM management.
+
+options:
+  -h, --help  show this help message and exit
+
+available commands:
+  <command>
+    status    Show application and resource status.
+    version   Show betterVRAMd version.
+    model     Register and manage models.
+    resource  Inspect RAM, VRAM and resource budgets.
+    run       Generate a single response from a required prompt.
+    chat      Start an interactive conversation.
+    queue     Inspect and manage inference requests.
+    cache     Inspect and manage the RAM cache.
+    config    Inspect, edit, persist, and validate application configuration.
+    shell     Start the interactive management shell.
+vramd> version
+0.1.0
+vramd> status
++----------------------------------------------------------+
+| betterVRAMd status                                       |
++----------------------------------------------------------+
+| Application           : betterVRAMd                      |
+| Version               : 0.1.0                            |
+| State                 : running                          |
+| Registered Components : system_monitor, gpu_monitor      |
+| Active Components     : system_monitor, gpu_monitor      |
+| Registered Models     : 2                                |
+| Default Model         : qwen2.5-coder-3b-instruct-q4_k_m |
+| Cached Models         : 0                                |
+| Active Model          : None                             |
+| Worker Running        : No                               |
+| Worker Tracked        : No                               |
+| Model State           : unloaded                         |
+| Retained Models       : 0                                |
+|                                                          |
+| [ Workers ]                                              |
+|                                                          |
+| [ Scheduler ]                                            |
+| Enabled   : Yes                                          |
+| Queued    : 0                                            |
+| Running   : 0                                            |
+| Completed : 0                                            |
+| Failed    : 0                                            |
+| Cancelled : 0                                            |
+|                                                          |
+| Last Error : None                                        |
++----------------------------------------------------------+
+vramd> model list
+Registered models
++--------------------------------------------------+---------+------------+------------+
+| Name                                             | Size Mb | State      | Is Default |
++--------------------------------------------------+---------+------------+------------+
+| qwen2.5-coder-3b-instruct-q4_k_m                 | 2007.42 | registered | Yes        |
+| Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M | 2582.09 | registered | No         |
++--------------------------------------------------+---------+------------+------------+
+vramd> resource budget
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| betterVRAMd resources                                                                                                                                                                       |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Total Vram Mb       : 4096.0                                                                                                                                                                |
+| Used Vram Mb        : 121.72                                                                                                                                                                |
+| Available Vram Mb   : 3974.28                                                                                                                                                               |
+| Allocatable Vram Mb : 3462.28                                                                                                                                                               |
+| Total Ram Mb        : 9947.66                                                                                                                                                               |
+| Available Ram Mb    : 9388.79                                                                                                                                                               |
+| Allocatable Ram Mb  : 3584                                                                                                                                                                  |
+| Gpu Allowed         : Yes                                                                                                                                                                   |
+| Warnings            : A runtime-overhead reserve of 512 MiB is excluded from the RAM allocation budget., A runtime-overhead reserve of 512 MiB is excluded from the VRAM allocation budget. |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+vramd> model register ~/
+--debug                --no-color             .aider.tags.cache.v4/  config/                vramd/
+--help                 --no-debug             .git/                  docs/
+--json                 --quiet                .pytest_cache/         scripts/
+--mmproj               -h                     .venv/                 tests/
+vramd> model register /mnt/d/
+--debug                --no-color             .aider.tags.cache.v4/  config/                vramd/
+--help                 --no-debug             .git/                  docs/
+--json                 --quiet                .pytest_cache/         scripts/
+--mmproj               -h                     .venv/                 tests/
+vramd> model register /
+--debug                --no-color             .aider.tags.cache.v4/  config/                vramd/
+--help                 --no-debug             .git/                  docs/
+--json                 --quiet                .pytest_cache/         scripts/
+--mmproj               -h                     .venv/                 tests/
+vramd> model register ~/model-tests/
+--debug                --no-color             .aider.tags.cache.v4/  config/                vramd/
+--help                 --no-debug             .git/                  docs/
+--json                 --quiet                .pytest_cache/         scripts/
+--mmproj               -h                     .venv/                 tests/
+vramd> version
+0.1.0
+vramd> version
+0.1.0
+vramd> exit
+hramos@HRamosPC:~/projects/betterVRAMd$ .venv/bin/python -m vramd shell --debug
++------------------------------------------------------------------------------------+
+| betterVRAMd management shell                                                       |
++------------------------------------------------------------------------------------+
+| Commands : help, status, version, model, resource, run, chat, queue, cache, config |
+| Exit     : exit / quit / Ctrl-D                                                    |
+| Debug    : Use --debug on a command for diagnostic tracebacks                      |
++------------------------------------------------------------------------------------+
+Enter commands at the vramd> prompt.
+vramd> version
+0.1.0
+vramd> exit
+hramos@HRamosPC:~/projects/betterVRAMd$ stat -c '%a %n' ~/.local/state/bettervramd ~/.local/state/bettervramd/history
+700 /home/hramos/.local/state/bettervramd
+stat: cannot statx '/home/hramos/.local/state/bettervramd/history': No such file or directory
+hramos@HRamosPC:~/projects/betterVRAMd$ stat -c '%a %n' ~/.local/state/bettervramd ~/.local/state/bettervramd/shell_hist
+ory
+700 /home/hramos/.local/state/bettervramd
+600 /home/hramos/.local/state/bettervramd/shell_history
+hramos@HRamosPC:~/projects/betterVRAMd$ .venv/bin/python -m vramd shell --debug
++------------------------------------------------------------------------------------+
+| betterVRAMd management shell                                                       |
++------------------------------------------------------------------------------------+
+| Commands : help, status, version, model, resource, run, chat, queue, cache, config |
+| Exit     : exit / quit / Ctrl-D                                                    |
+| Debug    : Use --debug on a command for diagnostic tracebacks                      |
++------------------------------------------------------------------------------------+
+Enter commands at the vramd> prompt.
+vramd> -h
+usage: vramd [-h] <command> ...
+
+betterVRAMd - Resource-aware local LLM management.
+
+options:
+  -h, --help  show this help message and exit
+
+available commands:
+  <command>
+    status    Show application and resource status.
+    version   Show betterVRAMd version.
+    model     Register and manage models.
+    resource  Inspect RAM, VRAM and resource budgets.
+    run       Generate a single response from a required prompt.
+    chat      Start an interactive conversation.
+    queue     Inspect and manage inference requests.
+    cache     Inspect and manage the RAM cache.
+    config    Inspect, edit, persist, and validate application configuration.
+    shell     Start the interactive management shell.
+vramd> --help
+usage: vramd [-h] <command> ...
+
+betterVRAMd - Resource-aware local LLM management.
+
+options:
+  -h, --help  show this help message and exit
+
+available commands:
+  <command>
+    status    Show application and resource status.
+    version   Show betterVRAMd version.
+    model     Register and manage models.
+    resource  Inspect RAM, VRAM and resource budgets.
+    run       Generate a single response from a required prompt.
+    chat      Start an interactive conversation.
+    queue     Inspect and manage inference requests.
+    cache     Inspect and manage the RAM cache.
+    config    Inspect, edit, persist, and validate application configuration.
+    shell     Start the interactive management shell.
+vramd> model
+default     info        inspect     list        load        register    unload      unregister
+vramd> model
+default     info        inspect     list        load        register    unload      unregister
+vramd> model load
+--context              --gpu                  --parallel             .aider.tags.cache.v4/  docs/
+--context-size         --help                 --parallel-requests    .git/                  scripts/
+--debug                --json                 --quiet                .pytest_cache/         tests/
+--estimate             --no-color             --threads              .venv/                 vramd/
+--force                --no-debug             -h                     config/
+vramd> model load qwen --estimate
+Multiple registered models match 'qwen':
+  1. Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M
+  2. qwen2.5-coder-3b-instruct-q4_k_m
+  0. Cancel
+Select model [1-2, 0 to cancel]: Interrupted.
+Command exited with status 130
+vramd> model load qwen --estimate
+Multiple registered models match 'qwen':
+  1. Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M
+  2. qwen2.5-coder-3b-instruct-q4_k_m
+  0. Cancel
+Select model [1-2, 0 to cancel]: 1
+^CInterrupted.
+Command exited with status 130
+vramd> model load qwen --estimate
+Multiple registered models match 'qwen':
+  1. Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M
+  2. qwen2.5-coder-3b-instruct-q4_k_m
+  0. Cancel
+Select model [1-2, 0 to cancel]: 1
+^CInterrupted.
+Command exited with status 130
+vramd> exit
+hramos@HRamosPC:~/projects/betterVRAMd$ ps aux | grep *vramd*
+hramos      1918  0.0  0.0   4132  2360 pts/0    S+   07:18   0:00 grep --color=auto vramd
+hramos@HRamosPC:~/projects/betterVRAMd$ ps aux
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root           1  0.0  0.1  24136 15444 ?        Ss   06:52   0:00 /sbin/init
+root           2  0.0  0.0   3820  2652 hvc0     Sl+  06:52   0:00 /init
+root           3  0.0  0.0   3680  2220 hvc0     S+   06:52   0:00 init-watcher
+root           8  0.0  0.0   3820  2292 hvc0     Sl+  06:53   0:00 plan9 --control-socket 7 --log-level 4 --server-fd 8
+root          60  0.0  0.1  50692 19728 ?        S<s  06:53   0:00 /usr/lib/systemd/systemd-journald
+systemd+     110  0.0  0.1  22308 14524 ?        Ss   06:53   0:00 /usr/lib/systemd/systemd-resolved
+root         121  0.0  0.1  35180 12252 ?        Ss   06:53   0:00 /usr/lib/systemd/systemd-udevd
+root         204  0.0  0.0   2888  2012 ?        Ss   06:53   0:00 /bin/sh /usr/lib/systemd/scripts/chronyd-starter.sh -
+root         205  0.0  0.0   4472  3124 ?        Ss   06:53   0:00 /usr/sbin/cron -f -P
+message+     206  0.0  0.0   8828  5444 ?        Ss   06:53   0:00 @dbus-daemon --system --address=systemd: --nofork --n
+root         214  0.0  0.2  44120 29812 ?        Ss   06:53   0:00 /usr/bin/python3 /usr/bin/networkd-dispatcher --run-s
+root         216  0.0  0.0  18592  9592 ?        Ss   06:53   0:00 /usr/lib/systemd/systemd-logind
+syslog       240  0.0  0.0 220552  5884 ?        Ssl  06:53   0:00 /usr/sbin/rsyslogd -n -iNONE
+root         242  0.0  0.0   5492  2824 tty1     Ss+  06:53   0:00 /usr/sbin/agetty --noreset --noclear --issue-file=/et
+root         259  0.0  0.3 123492 32632 ?        Ssl  06:53   0:00 /usr/bin/python3 /usr/share/unattended-upgrades/unatt
+_chrony      283  0.0  0.0  20532  7860 ?        S    06:53   0:00 /usr/sbin/chronyd -n -F 1 -x
+_chrony      346  0.0  0.0  12096  2444 ?        S    06:53   0:00 /usr/sbin/chronyd -n -F 1 -x
+root         403  0.0  0.0   3836  1496 ?        Ss   06:53   0:00 /init
+root         404  0.0  0.0   3904  1360 ?        S    06:53   0:00 /init
+hramos       405  0.0  0.0   6500  5916 pts/0    Ss   06:53   0:00 -bash
+root         406  0.0  0.0   8644  5640 ?        Ss   06:53   0:00 login -- hramos
+hramos       495  0.0  0.1  22404 13676 ?        Ss   06:53   0:00 /usr/lib/systemd/systemd --user
+hramos       497  0.0  0.0  22948  4084 ?        S    06:53   0:00 (sd-pam)
+hramos       543  0.0  0.0   6268  5584 pts/1    Ss+  06:53   0:00 -bash
+root        1864  0.0  0.0   3836  1504 ?        Ss   07:15   0:00 /init
+root        1865  0.0  0.0   3904  1368 ?        S    07:15   0:00 /init
+hramos      1866  0.0  0.0   6372  5676 pts/2    Ss+  07:15   0:00 -bash
+hramos      1926  0.0  0.0   7216  4420 pts/0    R+   07:18   0:00 ps aux
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+printf 'version\nexit\n' | .venv/bin/python -m vramd shell
+.venv/bin/python -m vramd version --no-color
+TERM=dumb .venv/bin/python -m vramd version
+.venv/bin/python -m vramd model list --json | .venv/bin/python -c 'import json,sys; json.load(sys.stdin); print("valid JSON")'
+0.1.0
+0.1.0
+0.1.0
+2026-12-09 07:19:19 INFO vramd.core.manager: betterVRAMd manager started
+2026-12-09 07:19:19 INFO vramd.core.manager: betterVRAMd manager stopped
+valid JSON
+hramos@HRamosPC:~/projects/betterVRAMd$
+~~~
+
 If a command rejects an option because it is not supported by that leaf command, record the exact response rather than silently dropping the check.
 
 **Pass:** real Tab completion and Up-arrow history work; history permissions are correct; shell commands and prefix/help syntax behave as documented; redirected/JSON output is clean; exit is orderly.
