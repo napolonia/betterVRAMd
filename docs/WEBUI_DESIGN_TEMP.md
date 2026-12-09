@@ -628,6 +628,13 @@ The source audit against this specification found no additional unimplemented re
 - **Terminal streaming and safe log reading:** the current API has no terminal stream or bounded log-list/tail endpoints. The System destinations explain this limitation and do not expose shell or arbitrary filesystem access.
 
 The remaining items in Section 12 concerning streaming/SSE completion, cancellation and regeneration, pending-state, Library attachment, telemetry-unavailable recovery, keyboard/focus/accessibility, and responsive layout are **browser acceptance tasks**, not claims of verified completion. They remain for the user's local review. No local browser, build, or test validation has been performed by the assistant.
+### Slice 18 — Simplify Advanced Settings and composer Library picker
+
+- Removed the redundant disclosure toggle inside Settings → Advanced configuration; the category now displays its content immediately.
+- Narrowed the Advanced inventory to specialist Application, Paths and storage, Worker lifecycle, Scheduler and queue, Model registry, and Logging fields. Everyday GPU, memory, inference and API settings remain in their dedicated categories; internal fields are not repeated.
+- Moved the Chat composer Library picker above its trigger, matching the existing Tools popover so the chat panel's anchored overflow does not clip the menu below the composer.
+- No local tests, builds, or browser acceptance checks were run; these remain for user validation.
+
 ### Slice 17 — Keep Advanced selection usable and make preflight match load settings
 
 Following local review, three Manage/Estimate refinements were implemented:
