@@ -56,6 +56,10 @@ Backend work now in progress:
 - Assistant outcomes are inserted after their originating user prompt, preserving transcript order when several prompts from one conversation are queued before earlier responses finish.
 - A focused API regression test covers scheduler-backed SSE streaming and confirms the direct `manager.run()` path is not used for that execution mode. It now also checks that staged image files remain available while queued work executes and are cleaned up afterward.
 - The WebUI now uses SSE for image chats when the browser supports streaming, allowing those requests to enter the scheduler-backed route rather than the non-streaming direct path.
+- A queued request now carries the client message IDs for the context selected by the WebUI. When the scheduler claims that request, the API rebuilds its persistent conversation context from the database, so completed answers from earlier queued turns are included even if they were not available when the later prompt was submitted. Earlier turns that are still pending are not treated as completed context.
+- Durable image attachments and saved Library document snapshots are resolved again when the queued request is prepared. Explicit system/developer messages from API clients are retained.
+- `VRAMDManager.execute_next()` now has a preparation callback that runs after a request is claimed and before model setup. Preparation failures are recorded as request failures in the preparing phase rather than silently executing a stale prompt.
+- Focused tests were added for ordered context selection, skipping unanswered earlier turns, and refreshing a queued request from persisted conversation data.
 
 This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and request-specific UI state before this issue can be accepted. Non-streaming API chat requests also remain a separate synchronous compatibility path; the WebUI should use the streaming route.
 
