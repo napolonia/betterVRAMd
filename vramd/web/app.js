@@ -884,8 +884,7 @@
       Array.isArray(message.content)
       && message.content.some((part) => part?.type === "image_url")
     );
-    const canStream = !hasImages
-      && typeof ReadableStream !== "undefined"
+    const canStream = typeof ReadableStream !== "undefined"
       && typeof AbortController !== "undefined"
       && typeof window.betterVRAMdConsumeSSE === "function";
     if (!canStream) {
