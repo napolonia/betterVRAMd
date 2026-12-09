@@ -1370,6 +1370,107 @@ grep -E 'GGML_CUDA_NO_POOL_VMM|GGML_CUDA_NO_VMM|CMAKE_CUDA_ARCHITECTURES|CMAKE_B
 ctest --test-dir build-cuda --output-on-failure -R 'test-cuda-vmm$|test-cuda-vmm-fault$|test-model-vmm-transaction$'
 ~~~
 
+**Ran Output:**
+
+~~~bash
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+
+# Inspect before pulling. The known local config edit is intentional.
+git status --short --branch
+git diff -- config/default.toml
+git rev-parse HEAD
+git log -1 --oneline
+
+# Fast-forward only. Do not reset or discard local changes.
+git pull --ff-only origin vmm-sleep-wake
+
+git status --short --branch
+git rev-parse HEAD
+git log -1 --oneline
+.venv/bin/python --version
+node --version
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+diff --git a/config/default.toml b/config/default.toml
+index bfd8f88..386365a 100644
+--- a/config/default.toml
++++ b/config/default.toml
+@@ -41,14 +41,14 @@ enabled = true
+ device_index = 0
+
+ # Conservative initial budget for GTX 1050 (4 GB)
+-max_vram_mb = 1800
++max_vram_mb = 4000
+
+ monitor_interval_seconds = 1
+ verify_memory_release = true
+
+ # Future automatic budgeting
+-automatic_budget = true
+-minimum_free_vram_mb = 512
++automatic_budget = false
++minimum_free_vram_mb = 0
+
+ # ============================================================
+ # SYSTEM MEMORY
+@@ -129,7 +129,7 @@ supported_formats = ["gguf"]
+ # ============================================================
+
+ [api]
+-enabled = false
++enabled = true
+ host = "127.0.0.1"
+ port = 8765
+ authentication = false
+90594aee52652976ae809fc7685ae41ba5d3f9e2
+90594ae (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: clarify WSL GPU telemetry query behavior
+remote: Enumerating objects: 7, done.
+remote: Counting objects: 100% (7/7), done.
+remote: Compressing objects: 100% (4/4), done.
+remote: Total 4 (delta 3), reused 0 (delta 0), pack-reused 0 (from 0)
+Unpacking objects: 100% (4/4), 1.16 KiB | 13.00 KiB/s, done.
+From https://github.com/napolonia/betterVRAMd
+ * branch            vmm-sleep-wake -> FETCH_HEAD
+   90594ae..4d3f06d  vmm-sleep-wake -> origin/vmm-sleep-wake
+Updating 90594ae..4d3f06d
+Fast-forward
+ docs/COMMANDER_VALIDATION_RUNBOOK.md | 72 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 72 insertions(+)
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+4d3f06dd85742d8fd996756588c0d7a5ec027446
+4d3f06d (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) Update COMMANDER_VALIDATION_RUNBOOK.md
+Python 3.14.4
+v22.22.1
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/llama.cpp
+
+git status --short --branch
+git rev-parse HEAD
+grep -E 'GGML_CUDA_NO_POOL_VMM|GGML_CUDA_NO_VMM|CMAKE_CUDA_ARCHITECTURES|CMAKE_BUILD_TYPE' build-cuda/CMakeCache.txt
+
+ctest --test-dir build-cuda --output-on-failure -R 'test-cuda-vmm$|test-cuda-vmm-fault$|test-model-vmm-transaction$'
+## bettervramd-vmm...fork/bettervramd-vmm
+ec3cab9ef7902a0f9dea320bcfec418ba2d317a7
+CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_CUDA_ARCHITECTURES:UNINITIALIZED=61
+GGML_CUDA_NO_POOL_VMM:BOOL=ON
+GGML_CUDA_NO_VMM:BOOL=OFF
+Test project /home/hramos/llama.cpp/build-cuda
+    Start 73: test-model-vmm-transaction
+1/3 Test #73: test-model-vmm-transaction .......   Passed    0.01 sec
+    Start 74: test-cuda-vmm
+2/3 Test #74: test-cuda-vmm ....................   Passed    4.12 sec
+    Start 75: test-cuda-vmm-fault
+3/3 Test #75: test-cuda-vmm-fault ..............   Passed    0.27 sec
+
+100% tests passed, 0 tests failed out of 3
+
+Label Time Summary:
+behavior    =   4.41 sec*proc (3 tests)
+
+Total Test time (real) =   4.68 sec
+~~~
+
 **Expected build configuration:** `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`. If the cache differs, do not rebuild or change flags in this session; record BLOCKED and stop.
 
 **Pass for existing regression group:** all three named CTest tests pass. This is not sufficient to claim ordinary temporary allocations use the legacy CUDA pool.
