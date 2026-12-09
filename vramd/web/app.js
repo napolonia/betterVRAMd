@@ -199,18 +199,18 @@
   function activateView(viewName, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
     const selectedAnchor = selected === "models"
-      ? (anchor === "model-registry" ? "model-registry" : "model-operations")
+      ? (anchor === "model-load" ? "model-load" : "model-registry")
       : anchor;
     activeViewAnchor = selectedAnchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== selected;
     });
     if (selected === "models") {
-      const registrySelected = selectedAnchor === "model-registry";
-      byId("model-operations").hidden = registrySelected;
-      byId("model-registry-view").hidden = !registrySelected;
-      byId("models-page-eyebrow").textContent = registrySelected ? "REGISTERED MODELS" : "MODEL OPERATIONS";
-      byId("models-page-title").textContent = registrySelected ? "Model Registry" : "Model Operations";
+      const loadSelected = selectedAnchor === "model-load";
+      byId("model-registry-view").hidden = loadSelected;
+      byId("model-load-view").hidden = !loadSelected;
+      byId("models-page-eyebrow").textContent = loadSelected ? "MODEL LIFECYCLE" : "REGISTERED MODELS";
+      byId("models-page-title").textContent = loadSelected ? "Load" : "Model Registry";
     }
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
@@ -1071,9 +1071,10 @@
 
   function renderModels(models, status = {}) {
     const body = byId("models-body");
+    const loadBody = byId("models-load-body");
     const picker = byId("chat-model");
     const advancedState = new Map();
-    body.querySelectorAll("tr").forEach((row) => {
+    loadBody.querySelectorAll("tr").forEach((row) => {
       const name = row.cells[0]?.querySelector("span")?.textContent;
       const details = row.querySelector(".model-load-advanced");
       if (!name || !details) return;
@@ -1086,6 +1087,7 @@
       });
     });
     body.replaceChildren();
+    loadBody.replaceChildren();
     modelCapabilitiesByName = new Map(models.map((model) => [
       model.name,
       model.chat_capabilities && typeof model.chat_capabilities === "object"
@@ -1097,11 +1099,13 @@
       ""
     ));
     if (!models.length) {
-      const row = body.insertRow();
-      const cell = row.insertCell();
-      cell.colSpan = 6;
-      cell.className = "empty";
-      cell.textContent = "No models registered yet.";
+      for (const target of [body, loadBody]) {
+        const row = target.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 6;
+        cell.className = "empty";
+        cell.textContent = "No models registered yet.";
+      }
       updateThinkingControl();
       return;
     }
@@ -1252,8 +1256,6 @@
         parallelInput.value = previousAdvanced.parallelRequests;
         gpuRatioLabel.hidden = gpuPolicy.value !== "ratio";
       }
-      actions.appendChild(loadAdvanced);
-
       if (active || model.worker_retained || model.cached || state === "cleanup_required") {
         actions.appendChild(actionButton("Unload model", "unload", name));
       }
@@ -1276,9 +1278,20 @@
         : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
       actions.appendChild(actionButton("Remove", "remove", name, "danger"));
+
+      // The Registry keeps administrative actions; the Load view keeps only
+      // lifecycle actions and per-load options.
+      const loadRow = row.cloneNode(true);
+      const registryActions = row.querySelector(".actions");
+      registryActions.querySelectorAll('button[data-action="load"], button[data-action="unload"], .model-load-advanced')
+        .forEach((control) => control.remove());
+      const loadActions = loadRow.querySelector(".actions");
+      loadActions.querySelectorAll('button[data-action="default"], button[data-action="inspect"], button[data-action="estimate"], button[data-action="projector"], button[data-action="remove"]')
+        .forEach((control) => control.remove());
       if (modelActionInProgress) {
-        for (const control of actions.querySelectorAll("button")) control.disabled = true;
+        for (const control of [...registryActions.querySelectorAll("button"), ...loadActions.querySelectorAll("button")]) control.disabled = true;
       }
+      loadBody.appendChild(loadRow);
     }
     if (models.some((item) => item.name === previous)) picker.value = previous;
     updateThinkingControl(models);
@@ -4067,7 +4080,16 @@
     } catch (error) { notice(error); }
   });
 
-  byId("models-body").addEventListener("click", async (event) => {
+  byId("view-models").addEventListener("change", (event) => {
+    const policy = event.target.closest("[data-load-gpu-policy]");
+    if (!policy) return;
+    const fields = policy.closest(".model-load-advanced-fields");
+    const ratioLabel = Array.from(fields?.querySelectorAll("label") || [])
+      .find((label) => label.querySelector("[data-load-gpu-ratio]"));
+    if (ratioLabel) ratioLabel.hidden = policy.value !== "ratio";
+  });
+
+  byId("view-models").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     if (branchCreationInProgress) {
@@ -4079,7 +4101,7 @@
     const changesModelState = ["load", "unload", "remove", "projector"].includes(action);
     if (changesModelState) modelStateChangeInProgress = true;
     modelActionInProgress = true;
-    for (const control of byId("models-body").querySelectorAll("button[data-action]")) {
+    for (const control of byId("view-models").querySelectorAll("button[data-action]")) {
       control.disabled = true;
     }
     let successMessage = "";
