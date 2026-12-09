@@ -1504,6 +1504,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         topbar_refresh = script.split("async function refreshTopbar()", 1)[1].split("async function refresh(", 1)[0]
         assert 'api("/v1/status")' in topbar_refresh
         assert 'api("/v1/queue")' in topbar_refresh
+        assert "refreshInProgress" not in topbar_refresh.split("try {", 1)[0]
         assert 'const scheduler = latestQueue || status.scheduler || {};' in script
         assert 'void refreshTopbar();' in script
         assert 'byId("models-load-body").querySelectorAll("button[data-action]")' in script
