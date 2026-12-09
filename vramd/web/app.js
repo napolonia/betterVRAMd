@@ -2863,7 +2863,7 @@
     byId("history-count").textContent = query
       ? filtered.length + " matching · " + conversationRows.length + " loaded"
       : conversationRows.length + (conversationHistoryHasMore ? "+" : "") + " conversations loaded";
-    byId("history-load-more").hidden = !conversationHistoryHasMore || Boolean(query);
+    byId("history-load-more").hidden = !conversationHistoryHasMore;
     if (!filtered.length) {
       addText(area, "p", conversationRows.length
         ? "No conversations match that search." : "No saved conversations yet.", "sidebar-empty");
