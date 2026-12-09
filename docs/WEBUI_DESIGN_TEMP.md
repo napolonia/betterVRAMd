@@ -401,3 +401,99 @@ Before implementation:
 Files changed: `vramd/web/index.html`, `vramd/web/app.js`, `vramd/web/style.css`, `docs/WEBUI_DESIGN_TEMP.md`.
 
 No tests, builds, or browser acceptance have been run. The user will perform visual and interaction validation locally.
+
+
+### Slice 9 — Follow-up usability and visual refinement findings
+
+**Reported by the user on 2026-12-09; consolidated for design correction. Not yet implemented or visually accepted.**
+
+The following items were observed during the user's review of the current redesign. They are requirements/findings to address in the next refinement pass. They do not authorize unrelated backend changes. Preserve existing API and lifecycle behavior unless a specific supported change is identified.
+
+#### 9.1 Recent chats: delete affordance
+
+- Replace the **X** used to delete a conversation in the Recent chats list with a recognizable **trash/delete icon**.
+- The current X reads as “close” or “dismiss”, not “delete”. The icon must communicate the destructive action clearly.
+- Keep the action's accessible name/tooltip explicit (for example, “Delete conversation”) and retain any existing confirmation behavior.
+
+#### 9.2 Chat transcript: message alignment and visual identity
+
+- Give the user's messages and the assistant's messages distinct, deliberate placement in the transcript.
+- The user's message should be visually slotted/aligned to the **right**; the assistant's response should be visually slotted/aligned to the **left**.
+- Do not rely on a chat-bubble icon plus nearby text as the primary distinction. The transcript layout itself should communicate who is speaking through alignment, message grouping, spacing, and restrained styling.
+- Keep the result readable for long messages, Markdown, code blocks, tables, and narrow viewports. Avoid making message content feel cramped or excessively wide.
+
+#### 9.3 Copy individual code blocks
+
+- When an assistant response contains code, provide a copy action on each individual code block.
+- Copying a code block must copy only that block's code content, not the surrounding assistant message, explanation, or other code blocks.
+- Retain the existing whole-message copy action as a separate action if it remains useful. The two actions must be visually and accessibly distinguishable.
+- This is a UI enhancement subject to the actual Markdown rendering structure. Do not claim support for code-block copying until it works for all supported code languages and multi-block responses.
+
+#### 9.4 Keep the composer visible while the transcript scrolls
+
+- The Chat prompt/composer must remain visible and anchored at the bottom of the Chat workspace while the assistant generates long responses.
+- The transcript should be the independently scrollable region. New streamed content must not push the composer below the viewport or require the user to scroll to the bottom just to reach the prompt.
+- Preserve enough bottom spacing so the last message is not hidden behind the composer.
+- Check desktop and narrow viewport layouts, including the behavior when the on-screen keyboard is present where applicable.
+
+#### 9.5 Separate the active conversation from Recent chats
+
+- The conversation currently being used should have its own clearly visible entry/identity above the **Recent chats** submenu/group.
+- The active conversation should not also appear as a duplicate entry inside Recent chats.
+- Recent chats should contain previous/recent conversations, not the currently active one.
+- When **New Chat** creates a conversation, it becomes the active conversation in the dedicated current-chat position. It should not be inserted into Recent chats while it is still the active chat.
+- Because the current conversation is already directly accessible, it does not need its own submenu. Keep Recent chats as the collapsible group for switching to other conversations.
+- Preserve History as the full searchable archive.
+
+#### 9.6 In-app Back navigation and mouse back button
+
+- The browser/mouse Back action should navigate within the WebUI's own navigation flow when the user has moved from History to an individual conversation.
+- Expected example: open **History** → select a conversation → press the mouse Back button → return to **History**, rather than navigating away from the WebUI or changing the browser tab's external page.
+- Implement this using coherent in-app navigation/history state, not by globally disabling the browser's Back behavior.
+- Back/Forward buttons, keyboard navigation, and ordinary browser navigation must remain predictable. Direct page refresh and opening a conversation URL (if supported) must not break.
+- Confirm the existing routing/state model before implementation; do not assume a routing framework or invent URL behavior.
+
+#### 9.7 Models submenu: preserve expanded state and improve Refresh placement
+
+- In **Models → Load**, using **Refresh** currently causes the **Advanced** disclosure/toggle to collapse/reset.
+- Refreshing model data must not reset unrelated user interface state. Preserve the Advanced expanded/collapsed state across refresh.
+- Revisit the Refresh button's placement. Its current position between other controls feels visually awkward; group it with the page-level refresh/status actions using consistent spacing and hierarchy.
+- Refresh should update data, not rebuild the page in a way that discards the user's current interaction state.
+
+#### 9.8 Rename the Models → Load destination
+
+- The **Load** label does not accurately describe the destination because that page offers more than loading alone.
+- Choose a label that reflects the full set of operations and information actually present on the page. A candidate such as **Model Operations** may be considered, but is not final until the page's actual scope and navigation labels are reconciled.
+- Keep the distinction between the model Registry and the operational/lifecycle workspace clear. Do not rename backend commands or change model lifecycle semantics as part of this UI label correction.
+
+#### 9.9 Models submenu destinations must be distinct
+
+- The Models submenu entries currently appear to display the same content rather than separate destinations.
+- **Registry** and the operational page (currently labelled **Load**) must each open their own clearly differentiated view, with a matching active submenu state and page heading.
+- Reuse existing supported views and API operations. If the current implementation routes both entries to one shared view, correct the view selection rather than fabricating a new backend feature.
+- Verify that direct submenu clicks, navigation after refresh, and navigation back/forward all retain the correct destination.
+
+#### 9.10 Preserve operation feedback long enough to read
+
+- On the Models → Load/operations page, after the user invokes **Unload**, a status message appeared but automatic refresh removed it before it could be read.
+- Operation feedback must remain visible long enough to be read and must not be immediately erased by a background polling/refresh cycle.
+- Separate transient operation results/notifications from the periodically refreshed model data. A data refresh must not overwrite a recent success or error message.
+- Prefer a stable status area with clear success/error wording. If the message is dismissible, keep it until dismissed or until a reasonable, user-visible timeout; do not let routine polling control its lifetime.
+- Apply the same principle to other model operations that produce user feedback.
+
+#### Refinement acceptance checklist
+
+The next browser review should explicitly check:
+
+1. Delete uses a trash icon and clearly communicates deletion.
+2. User messages align right and assistant messages align left, with long-form content remaining readable.
+3. Each code block has an independent copy action that copies only that block.
+4. The composer remains visible while long responses stream; only the transcript scrolls.
+5. The active conversation is shown separately; Recent chats excludes it.
+6. Mouse Back returns from an opened History conversation to History within the WebUI.
+7. Models → Load/operations keeps Advanced expanded state and has a coherent Refresh placement.
+8. The operational destination has a name that accurately reflects its scope.
+9. Models → Registry and the operational destination open distinct views.
+10. Unload and other operation feedback is not erased by automatic refresh.
+
+These are visual and interaction acceptance items for the user's local browser review. The user will perform that testing; do not run local browser tests, builds, or commands on the user's PC unless separately requested.
