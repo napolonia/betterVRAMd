@@ -831,7 +831,9 @@ class BetterVRAMdAPI:
                 )
 
             def log_message(self, fmt: str, *args: Any) -> None:
-                logger.info("API %s - %s", self.address_string(), fmt % args)
+                # Routine HTTP access records are diagnostic detail, not
+                # normal application output. Keep them available at DEBUG.
+                logger.debug("API %s - %s", self.address_string(), fmt % args)
 
             def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
                 self.send_response(status)
