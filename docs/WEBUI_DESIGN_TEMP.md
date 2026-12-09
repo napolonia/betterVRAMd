@@ -322,3 +322,15 @@ Before implementation:
 
 **Temporary design reference:** `docs/WEBUI_DESIGN_TEMP.md`  
 **Related active plan:** `docs/ROADMAP.md`, Priority 1 (WebUI acceptance) and Priority 6 (Tools/Plugins design).
+
+
+### Slice 3 — Contextual Monitoring drawer
+
+**Source implemented, validation pending.**
+- The top-bar Monitor action opens a right-side drawer without navigating away from Chat.
+- The drawer summarizes live RAM/VRAM telemetry, scheduler counts, worker state, active model, and request activity from the same refresh data used by the full Monitoring workspace.
+- Added explicit refresh, close, View all requests, and Full monitoring actions.
+- The Queue and Monitoring drawers are mutually exclusive; Escape and backdrop close the active drawer, and focus returns to the invoking control.
+- The full Monitoring workspace remains available through sidebar navigation.
+
+No automated tests, browser tests, or visual acceptance have been run for this slice.
