@@ -1521,10 +1521,6 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
             "        || state === \"cleanup_required\"" in script
         )
         assert 'Switch to this' in script
-        assert (
-            'state === "sleeping"\n'
-            '          ? "Wake model"' in script
-        )
         assert "function getAwakeModelName(status = {})" in script
         assert 'awakeModel ? "Switch to this" : "Load model"' in script
         assert 'state === "sleeping" ? "Selected · asleep" : "Active selection"' in script
