@@ -578,3 +578,9 @@ The shared runtime configuration form is now shown only for Resources & VRAM and
 - Inspect/Estimate detail output now appears in Manage, where those actions are available.
 
 No backend behavior or API endpoints were changed. No tests, builds, or browser checks were run.
+
+### Slice 13 — Single Registry list with inline removal
+
+Following the user's visual review, the Registry workspace now uses only the discovered-model list. Registered models in that list show an enabled **Remove** action instead of a disabled **Registered** button. Unregistered models continue to show **Register** (or the existing manual-projector choice when needed). The separate registered-model table has been removed from Registry; the operational model table remains only in Manage. The device-wide VRAM telemetry note is retained beneath the Manage table.
+
+Removal continues through the existing model unregister action, including its confirmation and status feedback. No API or backend behavior changed. No tests, builds, or browser checks were run; the user will validate locally.
