@@ -547,3 +547,17 @@ No backend endpoints or lifecycle semantics were changed. No tests, builds, or b
 
 The user will perform browser visual and interaction review. No tests, builds, or browser checks were run.
 
+
+
+### Slice 11 — Review corrections and System inspection destinations
+
+**Source updated on `vmm-sleep-wake`; visual and interaction acceptance pending.**
+
+- The top-bar Monitor button now opens the contextual drawer over the current workspace and no longer forces navigation back to Chat. Explicit drawer actions still navigate when the user asks for the full Monitoring workspace or Requests.
+- CPU cards in the compact drawer and full Monitoring workspace use a blue/white treatment consistent with resource telemetry styling.
+- Monitoring submenu destinations are now separate in-page views: CPU / GPU, Scheduler, Workers, and Requests. The request list is separated from the Scheduler panel.
+- Settings' System memory controls are explicitly grouped into Resources & VRAM, so they no longer remain visible when another category is selected. Other settings controls remain mapped to their actual API/configuration scope.
+- Navigation group icons now receive the same green hover, focus, expanded, and active-submenu feedback as ordinary navigation icons.
+- Added a System navigation group with Terminal and Log files destinations. These are clearly marked as unavailable: console output currently goes to process stdout, rotating file logging already exists, but there are no HTTP endpoints for browser terminal streaming or safe log reading. No shell execution or arbitrary filesystem access was introduced.
+
+No backend endpoints were added. No tests, builds, or browser checks were run.
