@@ -259,15 +259,20 @@
     });
     document.querySelectorAll("[data-settings-anchor]").forEach((button) => {
       button.addEventListener("click", () => {
-        const target = byId(button.dataset.settingsAnchor);
-        target?.scrollIntoView({behavior: "smooth", block: "start"});
+        const selectedId = button.dataset.settingsAnchor;
         document.querySelectorAll("[data-settings-anchor]").forEach((item) => {
           const active = item === button;
           item.classList.toggle("is-active", active);
           if (active) item.setAttribute("aria-current", "location");
           else item.removeAttribute("aria-current");
         });
+        document.querySelectorAll(".settings-modal-content > [data-settings-panel]").forEach((panel) => {
+          panel.hidden = panel.dataset.settingsPanel !== selectedId;
+        });
       });
+    });
+    document.querySelectorAll("[data-chat-config-tab]").forEach((button) => {
+      button.addEventListener("click", () => selectChatConfigTab(button.dataset.chatConfigTab, true));
     });
     byId("chat-config-open").addEventListener("click", openChatConfigDrawer);
     byId("chat-config-close").addEventListener("click", closeChatConfigDrawer);
@@ -1434,6 +1439,20 @@
     settingsReturnFocus = null;
     if (returnTarget?.isConnected && typeof returnTarget.focus === "function") returnTarget.focus();
     else byId("settings-open").focus();
+  }
+
+  function selectChatConfigTab(name, moveFocus = false) {
+    const selected = ["chat", "model", "tools", "advanced"].includes(name) ? name : "chat";
+    document.querySelectorAll("[data-chat-config-tab]").forEach((button) => {
+      const active = button.dataset.chatConfigTab === selected;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", String(active));
+      button.tabIndex = active ? 0 : -1;
+      if (active && moveFocus) button.focus();
+    });
+    document.querySelectorAll("[data-chat-config-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.chatConfigPanel !== selected;
+    });
   }
 
   function openChatConfigDrawer() {
@@ -2882,7 +2901,38 @@
     return date.getFullYear() === now.getFullYear() ? "Earlier this year" : String(date.getFullYear());
   }
 
+  function renderSidebarRecentChats() {
+    const area = byId("sidebar-recent-chats");
+    if (!area) return;
+    area.replaceChildren();
+    const recent = [...conversationRows]
+      .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0))
+      .slice(0, 5);
+    byId("sidebar-recent-count").textContent = String(recent.length);
+    if (!recent.length) {
+      addText(area, "p", conversationHistoryLoaded ? "No recent conversations" : "Loading…", "sidebar-empty");
+      return;
+    }
+    for (const conversation of recent) {
+      const row = addText(area, "div", "", "sidebar-recent-row");
+      const open = addText(row, "button", conversation.title || "New chat", "sidebar-recent-item");
+      open.type = "button";
+      open.dataset.loadConversation = conversation.id;
+      open.title = conversation.title || "New chat";
+      if (conversation.id === activeConversationId) {
+        open.classList.add("is-active");
+        open.setAttribute("aria-current", "page");
+      }
+      const remove = addText(row, "button", "×", "sidebar-recent-delete");
+      remove.type = "button";
+      remove.dataset.deleteRecentConversation = conversation.id;
+      remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
+      remove.title = "Delete conversation";
+    }
+  }
+
   function renderConversationHistory() {
+    renderSidebarRecentChats();
     const area = byId("conversation-history");
     area.replaceChildren();
     const query = historySearchQuery.trim().toLocaleLowerCase();
@@ -3201,6 +3251,34 @@
       console.debug("Could not refresh saved message actions:", error);
     }
   }
+
+  byId("sidebar-recent-chats").addEventListener("click", async (event) => {
+    const open = event.target.closest("button[data-load-conversation]");
+    const remove = event.target.closest("button[data-delete-recent-conversation]");
+    try {
+      if (open) {
+        await loadSavedConversation(open.dataset.loadConversation);
+      } else if (remove) {
+        if (branchCreationInProgress) {
+          notice("Wait for the conversation branch operation to finish before deleting a conversation.");
+          return;
+        }
+        const conversation = conversationRows.find((item) => item.id === remove.dataset.deleteRecentConversation);
+        if (!conversation) return;
+        if (activeConversationId === conversation.id
+          && (editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)) {
+          notice("Finish or cancel the current operation before deleting this conversation.");
+          return;
+        }
+        if (!window.confirm("Delete this conversation and its saved image attachments?")) return;
+        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {method: "DELETE"});
+        if (activeConversationId === conversation.id) resetCurrentChat();
+        await refreshConversationHistory();
+      }
+    } catch (error) {
+      notice(error);
+    }
+  });
 
   byId("conversation-history").addEventListener("click", async (event) => {
     if (branchCreationInProgress) {
@@ -4195,7 +4273,6 @@
     resizeChatInput();
     const sendButton = byId("send-button");
     const modelPicker = byId("chat-model");
-    const clearButton = byId("clear-chat");
     const cancelButton = byId("chat-cancel");
     const imageInput = byId("chat-image-input");
     const fileInput = byId("chat-file-input");
@@ -4204,7 +4281,6 @@
     sendButton.textContent = "Working…";
     input.disabled = true;
     modelPicker.disabled = true;
-    clearButton.disabled = true;
     imageInput.disabled = true;
     fileInput.disabled = true;
     byId("chat-library-select").disabled = true;
@@ -4530,7 +4606,6 @@
     return true;
   }
 
-  byId("clear-chat").addEventListener("click", () => resetCurrentChat());
   byId("new-chat").addEventListener("click", () => {
     if (!resetCurrentChat()) return;
     activateView("chat");
