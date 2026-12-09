@@ -941,6 +941,17 @@
     byId("connection-label").textContent = label;
   }
 
+  function getAwakeModelName(status = {}) {
+    const workers = status.workers && typeof status.workers === "object"
+      ? Object.entries(status.workers) : [];
+    const awake = workers.find(([, worker]) => worker.running && !worker.sleeping);
+    if (awake) return awake[0];
+    // Older/compatibility status payloads may not expose the per-model pool.
+    if (!workers.length && status.active_model && status.worker_running
+      && status.model_state !== "sleeping") return status.active_model;
+    return null;
+  }
+
   function renderStatus(status) {
     const managerError = byId("manager-error");
     if (status.last_error) {
@@ -1014,8 +1025,8 @@
     const sleepingWorkers = workerRows.filter((worker) => worker.running && worker.sleeping).length;
     const awakeWorkers = awakeEntries.length;
     const retainedCount = number(status.retained_models ?? workerRows.length);
-    byId("active-model").textContent = status.active_model
-      || awakeEntries[0]?.[0]
+    const awakeModel = getAwakeModelName(status);
+    byId("active-model").textContent = awakeModel
       || (sleepingWorkers ? "No model awake" : "None");
     const lifecycleLabel = status.worker_tracked && !status.worker_running
       ? "Cleanup required · worker process retained"
@@ -1362,9 +1373,10 @@
       model.chat_capabilities && typeof model.chat_capabilities === "object"
         ? model.chat_capabilities : null,
     ]));
+    const awakeModel = getAwakeModelName(status);
     const previous = picker.value;
     picker.replaceChildren(new Option(
-      status.active_model ? "Use active model (" + status.active_model + ")" : "Use default model",
+      awakeModel ? "Use active model (" + awakeModel + ")" : "Use default model",
       ""
     ));
     if (!models.length) {
@@ -1439,9 +1451,9 @@
         ? "Recover"
         : state === "sleeping"
           ? "Wake model"
-          : active
+          : active && state === "running"
             ? "Loaded"
-            : (status.active_model ? "Switch to this" : "Load model");
+            : (awakeModel ? "Switch to this" : "Load model");
       const loadButton = actionButton(loadLabel, "load", name, "primary");
       loadButton.disabled = active && state === "running";
       actions.appendChild(loadButton);
@@ -4685,7 +4697,7 @@
         });
         successMessage = path ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
       } else if (action === "load") {
-        const previousName = latestStatus.active_model;
+        const previousName = getAwakeModelName(latestStatus);
         renderModelActionProgress(name, "load");
         if (previousName && previousName !== name) {
           if (!window.confirm(
