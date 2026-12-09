@@ -1493,3 +1493,37 @@ footer { max-width: 1160px; margin: 0 auto; }
 @media (max-width: 620px) {
   .tools-page-heading { align-items: flex-start; }
 }
+
+
+/* Consistent green icon feedback across every expandable navigation group. */
+.sidebar-nav-group-toggle:hover .nav-icon,
+.sidebar-nav-group-toggle:focus-visible .nav-icon,
+.sidebar-nav-group-toggle[aria-expanded="true"] .nav-icon,
+.sidebar-nav-group:has(.sidebar-nav-subitem.is-active) > .sidebar-nav-group-toggle .nav-icon {
+  color: var(--accent);
+}
+.sidebar-nav-group-toggle:hover,
+.sidebar-nav-group-toggle:focus-visible,
+.sidebar-nav-group:has(.sidebar-nav-subitem.is-active) > .sidebar-nav-group-toggle {
+  color: var(--text);
+}
+.sidebar-nav-subitem:hover,
+.sidebar-nav-subitem:focus-visible,
+.sidebar-nav-subitem.is-active { color: var(--text); }
+.sidebar-nav-subitem:hover::before,
+.sidebar-nav-subitem:focus-visible::before,
+.sidebar-nav-subitem.is-active::before { color: var(--accent); background: var(--accent); }
+
+/* CPU is deliberately blue/white in both compact and full monitoring views. */
+.monitoring-cpu-card .section-heading h2,
+.monitoring-cpu-card .resource-values strong,
+.monitoring-cpu-card > strong { color: #8fc7ff; }
+.monitoring-cpu-card small,
+.monitoring-cpu-card .eyebrow { color: #d7eaff; }
+.monitoring-cpu-card { border-color: rgba(91, 166, 235, .34) !important; }
+.monitoring-drawer-grid .monitoring-cpu-card { background: rgba(35, 91, 143, .12); }
+
+/* Distinct Monitoring destinations and future system-inspection surfaces. */
+[data-monitoring-subview][hidden] { display: none !important; }
+.system-inspection-panel { max-width: 860px; }
+.system-inspection-panel p { line-height: 1.65; }
