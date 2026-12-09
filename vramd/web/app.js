@@ -640,6 +640,8 @@
     const text = byId("model-operation-feedback-text");
     text.textContent = String(message || "");
     panel.classList.toggle("is-error", Boolean(isError));
+    panel.setAttribute("role", isError ? "alert" : "status");
+    panel.setAttribute("aria-live", isError ? "assertive" : "polite");
     panel.hidden = !text.textContent;
   }
 
