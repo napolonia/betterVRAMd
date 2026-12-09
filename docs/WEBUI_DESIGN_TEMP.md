@@ -278,6 +278,20 @@ These remain intentionally open and should be resolved before the relevant imple
 7. What History grouping, archive semantics, and large-list loading behavior should be used?
 8. Which Settings categories map to the existing configuration schema, including session Apply versus persistent Save/reset?
 
+## 14. Implementation progress
+
+### Slice 1 — Workspace shell and History
+
+**Source implemented, validation pending.** On `vmm-sleep-wake`:
+- Chat is the initial destination on a fresh page load.
+- Conversation History is a dedicated workspace; conversation entries are no longer rendered in the persistent sidebar.
+- New Chat is available both from the sidebar and from History.
+- The long technical explanation paragraph has been removed from the main Chat workspace.
+
+Files changed: `vramd/web/index.html`, `vramd/web/app.js`, `vramd/web/style.css`.
+
+No tests, builds, or browser acceptance have been run for this slice. Continue with the remaining application shell, expandable navigation, contextual drawers, and Settings modal.
+
 ## 14. Implementation discipline
 
 This document records the agreed design direction. It does not authorize implementation by itself.
