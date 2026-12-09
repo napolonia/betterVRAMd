@@ -151,7 +151,7 @@ class FakeManager:
         self.retried = request_id
         return {"request_id": 88, "model_name": "demo", "status": "queued"}
 
-    def execute_next(self, *, on_token=None, on_event=None, on_request_started=None):
+    def execute_next(self, *, on_token=None, on_event=None, on_request_started=None, prepare_request=None):
         self.executed.set()
         return None
 
@@ -2679,12 +2679,14 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
                 on_submitted(request)
             return request
 
-        def execute_next(self, *, on_token=None, on_event=None, on_request_started=None):
+        def execute_next(self, *, on_token=None, on_event=None, on_request_started=None, prepare_request=None):
             with self.pending_lock:
                 request = self.pending.pop(0) if self.pending else None
             if request is None:
                 return None
             assert Path(self.image_path).exists()
+            if callable(prepare_request):
+                prepare_request(request)
             if callable(on_request_started):
                 on_request_started(request.request_id)
             if callable(on_event):
