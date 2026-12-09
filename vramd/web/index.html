@@ -36,8 +36,6 @@
           <strong id="app-state" class="status-value">—</strong>
           <small id="app-version" class="status-detail">Waiting for API</small>
         </div>
-        <button id="app-close" class="button small danger" type="button"
-          title="Stop betterVRAMd and release its managed resources.">Close Application</button>
       </section>
       <section class="status-control-column active-mode-column" aria-label="Active mode controls">
         <div>
@@ -53,7 +51,15 @@
         <small id="queue-detail" class="status-detail">0 running · 0 queued</small>
       </div>
       <button id="queue-toggle" class="button small secondary queue-toggle" type="button"
-        aria-controls="queue-drawer" aria-expanded="false">Open Queue</button>
+        aria-controls="queue-drawer" aria-expanded="false">☷ Queue</button>
+      <div class="topbar-actions" aria-label="Application actions">
+        <button id="topbar-monitor" class="button small secondary topbar-action" type="button"
+          data-view-target="monitoring" title="Open the full Monitoring workspace">▥ Monitor</button>
+        <button id="topbar-restart" class="button small secondary topbar-action" type="button"
+          disabled title="Restart is unavailable until the application restart API is implemented.">↻ Restart</button>
+        <button id="app-close" class="button small danger topbar-action" type="button"
+          title="Stop betterVRAMd and release its managed resources.">⏻ Exit</button>
+      </div>
     </div>
   </header>
 
@@ -64,9 +70,40 @@
         <p class="sidebar-heading">Workspace</p>
         <button class="sidebar-nav-item" type="button" data-view-target="chat"><span class="nav-glyph" aria-hidden="true">◫</span> Chat</button>
         <button class="sidebar-nav-item" type="button" data-view-target="history"><span class="nav-glyph" aria-hidden="true">◷</span> History</button>
-        <button class="sidebar-nav-item" type="button" data-view-target="models"><span class="nav-glyph" aria-hidden="true">▤</span> Models</button>
-        <button class="sidebar-nav-item" type="button" data-view-target="monitoring"><span class="nav-glyph" aria-hidden="true">▥</span> Monitoring</button>
-        <button class="sidebar-nav-item" type="button" data-view-target="tools"><span class="nav-glyph" aria-hidden="true">⌘</span> Tools / Plugins</button>
+
+        <section class="sidebar-nav-group">
+          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="models-submenu">
+            <span class="nav-glyph" aria-hidden="true">▤</span><span>Models</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="sidebar-nav-submenu" id="models-submenu">
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-load-workflow">Load</button>
+          </div>
+        </section>
+
+        <section class="sidebar-nav-group">
+          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="monitoring-submenu">
+            <span class="nav-glyph" aria-hidden="true">▥</span><span>Monitoring</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="sidebar-nav-submenu" id="monitoring-submenu">
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-resources">CPU / GPU</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-scheduler">Scheduler</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-workers">Workers</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-requests">Requests</button>
+          </div>
+        </section>
+
+        <section class="sidebar-nav-group">
+          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="tools-submenu">
+            <span class="nav-glyph" aria-hidden="true">⌘</span><span>Tools / Plugins</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="sidebar-nav-submenu" id="tools-submenu">
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugin-add-form">Discover / Add</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugins-registry">Registry</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugins-list">Manage / Activate</button>
+          </div>
+        </section>
+
         <button class="sidebar-nav-item" type="button" data-view-target="library"><span class="nav-glyph" aria-hidden="true">▧</span> Library</button>
         <button class="sidebar-nav-item" type="button" data-view-target="settings"><span class="nav-glyph" aria-hidden="true">⚙</span> Settings</button>
       </nav>
@@ -197,7 +234,7 @@
           <button id="refresh-button" class="button secondary" type="button">Refresh</button>
         </div>
       </div>
-      <section class="model-discovery panel-subsection">
+      <section id="model-load-workflow" class="model-discovery panel-subsection">
         <div class="section-heading">
           <div><h3>Find models</h3><p class="muted compact">Scan the configured model directory or enter another directory. Scanning never loads or registers a model.</p></div>
         </div>
@@ -218,7 +255,7 @@
           <button class="button primary" type="submit">Register model</button>
         </form>
       </details>
-      <div class="table-wrap">
+      <div id="model-registry" class="table-wrap">
         <table>
           <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
           <tbody id="models-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
@@ -238,7 +275,7 @@
       </div>
       <button id="monitoring-refresh" class="button secondary" type="button">Refresh now</button>
     </div>
-    <section class="panel monitoring-runtime-panel" aria-label="Runtime lifecycle">
+    <section id="monitoring-workers" class="panel monitoring-runtime-panel" aria-label="Runtime lifecycle">
       <div class="section-heading">
         <div><p class="eyebrow">RUNTIME LIFECYCLE</p><h2>Workers and manager</h2></div>
         <span id="monitoring-manager-state" class="pill">—</span>
@@ -258,7 +295,7 @@
       </div>
       <p id="monitoring-lifecycle-error" class="request-error compact" role="status" hidden></p>
     </section>
-    <section class="resource-grid">
+    <section id="monitoring-resources" class="resource-grid">
       <article class="panel">
         <div class="section-heading">
           <div><p class="eyebrow">SYSTEM MEMORY</p><h2>RAM</h2></div>
@@ -289,13 +326,13 @@
         <p id="vram-budget-detail" class="muted compact">VRAM budget details will appear when resource data is available.</p>
       </article>
     </section>
-      <article class="panel queue-panel">
+      <article id="monitoring-scheduler" class="panel queue-panel">
         <div class="section-heading">
           <div><p class="eyebrow">SCHEDULER</p><h2>Request queue</h2></div>
           <span id="queue-pill" class="pill">0 requests</span>
         </div>
         <div id="queue-summary" class="queue-summary"></div>
-        <div id="requests-list" class="requests-list">
+        <div id="monitoring-requests" class="requests-list">
           <p class="empty">No requests yet.</p>
         </div>
         <button id="load-older-requests" class="button secondary load-older" type="button" hidden>Load older requests</button>
@@ -414,7 +451,7 @@
     </section>
 
     <section id="view-tools" class="view-panel" data-view-panel="tools" hidden>
-      <section class="panel tools-panel">
+      <section id="plugins-registry" class="panel tools-panel">
         <div class="section-heading">
           <div><p class="eyebrow">INTEGRATION CATALOG</p><h2>Tools / Plugins</h2></div>
           <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
