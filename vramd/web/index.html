@@ -69,23 +69,31 @@
       <nav class="sidebar-nav" aria-label="Workspace">
         <p class="sidebar-heading">Workspace</p>
         <button class="sidebar-nav-item" type="button" data-view-target="chat"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5.5A1.5 1.5 0 0 1 4 18.5zM8 4v16"/></svg> Chat</button>
+        <section class="sidebar-nav-group sidebar-recent-group">
+          <button class="sidebar-nav-group-toggle sidebar-recent-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="sidebar-recent-chats">
+            <span class="sidebar-recent-label">Recent chats</span><span id="sidebar-recent-count" class="sidebar-recent-count">0</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats">
+            <p class="sidebar-empty">No recent conversations</p>
+          </div>
+        </section>
         <button class="sidebar-nav-item" type="button" data-view-target="history"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg> History</button>
 
         <section class="sidebar-nav-group">
-          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="models-submenu">
+          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="false" aria-controls="models-submenu">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7 12 3l8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4"/></svg><span>Models</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
-          <div class="sidebar-nav-submenu" id="models-submenu">
+          <div class="sidebar-nav-submenu" id="models-submenu" hidden>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-load-actions">Load</button>
           </div>
         </section>
 
         <section class="sidebar-nav-group">
-          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="monitoring-submenu">
+          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="false" aria-controls="monitoring-submenu">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5m0 14h18M7 16v-5m5 5V7m5 9v-8"/></svg><span>Monitoring</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
-          <div class="sidebar-nav-submenu" id="monitoring-submenu">
+          <div class="sidebar-nav-submenu" id="monitoring-submenu" hidden>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-resources">CPU / GPU</button>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-scheduler">Scheduler</button>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="monitoring" data-view-anchor="monitoring-workers">Workers</button>
@@ -94,10 +102,10 @@
         </section>
 
         <section class="sidebar-nav-group">
-          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="tools-submenu">
+          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="false" aria-controls="tools-submenu">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg><span>Tools / Plugins</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
-          <div class="sidebar-nav-submenu" id="tools-submenu">
+          <div class="sidebar-nav-submenu" id="tools-submenu" hidden>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugin-add-form">Discover / Add</button>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugins-registry">Registry</button>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="plugins-list">Manage / Activate</button>
@@ -136,39 +144,48 @@
       <button id="chat-config-backdrop" class="queue-backdrop chat-config-backdrop" type="button" aria-label="Close chat configuration" hidden></button>
       <aside id="chat-config-drawer" class="queue-drawer chat-config-drawer" aria-label="Chat configuration" aria-labelledby="chat-config-title" hidden>
         <div class="queue-drawer-header">
-          <div><p class="eyebrow">NEXT REQUEST</p><h2 id="chat-config-title">Configure chat</h2><p class="muted compact">These controls apply to the next request only and are saved with that turn. They do not change global defaults.</p></div>
+          <div><p class="eyebrow">CHAT SETTINGS</p><h2 id="chat-config-title">Configure</h2><p class="muted compact">Changes apply to this conversation's next request unless saved as global defaults.</p></div>
           <button id="chat-config-close" class="button quiet compact-button" type="button">Close</button>
         </div>
-        <section class="chat-config-section">
-          <h3>Chat</h3>
-          <p class="muted compact">Generation options apply to the next request and are retained with that turn. When reopening a conversation, its most recent turn's options are restored. System instructions and separate conversation-context overrides are not exposed by the current chat API.</p>
-          <p id="chat-config-scope-status" class="muted compact" role="status" aria-live="polite">Using built-in generation defaults.</p>
-        </section>
-        <section class="chat-config-section">
-          <h3>Model</h3>
-          <div class="chat-generation-grid">
-            <label>Maximum response tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
-            <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
-            <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
-          </div>
-          <div class="chat-config-default-actions">
-            <button id="chat-use-defaults" class="button quiet compact-button" type="button">Use global defaults</button>
-            <button id="chat-save-defaults" class="button secondary compact-button" type="button">Save as global defaults</button>
-          </div>
-          <p class="muted compact">Global generation defaults are stored in this browser. Existing conversations restore their most recently used turn settings. The selected model remains in the composer; context and sampling controls are limited to the current request API.</p>
-        </section>
-        <section class="chat-config-section">
-          <h3>Tools</h3>
-          <p class="muted compact">No executable tools are available. Plugin catalog entries and permission grants remain descriptive metadata and cannot be invoked by a model.</p>
-          <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
-        </section>
-        <section class="chat-config-section">
-          <h3>Advanced</h3>
-          <label id="chat-priority-wrap" class="setting-row">Queue priority
-            <select id="chat-priority"><option value="0">Normal</option><option value="1">High</option><option value="-1">Low</option></select>
-          </label>
-          <p class="muted compact">Queue priority is available only when the API exposes it. Thinking mode remains beside the model picker in the composer when supported by the selected model.</p>
-        </section>
+        <div class="chat-config-tabs" role="tablist" aria-label="Chat configuration categories">
+          <button id="chat-config-tab-chat" class="chat-config-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="chat-config-panel-chat" data-chat-config-tab="chat">Chat</button>
+          <button id="chat-config-tab-model" class="chat-config-tab" type="button" role="tab" aria-selected="false" aria-controls="chat-config-panel-model" data-chat-config-tab="model" tabindex="-1">Model</button>
+          <button id="chat-config-tab-tools" class="chat-config-tab" type="button" role="tab" aria-selected="false" aria-controls="chat-config-panel-tools" data-chat-config-tab="tools" tabindex="-1">Tools</button>
+          <button id="chat-config-tab-advanced" class="chat-config-tab" type="button" role="tab" aria-selected="false" aria-controls="chat-config-panel-advanced" data-chat-config-tab="advanced" tabindex="-1">Advanced</button>
+        </div>
+        <div class="chat-config-panels">
+          <section id="chat-config-panel-chat" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-chat" data-chat-config-panel="chat">
+            <h3>Conversation</h3>
+            <p class="muted compact">Conversation-level instructions and separate context overrides are not exposed by the current chat API.</p>
+            <p id="chat-config-scope-status" class="muted compact" role="status" aria-live="polite">Using built-in generation defaults.</p>
+            <div class="chat-config-unavailable"><strong>Response formatting</strong><span>Custom response-format overrides are not currently supported by the chat API.</span></div>
+          </section>
+          <section id="chat-config-panel-model" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-model" data-chat-config-panel="model" hidden>
+            <h3>Generation</h3>
+            <div class="chat-generation-grid">
+              <label>Maximum response tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
+              <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
+              <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
+            </div>
+            <div class="chat-config-default-actions">
+              <button id="chat-use-defaults" class="button quiet compact-button" type="button">Use global defaults</button>
+              <button id="chat-save-defaults" class="button secondary compact-button" type="button">Save as global defaults</button>
+            </div>
+            <p class="muted compact">Global defaults are stored in this browser. Existing conversations restore their most recently used turn settings. The selected model remains in the composer.</p>
+          </section>
+          <section id="chat-config-panel-tools" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-tools" data-chat-config-panel="tools" hidden>
+            <h3>Tools for this chat</h3>
+            <div class="chat-config-unavailable"><strong>Tool execution unavailable</strong><span>No executable tools are connected. Plugin catalog entries and permission grants remain descriptive metadata and cannot be invoked by a model.</span></div>
+            <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
+          </section>
+          <section id="chat-config-panel-advanced" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-advanced" data-chat-config-panel="advanced" hidden>
+            <h3>Advanced inference</h3>
+            <label id="chat-priority-wrap" class="setting-row">Queue priority
+              <select id="chat-priority"><option value="0">Normal</option><option value="1">High</option><option value="-1">Low</option></select>
+            </label>
+            <p class="muted compact">Queue priority is available only when the API exposes it. Thinking remains beside the model picker when supported by the selected model.</p>
+          </section>
+        </div>
       </aside>
 
       <button id="monitoring-backdrop" class="queue-backdrop monitoring-backdrop" type="button" aria-label="Close monitoring" hidden></button>
@@ -227,7 +244,7 @@
       <article class="panel chat-panel">
         <div class="section-heading">
           <div class="chat-title-block"><p class="eyebrow">WORKSPACE</p><h2>Chat</h2><p class="chat-subtitle">A focused space for your local models.</p></div>
-          <div class="chat-heading-actions"><button id="chat-config-open" class="button secondary compact-button chat-config-trigger" type="button" aria-controls="chat-config-drawer" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Configure</button><button id="clear-chat" class="button quiet" type="button">Clear</button></div>
+          <div class="chat-heading-actions"><button id="chat-config-open" class="button secondary compact-button chat-config-trigger" type="button" aria-controls="chat-config-drawer" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Configure</button></div>
         </div>
         <div id="chat-messages" class="chat-messages" aria-live="polite">
           <div class="chat-empty"><span class="chat-empty-mark"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 11.5A5.5 5.5 0 0 1 14.5 6h19a5.5 5.5 0 0 1 5.5 5.5v17a5.5 5.5 0 0 1-5.5 5.5H22l-9 7v-7.5a5.5 5.5 0 0 1-4-5zM16 18h16M16 25h11"/></svg></span><strong>Start a conversation</strong><span>Select a model, then send a message to begin.</span></div>
@@ -243,14 +260,17 @@
         </p>
         <form id="chat-form" class="chat-form">
           <div class="chat-input-column">
-            <textarea id="chat-input" rows="1" placeholder="Ask your model something…"></textarea>
+            <div class="composer-input-row">
+              <textarea id="chat-input" rows="1" placeholder="Ask your model something…"></textarea>
+              <button id="send-button" class="button primary send-button" type="submit" aria-label="Send message">Send <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 19 5l-4 14-3-6zM12 13l7-8"/></svg></button>
+            </div>
             <div class="chat-attachment-tools">
               <label class="button secondary compact-button composer-attach-button" for="chat-image-input"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg> Images</label>
               <input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
-              <span id="chat-image-note" class="muted compact">JPEG, PNG or WebP · up to 4 images · 8 MiB each · 16 MiB total</span>
-              <label class="button secondary compact-button composer-attach-button" for="chat-file-input">Add files</label>
+              <span id="chat-image-note" class="sr-only">JPEG, PNG or WebP; up to 4 images, 8 MiB each and 16 MiB total.</span>
+              <label class="button secondary compact-button composer-attach-button" for="chat-file-input"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v5h5M10 13h5M10 17h5"/></svg> Add files</label>
               <input id="chat-file-input" type="file" accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" multiple hidden>
-              <span id="chat-file-note" class="muted compact">TXT/Markdown or text-based PDF · 4 files · 128 KiB text total · 10 MiB each · saved to Library</span>
+              <span id="chat-file-note" class="sr-only">TXT, Markdown or text-based PDF; up to 4 files and 128 KiB of extracted text total.</span>
               <details id="chat-library-picker" class="chat-library-picker">
                 <summary class="button secondary compact-button composer-attach-button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM8 8h7M8 12h7M8 16h5M18 7h2v13"/></svg> Library</summary>
                 <div class="chat-library-picker-panel">
@@ -261,26 +281,24 @@
                   <button id="chat-library-load-more" class="button quiet compact-button" type="button" hidden>Load more Library documents</button>
                 </div>
               </details>
+              <details class="composer-tools-menu">
+                <summary class="button secondary compact-button composer-attach-button">Tools</summary>
+                <div class="composer-tools-popover">
+                  <strong>Tools</strong>
+                  <p>No executable tools are available yet. Plugin catalog entries are descriptive metadata only.</p>
+                  <button id="chat-tools-open" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
+                </div>
+              </details>
             </div>
             <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
             <div class="composer-controls">
               <label class="composer-model-picker">Model<select id="chat-model"><option value="">Use default model</option></select></label>
               <label id="chat-thinking-wrap" class="composer-chip thinking-chip" aria-describedby="chat-thinking-note">
-                <input id="chat-thinking" type="checkbox" disabled>
-                <span>Thinking</span>
+                <input id="chat-thinking" type="checkbox" disabled><span>Thinking</span>
               </label>
-              <span id="chat-thinking-note" class="composer-hint">Select a model that supports per-request Thinking.</span>
-              <details class="composer-tools-menu">
-                <summary class="composer-chip">Tools</summary>
-                <div class="composer-tools-popover">
-                  <strong>Tools</strong>
-                  <p>No executable tools are available yet. You can review catalog descriptors and dormant permission grants in Tools / Plugins.</p>
-                  <button id="chat-tools-open" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
-                </div>
-              </details>
+              <span id="chat-thinking-note" class="composer-hint sr-only">Select a model that supports per-request Thinking.</span>
             </div>
           </div>
-          <button id="send-button" class="button primary send-button" type="submit">Send <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 19 5l-4 14-3-6zM12 13l7-8"/></svg></button>
         </form>
       </article>
       </section>
