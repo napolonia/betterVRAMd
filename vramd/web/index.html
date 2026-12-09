@@ -54,7 +54,7 @@
         aria-controls="queue-drawer" aria-expanded="false">☷ Queue</button>
       <div class="topbar-actions" aria-label="Application actions">
         <button id="topbar-monitor" class="button small secondary topbar-action" type="button"
-          data-view-target="monitoring" title="Open the full Monitoring workspace">▥ Monitor</button>
+          aria-controls="monitoring-drawer" aria-expanded="false" title="Open monitoring without leaving Chat">▥ Monitor</button>
         <button id="topbar-restart" class="button small secondary topbar-action" type="button"
           disabled title="Restart is unavailable until the application restart API is implemented.">↻ Restart</button>
         <button id="app-close" class="button small danger topbar-action" type="button"
@@ -131,6 +131,37 @@
           <p class="empty">No requests yet.</p>
         </div>
         <p class="muted compact queue-drawer-note">Showing active requests and the 10 most recent finished requests. Full request history remains in Monitoring.</p>
+      </aside>
+
+      <button id="monitoring-backdrop" class="queue-backdrop monitoring-backdrop" type="button" aria-label="Close monitoring" hidden></button>
+      <aside id="monitoring-drawer" class="queue-drawer monitoring-drawer" aria-label="System monitoring" aria-labelledby="monitoring-drawer-title" hidden>
+        <div class="queue-drawer-header">
+          <div><p class="eyebrow">LIVE SYSTEM</p><h2 id="monitoring-drawer-title">Monitor</h2><p id="monitoring-drawer-updated" class="muted compact" role="status" aria-live="polite">Waiting for telemetry…</p></div>
+          <button id="monitoring-close" class="button quiet compact-button" type="button" aria-label="Close monitoring">Close</button>
+        </div>
+        <section class="monitoring-drawer-section" aria-labelledby="monitoring-drawer-resources-title">
+          <h3 id="monitoring-drawer-resources-title">CPU / GPU</h3>
+          <div class="monitoring-drawer-grid">
+            <article><small>System RAM</small><strong id="drawer-ram-value">—</strong><span id="drawer-ram-detail">Telemetry unavailable</span></article>
+            <article><small>GPU memory</small><strong id="drawer-vram-value">—</strong><span id="drawer-vram-detail">Telemetry unavailable</span></article>
+          </div>
+        </section>
+        <section class="monitoring-drawer-section" aria-labelledby="monitoring-drawer-scheduler-title">
+          <h3 id="monitoring-drawer-scheduler-title">Scheduler</h3>
+          <div class="monitoring-drawer-grid">
+            <article><small>Running</small><strong id="drawer-running-count">0</strong><span>Requests in progress</span></article>
+            <article><small>Queued</small><strong id="drawer-queued-count">0</strong><span>Waiting for admission</span></article>
+          </div>
+        </section>
+        <section class="monitoring-drawer-section" aria-labelledby="monitoring-drawer-workers-title">
+          <h3 id="monitoring-drawer-workers-title">Workers</h3>
+          <strong id="drawer-worker-state">No active workers</strong><p id="drawer-worker-detail" class="muted compact">Worker state unavailable.</p><p id="drawer-active-model" class="muted compact">Active model: None</p>
+        </section>
+        <section class="monitoring-drawer-section" aria-labelledby="monitoring-drawer-requests-title">
+          <div class="monitoring-drawer-section-heading"><h3 id="monitoring-drawer-requests-title">Requests</h3><button id="monitoring-open-requests" class="button quiet compact-button" type="button">View all</button></div>
+          <p id="drawer-request-summary" class="muted compact">No request activity.</p>
+        </section>
+        <div class="monitoring-drawer-footer"><button id="monitoring-drawer-refresh" class="button secondary" type="button">↻ Refresh</button><button id="monitoring-drawer-full" class="button quiet" type="button">Full monitoring →</button></div>
       </aside>
 
     <section id="view-history" class="view-panel history-view" data-view-panel="history" hidden>
