@@ -54,6 +54,97 @@
   let requestPageLoading = false;
   const requestPageSize = 50;
   const THINKING_PREFERENCES_KEY = "betterVRAMd.chatThinkingPreferences.v1";
+  const CHAT_GENERATION_DEFAULTS_KEY = "betterVRAMd.chatGenerationDefaults.v1";
+  const BUILTIN_CHAT_GENERATION_DEFAULTS = Object.freeze({
+    max_tokens: 512,
+    temperature: 0.7,
+    top_p: 0.95,
+    priority: 0,
+  });
+
+  function normalizeChatGenerationOptions(value) {
+    const maxTokens = Number(value?.max_tokens);
+    const temperature = Number(value?.temperature);
+    const topP = Number(value?.top_p);
+    const priority = Number(value?.priority);
+    return {
+      max_tokens: Number.isInteger(maxTokens) && maxTokens > 0
+        ? maxTokens : BUILTIN_CHAT_GENERATION_DEFAULTS.max_tokens,
+      temperature: Number.isFinite(temperature) && temperature >= 0 && temperature <= 2
+        ? temperature : BUILTIN_CHAT_GENERATION_DEFAULTS.temperature,
+      top_p: Number.isFinite(topP) && topP > 0 && topP <= 1
+        ? topP : BUILTIN_CHAT_GENERATION_DEFAULTS.top_p,
+      priority: [-1, 0, 1].includes(priority)
+        ? priority : BUILTIN_CHAT_GENERATION_DEFAULTS.priority,
+    };
+  }
+
+  function loadChatGenerationDefaults() {
+    try {
+      const raw = window.localStorage.getItem(CHAT_GENERATION_DEFAULTS_KEY);
+      return raw ? normalizeChatGenerationOptions(JSON.parse(raw)) : {...BUILTIN_CHAT_GENERATION_DEFAULTS};
+    } catch {
+      return {...BUILTIN_CHAT_GENERATION_DEFAULTS};
+    }
+  }
+
+  function hasSavedChatGenerationDefaults() {
+    try { return Boolean(window.localStorage.getItem(CHAT_GENERATION_DEFAULTS_KEY)); }
+    catch { return false; }
+  }
+
+  function currentChatGenerationOptions() {
+    return normalizeChatGenerationOptions({
+      max_tokens: byId("chat-max-tokens").value,
+      temperature: byId("chat-temperature").value,
+      top_p: byId("chat-top-p").value,
+      priority: byId("chat-priority").value,
+    });
+  }
+
+  function applyChatGenerationOptions(options) {
+    const normalized = normalizeChatGenerationOptions(options);
+    byId("chat-max-tokens").value = String(normalized.max_tokens);
+    byId("chat-temperature").value = String(normalized.temperature);
+    byId("chat-top-p").value = String(normalized.top_p);
+    byId("chat-priority").value = String(normalized.priority);
+  }
+
+  function setChatGenerationScopeStatus(message) {
+    const status = byId("chat-config-scope-status");
+    if (status) status.textContent = message;
+  }
+
+  function applyGlobalChatGenerationDefaults() {
+    applyChatGenerationOptions(loadChatGenerationDefaults());
+    setChatGenerationScopeStatus(hasSavedChatGenerationDefaults()
+      ? "Using saved global defaults from this browser."
+      : "Using built-in defaults. You can save your own global defaults in this browser.");
+  }
+
+  function markChatGenerationOverride() {
+    setChatGenerationScopeStatus(activeConversationId
+      ? "Next-request override for this conversation. Global defaults are unchanged."
+      : "Next-request override for this new chat. Global defaults are unchanged.");
+  }
+
+  function saveCurrentChatGenerationDefaults() {
+    try {
+      window.localStorage.setItem(
+        CHAT_GENERATION_DEFAULTS_KEY,
+        JSON.stringify(currentChatGenerationOptions())
+      );
+      setChatGenerationScopeStatus(
+        "Global defaults saved in this browser. Existing conversations keep their latest-turn settings."
+      );
+      return true;
+    } catch {
+      setChatGenerationScopeStatus(
+        "Could not save defaults in browser storage. Current request settings are still available."
+      );
+      return false;
+    }
+  }
 
   function loadThinkingPreferences() {
     try {
@@ -102,6 +193,7 @@
   }
 
   function initializeNavigation() {
+    applyGlobalChatGenerationDefaults();
     document.querySelectorAll("[data-nav-group-toggle]").forEach((button) => {
       button.addEventListener("click", () => {
         const expanded = button.getAttribute("aria-expanded") === "true";
@@ -2225,7 +2317,13 @@
     byId("chat-max-tokens").value = request.max_tokens ?? 512;
     byId("chat-temperature").value = request.temperature ?? 0.7;
     byId("chat-top-p").value = request.top_p ?? 0.95;
-    byId("chat-priority").value = String(request.priority ?? 0);
+    applyChatGenerationOptions({
+      max_tokens: request.max_tokens,
+      temperature: request.temperature,
+      top_p: request.top_p,
+      priority: request.priority,
+    });
+    setChatGenerationScopeStatus("Restored from request history. Global defaults are unchanged.");
 
     const area = byId("chat-messages");
     area.replaceChildren();
@@ -2967,6 +3065,9 @@
       );
       if (latestUserMessage?.generationOptions) {
         restoreMessageGenerationOptions(latestUserMessage.generationOptions);
+        setChatGenerationScopeStatus("Using this conversation's most recently saved turn settings.");
+      } else {
+        applyGlobalChatGenerationDefaults();
       }
       const lastMessage = messages[messages.length - 1];
       if (
@@ -3925,6 +4026,15 @@
   });
 
   byId("chat-model").addEventListener("change", updateThinkingControl);
+  ["chat-max-tokens", "chat-temperature", "chat-top-p", "chat-priority"].forEach((id) => {
+    byId(id).addEventListener("input", markChatGenerationOverride);
+    byId(id).addEventListener("change", markChatGenerationOverride);
+  });
+  byId("chat-use-defaults").addEventListener("click", () => {
+    applyGlobalChatGenerationDefaults();
+    setChatGenerationScopeStatus("Using global defaults for the next request. This does not change saved conversation history.");
+  });
+  byId("chat-save-defaults").addEventListener("click", saveCurrentChatGenerationDefaults);
   byId("chat-thinking").addEventListener("change", () => {
     const selectedName = byId("chat-model").value || latestStatus.active_model || latestStatus.default_model;
     if (!selectedName) return;
@@ -4366,6 +4476,7 @@
     setComposerEditMode(false);
     byId("chat-input").value = "";
     byId("chat-input").readOnly = false;
+    applyGlobalChatGenerationDefaults();
     chatOmittedMessageCount = 0;
     pendingImages = [];
     pendingLibraryDocs = [];
