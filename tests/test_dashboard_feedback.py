@@ -16,7 +16,10 @@ def test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports
     assert 'byId("chat-form").requestSubmit();' in app
     assert ".composer-model-picker" in css
     assert "function resizeChatInput()" in app
-    assert 'byId("chat-input").addEventListener("input", resizeChatInput);' in app
+    assert 'byId("chat-input").addEventListener("input", () => {' in app
+    input_handler_start = app.index('byId("chat-input").addEventListener("input", () => {')
+    input_handler_end = app.index('byId("chat-max-tokens").addEventListener', input_handler_start)
+    assert "resizeChatInput();" in app[input_handler_start:input_handler_end]
     assert "resizeChatInput();" in app
     assert 'input.style.height = "auto";' in app
     assert "input.scrollHeight" in app
@@ -71,7 +74,7 @@ def test_model_actions_scroll_their_feedback_into_view():
     assert 'node.scrollIntoView({ behavior: "smooth", block: "center" });' in app
     assert 'renderModelActionProgress(name, "load");' in app
     assert 'scrollMessageIntoView(panel);' in app
-    assert 'scrollMessageIntoView(byId("notice"));' in app
+    assert 'scrollMessageIntoView(byId("model-operation-feedback"));' in app
 
 
 def test_model_load_terminal_progress_does_not_keep_the_processing_spinner():
@@ -244,7 +247,7 @@ def test_dashboard_navigation_separates_workspace_views_without_removing_existin
     assert 'data-view-target="settings"' not in html
     assert 'data-view-panel="settings"' not in html
     assert 'id="chat-form"' in html
-    assert 'id="models-body"' in html
+    assert 'id="models-load-body"' in html
     assert 'id="ram-meter"' in html
     assert 'id="config-form"' in html
     assert 'id="auth-form"' in html
@@ -357,7 +360,7 @@ def test_dashboard_inspect_and_estimate_replace_stale_results_with_progress():
     assert "ESTIMATING RESOURCES" in app
     assert "panel.replaceChildren();" in app
     assert "chat-progress model-action-progress" in app
-    action_start = app.index('if (action === "inspect" || action === "estimate") {', app.index('byId("models-body").addEventListener("click"'))
+    action_start = app.index('if (action === "inspect" || action === "estimate") {', app.index('byId("models-load-body").addEventListener("click"'))
     progress_call = app.index("renderModelActionProgress(name, action);", action_start)
     request_call = app.index('await api("/v1/models/" + encodeURIComponent(name) + "/inspect")', action_start)
     assert progress_call < request_call
@@ -457,7 +460,7 @@ def test_settings_exposes_read_only_advanced_configuration_inventory():
     app = (root / "app.js").read_text(encoding="utf-8")
     styles = (root / "style.css").read_text(encoding="utf-8")
 
-    assert 'id="config-advanced"' in html
+    assert 'id="settings-advanced"' in html
     assert 'id="config-advanced-list"' in html
     assert '"/v1/config/schema"' in app
     assert "function renderAdvancedConfig(config, inventory)" in app
@@ -574,7 +577,7 @@ def test_advanced_settings_workspace_edits_and_persists_non_secret_fields():
         Path(__file__).parents[1] / "vramd" / "core" / "config.py"
     ).read_text(encoding="utf-8")
 
-    assert "Edit and save any non-secret user-managed setting below." in html
+    assert "Lower-level paths, worker lifecycle, scheduler, registry and logging options." in html
     assert "function createAdvancedConfigEditor(field, config)" in app
     assert "function readAdvancedConfigEditor(field, control, config)" in app
     assert "async function refreshAdvancedConfigInventory()" in app
@@ -663,7 +666,7 @@ def test_chat_library_picker_supports_explicit_bounded_pdf_text_extraction():
     assert "sha256Text(contentText)" in app
     assert "extracted Library document text cannot exceed 128 KiB" in app
     assert "100 pages" in app
-    assert "text-based PDF documents" in html
+    assert "text-based PDF" in html
     assert "MAX_PDF_EXTRACTED_TEXT_BYTES" in server
     assert "extract_pdf_text(" in server
     assert "MAX_PDF_PAGES = 100" in extractor
@@ -714,7 +717,10 @@ def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
 def test_chat_model_fallback_prefers_active_worker_before_default():
     root = Path(__file__).parents[1] / "vramd"
     app = (root / "web" / "app.js").read_text(encoding="utf-8")
-    assert 'status.active_model ? "Use active model (" + status.active_model + ")"' in app
+    assert 'awakeModel ? "Use active model (" + awakeModel + ")"' in app
+    assert "function getAwakeModelName(status = {})" in app
+    assert "worker.running && !worker.sleeping" in app
+    assert 'const selectedModel = model || latestStatus.active_model ||' in app
     assert "latestStatus.active_model" in app
 
 
@@ -744,7 +750,8 @@ def test_chat_composer_supports_local_document_files_alongside_images_and_librar
     html = (root / "index.html").read_text(encoding="utf-8")
     app = (root / "app.js").read_text(encoding="utf-8")
 
-    assert 'for="chat-file-input">Add files</label>' in html
+    assert 'for="chat-file-input"' in html
+    assert "Add files</label>" in html
     assert 'id="chat-file-input"' in html
     assert 'accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf"' in html
     assert 'id="chat-file-note"' in html
@@ -924,7 +931,7 @@ def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
     start = app.index("  function resetCurrentChat() {")
-    end = app.index('\n  byId("clear-chat").addEventListener', start)
+    end = app.index('\n  byId("new-chat").addEventListener', start)
     function = app[start:end]
 
     branch_guard = function.index("if (branchCreationInProgress)")
@@ -991,7 +998,7 @@ def test_chat_and_model_lifecycle_actions_are_serialized():
     assert "if (modelStateChangeInProgress)" in chat_submit
     assert "Wait for the current model state change to finish before sending" in chat_submit
 
-    model_start = app.index('byId("models-body").addEventListener("click"')
+    model_start = app.index('byId("models-load-body").addEventListener("click"')
     model_end = app.index('\n  byId("model-details").addEventListener', model_start)
     model_actions = app[model_start:model_end]
     assert "if (branchCreationInProgress)" in model_actions
@@ -1069,7 +1076,7 @@ def test_chat_generation_defaults_are_distinct_from_conversation_turn_settings()
     assert "Maximum response tokens must be a positive whole number." in app
 
     reset_start = app.index("function resetCurrentChat()")
-    reset_end = app.index('byId("clear-chat").addEventListener', reset_start)
+    reset_end = app.index('byId("new-chat").addEventListener', reset_start)
     assert "applyGlobalChatGenerationDefaults();" in app[reset_start:reset_end]
 
     restore_start = app.index("async function loadSavedConversation(")
@@ -1079,7 +1086,7 @@ def test_chat_generation_defaults_are_distinct_from_conversation_turn_settings()
     assert "restoreMessageGenerationOptions(latestUserMessage.generationOptions)" in restore
 
 
-def test_monitoring_drawer_keeps_chat_visible_and_discloses_missing_cpu_metric():
+def test_monitoring_drawer_opens_over_current_view_and_discloses_missing_cpu_metric():
     root = Path(__file__).parents[1] / "vramd" / "web"
     html = (root / "index.html").read_text(encoding="utf-8")
     app = (root / "app.js").read_text(encoding="utf-8")
@@ -1090,7 +1097,10 @@ def test_monitoring_drawer_keeps_chat_visible_and_discloses_missing_cpu_metric()
     assert "The current telemetry API does not expose CPU utilization." in html
     start = app.index("function openMonitoringDrawer()")
     end = app.index("\n  function closeMonitoringDrawer", start)
-    assert 'activateView("chat");' in app[start:end]
+    assert 'byId("monitoring-drawer").hidden = false;' in app[start:end]
+    assert 'byId("monitoring-backdrop").hidden = false;' in app[start:end]
+    assert "renderMonitoringDrawer();" in app[start:end]
+    assert "activateView(" not in app[start:end]
 
 
 def test_settings_modal_restores_focus_and_traps_keyboard_navigation():
