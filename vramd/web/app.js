@@ -4475,8 +4475,9 @@
           Object.entries(advancedOptions).map(([key, value]) => [key, String(value)])
         );
         const estimatePath = "/v1/models/" + encodeURIComponent(name) + "/estimate";
+        const estimateQueryString = estimateQuery.toString();
         const estimate = await api(
-          estimateQuery.size ? estimatePath + "?" + estimateQuery.toString() : estimatePath
+          estimateQueryString ? estimatePath + "?" + estimateQueryString : estimatePath
         );
         renderEstimate(name, estimate);
       } else if (action === "default") {
