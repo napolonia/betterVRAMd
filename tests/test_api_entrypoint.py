@@ -9,7 +9,7 @@ from vramd.api import __main__ as api_main
 
 
 def test_manager_cleanup_runs_when_api_shutdown_raises(monkeypatch):
-    config = SimpleNamespace(api_enabled=True, log_level="INFO")
+    config = SimpleNamespace(api_enabled=True, log_level="INFO", debug=False)
     manager = Mock()
     api = Mock()
     api.address = ("127.0.0.1", 8080)
@@ -33,7 +33,7 @@ def test_manager_cleanup_runs_when_api_shutdown_raises(monkeypatch):
 
 
 def test_repeated_sigint_is_ignored_before_api_and_manager_cleanup(monkeypatch):
-    config = SimpleNamespace(api_enabled=True, log_level="INFO")
+    config = SimpleNamespace(api_enabled=True, log_level="INFO", debug=False)
     manager = Mock()
     api = Mock()
     api.address = ("127.0.0.1", 8080)
