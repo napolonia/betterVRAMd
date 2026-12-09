@@ -389,7 +389,7 @@ At the `vramd>` prompt, manually exercise:
 5. Exit and restart the shell; verify history persists.
 6. Verify shell history directory/file permissions are private (directory 0700, file 0600):
    `stat -c '%a %n' ~/.local/state/bettervramd ~/.local/state/bettervramd/shell_history` (adjust only if the configured XDG state directory differs).
-7. Test `vramd` prefix shorthand. (The history Up-arrow and `-h COMMAND` / `--help COMMAND` checks have since been confirmed in Session 27.)
+7. Test the shell's executable-prefix shorthand by entering `vramd version` at the interactive `vramd>` prompt. Expected output: the version (currently `0.1.0`) followed by the prompt. This is read-only and does not load a model. The implementation strips a leading `vramd` token before parsing the remaining command. (The history Up-arrow and `-h COMMAND` / `--help COMMAND` checks have since been confirmed in Session 27.)
 8. Test Ctrl-C during a harmless long-running command only if one is available; verify the documented cancellation/exit status. Do not interrupt model loading during this session.
 9. Type `exit` and confirm clean shutdown.
 
@@ -1438,7 +1438,7 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Interactive shell: `help`, `version`, `status`, `model list`, and `resource budget` worked. Tab completion was exercised with model command/path prefixes and displayed command options and filesystem entries. The user subsequently confirmed that Up-arrow correctly restored command history and that this behavior was included in the test session.
 - History security: state directory `~/.local/state/bettervramd` reported mode **0700**; the corrected history file `~/.local/state/bettervramd/shell_history` reported mode **0600**. The initial check used the wrong filename (`history`) and was corrected. The user confirmed the corrected `stat` check was part of the tests; both privacy permissions therefore PASS.
 - Help normalization: the user subsequently tested both `vramd> -h status` and `vramd> --help status`. Both displayed the command-specific usage `vramd status [-h] [--json] [--debug | --no-debug] [--no-color] [--quiet]` and its options. Both forms PASS.
-- Prefix shorthand: `vramd` prefix shorthand remains the only unverified Session 27 item. It is not a demonstrated defect; the user was unsure how to exercise it.
+- Prefix shorthand: implementation inspection of `vramd/cli/shell.py::_normalize_shell_tokens` confirms that a leading `vramd` token is stripped before command parsing. The direct acceptance command is `vramd version` at the shell prompt; expected output is the current version followed by the prompt. This specific interactive command remains **NOT RUN** pending user execution.
 - Interrupt handling: Ctrl-C during the interactive model-selection prompt returned `Interrupted` / status **130** and left the shell usable. This was an estimate-only model selection interaction; no model was loaded. The shell subsequently exited normally.
 - Non-TTY/output: piped `version\nexit\n`, `version --no-color`, `TERM=dumb ... version`, and JSON parsing of `model list --json` all succeeded. Output was `0.1.0` for the version checks and `valid JSON` for the parser check.
 - Cleanup: process inspection after exit showed no remaining betterVRAMd process. No inference or GPU allocation was performed.
