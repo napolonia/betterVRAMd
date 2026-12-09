@@ -207,13 +207,15 @@ The user's full Python suite reported **875 passed and 3 failed**. All three fai
 
 ## 2026-12-09 consolidated acceptance closeout
 
+This entry records the state before the WebUI redesign was completed later on 2026-12-09. Its WebUI status below is historical; the current redesign acceptance is recorded in Priority 1 above.
+
 The temporary session runbook has served its purpose and has been removed. Durable results and current limitations are consolidated in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 - **Automated regression:** Python 889/889; Node 43/43; compileall, CLI help, config validation, and read-only JSON smoke checks passed.
 - **CLI/TTY:** full acceptance passed, including Tab/history, permissions, Ctrl-C behavior, and piped output.
 - **P4:** deterministic MTMD recovery tests passed 121/121 and live multimodal SLEEP/WAKE passed, but live measured admission remains blocked because device-wide phase telemetry crossed the 512 MiB reserve and disagreed with the one-second sampler. The two exact-text smoke requests returned `.` rather than `OK`.
 - **P5:** allocator separation passed at compiled source-path and representative runtime level; three VMM CTests passed.
-- **WebUI:** partial against the pre-redesign UI; New Chat/history creation and refresh persistence of drafts/image attachments failed. Retest after redesign.
+- **WebUI:** this 2026-12-09 closeout predates the completed redesign. The user subsequently reported that the redesigned interface was reviewed and the necessary visual/interaction tests were completed in its dedicated session. See Priority 1 and DEVELOPMENT_STATUS.md for the current user-reported acceptance record.
 - **Library/PDF:** browser acceptance remains deferred by user choice.
 
 The user's local `config/default.toml` values were preserved during validation. No test-session runbook is maintained as a permanent document.
