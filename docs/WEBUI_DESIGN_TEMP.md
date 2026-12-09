@@ -334,3 +334,15 @@ Before implementation:
 - The full Monitoring workspace remains available through sidebar navigation.
 
 No automated tests, browser tests, or visual acceptance have been run for this slice.
+
+
+### Slice 4 — Chat configuration drawer and Settings modal
+
+**Source implemented, validation pending.**
+- Moved the existing per-request generation controls into a contextual Chat configuration drawer and retained their original element IDs and request behavior.
+- Added Chat, Model, Tools, and Advanced sections. Sections explicitly distinguish supported controls from capabilities not exposed by the current API; no system-prompt editor or executable tool controls were fabricated.
+- Added a large centered Settings modal with category navigation mapped to the actual existing configuration controls: Resources & VRAM, Models & inference, Advanced configuration, and API & networking.
+- Preserved session Apply, persistent Save/reset, advanced schema-driven overrides, and the in-memory API token flow.
+- Settings now overlays the current workspace instead of replacing it. Escape and backdrop close the modal; the contextual drawers remain mutually exclusive.
+
+No automated tests, browser tests, or visual acceptance have been run for this slice.
