@@ -662,3 +662,15 @@ Chat image attachments now follow the same persistent Library rule as document a
 - Removing an image from the pending composer does not delete the Library asset. Library deletion remains an explicit action in the Library workspace.
 
 No tests, builds, or browser checks were run; the user will validate locally.
+
+
+
+### Slice 20 — Keep routine API access logs out of normal terminal output
+
+- The HTTP handler now records routine request/response access lines at DEBUG rather than INFO.
+- Normal API startup therefore keeps the terminal focused on application-level messages, warnings and errors.
+- The standalone `python -m vramd.api` entry point explicitly raises the logging threshold to DEBUG when `debug = true`, even if the configured general log level remains INFO.
+- Setting `log_level = "DEBUG"` also enables access records through the normal logging-level configuration.
+- No request handling, response behavior or API endpoints were changed.
+
+No tests, builds, or browser checks were run; the user will validate locally.
