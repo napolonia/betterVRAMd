@@ -4707,6 +4707,9 @@
 
   byId("monitoring-refresh").addEventListener("click", () => refresh(false, true));
 
+  window.addEventListener("bettervramd:code-copied", () => notice("Code block copied."));
+  window.addEventListener("bettervramd:code-copy-failed", () => notice("Could not copy this code block. Check browser clipboard permissions."));
+
   initializeNavigation();
   refresh();
   window.setInterval(() => {
