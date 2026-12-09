@@ -273,6 +273,18 @@
     });
     document.querySelectorAll("[data-chat-config-tab]").forEach((button) => {
       button.addEventListener("click", () => selectChatConfigTab(button.dataset.chatConfigTab, true));
+      button.addEventListener("keydown", (event) => {
+        const tabs = [...document.querySelectorAll("[data-chat-config-tab]")];
+        const current = tabs.indexOf(button);
+        let next = current;
+        if (event.key === "ArrowRight") next = (current + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        selectChatConfigTab(tabs[next].dataset.chatConfigTab, true);
+      });
     });
     byId("chat-config-open").addEventListener("click", openChatConfigDrawer);
     byId("chat-config-close").addEventListener("click", closeChatConfigDrawer);
