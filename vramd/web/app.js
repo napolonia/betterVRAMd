@@ -82,14 +82,17 @@
 
   const VIEW_STORAGE_KEY = "betterVRAMd.activeView.v1";
   const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library", "settings"]);
+  let activeViewAnchor = null;
 
-  function activateView(viewName, persist = true) {
+  function activateView(viewName, persist = true, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
+    activeViewAnchor = anchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== selected;
     });
     document.querySelectorAll("[data-view-target]").forEach((button) => {
-      const active = button.dataset.viewTarget === selected;
+      const buttonAnchor = button.dataset.viewAnchor || null;
+      const active = button.dataset.viewTarget === selected && buttonAnchor === activeViewAnchor;
       button.classList.toggle("is-active", active);
       if (active) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
@@ -101,11 +104,25 @@
   }
 
   function initializeNavigation() {
+    document.querySelectorAll("[data-nav-group-toggle]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        const submenu = byId(button.getAttribute("aria-controls"));
+        button.setAttribute("aria-expanded", String(!expanded));
+        if (submenu) submenu.hidden = expanded;
+        button.closest(".sidebar-nav-group")?.classList.toggle("is-collapsed", expanded);
+      });
+    });
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       button.addEventListener("click", () => {
-        activateView(button.dataset.viewTarget);
+        const anchor = button.dataset.viewAnchor || null;
+        activateView(button.dataset.viewTarget, true, anchor);
         if (button.dataset.viewTarget === "library") refreshLibrary();
         if (button.dataset.viewTarget === "tools") refreshPlugins();
+        if (button.dataset.viewTarget === "monitoring") refresh(false, true);
+        if (anchor) {
+          window.requestAnimationFrame(() => byId(anchor)?.scrollIntoView({behavior: "smooth", block: "start"}));
+        }
       });
     });
     // Every fresh application page load starts in Chat. Navigation can still
