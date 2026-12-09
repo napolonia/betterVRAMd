@@ -4126,6 +4126,14 @@
     return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 
+  async function sha256BinaryDataUrl(value) {
+    if (!window.crypto?.subtle) throw new Error("Secure image verification is unavailable in this browser.");
+    const response = await fetch(value);
+    const bytes = await response.arrayBuffer();
+    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
   async function refreshChatLibraryPicker(append = false) {
     if (append && chatLibraryPickerAppendInProgress) return;
     if (append) chatLibraryPickerAppendInProgress = true;
@@ -4153,15 +4161,17 @@
         option.value = file.id;
         option.textContent = file.filename + " · " + file.extension.toUpperCase().replace(".", "")
           + " · " + librarySize(file.size_bytes);
-        option.disabled = ![".txt", ".md", ".markdown", ".pdf"].includes(file.extension);
+        option.disabled = ![".txt", ".md", ".markdown", ".pdf", ".jpg", ".jpeg", ".png", ".webp"].includes(file.extension);
         select.append(option);
       }
       loadMore.hidden = result.pagination?.has_more !== true;
       note.textContent = chatLibraryRows.length
-        ? "Showing " + chatLibraryRows.length + " documents. Select up to "
-          + MAX_CHAT_LIBRARY_DOCUMENTS + " TXT/Markdown or text-based PDF documents ("
-          + Math.round(MAX_CHAT_LIBRARY_BYTES / 1024) + " KiB extracted text combined). PDFs are limited to 100 pages; scanned PDFs need OCR and are not supported."
-        : "Your Library is empty. Add documents in the Library workspace first.";
+        ? "Showing " + chatLibraryRows.length + " files. Attach up to "
+          + MAX_CHAT_LIBRARY_DOCUMENTS + " text documents and " + MAX_CHAT_IMAGES
+          + " images. Documents contribute up to " + Math.round(MAX_CHAT_LIBRARY_BYTES / 1024)
+          + " KiB of extracted text; images must be JPEG, PNG or WebP and no larger than "
+          + librarySize(MAX_CHAT_IMAGE_BYTES) + " each. PDFs are limited to 100 pages; scanned PDFs need OCR."
+        : "Your Library is empty. Add documents or images in the Library workspace first.";
     } catch (error) {
       if (requestId === chatLibraryPickerSequence) {
         note.textContent = "Could not load Library: " + formatError(error);
@@ -4183,25 +4193,48 @@
     const button = byId("chat-library-add");
     const selected = Array.from(select.selectedOptions)
       .map((option) => chatLibraryRows.find((file) => file.id === option.value))
-      .filter((file) => file && [".txt", ".md", ".markdown", ".pdf"].includes(file.extension));
-    const combined = [...pendingLibraryDocs, ...selected.filter((file) =>
+      .filter((file) => file);
+    const documentFiles = selected.filter((file) =>
+      [".txt", ".md", ".markdown", ".pdf"].includes(file.extension)
+    );
+    const imageFiles = selected.filter((file) =>
+      [".jpg", ".jpeg", ".png", ".webp"].includes(file.extension)
+    );
+    const newDocuments = documentFiles.filter((file) =>
       !pendingLibraryDocs.some((item) => item.id === file.id)
-    )];
-    if (combined.length > MAX_CHAT_LIBRARY_DOCUMENTS) {
+    );
+    const newImages = imageFiles.filter((file) =>
+      !pendingImages.some((item) => item.libraryId === file.id)
+    );
+    if (pendingLibraryDocs.length + newDocuments.length > MAX_CHAT_LIBRARY_DOCUMENTS) {
       notice("A maximum of " + MAX_CHAT_LIBRARY_DOCUMENTS + " Library documents can be attached.");
+      return;
+    }
+    if (pendingImages.length + newImages.length > MAX_CHAT_IMAGES) {
+      notice("A maximum of " + MAX_CHAT_IMAGES + " images can be attached.");
       return;
     }
     const pendingBytes = pendingLibraryDocs.reduce(
       (sum, file) => sum + new TextEncoder().encode(String(file.content_text || "")).length, 0
     );
+    const pendingImageBytes = pendingImages.reduce((sum, item) => sum + item.size, 0);
+    if (pendingImageBytes + newImages.reduce((sum, file) => sum + Number(file.size_bytes || 0), 0)
+      > MAX_CHAT_TOTAL_IMAGE_BYTES) {
+      notice("Combined attached images cannot exceed 16 MiB.");
+      return;
+    }
+    if (newImages.some((file) => Number(file.size_bytes) > MAX_CHAT_IMAGE_BYTES)) {
+      notice("Library images larger than 8 MiB cannot be attached to chat.");
+      return;
+    }
     button.disabled = true;
     button.textContent = "Reading…";
     libraryReadInProgress = true;
     try {
-      const additions = [];
+      const documentAdditions = [];
+      const imageAdditions = [];
       let totalBytes = pendingBytes;
-      for (const file of selected) {
-        if (pendingLibraryDocs.some((item) => item.id === file.id)) continue;
+      for (const file of newDocuments) {
         let contentText;
         if (file.extension === ".pdf") {
           const extracted = await api("/v1/library/" + encodeURIComponent(file.id) + "/extract");
@@ -4226,18 +4259,43 @@
           throw new Error("Combined extracted Library document text cannot exceed 128 KiB per request.");
         }
         totalBytes += contentBytes;
-        additions.push({...file, content_text: contentText});
+        documentAdditions.push({...file, content_text: contentText});
       }
-      pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
+      for (const file of newImages) {
+        const response = await fetchLibraryContent(file.id);
+        const blob = await response.blob();
+        if (
+          blob.size !== Number(file.size_bytes)
+          || blob.type !== file.mime_type
+          || await sha256BinaryDataUrl(await readBlobAsDataUrl(blob)) !== file.sha256
+        ) {
+          throw new Error(file.filename + " failed Library image integrity verification.");
+        }
+        const dataUrl = await readBlobAsDataUrl(blob);
+        imageAdditions.push({
+          name: file.filename,
+          size: blob.size,
+          mimeType: file.mime_type,
+          libraryId: file.id,
+          dataUrl,
+        });
+      }
+      pendingLibraryDocs = [...pendingLibraryDocs, ...documentAdditions];
+      pendingImages = [...pendingImages, ...imageAdditions];
+      chatDraftRestoreEpoch += 1;
       renderPendingImages();
+      void queueChatDraftSave();
       byId("chat-library-picker").open = false;
-      notice(additions.length ? additions.length + " Library document(s) added to this message." : "");
+      const attachedCount = documentAdditions.length + imageAdditions.length;
+      notice(attachedCount
+        ? attachedCount + " Library file(s) attached to this message."
+        : "");
     } catch (error) {
-      notice("Could not attach Library document: " + formatError(error));
+      notice("Could not attach Library file: " + formatError(error));
     } finally {
       libraryReadInProgress = false;
       button.disabled = false;
-      button.textContent = "Add selected documents";
+      button.textContent = "Attach selected files";
     }
   });
 
