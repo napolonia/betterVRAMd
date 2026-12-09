@@ -674,3 +674,11 @@ No tests, builds, or browser checks were run; the user will validate locally.
 - No request handling, response behavior or API endpoints were changed.
 
 No tests, builds, or browser checks were run; the user will validate locally.
+
+
+### Slice 21 — Correct Settings category visibility and save placement
+
+- Fixed Settings category navigation to use the same category-selection function as the initial modal open. The shared Runtime settings form is now hidden on Advanced configuration and API & networking, rather than remaining visible when switching categories.
+- Moved the persistent runtime-defaults save action to the bottom of the Runtime settings form, after the session Apply action. Its label and status text now clearly describe saving runtime defaults for future launches.
+- Removed that runtime-defaults save action from Specialist options. Advanced fields retain their own per-field **Save override** actions, which apply to those specialist settings.
+- No backend behavior or API endpoints changed. No tests, builds, or browser checks were run; the user will validate locally.
