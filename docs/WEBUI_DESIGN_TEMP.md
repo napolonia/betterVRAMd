@@ -354,8 +354,9 @@ No automated tests, browser tests, or visual acceptance have been run for this s
 - Made History date grouping independent of daylight-saving-time day lengths and kept Load older available while a title search is active.
 - Made CPU utilization explicitly unavailable in both Monitoring surfaces rather than leaving the CPU / GPU area ambiguous.
 - Ensured the Monitor action always leaves Chat as the visible workspace beneath the contextual drawer, even when invoked from another destination.
+- Updated the dashboard source-regression tests for the modal-based Settings and chat-first navigation, and added checks for one-time event binding, generation-default scope, Monitor behavior, Settings focus handling, and History pagination/date grouping.
 
-No automated tests, browser tests, or visual acceptance have been run for this slice.
+The new/updated automated tests have not yet been executed. Browser tests and visual acceptance have also not been run for this slice.
 
 ## 15. Implementation discipline
 
