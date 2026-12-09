@@ -105,7 +105,7 @@ class FakeManager:
             raise KeyError(name)
         return {"name": name, "path": "/models/demo.gguf"}
 
-    def estimate_model_memory(self, name):
+    def estimate_model_memory(self, name, gpu=None, *, context_size=2048, parallel_requests=1):
         return {
             "mode": "hybrid",
             "gpu_layers": 8,
@@ -1410,7 +1410,8 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="manager-error"' in html
         assert 'id="view-tools"' in html
         assert 'id="plugin-add-form"' in html
-        assert 'id="plugins-list"' in html
+        assert 'id="plugins-registry-list"' in html
+        assert 'id="plugins-manage-list"' in html
         assert 'id="chat-tools-open"' in html
         assert 'id="load-older-requests"' in html
         assert 'src="/assets/vendor/markdown-it.min.js" defer' in html
@@ -1559,7 +1560,8 @@ def test_message_actions_helper_asset_is_served(api_server):
         assert response.status == 200
         assert "betterVRAMdMessageActions" in source
         assert "function createCopyButton" in source
-        assert 'button.setAttribute("aria-label", "Copy message")' in source
+        assert 'button.setAttribute("aria-label", label)' in source
+        assert 'button.title = label' in source
 
 
 def test_streaming_helper_asset_is_served(api_server):
