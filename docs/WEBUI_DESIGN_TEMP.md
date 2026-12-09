@@ -405,7 +405,7 @@ No tests, builds, or browser acceptance have been run. The user will perform vis
 
 ### Slice 9 — Follow-up usability and visual refinement findings
 
-**Reported by the user on 2026-12-09; consolidated for design correction. Not yet implemented or visually accepted.**
+**Reported by the user on 2026-12-09; consolidated for design correction. Implementation status is tracked below; visual acceptance remains pending user review.**
 
 The following items were observed during the user's review of the current redesign. They are requirements/findings to address in the next refinement pass. They do not authorize unrelated backend changes. Preserve existing API and lifecycle behavior unless a specific supported change is identified.
 
@@ -497,3 +497,16 @@ The next browser review should explicitly check:
 10. Unload and other operation feedback is not erased by automatic refresh.
 
 These are visual and interaction acceptance items for the user's local browser review. The user will perform that testing; do not run local browser tests, builds, or commands on the user's PC unless separately requested.
+
+#### Slice 9 implementation update — first chat/navigation pass
+
+The following source changes have now been made on `vmm-sleep-wake`:
+
+- **9.1 Recent chats delete affordance:** replaced the X with a recognizable trash-can SVG icon. The explicit accessible name, tooltip, and existing confirmation flow remain.
+- **9.2 Message alignment:** user messages align to the right and assistant/system messages to the left. No visible “Your message” or “Assistant response” speaker tags are added; the existing accessible group names remain available to assistive technology.
+- **9.3 Per-code-block copy:** every rendered fenced code block receives its own “Copy code block” action. It copies only that block's code. The separate message-level copy action remains unchanged.
+- **9.4 Sticky composer:** the Chat workspace now uses a bounded vertical layout. The transcript scrolls independently while the composer and its controls remain anchored at the bottom of the chat workspace. Responsive sizing rules are included for narrower and shorter viewports.
+- **9.5 Active conversation identity:** added a dedicated “Current chat” entry above Recent chats. The active conversation is excluded from the Recent chats list, which now contains only previous conversations. New Chat remains represented in the dedicated slot before it has a saved conversation record.
+
+These changes are source implementation only. No tests, builds, or browser checks were run; the user will validate the visual and interaction behavior locally. Remaining Slice 9 findings (9.6 onward) are still pending.
+
