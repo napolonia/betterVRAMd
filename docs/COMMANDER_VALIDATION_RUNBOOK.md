@@ -853,6 +853,9 @@ Open the reported local WebUI address in the browser.
 
 ### Session 29 — Library document and PDF acceptance
 
+**Status: DEFERRED by user.** Do not run this session yet. Revisit when the user explicitly provides Commander access. Keep the eventual check proportionate and focused; the full PDF/Library deep-dive is not a current priority.
+
+
 **Objective:** verify real PDF extraction and browser attachment snapshots, separately from the broader WebUI session.
 
 **Check optional dependency first:**
@@ -920,7 +923,7 @@ Then run the no-load estimate for the registered Qwen3.5 multimodal model (adjus
 .venv/bin/python -m vramd status --json
 ~~~
 
-**Ran ouput:**
+**Ran output:**
 
 ~~~bash
 hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
@@ -1755,3 +1758,19 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Cleanup: final `pgrep -af 'vramd|llama-server'` produced no matching process output. `git status --short --branch` showed only the pre-existing `M config/default.toml`; it was preserved.
 - Scope/remaining: no inference or actual model load was performed. Streaming, cancellation, retry, SSE `[DONE]`, pending-branch behavior, Library attachments, telemetry-unavailable behavior, and detailed accessibility checks remain **NOT RUN / DEFERRED**. Session 28 is **PARTIAL**, not accepted.
 - Design follow-up: preserve the conversation creation/history, draft persistence, attachment persistence, responsive layout and accessibility checks as explicit acceptance criteria for the WebUI redesign. Repeat them against the redesigned UI rather than treating current-UI failures as acceptable. New Chat remains specifically open until WebUI implementation resumes; no further repair is required as part of this testing session. When implementation resumes, trace the discrepancy between the earlier completion reports and the observed browser behavior, implement the intended distinct-conversation creation flow, then verify creation and history reopening in the browser.
+
+
+### Session 30 — P4 measured-admission regression and estimate-only gate
+
+- Date: 2026-12-09.
+- Branch / commit: `vmm-sleep-wake`; baseline pull was already up to date at `af70cad988522a427b1e6f342e29d0daeb0453bd`. The pre-existing local `M config/default.toml` was preserved.
+- Focused tests:
+  - `.venv/bin/python -m pytest -q tests/test_llama_estimator.py tests/test_measured_memory_admission.py`: **19 passed in 3.29s**.
+  - `.venv/bin/python -m pytest -q tests/test_sleep_wake_lifecycle.py`: **42 passed in 0.67s**.
+  - `.venv/bin/python -m compileall -q vramd`: command completed without reported error.
+- GPU query: the initial plain `nvidia-smi` invocation displayed partial output and then **Segmentation fault**. The explicit query command succeeded and reported GTX 1050, 4096 MiB total, 150 MiB used, 3858 MiB free, 0% utilization, driver 551.86. Treat the plain invocation as a tooling anomaly, not a clean pass.
+- Configuration: `config validate` returned **Valid: Yes**. The preserved local config diff showed `max_vram_mb = 4000`, `automatic_budget = false`, and `minimum_free_vram_mb = 0`. Resource budget reported 4096 MiB total VRAM, 238.82 MiB used, 3857.18 MiB available and **3345.18 MiB allocatable**, with the runtime-overhead reserve of 512 MiB still excluded. RAM allocatable was 3584 MiB.
+- Model registry: both registered models were unloaded; no worker was running, tracked or retained.
+- Estimate-only command: Qwen3.5 multimodal model selected **22/33 GPU layers**, context 2048, estimated **1304 MiB RAM / 3302 MiB VRAM**, with 3344.75 MiB available VRAM. llama.cpp no-allocation measurement included the mmproj: CUDA0 model 2435 MiB, Host model 1280 MiB, CUDA0 mmproj 867 MiB, Host mmproj 24 MiB. Higher placements were rejected by the measurement/budget checks. The output explicitly warned that runtime execution allocations are not included.
+- Follow-up status: **unloaded**, no active model, no running/tracked worker, zero retained models, empty queue, no last error. No model weights were loaded and no inference was performed.
+- Result: **PASS for focused measured-admission/lifecycle regression and estimate-only no-load behavior, with a tooling anomaly noted**. The initial `nvidia-smi` segmentation fault should be retained as an environment/tooling observation. This session does not close live measured-admission or runtime/hardware acceptance.
