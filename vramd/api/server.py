@@ -1658,10 +1658,55 @@ class BetterVRAMdAPI:
                     if not name or "/" in name:
                         raise ApiRequestError(400, "Invalid model name.")
                     if suffix == "estimate":
+                        gpu = None
+                        gpu_values = parse_qs(query, keep_blank_values=True).get("gpu")
+                        if gpu_values is not None:
+                            if len(gpu_values) != 1 or not gpu_values[0].strip():
+                                raise ApiRequestError(400, "'gpu' must be specified once and cannot be empty.")
+                            gpu_text = gpu_values[0].strip()
+                            if gpu_text in {"auto", "off", "max"}:
+                                gpu = gpu_text
+                            else:
+                                try:
+                                    gpu = float(gpu_text)
+                                except ValueError as exc:
+                                    raise ApiRequestError(
+                                        400, "'gpu' must be auto, off, max, or a layer ratio between 0 and 1."
+                                    ) from exc
+                                if not math.isfinite(gpu) or not 0 <= gpu <= 1:
+                                    raise ApiRequestError(
+                                        400, "'gpu' layer ratio must be between 0 and 1."
+                                    )
+
+                        def optional_estimate_integer(parameter: str, minimum: int):
+                            values = parse_qs(query, keep_blank_values=True).get(parameter)
+                            if values is None:
+                                return None
+                            if len(values) != 1:
+                                raise ApiRequestError(400, f"'{parameter}' must be specified once.")
+                            try:
+                                value = int(values[0].strip(), 10)
+                            except ValueError as exc:
+                                raise ApiRequestError(
+                                    400, f"'{parameter}' must be an integer."
+                                ) from exc
+                            if value < minimum:
+                                raise ApiRequestError(
+                                    400, f"'{parameter}' must be at least {minimum}."
+                                )
+                            return value
+
+                        context_size = optional_estimate_integer("context_size", 512)
+                        parallel_requests = optional_estimate_integer("parallel_requests", 1)
                         return self._manager_operation(
-                        "resource_estimation_failed",
-                        lambda: owner.manager.estimate_model_memory(name),
-                    )
+                            "resource_estimation_failed",
+                            lambda: owner.manager.estimate_model_memory(
+                                name,
+                                gpu,
+                                context_size=context_size,
+                                parallel_requests=parallel_requests,
+                            ),
+                        )
                     if suffix == "inspect":
                         return self._manager_operation(
                         "model_inspection_failed",
