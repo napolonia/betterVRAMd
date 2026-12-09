@@ -798,7 +798,7 @@ def test_monitoring_refresh_exposes_busy_state_and_prevents_duplicate_manual_ref
     assert 'monitoringView.setAttribute("aria-busy", "true");' in app
     assert 'refreshStatus.textContent = "Refreshing monitoring and operational data…";' in app
     assert 'refreshButton.disabled = applicationShutdown;' in app
-    assert 'refreshButton.textContent = "Refresh now";' in app
+    assert 'refreshButton.textContent = applicationShutdown ? "Application closed" : "Refresh now";' in app
     assert 'refreshButton.removeAttribute("aria-busy");' in app
     assert 'monitoringView.removeAttribute("aria-busy");' in app
     assert 'id="monitoring-refresh" class="button secondary" type="button">Refresh now</button>' in html
