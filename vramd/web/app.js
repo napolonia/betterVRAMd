@@ -2066,7 +2066,7 @@
   function renderModelActionProgress(name, action) {
     const isInspect = action === "inspect";
     const panel = renderModelDetailsHeading(
-      byId("model-details"),
+      action === "load" ? byId("model-load-feedback") : byId("model-details"),
       isInspect ? "INSPECTING MODEL" : action === "load" ? "LOADING MODEL" : "ESTIMATING RESOURCES",
       name
     );
@@ -2090,7 +2090,7 @@
       failed: "MODEL LOAD FAILED",
     };
     const panel = renderModelDetailsHeading(
-      byId("model-details"),
+      byId("model-load-feedback"),
       labels[progress?.stage] || "LOADING MODEL",
       name
     );
@@ -2172,7 +2172,8 @@
       recover: "WORKER RECOVERY FAILED",
     };
     const panel = renderModelDetailsHeading(
-      byId("model-details"),
+      action === "load" || action === "unload"
+        ? byId("model-load-feedback") : byId("model-details"),
       labels[action] || "MODEL OPERATION FAILED",
       name || "Lifecycle operation"
     );
@@ -4115,6 +4116,10 @@
     }
     if (modelActionInProgress) return;
     const { action, name } = button.dataset;
+    if (action === "close-details") {
+      button.closest(".model-details")?.setAttribute("hidden", "");
+      return;
+    }
     const changesModelState = ["load", "unload", "remove", "projector"].includes(action);
     if (changesModelState) modelStateChangeInProgress = true;
     modelActionInProgress = true;
@@ -4249,6 +4254,10 @@
   byId("model-details").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action='close-details']");
     if (button) byId("model-details").hidden = true;
+  });
+  byId("model-load-feedback").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action='close-details']");
+    if (button) byId("model-load-feedback").hidden = true;
   });
 
   byId("load-older-requests").addEventListener("click", async () => {
