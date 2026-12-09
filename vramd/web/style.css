@@ -831,6 +831,8 @@ footer { max-width: 1160px; margin: 0 auto; }
 .chat-config-section h3 { margin: 0 0 10px; color: #aab8c8; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
 .chat-config-section p { line-height: 1.55; }
 .chat-config-section .setting-row { grid-template-columns: minmax(0,1fr) minmax(110px,150px); }
+.chat-config-default-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+.chat-config-default-actions button { flex: 1 1 auto; }
 .settings-modal { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; padding: 22px; background: rgba(3,7,12,.76); }
 .settings-modal[hidden] { display: none !important; }
 .settings-modal-dialog { display: flex; flex-direction: column; width: min(1160px,100%); max-height: min(92dvh,960px); overflow: hidden; border: 1px solid #354354; border-radius: 16px; background: #101720; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
