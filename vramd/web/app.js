@@ -198,10 +198,20 @@
 
   function activateView(viewName, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
-    activeViewAnchor = anchor;
+    const selectedAnchor = selected === "models"
+      ? (anchor === "model-registry" ? "model-registry" : "model-operations")
+      : anchor;
+    activeViewAnchor = selectedAnchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== selected;
     });
+    if (selected === "models") {
+      const registrySelected = selectedAnchor === "model-registry";
+      byId("model-operations").hidden = registrySelected;
+      byId("model-registry-view").hidden = !registrySelected;
+      byId("models-page-eyebrow").textContent = registrySelected ? "REGISTERED MODELS" : "MODEL OPERATIONS";
+      byId("models-page-title").textContent = registrySelected ? "Model Registry" : "Model Operations";
+    }
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
       const active = button.dataset.viewTarget === selected && buttonAnchor === activeViewAnchor;
@@ -211,7 +221,42 @@
     });
   }
 
+  function webNavigationState(view = "chat", anchor = null) {
+    return {
+      betterVRAMdNavigation: true,
+      view,
+      anchor,
+      conversationId: activeConversationId,
+    };
+  }
+
+  function pushWebNavigationState(view = "chat", anchor = null) {
+    window.history.pushState(webNavigationState(view, anchor), "", window.location.href);
+  }
+
+  function replaceWebNavigationState(view = null, anchor = null) {
+    const current = window.history.state;
+    const selectedView = view || (current?.betterVRAMdNavigation ? current.view : "chat");
+    const selectedAnchor = anchor !== null
+      ? anchor
+      : (current?.betterVRAMdNavigation ? current.anchor : null);
+    window.history.replaceState(webNavigationState(selectedView, selectedAnchor), "", window.location.href);
+  }
+
   function initializeNavigation() {
+    if (!window.history.state?.betterVRAMdNavigation) {
+      window.history.replaceState(webNavigationState("chat"), "", window.location.href);
+    }
+    window.addEventListener("popstate", async (event) => {
+      const state = event.state;
+      if (!state?.betterVRAMdNavigation) return;
+      if (state.conversationId && state.conversationId !== activeConversationId) {
+        await loadSavedConversation(state.conversationId, false, "none");
+      } else if (state.view === "chat" && !state.conversationId && activeConversationId) {
+        resetCurrentChat();
+      }
+      activateView(state.view || "chat", state.anchor || null);
+    });
     applyGlobalChatGenerationDefaults();
     document.querySelectorAll("[data-nav-group-toggle]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -226,6 +271,7 @@
       button.addEventListener("click", () => {
         const anchor = button.dataset.viewAnchor || null;
         activateView(button.dataset.viewTarget, anchor);
+        pushWebNavigationState(button.dataset.viewTarget, anchor);
         if (button.dataset.viewTarget === "library") refreshLibrary();
         if (button.dataset.viewTarget === "tools") refreshPlugins();
         if (button.dataset.viewTarget === "monitoring") refresh(false, true);
@@ -587,6 +633,14 @@
     node.textContent = message && typeof message === "object"
       ? formatError(message) : String(message || "");
     node.hidden = !node.textContent;
+  }
+
+  function showModelOperationFeedback(message, isError = false) {
+    const panel = byId("model-operation-feedback");
+    const text = byId("model-operation-feedback-text");
+    text.textContent = String(message || "");
+    panel.classList.toggle("is-error", Boolean(isError));
+    panel.hidden = !text.textContent;
   }
 
   async function api(path, options = {}) {
@@ -1016,6 +1070,19 @@
   function renderModels(models, status = {}) {
     const body = byId("models-body");
     const picker = byId("chat-model");
+    const advancedState = new Map();
+    body.querySelectorAll("tr").forEach((row) => {
+      const name = row.cells[0]?.querySelector("span")?.textContent;
+      const details = row.querySelector(".model-load-advanced");
+      if (!name || !details) return;
+      advancedState.set(name, {
+        open: details.open,
+        gpuPolicy: details.querySelector("[data-load-gpu-policy]")?.value || "",
+        gpuRatio: details.querySelector("[data-load-gpu-ratio]")?.value || "",
+        contextSize: details.querySelector("[data-load-context-size]")?.value || "",
+        parallelRequests: details.querySelector("[data-load-parallel-requests]")?.value || "",
+      });
+    });
     body.replaceChildren();
     modelCapabilitiesByName = new Map(models.map((model) => [
       model.name,
@@ -1173,6 +1240,15 @@
         for (const control of loadAdvanced.querySelectorAll("input, select")) {
           control.disabled = true;
         }
+      }
+      const previousAdvanced = advancedState.get(name);
+      if (previousAdvanced) {
+        loadAdvanced.open = previousAdvanced.open;
+        gpuPolicy.value = previousAdvanced.gpuPolicy;
+        gpuRatio.value = previousAdvanced.gpuRatio;
+        contextInput.value = previousAdvanced.contextSize;
+        parallelInput.value = previousAdvanced.parallelRequests;
+        gpuRatioLabel.hidden = gpuPolicy.value !== "ratio";
       }
       actions.appendChild(loadAdvanced);
 
@@ -2371,6 +2447,7 @@
 
     chatHistory = messages;
     activeConversationId = null;
+    replaceWebNavigationState("chat");
     chatOmittedMessageCount = 0;
     pendingImages = [];
     pendingLibraryDocs = [];
@@ -3052,11 +3129,12 @@
       body: JSON.stringify({title}),
     });
     activeConversationId = result.data.id;
+    replaceWebNavigationState("chat");
     await refreshConversationHistory();
     return activeConversationId;
   }
 
-  async function loadSavedConversation(conversationId, allowEditSwitch = false) {
+  async function loadSavedConversation(conversationId, allowEditSwitch = false, navigationMode = "push") {
     if (branchCreationInProgress && !allowEditSwitch) {
       notice("Wait for the conversation branch operation to finish before switching chats.");
       return;
@@ -3216,6 +3294,8 @@
       byId("chat-context-note").textContent = "";
       renderConversationHistory();
       activateView("chat");
+      if (navigationMode === "push") pushWebNavigationState("chat");
+      else if (navigationMode === "replace") replaceWebNavigationState("chat");
       if (window.matchMedia("(max-width: 760px)").matches) {
         byId("app-shell").classList.remove("sidebar-open");
         byId("sidebar-toggle").setAttribute("aria-expanded", "false");
@@ -3809,6 +3889,9 @@
   });
 
   byId("refresh-button").addEventListener("click", () => refresh());
+  byId("model-operation-feedback-dismiss").addEventListener("click", () => {
+    byId("model-operation-feedback").hidden = true;
+  });
 
   byId("app-close").addEventListener("click", async () => {
     if (shutdownInProgress || applicationShutdown) return;
@@ -4109,9 +4192,14 @@
       button.textContent = originalLabel;
       button.disabled = false;
       await refresh();
-      if (actionError) notice(actionError);
-      else if (successMessage) notice(successMessage);
-      if (actionError || successMessage) scrollMessageIntoView(byId("notice"));
+      if (actionError) {
+        showModelOperationFeedback(formatError(actionError), true);
+        notice(actionError);
+      } else if (successMessage) {
+        showModelOperationFeedback(successMessage, false);
+        notice(successMessage);
+      }
+      if (actionError || successMessage) scrollMessageIntoView(byId("model-operation-feedback"));
     }
   });
 
@@ -4646,6 +4734,7 @@
   byId("new-chat").addEventListener("click", () => {
     if (!resetCurrentChat()) return;
     activateView("chat");
+    pushWebNavigationState("chat");
     byId("chat-input").focus();
   });
   byId("history-search").addEventListener("input", () => {
@@ -4664,6 +4753,7 @@
   byId("history-new-chat").addEventListener("click", () => {
     if (!resetCurrentChat()) return;
     activateView("chat");
+    pushWebNavigationState("chat");
     byId("chat-input").focus();
   });
   byId("sidebar-toggle").addEventListener("click", () => {
