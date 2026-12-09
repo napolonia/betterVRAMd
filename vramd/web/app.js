@@ -194,13 +194,7 @@
         || totalBytes + size > MAX_CHAT_TOTAL_IMAGE_BYTES
         || !["image/jpeg", "image/png", "image/webp"].includes(mimeType.toLowerCase())
         || typeof dataUrl !== "string"
-        || !new RegExp("^data:" + mimeType.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const BUILTIN_CHAT_GENERATION_DEFAULTS = Object.freeze({
-    max_tokens: 512,
-    temperature: 0.7,
-    top_p: 0.95,
-    priority: 0,
-  });
-") + ";base64,").test(dataUrl)
+        || !dataUrl.startsWith("data:" + mimeType.toLowerCase() + ";base64,")
       ) continue;
       restoredImages.push({
         name: String(item.name || "Attached image"),
