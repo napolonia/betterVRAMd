@@ -1014,8 +1014,23 @@ class BetterVRAMdAPI:
                     payload, accept_max_completion_tokens=True
                 )
                 is_chat = path == "/v1/chat/completions"
+                image_directory_context = None
                 if is_chat:
-                    messages = _validate_chat_messages(payload.get("messages"))
+                    # Keep staged image files alive until the queued worker has
+                    # finished using them. The request may wait in the scheduler
+                    # before inference begins, so request-local temporary files
+                    # cannot be cleaned up immediately after validation.
+                    image_directory_context = tempfile.TemporaryDirectory(
+                        prefix="bettervramd-api-stream-images-"
+                    )
+                    try:
+                        messages = _validate_chat_messages(
+                            payload.get("messages"),
+                            image_directory=Path(image_directory_context.name),
+                        )
+                    except Exception:
+                        image_directory_context.cleanup()
+                        raise
                     prompt = None
                 else:
                     if any(
@@ -1306,6 +1321,8 @@ class BetterVRAMdAPI:
                             self.wfile.flush()
                         except OSError:
                             disconnect()
+                    if image_directory_context is not None:
+                        image_directory_context.cleanup()
 
             def _serve_attachment(self, path: str) -> None:
                 parts = path.split("/")
