@@ -1431,3 +1431,37 @@ footer { max-width: 1160px; margin: 0 auto; }
   background: rgba(167,243,107,.1);
 }
 .sidebar-recent-group { margin-top: 2px; }
+
+
+/* Models navigation: distinct Registry and Model Operations destinations. */
+.models-page-heading { align-items: center; }
+.models-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.models-refresh-button { min-width: 116px; }
+.model-subview[hidden] { display: none !important; }
+.model-operations-guidance { margin: 15px 0 8px; }
+.model-operation-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 11px 13px;
+  border: 1px solid rgba(112,164,103,.45);
+  border-radius: 9px;
+  color: #cce8c2;
+  background: rgba(36,75,39,.2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.model-operation-feedback[hidden] { display: none !important; }
+.model-operation-feedback.is-error {
+  border-color: #80504b;
+  color: #ffd1c6;
+  background: rgba(84,36,33,.28);
+}
+.model-operation-feedback .button { flex: 0 0 auto; }
+@media (max-width: 620px) {
+  .models-page-heading { align-items: flex-start; }
+  .models-heading-actions { justify-content: flex-start; }
+  .model-operation-feedback { align-items: flex-start; flex-direction: column; }
+}
