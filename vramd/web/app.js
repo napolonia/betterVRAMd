@@ -1023,18 +1023,22 @@
     const workerRows = workerEntries.map(([, worker]) => worker);
     const awakeEntries = workerEntries.filter(([, worker]) => worker.running && !worker.sleeping);
     const sleepingWorkers = workerRows.filter((worker) => worker.running && worker.sleeping).length;
-    const awakeWorkers = awakeEntries.length;
+    const awakeWorkers = Math.max(awakeEntries.length, chatRequestInProgress ? 1 : 0);
     const retainedCount = number(status.retained_models ?? workerRows.length);
-    const awakeModel = getAwakeModelName(status);
+    const awakeModel = chatRequestInProgress
+      ? (byId("chat-model").value || status.active_model || status.default_model || "Inference in progress")
+      : getAwakeModelName(status);
     byId("active-model").textContent = awakeModel
       || (sleepingWorkers ? "No model awake" : "None");
     const lifecycleLabel = status.worker_tracked && !status.worker_running
       ? "Cleanup required · worker process retained"
-      : awakeWorkers
-        ? "Awake"
-        : sleepingWorkers
-          ? "Asleep"
-          : status.model_state || (status.worker_running ? "Worker running" : "No model active");
+      : chatRequestInProgress
+        ? "Awake · generating"
+        : awakeWorkers
+          ? "Awake"
+          : sleepingWorkers
+            ? "Asleep"
+            : status.model_state || (status.worker_running ? "Worker running" : "No model active");
     byId("model-state").textContent = retainedCount
       ? lifecycleLabel + " · " + retainedCount + " retained worker" + (retainedCount === 1 ? "" : "s")
         + " · " + awakeWorkers + " awake"
@@ -2713,20 +2717,12 @@
     ) return;
     topbarRefreshInProgress = true;
     try {
-      const [statusResult, queueResult] = await Promise.allSettled([
-        api("/v1/status"),
-        api("/v1/queue"),
-      ]);
+      // The synchronous inference path holds the manager operation lock for
+      // the duration of generation, so /v1/status can block until it ends.
+      // Queue statistics use their own scheduler lock and remain responsive.
+      latestQueue = await api("/v1/queue");
       if (applicationShutdown) return;
-      if (statusResult.status === "fulfilled") latestStatus = statusResult.value;
-      if (queueResult.status === "fulfilled") latestQueue = queueResult.value;
-      if (statusResult.status === "fulfilled") renderStatus(latestStatus);
-      else if (queueResult.status === "fulfilled") {
-        const scheduler = latestQueue || {};
-        byId("queue-count").textContent = number(scheduler.queued);
-        byId("queue-detail").textContent =
-          number(scheduler.running) + " running · " + number(scheduler.queued) + " queued";
-      }
+      renderStatus(latestStatus);
     } catch {
       // The full refresh owns connection/error messaging. Keep the last
       // authoritative top-bar snapshot visible until the next successful poll.
