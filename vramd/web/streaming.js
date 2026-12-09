@@ -89,7 +89,7 @@
     return final ? normalized.replace(/\r/g, "\n") : normalized.replace(/\r(?!$)/g, "\n");
   }
 
-  async function consumeSSE(response, onToken, onEvent) {
+  async function consumeSSE(response, onToken, onEvent, onSubmitted) {
     if (!response || !response.ok) {
       let payload = {};
       try { payload = await response.json(); } catch {}
@@ -119,6 +119,13 @@
       catch { throw malformedResponse(); }
       if (payload?.error) {
         throw fromResponse(200, payload);
+      }
+      if (
+        payload?.object === "bettervramd.request"
+        && payload?.type === "submitted"
+      ) {
+        if (typeof onSubmitted === "function") onSubmitted(payload.request_id);
+        return;
       }
       lastPayload = payload;
       if (Array.isArray(payload?.choices) && payload.choices.length > 0) {
