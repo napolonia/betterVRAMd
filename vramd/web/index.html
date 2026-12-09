@@ -60,21 +60,13 @@
   <div class="app-shell" id="app-shell">
     <aside class="sidebar" id="app-sidebar" aria-label="Workspace navigation">
       <button id="new-chat" class="new-chat-button" type="button"><span aria-hidden="true">＋</span> New chat</button>
-      <div class="sidebar-section">
-        <p class="sidebar-heading">History</p>
-        <div id="conversation-history" class="conversation-history">
-          <button class="conversation-item is-active" type="button" data-view-target="chat" aria-current="page">
-            <span class="conversation-item-title">Current chat</span>
-            <small>Not saved yet</small>
-          </button>
-          <p class="sidebar-empty">Saved conversations will appear here.</p>
-        </div>
-      </div>
       <nav class="sidebar-nav" aria-label="Workspace">
         <p class="sidebar-heading">Workspace</p>
+        <button class="sidebar-nav-item" type="button" data-view-target="chat"><span class="nav-glyph" aria-hidden="true">◫</span> Chat</button>
+        <button class="sidebar-nav-item" type="button" data-view-target="history"><span class="nav-glyph" aria-hidden="true">◷</span> History</button>
         <button class="sidebar-nav-item" type="button" data-view-target="models"><span class="nav-glyph" aria-hidden="true">▤</span> Models</button>
         <button class="sidebar-nav-item" type="button" data-view-target="monitoring"><span class="nav-glyph" aria-hidden="true">▥</span> Monitoring</button>
-        <button class="sidebar-nav-item" type="button" data-view-target="tools"><span class="nav-glyph" aria-hidden="true">⌘</span> Tools / Plugins <span class="nav-future">Catalog</span></button>
+        <button class="sidebar-nav-item" type="button" data-view-target="tools"><span class="nav-glyph" aria-hidden="true">⌘</span> Tools / Plugins</button>
         <button class="sidebar-nav-item" type="button" data-view-target="library"><span class="nav-glyph" aria-hidden="true">▧</span> Library</button>
         <button class="sidebar-nav-item" type="button" data-view-target="settings"><span class="nav-glyph" aria-hidden="true">⚙</span> Settings</button>
       </nav>
@@ -103,6 +95,19 @@
         </div>
         <p class="muted compact queue-drawer-note">Showing active requests and the 10 most recent finished requests. Full request history remains in Monitoring.</p>
       </aside>
+
+    <section id="view-history" class="view-panel history-view" data-view-panel="history" hidden>
+      <section class="panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">CONVERSATIONS</p><h2>History</h2></div>
+          <button id="history-new-chat" class="button primary" type="button">＋ New chat</button>
+        </div>
+        <p class="muted compact">Your saved conversations, separate from the main workspace navigation.</p>
+        <div id="conversation-history" class="conversation-history history-list">
+          <p class="sidebar-empty">Loading conversations…</p>
+        </div>
+      </section>
+    </section>
 
     <section id="view-chat" class="view-panel" data-view-panel="chat">
       <section class="workspace-grid">
@@ -179,7 +184,6 @@
           </div>
           <button id="send-button" class="button primary" type="submit">Send <span>↗</span></button>
         </form>
-        <p class="muted compact">Text-only turns stream as they are generated. Image turns use the bounded multimodal path and return when complete. TXT/Markdown and text-based PDF files are saved to the Library and included as bounded document context. JPEG, PNG and WebP images are supported; audio input is not implemented. Multimodal retained SLEEP 2.0 remains subject to the existing safety restrictions.</p>
       </article>
       </section>
     </section>
