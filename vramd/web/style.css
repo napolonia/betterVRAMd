@@ -866,3 +866,5 @@ footer { max-width: 1160px; margin: 0 auto; }
   .history-toolbar { align-items: stretch; flex-direction: column; }
   .history-toolbar input { max-width: none; }
 }
+
+.monitoring-drawer, .chat-config-drawer { overflow-y: auto; }
