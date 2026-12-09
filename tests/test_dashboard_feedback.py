@@ -272,8 +272,8 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert 'id="conversation-history"' in html
     assert "Search and reopen recent conversations." in html
     assert "Saved conversations will appear here" not in html
-    assert '>Current chat</span>' in html
-    assert "Not saved yet" in html
+    assert 'id="view-chat" class="view-panel" data-view-panel="chat"' in html
+    assert "Select a model, then send a message to begin." in html
     assert 'data-view-target="chat"' in html
     for view in ("models", "monitoring", "tools", "library"):
         assert f'data-view-target="{view}"' in html
@@ -684,7 +684,9 @@ def test_background_refresh_does_not_rebuild_settings_editors():
     assert "advancedConfigRendered = !configFieldInventoryUnavailable;" in render_config
     assert "async function refreshAdvancedConfigInventory()" in app
     assert "renderAdvancedConfig(config, configFieldInventory);" in app
-    assert "window.setInterval(refresh, 5000);" in app
+    assert "window.setInterval(() => {" in app
+    assert "if (!applicationShutdown && !shutdownInProgress) refresh();" in app
+    assert "}, 5000);" in app
 
 
 def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
@@ -795,7 +797,7 @@ def test_monitoring_refresh_exposes_busy_state_and_prevents_duplicate_manual_ref
     assert 'refreshButton.setAttribute("aria-busy", "true");' in app
     assert 'monitoringView.setAttribute("aria-busy", "true");' in app
     assert 'refreshStatus.textContent = "Refreshing monitoring and operational data…";' in app
-    assert 'refreshButton.disabled = false;' in app
+    assert 'refreshButton.disabled = applicationShutdown;' in app
     assert 'refreshButton.textContent = "Refresh now";' in app
     assert 'refreshButton.removeAttribute("aria-busy");' in app
     assert 'monitoringView.removeAttribute("aria-busy");' in app
