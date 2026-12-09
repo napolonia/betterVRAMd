@@ -384,3 +384,20 @@ Before implementation:
 - Replaced the sidebar, top-bar action, chat configuration, attachment, send, History, and Monitoring refresh text glyphs with consistent inline SVG icons. This avoids font-dependent Unicode rendering and keeps icons crisp at different display scales.
 - Preserved existing element IDs, form semantics, API behavior, and the Queue / Monitoring drawer layout.
 - No browser visual or interaction acceptance has yet been performed. The screenshot must be reviewed at desktop and narrow viewport widths before treating this slice as accepted.
+
+
+### Slice 8 — Chat reference alignment and configuration navigation
+
+**Source updated on `vmm-sleep-wake`; visual and interaction acceptance pending.**
+- Used `docs/test_chatui.png` as the visual reference for the composer hierarchy: prompt area, compact attachment actions, then Model and Thinking controls.
+- Removed the ambiguous Clear action. New Chat remains the explicit way to start a separate conversation.
+- Restored the five most recent saved conversations as compact sidebar entries beneath a collapsible Recent chats group. Delete actions appear on hover or keyboard focus; History remains the full searchable archive.
+- Main navigation groups start collapsed, with a more legible chevron indicator and clearer submenu spacing.
+- Replaced the stacked Chat configuration sections with four tabs: Chat, Model, Tools, and Advanced. Only the selected tab's content is displayed, and tab switching keeps the drawer open. Keyboard arrow/Home/End navigation is supported.
+- Kept supported generation controls and their existing element IDs/request behavior. API-unsupported conversation instructions, response-format overrides, and executable tools are identified as unavailable rather than presented as working controls.
+- Changed Settings category navigation to switch the visible category content instead of scrolling through one long page. The four categories remain mapped to the existing configuration surface.
+- Preserved existing model selection, Thinking preference, attachments, Library selection, and send/cancel behavior.
+
+Files changed: `vramd/web/index.html`, `vramd/web/app.js`, `vramd/web/style.css`, `docs/WEBUI_DESIGN_TEMP.md`.
+
+No tests, builds, or browser acceptance have been run. The user will perform visual and interaction validation locally.
