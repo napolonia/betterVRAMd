@@ -162,6 +162,52 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .estimate-item { padding: 10px; border-radius: 9px; background: #18212c; }
 .estimate-item small { display: block; color: var(--muted); font-size: 10px; }
 .estimate-item strong { display: block; margin-top: 5px; font-size: 13px; }
+/* RAM and VRAM are the headline outputs of model preflight. */
+.estimate-item.estimate-resource-ram {
+  border: 1px solid rgba(45, 212, 191, .58);
+  background: linear-gradient(145deg, rgba(13, 78, 70, .62), rgba(17, 35, 43, .96));
+  box-shadow: inset 0 1px 0 rgba(153, 246, 228, .08), 0 5px 18px rgba(20, 184, 166, .08);
+}
+.estimate-item.estimate-resource-ram small {
+  color: #8de8d9;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .035em;
+}
+.estimate-item.estimate-resource-ram strong {
+  color: #c5fff3;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+.estimate-item.estimate-resource-vram {
+  border: 1px solid rgba(129, 140, 248, .72);
+  background: linear-gradient(145deg, rgba(55, 48, 112, .72), rgba(25, 30, 55, .98));
+  box-shadow: inset 0 1px 0 rgba(199, 210, 254, .1), 0 5px 20px rgba(99, 102, 241, .13);
+}
+.estimate-item.estimate-resource-vram small {
+  color: #c4c8ff;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .035em;
+}
+.estimate-item.estimate-resource-vram strong {
+  color: #eef0ff;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+.estimate-options-note {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 7px 7px 0;
+  color: #c5d2df;
+  background: rgba(167, 243, 107, .07);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .estimate-warnings { margin: 12px 0 0; padding-left: 18px; color: #e6c58e; font-size: 11px; line-height: 1.5; }
 .estimate-note { margin: 8px 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .model-details h4 { margin: 16px 0 8px; font-size: 12px; }
