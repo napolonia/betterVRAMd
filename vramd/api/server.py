@@ -783,24 +783,41 @@ class BetterVRAMdAPI:
         """Submit a streamed completion to the scheduler and relay its events."""
         events: queue.Queue = queue.Queue()
 
-        def register_request(request: Any) -> None:
-            self._register_stream_subscriber(request.request_id, events)
-            on_request_started(request.request_id)
+        submitted_request_id: int | None = None
 
-        request = self.manager.submit_request(
-            model_name=model_name,
-            prompt=prompt,
-            messages=messages,
-            priority=priority,
-            on_submitted=register_request,
-            **options,
-        )
+        def register_request(request: Any) -> None:
+            nonlocal submitted_request_id
+            submitted_request_id = request.request_id
+            self._register_stream_subscriber(request.request_id, events)
+            try:
+                on_request_started(request.request_id)
+            except Exception:
+                self._remove_stream_subscriber(request.request_id)
+                raise
+
+        try:
+            request = self.manager.submit_request(
+                model_name=model_name,
+                prompt=prompt,
+                messages=messages,
+                priority=priority,
+                on_submitted=register_request,
+                **options,
+            )
+        except Exception:
+            if submitted_request_id is not None:
+                self._remove_stream_subscriber(submitted_request_id)
+            raise
         self._queue_wakeup.set()
         try:
             while True:
                 if is_disconnected():
                     try:
-                        self.manager.cancel_request(request.request_id)
+                        outcome = self.manager.cancel_request(request.request_id)
+                        if outcome == "cancelled":
+                            self._persist_conversation_request(
+                                self.manager.get_request(request.request_id)
+                            )
                     except Exception:
                         logger.debug(
                             "Could not cancel disconnected streamed request %s",
@@ -1102,6 +1119,14 @@ class BetterVRAMdAPI:
                     ):
                         disconnect()
 
+                def write_keepalive() -> bool:
+                    if state["disconnected"]:
+                        return False
+                    if self._write_stream_frame(b": keep-alive\n\n"):
+                        return True
+                    disconnect()
+                    return False
+
                 if is_chat:
                     first_choice = {
                         "index": 0,
@@ -1183,7 +1208,7 @@ class BetterVRAMdAPI:
                             on_token=emit_token,
                             on_event=emit_event,
                             is_disconnected=lambda: state["disconnected"],
-                            write_keepalive=lambda: self._write_stream_frame(b": keep-alive\\n\\n"),
+                            write_keepalive=write_keepalive,
                         )
                     else:
                         result = owner.manager.run(**run_options)
