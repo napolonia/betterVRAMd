@@ -2259,11 +2259,11 @@ def test_non_streaming_chat_rejects_unsafe_image_data_urls(
     assert api_server[0].run_calls == []
 
 
-def test_streaming_chat_rejects_image_input_until_image_streaming_is_supported(api_server):
-    status, payload = request_json(
-        api_server[2] + "/v1/chat/completions",
-        method="POST",
-        payload={
+def test_streaming_chat_accepts_and_stages_image_input(api_server):
+    manager, _, base = api_server
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps({
             "stream": True,
             "messages": [{
                 "role": "user",
@@ -2274,11 +2274,19 @@ def test_streaming_chat_rejects_image_input_until_image_streaming_is_supported(a
                     },
                 }],
             }],
-        },
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
     )
-    assert status == 400
-    assert "streaming image input is not implemented" in payload["error"]["message"]
-    assert api_server[0].run_calls == []
+
+    with urllib.request.urlopen(request, timeout=5) as response:
+        body = response.read().decode("utf-8")
+
+    assert "data: [DONE]" in body
+    image = manager.run_calls[0]["messages"][0]["content"][0]
+    assert image["type"] == "image_file"
+    assert image["mime_type"] == "image/png"
+    assert not Path(image["path"]).exists()
 
 
 def test_image_detail_must_be_a_supported_string(api_server):
