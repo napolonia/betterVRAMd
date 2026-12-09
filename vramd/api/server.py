@@ -12,6 +12,7 @@ import logging
 import math
 import mimetypes
 import os
+import queue
 import re
 import tempfile
 import uuid
@@ -712,6 +713,8 @@ class BetterVRAMdAPI:
         self._worker_last_error: str | None = None
         self._worker_last_error_code: str | None = None
         self._worker_last_error_at: float | None = None
+        self._stream_subscribers: dict[int, queue.Queue] = {}
+        self._stream_subscribers_lock = threading.Lock()
         self._request_condition = threading.Condition()
         self._active_requests = 0
         self._stopping = False
@@ -746,6 +749,89 @@ class BetterVRAMdAPI:
                 self._worker_last_error_code,
                 self._worker_last_error_at,
             )
+
+    def _register_stream_subscriber(
+        self, request_id: int, events: queue.Queue
+    ) -> None:
+        with self._stream_subscribers_lock:
+            self._stream_subscribers[request_id] = events
+
+    def _remove_stream_subscriber(self, request_id: int) -> None:
+        with self._stream_subscribers_lock:
+            self._stream_subscribers.pop(request_id, None)
+
+    def _publish_stream_event(self, request_id: int, event: dict[str, Any]) -> None:
+        with self._stream_subscribers_lock:
+            subscriber = self._stream_subscribers.get(request_id)
+        if subscriber is not None:
+            subscriber.put(event)
+
+    def _run_queued_stream(
+        self,
+        *,
+        model_name: str,
+        prompt: str | None,
+        messages: list[dict[str, Any]] | None,
+        options: dict[str, Any],
+        priority: int,
+        on_request_started: Any,
+        on_token: Any,
+        on_event: Any,
+        is_disconnected: Any,
+        write_keepalive: Any,
+    ) -> Any:
+        """Submit a streamed completion to the scheduler and relay its events."""
+        events: queue.Queue = queue.Queue()
+
+        def register_request(request: Any) -> None:
+            self._register_stream_subscriber(request.request_id, events)
+            on_request_started(request.request_id)
+
+        request = self.manager.submit_request(
+            model_name=model_name,
+            prompt=prompt,
+            messages=messages,
+            priority=priority,
+            on_submitted=register_request,
+            **options,
+        )
+        self._queue_wakeup.set()
+        try:
+            while True:
+                if is_disconnected():
+                    try:
+                        self.manager.cancel_request(request.request_id)
+                    except Exception:
+                        logger.debug(
+                            "Could not cancel disconnected streamed request %s",
+                            request.request_id,
+                            exc_info=True,
+                        )
+                    raise InferenceCancelledError("The streaming client disconnected.")
+                try:
+                    event = events.get(timeout=5.0)
+                except queue.Empty:
+                    if not write_keepalive():
+                        raise InferenceCancelledError("The streaming client disconnected.")
+                    continue
+
+                event_type = event.get("type")
+                if event_type == "token":
+                    on_token(event.get("token", ""))
+                elif event_type == "delta":
+                    on_event(event.get("channel", ""), event.get("token", ""))
+                elif event_type == "completed":
+                    completed = event["request"]
+                    status = getattr(completed.status, "value", completed.status)
+                    if status == "completed":
+                        return completed.result
+                    if status == "cancelled":
+                        raise InferenceCancelledError("Inference request was cancelled.")
+                    raise RuntimeError(
+                        getattr(completed, "error", None) or "Inference request failed."
+                    )
+        finally:
+            self._remove_stream_subscriber(request.request_id)
 
     def _begin_model_load(self, model: str | None) -> bool:
         """Start a pollable load operation without taking the manager lifecycle lock."""
@@ -961,6 +1047,7 @@ class BetterVRAMdAPI:
                 self.end_headers()
 
                 state = {"disconnected": False, "request_id": None}
+                queued_execution = owner._worker_enabled
 
                 def cancel_started_request(request_id: int) -> None:
                     cancel_request = getattr(owner.manager, "cancel_request", None)
@@ -1082,10 +1169,28 @@ class BetterVRAMdAPI:
                         run_options["on_token"] = emit_token
                         run_options["prompt"] = prompt
                     run_options["on_request_started"] = request_started
-                    result = owner.manager.run(**run_options)
-                    owner._finish_persistent_conversation_turn(
-                        conversation_turn, status="completed", result=result
-                    )
+                    if queued_execution:
+                        priority = payload.get("priority", 0)
+                        if isinstance(priority, bool) or not isinstance(priority, int):
+                            raise ApiRequestError(400, "'priority' must be an integer.")
+                        result = owner._run_queued_stream(
+                            model_name=response_model,
+                            prompt=prompt,
+                            messages=messages,
+                            options=options,
+                            priority=priority,
+                            on_request_started=request_started,
+                            on_token=emit_token,
+                            on_event=emit_event,
+                            is_disconnected=lambda: state["disconnected"],
+                            write_keepalive=lambda: self._write_stream_frame(b": keep-alive\\n\\n"),
+                        )
+                    else:
+                        result = owner.manager.run(**run_options)
+                    if not queued_execution:
+                        owner._finish_persistent_conversation_turn(
+                            conversation_turn, status="completed", result=result
+                        )
                     if not state["disconnected"]:
                         if is_chat:
                             incomplete = _is_incomplete_chat_result(result)
@@ -1131,11 +1236,12 @@ class BetterVRAMdAPI:
                         })
                         write_done()
                 except InferenceCancelledError as exc:
-                    owner._finish_persistent_conversation_turn(
-                        conversation_turn,
-                        status="cancelled",
-                        error=str(exc),
-                    )
+                    if not queued_execution or state["request_id"] is None:
+                        owner._finish_persistent_conversation_turn(
+                            conversation_turn,
+                            status="cancelled",
+                            error=str(exc),
+                        )
                     if state["disconnected"]:
                         logger.debug(
                             "Streaming API request %s cancelled after client disconnect",
@@ -1151,11 +1257,12 @@ class BetterVRAMdAPI:
                         write_done()
                 except Exception as exc:
                     context_error = _context_overflow_error_message(exc)
-                    owner._finish_persistent_conversation_turn(
-                        conversation_turn,
-                        status="failed",
-                        error=context_error or "Inference request failed.",
-                    )
+                    if not queued_execution or state["request_id"] is None:
+                        owner._finish_persistent_conversation_turn(
+                            conversation_turn,
+                            status="failed",
+                            error=context_error or "Inference request failed.",
+                        )
                     logger.exception(
                         "Streaming API inference failed (request_id=%s)",
                         self._request_id,
@@ -3014,13 +3121,36 @@ class BetterVRAMdAPI:
             )
 
     def _run_queue_worker(self) -> None:
-        """Execute queued requests through the manager's serialized path."""
+        """Execute queued requests and relay per-request streaming events."""
         while not self._worker_stop.is_set():
             self._queue_wakeup.wait()
             self._queue_wakeup.clear()
             while not self._worker_stop.is_set():
+                active_request_id: int | None = None
+
+                def request_started(request_id: int) -> None:
+                    nonlocal active_request_id
+                    active_request_id = request_id
+
+                def emit_token(token: str) -> None:
+                    if active_request_id is not None:
+                        self._publish_stream_event(
+                            active_request_id, {"type": "token", "token": token}
+                        )
+
+                def emit_event(channel: str, token: str) -> None:
+                    if active_request_id is not None:
+                        self._publish_stream_event(
+                            active_request_id,
+                            {"type": "delta", "channel": channel, "token": token},
+                        )
+
                 try:
-                    request = self.manager.execute_next()
+                    request = self.manager.execute_next(
+                        on_token=emit_token,
+                        on_event=emit_event,
+                        on_request_started=request_started,
+                    )
                 except Exception as exc:
                     if self._worker_stop.is_set():
                         # Manager shutdown can acquire its operation lock
@@ -3052,6 +3182,9 @@ class BetterVRAMdAPI:
                 if request is None:
                     break
                 self._persist_conversation_request(request)
+                self._publish_stream_event(
+                    request.request_id, {"type": "completed", "request": request}
+                )
                 if getattr(getattr(request, "status", None), "value", getattr(request, "status", None)) == "failed":
                     logger.error(
                         "Queued API request %s failed: %s",
