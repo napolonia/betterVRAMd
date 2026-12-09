@@ -22,6 +22,10 @@ SUPPORTED_LIBRARY_TYPES = {
     ".md": ("text/markdown",),
     ".markdown": ("text/markdown",),
     ".pdf": ("application/pdf",),
+    ".jpg": ("image/jpeg",),
+    ".jpeg": ("image/jpeg",),
+    ".png": ("image/png",),
+    ".webp": ("image/webp",),
 }
 
 
@@ -114,6 +118,16 @@ class LibraryStore:
         if mime_type == "application/pdf":
             if not data.startswith(b"%PDF-"):
                 raise ValueError("The uploaded file does not have a valid PDF signature.")
+        elif mime_type.startswith("image/"):
+            signatures = {
+                "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
+                "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+                "image/webp": (
+                    len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+                ),
+            }
+            if not signatures.get(mime_type, False):
+                raise ValueError("The uploaded image does not have a valid file signature.")
         else:
             try:
                 text = data.decode("utf-8")
