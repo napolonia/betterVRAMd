@@ -60,6 +60,7 @@ Backend work now in progress:
 - Durable image attachments and saved Library document snapshots are resolved again when the queued request is prepared. Explicit system/developer messages from API clients are retained.
 - `VRAMDManager.execute_next()` now has a preparation callback that runs after a request is claimed and before model setup. Preparation failures are recorded as request failures in the preparing phase rather than silently executing a stale prompt.
 - Focused tests were added for ordered context selection, skipping unanswered earlier turns, and refreshing a queued request from persisted conversation data.
+- The API now emits a request-submitted SSE event only after scheduler admission succeeds, and the WebUI SSE parser exposes that event to the chat layer. This gives the frontend a reliable point to re-enable the composer without mistaking an HTTP response start for successful queue admission.
 
 This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and request-specific UI state before this issue can be accepted. Non-streaming API chat requests also remain a separate synchronous compatibility path; the WebUI should use the streaming route.
 
