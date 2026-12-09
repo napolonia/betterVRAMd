@@ -17,6 +17,9 @@
   let branchCreationInProgress = false;
   let branchOperationRetry = null;
   let conversationRows = [];
+  let conversationHistoryOffset = 0;
+  let conversationHistoryHasMore = false;
+  let historySearchQuery = "";
   let conversationHistoryLoaded = false;
   let conversationHistoryLoadSequence = 0;
   let conversationLoadSequence = 0;
@@ -2722,47 +2725,85 @@
     return new Date(timestamp * 1000).toLocaleString();
   }
 
+  function historyGroupLabel(timestamp) {
+    const date = new Date(Number(timestamp || 0) * 1000);
+    if (!Number.isFinite(date.getTime()) || !Number(timestamp)) return "Older";
+    const now = new Date();
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const itemDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const days = Math.floor((day - itemDay) / 86400000);
+    if (days <= 0) return "Today";
+    if (days === 1) return "Yesterday";
+    if (days < 7) return "Previous 7 days";
+    if (date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth()) return "Earlier this month";
+    return date.getFullYear() === now.getFullYear() ? "Earlier this year" : String(date.getFullYear());
+  }
+
   function renderConversationHistory() {
     const area = byId("conversation-history");
     area.replaceChildren();
-    if (!conversationRows.length) {
-      addText(area, "p", "No saved conversations yet.", "sidebar-empty");
+    const query = historySearchQuery.trim().toLocaleLowerCase();
+    const filtered = conversationRows.filter((conversation) =>
+      String(conversation.title || "New chat").toLocaleLowerCase().includes(query)
+    );
+    byId("history-count").textContent = query
+      ? filtered.length + " matching · " + conversationRows.length + " loaded"
+      : conversationRows.length + (conversationHistoryHasMore ? "+" : "") + " conversations loaded";
+    byId("history-load-more").hidden = !conversationHistoryHasMore || Boolean(query);
+    if (!filtered.length) {
+      addText(area, "p", conversationRows.length
+        ? "No conversations match that search." : "No saved conversations yet.", "sidebar-empty");
       return;
     }
-    for (const conversation of conversationRows) {
-      const row = addText(area, "div", "", "conversation-row");
-      const open = addText(row, "button", conversation.title || "New chat", "conversation-item");
-      open.type = "button";
-      open.dataset.loadConversation = conversation.id;
-      open.classList.toggle("is-active", conversation.id === activeConversationId);
-      if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
-      addText(open, "small",
-        String(conversation.message_count || 0) + " messages · "
-          + conversationTimestamp(conversation.updated_at));
-      if (conversation.parent_conversation_id) {
-        const parent = conversationRows.find(
-          (item) => item.id === conversation.parent_conversation_id
-        );
-        addText(open, "small", "Based on: " + (parent?.title || "another conversation"));
+    const groups = new Map();
+    for (const conversation of filtered) {
+      const label = historyGroupLabel(conversation.updated_at);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(conversation);
+    }
+    for (const [label, rows] of groups) {
+      const group = addText(area, "section", "", "history-group");
+      addText(group, "h3", label, "history-group-heading");
+      for (const conversation of rows) {
+        const row = addText(group, "div", "", "conversation-row");
+        const open = addText(row, "button", conversation.title || "New chat", "conversation-item");
+        open.type = "button";
+        open.dataset.loadConversation = conversation.id;
+        open.classList.toggle("is-active", conversation.id === activeConversationId);
+        if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
+        addText(open, "small", String(conversation.message_count || 0) + " messages · " + conversationTimestamp(conversation.updated_at));
+        if (conversation.parent_conversation_id) {
+          const parent = conversationRows.find((item) => item.id === conversation.parent_conversation_id);
+          addText(open, "small", "Based on: " + (parent?.title || "another conversation"));
+        }
+        const actions = addText(row, "div", "", "conversation-actions");
+        const rename = addText(actions, "button", "Rename", "conversation-action");
+        rename.type = "button";
+        rename.dataset.renameConversation = conversation.id;
+        rename.setAttribute("aria-label", "Rename " + (conversation.title || "conversation"));
+        const remove = addText(actions, "button", "Delete", "conversation-action danger");
+        remove.type = "button";
+        remove.dataset.deleteConversation = conversation.id;
+        remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
       }
-      const actions = addText(row, "div", "", "conversation-actions");
-      const rename = addText(actions, "button", "Rename", "conversation-action");
-      rename.type = "button";
-      rename.dataset.renameConversation = conversation.id;
-      rename.setAttribute("aria-label", "Rename " + (conversation.title || "conversation"));
-      const remove = addText(actions, "button", "Delete", "conversation-action danger");
-      remove.type = "button";
-      remove.dataset.deleteConversation = conversation.id;
-      remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
     }
   }
 
-  async function refreshConversationHistory() {
+  async function refreshConversationHistory({append = false} = {}) {
     const loadSequence = ++conversationHistoryLoadSequence;
+    const offset = append ? conversationHistoryOffset : 0;
     try {
-      const result = await api("/v1/conversations?limit=50&offset=0");
+      const result = await api("/v1/conversations?limit=50&offset=" + offset);
       if (loadSequence !== conversationHistoryLoadSequence) return;
-      conversationRows = Array.isArray(result.data) ? result.data : [];
+      const incoming = Array.isArray(result.data) ? result.data : [];
+      if (append) {
+        const existing = new Set(conversationRows.map((item) => item.id));
+        conversationRows.push(...incoming.filter((item) => !existing.has(item.id)));
+      } else {
+        conversationRows = incoming;
+      }
+      conversationHistoryOffset = offset + incoming.length;
+      conversationHistoryHasMore = Boolean(result.pagination?.has_more ?? incoming.length === 50);
       conversationHistoryLoaded = true;
       renderConversationHistory();
     } catch (error) {
@@ -4309,6 +4350,19 @@
     activateView("chat");
     byId("chat-input").focus();
   });
+  byId("history-search").addEventListener("input", () => {
+    historySearchQuery = byId("history-search").value;
+    renderConversationHistory();
+  });
+  byId("history-load-more").addEventListener("click", async () => {
+    const button = byId("history-load-more");
+    button.disabled = true;
+    button.textContent = "Loading…";
+    await refreshConversationHistory({append:true});
+    button.disabled = false;
+    button.textContent = "Load older conversations";
+  });
+
   byId("history-new-chat").addEventListener("click", () => {
     if (!resetCurrentChat()) return;
     activateView("chat");
