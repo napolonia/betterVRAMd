@@ -1252,12 +1252,56 @@
     for (const detail of details) detail.textContent = detailText;
   }
 
+
+  function readModelAdvancedOptions(advanced) {
+    const options = {};
+    if (!advanced) return options;
+    const gpuPolicy = advanced.querySelector("[data-load-gpu-policy]")?.value || "";
+    if (gpuPolicy === "ratio") {
+      const ratioText = advanced.querySelector("[data-load-gpu-ratio]")?.value.trim();
+      const ratio = Number(ratioText);
+      if (!ratioText || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) {
+        throw new Error("Enter a GPU layer ratio between 0 and 1.");
+      }
+      options.gpu = ratio;
+    } else if (gpuPolicy) {
+      options.gpu = gpuPolicy;
+    }
+
+    const contextText = advanced.querySelector("[data-load-context-size]")?.value.trim();
+    if (contextText) {
+      const value = Number(contextText);
+      if (!Number.isInteger(value) || value < 512) {
+        throw new Error("Context size must be an integer of at least 512.");
+      }
+      options.context_size = value;
+    }
+
+    const parallelText = advanced.querySelector("[data-load-parallel-requests]")?.value.trim();
+    if (parallelText) {
+      const value = Number(parallelText);
+      if (!Number.isInteger(value) || value < 1) {
+        throw new Error("Parallel slots must be a positive integer.");
+      }
+      options.parallel_requests = value;
+    }
+    return options;
+  }
+
   function renderModels(models, status = {}) {
     // Registry membership/actions are shown in the discovery list. Build each
     // operational row directly in Manage so live form-control values are never
     // lost through cloneNode() during the five-second background refresh.
     const loadBody = byId("models-load-body");
     const picker = byId("chat-model");
+    // Rebuilding this table every refresh closes an open native select menu.
+    // Leave the current rows intact while the GPU policy selector is focused;
+    // the next refresh after blur will reconcile the latest model state.
+    const focusedGpuPolicy = document.activeElement;
+    if (
+      focusedGpuPolicy?.matches("select[data-load-gpu-policy]")
+      && loadBody.contains(focusedGpuPolicy)
+    ) return;
     const advancedState = new Map();
     loadBody.querySelectorAll("tr").forEach((row) => {
       const name = row.dataset.modelName || row.cells[0]?.querySelector("span")?.textContent;
@@ -2486,9 +2530,27 @@
       ]);
     }
     for (const [label, value] of values) {
-      const item = addText(grid, "div", "", "estimate-item");
+      const resourceClass = label === "Estimated RAM"
+        ? " estimate-resource-ram"
+        : label === "Estimated VRAM"
+          ? " estimate-resource-vram" : "";
+      const item = addText(grid, "div", "", "estimate-item" + resourceClass);
       addText(item, "small", label);
       addText(item, "strong", value == null ? "—" : value);
+    }
+    const workerOptions = estimate.worker_options;
+    if (workerOptions) {
+      const gpuLabel = typeof workerOptions.gpu === "number"
+        ? "Layer ratio " + workerOptions.gpu
+        : String(workerOptions.gpu ?? "Global default");
+      addText(
+        panel,
+        "p",
+        "Estimate inputs · GPU offload: " + gpuLabel
+          + " · Context: " + workerOptions.context_size
+          + " · Parallel slots: " + workerOptions.parallel_requests,
+        "estimate-options-note"
+      );
     }
     if (estimate.warnings?.length) {
       const warnings = addText(panel, "ul", "", "estimate-warnings");
@@ -4405,7 +4467,17 @@
         const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
         renderInspection(name, inspection);
       } else if (action === "estimate") {
-        const estimate = await api("/v1/models/" + encodeURIComponent(name) + "/estimate");
+        const modelRow = button.closest("tr");
+        const advancedOptions = readModelAdvancedOptions(
+          modelRow?.querySelector(".model-load-advanced")
+        );
+        const estimateQuery = new URLSearchParams(
+          Object.entries(advancedOptions).map(([key, value]) => [key, String(value)])
+        );
+        const estimatePath = "/v1/models/" + encodeURIComponent(name) + "/estimate";
+        const estimate = await api(
+          estimateQuery.size ? estimatePath + "?" + estimateQuery.toString() : estimatePath
+        );
         renderEstimate(name, estimate);
       } else if (action === "default") {
         await api("/v1/models/default", { method: "POST", body: JSON.stringify({ name }) });
@@ -4433,40 +4505,11 @@
         button.textContent = previousName && previousName !== name ? "Switching…" : "Loading…";
         const stopProgressWatch = startModelLoadProgressWatch(name);
         try {
-          const loadPayload = { name };
           const modelRow = button.closest("tr");
-          const advanced = modelRow?.querySelector(".model-load-advanced");
-          if (advanced) {
-            const gpuPolicy = advanced.querySelector("[data-load-gpu-policy]")?.value || "";
-            if (gpuPolicy === "ratio") {
-              const ratioText = advanced.querySelector("[data-load-gpu-ratio]")?.value.trim();
-              const ratio = Number(ratioText);
-              if (!ratioText || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) {
-                throw new Error("Enter a GPU layer ratio between 0 and 1.");
-              }
-              loadPayload.gpu = ratio;
-            } else if (gpuPolicy) {
-              loadPayload.gpu = gpuPolicy;
-            }
-
-            const contextText = advanced.querySelector("[data-load-context-size]")?.value.trim();
-            if (contextText) {
-              const value = Number(contextText);
-              if (!Number.isInteger(value) || value < 512) {
-                throw new Error("Context size must be an integer of at least 512.");
-              }
-              loadPayload.context_size = value;
-            }
-
-            const parallelText = advanced.querySelector("[data-load-parallel-requests]")?.value.trim();
-            if (parallelText) {
-              const value = Number(parallelText);
-              if (!Number.isInteger(value) || value < 1) {
-                throw new Error("Parallel slots must be a positive integer.");
-              }
-              loadPayload.parallel_requests = value;
-            }
-          }
+          const loadPayload = {
+            name,
+            ...readModelAdvancedOptions(modelRow?.querySelector(".model-load-advanced")),
+          };
           await api("/v1/models/load", {
             method: "POST",
             body: JSON.stringify(loadPayload),
