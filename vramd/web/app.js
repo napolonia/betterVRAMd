@@ -2746,7 +2746,7 @@
     const query = historySearchQuery.trim().toLocaleLowerCase();
     const filtered = conversationRows.filter((conversation) =>
       String(conversation.title || "New chat").toLocaleLowerCase().includes(query)
-    );
+    ).sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0));
     byId("history-count").textContent = query
       ? filtered.length + " matching · " + conversationRows.length + " loaded"
       : conversationRows.length + (conversationHistoryHasMore ? "+" : "") + " conversations loaded";
