@@ -1779,3 +1779,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Removed the long technical capability/limitations paragraph from the main Chat workspace.
 - Updated the browser shell files: `vramd/web/index.html`, `vramd/web/app.js`, and `vramd/web/style.css`.
 - Source changes are committed; no automated tests, browser acceptance, builds, model loads, or GPU operations were run. Browser acceptance is pending.
+
+
+## 2026-12-09 — Complete WebUI redesign and reconcile design documentation
+
+- Completed the WebUI redesign on `vmm-sleep-wake`, including the Chat-first shell, persistent expandable navigation, separate History and New Chat, tabbed Chat Configure panel, centered Settings modal, contextual Monitoring drawer, distinct Models Registry/Load and Tools/Plugins destinations, and the final Library/image and draft-recovery refinements.
+- Applied the final usability corrections: Settings category navigation shares one selector, Runtime settings are hidden from Advanced and API categories, and persistent runtime-default saving is positioned at the bottom of the Runtime settings form.
+- The user reports that the visual/interaction review and necessary tests were completed in the dedicated 2026-12-09 session. This is recorded as user-reported acceptance; no additional browser tests, builds, or local commands were run during this documentation reconciliation, and no new numeric test result is claimed.
+- Reconciled the settled design, scope boundaries, and unsupported API capabilities into `docs/DEVELOPMENT_STATUS.md` and `docs/ROADMAP.md`.
+- Retired `docs/WEBUI_DESIGN_TEMP.md` after reconciliation. The canonical documentation now owns the settled product behavior, implementation status, validation boundaries, and remaining work.
+- The CLI redesign and full interactive CLI/TTY acceptance remain recorded as complete in the existing status and roadmap entries. The latest consolidated automated baseline remains 889 Python / 43 Node tests; it is not relabeled as a post-WebUI-redesign run.
+- No source code, backend behavior, API contract, user configuration, model, or GPU state was changed in this documentation closeout.
