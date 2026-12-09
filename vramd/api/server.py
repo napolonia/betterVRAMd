@@ -1130,16 +1130,13 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(400, "A registered model or default model is required.")
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
-                conversation_turn = (
-                    owner._prepare_persistent_conversation_turn(
-                        payload, model_name=response_model, options=options
-                    )
-                    if is_chat else None
-                )
                 context_client_message_ids = payload.get("context_client_message_ids")
                 if context_client_message_ids is not None:
+                    current_client_message_id = payload.get("client_message_id")
                     if (
-                        conversation_turn is None
+                        not is_chat
+                        or not isinstance(payload.get("conversation_id"), str)
+                        or not isinstance(current_client_message_id, str)
                         or not isinstance(context_client_message_ids, list)
                         or not context_client_message_ids
                         or len(context_client_message_ids) > 128
@@ -1150,13 +1147,18 @@ class BetterVRAMdAPI:
                             for item in context_client_message_ids
                         )
                         or len(set(context_client_message_ids)) != len(context_client_message_ids)
-                        or context_client_message_ids[-1] != conversation_turn["client_message_id"]
+                        or context_client_message_ids[-1] != current_client_message_id
                     ):
                         raise ApiRequestError(
                             400,
                             "'context_client_message_ids' must identify the selected user turns and end with the current client message ID.",
                         )
-
+                conversation_turn = (
+                    owner._prepare_persistent_conversation_turn(
+                        payload, model_name=response_model, options=options
+                    )
+                    if is_chat else None
+                )
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
