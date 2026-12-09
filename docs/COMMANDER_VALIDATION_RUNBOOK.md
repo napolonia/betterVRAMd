@@ -2452,7 +2452,7 @@ The captured pytest output is aggregate dot output, not per-test verbose output.
 
 **Reconciled status:** **PASS for the deterministic test-double regression suites**, including the identified MTMD recovery/quarantine, cleanup, mapping-retention and replacement-load cases. This does not constitute live GPU failure injection or runtime/hardware acceptance.
 
-Inspect the results for the cases covering MTMD reconstruction failure, worker quarantine, stop/cleanup failure, cache mapping ownership and replacement load. Record each case separately. If a targeted case fails, preserve the traceback and stop; do not edit production code as part of this test session.
+Coverage for MTMD reconstruction failure, worker quarantine, stop/cleanup failure, cache mapping ownership and replacement load is reconciled in the result note immediately above, using the test names in the three suites. If a targeted case fails in a future rerun, preserve the traceback and stop; do not edit production code as part of this test session.
 
 **Pass:** successful cleanup quarantines/stops/removes the failed worker, releases only confirmed-owned mappings and requests replacement; failed stop remains fail-closed and does not release/reuse mappings prematurely.
 
