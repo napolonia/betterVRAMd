@@ -831,6 +831,7 @@ class BetterVRAMdAPI:
         on_event: Any,
         is_disconnected: Any,
         write_keepalive: Any,
+        write_submitted: Any,
     ) -> Any:
         """Submit a streamed completion to the scheduler and relay its events."""
         events: queue.Queue = queue.Queue()
@@ -870,6 +871,7 @@ class BetterVRAMdAPI:
                     self._queued_conversation_contexts.pop(submitted_request_id, None)
             raise
         self._queue_wakeup.set()
+        write_submitted(request.request_id)
         try:
             while True:
                 if is_disconnected():
@@ -1234,6 +1236,13 @@ class BetterVRAMdAPI:
                     disconnect()
                     return False
 
+                def write_submitted(request_id: int) -> bool:
+                    return write_data({
+                        "object": "bettervramd.request",
+                        "type": "submitted",
+                        "request_id": str(request_id),
+                    })
+
                 if is_chat:
                     first_choice = {
                         "index": 0,
@@ -1327,6 +1336,7 @@ class BetterVRAMdAPI:
                             on_event=emit_event,
                             is_disconnected=lambda: state["disconnected"],
                             write_keepalive=write_keepalive,
+                            write_submitted=write_submitted,
                         )
                     else:
                         result = owner.manager.run(**run_options)
