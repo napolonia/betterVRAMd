@@ -81,7 +81,7 @@
 
 
   const VIEW_STORAGE_KEY = "betterVRAMd.activeView.v1";
-  const VALID_VIEWS = new Set(["chat", "models", "monitoring", "tools", "library", "settings"]);
+  const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library", "settings"]);
 
   function activateView(viewName, persist = true) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
@@ -108,11 +108,10 @@
         if (button.dataset.viewTarget === "tools") refreshPlugins();
       });
     });
-    let initialView = "chat";
-    try {
-      const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
-      if (VALID_VIEWS.has(stored)) initialView = stored;
-    } catch { /* Use Chat as the safe default. */ }
+    // Every fresh application page load starts in Chat. Navigation can still
+    // be remembered during the page lifetime, but a prior page must not become
+    // the next startup destination.
+    const initialView = "chat";
     activateView(initialView, false);
     if (initialView === "library") refreshLibrary();
     if (initialView === "tools") refreshPlugins();
@@ -4161,6 +4160,11 @@
 
   byId("clear-chat").addEventListener("click", () => resetCurrentChat());
   byId("new-chat").addEventListener("click", () => {
+    if (!resetCurrentChat()) return;
+    activateView("chat");
+    byId("chat-input").focus();
+  });
+  byId("history-new-chat").addEventListener("click", () => {
     if (!resetCurrentChat()) return;
     activateView("chat");
     byId("chat-input").focus();
