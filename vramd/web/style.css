@@ -853,3 +853,16 @@ footer { max-width: 1160px; margin: 0 auto; }
   .settings-category-nav button { flex: 0 0 auto; white-space: nowrap; }
   .settings-modal-content { padding: 12px; }
 }
+
+
+/* Conversation History search and date grouping. */
+.history-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; }
+.history-toolbar input { flex: 1 1 320px; min-width: 0; max-width: 520px; }
+.history-group { display: grid; gap: 8px; margin: 18px 0 24px; }
+.history-group-heading { margin: 0; padding-bottom: 7px; border-bottom: 1px solid var(--line); color: #9eacbd; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.history-load-more-wrap { display: flex; justify-content: center; padding-top: 16px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 620px) {
+  .history-toolbar { align-items: stretch; flex-direction: column; }
+  .history-toolbar input { max-width: none; }
+}
