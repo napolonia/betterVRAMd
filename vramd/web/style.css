@@ -1465,3 +1465,19 @@ footer { max-width: 1160px; margin: 0 auto; }
   .models-heading-actions { justify-content: flex-start; }
   .model-operation-feedback { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Registry and Load are separate model workflows. */
+.model-load-intro { margin: 4px 0 14px; }
+.model-load-intro h3 { margin: 0 0 5px; font-size: 15px; }
+.model-load-intro p { margin: 0; }
+#models-load-body .actions { min-width: 190px; }
+#models-load-body .model-load-advanced {
+  flex: 1 0 100%;
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+#models-load-body .model-load-advanced summary { cursor: pointer; }
+#models-load-body .model-load-advanced-fields { margin-top: 9px; }
