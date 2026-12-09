@@ -4096,6 +4096,13 @@
       void refreshLibrary();
       byId("chat-image-note").textContent = "Images are attached to this message and saved in the Library.";
     } catch (error) {
+      if (next.length > pendingImages.length) {
+        pendingImages = next;
+        chatDraftRestoreEpoch += 1;
+        renderPendingImages();
+        void queueChatDraftSave();
+        void refreshLibrary();
+      }
       notice(error);
     } finally {
       imageReadInProgress = false;
@@ -4146,7 +4153,7 @@
       select.replaceChildren();
       loadMore.hidden = true;
     }
-    note.textContent = "Loading Library documents…";
+    note.textContent = "Loading Library files…";
     loadMore.disabled = true;
     try {
       const offset = append ? chatLibraryRows.length : 0;
@@ -4264,14 +4271,14 @@
       for (const file of newImages) {
         const response = await fetchLibraryContent(file.id);
         const blob = await response.blob();
+        const dataUrl = await readBlobAsDataUrl(blob);
         if (
           blob.size !== Number(file.size_bytes)
           || blob.type !== file.mime_type
-          || await sha256BinaryDataUrl(await readBlobAsDataUrl(blob)) !== file.sha256
+          || await sha256BinaryDataUrl(dataUrl) !== file.sha256
         ) {
           throw new Error(file.filename + " failed Library image integrity verification.");
         }
-        const dataUrl = await readBlobAsDataUrl(blob);
         imageAdditions.push({
           name: file.filename,
           size: blob.size,
