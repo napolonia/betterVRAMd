@@ -1497,6 +1497,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         )
         assert "function getAwakeModelName(status = {})" in script
         assert 'awakeModel ? "Switch to this" : "Load model"' in script
+        assert 'state === "sleeping" ? "Selected · asleep" : "Active selection"' in script
         assert 'const previousName = getAwakeModelName(latestStatus);' in script
         assert "async function refreshTopbar()" in script
         assert 'void refreshTopbar();' in script
