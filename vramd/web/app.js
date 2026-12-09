@@ -212,6 +212,17 @@
       byId("models-page-eyebrow").textContent = loadSelected ? "MODEL LIFECYCLE" : "REGISTERED MODELS";
       byId("models-page-title").textContent = loadSelected ? "Load" : "Model Registry";
     }
+    if (selected === "tools") {
+      const toolsViews = ["tools-discover", "tools-registry", "tools-manage"];
+      const selectedToolsView = toolsViews.includes(selectedAnchor) ? selectedAnchor : "tools-discover";
+      for (const id of toolsViews) byId(id).hidden = id !== selectedToolsView;
+      byId("tools-page-title").textContent = ({
+        "tools-discover": "Discover / Add",
+        "tools-registry": "Registry",
+        "tools-manage": "Manage / Activate",
+      })[selectedToolsView];
+      activeViewAnchor = selectedToolsView;
+    }
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
       const active = button.dataset.viewTarget === selected && buttonAnchor === activeViewAnchor;
@@ -921,12 +932,14 @@
     return node;
   }
 
-  function renderPluginCatalog(result) {
-    const container = byId("plugins-list");
+  function renderPluginCatalog(result, containerId, editable = false) {
+    const container = byId(containerId);
     container.replaceChildren();
     pluginRows = Array.isArray(result.data) ? result.data : [];
     if (!pluginRows.length) {
-      addText(container, "p", "No integration descriptors are registered. Add a descriptor below to record an integration and review its requested permissions.", "empty");
+      addText(container, "p", editable
+        ? "No catalog entries to manage yet. Add a descriptor under Discover / Add."
+        : "No integration descriptors are registered yet. Add one under Discover / Add.", "empty");
       return;
     }
     const permissionLabels = new Map(
@@ -946,6 +959,7 @@
       heading.append(identity, state);
       card.append(heading);
       addText(card, "p", plugin.description || "No description provided.", "muted");
+      if (editable) {
       const enabledLabel = document.createElement("label");
       enabledLabel.className = "plugin-enabled-toggle";
       const enabled = document.createElement("input");
@@ -955,7 +969,7 @@
         enabled.disabled = true;
         await updatePlugin(plugin.id, {enabled: enabled.checked});
       });
-      enabledLabel.append(enabled, document.createTextNode(" Enable catalog entry"));
+      enabledLabel.append(enabled, document.createTextNode(" Enable catalog entry (metadata only)"));
       card.append(enabledLabel);
       const permissions = document.createElement("fieldset");
       permissions.className = "plugin-grants";
@@ -994,6 +1008,7 @@
       });
       actions.append(remove);
       card.append(actions);
+      }
       container.append(card);
     }
   }
@@ -1005,12 +1020,14 @@
     try {
       const result = await api("/v1/plugins");
       if (sequence !== pluginRefreshSequence) return;
-      renderPluginCatalog(result);
+      renderPluginCatalog(result, "plugins-registry-list", false);
+      renderPluginCatalog(result, "plugins-manage-list", true);
       status.textContent = (result.data || []).length + " catalog descriptor(s). Execution is not available.";
     } catch (error) {
       if (sequence !== pluginRefreshSequence) return;
       status.textContent = "Could not load integration catalog: " + formatError(error);
-      byId("plugins-list").replaceChildren();
+      byId("plugins-registry-list").replaceChildren();
+      byId("plugins-manage-list").replaceChildren();
     }
   }
 
