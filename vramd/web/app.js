@@ -1097,7 +1097,9 @@
   }
 
   function renderModels(models, status = {}) {
-    const body = byId("models-body");
+    // Registry membership/actions are shown in the discovery list; this detached tbody
+    // is only used to construct the shared model row before cloning it for Manage.
+    const body = document.createElement("tbody");
     const loadBody = byId("models-load-body");
     const picker = byId("chat-model");
     const advancedState = new Map();
@@ -1126,7 +1128,7 @@
       ""
     ));
     if (!models.length) {
-      for (const target of [body, loadBody]) {
+      for (const target of [loadBody]) {
         const row = target.insertRow();
         const cell = row.insertCell();
         cell.colSpan = 6;
@@ -2025,11 +2027,20 @@
       const status = addText(row, "span", model.registered ? "Already registered" : model.projector_error ? "Projector choice needed" : "Ready to register", "pill");
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "button small primary";
-      button.textContent = model.registered ? "Registered" : model.projector_error ? "Choose projector manually" : "Register";
-      button.disabled = Boolean(model.registered || model.projector_error);
-      button.dataset.discoveredPath = model.path;
-      if (model.mmproj_path) button.dataset.discoveredMmproj = model.mmproj_path;
+      button.className = model.registered ? "button small danger" : "button small primary";
+      if (model.registered) {
+        button.textContent = "Remove";
+        button.dataset.action = "remove";
+        button.dataset.name = model.name;
+        button.title = "Unregister this model";
+        button.setAttribute("aria-label", "Remove " + (model.name || model.filename));
+      } else {
+        button.textContent = model.projector_error ? "Choose projector manually" : "Register";
+        button.disabled = Boolean(model.projector_error);
+        button.dataset.discoveredPath = model.path;
+        button.dataset.registerModel = "true";
+        if (model.mmproj_path) button.dataset.discoveredMmproj = model.mmproj_path;
+      }
       row.appendChild(button);
     }
   }
@@ -4073,7 +4084,7 @@
     await scanModelDirectory(byId("model-discovery-directory").value.trim());
   });
   byId("discovered-models").addEventListener("click", async (event) => {
-    const button = event.target.closest("button[data-discovered-path]");
+    const button = event.target.closest("button[data-discovered-path][data-register-model]");
     if (!button || button.disabled) return;
     button.disabled = true;
     try {
