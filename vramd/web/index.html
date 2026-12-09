@@ -115,6 +115,15 @@
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-manage">Manage / Activate</button>
           </div>
         </section>
+        <section class="sidebar-nav-group">
+          <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="false" aria-controls="system-submenu">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9l3 3-3 3m5 0h4"/></svg><span>System</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="sidebar-nav-submenu" id="system-submenu" hidden>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="terminal">Terminal</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="logs">Log files</button>
+          </div>
+        </section>
 
         <button class="sidebar-nav-item" type="button" data-view-target="library"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM8 8h7M8 12h7M8 16h5M18 7h2v13"/></svg> Library</button>
         <button id="settings-open" class="sidebar-nav-item" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Settings</button>
@@ -201,7 +210,7 @@
         <section class="monitoring-drawer-section" aria-labelledby="monitoring-drawer-resources-title">
           <h3 id="monitoring-drawer-resources-title">CPU / GPU</h3>
           <div class="monitoring-drawer-grid">
-            <article><small>CPU utilization</small><strong>Unavailable</strong><span>Not exposed by the current telemetry API</span></article>
+            <article class="monitoring-cpu-card"><small>CPU utilization</small><strong>Unavailable</strong><span>Not exposed by the current telemetry API</span></article>
             <article><small>System RAM</small><strong id="drawer-ram-value">—</strong><span id="drawer-ram-detail">Telemetry unavailable</span></article>
             <article><small>GPU memory</small><strong id="drawer-vram-value">—</strong><span id="drawer-vram-detail">Telemetry unavailable</span></article>
           </div>
@@ -376,7 +385,7 @@
       </div>
       <button id="monitoring-refresh" class="button secondary" type="button">Refresh now</button>
     </div>
-    <section id="monitoring-workers" class="panel monitoring-runtime-panel" aria-label="Runtime lifecycle">
+    <section id="monitoring-workers" class="panel monitoring-runtime-panel" data-monitoring-subview="monitoring-workers" aria-label="Runtime lifecycle" hidden>
       <div class="section-heading">
         <div><p class="eyebrow">RUNTIME LIFECYCLE</p><h2>Workers and manager</h2></div>
         <span id="monitoring-manager-state" class="pill">—</span>
@@ -396,7 +405,7 @@
       </div>
       <p id="monitoring-lifecycle-error" class="request-error compact" role="status" hidden></p>
     </section>
-    <section id="monitoring-resources" class="resource-grid">
+    <section id="monitoring-resources" class="resource-grid" data-monitoring-subview="monitoring-resources">
       <article class="panel">
         <div class="section-heading">
           <div><p class="eyebrow">SYSTEM MEMORY</p><h2>RAM</h2></div>
@@ -426,7 +435,7 @@
         <p class="muted compact" id="vram-budget">Safe allocation budget —</p>
         <p id="vram-budget-detail" class="muted compact">VRAM budget details will appear when resource data is available.</p>
       </article>
-      <article class="panel">
+      <article class="panel monitoring-cpu-card">
         <div class="section-heading">
           <div><p class="eyebrow">CPU UTILIZATION</p><h2>CPU</h2></div>
           <span class="pill telemetry-state">Unavailable</span>
@@ -435,19 +444,25 @@
         <p class="muted compact">The current telemetry API does not expose CPU utilization.</p>
       </article>
     </section>
-      <article id="monitoring-scheduler" class="panel queue-panel">
+      <article id="monitoring-scheduler" class="panel queue-panel" data-monitoring-subview="monitoring-scheduler" hidden>
         <div class="section-heading">
           <div><p class="eyebrow">SCHEDULER</p><h2>Request queue</h2></div>
           <span id="queue-pill" class="pill">0 requests</span>
         </div>
         <div id="queue-summary" class="queue-summary"></div>
+      </article>
+      <section id="monitoring-requests-view" class="panel" data-monitoring-subview="monitoring-requests" hidden>
+        <div class="section-heading">
+          <div><p class="eyebrow">REQUEST ACTIVITY</p><h2>Requests</h2></div>
+          <span id="monitoring-requests-count" class="pill">Recent requests</span>
+        </div>
         <div id="monitoring-requests">
           <div id="requests-list" class="requests-list">
             <p class="empty">No requests yet.</p>
           </div>
         </div>
         <button id="load-older-requests" class="button secondary load-older" type="button" hidden>Load older requests</button>
-      </article>
+      </section>
     </section>
 
     <section id="view-settings" class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
@@ -496,7 +511,7 @@
               <input id="config-allow-gpu-overcommit" type="checkbox">
             </label>
           </div>
-          <div class="settings-group">
+          <div class="settings-group" data-settings-panel="settings-resources">
             <h3>System memory</h3>
             <label class="setting-row">
               <span class="setting-copy"><strong>Maximum RAM (MiB)</strong><small>Maximum system memory budget for model mappings and runtime work.</small></span>
@@ -621,6 +636,20 @@
       </section>
     </section>
 
+    <section id="view-terminal" class="view-panel" data-view-panel="terminal" hidden>
+      <section class="panel placeholder-panel system-inspection-panel">
+        <div class="section-heading"><div><p class="eyebrow">SYSTEM</p><h2>Terminal</h2></div><span class="pill">Not connected</span></div>
+        <p>Live backend console output is not available in the WebUI yet. betterVRAMd currently writes console logs to the process output, but the HTTP API does not expose a terminal stream.</p>
+        <p class="muted compact">A future implementation should use a bounded, read-only log stream. It must not provide arbitrary shell access or command execution through the browser.</p>
+      </section>
+    </section>
+    <section id="view-logs" class="view-panel" data-view-panel="logs" hidden>
+      <section class="panel placeholder-panel system-inspection-panel">
+        <div class="section-heading"><div><p class="eyebrow">SYSTEM</p><h2>Log files</h2></div><span class="pill">Reader unavailable</span></div>
+        <p>File logging is already supported and writes rotating <code>vramd.log</code> files under the configured log directory. The HTTP API does not yet provide a safe log-list or log-tail endpoint.</p>
+        <p class="muted compact">A future reader should expose only betterVRAMd-managed log files, with bounded tailing and no arbitrary filesystem path access.</p>
+      </section>
+    </section>
     <section id="view-library" class="view-panel" data-view-panel="library" hidden>
       <section class="panel library-panel">
         <div class="section-heading">
