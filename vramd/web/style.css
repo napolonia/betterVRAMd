@@ -1286,3 +1286,8 @@ footer { max-width: 1160px; margin: 0 auto; }
   .chat-form > .chat-input-column > .composer-input-row > .send-button { justify-self: end; }
   .sidebar-recent-delete { opacity: 1; }
 }
+
+/* Give the primary New Chat action breathing room before workspace navigation. */
+.new-chat-button { margin-bottom: 13px; }
+.sidebar-nav { padding-top: 5px; }
+.sidebar-nav > .sidebar-heading { margin-top: 7px; margin-bottom: 9px; }
