@@ -1481,3 +1481,15 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 #models-load-body .model-load-advanced summary { cursor: pointer; }
 #models-load-body .model-load-advanced-fields { margin-top: 9px; }
+
+
+/* Tools / Plugins uses three separate catalog workflows without implying
+   discovery services or executable activation that the backend does not have. */
+.tools-subview[hidden] { display: none !important; }
+.tools-subview-intro { margin: 4px 0 16px; }
+.tools-subview-intro h3 { margin: 0 0 5px; font-size: 15px; }
+.tools-subview-intro p { margin: 0; max-width: 760px; }
+.tools-page-heading { align-items: center; }
+@media (max-width: 620px) {
+  .tools-page-heading { align-items: flex-start; }
+}
