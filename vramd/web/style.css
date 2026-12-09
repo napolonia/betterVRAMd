@@ -1514,16 +1514,30 @@ footer { max-width: 1160px; margin: 0 auto; }
 .sidebar-nav-subitem:focus-visible::before,
 .sidebar-nav-subitem.is-active::before { color: var(--accent); background: var(--accent); }
 
-/* CPU is deliberately blue/white in both compact and full monitoring views. */
+/* Compact resource values reuse the green telemetry accent used by Monitoring meters. */
+.monitoring-drawer-grid .monitoring-ram-card small,
+.monitoring-drawer-grid .monitoring-ram-card strong,
+.monitoring-drawer-grid .monitoring-vram-card small,
+.monitoring-drawer-grid .monitoring-vram-card strong {
+  color: #b6f77c;
+}
+.monitoring-drawer-grid .monitoring-ram-card,
+.monitoring-drawer-grid .monitoring-vram-card {
+  border-color: rgba(127, 201, 75, .42);
+  background: rgba(91, 143, 49, .10);
+}
 .monitoring-cpu-card .section-heading h2,
 .monitoring-cpu-card .resource-values strong,
-.monitoring-cpu-card > strong { color: #8fc7ff; }
+.monitoring-cpu-card > strong { color: var(--text); }
 .monitoring-cpu-card small,
-.monitoring-cpu-card .eyebrow { color: #d7eaff; }
-.monitoring-cpu-card { border-color: rgba(91, 166, 235, .34) !important; }
-.monitoring-drawer-grid .monitoring-cpu-card { background: rgba(35, 91, 143, .12); }
+.monitoring-cpu-card .eyebrow { color: var(--muted); }
 
 /* Distinct Monitoring destinations and future system-inspection surfaces. */
 [data-monitoring-subview][hidden] { display: none !important; }
 .system-inspection-panel { max-width: 860px; }
 .system-inspection-panel p { line-height: 1.65; }
+
+
+/* An empty conversation is a calm canvas, not a scroll container. */
+.chat-messages:has(.chat-empty) { overflow-y: hidden; }
+.chat-messages:not(:has(.chat-empty)) { overflow-y: auto; }
