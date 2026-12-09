@@ -81,7 +81,7 @@
 
 
   const VIEW_STORAGE_KEY = "betterVRAMd.activeView.v1";
-  const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library", "settings"]);
+  const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library"]);
   let activeViewAnchor = null;
 
   function activateView(viewName, persist = true, anchor = null) {
@@ -107,6 +107,26 @@
       closeMonitoringDrawer({ restoreFocus: false });
       activateView("monitoring");
       refresh(false, true);
+    });
+    byId("settings-open").addEventListener("click", openSettingsModal);
+    byId("settings-close").addEventListener("click", closeSettingsModal);
+    byId("view-settings").addEventListener("click", (event) => {
+      if (event.target === byId("view-settings")) closeSettingsModal();
+    });
+    document.querySelectorAll("[data-settings-anchor]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const target = byId(button.dataset.settingsAnchor);
+        target?.scrollIntoView({behavior: "smooth", block: "start"});
+        document.querySelectorAll("[data-settings-anchor]").forEach((item) => item.classList.toggle("is-active", item === button));
+      });
+    });
+    byId("chat-config-open").addEventListener("click", openChatConfigDrawer);
+    byId("chat-config-close").addEventListener("click", closeChatConfigDrawer);
+    byId("chat-config-backdrop").addEventListener("click", closeChatConfigDrawer);
+    byId("chat-tools-open-config").addEventListener("click", () => {
+      closeChatConfigDrawer({restoreFocus:false});
+      activateView("tools");
+      refreshPlugins();
     });
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
@@ -1276,8 +1296,38 @@
     renderRequests(visible, "queue-drawer-list", "queue-drawer-count");
   }
 
+  function openSettingsModal() {
+    closeChatConfigDrawer({restoreFocus:false});
+    closeMonitoringDrawer({restoreFocus:false});
+    closeQueueDrawer({restoreFocus:false});
+    byId("view-settings").hidden = false;
+    byId("settings-close").focus();
+  }
+
+  function closeSettingsModal() {
+    byId("view-settings").hidden = true;
+    byId("settings-open").focus();
+  }
+
+  function openChatConfigDrawer() {
+    closeMonitoringDrawer({restoreFocus:false});
+    closeQueueDrawer({restoreFocus:false});
+    byId("chat-config-drawer").hidden = false;
+    byId("chat-config-backdrop").hidden = false;
+    byId("chat-config-open").setAttribute("aria-expanded","true");
+    byId("chat-config-close").focus();
+  }
+
+  function closeChatConfigDrawer({restoreFocus=true} = {}) {
+    byId("chat-config-drawer").hidden = true;
+    byId("chat-config-backdrop").hidden = true;
+    byId("chat-config-open").setAttribute("aria-expanded","false");
+    if (restoreFocus) byId("chat-config-open").focus();
+  }
+
   function openMonitoringDrawer() {
     closeQueueDrawer({ restoreFocus: false });
+    closeChatConfigDrawer({restoreFocus:false});
     byId("monitoring-drawer").hidden = false;
     byId("monitoring-backdrop").hidden = false;
     byId("topbar-monitor").setAttribute("aria-expanded", "true");
@@ -1333,6 +1383,7 @@
 
   function openQueueDrawer() {
     closeMonitoringDrawer({ restoreFocus: false });
+    closeChatConfigDrawer({restoreFocus:false});
     const drawer = byId("queue-drawer");
     drawer.hidden = false;
     byId("queue-backdrop").hidden = false;
@@ -3789,7 +3840,9 @@
   byId("queue-backdrop").addEventListener("click", () => closeQueueDrawer());
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    if (!byId("monitoring-drawer").hidden) closeMonitoringDrawer();
+    if (!byId("view-settings").hidden) closeSettingsModal();
+    else if (!byId("chat-config-drawer").hidden) closeChatConfigDrawer();
+    else if (!byId("monitoring-drawer").hidden) closeMonitoringDrawer();
     else if (!byId("queue-drawer").hidden) closeQueueDrawer();
   });
 
