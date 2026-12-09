@@ -1,0 +1,125 @@
+# WebUI Follow-up Issues (Temporary)
+
+**Scope:** betterVRAMd WebUI  
+**Branch:** `vmm-sleep-wake`  
+**Status:** Working checkpoint for three agreed follow-up items. Not yet implemented.
+
+This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all three items are complete and validated.
+
+## 1. Queue-enabled chat submission
+
+**Priority:** First  
+**Status:** Required behaviour is clear; implementation path needs investigation.
+
+### Problem
+
+The application has an inference scheduler and queue, but the WebUI currently prevents users from making effective use of it:
+
+- The composer and Send button are disabled while a response is running.
+- The submit handler checks `/v1/queue` and rejects a new request if any request is running or queued, with a message that browser streaming chat requires an idle queue.
+- New Chat is rejected while `chatRequestInProgress` is true.
+
+This defeats the purpose of the queue. Users must be able to submit another prompt while inference is running, and start a new chat while another chat has a request in progress.
+
+### Expected behaviour
+
+- Keep the composer available during inference, so the user can prepare and submit another prompt.
+- Permit submitting requests while other requests are running or queued.
+- Permit creating and switching to a new chat while another chat has an in-flight request.
+- Submit each request through the scheduler rather than rejecting it because the queue is non-empty.
+- Preserve streaming output and route each response to the correct conversation/message, even if the user switches chats before it completes.
+- Keep cancellation scoped to the correct request. Cancelling one stream must not accidentally cancel another request.
+- Keep queue status accurate: running and queued counts must represent scheduler state.
+- Preserve per-request model and generation settings, conversation ID, attachments and message ordering.
+- Do not silently fall back to a synchronous path that bypasses the scheduler.
+
+### Investigation before implementation
+
+Trace the scheduler submission and worker lifecycle, the current chat completion API route, SSE/stream handling, request IDs, conversation persistence and cancellation path. Establish whether the existing scheduler can provide per-request streaming responses or whether the API needs a queue-aware streaming mechanism.
+
+Do not solve this by merely removing disabled states or deleting the client-side idle-queue check. That would expose concurrency and response-routing bugs without actually integrating chat with the queue.
+
+### Acceptance checks
+
+- Submit a second prompt while the first is generating. It is accepted and appears as queued.
+- Submit multiple prompts while one is running. Queue counts increase and decrease as requests are processed.
+- Start a new chat during an active request and submit a prompt there. Both conversations retain their own messages and receive the correct responses.
+- Switch between conversations while responses are running. Streaming content remains attached to its originating conversation.
+- Verify cancellation and error handling affect only the intended request.
+- Verify the UI remains usable and queue counters settle at zero when all requests finish.
+
+## 2. Per-conversation unsent drafts
+
+**Priority:** After queue-enabled chat  
+**Status:** Requirements agreed.
+
+### Current limitation
+
+The WebUI already has a browser-persisted composer draft, but it uses one global draft key. It is not independently associated with each conversation.
+
+### Expected behaviour
+
+- Save the unsent composer text separately for each conversation.
+- When switching away from a conversation, preserve its current unsent draft.
+- When returning to that conversation, restore its draft.
+- Give a new, not-yet-created conversation its own draft as well.
+- Preserve drafts across page refreshes and browser restarts, subject to browser storage availability.
+- Sending a message clears only the draft belonging to that conversation.
+- Switching conversations must not overwrite one conversation's draft with another's.
+- Preserve existing attachment-draft behaviour where feasible; do not silently claim image attachments are saved if browser storage cannot retain them.
+
+### Implementation notes
+
+Inspect and migrate the existing IndexedDB/localStorage draft mechanism rather than adding a second competing storage system. Use a stable conversation key, plus a distinct key for the unsaved New Chat composer. Handle asynchronous save/restore races when switching conversations quickly.
+
+### Acceptance checks
+
+- Type an unsent draft in chat A, switch to chat B, then return to A. A's draft is restored.
+- Create drafts in A and B and verify they remain independent.
+- Type a draft in New Chat, navigate away and back, and verify it remains.
+- Refresh the page and verify drafts are restored to the matching conversations.
+- Send a prompt in A and verify only A's draft is cleared.
+
+## 3. Pin chats in the sidebar
+
+**Priority:** After per-conversation drafts  
+**Status:** Requirements clarified; design direction agreed.
+
+### Clarification
+
+Pins apply to **chats/conversations**, not individual messages.
+
+The sidebar currently separates chats into **Current** and **Recent** submenus. Pinning a chat should move it into Current. The user should be able to pin or unpin a chat from its hover controls, with the pin action displayed alongside the existing delete action.
+
+### Expected behaviour
+
+- Each conversation can be pinned or unpinned.
+- Pinning a conversation places it in the **Current** submenu.
+- Unpinned conversations remain in **Recent**.
+- Show a pin/unpin control when hovering a conversation row, alongside the delete control.
+- The pin control should also be keyboard accessible and have an accessible label/title.
+- Pinning or unpinning must not delete, duplicate, or otherwise alter the conversation or its messages.
+- Pinned state must persist across refreshes and application restarts.
+- Preserve the existing conversation selection and navigation behaviour.
+- Do not add message-level pinning as part of this feature.
+
+### Investigation before implementation
+
+Inspect the conversation persistence model and existing Current/Recent sidebar rendering. Decide where pinned state belongs so it is durable and consistent across WebUI reloads. Prefer backend persistence if conversation metadata is already stored server-side; avoid treating browser-only state as authoritative if the same conversations can be accessed by multiple clients.
+
+### Acceptance checks
+
+- Pin a chat from its hover control. It moves from Recent to Current without changing its conversation ID or contents.
+- Unpin it. It returns to Recent.
+- Pinned state survives refresh and application restart.
+- Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
+- Deleting a chat continues to behave exactly as before.
+
+## Implementation and documentation discipline
+
+- Implement and validate these as three distinct changes, in the priority order above.
+- Inspect existing architecture and tests before editing. Do not make superficial UI-only changes to queue submission.
+- Add regression tests for the underlying behaviour, not only static source-text assertions.
+- Keep CLI/API lifecycle and WebUI feedback consistent.
+- The user performs local compilation, test execution and visual acceptance; report clearly which checks have and have not been run.
+- Once all three items are complete, reconcile the permanent project documentation and delete this temporary file.
