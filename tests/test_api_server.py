@@ -151,7 +151,7 @@ class FakeManager:
         self.retried = request_id
         return {"request_id": 88, "model_name": "demo", "status": "queued"}
 
-    def execute_next(self):
+    def execute_next(self, *, on_token=None, on_event=None, on_request_started=None):
         self.executed.set()
         return None
 
@@ -1335,7 +1335,7 @@ def test_queue_worker_retains_unexpected_execution_error(api_server):
     manager, api, _ = api_server
     failed = threading.Event()
 
-    def fail_execution():
+    def fail_execution(**_callbacks):
         failed.set()
         raise RuntimeError("scheduler execution path failed")
 
@@ -1363,7 +1363,7 @@ def test_queue_worker_does_not_report_execution_error_after_shutdown():
     entered = threading.Event()
     release = threading.Event()
 
-    def blocked_execution():
+    def blocked_execution(**_callbacks):
         entered.set()
         assert release.wait(timeout=2)
         raise RuntimeError("manager is stopping")
@@ -1395,7 +1395,7 @@ def test_queue_worker_retries_after_unexpected_error_without_new_submission():
     attempts = 0
     recovered = threading.Event()
 
-    def fail_once_then_poll():
+    def fail_once_then_poll(**_callbacks):
         nonlocal attempts
         attempts += 1
         if attempts == 1:
@@ -1885,7 +1885,7 @@ def test_queue_worker_clears_error_after_successful_empty_poll():
     api._worker_last_error_code = "queue_worker_execution_failed"
     api._worker_last_error_at = 123.0
 
-    def empty_poll():
+    def empty_poll(**_callbacks):
         api._worker_stop.set()
         manager.executed.set()
         return None
