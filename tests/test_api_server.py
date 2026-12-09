@@ -2686,10 +2686,10 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
             if request is None:
                 return None
             assert Path(self.image_path).exists()
-            if callable(prepare_request):
-                prepare_request(request)
             if callable(on_request_started):
                 on_request_started(request.request_id)
+            if callable(prepare_request):
+                prepare_request(request)
             if callable(on_event):
                 on_event("thinking", "model reasoning")
                 on_event("content", "queued answer")
