@@ -1276,6 +1276,78 @@ cd ~/projects/betterVRAMd
 .venv/bin/python -m pytest -q tests/test_manager_module_lifecycle.py tests/test_multi_model_lifecycle.py
 ~~~
 
+**Ran Output:**
+
+~~~bash
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+
+# Inspect before pulling. The known local config edit is intentional.
+git status --short --branch
+git diff -- config/default.toml
+git rev-parse HEAD
+git log -1 --oneline
+
+# Fast-forward only. Do not reset or discard local changes.
+git pull --ff-only origin vmm-sleep-wake
+
+git status --short --branch
+git rev-parse HEAD
+git log -1 --oneline
+.venv/bin/python --version
+node --version
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+diff --git a/config/default.toml b/config/default.toml
+index bfd8f88..386365a 100644
+--- a/config/default.toml
++++ b/config/default.toml
+@@ -41,14 +41,14 @@ enabled = true
+ device_index = 0
+
+ # Conservative initial budget for GTX 1050 (4 GB)
+-max_vram_mb = 1800
++max_vram_mb = 4000
+
+ monitor_interval_seconds = 1
+ verify_memory_release = true
+
+ # Future automatic budgeting
+-automatic_budget = true
+-minimum_free_vram_mb = 512
++automatic_budget = false
++minimum_free_vram_mb = 0
+
+ # ============================================================
+ # SYSTEM MEMORY
+@@ -129,7 +129,7 @@ supported_formats = ["gguf"]
+ # ============================================================
+
+ [api]
+-enabled = false
++enabled = true
+ host = "127.0.0.1"
+ port = 8765
+ authentication = false
+90594aee52652976ae809fc7685ae41ba5d3f9e2
+90594ae (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: clarify WSL GPU telemetry query behavior
+From https://github.com/napolonia/betterVRAMd
+ * branch            vmm-sleep-wake -> FETCH_HEAD
+Already up to date.
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+90594aee52652976ae809fc7685ae41ba5d3f9e2
+90594ae (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: clarify WSL GPU telemetry query behavior
+Python 3.14.4
+v22.22.1
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+.venv/bin/python -m pytest -q tests/test_sleep_wake_lifecycle.py
+.venv/bin/python -m pytest -q tests/test_manager_module_lifecycle.py tests/test_multi_model_lifecycle.py
+..........................................                                                                       [100%]
+42 passed in 0.63s
+...............................................................................                                  [100%]
+79 passed in 1.15s
+hramos@HRamosPC:~/projects/betterVRAMd$
+~~~
 Inspect the results for the cases covering MTMD reconstruction failure, worker quarantine, stop/cleanup failure, cache mapping ownership and replacement load. Record each case separately. If a targeted case fails, preserve the traceback and stop; do not edit production code as part of this test session.
 
 **Pass:** successful cleanup quarantines/stops/removes the failed worker, releases only confirmed-owned mappings and requests replacement; failed stop remains fail-closed and does not release/reuse mappings prematurely.
