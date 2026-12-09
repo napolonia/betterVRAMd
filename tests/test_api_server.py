@@ -132,6 +132,10 @@ class FakeManager:
         self.projector_update = (name, path)
         return SimpleNamespace(name=name, mmproj_path=Path(path) if path else None)
 
+    def sleep_model(self, name):
+        self.slept = name
+        return True
+
     def unload_model(self, name=None):
         self.unloaded = name
         return name
@@ -971,6 +975,31 @@ def test_request_submission_rejects_non_integer_priority(api_server, priority):
     assert "'priority' must be an integer" in payload["error"]["message"]
 
 
+def test_model_sleep_endpoint_uses_manager_and_preserves_retained_state(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/sleep",
+        method="POST",
+        payload={"name": "demo"},
+    )
+
+    assert status == 200
+    assert payload == {"sleeping_model": "demo", "retained": True}
+    assert manager.slept == "demo"
+
+
+def test_model_sleep_endpoint_requires_model_name(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/models/sleep",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 400
+    assert "'name' must be a non-empty string" in payload["error"]["message"]
+
+
 def test_model_unload_without_name_recovers_orphan_worker(api_server):
     manager, api, base = api_server
 
@@ -1499,6 +1528,10 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "function getAwakeModelName(status = {})" in script
         assert 'awakeModel ? "Switch to this" : "Load model"' in script
         assert 'state === "sleeping" ? "Selected · asleep" : "Active selection"' in script
+        assert 'actionButton("Awake", "load", name, "primary")' in script
+        assert 'actionButton("Sleep", "sleep", name, "primary")' in script
+        assert '"/v1/models/sleep"' in script
+        assert '"sleep" in changesModelState' in script
         assert 'const previousName = getAwakeModelName(latestStatus);' in script
         assert "async function refreshTopbar()" in script
         topbar_refresh = script.split("async function refreshTopbar()", 1)[1].split("async function refresh(", 1)[0]
