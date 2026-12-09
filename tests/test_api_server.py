@@ -2641,3 +2641,88 @@ def test_reasoning_only_persistent_turn_is_saved_as_incomplete(api_server):
     assert saved[0][0][1] == "assistant"
     assert saved[0][0][2]["status"] == "incomplete"
     assert saved[0][0][2]["reasoning_content"] == "unfinished reasoning"
+
+
+def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
+    class QueuedStreamingManager(FakeManager):
+        def __init__(self):
+            super().__init__()
+            self.pending = []
+            self.pending_lock = threading.Lock()
+            self.submitted_priority = None
+
+        def submit_request(self, model_name, prompt=None, *, on_submitted=None, **kwargs):
+            request = SimpleNamespace(
+                request_id=41,
+                model_name=model_name,
+                status=RequestStatus.QUEUED,
+                **kwargs,
+            )
+            self.submitted_priority = kwargs.pop("priority", None)
+            with self.pending_lock:
+                self.pending.append(request)
+            if callable(on_submitted):
+                on_submitted(request)
+            return request
+
+        def execute_next(self, *, on_token=None, on_event=None, on_request_started=None):
+            with self.pending_lock:
+                request = self.pending.pop(0) if self.pending else None
+            if request is None:
+                return None
+            if callable(on_request_started):
+                on_request_started(request.request_id)
+            if callable(on_event):
+                on_event("thinking", "model reasoning")
+                on_event("content", "queued answer")
+            result = InferenceResult(
+                text="queued answer",
+                reasoning_text="model reasoning",
+                prompt_tokens=3,
+                completion_tokens=2,
+                finish_reason="stop",
+            )
+            return SimpleNamespace(
+                request_id=request.request_id,
+                model_name=request.model_name,
+                status=RequestStatus.COMPLETED,
+                result=result,
+                error=None,
+            )
+
+    manager = QueuedStreamingManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    api.start()
+    host, port = api.address
+    request = urllib.request.Request(
+        f"http://{host}:{port}/v1/chat/completions",
+        data=json.dumps({
+            "messages": [{"role": "user", "content": "Question"}],
+            "thinking": True,
+            "priority": 1,
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            body = response.read().decode("utf-8")
+    finally:
+        api.stop()
+
+    events = [
+        json.loads(line[6:])
+        for line in body.splitlines()
+        if line.startswith("data: {")
+    ]
+    deltas = [
+        choice["delta"]
+        for event in events
+        for choice in event.get("choices", [])
+        if choice.get("delta")
+    ]
+    assert {"reasoning_content": "model reasoning"} in deltas
+    assert {"content": "queued answer"} in deltas
+    assert manager.submitted_priority == 1
+    assert manager.run_calls == []
