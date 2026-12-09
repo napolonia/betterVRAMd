@@ -203,10 +203,16 @@
           <div><p class="eyebrow">CONVERSATIONS</p><h2>History</h2></div>
           <button id="history-new-chat" class="button primary" type="button">＋ New chat</button>
         </div>
-        <p class="muted compact">Your saved conversations, separate from the main workspace navigation.</p>
+        <p class="muted compact">Search and reopen recent conversations. Rename or delete saved threads from their action menu.</p>
+        <div class="history-toolbar">
+          <label class="sr-only" for="history-search">Search conversation titles</label>
+          <input id="history-search" type="search" placeholder="Search conversations…" autocomplete="off">
+          <span id="history-count" class="muted compact" aria-live="polite">Loading history…</span>
+        </div>
         <div id="conversation-history" class="conversation-history history-list">
           <p class="sidebar-empty">Loading conversations…</p>
         </div>
+        <div class="history-load-more-wrap"><button id="history-load-more" class="button secondary" type="button" hidden>Load older conversations</button></div>
       </section>
     </section>
 
