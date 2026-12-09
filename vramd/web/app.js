@@ -491,9 +491,7 @@
           if (active) item.setAttribute("aria-current", "location");
           else item.removeAttribute("aria-current");
         });
-        document.querySelectorAll(".settings-modal-content [data-settings-panel]").forEach((panel) => {
-          panel.hidden = panel.dataset.settingsPanel !== selectedId;
-        });
+        selectSettingsCategory(selectedId);
       });
     });
     document.querySelectorAll("[data-chat-config-tab]").forEach((button) => {
