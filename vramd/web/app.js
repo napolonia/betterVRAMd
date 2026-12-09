@@ -83,15 +83,45 @@
 
 
 
-  const VIEW_STORAGE_KEY = "betterVRAMd.activeView.v1";
   const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library"]);
   let activeViewAnchor = null;
 
-  function activateView(viewName, persist = true, anchor = null) {
+  function activateView(viewName, _persist = true, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
     activeViewAnchor = anchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== selected;
+    });
+    document.querySelectorAll("[data-view-target]").forEach((button) => {
+      const buttonAnchor = button.dataset.viewAnchor || null;
+      const active = button.dataset.viewTarget === selected && buttonAnchor === activeViewAnchor;
+      button.classList.toggle("is-active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  function initializeNavigation() {
+    document.querySelectorAll("[data-nav-group-toggle]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        const submenu = byId(button.getAttribute("aria-controls"));
+        button.setAttribute("aria-expanded", String(!expanded));
+        if (submenu) submenu.hidden = expanded;
+        button.closest(".sidebar-nav-group")?.classList.toggle("is-collapsed", expanded);
+      });
+    });
+    document.querySelectorAll("[data-view-target]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const anchor = button.dataset.viewAnchor || null;
+        activateView(button.dataset.viewTarget, true, anchor);
+        if (button.dataset.viewTarget === "library") refreshLibrary();
+        if (button.dataset.viewTarget === "tools") refreshPlugins();
+        if (button.dataset.viewTarget === "monitoring") refresh(false, true);
+        if (anchor) {
+          window.requestAnimationFrame(() => byId(anchor)?.scrollIntoView({behavior: "smooth", block: "start"}));
+        }
+      });
     });
     byId("topbar-monitor").addEventListener("click", () => {
       if (byId("monitoring-drawer").hidden) openMonitoringDrawer();
@@ -120,7 +150,12 @@
       button.addEventListener("click", () => {
         const target = byId(button.dataset.settingsAnchor);
         target?.scrollIntoView({behavior: "smooth", block: "start"});
-        document.querySelectorAll("[data-settings-anchor]").forEach((item) => item.classList.toggle("is-active", item === button));
+        document.querySelectorAll("[data-settings-anchor]").forEach((item) => {
+          const active = item === button;
+          item.classList.toggle("is-active", active);
+          if (active) item.setAttribute("aria-current", "location");
+          else item.removeAttribute("aria-current");
+        });
       });
     });
     byId("chat-config-open").addEventListener("click", openChatConfigDrawer);
@@ -130,41 +165,6 @@
       closeChatConfigDrawer({restoreFocus:false});
       activateView("tools");
       refreshPlugins();
-    });
-    document.querySelectorAll("[data-view-target]").forEach((button) => {
-      const buttonAnchor = button.dataset.viewAnchor || null;
-      const active = button.dataset.viewTarget === selected && buttonAnchor === activeViewAnchor;
-      button.classList.toggle("is-active", active);
-      if (active) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
-    });
-    if (persist) {
-      try { window.localStorage.setItem(VIEW_STORAGE_KEY, selected); }
-      catch { /* Navigation remains available when storage is disabled. */ }
-    }
-  }
-
-  function initializeNavigation() {
-    document.querySelectorAll("[data-nav-group-toggle]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const expanded = button.getAttribute("aria-expanded") === "true";
-        const submenu = byId(button.getAttribute("aria-controls"));
-        button.setAttribute("aria-expanded", String(!expanded));
-        if (submenu) submenu.hidden = expanded;
-        button.closest(".sidebar-nav-group")?.classList.toggle("is-collapsed", expanded);
-      });
-    });
-    document.querySelectorAll("[data-view-target]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const anchor = button.dataset.viewAnchor || null;
-        activateView(button.dataset.viewTarget, true, anchor);
-        if (button.dataset.viewTarget === "library") refreshLibrary();
-        if (button.dataset.viewTarget === "tools") refreshPlugins();
-        if (button.dataset.viewTarget === "monitoring") refresh(false, true);
-        if (anchor) {
-          window.requestAnimationFrame(() => byId(anchor)?.scrollIntoView({behavior: "smooth", block: "start"}));
-        }
-      });
     });
     // Every fresh application page load starts in Chat. Navigation can still
     // be remembered during the page lifetime, but a prior page must not become
@@ -1299,17 +1299,31 @@
     renderRequests(visible, "queue-drawer-list", "queue-drawer-count");
   }
 
+  let settingsReturnFocus = null;
+
   function openSettingsModal() {
+    settingsReturnFocus = document.activeElement;
     closeChatConfigDrawer({restoreFocus:false});
     closeMonitoringDrawer({restoreFocus:false});
     closeQueueDrawer({restoreFocus:false});
     byId("view-settings").hidden = false;
+    const categories = [...document.querySelectorAll("[data-settings-anchor]")];
+    const activeCategory = categories.find((button) => button.classList.contains("is-active")) || categories[0];
+    categories.forEach((button) => {
+      const active = button === activeCategory;
+      button.classList.toggle("is-active", active);
+      if (active) button.setAttribute("aria-current", "location");
+      else button.removeAttribute("aria-current");
+    });
     byId("settings-close").focus();
   }
 
   function closeSettingsModal() {
     byId("view-settings").hidden = true;
-    byId("settings-open").focus();
+    const returnTarget = settingsReturnFocus;
+    settingsReturnFocus = null;
+    if (returnTarget?.isConnected && typeof returnTarget.focus === "function") returnTarget.focus();
+    else byId("settings-open").focus();
   }
 
   function openChatConfigDrawer() {
@@ -2730,9 +2744,11 @@
     const date = new Date(Number(timestamp || 0) * 1000);
     if (!Number.isFinite(date.getTime()) || !Number(timestamp)) return "Older";
     const now = new Date();
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const itemDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    const days = Math.floor((day - itemDay) / 86400000);
+    // Compare local calendar dates via UTC ordinals so daylight-saving
+    // transitions cannot shift a conversation into the wrong recency group.
+    const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+    const itemDay = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+    const days = day - itemDay;
     if (days <= 0) return "Today";
     if (days === 1) return "Yesterday";
     if (days < 7) return "Previous 7 days";
@@ -3881,8 +3897,29 @@
   byId("queue-close").addEventListener("click", () => closeQueueDrawer());
   byId("queue-backdrop").addEventListener("click", () => closeQueueDrawer());
   document.addEventListener("keydown", (event) => {
+    const settingsOpen = !byId("view-settings").hidden;
+    if (settingsOpen && event.key === "Tab") {
+      const dialog = byId("view-settings").querySelector(".settings-modal-dialog");
+      const focusable = [...dialog.querySelectorAll(
+        "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])"
+      )].filter((element) => !element.hidden && element.getClientRects().length > 0);
+      if (focusable.length) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+          event.preventDefault();
+          first.focus();
+        }
+      } else {
+        event.preventDefault();
+      }
+      return;
+    }
     if (event.key !== "Escape") return;
-    if (!byId("view-settings").hidden) closeSettingsModal();
+    if (settingsOpen) closeSettingsModal();
     else if (!byId("chat-config-drawer").hidden) closeChatConfigDrawer();
     else if (!byId("monitoring-drawer").hidden) closeMonitoringDrawer();
     else if (!byId("queue-drawer").hidden) closeQueueDrawer();
