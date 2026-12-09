@@ -138,6 +138,7 @@
         name: item.name,
         size: item.size,
         mimeType: item.mimeType,
+        libraryId: item.libraryId || null,
         dataUrl: item.dataUrl,
       })),
       savedAt: Date.now(),
@@ -207,6 +208,7 @@
         name: String(item.name || "Attached image"),
         size,
         mimeType,
+        libraryId: typeof item.libraryId === "string" ? item.libraryId : null,
         dataUrl,
       });
       totalBytes += size;
@@ -3856,6 +3858,17 @@
     });
   }
 
+  function readBlobAsDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("The selected Library image could not be decoded."));
+      reader.onerror = () => reject(new Error("Could not read the selected Library image."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
   function renderPendingImages() {
     const preview = byId("chat-attachments-preview");
     preview.replaceChildren();
@@ -3873,7 +3886,7 @@
       image.alt = "Pending attachment: " + item.name;
       image.loading = "lazy";
       card.appendChild(image);
-      addText(card, "span", item.name + " · " + Math.ceil(item.size / 1024) + " KB", "chat-attachment-name");
+      addText(card, "span", (item.libraryId ? "Library · " : "") + item.name + " · " + Math.ceil(item.size / 1024) + " KB", "chat-attachment-name");
       const remove = addText(card, "button", "Remove", "button quiet small");
       remove.type = "button";
       remove.dataset.removeImage = String(index);
@@ -4038,13 +4051,40 @@
           throw new Error("Combined attached images cannot exceed 16 MiB.");
         }
         const dataUrl = await readImageAsDataUrl(file);
-        if (!/^data:image\/(jpeg|png|webp);base64,/.test(dataUrl)) {
+        const imageMatch = /^data:(image\/(?:jpeg|png|webp));base64,/.exec(dataUrl);
+        if (!imageMatch) {
           throw new Error(file.name + " did not produce a supported image data URL.");
         }
+        const mimeType = imageMatch[1];
+        const extension = {
+          "image/jpeg": ".jpg",
+          "image/png": ".png",
+          "image/webp": ".webp",
+        }[mimeType];
+        const baseName = file.name.replace(/\.[^.]*$/, "");
+        const existingExtension = /\.(jpe?g|png|webp)$/i.test(file.name)
+          ? file.name.slice(file.name.lastIndexOf(".")).toLowerCase() : "";
+        const expectedExtension = mimeType === "image/jpeg" ? [".jpg", ".jpeg"] : [extension];
+        const libraryFilename = expectedExtension.includes(existingExtension)
+          ? file.name : baseName + extension;
+        const separator = dataUrl.indexOf(",");
+        const stored = await api("/v1/library", {
+          method: "POST",
+          body: JSON.stringify({
+            filename: libraryFilename,
+            mime_type: mimeType,
+            data_base64: dataUrl.slice(separator + 1),
+          }),
+        });
+        const metadata = stored?.data;
+        if (!metadata?.id || metadata.sha256 !== await sha256BinaryDataUrl(dataUrl)) {
+          throw new Error(file.name + " was uploaded but its Library metadata could not be verified.");
+        }
         next.push({
-          name: file.name,
+          name: metadata.filename,
           size: file.size,
-          mimeType: file.type || "application/octet-stream",
+          mimeType,
+          libraryId: metadata.id,
           dataUrl,
         });
         total += file.size;
@@ -4053,6 +4093,8 @@
       chatDraftRestoreEpoch += 1;
       renderPendingImages();
       void queueChatDraftSave();
+      void refreshLibrary();
+      byId("chat-image-note").textContent = "Images are attached to this message and saved in the Library.";
     } catch (error) {
       notice(error);
     } finally {
