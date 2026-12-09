@@ -56,6 +56,31 @@
       defaultTableClose(tokens, index, options, env, renderer) + "</div>";
   }
 
+  function addCodeBlockCopyControls(target) {
+    const actions = root.betterVRAMdMessageActions;
+    if (!actions || typeof actions.createCopyButton !== "function") return;
+    target.querySelectorAll("pre").forEach((pre) => {
+      if (pre.parentElement?.classList.contains("chat-code-block")) return;
+      const wrapper = document.createElement("div");
+      wrapper.className = "chat-code-block";
+      const toolbar = document.createElement("div");
+      toolbar.className = "chat-code-toolbar";
+      const code = pre.querySelector("code") || pre;
+      const copyButton = actions.createCopyButton(
+        () => code.textContent || "",
+        {
+          onCopied: () => root.dispatchEvent(new CustomEvent("bettervramd:code-copied")),
+          onError: () => root.dispatchEvent(new CustomEvent("bettervramd:code-copy-failed")),
+        },
+        "Copy code block",
+      );
+      copyButton.classList.add("code-copy-button");
+      toolbar.appendChild(copyButton);
+      pre.parentNode.insertBefore(wrapper, pre);
+      wrapper.append(toolbar, pre);
+    });
+  }
+
   function render(target, markdown) {
     if (!target) return false;
     const source = markdown == null ? "" : String(markdown);
@@ -73,6 +98,7 @@
         return false;
       }
       target.replaceChildren(safeFragment);
+      addCodeBlockCopyControls(target);
       return true;
     } catch (error) {
       target.textContent = source;
