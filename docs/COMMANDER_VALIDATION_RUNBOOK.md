@@ -3085,3 +3085,26 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - SLEEP/WAKE evidence: `llama-server.log` records repeated manager IPC `SLEEP 2.0` and `WAKE` transitions. The same retained worker process (PID **3991**) remained alive across the transitions. Logs confirm MTMD release on SLEEP, CUDA VMM weight unmap, main model/context restoration on WAKE, MTMD reconstruction from the configured mmproj, and successful subsequent image-task completion. The final state before unload was sleeping, with one retained worker and no scheduler failures.
 - Cleanup: explicit `model unload` reported **Resources Released: Yes**. Follow-up shell status showed no active model, worker running/tracked, or retained model; queue/running/failed counts were zero and last error was None. The shell exited normally. The sampler was stopped. Process inspection showed no remaining betterVRAMd, llama-server, or sampler process. Final targeted GPU query reported **17 MiB used / 3991 MiB free**, 0% utilization. The disposable test PNG was created under `/tmp`, not in the repository.
 - Result: **PARTIAL / FAIL for Session 31 live acceptance**. **PASS** for automatic load reaching ready, retained-worker SLEEP/WAKE and MTMD reconstruction, successful multimodal inference after WAKE, explicit unload, and clean resource/process release. **FAIL** for exact text response (`.` instead of `OK`) and for measured-admission safety acceptance: llama.cpp's device-wide phase instrumentation repeatedly reported less than the 512 MiB reserve, reaching 411.95 MiB free, while the external one-second sampler reported a much lower peak. This unresolved telemetry discrepancy means measured admission is **not accepted**. The earlier Session 7 peak of 3771.92 MiB used / 323.95 MiB free is not fully explained; this run's internal phase sample reached 3683.92 MiB used / 411.95 MiB free.
+
+
+### Session 34 — P5 allocator routing proof
+
+- Date: 2026-12-09.
+- Device: Desktop Commander `HRamosPC`; test tree `~/llama.cpp/build-cuda`.
+- llama.cpp checkout: branch `bettervramd-vmm`, commit **`ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`**; worktree clean.
+- Build configuration: Release; CUDA architecture **61**; `GGML_CUDA_NO_POOL_VMM=ON`; `GGML_CUDA_NO_VMM=OFF`.
+- Compiled CUDA backend: inspected the exact `build-cuda/compile_commands.json` entry for `ggml/src/ggml-cuda/ggml-cuda.cu`. Its compiler command contains **`-DGGML_CUDA_NO_POOL_VMM`**. The CMake option description explicitly says this setting uses the legacy CUDA allocator pool while keeping VMM-backed model weights. `common.cuh` defines `GGML_USE_VMM` when `GGML_CUDA_NO_VMM` is not set; the build cache has `GGML_CUDA_NO_VMM=OFF`, so VMM remains enabled generally.
+- Source-path proof:
+  - The VMM pool class and its selector branch are guarded by `defined(GGML_USE_VMM) && !defined(GGML_CUDA_NO_POOL_VMM)`. With `GGML_CUDA_NO_POOL_VMM` defined for the compiled CUDA backend, that VMM pool branch is excluded.
+  - `ggml_backend_cuda_context::new_pool_for_device()` therefore falls through to `ggml_cuda_pool_leg` (the legacy pool).
+  - `ggml_cuda_pool_alloc` obtains and returns temporary buffers through the selected pool's `alloc/free`; CUDA kernels use this wrapper and `ctx.pool()` for ordinary temporary buffers. The legacy pool's allocation path uses `ggml_cuda_device_malloc` and its buffer release path uses `cudaFree`.
+  - No `GGML_CUDA_POOL_DEBUG` or unified-memory environment override was set during the runtime test.
+- Runtime binary linkage: `ldd build-cuda/bin/llama-server` resolved `libggml-cuda.so.1` to **`/home/hramos/llama.cpp/build-cuda/bin/libggml-cuda.so.1`**. Session 31 then exercised this same `build-cuda/bin/llama-server` with actual text and multimodal inference; its logs show model-weight CUDA VMM SLEEP unmap and WAKE restore while the ordinary CUDA backend was compiled with the legacy-pool selector above.
+- Regression tests rerun:
+  `ctest --test-dir build-cuda --output-on-failure -R 'test-cuda-vmm$|test-cuda-vmm-fault$|test-model-vmm-transaction$'`
+  Result: **3/3 passed in 4.50s**:
+  - `test-model-vmm-transaction`: passed (0.02s).
+  - `test-cuda-vmm`: passed (4.07s).
+  - `test-cuda-vmm-fault`: passed (0.39s).
+- No source, test, build, or configuration files were changed.
+- Result: **PASS for P5 allocator separation at compiled source-path and representative runtime level**. The compiled selector deterministically routes ordinary CUDA temporary allocations through `ggml_cuda_pool_leg`, while the same linked server retains the separate VMM-backed model-weight SLEEP/WAKE path demonstrated in Session 31. There is no per-allocation runtime trace in this build, so this is not a dynamic log of every temporary buffer; the compile definition, guarded selector, legacy allocator implementation, linked backend and representative inference together establish the allocator route without inferring it from CTest results alone.
