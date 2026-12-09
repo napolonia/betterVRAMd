@@ -16,8 +16,9 @@ def main() -> int:
             "The HTTP API is disabled. Set [api].enabled = true in config/default.toml."
         )
 
+    configured_level = getattr(logging, config.log_level.upper(), logging.INFO)
     logging.basicConfig(
-        level=getattr(logging, config.log_level.upper(), logging.INFO),
+        level=logging.DEBUG if config.debug else configured_level,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     manager = create_application(config)
