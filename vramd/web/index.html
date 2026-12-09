@@ -336,9 +336,12 @@
           <div><h3>Find models</h3><p class="muted compact">Scan the configured model directory or enter another directory. Scanning never loads or registers a model.</p></div>
         </div>
         <form id="discover-form" class="discover-form">
-          <label>Model directory
-            <input id="model-discovery-directory" type="text" placeholder="Configured model directory">
-          </label>
+          <div class="discover-path-row">
+            <label for="model-discovery-directory">Model directory
+              <input id="model-discovery-directory" type="text" placeholder="Configured model directory">
+            </label>
+            <button id="model-directory-browse" class="button secondary" type="button">Browse…</button>
+          </div>
           <button class="button secondary" type="submit">Scan directory</button>
         </form>
         <p id="discovery-summary" class="muted compact" role="status">Use the configured model directory or enter another path to find GGUF files.</p>
@@ -672,6 +675,27 @@
         </div>
       </section>
     </section>
+
+    <div id="model-directory-browser" class="settings-modal model-directory-browser" hidden>
+      <section class="settings-modal-dialog model-directory-browser-dialog" role="dialog" aria-modal="true" aria-labelledby="model-directory-browser-title" tabindex="-1">
+        <header class="settings-modal-header">
+          <div><h2 id="model-directory-browser-title">Choose model directory</h2><p class="muted compact">Browse folders on the machine running betterVRAMd.</p></div>
+          <button id="model-directory-browser-close" class="button quiet compact-button" type="button" aria-label="Close folder browser">Close</button>
+        </header>
+        <div class="settings-modal-content model-directory-browser-content">
+          <div class="directory-browser-location">
+            <button id="model-directory-browser-up" class="button secondary small" type="button">↑ Up</button>
+            <code id="model-directory-browser-current">Loading directory…</code>
+          </div>
+          <p id="model-directory-browser-status" class="muted compact" role="status" aria-live="polite">Loading folders…</p>
+          <div id="model-directory-browser-list" class="directory-browser-list" aria-label="Subdirectories"></div>
+          <div class="directory-browser-actions">
+            <button id="model-directory-browser-cancel" class="button quiet" type="button">Cancel</button>
+            <button id="model-directory-browser-use" class="button primary" type="button" disabled>Use this folder</button>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <footer><span>betterVRAMd · Local-first model management</span><span id="last-updated">Not refreshed yet</span></footer>
   </main>
