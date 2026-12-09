@@ -2926,12 +2926,21 @@
     const area = byId("sidebar-recent-chats");
     if (!area) return;
     area.replaceChildren();
-    const recent = [...conversationRows]
+    const currentEntry = byId("sidebar-current-chat-entry");
+    const currentConversation = conversationRows.find((item) => item.id === activeConversationId);
+    if (currentEntry) {
+      currentEntry.textContent = currentConversation?.title || "New chat";
+      currentEntry.title = currentConversation?.title || "Current unsaved conversation";
+      currentEntry.classList.toggle("is-active", true);
+      currentEntry.setAttribute("aria-current", "page");
+    }
+    const recent = conversationRows
+      .filter((conversation) => conversation.id !== activeConversationId)
       .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0))
       .slice(0, 5);
     byId("sidebar-recent-count").textContent = String(recent.length);
     if (!recent.length) {
-      addText(area, "p", conversationHistoryLoaded ? "No recent conversations" : "Loading…", "sidebar-empty");
+      addText(area, "p", conversationHistoryLoaded ? "No previous conversations" : "Loading…", "sidebar-empty");
       return;
     }
     for (const conversation of recent) {
