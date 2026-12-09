@@ -1,6 +1,7 @@
 
 """Central application manager for betterVRAMd."""
 import logging
+import os
 import threading
 from dataclasses import replace
 from collections.abc import Callable
@@ -1142,7 +1143,7 @@ class VRAMdManager:
             if not current.is_dir():
                 raise ValueError(f"Not a directory: {current}")
             directories = []
-            with __import__("os").scandir(current) as entries:
+            with os.scandir(current) as entries:
                 for entry in entries:
                     try:
                         if entry.is_dir(follow_symlinks=False):
