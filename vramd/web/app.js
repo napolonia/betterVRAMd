@@ -1436,6 +1436,7 @@
   function openMonitoringDrawer() {
     closeQueueDrawer({ restoreFocus: false });
     closeChatConfigDrawer({restoreFocus:false});
+    activateView("chat");
     byId("monitoring-drawer").hidden = false;
     byId("monitoring-backdrop").hidden = false;
     byId("topbar-monitor").setAttribute("aria-expanded", "true");
