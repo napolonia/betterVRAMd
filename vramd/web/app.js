@@ -1118,7 +1118,6 @@
         parallelRequests: details.querySelector("[data-load-parallel-requests]")?.value || "",
       });
     });
-    body.replaceChildren();
     loadBody.replaceChildren();
     modelCapabilitiesByName = new Map(models.map((model) => [
       model.name,
