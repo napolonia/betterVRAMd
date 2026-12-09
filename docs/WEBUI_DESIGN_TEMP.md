@@ -584,3 +584,10 @@ No backend behavior or API endpoints were changed. No tests, builds, or browser 
 Following the user's visual review, the Registry workspace now uses only the discovered-model list. Registered models in that list show an enabled **Remove** action instead of a disabled **Registered** button. Unregistered models continue to show **Register** (or the existing manual-projector choice when needed). The separate registered-model table has been removed from Registry; the operational model table remains only in Manage. The device-wide VRAM telemetry note is retained beneath the Manage table.
 
 Removal continues through the existing model unregister action, including its confirmation and status feedback. No API or backend behavior changed. No tests, builds, or browser checks were run; the user will validate locally.
+
+
+### Slice 14 — Browse model directories
+
+The Find Models path field now has a **Browse…** action. It opens a folder picker backed by an authenticated, read-only API endpoint. The picker starts at the configured or currently entered model directory, navigates one directory level at a time, supports moving to the parent folder, and applies the selected folder to the path field. The user still explicitly chooses **Scan directory** to discover GGUF files; browsing does not scan, register, or load models.
+
+The backend returns only immediate child directories (not file listings), skips symlinked child directories, and does not modify filesystem contents. No tests, builds, or browser checks were run; the user will validate locally.
