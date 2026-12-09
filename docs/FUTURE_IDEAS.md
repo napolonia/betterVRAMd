@@ -188,3 +188,30 @@ The current browser dashboard is a functional management and inference surface, 
 5. **Polish and accessibility:** responsive layouts, keyboard navigation, clear empty/loading/error states, and consistent visual hierarchy across the workspace.
 
 The first implementation slice is the application shell and navigation. Later phases depend on explicit backend design and must not be smuggled into the first UI refactor.
+
+## 10. Unified CLI and API runtime ownership
+
+**Scope:** betterVRAMd  
+**Status:** Idea — future architectural priority; investigate before approving implementation
+
+A consistency issue was observed when the API server was started directly through the `vramd.api` testing entry point and a separate `vramd shell` was launched. The API/WebUI and shell appeared to operate on different manager instances: a model loaded from the shell was not reflected as loaded in the WebUI.
+
+Initial source inspection found that the standalone API entry point creates and owns a manager, while `vramd shell` independently calls `create_application()` and creates another manager. This explains the observed behavior for those two entry points, but it does not yet establish how the intended completed application should start and own its runtime. The direct API entry point may be a testing-only workflow, so do not treat this observation alone as proof that the production architecture is incorrect.
+
+Research questions:
+- What is the intended production application startup/shutdown path, and which component owns the authoritative manager and worker pool?
+- Is `vramd.api` explicitly a standalone/testing entry point, and how should it relate to the normal application lifecycle?
+- When an application runtime is already running, should CLI shell and one-shot CLI commands connect to it through the API or another local control mechanism rather than create a second manager?
+- When no shared runtime is running, should standalone CLI operation continue to create and own a local manager?
+- Which stateful CLI operations need to be supported through the shared runtime (status, model registry/load/sleep/unload, inference, queue, cancellation, and shutdown)?
+- How should ownership, connection failure, API-disabled mode, startup races, and shutdown responsibilities be represented without allowing a client to stop a runtime it does not own?
+
+Constraints:
+- Preserve one authoritative runtime manager/worker pool when interfaces are intended to control the same application instance.
+- CLI and WebUI must report the same actual worker-pool lifecycle state; a selected active model must not be confused with an awake worker.
+- Do not solve this by copying state between independent managers or periodically synchronizing snapshots.
+- Do not prematurely add API-backed CLI routing until the intended production startup architecture and API coverage have been reviewed.
+- Preserve standalone CLI operation where appropriate.
+
+This is a future investigation, not an approved implementation task. Revisit during architecture/priority planning after the current CLI and WebUI redesign closeout; then decide whether to promote it to the active roadmap.
+
