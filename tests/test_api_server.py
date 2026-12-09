@@ -18,6 +18,7 @@ from vramd.api.server import BetterVRAMdAPI
 from vramd.core.config import load_config
 from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
+from vramd.db import ConversationDatabase
 
 
 class FakeManager:
@@ -2755,3 +2756,54 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
     assert manager.submitted_priority == 1
     assert manager.run_calls == []
     assert not Path(manager.image_path).exists()
+
+
+def test_queued_conversation_context_is_refreshed_from_database_before_execution(
+    tmp_path,
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Queued context")
+    first = database.append_message(
+        conversation["id"], "user", "First prompt", client_message_id="client-first"
+    )
+    database.link_message_to_request(conversation["id"], first["id"], 51)
+    current = database.append_message(
+        conversation["id"], "user", "Current prompt", client_message_id="client-current"
+    )
+    database.link_message_to_request(conversation["id"], current["id"], 52)
+    database.append_assistant_response(
+        conversation["id"], "First answer", request_id=51
+    )
+
+    config = SimpleNamespace(
+        api_host="127.0.0.1",
+        api_port=0,
+        api_authentication=False,
+        api_api_key_file=None,
+    )
+    manager = SimpleNamespace(
+        config=config,
+        conversation_database=database,
+        attachment_store=object(),
+        library_store=None,
+    )
+    api = BetterVRAMdAPI(manager, config, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=52,
+        messages=(("system", "Keep answers concise"), ("user", "stale snapshot")),
+    )
+    api._queued_conversation_contexts[52] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": "client-current",
+        "client_message_ids": ["client-first", "client-current"],
+    }
+
+    api._prepare_queued_conversation_context(request)
+
+    assert request.messages == (
+        ("system", "Keep answers concise"),
+        ("user", "First prompt"),
+        ("assistant", "First answer"),
+        ("user", "Current prompt"),
+    )
+    assert 52 not in api._queued_conversation_contexts
