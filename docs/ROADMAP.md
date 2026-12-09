@@ -16,7 +16,13 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
-**Latest full Python regression checkpoint (2026-12-08):** the user ran `.venv/bin/python -m pytest -q` after pulling the test-only corrections: **889 passed in 111.16s, 0 failed**. The focused dashboard/manager/multi-model/SLEEP-WAKE group immediately beforehand passed **175/175 in 1.71s**. This supersedes the earlier 880 passed / 9 failed checkpoint; those failures were resolved through test-only fixture/assertion corrections, with no production changes in that pass. The last separately recorded Node suite remains **43/43 passed**; it was not rerun in the 889-test command. These are automated regression results, not live browser, full TTY, or complete GPU/hardware acceptance. See Session 25 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+**Latest automated regression baseline (2026-12-09):** full Python suite **889 passed in 111.80s**; Node suite **43/43 passed**; Python compileall, root and all command-group CLI help, configuration validation, and read-only model/resource/queue/cache JSON checks passed. The focused deterministic MTMD recovery/lifecycle groups passed **121/121**. Full interactive CLI/TTY acceptance passed. These automated and CLI results are distinct from live hardware and browser acceptance.
+
+**Live hardware:** the Qwen3.5 4B + matching BF16 mmproj worker loaded at automatic placement (22/33 GPU layers), completed multimodal inference after manager-controlled SLEEP/WAKE and MTMD reconstruction, and unloaded cleanly. However, llama.cpp's device-wide phase telemetry reached **3683.92 MiB used / 411.95 MiB free**, crossing the configured 512 MiB runtime reserve by **100.05 MiB**. The external one-second sampler reported a much lower peak; the discrepancy remains unresolved. Two exact-text requests returned `.` instead of `OK`. Therefore P4 live measured admission is **not accepted** and text-response correctness failed in that run.
+
+**CUDA allocator separation:** P5 is **PASS at compiled source-path and representative runtime level**. The compiled backend uses `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remains enabled; source-path inspection confirms ordinary temporary allocations route through `ggml_cuda_pool_leg`. The same linked server performed representative inference and model-weight SLEEP/WAKE, and the three targeted VMM CTests passed 3/3. No per-allocation runtime trace was available.
+
+The current WebUI browser acceptance is partial and must be repeated against the redesigned UI. Library/PDF browser acceptance remains deferred. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the consolidated evidence.
 
 Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission with an opt-in GPU budget overcommit policy, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown/PDF text Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
 
@@ -44,7 +50,7 @@ Priority 0 diagnostic follow-through: Monitoring request details now label empty
 
 ## Priority 1 — Consolidated validation and WebUI acceptance
 
-**Implementation is substantially present.** The default-model live load/inference/SLEEP/WAKE/unload path passed on 2026-12-07. HTTP API/dashboard asset serving and real optional-pypdf parsing passed non-GPU acceptance on 2026-12-07. The user completed a manual browser pass on 2026-12-07: navigation, model listing, Library file management, Chat image attachment preview/removal, and normal-size layout were accepted. Composer editing is now implemented and its focused adapter/static-serving checks pass; interactive browser acceptance, deeper conversation/streaming workflows, multimodal/projector failure injection, and remaining dashboard/hardware scenarios are still outstanding.
+**Automated and CLI acceptance is current; full WebUI acceptance is not.** The 2026-12-09 browser pass against the pre-redesign UI found two concrete failures: New Chat/history did not reliably create distinct conversations, and unsubmitted draft text plus a selected image attachment were lost on refresh. Monitoring appeared correct provisionally. Streaming/SSE completion, cancellation/retry, pending-state, Library attachment, telemetry-unavailable recovery, keyboard/focus/accessibility, and responsive-layout acceptance were not completed. Retest these workflows against the redesigned UI rather than repairing the old UI.
 
 1. Browser-accept persistent conversations: create and submit multiple turns, refresh/reopen, switch conversations rapidly, rename/delete, and verify failed/cancelled turns remain recoverable. Conversation-history refreshes now use a latest-request sequence guard so a slower earlier list response or error cannot overwrite a newer refresh; full browser acceptance remains pending. The post-completion Edit/Regenerate metadata refresh also verifies the active conversation, chat-load sequence, and history snapshot before attaching persisted message IDs, preventing a late response from a previous chat from contaminating the newly opened transcript.
 2. Browser-accept managed image attachment upload, preview/removal, persisted restoration, and failure handling.
@@ -73,7 +79,7 @@ Acceptance: polling does not collapse or replace the user's selected diagnostic 
 
 ## Priority 3 — CLI parity and terminal acceptance
 
-The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/completion, configuration editing, per-load GPU/context/parallel-slot/thread overrides, a no-load `model load --estimate` path, expanded `resource estimate` options, readable grouped `config list` output, manager-independent persistent `config set --persist` and `config reset` recovery paths, and explicit `cache clear` success/current-status output, and explicit unload-all behavior. The full Python regression suite and CLI smoke checks passed on 2026-12-07; a persistent shell successfully loaded the default model, ran inference, exercised automatic SLEEP/WAKE, and unloaded all resources. Finish remaining terminal acceptance rather than redesigning it.
+The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/completion, configuration editing, per-load GPU/context/parallel-slot/thread overrides, estimate-only load/resource paths, and explicit unload-all behavior. The full Python/Node automated baseline passed, and the interactive TTY acceptance is now **PASS**: command dispatch, help, Tab completion, Up-arrow history, history directory/file permissions, command-specific help, Ctrl-C recovery, and piped/non-TTY output were exercised. Session 31 also exercised explicit model load/unload and inference in the persistent shell. No separate CLI acceptance session remains open.
 
 1. Audit command help, argument names, defaults, and error guidance across model, resource, queue, config, cache, run, and chat commands. The interactive shell's Tab completion now includes its built-in help, exit, and quit commands as well as argparse commands/options; Queue history/cancellation descriptions are aligned with lifecycle behavior; human-readable queue history uses a compact operational summary with the actionable `req_id` field matching `queue cancel`, while JSON retains the full `request_id` metadata. Shared GPU policy validation is used by model load and resource estimate. Model load resolves unique case-insensitive registered-name prefixes (including exact names) consistently in interactive, JSON, and non-interactive use; ambiguous prefixes offer a numbered interactive choice and remain prompt-free errors in JSON/non-interactive use; focused regression coverage now explicitly checks the non-TTY no-prompt path. Run now documents the required positional prompt with copyable quoted examples. Both `run --predict` and `chat --predict` reject zero and negative token limits at argument parsing, `queue cancel` rejects non-positive request identifiers, and model-load/resource-estimate context, parallel-slot and thread overrides are range-checked before manager startup; positive-limit parser regression cases are authored but not run; model load and resource estimate include common option examples, and run/chat model defaults are described as active model followed by default model. Focused help-output regression coverage is authored but not run. Model registration help now labels the GGUF path, explains that registration does not load weights, and documents the optional projector plus the subsequent load step; resource estimates label their model argument, and queue cancellation identifies the request ID source. New help assertions cover these explanations and normalize wrapped terminal output before matching phrases. Model info, inspect, default, unload, and unregister now identify their MODEL argument and explain the active-model/all-resources distinction for unload. New parser-tree coverage checks that every leaf command exposes the same --debug/--no-debug/--no-color/--quiet switches, and verifies the model-load estimate and required run-prompt help text. Existing `model load --estimate` coverage verifies that GPU/context/parallel-slot/thread overrides reach the estimator; new cases additionally verify that omitted model names resolve through the configured default and that invalid `--force --estimate` is rejected before model lookup, estimate, or load/wake.
 2. Confirm default-model chat works without `-m`; explicit load/unload and `model unload all` retain their documented semantics. The CLI continues to pass an omitted model through to the manager, which resolves active model first and persisted default second; focused regression coverage now checks that contract and the chat help documents `/file` and `/image`.
@@ -83,25 +89,29 @@ The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/comp
 
 6. Interactive CLI chat now accepts `/file PATH` for local TXT, Markdown and text-based PDF documents, alongside `/image PATH`. Attachments are included in the next user turn and retained in chat history; `/clear` removes pending attachments and history. The same four-document / 128 KiB combined extracted-text budget applies across the conversation, with a 10 MiB source-file cap and the existing 100-page PDF/no-OCR behavior. Focused regression tests are authored but have not been run.
 
-Acceptance: all CLI commands are discoverable from help, output remains readable in a basic terminal, and script-facing output is deterministic.
+Acceptance: **PASS for the current CLI/TTY scope.** Future CLI changes should retain the same automated and terminal regression coverage.
 
 ## Priority 4 — Multimodal resource accounting and recovery
 
-**Deterministic MTMD recovery/cleanup tests pass; conservative measured admission remains blocked.** The source review corrected helper path resolution, explicit CUDA device selection, and thread-option propagation through manager estimation, fresh load and retained-worker WAKE admission. Automatic reduction uses a copied budget and successful results report the original allocatable limits. Positional `ModelMemoryEstimate` compatibility is preserved. The focused estimator/admission regression group passed (19 tests) and Python compileall passed. Session 7 showed the no-allocation estimate at 3438 MiB against 3478.63 MiB allocatable, but actual device-wide use reached 3771.92 MiB during MTMD initialization. Session 8 independently passed retained-worker lifecycle validation: fresh load, inference, manager-controlled SLEEP, retained-worker WAKE with MTMD reconstruction, inference resumption, second SLEEP, explicit unload and clean VRAM/process release. The Session 7 estimate-versus-peak discrepancy remains unresolved; deterministic MTMD failure/quarantine and cleanup-failure coverage also remain open.
+**Lifecycle and deterministic recovery are demonstrated; conservative live measured admission remains BLOCKED.** The estimator/admission regression group passed **19 tests** and Python compileall passed. The estimate-only Qwen3.5 + BF16 mmproj check selected **22/33 GPU layers**, estimating **3302 MiB VRAM** against **3344.75 MiB available**, with the mmproj included in the no-allocation measurement.
 
-1. Investigate the Session 7 estimate-versus-runtime discrepancy before declaring measured admission accepted. The focused regression group passed (**19 passed**) and compileall passed. On the GTX 1050, llama.cpp's no-allocation estimate rejected 33/33 layers at 4059 MiB and automatic placement selected 24/33; the estimate was 3438 MiB against 3478.63 MiB allocatable. The actual model/context/projector load reached worker-ready state but device-wide VRAM usage reached 3771.92 MiB (323.95 MiB free), approximately 293.29 MiB above the allocatable budget. Determine which runtime allocations are missing from the helper measurement and establish a conservative admission margin. Do not silently relax the configured reserve or alter the user's local config. llama.cpp logged `n_gpu_layers already set by user to 24, abort` from its fit-params path but continued loading; clarify whether this is expected with explicit selected placement. A repeat live admission test should only follow a reviewed explanation and safe test plan.
-2. Deterministic mocked MTMD/projector reconstruction-failure recovery is now validated. In Commander Session 11, the two stale estimate fixtures were corrected by adding `gpu_layers=4` only; both previously blocked tests then passed. The recovery test verified quarantine, worker cleanup, mapping release and replacement-load recovery. The cleanup-failure test verified the quarantined worker and mapping remain retained and no replacement load starts when process stop fails. No production source was changed. Actual llama.cpp failure injection on hardware remains untested.
-3. Additional fail-closed cleanup coverage passed in Sessions 9 and 11: startup cleanup-timeout, shutdown mapping preservation, and the MTMD-specific stop-failure path all passed. The complete lifecycle test module still has four unrelated stale fixture/assertion failures (38 passed, 4 failed); do not conflate these with the targeted recovery results.
-4. Revisit initial VRAM estimates only with measured runtime evidence; keep file-size MMProj headroom distinct from actual MTMD allocations.
-5. The 2026-12-08 Commander session did successfully load Qwen3.5 with its matching BF16 mmproj, complete image inference after fresh load, then complete another image inference after manager-controlled SLEEP/WAKE and MTMD reconstruction. Logs showed projector release before main-model VMM unmap. Device-wide VRAM observations were approximately 0 MiB free at peak MTMD initialization, 594 MiB free after projector release, and 3,362 MiB free after main-model VMM unmap. These are device-wide observations, not allocation-level attribution; the worker remained tracked and sleeping.
+The live Qwen3.5 + BF16 mmproj run reached worker-ready state at 22/33 GPU layers. It passed retained-worker SLEEP/WAKE, MTMD release and reconstruction, multimodal inference after WAKE, explicit unload, and cleanup. The same worker remained alive across SLEEP/WAKE. Deterministic MTMD reconstruction-failure/quarantine/cleanup tests passed **121/121** across the focused lifecycle modules; these are test-double paths, not live GPU failure injection.
 
-## Priority 5 — Optional CUDA temporary-pool runtime validation
+**Measured-admission failure:** llama.cpp device-wide phase telemetry reported 3635.92 MiB used / 459.95 MiB free after initial MTMD initialization, 3633.92 MiB / 461.95 MiB free after WAKE reconstruction, and **3683.92 MiB / 411.95 MiB free** during image inference. The final reading crossed the configured 512 MiB runtime reserve by **100.05 MiB**. The external one-second `nvidia-smi` sampler reported a lower maximum of 3082 MiB used / 926 MiB free. This telemetry discrepancy is unresolved; the earlier 3771.92 MiB used / 323.95 MiB-free peak is also unexplained. Two text smoke requests returned `.` instead of exact `OK`, despite scheduler/backend completion.
 
-**Partial validation.** Commander Session 10 confirmed the exact `build-cuda` cache: `GGML_CUDA=ON`, `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`. Both `test-cuda-vmm` and `test-cuda-vmm-fault` passed. Session 8's live betterVRAMd model-weight SLEEP/WAKE run used this same `llama-server` binary and confirmed VMM weight unmap/restore. Direct allocator-level evidence that ordinary temporary allocations use the legacy pool under representative inference is still outstanding; do not mark P5 complete.
+Next work:
+1. Reconcile llama.cpp device-wide phase readings, external GPU sampling, and betterVRAMd's admission accounting. Identify allocations missing from the estimate and establish a conservative margin without weakening the configured reserve.
+2. Investigate the text-response mismatch separately from scheduler/backend task completion.
+3. Keep the successful retained-worker SLEEP/WAKE and deterministic recovery evidence distinct from live measured-admission acceptance.
+4. Do not mark P4 complete until the reserve is demonstrably respected in a repeatable live test. Do not alter the user's local config to force acceptance.
 
-1. Verify ordinary temporary allocations use the legacy pool while model-weight SLEEP/WAKE still releases/restores model weights.
-2. Record runtime behavior under controlled GPU conditions.
-3. Keep this option distinct from `GGML_CUDA_NO_VMM`, which disables model-weight VMM.
+## Priority 5 — CUDA temporary-pool allocator separation
+
+**PASS at compiled source-path and representative runtime level.** The tested llama.cpp build used Release, CUDA architecture 61, `GGML_CUDA_NO_POOL_VMM=ON`, and `GGML_CUDA_NO_VMM=OFF`. The exact CUDA compile command contained `-DGGML_CUDA_NO_POOL_VMM`; source inspection confirmed that this excludes the VMM temporary-pool branch and makes `new_pool_for_device()` select `ggml_cuda_pool_leg` for ordinary temporary allocations. Model-weight VMM remains enabled.
+
+The same linked `llama-server` performed representative text and multimodal inference while model-weight VMM SLEEP/WAKE remained operational. The targeted `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` CTests passed **3/3**. No per-allocation runtime trace was available, so this is not a dynamic log of every temporary buffer; the compiled selector, allocator implementation, linked backend and representative runtime together establish the allocator route.
+
+No additional P5 validation task remains for the current build/configuration. Preserve the distinction between `GGML_CUDA_NO_POOL_VMM` (legacy temporary pool with model-weight VMM retained) and `GGML_CUDA_NO_VMM` (disables model-weight VMM).
 
 ## Priority 6 — Tools/Plugins: design before execution
 
@@ -117,10 +127,10 @@ No model-initiated tool execution or automatic permission grants should be added
 
 ## Priority 7 — Library document capabilities
 
-The Library stores and manages TXT, Markdown, and PDF files. The chat composer now has a local **Add files** picker alongside image attachment and Attach from Library. Selected TXT/Markdown/PDF files are saved into the Library and attached immediately; text-based PDFs use the existing bounded extraction path. Attachments retain verified durable snapshots in conversation history. The local picker supports up to 4 documents and 128 KiB of extracted text combined, with a 10 MiB source-file cap. PDF extraction is opt-in per attachment and uses the optional pypdf dependency, a 10 MiB source cap, 100-page limit and 128 KiB extracted-text cap. The parser is in-process and does not provide hard CPU/memory isolation.
+The Library stores and manages TXT, Markdown, and PDF files. Automated/parser evidence is recorded, but the user explicitly deferred the dedicated Library/PDF browser acceptance; do not schedule it until the user reauthorizes it. The chat composer now has a local **Add files** picker alongside image attachment and Attach from Library. Selected TXT/Markdown/PDF files are saved into the Library and attached immediately; text-based PDFs use the existing bounded extraction path. Attachments retain verified durable snapshots in conversation history. The local picker supports up to 4 documents and 128 KiB of extracted text combined, with a 10 MiB source-file cap. PDF extraction is opt-in per attachment and uses the optional pypdf dependency, a 10 MiB source cap, 100-page limit and 128 KiB extracted-text cap. The parser is in-process and does not provide hard CPU/memory isolation.
 
-1. Real pypdf parsing plus encrypted/malformed rejection and the 237-test PDF/conversation/API regression group passed on 2026-12-07. Complete browser acceptance for page/text limits, scanned-file feedback, API snapshots and follow-up after source deletion.
-2. Browser-accept the new local Add files flow, PDF selection/extraction feedback, text-budget accounting, saved conversation restoration, and confirmation that local uploads are also retained in the Library.
+1. Real pypdf parsing plus encrypted/malformed rejection and the 237-test PDF/conversation/API regression group passed on 2026-12-07. When reauthorized, complete browser acceptance for page/text limits, scanned-file feedback, API snapshots and follow-up after source deletion.
+2. When reauthorized, browser-accept the local Add files flow, PDF selection/extraction feedback, text-budget accounting, saved conversation restoration, and confirmation that local uploads are also retained in the Library.
 3. If stronger protection against hostile PDFs is required, isolate parsing in a resource-limited subprocess before broadening exposure.
 4. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
 5. Preserve provenance, source identity, integrity metadata, and bounded context when retrieval is eventually introduced.
@@ -189,116 +199,15 @@ The active-conversation deletion guard also covers saved-prompt edit mode, preve
 The user's full Python suite reported **875 passed and 3 failed**. All three failures were stale test expectations: one static-asset assertion referenced the former combined model-action guard, and two database assertions expected schema version 3 rather than the current schema version 4. The assertions were updated to match the current guarded click handler and schema. The user reran the three affected tests and all **3 passed in 4.19s**. A full-suite rerun after these corrections remains pending; this does not change the earlier 870-Python/22-Node clean checkpoint or constitute browser/hardware acceptance.
 
 
-## 2026-12-08 Commander validation update
+## 2026-12-09 consolidated acceptance closeout
 
-The first collective Commander session recorded **882 Python tests passed** and **43 Node tests passed**, plus compileall, CLI root/model/resource help and configuration validation. These automated results predate the measured-memory admission changes described under Priority 4.
+The temporary session runbook has served its purpose and has been removed. Durable results and current limitations are consolidated in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
-Live acceptance during this session:
-- P0: actual local Qwen3.5 capability reporting, Thinking ON/OFF behavior, bounded reasoning budget, context-overflow error and same-conversation follow-up, and interrupted SSE partial-output/retry behavior passed.
-- P1/P2: API conversation CRUD, Edit/Regenerate branch idempotency, image attachment API, status/resource polling, explicit model load/unload and retained-worker SLEEP passed. Full browser UI/accessibility acceptance was blocked because no browser runtime was available to Commander.
-- P3: help/config output, JSON estimates, no-load estimate behavior, and piped default-model chat without `-m` passed. Full interactive TTY/shell acceptance remains open.
-- P4: fresh image inference and image inference after manager-controlled SLEEP/WAKE with MTMD reconstruction passed. The measured-admission follow-up's focused regression group subsequently passed (**19 passed**) and `compileall` passed in Commander Session 6. This is not hardware/runtime admission evidence. P4 remains open pending a separate live measured-memory admission test; deterministic reconstruction-failure/quarantine testing also remains open.
-- P7: TXT Library upload/content/delete passed. PDF upload returned the expected optional-`pypdf`-dependency feedback; PDF extraction and browser acceptance remain open in the current base environment.
+- **Automated regression:** Python 889/889; Node 43/43; compileall, CLI help, config validation, and read-only JSON smoke checks passed.
+- **CLI/TTY:** full acceptance passed, including Tab/history, permissions, Ctrl-C behavior, and piped output.
+- **P4:** deterministic MTMD recovery tests passed 121/121 and live multimodal SLEEP/WAKE passed, but live measured admission remains blocked because device-wide phase telemetry crossed the 512 MiB reserve and disagreed with the one-second sampler. The two exact-text smoke requests returned `.` rather than `OK`.
+- **P5:** allocator separation passed at compiled source-path and representative runtime level; three VMM CTests passed.
+- **WebUI:** partial against the pre-redesign UI; New Chat/history creation and refresh persistence of drafts/image attachments failed. Retest after redesign.
+- **Library/PDF:** browser acceptance remains deferred by user choice.
 
-The complete per-step evidence and remaining work are in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md). The user's local `config/default.toml` modification was preserved. The final graceful API shutdown attempt stopped returning Commander results; no force-kill was issued, and API process exit was not confirmed.
-
-
-### 2026-12-08 — P4 focused measured-memory admission retest
-
-Commander Session 6 passed the focused estimator/admission regression group (**19 passed in 0.31s**) and Python `compileall`. The local `config/default.toml` user modification was preserved. This closes the focused source-regression retest only; it does not validate measured-memory admission against the live GTX 1050 runtime. Next, plan one bounded live P4 admission test. MTMD/projector reconstruction-failure and recovery/quarantine injection remains a separate later P4 objective. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-
-### 2026-12-08 — P4 live admission runtime discrepancy (Commander Session 7)
-
-The no-allocation estimator reduced placement from 33/33 to 24/33 GPU layers and reported 3438 MiB VRAM against 3478.63 MiB allocatable. The actual Qwen3.5 + BF16 mmproj load reached worker-ready state, but MTMD initialization observed 3771.92 MiB device-wide VRAM used (323.95 MiB free), approximately 293 MiB above the allocatable budget. The worker was then stopped normally when the one-shot CLI manager exited. This is a successful physical load but a failed conservative-budget prediction; P4 measured admission remains blocked. Next investigate the unaccounted runtime footprint and llama.cpp fit warning before another live test. The local user config was preserved. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-
-### 2026-12-08 — P4 retained-worker SLEEP/WAKE validation (Commander Session 8)
-
-A persistent manager loaded Qwen3.5 4B with its BF16 projector and retained the worker after inference-triggered SLEEP. A subsequent inference woke the same worker; llama.cpp logged MTMD reconstruction and `WAKE completed`, then recorded inference timing. A second SLEEP completed. Explicit unload released resources, both registrations remained intact, the manager exited cleanly, no llama-server remained, and GPU usage returned to 67 MiB used / 3941 MiB free. This passes retained-worker lifecycle validation only. The Session 7 measured-admission peak discrepancy remains open, as do deterministic MTMD failure/quarantine and cleanup-failure tests. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — P4 deterministic recovery-test checkpoint (Commander Session 9)
-
-The focused four-test group reported 2 passed and 2 failed. The startup cleanup-timeout and lifecycle shutdown-failure tests passed. Both MTMD WAKE failure-injection tests failed at the retained-WAKE admission precondition because their mocked estimate omits `gpu_layers`; they never reached the injected MTMD reconstruction failure. Treat these as incomplete/stale fixtures, not a production recovery failure. No code or fixture changes were made. An idle WSL-side GPU sample showed 33 MiB used / 3975 MiB free and no compute-process rows; this cannot attribute Windows desktop usage. Host-versus-WSL VRAM accounting remains an unmeasured follow-up. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — P5 CUDA temporary-pool checkpoint (Commander Session 10)
-
-Confirmed `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF` in the exact `build-cuda` cache. `test-cuda-vmm` and `test-cuda-vmm-fault` both passed. The same binary was used in Session 8's live model-weight SLEEP/WAKE validation. This is partial validation only; temporary allocations were not directly instrumented to prove legacy-pool usage. See [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — P4 deterministic recovery checkpoint (Commander Session 11)
-
-The two authorized MTMD test fixtures were corrected to return `gpu_layers=4`. The focused recovery/cleanup group passed **4/4**. Both injected WAKE reconstruction-failure paths now execute: successful quarantine/cleanup/replacement recovery and fail-closed retention when worker stop fails. The full lifecycle test module reported **38 passed, 4 failed** due to separate stale fixtures/assertions, left untouched. P4 overall remains partial because live measured admission still has the Session 7 peak-VRAM discrepancy. See Session 11 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Full Python regression checkpoint (Commander Session 12)
-
-The full Python suite on `vmm-sleep-wake` commit `79bcf6e` reported **880 passed, 9 failed in 116.76s**. The failures comprise one brittle dashboard source-text assertion, one manager retained-worker test whose fake worker lacks shutdown configuration, three multi-model tests with stale worker/config doubles or outdated call expectations, and four lifecycle tests already detailed in Session 11. No fixtures or production files were changed. Treat these as unresolved test-contract failures pending scoped test-only triage and runtime reproduction where needed, not as confirmed production defects. The targeted MTMD recovery/cleanup tests remain passed (4/4). P4 is still blocked by measured-admission peak VRAM discrepancy. See Session 12 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Full Node regression checkpoint (Commander Session 13)
-
-The current Node regression suite passed **43/43** using `node --test tests/test_*.js tests/test_*.mjs`. Chat context, composer keyboard/IME, Markdown, message actions, request history, and SSE behavior are covered. This is automated Node regression evidence only; full application browser/accessibility acceptance remains open. See Session 13 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Interactive CLI smoke acceptance (Commander Session 14)
-
-A persistent CLI shell passed basic TTY command dispatch for `help`, `version`, `status`, `model list`, and `resource budget`, and exited cleanly. No model load or inference was performed. Tab completion/history, cancellation, shell redirection/piping, and explicit load/unload workflows remain outstanding. See Session 14 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — CLI Tab/history acceptance attempt (Commander Session 15)
-
-Commander could not forward raw Tab or Up-arrow key events; its interactive input submitted each payload as a complete command line. The resulting invalid-command responses do not establish an application defect. Tab completion/history remain unvalidated and require a real terminal interaction path. See Session 15 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — CLI help entry points and compile check (Commander Session 16)
-
-Root and all ten command-group `--help` entry points returned successfully, and Python `compileall` passed. This verifies parser/help execution and syntax compilation, not detailed help-text correctness. Interactive Tab/history still require a raw-key terminal path. See Session 16 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Configuration and read-only JSON CLI acceptance (Commander Session 17)
-
-Configuration validation passed. Read-only `model list --json` and `resource budget --json` returned structured, consistent model/resource data, and their managers shut down cleanly. No model was loaded or inference submitted. See Session 17 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Queue/cache read-only JSON acceptance (Commander Session 18)
-
-Queue status/list and cache status JSON paths passed; the scheduler and cache were empty, and each manager-backed command shut down cleanly. Destructive cancel/clear operations were not exercised. See Session 18 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — CLI invalid argument rejection (Commander Session 19)
-
-Parser-level validation rejected zero token limits, zero queue request ID, zero worker threads, and a 511-token context with exit code 2 and actionable minimum-value messages. No manager or model operation was started. See Session 19 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Multimodal estimate-only CLI validation (Commander Session 20)
-
-The Qwen3.5 4B + BF16 projector estimate-only load returned 24/33 GPU layers and 3438 MiB estimated VRAM against 3462.09 MiB available, including llama.cpp's no-allocation model/context/compute/projector breakdown. Follow-up status confirmed no model or worker was loaded. This validates the no-load estimate path only; the live MTMD peak discrepancy remains unresolved. See Session 20 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — llama.cpp model VMM transaction regression (Commander Session 21)
-
-`test-model-vmm-transaction` passed **1/1** in the existing CUDA build tree. This adds transaction-level VMM regression evidence; it does not replace the missing allocator-level proof for ordinary temporary allocations, so P5 remains partial. See Session 21 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Consolidated VMM CTest group (Commander Session 22)
-
-The existing CUDA build tree passed `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` (**3/3**). This consolidates targeted VMM regression evidence; allocator-level proof for ordinary temporary allocations remains outstanding, so P5 is still partial. See Session 22 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — Explicit full-GPU placement rejection (Commander Session 23)
-
-The Qwen3.5 4B explicit `--gpu max` estimate was rejected before allocation because llama.cpp measured 4059 MiB VRAM against 3462.09 MiB allocatable; post-check confirmed no worker/model was loaded. This validates fail-closed explicit placement preflight, not conservative automatic live admission. See Session 23 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-
-### 2026-12-08 — P4 automatic measured-admission repeatability (Commander Session 24)
-
-The Qwen3.5 4B + BF16 mmproj automatic load reached ready and unloaded cleanly. During 408 `nvidia-smi` samples over 67.157 seconds, maximum reported use was 3133 MiB / minimum free 875 MiB; betterVRAMd reported 3221.6 MiB used after readiness. This did not reproduce Session 7's 3771.92 MiB peak. The earlier peak and an approximately 88.6 MiB difference in used-memory counters remain unexplained, so conservative measured admission is still not accepted. See Session 24 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
-
-### 2026-12-08 — Full Python regression checkpoint
-
-The complete local Python suite passed **889/889 in 111.16s** after the authorized test-only corrections. The focused dashboard/manager/multi-model/SLEEP-WAKE group passed **175/175 in 1.71s** immediately beforehand. This supersedes the 880 passed / 9 failed checkpoint; the nine failures were stale test contracts corrected in test files only. No production source, configuration, or build changes were made in that correction pass. The last separate Node result remains 43/43; Node was not included in this Python run. Browser, TTY, and P4/P5 hardware acceptance remain separate work. See Session 25 in [COMMANDER_VALIDATION_RUNBOOK.md](COMMANDER_VALIDATION_RUNBOOK.md).
+The user's local `config/default.toml` values were preserved during validation. No test-session runbook is maintained as a permanent document.
