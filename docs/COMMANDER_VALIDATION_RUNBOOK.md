@@ -93,6 +93,264 @@ done
 .venv/bin/python -m vramd cache status --json
 ~~~
 
+**Ran output:**
+~~~bash
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+
+# Inspect before pulling. The known local config edit is intentional.
+git status --short --branch
+git diff -- config/default.toml
+git rev-parse HEAD
+git log -1 --oneline
+
+# Fast-forward only. Do not reset or discard local changes.
+git pull --ff-only origin vmm-sleep-wake
+
+git status --short --branch
+git rev-parse HEAD
+git log -1 --oneline
+.venv/bin/python --version
+node --version
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+diff --git a/config/default.toml b/config/default.toml
+index bfd8f88..386365a 100644
+--- a/config/default.toml
++++ b/config/default.toml
+@@ -41,14 +41,14 @@ enabled = true
+ device_index = 0
+
+ # Conservative initial budget for GTX 1050 (4 GB)
+-max_vram_mb = 1800
++max_vram_mb = 4000
+
+ monitor_interval_seconds = 1
+ verify_memory_release = true
+
+ # Future automatic budgeting
+-automatic_budget = true
+-minimum_free_vram_mb = 512
++automatic_budget = false
++minimum_free_vram_mb = 0
+
+ # ============================================================
+ # SYSTEM MEMORY
+@@ -129,7 +129,7 @@ supported_formats = ["gguf"]
+ # ============================================================
+
+ [api]
+-enabled = false
++enabled = true
+ host = "127.0.0.1"
+ port = 8765
+ authentication = false
+a45c8f1630507f6c8982a488e86c28f8ca1c1be9
+a45c8f1 (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: polish local validation runbook commands
+From https://github.com/napolonia/betterVRAMd
+ * branch            vmm-sleep-wake -> FETCH_HEAD
+Already up to date.
+## vmm-sleep-wake...origin/vmm-sleep-wake
+ M config/default.toml
+a45c8f1630507f6c8982a488e86c28f8ca1c1be9
+a45c8f1 (HEAD -> vmm-sleep-wake, origin/vmm-sleep-wake) docs: polish local validation runbook commands
+Python 3.14.4
+v22.22.1
+hramos@HRamosPC:~/projects/betterVRAMd$ cd ~/projects/betterVRAMd
+
+.venv/bin/python -m compileall -q vramd
+.venv/bin/python -m pytest -q
+
+node --test tests/test_*.js tests/test_*.mjs
+
+.venv/bin/python -m vramd --help
+.venv/bin/python -m vramd config validate
+
+for command in status version model resource run chat queue cache config shell; do
+  .venv/bin/python -m vramd "$command" --help >/dev/null || exit 1
+done
+
+.venv/bin/python -m vramd model list --json
+.venv/bin/python -m vramd resource budget --json
+.venv/bin/python -m vramd queue status --json
+.venv/bin/python -m vramd queue list --json
+.venv/bin/python -m vramd cache status --json
+................................................................................................................ [ 12%]
+................................................................................................................ [ 25%]
+................................................................................................................ [ 37%]
+................................................................................................................ [ 50%]
+................................................................................................................ [ 62%]
+................................................................................................................ [ 75%]
+................................................................................................................ [ 88%]
+.........................................................................................................        [100%]
+889 passed in 111.80s (0:01:51)
+✔ context trimming never keeps half of a completed exchange (8.5032ms)
+✔ context trimming keeps a completed exchange together when it fits (0.5099ms)
+✔ context trimming does not retain an orphaned assistant when its turn exceeds budget (0.55ms)
+✔ context trimming excludes incomplete exchanges and retains the latest prompt (1.764ms)
+✔ a failed turn with no answer is marked incomplete and excluded from follow-up context (1.003101ms)
+✔ a failed turn with useful partial output remains available as context (0.7021ms)
+✔ the newest prompt is retained intact when it alone exceeds the approximate budget (0.709ms)
+✔ image-bearing exchanges are trimmed atomically against image count and byte limits (1.0961ms)
+✔ failed turns preserve submitted image and Library attachment content (1.4532ms)
+✔ unanswered failed turns exclude their submitted attachments from follow-up context (1.771ms)
+✔ Enter submits and does not alter the textarea (10.842101ms)
+✔ Shift+Enter forwards the editor event and lets its list handler add a prefix (2.3929ms)
+✔ Shift+Enter continues an ordered Markdown list (1.2299ms)
+✔ Shift+Enter preserves a selected range replacement (0.8708ms)
+✔ Shift+Enter falls back to a plain newline outside a list (1.0842ms)
+✔ Tab indents the current line and restores the caret (0.706ms)
+✔ Shift+Tab outdents the current line and restores the caret (0.6698ms)
+✔ IME composition Enter is left untouched (0.4926ms)
+✔ IME keyCode 229 is left untouched (1.1395ms)
+✔ dispose removes the adapter and disposes the editor (2.34ms)
+✔ vendored markdown-it renders the supported structured Markdown fixture (35.793802ms)
+✔ plain ASCII tables are not converted into semantic Markdown tables (4.7344ms)
+Message action tests passed (copy formatting, accessibility, clipboard success/failure, fallback, disabled state).
+✔ tests/test_message_actions.js (302.181718ms)
+✔ merges new snapshots without dropping previously loaded rows (10.577501ms)
+✔ deduplicates request IDs and sorts equal timestamps by descending ID (0.479ms)
+✔ ignores malformed rows without request IDs (0.2889ms)
+✔ restores a completed chat with its original transcript and answer (0.7491ms)
+✔ restores partial failed chat output but rejects malformed or plain-completion requests (0.6381ms)
+✔ buildConversationFromRequest restores model-emitted reasoning separately (0.6149ms)
+✔ buildConversationFromRequest restores partial reasoning after cancellation (0.5579ms)
+✔ buildConversationFromRequest restores partial answer after failure (0.4007ms)
+✔ buildConversationFromRequest marks whitespace-only failed output as incomplete (1.0436ms)
+✔ buildConversationFromRequest restores reasoning-only interrupted output (1.0116ms)
+✔ restores a completed empty response without reasoning as an incomplete recoverable turn (0.4991ms)
+✔ restores reasoning-only completed output as an incomplete recoverable turn (0.251ms)
+✔ SSE parser handles chunking, error events, missing DONE, and HTTP errors (102.182806ms)
+✔ consumeSSE cancels the reader as soon as DONE arrives (1.447401ms)
+✔ consumeSSE preserves CRLF pairs split across stream chunks (1.3204ms)
+✔ consumeSSE accepts CR-only separators across arbitrary stream chunks (1.771ms)
+✔ consumeSSE accepts CR-only separators without a readable stream (0.8755ms)
+✔ shared API error formatter classifies HTTP, network, timeout, and malformed responses (1.47ms)
+✔ consumeSSE preserves the final incomplete-turn marker (0.7903ms)
+✔ consumeSSE preserves separate reasoning and answer deltas (2.3739ms)
+ℹ tests 43
+ℹ suites 0
+ℹ pass 43
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 523.769831
+usage: vramd [-h] <command> ...
+
+betterVRAMd - Resource-aware local LLM management.
+
+options:
+  -h, --help  show this help message and exit
+
+available commands:
+  <command>
+    status    Show application and resource status.
+    version   Show betterVRAMd version.
+    model     Register and manage models.
+    resource  Inspect RAM, VRAM and resource budgets.
+    run       Generate a single response from a required prompt.
+    chat      Start an interactive conversation.
+    queue     Inspect and manage inference requests.
+    cache     Inspect and manage the RAM cache.
+    config    Inspect, edit, persist, and validate application configuration.
+    shell     Start the interactive management shell.
++--------------------------+
+| Configuration validation |
++--------------------------+
+| Valid : Yes              |
++--------------------------+
+2026-12-09 07:02:11 INFO vramd.core.manager: betterVRAMd manager started
+[
+  {
+    "name": "qwen2.5-coder-3b-instruct-q4_k_m",
+    "path": "/home/hramos/models-tmp/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+    "mmproj_path": null,
+    "chat_capabilities": {
+      "supports_reasoning_budget": false,
+      "supports_reasoning_channel": false,
+      "supports_thinking_toggle": false
+    },
+    "size_bytes": 2104932800,
+    "size_mb": 2007.42,
+    "state": "registered",
+    "active": false,
+    "worker_retained": false,
+    "worker_running": false,
+    "worker_tracked": false,
+    "worker_pid": null,
+    "worker_quarantined": false,
+    "cached": false,
+    "cache_size_bytes": null,
+    "cache_warmed": false,
+    "gpu_layers": null,
+    "gpu_policy": null,
+    "is_default": true
+  },
+  {
+    "name": "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M",
+    "path": "/home/hramos/models-tmp/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+    "mmproj_path": "/home/hramos/models-tmp/mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+    "chat_capabilities": {
+      "supports_reasoning_budget": true,
+      "supports_reasoning_channel": true,
+      "supports_thinking_toggle": true
+    },
+    "size_bytes": 2707513696,
+    "size_mb": 2582.09,
+    "state": "registered",
+    "active": false,
+    "worker_retained": false,
+    "worker_running": false,
+    "worker_tracked": false,
+    "worker_pid": null,
+    "worker_quarantined": false,
+    "cached": false,
+    "cache_size_bytes": null,
+    "cache_warmed": false,
+    "gpu_layers": null,
+    "gpu_policy": null,
+    "is_default": false
+  }
+]
+2026-12-09 07:02:11 INFO vramd.core.manager: betterVRAMd manager stopped
+2026-12-09 07:02:11 INFO vramd.core.manager: betterVRAMd manager started
+{
+  "total_vram_mb": 4096.0,
+  "used_vram_mb": 121.84,
+  "available_vram_mb": 3974.16,
+  "allocatable_vram_mb": 3462.16,
+  "total_ram_mb": 9947.66,
+  "available_ram_mb": 9266.71,
+  "allocatable_ram_mb": 3584,
+  "gpu_allowed": true,
+  "warnings": [
+    "A runtime-overhead reserve of 512 MiB is excluded from the RAM allocation budget.",
+    "A runtime-overhead reserve of 512 MiB is excluded from the VRAM allocation budget."
+  ]
+}
+2026-12-09 07:02:11 INFO vramd.core.manager: betterVRAMd manager stopped
+2026-12-09 07:02:12 INFO vramd.core.manager: betterVRAMd manager started
+{
+  "enabled": true,
+  "queued": 0,
+  "running": 0,
+  "completed": 0,
+  "failed": 0,
+  "cancelled": 0
+}
+2026-12-09 07:02:12 INFO vramd.core.manager: betterVRAMd manager stopped
+2026-12-09 07:02:12 INFO vramd.core.manager: betterVRAMd manager started
+[]
+2026-12-09 07:02:12 INFO vramd.core.manager: betterVRAMd manager stopped
+2026-12-09 07:02:13 INFO vramd.core.manager: betterVRAMd manager started
+{
+  "cached_models": [],
+  "count": 0
+}
+2026-12-09 07:02:13 INFO vramd.core.manager: betterVRAMd manager stopped
+hramos@HRamosPC:~/projects/betterVRAMd$
+~~~
+
 **Pass:** compileall exits 0; all Python and Node tests pass; every help command exits 0; config validates; read-only JSON commands return valid JSON and do not load a model.
 
 **Stop:** on any failure, capture the failing command and complete output. Do not continue into model/GPU work until the automated baseline is understood.
