@@ -3042,13 +3042,25 @@ class BetterVRAMdAPI:
                 "reasoning_content": reasoning_text,
             }
         try:
-            turn["database"].append_message(
-                turn["user_message"]["conversation_id"],
-                "assistant",
-                content,
-                request_id=request_id,
-                client_message_id=f"assistant-{turn['client_message_id']}",
-            )
+            database = turn["database"]
+            conversation_id = turn["user_message"]["conversation_id"]
+            client_message_id = f"assistant-{turn['client_message_id']}"
+            append_response = getattr(database, "append_assistant_response", None)
+            if request_id is not None and callable(append_response):
+                append_response(
+                    conversation_id,
+                    content,
+                    request_id=request_id,
+                    client_message_id=client_message_id,
+                )
+            else:
+                database.append_message(
+                    conversation_id,
+                    "assistant",
+                    content,
+                    request_id=request_id,
+                    client_message_id=client_message_id,
+                )
         except Exception:
             logger.exception(
                 "Could not persist streamed conversation outcome (request_id=%s)",
@@ -3132,13 +3144,22 @@ class BetterVRAMdAPI:
                     "partial_text": result_text,
                     "reasoning_content": reasoning_text,
                 }
-            database.append_message(
-                user_message["conversation_id"],
-                "assistant",
-                content,
-                request_id=request_id,
-                client_message_id=f"assistant-request-{request_id}",
-            )
+            append_response = getattr(database, "append_assistant_response", None)
+            if callable(append_response):
+                append_response(
+                    user_message["conversation_id"],
+                    content,
+                    request_id=request_id,
+                    client_message_id=f"assistant-request-{request_id}",
+                )
+            else:
+                database.append_message(
+                    user_message["conversation_id"],
+                    "assistant",
+                    content,
+                    request_id=request_id,
+                    client_message_id=f"assistant-request-{request_id}",
+                )
         except Exception:
             logger.exception(
                 "Could not persist conversation outcome for inference request %s",
