@@ -54,11 +54,15 @@ If the pull refuses because of local changes, stop and resolve deliberately. Nev
 
 ## 3. Latest verified automated baseline
 
-The user most recently ran the complete Python suite:
+The user most recently completed Session 26 on 2026-12-09:
 
-- `.venv/bin/python -m pytest -q`: **889 passed in 111.16s**.
-- Focused dashboard/manager/multi-model/SLEEP-WAKE group: **175 passed in 1.71s**.
-- The separately recorded Node checkpoint is **43/43**, but predates the latest full Python run and should be refreshed in Session 26.
+- `.venv/bin/python -m pytest -q`: **889 passed in 111.80s**.
+- `node --test tests/test_*.js tests/test_*.mjs`: **43 passed, 0 failed** in 523.77 ms.
+- `.venv/bin/python -m compileall -q vramd`: PASS.
+- Root CLI help and all ten command-group help checks: PASS.
+- `.venv/bin/python -m vramd config validate`: PASS.
+- Read-only model/resource/queue/cache JSON commands: PASS; both registered models remained unloaded, with no active or retained worker.
+- The prior focused dashboard/manager/multi-model/SLEEP-WAKE checkpoint remains **175 passed in 1.71s**.
 - These results do not close browser, full TTY, P4 measured-admission or P5 allocator-level validation.
 
 ## 4. Consolidated upcoming sessions
@@ -1013,3 +1017,19 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - This full-suite run supersedes the earlier 880 passed / 9 failed checkpoint (Session 12) and subsequent intermediate full-suite results. The nine outstanding failures were resolved through authorized test-only fixture/assertion corrections; no production implementation, configuration, or build files were changed in that correction pass.
 - Scope: Python automated regression only. This run did not execute Node tests, compileall, browser acceptance, interactive TTY acceptance, model inference, or GPU/hardware validation. Those evidence categories retain their separately recorded status.
 - Result: **PASS for the complete Python test suite at this checkpoint**.
+
+
+### Session 26 — Automated regression refresh (Python, Node, compile and CLI)
+
+- Date: 2026-12-09.
+- Branch / commit: `vmm-sleep-wake`; starting and ending HEAD `a45c8f1630507f6c8982a488e86c28f8ca1c1be9`. `git pull --ff-only origin vmm-sleep-wake` reported already up to date.
+- Worktree/config: the pre-existing local modification `M config/default.toml` was present before the run. The diff showed the user's custom values `max_vram_mb = 4000`, `automatic_budget = false`, `minimum_free_vram_mb = 0`, and `api.enabled = true`; no command in this session changed them.
+- Environment: Python **3.14.4**; Node **v22.22.1**.
+- Compile: `.venv/bin/python -m compileall -q vramd` completed successfully (exit 0).
+- Python: `.venv/bin/python -m pytest -q`: **889 passed in 111.80s (0:01:51)**, zero failures.
+- Node: `node --test tests/test_*.js tests/test_*.mjs`: **43 passed, 0 failed, 0 skipped**, duration **523.769 ms**.
+- CLI: root `vramd --help` completed successfully; all ten help checks for `status version model resource run chat queue cache config shell` completed successfully.
+- Configuration: `config validate` returned **Valid: Yes**.
+- Read-only JSON CLI: `model list --json`, `resource budget --json`, `queue status --json`, `queue list --json`, and `cache status --json` all returned structured JSON output. Two registered models were listed; both were unloaded, no worker was running/tracked/retained, the queue was empty, and cache count was zero. Manager-backed commands started and stopped cleanly.
+- No model load or inference was performed. No production source, test, config, or build files were intentionally changed during this session.
+- Result: **PASS for Session 26 automated regression refresh**. This does not constitute real-browser, raw-TTY, runtime inference, measured-GPU-admission, or P5 allocator-level acceptance.
