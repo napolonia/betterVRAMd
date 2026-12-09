@@ -242,10 +242,10 @@ test("consumeSSE preserves separate reasoning and answer deltas", async () => {
 test("consumeSSE reports when a request has been accepted by the scheduler", async () => {
   const submitted = [];
   const response = responseFromChunks([
-    'data: {"object":"bettervramd.request","type":"submitted","request_id":"73"}\\n\\n',
-    'data: {"choices":[{"delta":{"content":"answer"}}]}\\n\\n',
-    'data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}}\\n\\n',
-    "data: [DONE]\\n\\n",
+    'data: {"object":"bettervramd.request","type":"submitted","request_id":"73"}\n\n',
+    'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n',
+    'data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}}\n\n',
+    "data: [DONE]\n\n",
   ]);
 
   const completion = await consumeSSE(
