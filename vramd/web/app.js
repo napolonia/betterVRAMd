@@ -5097,6 +5097,12 @@
         : typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
           : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      const contextUserMessages = context.messages.filter((item) => item.role === "user");
+      const currentContextMessage = contextUserMessages[contextUserMessages.length - 1];
+      if (currentContextMessage) currentContextMessage.clientMessageId = clientMessageId;
+      const contextClientMessageIds = contextUserMessages.map((item) => item.clientMessageId);
+      const hasCompleteContextMessageIds = contextClientMessageIds.length > 0
+        && contextClientMessageIds.every((item) => typeof item === "string" && item.length > 0);
       let persistedContent = branchTurn
         ? branchTurn.message.savedContent
         : hasComposerAttachments
@@ -5140,6 +5146,9 @@
         client_message_id: clientMessageId,
         conversation_content: persistedContent,
         messages: requestMessages,
+        ...(hasCompleteContextMessageIds
+          ? { context_client_message_ids: contextClientMessageIds }
+          : {}),
         ...(thinkingEnabled !== undefined ? { thinking: thinkingEnabled } : {}),
         max_tokens: maxTokens,
         temperature,
