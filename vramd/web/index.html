@@ -173,8 +173,9 @@
           <button id="monitoring-close" class="button quiet compact-button" type="button" aria-label="Close monitoring">Close</button>
         </div>
         <section class="monitoring-drawer-section" aria-labelledby="monitoring-drawer-resources-title">
-          <h3 id="monitoring-drawer-resources-title">RAM / VRAM</h3>
+          <h3 id="monitoring-drawer-resources-title">CPU / GPU</h3>
           <div class="monitoring-drawer-grid">
+            <article><small>CPU utilization</small><strong>Unavailable</strong><span>Not exposed by the current telemetry API</span></article>
             <article><small>System RAM</small><strong id="drawer-ram-value">—</strong><span id="drawer-ram-detail">Telemetry unavailable</span></article>
             <article><small>GPU memory</small><strong id="drawer-vram-value">—</strong><span id="drawer-vram-detail">Telemetry unavailable</span></article>
           </div>
@@ -379,6 +380,14 @@
         <p class="muted compact telemetry-detail" id="vram-telemetry-detail">Waiting for the first GPU telemetry response.</p>
         <p class="muted compact" id="vram-budget">Safe allocation budget —</p>
         <p id="vram-budget-detail" class="muted compact">VRAM budget details will appear when resource data is available.</p>
+      </article>
+      <article class="panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">CPU UTILIZATION</p><h2>CPU</h2></div>
+          <span class="pill telemetry-state">Unavailable</span>
+        </div>
+        <div class="resource-values"><strong>Unavailable</strong></div>
+        <p class="muted compact">The current telemetry API does not expose CPU utilization.</p>
       </article>
     </section>
       <article id="monitoring-scheduler" class="panel queue-panel">
