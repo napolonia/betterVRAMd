@@ -298,7 +298,7 @@ No tests, builds, or browser acceptance have been run for this slice.
 - Reorganized the persistent sidebar into expandable Models, Monitoring, and Tools / Plugins groups.
 - Added submenu navigation for model registry/load workflow, monitoring areas, and plugin catalog areas. Existing workspace views and backend operations remain in place.
 - Added top-bar Monitor, Restart, and Exit actions.
-- Monitor currently opens the existing full Monitoring workspace and refreshes its data. The contextual right-side Monitoring drawer remains the next dedicated slice.
+- Monitor initially opened the full Monitoring workspace; this behavior was superseded by Slice 3, which implements the contextual right-side drawer while preserving the full Monitoring destination.
 - Restart is visibly disabled with an explanation because no application restart API exists yet. It is not presented as a working control.
 - Exit retains the existing `/v1/app/shutdown` behavior and resource-release confirmation.
 
