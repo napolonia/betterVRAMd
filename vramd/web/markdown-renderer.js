@@ -75,6 +75,7 @@
         "Copy code block",
       );
       copyButton.classList.add("code-copy-button");
+      copyButton.textContent = "Copy code";
       toolbar.appendChild(copyButton);
       pre.parentNode.insertBefore(wrapper, pre);
       wrapper.append(toolbar, pre);
