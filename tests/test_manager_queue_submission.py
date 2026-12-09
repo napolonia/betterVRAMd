@@ -162,3 +162,20 @@ def test_chat_request_budget_accounts_for_transition_reserve(manager):
     )
 
     assert request.reasoning_budget_tokens == 352
+
+
+def test_execute_next_prepares_claimed_request_before_model_setup(manager):
+    request = manager.submit_request("demo", prompt="queued work")
+    prepared = []
+
+    def prepare(claimed):
+        prepared.append(claimed.request_id)
+        raise ValueError("conversation context unavailable")
+
+    result = manager.execute_next(prepare_request=prepare)
+
+    assert prepared == [request.request_id]
+    assert result.request_id == request.request_id
+    assert result.status == RequestStatus.FAILED
+    assert result.failure_phase == "preparing"
+    assert result.error == "conversation context unavailable"
