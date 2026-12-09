@@ -266,7 +266,7 @@
           if (active) item.setAttribute("aria-current", "location");
           else item.removeAttribute("aria-current");
         });
-        document.querySelectorAll(".settings-modal-content > [data-settings-panel]").forEach((panel) => {
+        document.querySelectorAll(".settings-modal-content [data-settings-panel]").forEach((panel) => {
           panel.hidden = panel.dataset.settingsPanel !== selectedId;
         });
       });
@@ -1416,6 +1416,14 @@
 
   let settingsReturnFocus = null;
 
+  function selectSettingsCategory(selectedId) {
+    const selected = ["settings-resources", "settings-inference", "settings-advanced", "settings-api"].includes(selectedId)
+      ? selectedId : "settings-resources";
+    document.querySelectorAll(".settings-modal-content [data-settings-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.settingsPanel !== selected;
+    });
+  }
+
   function openSettingsModal() {
     settingsReturnFocus = document.activeElement;
     closeChatConfigDrawer({restoreFocus:false});
@@ -1430,6 +1438,7 @@
       if (active) button.setAttribute("aria-current", "location");
       else button.removeAttribute("aria-current");
     });
+    selectSettingsCategory(activeCategory?.dataset.settingsAnchor || categories[0]?.dataset.settingsAnchor);
     byId("settings-close").focus();
   }
 
