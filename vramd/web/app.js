@@ -2016,6 +2016,24 @@
   function renderAdvancedConfig(config, inventory) {
     const container = byId("config-advanced-list");
     container.replaceChildren();
+    // Advanced is a specialist destination, not a second copy of the full
+    // configuration inventory. Everyday GPU, memory, inference and API fields
+    // are presented in their dedicated Settings categories.
+    const advancedGroups = new Set([
+      "Application",
+      "Paths and storage",
+      "Worker lifecycle",
+      "Scheduler and queue",
+      "Model registry",
+      "Logging",
+    ]);
+    const advancedInventory = (inventory || []).filter((field) =>
+      field.disposition !== "internal" && advancedGroups.has(field.group)
+    );
+    if (!advancedInventory.length) {
+      addText(container, "p", "No specialist configuration options are available.", "muted compact");
+      return;
+    }
     if (configFieldInventoryUnavailable) {
       addText(
         container,
@@ -2026,7 +2044,7 @@
       return;
     }
     const groups = new Map();
-    for (const field of inventory || []) {
+    for (const field of advancedInventory) {
       if (!groups.has(field.group)) {
         const section = addText(container, "section", "", "config-advanced-group");
         addText(section, "h3", field.group);
