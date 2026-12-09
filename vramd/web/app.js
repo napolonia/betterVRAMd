@@ -193,7 +193,7 @@
 
 
 
-  const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library"]);
+  const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library", "terminal", "logs"]);
   let activeViewAnchor = null;
 
   function activateView(viewName, anchor = null) {
@@ -211,6 +211,16 @@
       byId("model-load-view").hidden = !loadSelected;
       byId("models-page-eyebrow").textContent = loadSelected ? "MODEL LIFECYCLE" : "REGISTERED MODELS";
       byId("models-page-title").textContent = loadSelected ? "Load" : "Model Registry";
+    }
+    if (selected === "monitoring") {
+      const monitoringViews = ["monitoring-resources", "monitoring-scheduler", "monitoring-workers", "monitoring-requests"];
+      const selectedMonitoringView = monitoringViews.includes(selectedAnchor) ? selectedAnchor : "monitoring-resources";
+      for (const panel of document.querySelectorAll("[data-monitoring-subview]")) {
+        panel.hidden = panel.dataset.monitoringSubview !== selectedMonitoringView;
+      }
+      activeViewAnchor = selectedMonitoringView;
+      const title = ({ "monitoring-resources": "CPU / GPU", "monitoring-scheduler": "Scheduler", "monitoring-workers": "Workers", "monitoring-requests": "Requests" })[selectedMonitoringView];
+      byId("monitoring-page-title").textContent = title;
     }
     if (selected === "tools") {
       const toolsViews = ["tools-discover", "tools-registry", "tools-manage"];
@@ -1605,7 +1615,6 @@
   function openMonitoringDrawer() {
     closeQueueDrawer({ restoreFocus: false });
     closeChatConfigDrawer({restoreFocus:false});
-    activateView("chat");
     byId("monitoring-drawer").hidden = false;
     byId("monitoring-backdrop").hidden = false;
     byId("topbar-monitor").setAttribute("aria-expanded", "true");
