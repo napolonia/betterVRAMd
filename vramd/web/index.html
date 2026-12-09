@@ -287,10 +287,10 @@
               <details id="chat-library-picker" class="chat-library-picker">
                 <summary class="button secondary compact-button composer-attach-button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM8 8h7M8 12h7M8 16h5M18 7h2v13"/></svg> Library</summary>
                 <div class="chat-library-picker-panel">
-                  <label for="chat-library-select">Choose TXT, Markdown or text-based PDF documents</label>
+                  <label for="chat-library-select">Choose Library documents or images</label>
                   <select id="chat-library-select" multiple size="5" aria-describedby="chat-library-note"></select>
-                  <p id="chat-library-note" class="muted compact">Up to 4 documents and 128 KiB of extracted text combined. PDFs are limited to 100 pages; scanned PDFs require OCR and are not supported.</p>
-                  <button id="chat-library-add" class="button secondary compact-button" type="button">Add selected documents</button>
+                  <p id="chat-library-note" class="muted compact">Attach up to 4 documents and 4 images. Documents contribute up to 128 KiB of extracted text; images must be JPEG, PNG or WebP and no larger than 8 MiB each.</p>
+                  <button id="chat-library-add" class="button secondary compact-button" type="button">Attach selected files</button>
                   <button id="chat-library-load-more" class="button quiet compact-button" type="button" hidden>Load more Library documents</button>
                 </div>
               </details>
@@ -653,16 +653,16 @@
           <div><p class="eyebrow">LOCAL DOCUMENTS</p><h2>Library</h2></div>
           <button id="library-refresh" class="button secondary" type="button">Refresh</button>
         </div>
-        <p class="muted compact">Store documents locally for later use. Supported: TXT, Markdown and PDF · 10 MiB per file. Files are stored privately and are not sent to a model or indexed automatically.</p>
+        <p class="muted compact">Store documents and images locally for later use. Supported: TXT, Markdown, PDF, JPEG, PNG and WebP · 10 MiB per file. Files are stored privately and are not sent to a model or indexed automatically.</p>
         <form id="library-upload-form" class="library-upload-form">
-          <label for="library-file-input">Choose documents</label>
-          <input id="library-file-input" type="file" accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" multiple>
+          <label for="library-file-input">Choose files</label>
+          <input id="library-file-input" type="file" accept=".txt,.md,.markdown,.pdf,.jpg,.jpeg,.png,.webp,text/plain,text/markdown,application/pdf,image/jpeg,image/png,image/webp" multiple>
           <button id="library-upload" class="button primary" type="submit">Add to Library</button>
         </form>
         <p id="library-status" class="muted compact" role="status" aria-live="polite">Library has not been loaded yet.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>DOCUMENT</th><th>TYPE</th><th>SIZE</th><th>ADDED</th><th>ACTIONS</th></tr></thead>
+            <thead><tr><th>FILE</th><th>TYPE</th><th>SIZE</th><th>ADDED</th><th>ACTIONS</th></tr></thead>
             <tbody id="library-files-body"><tr><td colspan="5" class="empty">Loading Library…</td></tr></tbody>
           </table>
         </div>
@@ -670,7 +670,8 @@
           <button id="library-load-more" class="button secondary" type="button" hidden>Load more documents</button>
         </div>
         <div id="library-preview" class="library-preview" hidden>
-          <div class="section-heading"><h3 id="library-preview-title">Document</h3><button id="library-preview-close" class="button quiet compact-button" type="button">Close</button></div>
+          <div class="section-heading"><h3 id="library-preview-title">File preview</h3><button id="library-preview-close" class="button quiet compact-button" type="button">Close</button></div>
+          <img id="library-preview-image" class="library-preview-image" alt="Library image preview" hidden>
           <pre id="library-preview-content"></pre>
         </div>
       </section>
