@@ -2944,11 +2944,19 @@
         open.classList.add("is-active");
         open.setAttribute("aria-current", "page");
       }
-      const remove = addText(row, "button", "×", "sidebar-recent-delete");
+      const remove = addText(row, "button", "", "sidebar-recent-delete");
       remove.type = "button";
       remove.dataset.deleteRecentConversation = conversation.id;
       remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
       remove.title = "Delete conversation";
+      const deleteIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      deleteIcon.setAttribute("viewBox", "0 0 24 24");
+      deleteIcon.setAttribute("aria-hidden", "true");
+      deleteIcon.classList.add("ui-icon");
+      const deletePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      deletePath.setAttribute("d", "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5");
+      deleteIcon.appendChild(deletePath);
+      remove.appendChild(deleteIcon);
     }
   }
 
