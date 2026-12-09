@@ -313,7 +313,7 @@ No tests, builds, or browser acceptance have been run for this slice. Continue w
 ### Slice 3 — Contextual Monitoring drawer
 
 **Source implemented, validation pending.**
-- The top-bar Monitor action opens a right-side drawer without navigating away from Chat.
+- The top-bar Monitor action returns to Chat when opened from another workspace, then opens the right-side drawer so Chat remains visible behind it.
 - The drawer summarizes live RAM/VRAM telemetry, scheduler counts, worker state, active model, and request activity from the same refresh data used by the full Monitoring workspace. CPU utilization is not displayed because the current telemetry API does not expose a supported CPU usage metric.
 - Added explicit refresh, close, View all requests, and Full monitoring actions.
 - The Queue and Monitoring drawers are mutually exclusive; Escape and backdrop close the active drawer, and focus returns to the invoking control.
@@ -353,6 +353,7 @@ No automated tests, browser tests, or visual acceptance have been run for this s
 - Added explicit global chat generation defaults saved in this browser. New chats use those defaults; existing conversations restore their most recently saved turn settings; edits apply to the next request and do not silently alter global defaults.
 - Made History date grouping independent of daylight-saving-time day lengths and kept Load older available while a title search is active.
 - Made CPU utilization explicitly unavailable in both Monitoring surfaces rather than leaving the CPU / GPU area ambiguous.
+- Ensured the Monitor action always leaves Chat as the visible workspace beneath the contextual drawer, even when invoked from another destination.
 
 No automated tests, browser tests, or visual acceptance have been run for this slice.
 
