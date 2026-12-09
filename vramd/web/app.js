@@ -879,7 +879,7 @@
     return payload;
   }
 
-  async function streamChatCompletion(payload, signal, onToken, onEvent) {
+  async function streamChatCompletion(payload, signal, onToken, onEvent, onSubmitted) {
     const hasImages = payload.messages.some((message) =>
       Array.isArray(message.content)
       && message.content.some((part) => part?.type === "image_url")
@@ -932,7 +932,7 @@
         ? errors.fromResponse(response.status, errorPayload)
         : new Error(errorPayload?.error?.message || ("HTTP " + response.status));
     }
-    return window.betterVRAMdConsumeSSE(response, onToken, onEvent);
+    return window.betterVRAMdConsumeSSE(response, onToken, onEvent, onSubmitted);
   }
 
   function setConnection(online, label) {
