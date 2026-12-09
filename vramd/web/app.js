@@ -67,6 +67,158 @@
     priority: 0,
   });
 
+  // Keep an unsent composer draft across page refreshes. IndexedDB is used for
+  // image data because the supported attachment size is too large for
+  // localStorage; localStorage is only a text-only fallback.
+  const CHAT_DRAFT_DATABASE = "betterVRAMd.webui";
+  const CHAT_DRAFT_STORE = "drafts";
+  const CHAT_DRAFT_KEY = "composer";
+  const CHAT_DRAFT_TEXT_FALLBACK_KEY = "betterVRAMd.chatDraftText.v1";
+  let chatDraftDatabasePromise = null;
+  let chatDraftWriteQueue = Promise.resolve();
+
+  function openChatDraftDatabase() {
+    if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is unavailable."));
+    if (chatDraftDatabasePromise) return chatDraftDatabasePromise;
+    chatDraftDatabasePromise = new Promise((resolve, reject) => {
+      const request = window.indexedDB.open(CHAT_DRAFT_DATABASE, 1);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(CHAT_DRAFT_STORE)) {
+          database.createObjectStore(CHAT_DRAFT_STORE);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open browser draft storage."));
+      request.onblocked = () => reject(new Error("Browser draft storage is blocked by another page."));
+    }).catch((error) => {
+      chatDraftDatabasePromise = null;
+      throw error;
+    });
+    return chatDraftDatabasePromise;
+  }
+
+  async function readStoredChatDraft() {
+    const database = await openChatDraftDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(CHAT_DRAFT_STORE, "readonly");
+      const request = transaction.objectStore(CHAT_DRAFT_STORE).get(CHAT_DRAFT_KEY);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error("Could not read the saved chat draft."));
+    });
+  }
+
+  async function writeStoredChatDraft(draft) {
+    const database = await openChatDraftDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(CHAT_DRAFT_STORE, "readwrite");
+      transaction.objectStore(CHAT_DRAFT_STORE).put(draft, CHAT_DRAFT_KEY);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error("Could not save the chat draft."));
+      transaction.onabort = () => reject(transaction.error || new Error("Saving the chat draft was aborted."));
+    });
+  }
+
+  async function deleteStoredChatDraft() {
+    const database = await openChatDraftDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(CHAT_DRAFT_STORE, "readwrite");
+      transaction.objectStore(CHAT_DRAFT_STORE).delete(CHAT_DRAFT_KEY);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error("Could not clear the saved chat draft."));
+      transaction.onabort = () => reject(transaction.error || new Error("Clearing the chat draft was aborted."));
+    });
+  }
+
+  function queueChatDraftSave() {
+    const draft = {
+      text: byId("chat-input").value,
+      images: pendingImages.map((item) => ({
+        name: item.name,
+        size: item.size,
+        mimeType: item.mimeType,
+        dataUrl: item.dataUrl,
+      })),
+      savedAt: Date.now(),
+    };
+    chatDraftWriteQueue = chatDraftWriteQueue.catch(() => {}).then(async () => {
+      if (!draft.text && draft.images.length === 0) {
+        try { await deleteStoredChatDraft(); } catch {}
+        try { window.localStorage.removeItem(CHAT_DRAFT_TEXT_FALLBACK_KEY); } catch {}
+        return;
+      }
+      try {
+        await writeStoredChatDraft(draft);
+        try { window.localStorage.removeItem(CHAT_DRAFT_TEXT_FALLBACK_KEY); } catch {}
+      } catch {
+        // Preserve text even when IndexedDB is unavailable. Image attachments
+        // require IndexedDB and are not silently represented as recoverable.
+        try { window.localStorage.setItem(CHAT_DRAFT_TEXT_FALLBACK_KEY, draft.text); } catch {}
+      }
+    });
+    return chatDraftWriteQueue;
+  }
+
+  async function clearStoredChatDraft() {
+    chatDraftWriteQueue = chatDraftWriteQueue.catch(() => {}).then(async () => {
+      try { await deleteStoredChatDraft(); } catch {}
+      try { window.localStorage.removeItem(CHAT_DRAFT_TEXT_FALLBACK_KEY); } catch {}
+    });
+    return chatDraftWriteQueue;
+  }
+
+  async function restoreChatDraft() {
+    let draft = null;
+    try {
+      draft = await readStoredChatDraft();
+    } catch {
+      // The text-only fallback below keeps the composer usable without IndexedDB.
+    }
+    if (!draft) {
+      try {
+        const text = window.localStorage.getItem(CHAT_DRAFT_TEXT_FALLBACK_KEY);
+        if (text) draft = {text, images: []};
+      } catch {}
+    }
+    if (!draft || byId("chat-input").value || pendingImages.length) return;
+
+    const restoredImages = [];
+    let totalBytes = 0;
+    for (const item of Array.isArray(draft.images) ? draft.images : []) {
+      const size = Number(item?.size);
+      const dataUrl = item?.dataUrl;
+      const mimeType = String(item?.mimeType || "");
+      if (
+        restoredImages.length >= MAX_CHAT_IMAGES
+        || !Number.isInteger(size) || size < 1 || size > MAX_CHAT_IMAGE_BYTES
+        || totalBytes + size > MAX_CHAT_TOTAL_IMAGE_BYTES
+        || !["image/jpeg", "image/png", "image/webp"].includes(mimeType.toLowerCase())
+        || typeof dataUrl !== "string"
+        || !new RegExp("^data:" + mimeType.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const BUILTIN_CHAT_GENERATION_DEFAULTS = Object.freeze({
+    max_tokens: 512,
+    temperature: 0.7,
+    top_p: 0.95,
+    priority: 0,
+  });
+") + ";base64,").test(dataUrl)
+      ) continue;
+      restoredImages.push({
+        name: String(item.name || "Attached image"),
+        size,
+        mimeType,
+        dataUrl,
+      });
+      totalBytes += size;
+    }
+    byId("chat-input").value = typeof draft.text === "string" ? draft.text : "";
+    pendingImages = restoredImages;
+    resizeChatInput();
+    renderPendingImages();
+    if (byId("chat-input").value || pendingImages.length) {
+      notice("Restored your unsent draft" + (pendingImages.length ? " and " + pendingImages.length + " image attachment(s)" : "") + " from this browser.");
+    }
+  }
+
   function normalizeChatGenerationOptions(value) {
     const maxTokens = Number(value?.max_tokens);
     const temperature = Number(value?.temperature);
@@ -3787,6 +3939,7 @@
       }
       pendingImages = next;
       renderPendingImages();
+      void queueChatDraftSave();
     } catch (error) {
       notice(error);
     } finally {
@@ -3803,6 +3956,7 @@
     if (imageButton) {
       pendingImages.splice(Number(imageButton.dataset.removeImage), 1);
       renderPendingImages();
+      void queueChatDraftSave();
     } else if (documentButton) {
       pendingLibraryDocs.splice(Number(documentButton.dataset.removeLibraryDocument), 1);
       renderPendingImages();
@@ -4476,7 +4630,10 @@
     activeChatAbortController.abort();
   });
 
-  byId("chat-input").addEventListener("input", resizeChatInput);
+  byId("chat-input").addEventListener("input", () => {
+    resizeChatInput();
+    void queueChatDraftSave();
+  });
   byId("chat-max-tokens").addEventListener("input", updateThinkingControl);
   resizeChatInput();
 
@@ -4699,6 +4856,7 @@
       }
 
       persistentTurnSubmitted = true;
+      void clearStoredChatDraft();
       const completion = await streamChatCompletion({
         ...(model ? { model } : {}),
         conversation_id: conversationId,
@@ -4798,6 +4956,10 @@
           interruption: cancelled ? "cancelled" : "failed",
         })
         : previousHistory;
+      if (!persistentTurnSubmitted && !branchTurn) {
+        input.value = message;
+        void queueChatDraftSave();
+      }
       if (branchTurn && !persistentTurnSubmitted) {
         input.value = window.betterVRAMdMessageActions.messageTextForComposer(
           branchTurn.message.content
@@ -4896,6 +5058,7 @@
     pendingBranchTurn = null;
     setComposerEditMode(false);
     byId("chat-input").value = "";
+    void clearStoredChatDraft();
     byId("chat-input").readOnly = false;
     applyGlobalChatGenerationDefaults();
     chatOmittedMessageCount = 0;
@@ -4992,6 +5155,7 @@
   window.addEventListener("bettervramd:code-copy-failed", () => notice("Could not copy this code block. Check browser clipboard permissions."));
 
   initializeNavigation();
+  void restoreChatDraft();
   refresh();
   window.setInterval(() => {
     if (!applicationShutdown && !shutdownInProgress) refresh();
