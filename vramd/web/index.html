@@ -89,7 +89,7 @@
           </button>
           <div class="sidebar-nav-submenu" id="models-submenu" hidden>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-operations">Model Operations</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-load">Load</button>
           </div>
         </section>
 
@@ -311,7 +311,7 @@
     <section id="view-models" class="view-panel" data-view-panel="models" hidden>
     <section class="panel models-panel">
       <div class="section-heading models-page-heading">
-        <div><p id="models-page-eyebrow" class="eyebrow">MODEL OPERATIONS</p><h2 id="models-page-title">Model Operations</h2></div>
+        <div><p id="models-page-eyebrow" class="eyebrow">MODEL REGISTRY</p><h2 id="models-page-title">Model Registry</h2></div>
         <div class="models-heading-actions">
           <button id="recover-worker" class="button danger" type="button" hidden>Recover retained worker</button>
           <button id="refresh-button" class="button secondary models-refresh-button" type="button" title="Refresh application, model, and worker data">Refresh data</button>
@@ -321,7 +321,7 @@
         <span id="model-operation-feedback-text"></span>
         <button id="model-operation-feedback-dismiss" class="button quiet compact-button" type="button">Dismiss</button>
       </div>
-      <section id="model-operations" class="model-subview">
+      <section id="model-registry-view" class="model-subview">
       <section id="model-load-workflow" class="model-discovery panel-subsection">
         <div class="section-heading">
           <div><h3>Find models</h3><p class="muted compact">Scan the configured model directory or enter another directory. Scanning never loads or registers a model.</p></div>
@@ -343,20 +343,27 @@
           <button class="button primary" type="submit">Register model</button>
         </form>
       </details>
-      <p class="muted compact model-operations-guidance">To load, switch, inspect, or unload a registered model, open the Model Registry.</p>
-      <button class="button secondary compact-button" type="button" data-view-target="models" data-view-anchor="model-registry">Open Model Registry</button>
-      </section>
-      <section id="model-registry-view" class="model-subview" hidden>
       <div id="model-registry" class="table-wrap">
         <table>
-          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th id="model-load-actions">ACTIONS</th></tr></thead>
+          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>ACTIONS</th></tr></thead>
           <tbody id="models-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
         </table>
       </div>
       <p class="muted compact residency-note">GPU memory usage above is device-wide telemetry. Per-worker VRAM allocation is not currently reported reliably by the backend.</p>
       <div id="model-details" class="model-details" hidden></div>
       </section>
-    </section>
+      <section id="model-load-view" class="model-subview" hidden>
+      <div class="model-load-intro">
+        <h3>Load a registered model</h3>
+        <p class="muted compact">Choose a registered model to load, wake, switch, or unload. Per-load options are available under Advanced for each model.</p>
+      </div>
+      <div id="model-load-table" class="table-wrap">
+        <table>
+          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>LOAD / UNLOAD</th></tr></thead>
+          <tbody id="models-load-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
+        </table>
+      </div>
+      </section>    </section>
     </section>
 
     <section id="view-monitoring" class="view-panel" data-view-panel="monitoring" hidden>
