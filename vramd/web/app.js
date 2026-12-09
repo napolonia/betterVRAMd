@@ -3398,7 +3398,7 @@
       byId("app-close").title = "betterVRAMd has stopped.";
     } catch (error) {
       button.disabled = false;
-      button.textContent = "Close Application";
+      button.textContent = "⏻ Exit";
       byId("connection-label").textContent = "API unavailable";
       notice(error);
     }
