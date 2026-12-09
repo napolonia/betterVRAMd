@@ -105,7 +105,7 @@
         </section>
 
         <button class="sidebar-nav-item" type="button" data-view-target="library"><span class="nav-glyph" aria-hidden="true">▧</span> Library</button>
-        <button class="sidebar-nav-item" type="button" data-view-target="settings"><span class="nav-glyph" aria-hidden="true">⚙</span> Settings</button>
+        <button id="settings-open" class="sidebar-nav-item" type="button"><span class="nav-glyph" aria-hidden="true">⚙</span> Settings</button>
       </nav>
       <p class="sidebar-footer">Local workspace</p>
     </aside>
@@ -131,6 +131,39 @@
           <p class="empty">No requests yet.</p>
         </div>
         <p class="muted compact queue-drawer-note">Showing active requests and the 10 most recent finished requests. Full request history remains in Monitoring.</p>
+      </aside>
+
+      <button id="chat-config-backdrop" class="queue-backdrop chat-config-backdrop" type="button" aria-label="Close chat configuration" hidden></button>
+      <aside id="chat-config-drawer" class="queue-drawer chat-config-drawer" aria-label="Chat configuration" aria-labelledby="chat-config-title" hidden>
+        <div class="queue-drawer-header">
+          <div><p class="eyebrow">CURRENT CONVERSATION</p><h2 id="chat-config-title">Configure chat</h2><p class="muted compact">Controls here affect chat requests, not global defaults.</p></div>
+          <button id="chat-config-close" class="button quiet compact-button" type="button">Close</button>
+        </div>
+        <section class="chat-config-section">
+          <h3>Chat</h3>
+          <p class="muted compact">Generation options are applied to the next request and retained with that request's history. A system-instructions editor and conversation-context overrides are not exposed by the current chat API.</p>
+        </section>
+        <section class="chat-config-section">
+          <h3>Model</h3>
+          <div class="chat-generation-grid">
+            <label>Maximum response tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
+            <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
+            <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
+          </div>
+          <p class="muted compact">The selected model remains available in the composer. Model-specific context and sampling parameters are limited to the controls supported by the current request API.</p>
+        </section>
+        <section class="chat-config-section">
+          <h3>Tools</h3>
+          <p class="muted compact">No executable tools are available. Plugin catalog entries and permission grants remain descriptive metadata and cannot be invoked by a model.</p>
+          <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
+        </section>
+        <section class="chat-config-section">
+          <h3>Advanced</h3>
+          <label id="chat-priority-wrap" class="setting-row">Queue priority
+            <select id="chat-priority"><option value="0">Normal</option><option value="1">High</option><option value="-1">Low</option></select>
+          </label>
+          <p class="muted compact">Queue priority is available only when the API exposes it. Thinking mode remains beside the model picker in the composer when supported by the selected model.</p>
+        </section>
       </aside>
 
       <button id="monitoring-backdrop" class="queue-backdrop monitoring-backdrop" type="button" aria-label="Close monitoring" hidden></button>
@@ -182,23 +215,8 @@
       <article class="panel chat-panel">
         <div class="section-heading">
           <div><p class="eyebrow">INFERENCE</p><h2>Chat</h2></div>
-          <button id="clear-chat" class="button quiet" type="button">Clear</button>
+          <div class="chat-heading-actions"><button id="chat-config-open" class="button secondary compact-button" type="button" aria-controls="chat-config-drawer" aria-expanded="false">⚙ Configure</button><button id="clear-chat" class="button quiet" type="button">Clear</button></div>
         </div>
-        <details class="chat-generation-settings">
-          <summary>Generation settings</summary>
-          <div class="chat-generation-grid">
-            <label>Max tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
-            <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
-            <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
-            <label id="chat-priority-wrap" hidden>Queue priority
-              <select id="chat-priority">
-                <option value="0">Normal</option>
-                <option value="1">High</option>
-                <option value="-1">Low</option>
-              </select>
-            </label>
-          </div>
-        </details>
         <div id="chat-messages" class="chat-messages" aria-live="polite">
           <div class="chat-empty">Select a model, then send a message to begin.</div>
         </div>
@@ -372,7 +390,20 @@
       </article>
     </section>
 
-    <section id="view-settings" class="view-panel" data-view-panel="settings" hidden>
+    <section id="view-settings" class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+      <div class="settings-modal-dialog">
+        <header class="settings-modal-header">
+          <div><p class="eyebrow">APPLICATION</p><h2 id="settings-modal-title">Settings</h2><p class="muted compact">Application-wide defaults and service configuration.</p></div>
+          <button id="settings-close" class="button quiet" type="button" aria-label="Close Settings">✕</button>
+        </header>
+        <div class="settings-modal-layout">
+          <nav class="settings-category-nav" aria-label="Settings categories">
+            <button type="button" data-settings-anchor="settings-resources">▣ Resources &amp; VRAM</button>
+            <button type="button" data-settings-anchor="settings-inference">◈ Models &amp; inference</button>
+            <button type="button" data-settings-anchor="settings-advanced">⚙ Advanced configuration</button>
+            <button type="button" data-settings-anchor="settings-api">⌁ API &amp; networking</button>
+          </nav>
+          <div class="settings-modal-content">
     <section class="panel config-panel">
       <div class="section-heading">
         <div><p class="eyebrow">RUNTIME SETTINGS</p><h2>Configuration</h2></div>
@@ -381,7 +412,7 @@
       <p class="muted compact config-note">These settings are validated and apply to future model loads. They are not written to config/default.toml.</p>
       <form id="config-form">
         <div class="config-list">
-          <div class="settings-group">
+          <div id="settings-resources" class="settings-group settings-anchor">
             <h3>GPU and memory</h3>
             <p id="settings-vram-budget-detail" class="muted compact">Effective VRAM budget details will appear when resource data is available.</p>
             <label class="setting-row">
@@ -424,7 +455,7 @@
               <input id="config-estimate-safety-multiplier" type="number" min="1" step="any" required>
             </label>
           </div>
-          <div class="settings-group">
+          <div id="settings-inference" class="settings-group settings-anchor">
             <h3>Inference and workers</h3>
             <label class="setting-row">
               <span class="setting-copy"><strong>Context size</strong><small>Maximum context window used for future model loads; larger contexts require more memory.</small></span>
@@ -455,7 +486,7 @@
         </div>
       </form>
     </section>
-      <section class="panel advanced-config-panel">
+      <section id="settings-advanced" class="panel advanced-config-panel settings-anchor">
         <details id="config-advanced">
           <summary>Advanced and service configuration</summary>
           <p class="muted compact">Edit and save any non-secret user-managed setting below. Each value shows its current setting, default, schema constraints, and whether it is session-editable or restart-required. Saving an override affects future launches only; use Apply above for the supported session-only settings. Internal fields remain read-only, and secret values are never exposed.</p>
@@ -468,7 +499,7 @@
           </div>
         </details>
       </section>
-      <section class="panel auth-settings-panel">
+      <section id="settings-api" class="panel auth-settings-panel settings-anchor">
         <div class="section-heading">
           <div><p class="eyebrow">CONNECTION</p><h2>API access</h2></div>
         </div>
@@ -480,7 +511,9 @@
         </div>
         <small>Kept in this page's memory only; it is not saved.</small>
       </form>
-      </section>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section id="view-tools" class="view-panel" data-view-panel="tools" hidden>
