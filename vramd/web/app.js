@@ -1295,6 +1295,8 @@
         : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
       actions.appendChild(actionButton("Remove", "remove", name, "danger"));
+      // Keep the disclosure after every lifecycle button, at the end of the row.
+      actions.appendChild(loadAdvanced);
 
       // The Registry keeps administrative actions; the Load view keeps only
       // lifecycle actions and per-load options.
