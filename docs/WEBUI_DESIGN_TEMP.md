@@ -598,3 +598,33 @@ The backend returns only immediate child directories (not file listings), skips 
 Manage model rows are now constructed directly in the visible Manage table instead of being cloned from a detached staging row. This avoids browser form-control clone semantics replacing live user-entered values with default values during the five-second auto-refresh. The existing per-model state snapshot/restore remains in place, keyed by the explicit model name stored on the row. Registry removal remains available only in the discovery list; Manage keeps its operational actions and Advanced controls.
 
 No tests, builds, or browser checks were run; the user will validate locally.
+
+### Slice 16 — Recover unsent Chat drafts and image attachments
+
+**Source implemented on `vmm-sleep-wake`; browser acceptance pending.**
+
+The previously recorded refresh-recovery finding is now addressed in the WebUI source:
+
+- Unsent composer text is saved as the user types.
+- Selected JPEG, PNG, and WebP image attachments are stored in browser IndexedDB, keeping large image data out of localStorage.
+- On a fresh page load, the draft and supported image attachments are restored to the Chat composer, with a visible notice.
+- Text-only localStorage fallback is used if IndexedDB is unavailable; image recovery requires IndexedDB.
+- Draft state is cleared when a new chat is deliberately created or when a turn is durably submitted. If submission fails before the turn is saved, the typed prompt is returned to the composer.
+- A restore guard prevents a late IndexedDB read from overwriting text or attachments the user has already started entering.
+
+No server-side draft endpoint or conversation persistence behavior was added. The draft is browser-local and is not synchronized between browsers or devices.
+
+No tests, builds, or browser checks were run. The user will validate refresh recovery locally.
+
+### Remaining implementation boundaries and acceptance
+
+The source audit against this specification found no additional unimplemented redesign item that can safely be completed as a frontend-only change without changing an agreed scope or inventing backend behavior. The following remain intentionally unavailable or deferred:
+
+- **Conversation archive:** the conversation API has no archive operation. History search, date grouping, rename, delete, and paginated loading are implemented.
+- **Chat system instructions, separate context overrides, and custom response formatting:** the current chat API does not expose these controls.
+- **Executable Tools / Plugins, external discovery, installation, and service connections:** intentionally deferred pending separate design approval and the Priority 6 security/integration work.
+- **Library search:** deferred until search scope and indexing behavior are designed and supported by an API. Automatic retrieval remains out of scope.
+- **Application Restart:** remains disabled until a supported restart operation exists.
+- **Terminal streaming and safe log reading:** the current API has no terminal stream or bounded log-list/tail endpoints. The System destinations explain this limitation and do not expose shell or arbitrary filesystem access.
+
+The remaining items in Section 12 concerning streaming/SSE completion, cancellation and regeneration, pending-state, Library attachment, telemetry-unavailable recovery, keyboard/focus/accessibility, and responsive layout are **browser acceptance tasks**, not claims of verified completion. They remain for the user's local review. No local browser, build, or test validation has been performed by the assistant.
