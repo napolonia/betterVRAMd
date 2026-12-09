@@ -141,7 +141,8 @@
         </div>
         <section class="chat-config-section">
           <h3>Chat</h3>
-          <p class="muted compact">Generation options are applied to the next request and retained with that request's history. A system-instructions editor and conversation-context overrides are not exposed by the current chat API.</p>
+          <p class="muted compact">Generation options apply to the next request and are retained with that turn. When reopening a conversation, its most recent turn's options are restored. System instructions and separate conversation-context overrides are not exposed by the current chat API.</p>
+          <p id="chat-config-scope-status" class="muted compact" role="status" aria-live="polite">Using built-in generation defaults.</p>
         </section>
         <section class="chat-config-section">
           <h3>Model</h3>
@@ -150,7 +151,11 @@
             <label>Temperature<input id="chat-temperature" type="number" min="0" max="2" step="0.05" value="0.7"></label>
             <label>Top-p<input id="chat-top-p" type="number" min="0.001" max="1" step="0.01" value="0.95"></label>
           </div>
-          <p class="muted compact">The selected model remains available in the composer. Model-specific context and sampling parameters are limited to the controls supported by the current request API.</p>
+          <div class="chat-config-default-actions">
+            <button id="chat-use-defaults" class="button quiet compact-button" type="button">Use global defaults</button>
+            <button id="chat-save-defaults" class="button secondary compact-button" type="button">Save as global defaults</button>
+          </div>
+          <p class="muted compact">Global generation defaults are stored in this browser. Existing conversations restore their most recently used turn settings. The selected model remains in the composer; context and sampling controls are limited to the current request API.</p>
         </section>
         <section class="chat-config-section">
           <h3>Tools</h3>
