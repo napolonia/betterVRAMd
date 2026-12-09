@@ -3008,8 +3008,10 @@
     if (currentEntry) {
       currentEntry.textContent = currentConversation?.title || "New chat";
       currentEntry.title = currentConversation?.title || "Current unsaved conversation";
-      currentEntry.classList.toggle("is-active", true);
-      currentEntry.setAttribute("aria-current", "page");
+      const chatViewActive = !byId("view-chat").hidden;
+      currentEntry.classList.toggle("is-active", chatViewActive);
+      if (chatViewActive) currentEntry.setAttribute("aria-current", "page");
+      else currentEntry.removeAttribute("aria-current");
     }
     const recent = conversationRows
       .filter((conversation) => conversation.id !== activeConversationId)
