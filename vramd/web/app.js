@@ -2709,7 +2709,7 @@
   async function refreshTopbar() {
     if (
       applicationShutdown || shutdownInProgress
-      || refreshInProgress || topbarRefreshInProgress
+      || topbarRefreshInProgress
     ) return;
     topbarRefreshInProgress = true;
     try {
