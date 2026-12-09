@@ -561,3 +561,8 @@ The user will perform browser visual and interaction review. No tests, builds, o
 - Added a System navigation group with Terminal and Log files destinations. These are clearly marked as unavailable: console output currently goes to process stdout, rotating file logging already exists, but there are no HTTP endpoints for browser terminal streaming or safe log reading. No shell execution or arbitrary filesystem access was introduced.
 
 No backend endpoints were added. No tests, builds, or browser checks were run.
+
+
+### Settings category visibility correction
+
+The shared runtime configuration form is now shown only for Resources & VRAM and Models & inference. Advanced configuration and API & networking display their own panels without the unrelated runtime-settings heading and session Apply controls, while the underlying configuration values and persistence behavior remain unchanged.
