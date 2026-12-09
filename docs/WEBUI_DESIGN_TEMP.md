@@ -647,3 +647,18 @@ Following local review, three Manage/Estimate refinements were implemented:
 The Load action continues to send the same per-model options to the existing /v1/models/load route. The manager validates the overrides and passes them into model lifecycle selection and worker launch; they are per-worker settings and do not rewrite global configuration.
 
 No tests, builds, or browser checks were run. The user will validate the dropdown interaction, estimate changes, load behavior, and visual emphasis locally.
+
+
+
+### Slice 19 — Store Chat images in the Library
+
+Chat image attachments now follow the same persistent Library rule as document attachments:
+
+- Selecting JPEG, PNG or WebP images in the Chat composer uploads each image to the managed Library before adding it to the pending message.
+- The Library accepts and validates JPEG, PNG and WebP files alongside TXT, Markdown and PDF, with the existing 10 MiB per-file storage limit. Chat keeps its stricter 8 MiB per-image and 16 MiB combined attachment limits.
+- The Library workspace lists images with their file metadata and supports preview, download and delete.
+- The Chat Library picker can attach supported images as well as text documents. Image bytes are integrity-checked when read back from the Library.
+- Unsent image drafts continue to be recoverable from browser IndexedDB, including their Library file reference. Once sent, the conversation retains its own managed image attachment copy, so deleting the separate Library asset does not break the saved conversation.
+- Removing an image from the pending composer does not delete the Library asset. Library deletion remains an explicit action in the Library workspace.
+
+No tests, builds, or browser checks were run; the user will validate locally.
