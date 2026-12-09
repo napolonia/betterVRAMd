@@ -120,8 +120,8 @@ class LibraryStore:
                 raise ValueError("The uploaded file does not have a valid PDF signature.")
         elif mime_type.startswith("image/"):
             signatures = {
-                "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
-                "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+                "image/jpeg": data.startswith(b"\xff\xd8\xff"),
+                "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
                 "image/webp": (
                     len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
                 ),
