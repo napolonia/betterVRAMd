@@ -290,7 +290,21 @@ These remain intentionally open and should be resolved before the relevant imple
 
 Files changed: `vramd/web/index.html`, `vramd/web/app.js`, `vramd/web/style.css`.
 
-No tests, builds, or browser acceptance have been run for this slice. Continue with the remaining application shell, expandable navigation, contextual drawers, and Settings modal.
+No tests, builds, or browser acceptance have been run for this slice.
+
+### Slice 2 — Application shell
+
+**Source implemented, validation pending.** On `vmm-sleep-wake`:
+- Reorganized the persistent sidebar into expandable Models, Monitoring, and Tools / Plugins groups.
+- Added submenu navigation for model registry/load workflow, monitoring areas, and plugin catalog areas. Existing workspace views and backend operations remain in place.
+- Added top-bar Monitor, Restart, and Exit actions.
+- Monitor currently opens the existing full Monitoring workspace and refreshes its data. The contextual right-side Monitoring drawer remains the next dedicated slice.
+- Restart is visibly disabled with an explanation because no application restart API exists yet. It is not presented as a working control.
+- Exit retains the existing `/v1/app/shutdown` behavior and resource-release confirmation.
+
+Files changed: `vramd/web/index.html`, `vramd/web/app.js`, `vramd/web/style.css`.
+
+No tests, builds, or browser acceptance have been run for this slice. Continue with the contextual Monitoring drawer, Chat configuration drawer, and Settings modal.
 
 ## 14. Implementation discipline
 
