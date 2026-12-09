@@ -76,6 +76,7 @@
   const CHAT_DRAFT_TEXT_FALLBACK_KEY = "betterVRAMd.chatDraftText.v1";
   let chatDraftDatabasePromise = null;
   let chatDraftWriteQueue = Promise.resolve();
+  let chatDraftRestoreEpoch = 0;
 
   function openChatDraftDatabase() {
     if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is unavailable."));
@@ -168,6 +169,7 @@
   }
 
   async function restoreChatDraft() {
+    const restoreEpoch = chatDraftRestoreEpoch;
     let draft = null;
     try {
       draft = await readStoredChatDraft();
@@ -180,7 +182,12 @@
         if (text) draft = {text, images: []};
       } catch {}
     }
-    if (!draft || byId("chat-input").value || pendingImages.length) return;
+    if (
+      restoreEpoch !== chatDraftRestoreEpoch
+      || !draft
+      || byId("chat-input").value
+      || pendingImages.length
+    ) return;
 
     const restoredImages = [];
     let totalBytes = 0;
@@ -3932,6 +3939,7 @@
         total += file.size;
       }
       pendingImages = next;
+      chatDraftRestoreEpoch += 1;
       renderPendingImages();
       void queueChatDraftSave();
     } catch (error) {
@@ -3949,6 +3957,7 @@
     const documentButton = event.target.closest("button[data-remove-library-document]");
     if (imageButton) {
       pendingImages.splice(Number(imageButton.dataset.removeImage), 1);
+      chatDraftRestoreEpoch += 1;
       renderPendingImages();
       void queueChatDraftSave();
     } else if (documentButton) {
@@ -4625,6 +4634,7 @@
   });
 
   byId("chat-input").addEventListener("input", () => {
+    chatDraftRestoreEpoch += 1;
     resizeChatInput();
     void queueChatDraftSave();
   });
@@ -4850,6 +4860,7 @@
       }
 
       persistentTurnSubmitted = true;
+      chatDraftRestoreEpoch += 1;
       void clearStoredChatDraft();
       const completion = await streamChatCompletion({
         ...(model ? { model } : {}),
@@ -5052,6 +5063,7 @@
     pendingBranchTurn = null;
     setComposerEditMode(false);
     byId("chat-input").value = "";
+    chatDraftRestoreEpoch += 1;
     void clearStoredChatDraft();
     byId("chat-input").readOnly = false;
     applyGlobalChatGenerationDefaults();
