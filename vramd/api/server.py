@@ -715,6 +715,8 @@ class BetterVRAMdAPI:
         self._worker_last_error_at: float | None = None
         self._stream_subscribers: dict[int, queue.Queue] = {}
         self._stream_subscribers_lock = threading.Lock()
+        self._queued_conversation_contexts: dict[int, dict[str, Any]] = {}
+        self._queued_conversation_contexts_lock = threading.Lock()
         self._request_condition = threading.Condition()
         self._active_requests = 0
         self._stopping = False
@@ -766,6 +768,55 @@ class BetterVRAMdAPI:
         if subscriber is not None:
             subscriber.put(event)
 
+    def _prepare_queued_conversation_context(self, request: Any) -> None:
+        """Refresh a queued chat's selected history immediately before inference."""
+        request_id = getattr(request, "request_id", None)
+        with self._queued_conversation_contexts_lock:
+            context = self._queued_conversation_contexts.pop(request_id, None)
+        if context is None:
+            return
+
+        database = getattr(self.manager, "conversation_database", None)
+        attachment_store = getattr(self.manager, "attachment_store", None)
+        if database is None or attachment_store is None:
+            raise RuntimeError("Persistent conversation context is unavailable.")
+
+        conversation_id = context["conversation_id"]
+        current_client_message_id = context["current_client_message_id"]
+        messages = database.get_context_messages_for_turn(
+            conversation_id,
+            context["client_message_ids"],
+            current_client_message_id,
+        )
+        image_state = {"count": 0, "total_bytes": 0}
+        document_state = {"count": 0, "total_bytes": 0}
+        prepared_messages: list[tuple[str, Any]] = []
+        for message in messages:
+            role = message["role"]
+            content = message["content"]
+            if role == "user":
+                content = _conversation_content_for_inference(
+                    content,
+                    conversation_id=conversation_id,
+                    attachment_store=attachment_store,
+                    image_state=image_state,
+                    library_store=getattr(self.manager, "library_store", None),
+                    document_state=document_state,
+                    allow_library_snapshots=True,
+                )
+            prepared_messages.append((role, content))
+
+        # Keep any explicit system/developer instructions supplied by an API
+        # client, but source persistent user/assistant turns from the database.
+        request.messages = tuple(
+            [
+                (role, content)
+                for role, content in (request.messages or ())
+                if role in {"system", "developer"}
+            ]
+            + prepared_messages
+        )
+
     def _run_queued_stream(
         self,
         *,
@@ -775,6 +826,7 @@ class BetterVRAMdAPI:
         options: dict[str, Any],
         priority: int,
         on_request_started: Any,
+        conversation_context: dict[str, Any] | None = None,
         on_token: Any,
         on_event: Any,
         is_disconnected: Any,
@@ -789,10 +841,17 @@ class BetterVRAMdAPI:
             nonlocal submitted_request_id
             submitted_request_id = request.request_id
             self._register_stream_subscriber(request.request_id, events)
+            if conversation_context is not None:
+                with self._queued_conversation_contexts_lock:
+                    self._queued_conversation_contexts[request.request_id] = (
+                        dict(conversation_context)
+                    )
             try:
                 on_request_started(request.request_id)
             except Exception:
                 self._remove_stream_subscriber(request.request_id)
+                with self._queued_conversation_contexts_lock:
+                    self._queued_conversation_contexts.pop(request.request_id, None)
                 raise
 
         try:
@@ -807,6 +866,8 @@ class BetterVRAMdAPI:
         except Exception:
             if submitted_request_id is not None:
                 self._remove_stream_subscriber(submitted_request_id)
+                with self._queued_conversation_contexts_lock:
+                    self._queued_conversation_contexts.pop(submitted_request_id, None)
             raise
         self._queue_wakeup.set()
         try:
@@ -849,6 +910,8 @@ class BetterVRAMdAPI:
                     )
         finally:
             self._remove_stream_subscriber(request.request_id)
+            with self._queued_conversation_contexts_lock:
+                self._queued_conversation_contexts.pop(request.request_id, None)
 
     def _begin_model_load(self, model: str | None) -> bool:
         """Start a pollable load operation without taking the manager lifecycle lock."""
@@ -1073,6 +1136,26 @@ class BetterVRAMdAPI:
                     )
                     if is_chat else None
                 )
+                context_client_message_ids = payload.get("context_client_message_ids")
+                if context_client_message_ids is not None:
+                    if (
+                        conversation_turn is None
+                        or not isinstance(context_client_message_ids, list)
+                        or not context_client_message_ids
+                        or len(context_client_message_ids) > 128
+                        or any(
+                            not isinstance(item, str)
+                            or not item.strip()
+                            or len(item) > 128
+                            for item in context_client_message_ids
+                        )
+                        or len(set(context_client_message_ids)) != len(context_client_message_ids)
+                        or context_client_message_ids[-1] != conversation_turn["client_message_id"]
+                    ):
+                        raise ApiRequestError(
+                            400,
+                            "'context_client_message_ids' must identify the selected user turns and end with the current client message ID.",
+                        )
 
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
@@ -1228,6 +1311,16 @@ class BetterVRAMdAPI:
                             options=options,
                             priority=priority,
                             on_request_started=request_started,
+                            conversation_context=(
+                                {
+                                    "conversation_id": conversation_turn["user_message"]["conversation_id"],
+                                    "current_client_message_id": conversation_turn["client_message_id"],
+                                    "client_message_ids": context_client_message_ids,
+                                }
+                                if conversation_turn is not None
+                                and context_client_message_ids is not None
+                                else None
+                            ),
                             on_token=emit_token,
                             on_event=emit_event,
                             is_disconnected=lambda: state["disconnected"],
@@ -3230,6 +3323,7 @@ class BetterVRAMdAPI:
                         on_token=emit_token,
                         on_event=emit_event,
                         on_request_started=request_started,
+                        prepare_request=self._prepare_queued_conversation_context,
                     )
                 except Exception as exc:
                     if self._worker_stop.is_set():
