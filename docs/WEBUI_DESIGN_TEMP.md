@@ -328,7 +328,7 @@ Before implementation:
 
 **Source implemented, validation pending.**
 - The top-bar Monitor action opens a right-side drawer without navigating away from Chat.
-- The drawer summarizes live RAM/VRAM telemetry, scheduler counts, worker state, active model, and request activity from the same refresh data used by the full Monitoring workspace.
+- The drawer summarizes live RAM/VRAM telemetry, scheduler counts, worker state, active model, and request activity from the same refresh data used by the full Monitoring workspace. CPU utilization is not displayed because the current telemetry API does not expose a supported CPU usage metric.
 - Added explicit refresh, close, View all requests, and Full monitoring actions.
 - The Queue and Monitoring drawers are mutually exclusive; Escape and backdrop close the active drawer, and focus returns to the invoking control.
 - The full Monitoring workspace remains available through sidebar navigation.
