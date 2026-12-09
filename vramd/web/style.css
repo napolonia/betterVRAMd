@@ -821,3 +821,35 @@ footer { max-width: 1160px; margin: 0 auto; }
   .monitoring-drawer-footer { flex-wrap: wrap; }
   .monitoring-drawer-footer button { flex: 1 1 auto; }
 }
+
+
+/* Chat configuration drawer and application Settings modal. */
+.chat-heading-actions { display: flex; align-items: center; gap: 7px; }
+.chat-config-backdrop { z-index: 43; }
+.chat-config-drawer { z-index: 44; }
+.chat-config-section { flex: 0 0 auto; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.chat-config-section h3 { margin: 0 0 10px; color: #aab8c8; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.chat-config-section p { line-height: 1.55; }
+.chat-config-section .setting-row { grid-template-columns: minmax(0,1fr) minmax(110px,150px); }
+.settings-modal { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; padding: 22px; background: rgba(3,7,12,.76); }
+.settings-modal[hidden] { display: none !important; }
+.settings-modal-dialog { display: flex; flex-direction: column; width: min(1160px,100%); max-height: min(92dvh,960px); overflow: hidden; border: 1px solid #354354; border-radius: 16px; background: #101720; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
+.settings-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
+.settings-modal-header h2 { margin: 0 0 4px; font-size: 20px; }
+.settings-modal-header p { margin: 0; }
+.settings-modal-layout { display: grid; grid-template-columns: 220px minmax(0,1fr); min-height: 0; overflow: hidden; }
+.settings-category-nav { display: flex; flex-direction: column; gap: 5px; padding: 18px 12px; border-right: 1px solid var(--line); background: #0c131c; }
+.settings-category-nav button { padding: 10px 11px; border: 1px solid transparent; border-radius: 8px; color: #aebaca; background: transparent; font-size: 11px; font-weight: 650; text-align: left; cursor: pointer; }
+.settings-category-nav button:hover, .settings-category-nav button.is-active { color: var(--text); border-color: #354354; background: #202c3a; }
+.settings-modal-content { min-width: 0; overflow: auto; padding: 20px; }
+.settings-modal-content > .panel { max-width: none; margin: 0 0 14px; }
+.settings-modal-content .settings-anchor { scroll-margin-top: 20px; }
+@media (max-width: 720px) {
+  .settings-modal { padding: 0; }
+  .settings-modal-dialog { width: 100%; height: 100dvh; max-height: none; border-radius: 0; }
+  .settings-modal-header { padding: 14px; }
+  .settings-modal-layout { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+  .settings-category-nav { flex-direction: row; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .settings-category-nav button { flex: 0 0 auto; white-space: nowrap; }
+  .settings-modal-content { padding: 12px; }
+}
