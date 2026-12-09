@@ -1042,7 +1042,7 @@
     const recoverButton = byId("recover-worker");
     recoverButton.hidden = !(status.worker_tracked && !status.active_model);
     recoverButton.disabled = modelActionInProgress;
-    const scheduler = status.scheduler || {};
+    const scheduler = latestQueue || status.scheduler || {};
     byId("queue-count").textContent = number(scheduler.queued);
     byId("queue-detail").textContent = number(scheduler.running) + " running · " + number(scheduler.queued) + " queued";
     const unloadButton = byId("topbar-unload");
@@ -2713,10 +2713,20 @@
     ) return;
     topbarRefreshInProgress = true;
     try {
-      const status = await api("/v1/status");
+      const [statusResult, queueResult] = await Promise.allSettled([
+        api("/v1/status"),
+        api("/v1/queue"),
+      ]);
       if (applicationShutdown) return;
-      latestStatus = status;
-      renderStatus(latestStatus);
+      if (statusResult.status === "fulfilled") latestStatus = statusResult.value;
+      if (queueResult.status === "fulfilled") latestQueue = queueResult.value;
+      if (statusResult.status === "fulfilled") renderStatus(latestStatus);
+      else if (queueResult.status === "fulfilled") {
+        const scheduler = latestQueue || {};
+        byId("queue-count").textContent = number(scheduler.queued);
+        byId("queue-detail").textContent =
+          number(scheduler.running) + " running · " + number(scheduler.queued) + " queued";
+      }
     } catch {
       // The full refresh owns connection/error messaging. Keep the last
       // authoritative top-bar snapshot visible until the next successful poll.
