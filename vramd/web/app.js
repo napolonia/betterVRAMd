@@ -86,7 +86,7 @@
   const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library"]);
   let activeViewAnchor = null;
 
-  function activateView(viewName, _persist = true, anchor = null) {
+  function activateView(viewName, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
     activeViewAnchor = anchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
@@ -114,7 +114,7 @@
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       button.addEventListener("click", () => {
         const anchor = button.dataset.viewAnchor || null;
-        activateView(button.dataset.viewTarget, true, anchor);
+        activateView(button.dataset.viewTarget, anchor);
         if (button.dataset.viewTarget === "library") refreshLibrary();
         if (button.dataset.viewTarget === "tools") refreshPlugins();
         if (button.dataset.viewTarget === "monitoring") refresh(false, true);
@@ -132,7 +132,7 @@
     byId("monitoring-drawer-refresh").addEventListener("click", () => refresh(false, true));
     byId("monitoring-open-requests").addEventListener("click", () => {
       closeMonitoringDrawer({ restoreFocus: false });
-      activateView("monitoring", true, "monitoring-requests");
+      activateView("monitoring", "monitoring-requests");
       refresh(false, true);
       window.requestAnimationFrame(() => byId("monitoring-requests")?.scrollIntoView({behavior: "smooth", block: "start"}));
     });
@@ -166,11 +166,10 @@
       activateView("tools");
       refreshPlugins();
     });
-    // Every fresh application page load starts in Chat. Navigation can still
-    // be remembered during the page lifetime, but a prior page must not become
-    // the next startup destination.
+    // Every fresh page load starts in Chat. Browser refresh follows the same
+    // deterministic startup behavior; in-session navigation remains available.
     const initialView = "chat";
-    activateView(initialView, false);
+    activateView(initialView);
     if (initialView === "library") refreshLibrary();
     if (initialView === "tools") refreshPlugins();
     if (window.matchMedia("(max-width: 760px)").matches) {
