@@ -840,8 +840,15 @@ class VRAMdManager:
         request_id: int | None = None,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
+        on_request_started: Callable[[int], None] | None = None,
     ) -> InferenceRequest | None:
         """Execute one request; optionally deliver typed generation deltas."""
+        if on_token is not None and not callable(on_token):
+            raise TypeError("on_token must be callable.")
+        if on_event is not None and not callable(on_event):
+            raise TypeError("on_event must be callable.")
+        if on_request_started is not None and not callable(on_request_started):
+            raise TypeError("on_request_started must be callable.")
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
@@ -854,6 +861,14 @@ class VRAMdManager:
                 request = self.scheduler.next_request(request_id=request_id)
             if request is None:
                 return None
+            if on_request_started is not None:
+                try:
+                    on_request_started(request.request_id)
+                except Exception:
+                    logger.exception(
+                        "Could not notify the caller that queued request %s started",
+                        request.request_id,
+                    )
             logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
             execution_error: Exception | None = None
             cancelled = False
