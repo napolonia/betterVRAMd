@@ -183,7 +183,7 @@ Tools / Plugins should have a submenu, initially organized around:
 - **Registry**
 - **Manage / Activate**
 
-The end-user workflow and integration types still need dedicated design. The current backend catalog is declarative metadata and permission state, not an executable plugin system.
+The WebUI now separates Discover / Add, Registry, and Manage / Activate into distinct destinations. Discover / Add records a local descriptor, Registry is a read-only view of registered metadata, and Manage / Activate exposes only the existing catalog-enabled and permission-grant settings. The current backend catalog remains declarative metadata and permission state, not an executable plugin system.
 
 Preserve the existing security boundary:
 - Catalog registration must not imply installation or execution.
@@ -196,9 +196,9 @@ This area should be designed further before any execution or external integratio
 
 ## 9. Library
 
-The current Library experience is straightforward and does not need a major visual redesign.
+The current Library experience is straightforward and does not need a major visual redesign. It provides explicit upload, list, preview, download, and delete workflows with local-storage and no-automatic-indexing explanations.
 
-A useful future enhancement is search, especially for users with hundreds of files. This is both a UI and backend/API capability and should be designed as such.
+A useful future enhancement is search, especially for users with hundreds of files. This is both a UI and backend/API capability and remains deferred until the search scope and API behavior are designed.
 
 Keep explicit attachment behavior and clear provenance. Do not silently inject Library content into prompts or introduce automatic retrieval as part of this redesign.
 
@@ -274,7 +274,7 @@ The following decisions were resolved while implementing the redesign:
 3. **Monitoring relationship:** The top-bar drawer is a compact live overview. The full Monitoring destination is the detailed operational workspace for resources, worker lifecycle, scheduler, and request diagnostics.
 4. **Monitoring navigation:** CPU / GPU opens the resource area, Scheduler opens the queue, Workers opens runtime lifecycle, and Requests opens the request list. CPU utilization is shown as unavailable because the current telemetry API does not expose it; RAM and VRAM remain available independently.
 5. **History behavior:** Groups are Today, Yesterday, Previous 7 days, Earlier this month, Earlier this year, and individual older years. Title search covers loaded records; Load older remains available during a search so older pages can be brought into the search scope. Pages contain 50 records. Archive remains unavailable because the conversation API has no archive operation.
-6. **Settings organization:** The category sidebar reflects the current configuration surface: Resources & VRAM, Models & inference, Advanced configuration, and API & networking. The initial General, Appearance, Scheduler and workers, Storage and Library, and Safety categories were proposals, not mandatory separate categories; no unsupported categories or controls are fabricated.
+6. **Settings organization:** The category sidebar reflects the current configuration surface: Resources & VRAM, Models & inference, Advanced configuration, and API & networking. The initial General, Appearance, Scheduler and workers, Storage and Library, and Safety categories were proposals, not mandatory separate categories; no unsupported categories or controls are fabricated. The implemented modal switches category content in place and retains the existing Apply versus persistent Save/reset behavior.
 
 The following remain intentionally open and are deferred:
 
@@ -533,4 +533,17 @@ Following the user's review, the Models navigation has been corrected to match S
 - The prior “Model Operations” label has been reverted to **Load** because the destination is now specifically about loading and worker lifecycle.
 
 No backend endpoints or lifecycle semantics were changed. No tests, builds, or browser checks were run.
+
+### Slice 10 — Tools / Plugins workflow separation and remaining design alignment
+
+**Source updated on `vmm-sleep-wake`; visual and interaction acceptance pending.**
+
+- **Discover / Add** is a separate destination containing the existing local descriptor form. It explicitly explains that this is not connected to an external discovery service and does not install or connect an integration.
+- **Registry** is a read-only view of the registered descriptor identities, descriptions, and catalog-only status.
+- **Manage / Activate** is a separate configuration view for the existing catalog-enabled flag, permission grants, and descriptor removal. The page explicitly states that these settings do not activate execution, connect services, or allow model-initiated tool calls.
+- All three destinations have distinct headings, active submenu state, and in-app navigation entries. The existing `/v1/plugins` catalog API remains the only source of data and behavior.
+- **Library** remains intentionally simple: upload, list, preview, download, and delete are present. Search remains deferred because it needs a defined search/indexing scope and API support; no automatic retrieval or prompt injection was added.
+- **Settings** already matches the resolved design: a centered modal with Resources & VRAM, Models & inference, Advanced configuration, and API & networking categories. The existing Apply and persistent Save/reset scopes are retained; unsupported settings categories are not fabricated.
+
+The user will perform browser visual and interaction review. No tests, builds, or browser checks were run.
 
