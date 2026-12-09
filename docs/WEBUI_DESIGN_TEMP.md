@@ -628,3 +628,15 @@ The source audit against this specification found no additional unimplemented re
 - **Terminal streaming and safe log reading:** the current API has no terminal stream or bounded log-list/tail endpoints. The System destinations explain this limitation and do not expose shell or arbitrary filesystem access.
 
 The remaining items in Section 12 concerning streaming/SSE completion, cancellation and regeneration, pending-state, Library attachment, telemetry-unavailable recovery, keyboard/focus/accessibility, and responsive layout are **browser acceptance tasks**, not claims of verified completion. They remain for the user's local review. No local browser, build, or test validation has been performed by the assistant.
+### Slice 17 — Keep Advanced selection usable and make preflight match load settings
+
+Following local review, three Manage/Estimate refinements were implemented:
+
+- **GPU policy menu stability:** the five-second model refresh now leaves the existing Manage rows untouched while a per-model GPU policy select is focused. This prevents the native dropdown from closing while the user is choosing an option. The next refresh after focus leaves the selector reconciles the table.
+- **Estimate uses the Advanced settings:** the shared per-model option reader now supplies the same GPU policy/layer ratio, context size, and parallel slot values to both **Estimate** and **Load**. The estimate endpoint accepts and validates those optional query overrides and passes them to the manager's existing estimate_model_memory method. The manager already supports these per-worker overrides without mutating global configuration.
+- **Visible estimate inputs:** the preflight result now states the effective GPU offload setting, context size, and parallel slots used for the calculation. This makes it possible to confirm which settings the estimate actually evaluated.
+- **RAM/VRAM emphasis:** Estimated RAM and Estimated VRAM now have larger, higher-contrast, distinct teal and indigo treatments so the two headline resource requirements are easier to spot.
+
+The Load action continues to send the same per-model options to the existing /v1/models/load route. The manager validates the overrides and passes them into model lifecycle selection and worker launch; they are per-worker settings and do not rewrite global configuration.
+
+No tests, builds, or browser checks were run. The user will validate the dropdown interaction, estimate changes, load behavior, and visual emphasis locally.
