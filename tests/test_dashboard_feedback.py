@@ -28,7 +28,7 @@ def test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports
     assert ".chat-form { display: flex; align-items: flex-start;" in css
     assert ".chat-form > button { box-sizing: border-box; flex: 0 0 76px;" in css
     assert "height: 40px; align-self: flex-start;" in css
-    assert 'sendButton.textContent = "Working…";' in app
+    assert 'sendButton.querySelector(".send-button-label").textContent = "Working…";' in app
 
 
 def test_dashboard_inspect_and_estimate_actions_show_progress_and_inline_errors():
@@ -755,7 +755,7 @@ def test_chat_composer_supports_local_document_files_alongside_images_and_librar
     assert 'id="chat-file-input"' in html
     assert 'accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf"' in html
     assert 'id="chat-file-note"' in html
-    assert "128 KiB text total" in html
+    assert "128 KiB of extracted text total" in html
     assert "MAX_CHAT_LIBRARY_BYTES" in app
     assert "sha256Text(contentText) !== metadata.sha256" in app
     assert "Could not add every selected file to chat" in app
