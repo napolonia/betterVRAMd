@@ -1018,7 +1018,8 @@ class BetterVRAMdAPI:
 
                 def cleanup_image_directory() -> None:
                     nonlocal image_directory_context
-                    cleanup_image_directory()
+                    if image_directory_context is not None:
+                        image_directory_context.cleanup()
                         image_directory_context = None
 
                 if is_chat:
@@ -1332,8 +1333,7 @@ class BetterVRAMdAPI:
                             self.wfile.flush()
                         except OSError:
                             disconnect()
-                    if image_directory_context is not None:
-                        image_directory_context.cleanup()
+                    cleanup_image_directory()
 
             def _serve_attachment(self, path: str) -> None:
                 parts = path.split("/")
