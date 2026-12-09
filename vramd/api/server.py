@@ -2518,6 +2518,12 @@ class BetterVRAMdAPI:
                     )
                     if outcome == "requested":
                         return {"cancellation_requested": request_id}
+                    # A queued conversation turn has no worker completion
+                    # callback after cancellation, so persist its terminal
+                    # outcome here before returning to the client.
+                    if outcome == "cancelled":
+                        cancelled_request = owner.manager.get_request(request_id)
+                        owner._persist_conversation_request(cancelled_request)
                     return {"cancelled": request_id}
                 if path.startswith("/v1/requests/") and path.endswith("/retry"):
                     raw_id = path[len("/v1/requests/"):-len("/retry")].strip("/")
