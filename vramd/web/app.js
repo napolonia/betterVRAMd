@@ -29,6 +29,7 @@
   let chatRequestInProgress = false;
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
+  let topbarRefreshInProgress = false;
   let shutdownInProgress = false;
   let applicationShutdown = false;
   let configDirty = false;
@@ -1006,14 +1007,23 @@
       lifecycleError.hidden = !status.last_error;
     }
     byId("app-version").textContent = (status.application || "betterVRAMd") + " · " + (status.version || "");
-    byId("active-model").textContent = status.active_model || "None";
-    const workerRows = status.workers && typeof status.workers === "object"
-      ? Object.values(status.workers) : [];
-    const awakeWorkers = workerRows.filter((worker) => worker.running && !worker.sleeping).length;
+    const workerEntries = status.workers && typeof status.workers === "object"
+      ? Object.entries(status.workers) : [];
+    const workerRows = workerEntries.map(([, worker]) => worker);
+    const awakeEntries = workerEntries.filter(([, worker]) => worker.running && !worker.sleeping);
+    const sleepingWorkers = workerRows.filter((worker) => worker.running && worker.sleeping).length;
+    const awakeWorkers = awakeEntries.length;
     const retainedCount = number(status.retained_models ?? workerRows.length);
+    byId("active-model").textContent = status.active_model
+      || awakeEntries[0]?.[0]
+      || (sleepingWorkers ? "No model awake" : "None");
     const lifecycleLabel = status.worker_tracked && !status.worker_running
       ? "Cleanup required · worker process retained"
-      : status.model_state || (status.worker_running ? "Worker running" : "No model active");
+      : awakeWorkers
+        ? "Awake"
+        : sleepingWorkers
+          ? "Asleep"
+          : status.model_state || (status.worker_running ? "Worker running" : "No model active");
     byId("model-state").textContent = retainedCount
       ? lifecycleLabel + " · " + retainedCount + " retained worker" + (retainedCount === 1 ? "" : "s")
         + " · " + awakeWorkers + " awake"
@@ -1427,9 +1437,11 @@
       actions.appendChild(actionButton("Estimate", "estimate", name));
       const loadLabel = state === "cleanup_required"
         ? "Recover"
-        : active
-          ? (state === "sleeping" ? "Wake model" : "Loaded")
-          : (status.active_model ? "Switch to this" : "Load model");
+        : state === "sleeping"
+          ? "Wake model"
+          : active
+            ? "Loaded"
+            : (status.active_model ? "Switch to this" : "Load model");
       const loadButton = actionButton(loadLabel, "load", name, "primary");
       loadButton.disabled = active && state === "running";
       actions.appendChild(loadButton);
@@ -2675,6 +2687,25 @@
     }
     configFieldInventoryUnavailable = false;
     return configFieldInventory;
+  }
+
+  async function refreshTopbar() {
+    if (
+      applicationShutdown || shutdownInProgress
+      || refreshInProgress || topbarRefreshInProgress
+    ) return;
+    topbarRefreshInProgress = true;
+    try {
+      const status = await api("/v1/status");
+      if (applicationShutdown) return;
+      latestStatus = status;
+      renderStatus(latestStatus);
+    } catch {
+      // The full refresh owns connection/error messaging. Keep the last
+      // authoritative top-bar snapshot visible until the next successful poll.
+    } finally {
+      topbarRefreshInProgress = false;
+    }
   }
 
   async function refresh(forceConfig = false, announce = false) {
@@ -4590,20 +4621,24 @@
   byId("view-models").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
+    const { action, name } = button.dataset;
+    // Closing a details panel is presentation-only and must remain available
+    // while another model operation is running.
+    if (action === "close-details") {
+      button.closest(".model-details")?.setAttribute("hidden", "");
+      return;
+    }
     if (branchCreationInProgress) {
       notice("Wait for the conversation branch operation to finish before changing model state.");
       return;
     }
     if (modelActionInProgress) return;
-    const { action, name } = button.dataset;
-    if (action === "close-details") {
-      button.closest(".model-details")?.setAttribute("hidden", "");
-      return;
-    }
     const changesModelState = ["load", "unload", "remove", "projector"].includes(action);
     if (changesModelState) modelStateChangeInProgress = true;
     modelActionInProgress = true;
-    for (const control of byId("view-models").querySelectorAll("button[data-action]")) {
+    // Only disable model-row actions. Details-panel Close buttons are
+    // presentation controls and must never be disabled by lifecycle work.
+    for (const control of byId("models-load-body").querySelectorAll("button[data-action]")) {
       control.disabled = true;
     }
     let successMessage = "";
@@ -5361,6 +5396,9 @@
   initializeNavigation();
   void restoreChatDraft();
   refresh();
+  window.setInterval(() => {
+    if (!applicationShutdown && !shutdownInProgress) void refreshTopbar();
+  }, 2000);
   window.setInterval(() => {
     if (!applicationShutdown && !shutdownInProgress) refresh();
   }, 5000);
