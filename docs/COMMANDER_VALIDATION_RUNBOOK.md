@@ -16,7 +16,7 @@ This runbook consolidates the remaining validation into ordered, independently e
 - betterVRAMd owns scheduling and worker lifecycle policy. Do not use llama.cpp `/internal/sleep` as the lifecycle controller.
 - Use disposable conversations, Library files and model requests. Back up persistent application data before destructive database/migration tests.
 - Never inject a worker/GPU failure or terminate a process until the target and cleanup procedure are understood.
-- After each session, append its result under Section 12 before starting the next one. Update Development Status/Roadmap only when the evidence changes. Commit documentation after recording results.
+- After each session, append its result under Section 6 before starting the next one. Update Development Status/Roadmap only when the evidence changes. Commit documentation after recording results.
 
 ### Evidence labels
 
@@ -125,7 +125,8 @@ At the `vramd>` prompt, manually exercise:
 3. Enter a model-path prefix and press Tab; verify path completion without changing files.
 4. Run `version`, then press Up-arrow; verify command history.
 5. Exit and restart the shell; verify history persists.
-6. Verify shell history directory/file permissions are private (directory 0700, file 0600).
+6. Verify shell history directory/file permissions are private (directory 0700, file 0600):
+   `stat -c '%a %n' ~/.local/state/bettervramd ~/.local/state/bettervramd/history` (adjust only if the configured XDG state directory differs).
 7. Test `vramd` prefix shorthand and `-h COMMAND` / `--help COMMAND` normalization.
 8. Test Ctrl-C during a harmless long-running command only if one is available; verify the documented cancellation/exit status. Do not interrupt model loading during this session.
 9. Type `exit` and confirm clean shutdown.
@@ -282,7 +283,15 @@ status
 resource budget
 ~~~
 
-Use the exact registered model name and verify its configured mmproj path before loading. Once ready, send a short text inference and an image inference using a disposable image and the documented CLI syntax. Then repeat image inference after manager-controlled SLEEP/WAKE. Record worker PID/state and relevant llama.cpp MTMD/VMM logs. Finally:
+Use the exact registered model name and verify its configured mmproj path before loading. At the shell prompt, inspect the supported inference syntax, then send a short text inference and an image inference using a disposable image:
+
+~~~text
+run --help
+run -n 8 "Reply with exactly: OK"
+run -n 8 --image /absolute/path/to/disposable-test.png "Describe this image in one sentence."
+~~~
+
+Repeat the image inference after manager-controlled SLEEP/WAKE. If the current `run --help` shows a different option order or spelling, follow the actual help output and record it rather than forcing the example syntax. Record worker PID/state and relevant llama.cpp MTMD/VMM logs. Finally:
 
 ~~~text
 model unload
@@ -344,7 +353,7 @@ This is a user design/approval discussion, not a test session. No executable plu
 
 ## 5. Session completion template
 
-After each session, append an entry under Section 12 with:
+After each session, append an entry under Section 6 with:
 
 - Session number and objective.
 - Date/time, branch, starting and ending commit.
@@ -357,7 +366,7 @@ After each session, append an entry under Section 12 with:
 
 Do not rewrite historical results to make them look like they were run under the new local workflow. The existing Commander entries below remain valid historical evidence; future sessions use the local commands above.
 
-## 12. Results log
+## 6. Results log
 
 Append a dated entry after each test block. Keep concise summaries here and detailed logs/screenshots in a separate local evidence directory.
 
