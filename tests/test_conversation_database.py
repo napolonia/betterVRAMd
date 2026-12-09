@@ -372,3 +372,28 @@ def test_link_message_to_request_preserves_missing_message_error(tmp_path: Path)
 
     with pytest.raises(ConversationNotFoundError, match="message not found"):
         database.link_message_to_request(conversation["id"], "missing", 123)
+
+
+def test_assistant_responses_are_inserted_after_their_own_user_turn(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Queued turns")
+    first = database.append_message(conversation["id"], "user", "First prompt")
+    database.link_message_to_request(conversation["id"], first["id"], 101)
+    second = database.append_message(conversation["id"], "user", "Second prompt")
+    database.link_message_to_request(conversation["id"], second["id"], 102)
+
+    database.append_assistant_response(
+        conversation["id"], "First answer", request_id=101
+    )
+    database.append_assistant_response(
+        conversation["id"], "Second answer", request_id=102
+    )
+
+    messages = database.get_conversation(conversation["id"])["messages"]
+    assert [(item["role"], item["content"]) for item in messages] == [
+        ("user", "First prompt"),
+        ("assistant", "First answer"),
+        ("user", "Second prompt"),
+        ("assistant", "Second answer"),
+    ]
+    assert [item["position"] for item in messages] == [0, 1, 2, 3]
