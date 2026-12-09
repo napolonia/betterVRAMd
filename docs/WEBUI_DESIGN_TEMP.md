@@ -310,24 +310,6 @@ Files changed: `vramd/web/index.html`, `vramd/web/app.js`, `vramd/web/style.css`
 
 No tests, builds, or browser acceptance have been run for this slice. Continue with the contextual Monitoring drawer, Chat configuration drawer, and Settings modal.
 
-## 15. Implementation discipline
-
-This document records the agreed design direction. Implementation of the redesign was explicitly authorized by the user on 2026-12-09; this document does not authorize unrelated product or backend capabilities.
-
-Before implementation:
-- Reconcile the design with current UI source, API endpoints, configuration schema, and ROADMAP priorities.
-- Identify which parts are already implemented and should be retained.
-- Do not repair the old UI merely to preserve its layout; implement and validate the redesigned experience.
-- Do not invent backend behavior to make a visual control appear functional.
-- Keep implementation, automated testing, browser acceptance, and live hardware acceptance as separate activities.
-- Obtain separate user authorization before starting work outside the approved redesign or a dedicated validation session.
-
----
-
-**Temporary design reference:** `docs/WEBUI_DESIGN_TEMP.md`  
-**Related active plan:** `docs/ROADMAP.md`, Priority 1 (WebUI acceptance) and Priority 6 (Tools/Plugins design).
-
-
 ### Slice 3 — Contextual Monitoring drawer
 
 **Source implemented, validation pending.**
@@ -352,6 +334,17 @@ No automated tests, browser tests, or visual acceptance have been run for this s
 No automated tests, browser tests, or visual acceptance have been run for this slice.
 
 
+### Slice 5 — History refinement
+
+**Source implemented, validation pending.**
+- Added client-side title search over the currently loaded conversation records.
+- Grouped conversations by recency: Today, Yesterday, Previous 7 days, Earlier this month, Earlier this year, and older years.
+- Added incremental loading in 50-record pages using the existing conversation list endpoint's limit/offset parameters.
+- Existing rename, delete, reopen, and New Chat actions remain in place.
+- Archive is not exposed because the current conversation API does not provide an archive operation. Search is explicitly scoped to loaded records, and the Load older action retrieves additional pages.
+
+No automated tests, browser tests, or visual acceptance have been run for this slice.
+
 ### Slice 6 — Design audit corrections and scope separation
 
 **Source implemented, validation pending.**
@@ -363,13 +356,19 @@ No automated tests, browser tests, or visual acceptance have been run for this s
 
 No automated tests, browser tests, or visual acceptance have been run for this slice.
 
-### Slice 5 — History refinement
+## 15. Implementation discipline
 
-**Source implemented, validation pending.**
-- Added client-side title search over the currently loaded conversation records.
-- Grouped conversations by recency: Today, Yesterday, Previous 7 days, Earlier this month, Earlier this year, and older years.
-- Added incremental loading in 50-record pages using the existing conversation list endpoint's limit/offset parameters.
-- Existing rename, delete, reopen, and New Chat actions remain in place.
-- Archive is not exposed because the current conversation API does not provide an archive operation. Search is explicitly scoped to loaded records, and the Load older action retrieves additional pages.
+This document records the agreed design direction. Implementation of the redesign was explicitly authorized by the user on 2026-12-09; this document does not authorize unrelated product or backend capabilities.
 
-No automated tests, browser tests, or visual acceptance have been run for this slice.
+Before implementation:
+- Reconcile the design with current UI source, API endpoints, configuration schema, and ROADMAP priorities.
+- Identify which parts are already implemented and should be retained.
+- Do not repair the old UI merely to preserve its layout; implement and validate the redesigned experience.
+- Do not invent backend behavior to make a visual control appear functional.
+- Keep implementation, automated testing, browser acceptance, and live hardware acceptance as separate activities.
+- Obtain separate user authorization before starting work outside the approved redesign or a dedicated validation session.
+
+---
+
+**Temporary design reference:** `docs/WEBUI_DESIGN_TEMP.md`  
+**Related active plan:** `docs/ROADMAP.md`, Priority 1 (WebUI acceptance) and Priority 6 (Tools/Plugins design).
