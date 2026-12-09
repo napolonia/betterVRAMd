@@ -841,14 +841,18 @@ class VRAMdManager:
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
+        prepare_request: Callable[[InferenceRequest], None] | None = None,
     ) -> InferenceRequest | None:
-        """Execute one request; optionally deliver typed generation deltas."""
+        """Execute one request; optionally prepare it and deliver generation deltas."""
+
         if on_token is not None and not callable(on_token):
             raise TypeError("on_token must be callable.")
         if on_event is not None and not callable(on_event):
             raise TypeError("on_event must be callable.")
         if on_request_started is not None and not callable(on_request_started):
             raise TypeError("on_request_started must be callable.")
+        if prepare_request is not None and not callable(prepare_request):
+            raise TypeError("prepare_request must be callable.")
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
@@ -897,6 +901,8 @@ class VRAMdManager:
                     on_event(channel, token)
 
             try:
+                if prepare_request is not None:
+                    prepare_request(request)
                 model_info = self.model_registry.get(request.model_name)
                 cached_capabilities = getattr(model_info, "chat_capabilities", None)
                 if request.thinking is not None and (
