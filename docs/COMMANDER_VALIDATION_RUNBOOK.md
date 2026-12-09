@@ -849,6 +849,8 @@ Open the reported local WebUI address in the browser.
 
 **Stop:** close the browser and shut down the manager using the application's normal exit path. Confirm no managed worker/API process remains before the next session. Do not force-kill.
 
+**Current-WebUI baseline note:** this session also records behavior of the existing interface before the planned WebUI redesign. Any defects or limitations below must remain visible as redesign acceptance criteria and be retested against the redesigned interface; do not spend this acceptance session trying to patch the current UI.
+
 ### Session 29 — Library document and PDF acceptance
 
 **Objective:** verify real PDF extraction and browser attachment snapshots, separately from the broader WebUI session.
@@ -1456,3 +1458,18 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Non-TTY/output: piped `version\nexit\n`, `version --no-color`, `TERM=dumb ... version`, and JSON parsing of `model list --json` all succeeded. Output was `0.1.0` for the version checks and `valid JSON` for the parser check.
 - Cleanup: process inspection after exit showed no remaining betterVRAMd process. No inference or GPU allocation was performed.
 - Result: **PASS for Session 27 CLI/TTY acceptance, fully closed**. Basic interactive dispatch, Tab completion, Up-arrow history, private history-file permissions, both command-specific help forms, executable-prefix shorthand (`vramd version` → `0.1.0` and prompt restored), Ctrl-C recovery, non-TTY output and clean shutdown are evidenced. No Session 27 checks remain outstanding.
+
+
+### Session 28 — WebUI initial browser pass (partial; redesign baseline)
+
+- Date: 2026-12-09.
+- Startup: user launched the API separately with `.venv/bin/python -m vramd.api --debug`. It reported **API listening on 127.0.0.1:8765** and the browser's `GET /` returned **HTTP 200**. The user also started `.venv/bin/python -m vramd shell --debug`; the management shell reached the `vramd>` prompt. No startup errors were reported.
+- Browser connection: WebUI opened, connected to the API and ran without reported errors.
+- Estimate-only interaction: user entered `model load qwen --estimate`, selected the Qwen3.5 multimodal model from the ambiguity prompt, and received a feasible no-allocation estimate. The estimate selected **19/33 GPU layers**, context 2048, estimated **1507 MiB RAM / 3099 MiB VRAM**, with 3162.42 MiB available VRAM reported. The llama.cpp measurement included the mmproj. The output explicitly stated that model tensor weights were not allocated. This was an estimate only, **not a model load, inference, or live measured-admission pass**.
+- Conversation lifecycle: clicking New Chat twice appeared to instantiate only one new chat / refresh the main page rather than create two distinct conversation records. This is recorded as a current-WebUI defect/limitation; distinct conversation creation and history persistence are **NOT PASSING / NOT VALIDATED**.
+- Composer and attachments: unsubmitted prompt text and selected image attachment/preview did not survive a browser refresh. The user suspects this is related to the conversation creation behavior, but causation has not been established. Draft and attachment restoration are recorded as **NOT PASSING in the current UI** pending investigation/redesign.
+- Layout/accessibility: retain these checks as part of the planned WebUI redesign acceptance. No detailed individual keyboard, focus, dialog, label or narrow-viewport results were supplied in this pass; do not mark those subchecks passed.
+- Monitoring: user reported that the monitoring checks appeared to behave correctly. Record as **provisional PASS by user observation**; no detailed CLI-versus-panel values or polling transcript were supplied.
+- Cleanup: final `pgrep -af 'vramd|llama-server'` produced no matching process output. `git status --short --branch` showed only the pre-existing `M config/default.toml`; it was preserved.
+- Scope/remaining: no inference or actual model load was performed. Streaming, cancellation, retry, SSE `[DONE]`, pending-branch behavior, Library attachments, telemetry-unavailable behavior, and detailed accessibility checks remain **NOT RUN / DEFERRED**. Session 28 is **PARTIAL**, not accepted.
+- Design follow-up: preserve the conversation creation/history, draft persistence, attachment persistence, responsive layout and accessibility checks as explicit acceptance criteria for the WebUI redesign. Repeat them against the redesigned UI rather than treating current-UI failures as acceptable.
