@@ -1456,16 +1456,24 @@
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
       actions.appendChild(actionButton("Inspect", "inspect", name));
       actions.appendChild(actionButton("Estimate", "estimate", name));
-      const loadLabel = state === "cleanup_required"
-        ? "Recover"
-        : state === "sleeping"
-          ? "Wake model"
-          : active && state === "running"
-            ? "Loaded"
-            : (awakeModel ? "Switch to this" : "Load model");
-      const loadButton = actionButton(loadLabel, "load", name, "primary");
-      loadButton.disabled = active && state === "running";
-      actions.appendChild(loadButton);
+      if (state === "cleanup_required") {
+        actions.appendChild(actionButton("Recover", "load", name, "primary"));
+      } else if (state === "sleeping") {
+        actions.appendChild(actionButton("Awake", "load", name, "primary"));
+      } else if (state === "running" && model.worker_retained) {
+        if (model.gpu_layers === 0) {
+          actions.appendChild(actionButton("Unload", "unload", name, "primary"));
+        } else {
+          actions.appendChild(actionButton("Sleep", "sleep", name, "primary"));
+        }
+      } else {
+        actions.appendChild(actionButton(
+          awakeModel ? "Switch to this" : "Load model",
+          "load",
+          name,
+          "primary"
+        ));
+      }
 
       const loadAdvanced = document.createElement("details");
       loadAdvanced.className = "model-load-advanced";
@@ -4656,7 +4664,7 @@
       return;
     }
     if (modelActionInProgress) return;
-    const changesModelState = ["load", "unload", "remove", "projector"].includes(action);
+    const changesModelState = ["load", "sleep", "unload", "remove", "projector"].includes(action);
     if (changesModelState) modelStateChangeInProgress = true;
     modelActionInProgress = true;
     // Only disable model-row actions. Details-panel Close buttons are
@@ -4734,6 +4742,15 @@
           ? "Model " + name + " is loaded and ready. " + previousName
             + " was transitioned out of active use according to lifecycle policy."
           : "Model " + name + " is loaded and ready.";
+      } else if (action === "sleep") {
+        button.textContent = "Sleeping…";
+        const result = await api("/v1/models/sleep", {
+          method: "POST",
+          body: JSON.stringify({ name }),
+        });
+        successMessage = result.retained
+          ? "Model " + name + " is sleeping and remains loaded."
+          : "Model " + name + " could not remain asleep and was unloaded. Registration was preserved.";
       } else if (action === "unload") {
         if (!window.confirm("Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.")) return;
         button.textContent = "Unloading…";
