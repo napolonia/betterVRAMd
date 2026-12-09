@@ -1426,3 +1426,19 @@ Append a dated entry after each test block. Keep concise summaries here and deta
 - Read-only JSON CLI: `model list --json`, `resource budget --json`, `queue status --json`, `queue list --json`, and `cache status --json` all returned structured JSON output. Two registered models were listed; both were unloaded, no worker was running/tracked/retained, the queue was empty, and cache count was zero. Manager-backed commands started and stopped cleanly.
 - No model load or inference was performed. No production source, test, config, or build files were intentionally changed during this session.
 - Result: **PASS for Session 26 automated regression refresh**. This does not constitute real-browser, raw-TTY, runtime inference, measured-GPU-admission, or P5 allocator-level acceptance.
+
+
+### Session 27 — Interactive CLI/TTY acceptance
+
+- Date: 2026-12-09.
+- Branch / commit: `vmm-sleep-wake`; starting and ending HEAD `ef4277a81ce14046abdd363de11b8ee2a958e5b4`. `git pull --ff-only origin vmm-sleep-wake` reported already up to date.
+- Worktree/config: the pre-existing local modification `M config/default.toml` was present and preserved. The run did not change persistent configuration.
+- Environment: Python **3.14.4**; Node **v22.22.1**.
+- Read-only CLI: root help, shell help, model list and status completed successfully. Two registered models were shown; no active model, worker, retained model or queued request was reported.
+- Interactive shell: `help`, `version`, `status`, `model list`, and `resource budget` worked. Tab completion was exercised with model command/path prefixes and displayed command options and filesystem entries. The transcript does not conclusively establish that Up-arrow restored the previous command.
+- History security: state directory `~/.local/state/bettervramd` reported mode **0700**; the corrected history file `~/.local/state/bettervramd/shell_history` reported mode **0600**. The initial check used the wrong filename (`history`) and was corrected.
+- Help/shorthand coverage: global `-h` and `--help` displayed root help, but the transcript does not show the requested `-h COMMAND` / `--help COMMAND` forms. The `vramd` prefix shorthand was not conclusively demonstrated. Keep these checks open rather than treating global help as equivalent.
+- Interrupt handling: Ctrl-C during the interactive model-selection prompt returned `Interrupted` / status **130** and left the shell usable. This was an estimate-only model selection interaction; no model was loaded. The shell subsequently exited normally.
+- Non-TTY/output: piped `version\nexit\n`, `version --no-color`, `TERM=dumb ... version`, and JSON parsing of `model list --json` all succeeded. Output was `0.1.0` for the version checks and `valid JSON` for the parser check.
+- Cleanup: process inspection after exit showed no remaining betterVRAMd process. No inference or GPU allocation was performed.
+- Result: **PARTIAL PASS for Session 27**. Basic interactive dispatch, Tab completion, history-file permissions, Ctrl-C recovery, non-TTY output and clean shutdown are evidenced. Up-arrow history retrieval, command-specific help normalization and `vramd` prefix shorthand remain unverified. No product defect is established by the missing evidence.
