@@ -1015,6 +1015,12 @@ class BetterVRAMdAPI:
                 )
                 is_chat = path == "/v1/chat/completions"
                 image_directory_context = None
+
+                def cleanup_image_directory() -> None:
+                    nonlocal image_directory_context
+                    cleanup_image_directory()
+                        image_directory_context = None
+
                 if is_chat:
                     # Keep staged image files alive until the queued worker has
                     # finished using them. The request may wait in the scheduler
@@ -1166,8 +1172,7 @@ class BetterVRAMdAPI:
                         status="cancelled",
                         error="The client disconnected before inference started.",
                     )
-                    if image_directory_context is not None:
-                        image_directory_context.cleanup()
+                    cleanup_image_directory()
                     return
 
                 def emit_token(token: str) -> None:
@@ -1229,6 +1234,10 @@ class BetterVRAMdAPI:
                         )
                     else:
                         result = owner.manager.run(**run_options)
+                    # Inference has fully consumed its image paths. Remove staged
+                    # uploads before sending the terminal SSE events so clients
+                    # cannot observe a completed response while files remain.
+                    cleanup_image_directory()
                     if not queued_execution:
                         owner._finish_persistent_conversation_turn(
                             conversation_turn, status="completed", result=result
