@@ -90,6 +90,24 @@
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== selected;
     });
+    byId("topbar-monitor").addEventListener("click", () => {
+      if (byId("monitoring-drawer").hidden) openMonitoringDrawer();
+      else closeMonitoringDrawer();
+    });
+    byId("monitoring-close").addEventListener("click", () => closeMonitoringDrawer());
+    byId("monitoring-backdrop").addEventListener("click", () => closeMonitoringDrawer());
+    byId("monitoring-drawer-refresh").addEventListener("click", () => refresh(false, true));
+    byId("monitoring-open-requests").addEventListener("click", () => {
+      closeMonitoringDrawer({ restoreFocus: false });
+      activateView("monitoring", true, "monitoring-requests");
+      refresh(false, true);
+      window.requestAnimationFrame(() => byId("monitoring-requests")?.scrollIntoView({behavior: "smooth", block: "start"}));
+    });
+    byId("monitoring-drawer-full").addEventListener("click", () => {
+      closeMonitoringDrawer({ restoreFocus: false });
+      activateView("monitoring");
+      refresh(false, true);
+    });
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
       const active = button.dataset.viewTarget === selected && buttonAnchor === activeViewAnchor;
@@ -1258,7 +1276,63 @@
     renderRequests(visible, "queue-drawer-list", "queue-drawer-count");
   }
 
+  function openMonitoringDrawer() {
+    closeQueueDrawer({ restoreFocus: false });
+    byId("monitoring-drawer").hidden = false;
+    byId("monitoring-backdrop").hidden = false;
+    byId("topbar-monitor").setAttribute("aria-expanded", "true");
+    byId("monitoring-close").focus();
+    renderMonitoringDrawer();
+    refresh(false, true);
+  }
+
+  function closeMonitoringDrawer({ restoreFocus = true } = {}) {
+    byId("monitoring-drawer").hidden = true;
+    byId("monitoring-backdrop").hidden = true;
+    byId("topbar-monitor").setAttribute("aria-expanded", "false");
+    if (restoreFocus) byId("topbar-monitor").focus();
+  }
+
+  function renderMonitoringDrawer() {
+    const status = latestStatus || {};
+    const resources = latestResources || {};
+    const queue = latestQueue || {};
+    const system = resources.system || {};
+    const gpu = resources.gpu || {};
+    const fmt = (value) => Number.isFinite(Number(value)) ? mb(value) : "—";
+    const pct = (used, total) => Number(total) > 0 && Number.isFinite(Number(used))
+      ? (100 * Number(used) / Number(total)).toFixed(1) + "% used" : "Unavailable";
+    byId("drawer-ram-value").textContent = system.total_ram_mb > 0
+      ? fmt(system.used_ram_mb) + " / " + fmt(system.total_ram_mb) : "Unavailable";
+    byId("drawer-ram-detail").textContent = pct(system.used_ram_mb, system.total_ram_mb);
+    byId("drawer-vram-value").textContent = gpu.total_vram_mb > 0
+      ? fmt(gpu.used_vram_mb) + " / " + fmt(gpu.total_vram_mb) : "Unavailable";
+    byId("drawer-vram-detail").textContent = pct(gpu.used_vram_mb, gpu.total_vram_mb)
+      + (gpu.device_name ? " · " + gpu.device_name : "");
+    byId("drawer-running-count").textContent = number(queue.running);
+    byId("drawer-queued-count").textContent = number(queue.queued);
+    const workers = status.workers && typeof status.workers === "object" ? Object.values(status.workers) : [];
+    const retained = number(status.retained_models ?? workers.length);
+    const awake = workers.filter((worker) => worker.running && !worker.sleeping).length;
+    const sleeping = workers.filter((worker) => worker.running && worker.sleeping).length;
+    byId("drawer-worker-state").textContent = status.worker_tracked && !status.worker_running
+      ? "Cleanup required" : status.worker_running
+        ? String(status.model_state || "Worker running").replaceAll("_", " ")
+        : retained ? "Workers retained" : "No active workers";
+    byId("drawer-worker-detail").textContent = retained + " retained · " + awake + " awake · " + sleeping + " sleeping"
+      + (workers.some((worker) => worker.quarantined) ? " · quarantined worker present" : "");
+    byId("drawer-active-model").textContent = "Active model: " + (status.active_model || "None");
+    const rows = Array.isArray(requestRows) ? requestRows : [];
+    const active = rows.filter((request) => ["queued", "running"].includes(request.status)).length;
+    byId("drawer-request-summary").textContent = active
+      ? active + " active request" + (active === 1 ? "" : "s") + " · " + rows.length + " loaded"
+      : rows.length ? "No active requests · " + rows.length + " recent" : "No request activity.";
+    byId("monitoring-drawer-updated").textContent = resourcesUpdatedAt
+      ? "Updated " + new Date(resourcesUpdatedAt).toLocaleTimeString() : "Waiting for telemetry…";
+  }
+
   function openQueueDrawer() {
+    closeMonitoringDrawer({ restoreFocus: false });
     const drawer = byId("queue-drawer");
     drawer.hidden = false;
     byId("queue-backdrop").hidden = false;
@@ -1999,6 +2073,7 @@
         renderQueueDrawer(requestRows, latestQueue);
       }
       if (queue !== null) renderQueue(latestQueue);
+      renderMonitoringDrawer();
       if (latestQueue !== null) {
         byId("queue-count").textContent = number(latestQueue.queued);
         byId("queue-detail").textContent =
@@ -3713,9 +3788,9 @@
   byId("queue-close").addEventListener("click", () => closeQueueDrawer());
   byId("queue-backdrop").addEventListener("click", () => closeQueueDrawer());
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !byId("queue-drawer").hidden) {
-      closeQueueDrawer();
-    }
+    if (event.key !== "Escape") return;
+    if (!byId("monitoring-drawer").hidden) closeMonitoringDrawer();
+    else if (!byId("queue-drawer").hidden) closeQueueDrawer();
   });
 
   byId("chat-model").addEventListener("change", updateThinkingControl);
