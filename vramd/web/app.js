@@ -29,6 +29,8 @@
   let chatRequestInProgress = false;
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
+  let shutdownInProgress = false;
+  let applicationShutdown = false;
   let configDirty = false;
   let advancedConfigRendered = false;
   let configLocked = false;
@@ -2179,7 +2181,7 @@
   }
 
   async function refresh(forceConfig = false, announce = false) {
-    if (refreshInProgress || requestPageLoading) return;
+    if (applicationShutdown || shutdownInProgress || refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
     const refreshButton = byId("monitoring-refresh");
     const monitoringView = byId("view-monitoring");
@@ -2208,6 +2210,7 @@
         api("/v1/requests"),
         api("/v1/config"),
       ]);
+      if (applicationShutdown) return;
       const failures = [];
       let succeeded = 0;
       const values = results.map((result, index) => {
@@ -2230,6 +2233,8 @@
         latestResources = resources;
         resourcesUpdatedAt = Date.now();
         renderResources(latestResources, resourcesUpdatedAt);
+      } else if (succeeded === 0) {
+        markResourcesStale("API unavailable; reconnecting automatically.");
       } else {
         const resourceFailure = failures.find((failure) => failure.startsWith("RAM/VRAM telemetry: "));
         if (resourceFailure) markResourcesStale(resourceFailure);
@@ -2279,9 +2284,12 @@
 
       const freshness = byId("monitoring-refresh-status");
       if (freshness) {
-        if (failures.length) {
-          const message = (succeeded ? "Partially updated · stale: " : "Refresh unavailable · ")
-            + failures.join(" | ");
+        if (failures.length && succeeded === 0) {
+          const message = "API unavailable · showing last known data; retrying automatically.";
+          if (freshness.textContent !== message) freshness.textContent = message;
+          freshness.classList.add("request-error");
+        } else if (failures.length) {
+          const message = "Partially updated · stale: " + failures.join(" | ");
           if (freshness.textContent !== message) freshness.textContent = message;
           freshness.classList.add("request-error");
         } else if (announce || freshness.classList.contains("request-error")) {
@@ -2289,22 +2297,25 @@
           freshness.classList.remove("request-error");
         }
       }
-      if (failures.length && succeeded === 0) notice(failures.join(" | "));
-      else if (!failures.length) notice("");
+      if (failures.length && succeeded === 0) {
+        notice("betterVRAMd API unavailable. Check that it is running; reconnecting automatically.");
+      } else if (!failures.length) {
+        notice("");
+      }
     } catch (error) {
       setConnection(false, "API unavailable");
       const freshness = byId("monitoring-refresh-status");
       if (freshness) {
-        const message = "Refresh failed: " + formatError(error);
+        const message = "Refresh failed · showing last known data; retrying automatically.";
         if (freshness.textContent !== message) freshness.textContent = message;
         freshness.classList.add("request-error");
       }
-      notice(error);
+      notice("betterVRAMd API unavailable. Check that it is running; reconnecting automatically.");
     } finally {
       refreshInProgress = false;
       if (refreshButton) {
-        refreshButton.disabled = false;
-        refreshButton.textContent = "Refresh now";
+        refreshButton.disabled = applicationShutdown;
+        refreshButton.textContent = applicationShutdown ? "Application closed" : "Refresh now";
         refreshButton.removeAttribute("aria-busy");
       }
       if (monitoringView) monitoringView.removeAttribute("aria-busy");
@@ -3684,21 +3695,30 @@
   byId("refresh-button").addEventListener("click", () => refresh());
 
   byId("app-close").addEventListener("click", async () => {
+    if (shutdownInProgress || applicationShutdown) return;
     if (!window.confirm(
       "Close betterVRAMd? Active requests will be stopped and managed model resources will be released."
     )) return;
     const button = byId("app-close");
+    shutdownInProgress = true;
     button.disabled = true;
     button.textContent = "Closing…";
     byId("connection-label").textContent = "Shutting down";
     try {
       await api("/v1/app/shutdown", { method: "POST", body: JSON.stringify({}) });
+      applicationShutdown = true;
+      shutdownInProgress = false;
       document.title = "betterVRAMd · Closed";
       byId("app-state").textContent = "Stopped";
-      byId("connection-label").textContent = "Application closed";
+      setConnection(false, "Application closed");
       byId("app-close").textContent = "Application closed";
       byId("app-close").title = "betterVRAMd has stopped.";
+      byId("monitoring-refresh").disabled = true;
+      byId("monitoring-refresh-status").textContent = "Application stopped. Start betterVRAMd to reconnect.";
+      byId("monitoring-refresh-status").classList.remove("request-error");
+      notice("");
     } catch (error) {
+      shutdownInProgress = false;
       button.disabled = false;
       button.textContent = "⏻ Exit";
       byId("connection-label").textContent = "API unavailable";
@@ -4586,5 +4606,7 @@
 
   initializeNavigation();
   refresh();
-  window.setInterval(refresh, 5000);
+  window.setInterval(() => {
+    if (!applicationShutdown && !shutdownInProgress) refresh();
+  }, 5000);
 })();
