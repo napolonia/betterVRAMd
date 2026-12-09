@@ -1352,8 +1352,9 @@
     const queue = latestQueue || {};
     const system = resources.system || {};
     const gpu = resources.gpu || {};
-    const fmt = (value) => Number.isFinite(Number(value)) ? mb(value) : "—";
-    const pct = (used, total) => Number(total) > 0 && Number.isFinite(Number(used))
+    const hasMetric = (value) => value !== null && value !== undefined && Number.isFinite(Number(value));
+    const fmt = (value) => hasMetric(value) ? mb(value) : "—";
+    const pct = (used, total) => hasMetric(used) && hasMetric(total) && Number(total) > 0
       ? (100 * Number(used) / Number(total)).toFixed(1) + "% used" : "Unavailable";
     byId("drawer-ram-value").textContent = system.total_ram_mb > 0
       ? fmt(system.used_ram_mb) + " / " + fmt(system.total_ram_mb) : "Unavailable";
