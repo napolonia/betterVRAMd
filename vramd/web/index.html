@@ -89,7 +89,7 @@
           </button>
           <div class="sidebar-nav-submenu" id="models-submenu" hidden>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-load">Load</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-manage">Manage</button>
           </div>
         </section>
 
@@ -211,8 +211,8 @@
           <h3 id="monitoring-drawer-resources-title">CPU / GPU</h3>
           <div class="monitoring-drawer-grid">
             <article class="monitoring-cpu-card"><small>CPU utilization</small><strong>Unavailable</strong><span>Not exposed by the current telemetry API</span></article>
-            <article><small>System RAM</small><strong id="drawer-ram-value">—</strong><span id="drawer-ram-detail">Telemetry unavailable</span></article>
-            <article><small>GPU memory</small><strong id="drawer-vram-value">—</strong><span id="drawer-vram-detail">Telemetry unavailable</span></article>
+            <article class="monitoring-ram-card"><small>System RAM</small><strong id="drawer-ram-value">—</strong><span id="drawer-ram-detail">Telemetry unavailable</span></article>
+            <article class="monitoring-vram-card"><small>GPU memory</small><strong id="drawer-vram-value">—</strong><span id="drawer-vram-detail">Telemetry unavailable</span></article>
           </div>
         </section>
         <section class="monitoring-drawer-section" aria-labelledby="monitoring-drawer-scheduler-title">
@@ -359,17 +359,17 @@
         </table>
       </div>
       <p class="muted compact residency-note">GPU memory usage above is device-wide telemetry. Per-worker VRAM allocation is not currently reported reliably by the backend.</p>
-      <div id="model-details" class="model-details" hidden></div>
       </section>
       <section id="model-load-view" class="model-subview" hidden>
       <div class="model-load-intro">
-        <h3>Load a registered model</h3>
-        <p class="muted compact">Choose a registered model to load, wake, switch, or unload. Per-load options are available under Advanced for each model.</p>
+        <h3>Manage registered models</h3>
+        <p class="muted compact">Inspect model metadata, estimate resource requirements, set defaults and projector associations, or load, wake, switch, and unload a registered model. Per-load options are available under Advanced for each model.</p>
       </div>
+      <div id="model-details" class="model-details" hidden></div>
       <div id="model-load-feedback" class="model-details" role="status" aria-live="polite" hidden></div>
       <div id="model-load-table" class="table-wrap">
         <table>
-          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>LOAD / UNLOAD</th></tr></thead>
+          <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th>MODEL ACTIONS</th></tr></thead>
           <tbody id="models-load-body"><tr><td colspan="6" class="empty">Loading models…</td></tr></tbody>
         </table>
       </div>
