@@ -1428,7 +1428,12 @@
       } else {
         addText(workerCell, "span", "No worker", "muted");
       }
-      if (active) addText(workerCell, "small", "Active selection", "residency-detail");
+      if (active) addText(
+        workerCell,
+        "small",
+        state === "sleeping" ? "Selected · asleep" : "Active selection",
+        "residency-detail"
+      );
 
       const placementCell = row.insertCell();
       if (model.gpu_layers === 0) {
