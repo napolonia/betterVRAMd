@@ -1768,3 +1768,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - P5 allocator separation passed at compiled source-path and representative runtime level: the CUDA backend was compiled with `GGML_CUDA_NO_POOL_VMM`, the selector routes ordinary temporary allocations through `ggml_cuda_pool_leg`, model-weight VMM remained enabled, representative inference/SLEEP/WAKE ran on the linked server, and the three targeted VMM CTests passed **3/3**. No per-allocation runtime trace was available.
 - WebUI browser acceptance remains partial. The pre-redesign UI did not reliably create distinct conversations through New Chat/history, and unsubmitted draft text plus selected image attachment state were lost on refresh. Retest against the redesigned UI. Library/PDF browser acceptance remains deferred by user choice.
 - The user's local `config/default.toml` values (`max_vram_mb = 4000`, `automatic_budget = false`, `minimum_free_vram_mb = 0`, `api.enabled = true`) were preserved. The live runtime test ended with normal unload and process cleanup.
+
+
+## 2026-12-09 — WebUI redesign: first shell and History slice
+
+- Began implementation from `docs/WEBUI_DESIGN_TEMP.md` on `vmm-sleep-wake`.
+- Added a dedicated History workspace and moved the conversation list out of the persistent navigation sidebar.
+- Added a Chat navigation destination and made Chat the initial view on each fresh page load, rather than restoring the previously selected page from local storage.
+- Added a New Chat action within History while retaining the sidebar New Chat action.
+- Removed the long technical capability/limitations paragraph from the main Chat workspace.
+- Updated the browser shell files: `vramd/web/index.html`, `vramd/web/app.js`, and `vramd/web/style.css`.
+- Source changes are committed; no automated tests, browser acceptance, builds, model loads, or GPU operations were run. Browser acceptance is pending.
