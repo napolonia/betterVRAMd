@@ -265,18 +265,22 @@ These workflows must be retested against the redesigned UI. Do not treat the pre
 
 The latest ROADMAP.md records automated and CLI acceptance separately from browser acceptance. The WebUI redesign and browser retest belong to Priority 1. Keep browser/mock evidence distinct from live-model and hardware acceptance.
 
-## 13. Open design questions
+## 13. Resolved design decisions and remaining open questions
 
-These remain intentionally open and should be resolved before the relevant implementation:
+The following decisions were resolved while implementing the redesign:
 
-1. Should browser refresh restore the currently selected page, while a full application restart always opens Chat?
-2. What exact controls belong in Chat, Model, Tools, and Advanced sections, and which are global defaults versus conversation overrides?
-3. How should the full Monitoring page relate to the compact Monitor drawer?
-4. What are the exact Monitoring submenu contents and drill-down interactions?
-5. What plugin/integration types and lifecycle steps should the first supported Tools / Plugins workflow expose?
-6. What Library search scope and indexing behavior are needed for large collections?
-7. What History grouping, archive semantics, and large-list loading behavior should be used?
-8. Which Settings categories map to the existing configuration schema, including session Apply versus persistent Save/reset?
+1. **Startup and refresh:** Every fresh page load, including a browser refresh or application restart, opens Chat. In-session navigation remains available, but the previously selected workspace is not restored.
+2. **Chat configuration scope:** Global generation defaults are explicitly saved in browser-local storage and are used for new chats. Reopening an existing conversation restores the most recently saved turn's generation options; changing a control affects the next request and is saved with that turn. The drawer communicates these scopes. System instructions and separate conversation-context overrides are not exposed by the current chat API. Thinking preference remains a per-model browser preference. Runtime state belongs in Monitoring, not in generation defaults.
+3. **Monitoring relationship:** The top-bar drawer is a compact live overview. The full Monitoring destination is the detailed operational workspace for resources, worker lifecycle, scheduler, and request diagnostics.
+4. **Monitoring navigation:** CPU / GPU opens the resource area, Scheduler opens the queue, Workers opens runtime lifecycle, and Requests opens the request list. CPU utilization is shown as unavailable because the current telemetry API does not expose it; RAM and VRAM remain available independently.
+5. **History behavior:** Groups are Today, Yesterday, Previous 7 days, Earlier this month, Earlier this year, and individual older years. Title search covers loaded records; Load older remains available during a search so older pages can be brought into the search scope. Pages contain 50 records. Archive remains unavailable because the conversation API has no archive operation.
+6. **Settings organization:** The category sidebar reflects the current configuration surface: Resources & VRAM, Models & inference, Advanced configuration, and API & networking. The initial General, Appearance, Scheduler and workers, Storage and Library, and Safety categories were proposals, not mandatory separate categories; no unsupported categories or controls are fabricated.
+
+The following remain intentionally open and are deferred:
+
+1. Which plugin/integration types and lifecycle steps should the first supported Tools / Plugins workflow expose. This remains aligned with Priority 6 in ROADMAP.md and requires separate design approval.
+2. What Library search scope and indexing behavior are needed for large collections. This remains a future UI and API enhancement; automatic retrieval is not part of this redesign.
+3. The exact visual treatment of the conceptual layouts remains subject to browser review. The sketches were illustrative, not pixel-perfect production mockups.
 
 ## 14. Implementation progress
 
@@ -306,9 +310,9 @@ Files changed: `vramd/web/index.html`, `vramd/web/app.js`, `vramd/web/style.css`
 
 No tests, builds, or browser acceptance have been run for this slice. Continue with the contextual Monitoring drawer, Chat configuration drawer, and Settings modal.
 
-## 14. Implementation discipline
+## 15. Implementation discipline
 
-This document records the agreed design direction. It does not authorize implementation by itself.
+This document records the agreed design direction. Implementation of the redesign was explicitly authorized by the user on 2026-12-09; this document does not authorize unrelated product or backend capabilities.
 
 Before implementation:
 - Reconcile the design with current UI source, API endpoints, configuration schema, and ROADMAP priorities.
@@ -316,7 +320,7 @@ Before implementation:
 - Do not repair the old UI merely to preserve its layout; implement and validate the redesigned experience.
 - Do not invent backend behavior to make a visual control appear functional.
 - Keep implementation, automated testing, browser acceptance, and live hardware acceptance as separate activities.
-- Ask for user authorization before starting implementation or a dedicated validation session.
+- Obtain separate user authorization before starting work outside the approved redesign or a dedicated validation session.
 
 ---
 
@@ -347,6 +351,17 @@ No automated tests, browser tests, or visual acceptance have been run for this s
 
 No automated tests, browser tests, or visual acceptance have been run for this slice.
 
+
+### Slice 6 — Design audit corrections and scope separation
+
+**Source implemented, validation pending.**
+- Moved Monitoring, Settings, and Chat configuration event binding into one-time navigation initialization. Workspace navigation no longer re-registers those handlers on every view change.
+- Added keyboard focus trapping and focus restoration for the Settings modal, plus an active category indication.
+- Added explicit global chat generation defaults saved in this browser. New chats use those defaults; existing conversations restore their most recently saved turn settings; edits apply to the next request and do not silently alter global defaults.
+- Made History date grouping independent of daylight-saving-time day lengths and kept Load older available while a title search is active.
+- Made CPU utilization explicitly unavailable in both Monitoring surfaces rather than leaving the CPU / GPU area ambiguous.
+
+No automated tests, browser tests, or visual acceptance have been run for this slice.
 
 ### Slice 5 — History refinement
 
