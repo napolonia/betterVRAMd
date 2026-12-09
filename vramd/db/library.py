@@ -1,4 +1,4 @@
-"""Managed local document storage for the Library workspace.
+"""Managed local file storage for the Library workspace.
 
 The first Library stage stores bounded text, Markdown and PDF files as opaque
 documents. It deliberately does not extract, index, embed or send their content
@@ -106,7 +106,7 @@ class LibraryStore:
         extension = Path(filename).suffix.lower()
         allowed = SUPPORTED_LIBRARY_TYPES.get(extension)
         if allowed is None:
-            raise ValueError("Supported Library files are .txt, .md, .markdown and .pdf.")
+            raise ValueError("Supported Library files are TXT, Markdown, PDF, JPEG, PNG and WebP.")
         return filename, extension, allowed[0]
 
     @staticmethod
