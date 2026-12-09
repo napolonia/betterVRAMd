@@ -9,7 +9,7 @@ This file records the requirements clarified after the WebUI redesign. Keep it a
 ## 1. Queue-enabled chat submission
 
 **Priority:** First  
-**Status:** Required behaviour is clear; implementation path needs investigation.
+**Status:** Backend scheduler integration started; WebUI concurrency work remains.
 
 ### Problem
 
@@ -38,6 +38,25 @@ This defeats the purpose of the queue. Users must be able to submit another prom
 Trace the scheduler submission and worker lifecycle, the current chat completion API route, SSE/stream handling, request IDs, conversation persistence and cancellation path. Establish whether the existing scheduler can provide per-request streaming responses or whether the API needs a queue-aware streaming mechanism.
 
 Do not solve this by merely removing disabled states or deleting the client-side idle-queue check. That would expose concurrency and response-routing bugs without actually integrating chat with the queue.
+
+### Investigation findings and implementation progress
+
+The current architecture has two inference paths:
+
+- The API background queue worker calls `manager.execute_next()` and processes scheduler-owned requests.
+- The streamed `/v1/chat/completions` handler previously called `manager.run()` directly. That path submitted and synchronously claimed its own request, and rejected admission whenever the scheduler already had queued or running work.
+
+The queue worker therefore existed, but streamed WebUI chat was not using it.
+
+Backend work now in progress:
+
+- `VRAMDManager.execute_next()` exposes a request-start callback so the queue worker can associate streamed events with the request it claimed.
+- Streamed completions handled by an API instance with its queue worker enabled are submitted through `manager.submit_request()`; per-request token/reasoning events are relayed from the queue worker to the matching SSE connection.
+- Queued cancellation and disconnect handling are request-ID scoped. A queued persistent turn cancelled before execution is persisted as cancelled.
+- Assistant outcomes are inserted after their originating user prompt, preserving transcript order when several prompts from one conversation are queued before earlier responses finish.
+- A focused API regression test covers scheduler-backed SSE streaming and confirms the direct `manager.run()` path is not used for that execution mode. A database regression test covers response ordering.
+
+This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and queued non-streaming image turns before this issue can be accepted.
 
 ### Acceptance checks
 
