@@ -374,3 +374,13 @@ Before implementation:
 
 **Temporary design reference:** `docs/WEBUI_DESIGN_TEMP.md`  
 **Related active plan:** `docs/ROADMAP.md`, Priority 1 (WebUI acceptance) and Priority 6 (Tools/Plugins design).
+
+
+### Slice 7 — Chat workspace hierarchy and icon language
+
+**Source updated, browser acceptance pending.**
+- Reworked the Chat workspace into a conversation-first layout with a quieter transcript canvas, clearer empty state, and a single integrated composer surface.
+- Increased the visual hierarchy and legibility of the model picker and immediate chat controls while keeping attachment limits and capability notes available contextually rather than as permanent clutter.
+- Replaced the sidebar, top-bar action, chat configuration, attachment, send, History, and Monitoring refresh text glyphs with consistent inline SVG icons. This avoids font-dependent Unicode rendering and keeps icons crisp at different display scales.
+- Preserved existing element IDs, form semantics, API behavior, and the Queue / Monitoring drawer layout.
+- No browser visual or interaction acceptance has yet been performed. The screenshot must be reviewed at desktop and narrow viewport widths before treating this slice as accepted.
