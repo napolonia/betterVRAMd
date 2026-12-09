@@ -37,6 +37,9 @@
   let discoveryDirectoryDirty = false;
   let discoveryInProgress = false;
   let discoveryInitialScanDone = false;
+  let directoryBrowserCurrentPath = "";
+  let directoryBrowserReturnFocus = null;
+  let directoryBrowserLoading = false;
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
@@ -2043,6 +2046,73 @@
       }
       row.appendChild(button);
     }
+  }
+
+  async function loadModelDirectoryBrowser(directory = "") {
+    if (directoryBrowserLoading) return;
+    directoryBrowserLoading = true;
+    const status = byId("model-directory-browser-status");
+    const list = byId("model-directory-browser-list");
+    const up = byId("model-directory-browser-up");
+    const use = byId("model-directory-browser-use");
+    status.textContent = "Loading folders…";
+    list.replaceChildren();
+    up.disabled = true;
+    use.disabled = true;
+    try {
+      const suffix = directory ? "?directory=" + encodeURIComponent(directory) : "";
+      const result = await api("/v1/models/directories" + suffix);
+      const data = result.data || {};
+      directoryBrowserCurrentPath = String(data.current || "");
+      byId("model-directory-browser-current").textContent = directoryBrowserCurrentPath;
+      up.disabled = !data.parent || data.parent === data.current;
+      use.disabled = !directoryBrowserCurrentPath;
+      const directories = Array.isArray(data.directories) ? data.directories : [];
+      if (!directories.length) {
+        addText(list, "p", "No subfolders in this directory.", "muted compact directory-browser-empty");
+      } else {
+        for (const directoryEntry of directories) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "directory-browser-entry";
+          button.dataset.directoryPath = directoryEntry.path;
+          const icon = addText(button, "span", "▸", "directory-browser-entry-icon");
+          icon.setAttribute("aria-hidden", "true");
+          addText(button, "span", directoryEntry.name, "directory-browser-entry-name");
+          list.appendChild(button);
+        }
+      }
+      status.textContent = directories.length
+        ? directories.length + " folder" + (directories.length === 1 ? "" : "s") + " · Select a folder to open it."
+        : "This folder has no subfolders. You can still use it.";
+      up.dataset.parentPath = data.parent || "";
+    } catch (error) {
+      directoryBrowserCurrentPath = "";
+      byId("model-directory-browser-current").textContent = directory || "Configured model directory";
+      up.disabled = true;
+      status.textContent = formatError(error);
+      addText(list, "p", "Try another folder path or close the browser.", "muted compact directory-browser-empty");
+    } finally {
+      directoryBrowserLoading = false;
+    }
+  }
+
+  async function openModelDirectoryBrowser() {
+    directoryBrowserReturnFocus = document.activeElement;
+    const modal = byId("model-directory-browser");
+    modal.hidden = false;
+    const startingPath = byId("model-discovery-directory").value.trim()
+      || latestConfig?.model_directory || "";
+    await loadModelDirectoryBrowser(startingPath);
+    byId("model-directory-browser-close").focus();
+  }
+
+  function closeModelDirectoryBrowser() {
+    byId("model-directory-browser").hidden = true;
+    const returnTarget = directoryBrowserReturnFocus;
+    directoryBrowserReturnFocus = null;
+    if (returnTarget?.isConnected && typeof returnTarget.focus === "function") returnTarget.focus();
+    else byId("model-directory-browse").focus();
   }
 
   async function scanModelDirectory(directory = "") {
@@ -4075,6 +4145,29 @@
     }
   });
 
+  byId("model-directory-browse").addEventListener("click", () => {
+    void openModelDirectoryBrowser();
+  });
+  byId("model-directory-browser-close").addEventListener("click", closeModelDirectoryBrowser);
+  byId("model-directory-browser-cancel").addEventListener("click", closeModelDirectoryBrowser);
+  byId("model-directory-browser").addEventListener("click", (event) => {
+    if (event.target === byId("model-directory-browser")) closeModelDirectoryBrowser();
+  });
+  byId("model-directory-browser-up").addEventListener("click", () => {
+    const parent = byId("model-directory-browser-up").dataset.parentPath;
+    if (parent && parent !== directoryBrowserCurrentPath) void loadModelDirectoryBrowser(parent);
+  });
+  byId("model-directory-browser-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-directory-path]");
+    if (button && !directoryBrowserLoading) void loadModelDirectoryBrowser(button.dataset.directoryPath);
+  });
+  byId("model-directory-browser-use").addEventListener("click", () => {
+    if (!directoryBrowserCurrentPath) return;
+    byId("model-discovery-directory").value = directoryBrowserCurrentPath;
+    discoveryDirectoryDirty = true;
+    closeModelDirectoryBrowser();
+  });
+
   byId("model-discovery-directory").addEventListener("input", () => {
     discoveryDirectoryDirty = true;
   });
@@ -4314,6 +4407,29 @@
   byId("queue-close").addEventListener("click", () => closeQueueDrawer());
   byId("queue-backdrop").addEventListener("click", () => closeQueueDrawer());
   document.addEventListener("keydown", (event) => {
+    const directoryBrowserOpen = !byId("model-directory-browser").hidden;
+    if (directoryBrowserOpen && event.key === "Tab") {
+      const dialog = byId("model-directory-browser").querySelector(".model-directory-browser-dialog");
+      const focusable = [...dialog.querySelectorAll(
+        "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])"
+      )].filter((element) => !element.hidden && element.getClientRects().length > 0);
+      if (focusable.length) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
+    if (directoryBrowserOpen && event.key === "Escape") {
+      closeModelDirectoryBrowser();
+      return;
+    }
     const settingsOpen = !byId("view-settings").hidden;
     if (settingsOpen && event.key === "Tab") {
       const dialog = byId("view-settings").querySelector(".settings-modal-dialog");
