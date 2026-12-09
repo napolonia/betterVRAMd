@@ -591,3 +591,10 @@ Removal continues through the existing model unregister action, including its co
 The Find Models path field now has a **Browse…** action. It opens a folder picker backed by an authenticated, read-only API endpoint. The picker starts at the configured or currently entered model directory, navigates one directory level at a time, supports moving to the parent folder, and applies the selected folder to the path field. The user still explicitly chooses **Scan directory** to discover GGUF files; browsing does not scan, register, or load models.
 
 The backend returns only immediate child directories (not file listings), skips symlinked child directories, and does not modify filesystem contents. No tests, builds, or browser checks were run; the user will validate locally.
+
+
+### Slice 15 — Preserve per-model Advanced load controls across refresh
+
+Manage model rows are now constructed directly in the visible Manage table instead of being cloned from a detached staging row. This avoids browser form-control clone semantics replacing live user-entered values with default values during the five-second auto-refresh. The existing per-model state snapshot/restore remains in place, keyed by the explicit model name stored on the row. Registry removal remains available only in the discovery list; Manage keeps its operational actions and Advanced controls.
+
+No tests, builds, or browser checks were run; the user will validate locally.
