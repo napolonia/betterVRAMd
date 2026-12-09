@@ -89,7 +89,7 @@
           </button>
           <div class="sidebar-nav-submenu" id="models-submenu" hidden>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-load-actions">Load</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-operations">Model Operations</button>
           </div>
         </section>
 
@@ -310,13 +310,18 @@
 
     <section id="view-models" class="view-panel" data-view-panel="models" hidden>
     <section class="panel models-panel">
-      <div class="section-heading">
-        <div><p class="eyebrow">MODEL REGISTRY</p><h2>Models</h2></div>
-        <div class="actions">
+      <div class="section-heading models-page-heading">
+        <div><p id="models-page-eyebrow" class="eyebrow">MODEL OPERATIONS</p><h2 id="models-page-title">Model Operations</h2></div>
+        <div class="models-heading-actions">
           <button id="recover-worker" class="button danger" type="button" hidden>Recover retained worker</button>
-          <button id="refresh-button" class="button secondary" type="button">Refresh</button>
+          <button id="refresh-button" class="button secondary models-refresh-button" type="button" title="Refresh model and worker state">Refresh models</button>
         </div>
       </div>
+      <div id="model-operation-feedback" class="model-operation-feedback" role="status" aria-live="polite" hidden>
+        <span id="model-operation-feedback-text"></span>
+        <button id="model-operation-feedback-dismiss" class="button quiet compact-button" type="button">Dismiss</button>
+      </div>
+      <section id="model-operations" class="model-subview">
       <section id="model-load-workflow" class="model-discovery panel-subsection">
         <div class="section-heading">
           <div><h3>Find models</h3><p class="muted compact">Scan the configured model directory or enter another directory. Scanning never loads or registers a model.</p></div>
@@ -338,6 +343,10 @@
           <button class="button primary" type="submit">Register model</button>
         </form>
       </details>
+      <p class="muted compact model-operations-guidance">To load, switch, inspect, or unload a registered model, open the Model Registry.</p>
+      <button class="button secondary compact-button" type="button" data-view-target="models" data-view-anchor="model-registry">Open Model Registry</button>
+      </section>
+      <section id="model-registry-view" class="model-subview" hidden>
       <div id="model-registry" class="table-wrap">
         <table>
           <thead><tr><th>MODEL</th><th>RESIDENCY</th><th>WORKER</th><th>PLACEMENT</th><th>DEFAULT</th><th id="model-load-actions">ACTIONS</th></tr></thead>
@@ -346,6 +355,7 @@
       </div>
       <p class="muted compact residency-note">GPU memory usage above is device-wide telemetry. Per-worker VRAM allocation is not currently reported reliably by the backend.</p>
       <div id="model-details" class="model-details" hidden></div>
+      </section>
     </section>
     </section>
 
