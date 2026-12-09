@@ -1166,6 +1166,8 @@ class BetterVRAMdAPI:
                         status="cancelled",
                         error="The client disconnected before inference started.",
                     )
+                    if image_directory_context is not None:
+                        image_directory_context.cleanup()
                     return
 
                 def emit_token(token: str) -> None:
