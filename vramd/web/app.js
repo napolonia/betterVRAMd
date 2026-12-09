@@ -1100,14 +1100,14 @@
   }
 
   function renderModels(models, status = {}) {
-    // Registry membership/actions are shown in the discovery list; this detached tbody
-    // is only used to construct the shared model row before cloning it for Manage.
-    const body = document.createElement("tbody");
+    // Registry membership/actions are shown in the discovery list. Build each
+    // operational row directly in Manage so live form-control values are never
+    // lost through cloneNode() during the five-second background refresh.
     const loadBody = byId("models-load-body");
     const picker = byId("chat-model");
     const advancedState = new Map();
     loadBody.querySelectorAll("tr").forEach((row) => {
-      const name = row.cells[0]?.querySelector("span")?.textContent;
+      const name = row.dataset.modelName || row.cells[0]?.querySelector("span")?.textContent;
       const details = row.querySelector(".model-load-advanced");
       if (!name || !details) return;
       advancedState.set(name, {
@@ -1144,7 +1144,8 @@
     for (const model of models) {
       const name = model.name || "Unnamed model";
       picker.add(new Option(name, name));
-      const row = body.insertRow();
+      const row = loadBody.insertRow();
+      row.dataset.modelName = name;
       const nameCell = row.insertCell();
       addText(nameCell, "span", name);
       addText(nameCell, "small", model.path || model.filename || "", "muted");
@@ -1309,23 +1310,14 @@
         ? "Unload the worker and release model mappings before changing this association."
         : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
-      actions.appendChild(actionButton("Remove", "remove", name, "danger"));
       // Keep the disclosure after every lifecycle button, at the end of the row.
       actions.appendChild(loadAdvanced);
 
-      // Registry is strictly for adding/removing available models. Manage
-      // receives the full operational action set, including Advanced last.
-      const manageRow = row.cloneNode(true);
-      const registryActions = row.querySelector(".actions");
-      registryActions.querySelectorAll('button:not([data-action="remove"])')
-        .forEach((control) => control.remove());
-      const manageActions = manageRow.querySelector(".actions");
-      manageActions.querySelectorAll('button[data-action="remove"]')
-        .forEach((control) => control.remove());
+      // This row is already the live Manage row. Do not clone it: cloneNode()
+      // can copy default form values instead of the user's current control values.
       if (modelActionInProgress) {
-        for (const control of [...registryActions.querySelectorAll("button"), ...manageActions.querySelectorAll("button")]) control.disabled = true;
+        for (const control of row.querySelectorAll("button")) control.disabled = true;
       }
-      loadBody.appendChild(manageRow);
     }
     if (models.some((item) => item.name === previous)) picker.value = previous;
     updateThinkingControl(models);
