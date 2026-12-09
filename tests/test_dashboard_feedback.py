@@ -360,7 +360,7 @@ def test_dashboard_inspect_and_estimate_replace_stale_results_with_progress():
     assert "ESTIMATING RESOURCES" in app
     assert "panel.replaceChildren();" in app
     assert "chat-progress model-action-progress" in app
-    action_start = app.index('if (action === "inspect" || action === "estimate") {', app.index('byId("models-load-body").addEventListener("click"'))
+    action_start = app.index('if (action === "inspect" || action === "estimate") {', app.index('byId("view-models").addEventListener("click"'))
     progress_call = app.index("renderModelActionProgress(name, action);", action_start)
     request_call = app.index('await api("/v1/models/" + encodeURIComponent(name) + "/inspect")', action_start)
     assert progress_call < request_call
@@ -998,7 +998,7 @@ def test_chat_and_model_lifecycle_actions_are_serialized():
     assert "if (modelStateChangeInProgress)" in chat_submit
     assert "Wait for the current model state change to finish before sending" in chat_submit
 
-    model_start = app.index('byId("models-load-body").addEventListener("click"')
+    model_start = app.index('byId("view-models").addEventListener("click"')
     model_end = app.index('\n  byId("model-details").addEventListener', model_start)
     model_actions = app[model_start:model_end]
     assert "if (branchCreationInProgress)" in model_actions
