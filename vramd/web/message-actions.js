@@ -46,13 +46,13 @@
       .join("\n");
   }
 
-  function createCopyButton(getText, callbacks = {}) {
+  function createCopyButton(getText, callbacks = {}, label = "Copy message") {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "chat-copy-button";
     button.textContent = "⧉";
-    button.title = "Copy message";
-    button.setAttribute("aria-label", "Copy message");
+    button.title = label;
+    button.setAttribute("aria-label", label);
 
     button.refresh = () => {
       const text = getText();
