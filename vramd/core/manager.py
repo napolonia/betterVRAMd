@@ -892,11 +892,15 @@ class VRAMdManager:
             if self._inference_transition:
                 return None
             active_model = self._active_inference_model
+            max_running = self.config.worker_max_parallel_requests
+            capacity_getter = getattr(self.lifecycle, "get_parallel_capacity", None)
+            if active_model is not None and callable(capacity_getter):
+                max_running = capacity_getter(active_model)
             with self._submission_lock:
                 request = self.scheduler.next_request(
                     request_id=request_id,
                     active_model=active_model,
-                    max_running=self.config.worker_max_parallel_requests,
+                    max_running=max_running,
                 )
             if request is None:
                 return None
