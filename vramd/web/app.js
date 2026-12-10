@@ -1268,6 +1268,7 @@
     unloadButton.title = queueBusy
       ? "Wait for queued and running requests to finish before unloading."
       : "Unload the active model while preserving its registration.";
+    updateChatRequestActivity();
   }
 
   function setResourceTelemetryState(kind, state, detail) {
@@ -6132,10 +6133,8 @@
         chatSubmissionOwnerId = null;
         setChatComposerLocked(false);
       }
-      if (request) {
-        activeChatRequests.delete(request.localId);
-        updateChatRequestActivity();
-      }
+      if (request) activeChatRequests.delete(request.localId);
+      updateChatRequestActivity();
       if (!request?.admitted && ownsSubmission) {
         byId("send-button").querySelector(".send-button-label").textContent = "Send";
       }
