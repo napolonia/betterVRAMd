@@ -101,6 +101,7 @@ def test_conversation_create_list_read_rename_and_delete(conversation_api):
     conversation_id = created["data"]["id"]
     assert created["data"]["title"] == "Project notes"
     assert created["data"]["pinned"] is False
+    original_updated_at = created["data"]["updated_at"]
 
     status, listing = call(base, "/v1/conversations")
     assert status == 200
@@ -113,6 +114,7 @@ def test_conversation_create_list_read_rename_and_delete(conversation_api):
     )
     assert status == 200
     assert renamed["data"]["title"] == "Updated notes"
+    assert renamed["data"]["updated_at"] == original_updated_at
 
     status, detail = call(base, f"/v1/conversations/{conversation_id}")
     assert status == 200
