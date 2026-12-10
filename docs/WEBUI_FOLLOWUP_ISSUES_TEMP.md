@@ -323,8 +323,8 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [ ] Verify concurrent private-IPC route handlers safely use llama.cpp's task queue and slot scheduler under streaming load.
 - [ ] Verify cancellation arriving just before dispatch, simultaneous cancellations, client disconnects, and shutdown while requests are active against the rebuilt worker.
 - [ ] Verify manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it. The deterministic same-model parallel-preparation/final-cleanup regression test passed locally (1/1). The parallel generation-failure regression test passed locally (1/1), confirming that worker abort is deferred until its sibling request drains. The parallel-cancellation regression test also passed locally (1/1), confirming that cancellation does not abort or sleep the shared worker while its sibling continues, and that sleep occurs after the sibling drains.
-- [ ] Verify the memory estimator and admission path account for the configured number of parallel contexts/slots under realistic memory pressure.
-- [ ] Verify fairness when the global queue interleaves requests for several models.
+- [ ] Verify the memory estimator and admission path account for the configured number of parallel contexts/slots under realistic memory pressure. Added a model-free estimator regression test for per-slot context padding and per-slot recurrent-state memory; local execution is pending. This validates estimator arithmetic, not live VRAM admission under pressure.
+- [ ] Verify fairness when the global queue interleaves requests for several models. Added a scheduler regression test that checks same-model priority ordering while preserving fair model turns; local execution is pending.
 
 ### Acceptance checklist
 
