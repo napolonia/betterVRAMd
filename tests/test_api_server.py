@@ -1490,6 +1490,11 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "cancelChatRequest(request)" in script
         assert "request.controller.abort()" in script
         assert "insertAssistantAfterUser" in script
+        assert "attachActiveChatRequests(conversationId)" in script
+        assert "clientMessageId: saved.client_message_id || null" in script
+        assert "userNode.after(request.assistantNodes.node)" in script
+        assert "setChatRequestComposerReady(request)" in script
+        assert "request.status === \"running\"" in script
         assert "context_client_message_ids" in script
         assert "Browser streaming chat uses the synchronous inference path" not in script
         assert 'actionButton("Retry", "retry", String(request.request_id)' in script
