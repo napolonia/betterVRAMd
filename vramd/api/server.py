@@ -1976,8 +1976,12 @@ class BetterVRAMdAPI:
                         )
                     queue.update({
                         "worker_enabled": owner._worker_enabled,
-                        "worker_running": any(
-                            worker.is_alive() for worker in owner._worker_threads
+                        "worker_running": (
+                            any(worker.is_alive() for worker in owner._worker_threads)
+                            or bool(
+                                owner._worker_thread
+                                and owner._worker_thread.is_alive()
+                            )
                         ),
                         "worker_error": worker_error,
                         "worker_error_code": worker_error_code,
