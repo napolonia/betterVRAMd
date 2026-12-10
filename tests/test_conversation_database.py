@@ -78,6 +78,10 @@ def test_assistant_generation_metadata_round_trips_and_is_validated(tmp_path: Pa
         "completion_tokens": 64,
         "tokens_per_second": 5.12,
     }
+    user = database.append_message(
+        conversation["id"], "user", "Prompt", client_message_id="generation-metrics-turn"
+    )
+    database.link_message_to_request(conversation["id"], user["id"], 812)
     assistant = database.append_assistant_response(
         conversation["id"],
         "A completed response",
@@ -86,7 +90,7 @@ def test_assistant_generation_metadata_round_trips_and_is_validated(tmp_path: Pa
     )
 
     restored = ConversationDatabase(database_file).get_conversation(conversation["id"])
-    saved = restored["messages"][0]
+    saved = restored["messages"][1]
     assert saved["id"] == assistant["id"]
     assert saved["request_id"] == "812"
     assert saved["generation_metadata"] == metadata
