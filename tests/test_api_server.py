@@ -2832,3 +2832,39 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
         ("user", "Current prompt"),
     )
     assert 52 not in api._queued_conversation_contexts
+
+
+
+def test_conversation_pin_patch_is_durable_and_validates(api_server, tmp_path):
+    manager, api, base = api_server
+    database_file = tmp_path / "conversations.sqlite3"
+    manager.conversation_database = ConversationDatabase(database_file)
+    conversation = manager.conversation_database.create_conversation("Pin me")
+
+    status, pinned = request_json(
+        base + "/v1/conversations/" + conversation["id"],
+        method="PATCH",
+        payload={"pinned": True},
+    )
+    assert status == 200
+    assert pinned["data"]["pinned"] is True
+
+    status, listing = request_json(base + "/v1/conversations")
+    assert status == 200
+    assert listing["data"][0]["id"] == conversation["id"]
+    assert listing["data"][0]["pinned"] is True
+
+    status, unpinned = request_json(
+        base + "/v1/conversations/" + conversation["id"],
+        method="PATCH",
+        payload={"pinned": False},
+    )
+    assert status == 200
+    assert unpinned["data"]["pinned"] is False
+
+    status, invalid = request_json(
+        base + "/v1/conversations/" + conversation["id"],
+        method="PATCH",
+        payload={"pinned": "yes"},
+    )
+    assert status == 400
