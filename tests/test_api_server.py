@@ -1488,7 +1488,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert '"Your message"' in script and '"Assistant response"' in script
         assert "activeChatRequests" in script
         assert "cancelChatRequest(request)" in script
-        assert "request.controller.abort()" in script
+        assert "abortChatRequest(request)" in script
         assert "insertAssistantAfterUser" in script
         assert "attachActiveChatRequests(conversationId)" in script
         assert "clientMessageId: saved.client_message_id || null" in script
