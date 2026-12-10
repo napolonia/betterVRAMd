@@ -197,10 +197,11 @@ def test_title_update_persists(tmp_path: Path):
 def test_pinned_state_persists_and_does_not_change_conversation_recency(tmp_path: Path):
     database_file = tmp_path / "conversations.sqlite3"
     database = ConversationDatabase(database_file)
-    recent = database.create_conversation("Recent")
     pinned = database.create_conversation("Pinned")
     database.append_message(pinned["id"], "user", "Keep this message")
     original_updated_at = database.get_conversation(pinned["id"])["updated_at"]
+    time.sleep(0.002)
+    recent = database.create_conversation("Recent")
 
     updated = database.set_pinned(pinned["id"], True)
     restored_database = ConversationDatabase(database_file)
