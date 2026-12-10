@@ -261,6 +261,58 @@ def test_context_padding_and_parallel_slot_partition_are_accounted_for():
     assert parallel.effective_context_size == 4608
 
 
+
+def test_parallel_slots_account_for_per_slot_padding_and_recurrent_state():
+    metadata = {
+        "architecture": "qwen35",
+        "tensor_bytes": 6100,
+        "metadata": {
+            "qwen35.block_count": 4,
+            "qwen35.embedding_length": 128,
+            "qwen35.attention.head_count": 4,
+            "qwen35.attention.head_count_kv": 2,
+            "qwen35.attention.key_length": 32,
+            "qwen35.attention.value_length": 32,
+            "qwen35.attention.recurrent_layers": [
+                True, False, True, False,
+            ],
+            "qwen35.ssm.conv_kernel": 4,
+            "qwen35.ssm.inner_size": 128,
+            "qwen35.ssm.state_size": 16,
+            "qwen35.ssm.group_count": 2,
+        },
+        "tensors": [
+            {"name": f"blk.{index}.weight", "size_bytes": 1000}
+            for index in range(4)
+        ] + [
+            {"name": "output.weight", "size_bytes": 500},
+            {"name": "output_norm.weight", "size_bytes": 100},
+            {"name": "token_embd.weight", "size_bytes": 500},
+        ],
+    }
+
+    single = ModelMemoryEstimator(
+        context_size=4097,
+        parallel_requests=1,
+    ).estimate(metadata, make_budget(), gpu_layers=0)
+    parallel = ModelMemoryEstimator(
+        context_size=4097,
+        parallel_requests=3,
+    ).estimate(metadata, make_budget(), gpu_layers=0)
+
+    # llama.cpp rounds each sequence slot to 256 tokens. Three slots therefore
+    # reserve 3 * 1536 tokens, versus 4352 tokens for one slot.
+    assert single.effective_context_size == 4352
+    assert parallel.effective_context_size == 4608
+    assert parallel.estimated_kv_ram_mb > single.estimated_kv_ram_mb
+
+    # Recurrent state is allocated per slot, independent of context padding.
+    assert parallel.estimated_recurrent_ram_mb == round(
+        single.estimated_recurrent_ram_mb * 3,
+        2,
+    )
+    assert parallel.parallel_requests == 3
+
 def test_mla_kv_layout_fails_closed():
     metadata = make_metadata()
     metadata["metadata"]["test.attention.kv_lora_rank"] = 128
