@@ -186,7 +186,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - Unpinned conversations remain in **Recent chats**. Pin/unpin controls appear beside Delete on sidebar rows, with accessible labels, titles, pressed state, and keyboard focus visibility.
 - Added database tests for persistence, ordering, unchanged message content/recency, invalid values, missing conversations, and schema migration.
 - Added API tests for pin/unpin persistence and invalid input, plus a static sidebar accessibility/grouping regression test.
-- Automated and browser validation remain pending.
+- Focused automated database/API validation passed (187 tests). The user confirmed the pin/unpin feature works in the browser; refresh persistence, keyboard interaction, and delete-isolation checks have not been separately reported.
 
 ### Acceptance checklist
 
@@ -202,9 +202,9 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 - [x] Pin a chat from its hover control. It moves from Recent to Current without changing its conversation ID or contents.
 - [x] Unpin it. It returns to Recent.
-- [x] Pinned state survives refresh.
-- [x] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
-- [x] Deleting a chat continues to behave exactly as before.
+- [ ] Pinned state survives refresh.
+- [ ] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
+- [ ] Deleting a chat continues to behave exactly as before.
 
 ## 4. Per-chat queue activity indicators
 
