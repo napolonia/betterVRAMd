@@ -182,7 +182,14 @@ test("History preview message rendering is read-only and isolated from the activ
   const sendHandler = app.slice(sendStart, sendEnd);
   assert.match(sendHandler, /loadSavedConversation\(conversationId\)/);
   assert.match(sendHandler, /activeConversationId === conversationId/);
-  assert.match(sendHandler, /closeHistoryPreview\(\{restoreFocus: false\}\)/);
+  assert.match(sendHandler, /closeHistoryPreview\(\{restoreFocus: false, restoreScroll: false\}\)/);
+  const closeStart = app.indexOf("function closeHistoryPreview(");
+  const closeEnd = app.indexOf("\n  async function openHistoryPreview", closeStart);
+  const closeHandler = app.slice(closeStart, closeEnd);
+  assert.match(closeHandler, /historyPreviewLoadSequence \+= 1/);
+  assert.match(closeHandler, /renderConversationHistory\(\)/);
+  assert.match(closeHandler, /window\.requestAnimationFrame\(\(\) => window\.scrollTo\(0, scrollY\)\)/);
+  assert.doesNotMatch(closeHandler, /historySearchQuery\s*=|byId\("history-search"\)\.value\s*=/);
 });
 
 test("History preview has accessible close, status, message, and explicit send controls", () => {
