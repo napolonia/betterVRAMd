@@ -311,7 +311,7 @@ class ConversationDatabase:
             "version", "elapsed_seconds", "completion_tokens", "tokens_per_second"
         }:
             raise ValueError("Generation metadata contains unsupported or missing fields.")
-        if metadata.get("version") != 1 or isinstance(metadata.get("version"), bool):
+        if isinstance(metadata.get("version"), bool) or not isinstance(metadata.get("version"), int) or metadata.get("version") != 1:
             raise ValueError("Generation metadata version must be 1.")
         normalized: dict[str, Any] = {"version": 1}
         elapsed = metadata.get("elapsed_seconds")
