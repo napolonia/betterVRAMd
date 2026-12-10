@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats are implemented and browser-validated; the exact Lucide `Pin` SVG artwork and green active-state treatment are in place, with the latest focused API test run passing 156 tests. The next active item is per-chat queue activity indicators; configured same-model parallel inference capacity follows it.
+**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; real-model browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats are implemented and browser-validated. Per-chat queue activity indicators are implemented and focused automated tests pass (160 Python API tests and 31 Node tests); real scheduler-backed browser acceptance remains pending until a real model can be loaded. The built-in demo chat model is API-only and does not exercise scheduler lifecycle or queue indicators. The next active item is investigation of configured same-model parallel inference capacity.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -209,8 +209,8 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 ## 4. Per-chat queue activity indicators
 
-**Priority:** Next active item, after pinned chats  
-**Status:** Initial implementation committed; automated and browser validation pending.
+**Priority:** After pinned chats  
+**Status:** Implementation committed; focused automated validation passes; real-model browser acceptance pending.
 
 ### Problem
 
@@ -264,9 +264,11 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - [x] State updates on admission, start, completion, failure, and cancellation through the 2-second authoritative snapshot poll.
 - [x] Initial state is restored after page load/refresh from the durable pending-turn association and scheduler snapshot.
 - [x] Indicators are accessible and respect reduced-motion preferences.
-- [ ] Automated tests cover multiple requests, multiple conversations, and lifecycle transitions. (Added; local execution pending.)
+- [x] Automated tests cover multiple requests, multiple conversations, and lifecycle transitions. Local validation: `.venv/bin/python -m pytest tests/test_api_server.py -q` passed **160/160**; `node --test tests/test_chat_context.js tests/test_streaming.js` passed **31/31**; `node --check vramd/web/app.js` completed cleanly.
 
-**Manual browser acceptance**
+**Manual browser acceptance (pending real-model validation)**
+
+The API-only demo model bypasses the scheduler and does not exercise real queued/working lifecycle transitions. Its composer-clearing timing is not representative of the scheduler-backed path. The following checks require a real model and remain pending.
 
 - [ ] Submit a request and verify its chat shows the queued indicator before execution starts.
 - [ ] Verify the indicator changes to working when inference begins.
@@ -284,9 +286,12 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 
 - `InferenceScheduler.next_request()` explicitly refuses to claim another request whenever any request is already in `RUNNING` state. This enforces one running request globally, not merely one awake model.
 - The API queue worker is a single consumer and calls `manager.execute_next()` serially.
-- The model worker configuration already includes `worker_max_parallel_requests`, and model admission estimates accept a `parallel_requests` value. However, the current scheduler/queue-worker execution path does not use that capacity to run multiple requests concurrently.
+- `VRAMDManager.execute_next()` holds the manager-wide `_operation_lock` across preparation, generation, and cleanup, so concurrent calls cannot currently progress in parallel even if the scheduler began claiming multiple requests.
+- The manager tracks only one active cancellation request/callback, which is incompatible with independently cancelling multiple concurrent generations.
+- `WorkerPool.execution()` is a pool-wide serialization gate. The configuration also constrains `max_workers` to exactly one; this is distinct from llama.cpp's per-server `--parallel` slot count.
+- The model worker configuration already includes `worker_max_parallel_requests`, and model admission estimates accept a `parallel_requests` value. The worker launch command passes this value to llama.cpp as `--parallel`, and the estimator has a parallel-request input for context/KV sizing. However, the current scheduler/queue-worker execution path does not use that capacity to run multiple requests concurrently.
 - `threads` configures worker CPU threading; it is not itself a count of simultaneous inference requests.
-- `VRAMDManager.execute_next()` switches/prepares the requested model before inference. The current serial scheduler avoids concurrent model switches by allowing only one running request.
+- `VRAMDManager.execute_next()` switches/prepares the requested model before inference and currently requests model sleep during each request's cleanup. The current serial scheduler avoids concurrent model switches by allowing only one running request and makes that per-request sleep safe.
 
 ### Intended behaviour to investigate and implement
 
@@ -302,9 +307,17 @@ Retain the **one-model-awake** constraint while allowing concurrent requests aga
 - Validate actual llama.cpp/worker slot behaviour instead of assuming that setting `worker_max_parallel_requests` automatically provides safe concurrency.
 - Keep CPU `threads` and parallel request slots as distinct settings with clearly documented meanings.
 
+### Investigation findings: additional concurrency boundaries
+
+The Python worker IPC client is explicitly single-flight: one lock owns the request/response stream, and it tracks only one active request ID/command. The C++ private IPC dispatcher is also single-threaded and calls each HTTP route handler inline, waiting for its full response (including streamed completion) before reading the next IPC command. Its cancellation channel stores one atomic cancellation request ID. Therefore, although the llama.cpp server is launched with `--parallel` and its internal task/slot scheduler supports multiple slots, the current private IPC bridge serializes requests before those slots can be used concurrently.
+
+The C++ server's normal task queue and slot scheduler are already designed around multiple in-flight tasks, so the backend may provide the execution capability. That is not yet sufficient evidence that the custom private IPC route, streaming response framing, cancellation, and lifecycle transitions support concurrent use. The IPC transport would need request multiplexing: concurrent dispatch, response-frame serialization, per-request correlation, and independently addressable cancellation, with explicit shutdown/error semantics.
+
+The manager also sleeps the model in each request's cleanup. Under concurrency, one request finishing must not sleep or unload the shared model while another request is still generating. Model cleanup therefore needs to become an active-model/request-count transition, not a per-request action. Model switching must wait for every request using the current model to leave generation and cleanup safely.
+
 ### Investigation required before implementation
 
-Trace the worker process protocol and backend's parallel slot support, `worker_max_parallel_requests` configuration, model memory estimator/admission calculations, scheduler locking, request cancellation/cleanup, and model-switch lifecycle. Determine whether one worker can safely serve multiple simultaneous requests and what additional memory/context costs each parallel slot introduces. Design concurrency around the one-awake-model invariant rather than simply removing the scheduler's single-running-request guard or starting multiple queue workers.
+Trace the worker process protocol and backend's parallel slot support, `worker_max_parallel_requests` configuration, model memory estimator/admission calculations, scheduler locking, request cancellation/cleanup, and model-switch lifecycle. Determine whether one worker can safely serve multiple simultaneous requests and what additional memory/context costs each parallel slot introduces. Design concurrency around the one-awake-model invariant rather than simply removing the scheduler's single-running-request guard or starting multiple queue workers. The investigation has confirmed several required changes across the scheduler, manager, Python IPC client, C++ IPC dispatcher/cancellation channel, and lifecycle cleanup. No concurrency implementation has started.
 
 ### Acceptance checklist
 
