@@ -1051,6 +1051,15 @@
     return null;
   }
 
+  function selectPreferredNewChatModel(status = latestStatus) {
+    const preferred = window.betterVRAMdModelSelection?.preferredNewChatModel(status);
+    if (typeof preferred !== "string" || !preferred) return;
+    const picker = byId("chat-model");
+    if (Array.from(picker.options).some((option) => option.value === preferred)) {
+      picker.value = preferred;
+    }
+  }
+
   function renderStatus(status) {
     const managerError = byId("manager-error");
     if (status.last_error) {
@@ -1693,7 +1702,11 @@
         for (const control of row.querySelectorAll("button")) control.disabled = true;
       }
     }
-    if (models.some((item) => item.name === previous) || previous === "bettervramd-demo") picker.value = previous;
+    if (models.some((item) => item.name === previous) || previous === "bettervramd-demo") {
+      picker.value = previous;
+    } else {
+      selectPreferredNewChatModel(status);
+    }
     updateThinkingControl(models);
   }
 
@@ -5638,6 +5651,11 @@
     chatDraftRestoreEpoch += 1;
     byId("chat-input").readOnly = false;
     applyGlobalChatGenerationDefaults();
+    // A new conversation should target the worker that is already resident,
+    // including a retained worker that is currently sleeping. Do not carry
+    // over a model selection from the conversation we just left.
+    selectPreferredNewChatModel();
+    updateThinkingControl();
     chatOmittedMessageCount = 0;
     pendingImages = [];
     pendingLibraryDocs = [];
