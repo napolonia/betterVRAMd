@@ -95,6 +95,8 @@ def _manager_for_parallel_test():
     manager._active_inference_model = None
     manager._active_inference_count = 0
     manager._inference_transition = False
+    manager._synchronous_execution = False
+    manager._synchronous_request_id = None
     manager._active_model_abort_reason = None
     manager.scheduler = InferenceScheduler(config)
     manager.lifecycle = lifecycle
