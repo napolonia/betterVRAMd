@@ -23,7 +23,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
         tables = {
             row[0]
             for row in connection.execute(
@@ -65,6 +65,71 @@ def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
         "reasoning": "A short greeting.",
     }
     assert restored["messages"][1]["request_id"] == "42"
+    assert restored["messages"][1]["generation_metadata"] is None
+
+
+def test_assistant_generation_metadata_round_trips_and_is_validated(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation("Generation metrics")
+    metadata = {
+        "version": 1,
+        "elapsed_seconds": 12.5,
+        "completion_tokens": 64,
+        "tokens_per_second": 5.12,
+    }
+    assistant = database.append_assistant_response(
+        conversation["id"],
+        "A completed response",
+        request_id=812,
+        generation_metadata=metadata,
+    )
+
+    restored = ConversationDatabase(database_file).get_conversation(conversation["id"])
+    saved = restored["messages"][0]
+    assert saved["id"] == assistant["id"]
+    assert saved["request_id"] == "812"
+    assert saved["generation_metadata"] == metadata
+
+
+@pytest.mark.parametrize("metadata", [
+    {"version": 2, "elapsed_seconds": 1.0, "completion_tokens": 2, "tokens_per_second": 2.0},
+    {"version": 1, "elapsed_seconds": -1.0, "completion_tokens": 2, "tokens_per_second": 2.0},
+    {"version": 1, "elapsed_seconds": 1.0, "completion_tokens": True, "tokens_per_second": 2.0},
+    {"version": 1, "elapsed_seconds": 1.0, "completion_tokens": 2, "tokens_per_second": float("nan")},
+    {"version": 1, "elapsed_seconds": None, "completion_tokens": None, "tokens_per_second": None},
+    {"version": 1, "elapsed_seconds": 1.0, "completion_tokens": 2, "tokens_per_second": 2.0, "extra": 1},
+])
+def test_generation_metadata_rejects_invalid_shapes(tmp_path: Path, metadata):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    with pytest.raises((TypeError, ValueError)):
+        database.append_message(
+            conversation["id"], "assistant", "Answer",
+            generation_metadata=metadata,
+        )
+
+
+def test_generation_metadata_is_only_allowed_on_completed_assistant_messages(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    metadata = {
+        "version": 1,
+        "elapsed_seconds": 1.0,
+        "completion_tokens": 2,
+        "tokens_per_second": 2.0,
+    }
+    with pytest.raises(ValueError, match="assistant messages"):
+        database.append_message(
+            conversation["id"], "user", "Prompt",
+            generation_metadata=metadata,
+        )
+    with pytest.raises(ValueError, match="completed assistant"):
+        database.append_message(
+            conversation["id"], "assistant",
+            {"status": "failed", "error": "failed", "partial_text": ""},
+            generation_metadata=metadata,
+        )
 
 
 def test_renaming_conversation_does_not_change_recency(tmp_path: Path, monkeypatch):
@@ -236,6 +301,41 @@ def test_assistant_outcomes_remain_distinct_across_scheduler_restarts(
     ]
 
 
+def test_branch_copies_assistant_generation_metadata_and_request_id(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    source = database.create_conversation("Source")
+    first_user = database.append_message(
+        source["id"], "user", "First prompt", client_message_id="first",
+    )
+    database.link_message_to_request(source["id"], first_user["id"], 51)
+    metadata = {
+        "version": 1,
+        "elapsed_seconds": 3.25,
+        "completion_tokens": 17,
+        "tokens_per_second": 5.23,
+    }
+    assistant = database.append_assistant_response(
+        source["id"], "First answer", request_id=51,
+        generation_metadata=metadata,
+    )
+    second_user = database.append_message(
+        source["id"], "user", "Regenerate this", client_message_id="second",
+    )
+
+    branch = database.create_conversation_branch(
+        source["id"],
+        second_user["id"],
+        operation="regenerate",
+        operation_id="metadata-branch-001",
+        include_target_message=False,
+    )
+
+    cloned = branch["messages"][1]
+    assert cloned["id"] != assistant["id"]
+    assert cloned["request_id"] == "51"
+    assert cloned["generation_metadata"] == metadata
+
+
 def test_retry_assistant_outcome_is_appended_after_previous_attempt(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation("Retry ordering")
@@ -356,6 +456,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
     with sqlite3.connect(database_file) as connection:
         connection.execute("DROP TABLE message_requests")
         connection.execute("ALTER TABLE conversations DROP COLUMN pinned")
+        connection.execute("ALTER TABLE messages DROP COLUMN generation_metadata_json")
         connection.execute("PRAGMA user_version = 4")
 
     migrated = ConversationDatabase(database_file)
@@ -363,8 +464,9 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
 
     assert restored["pinned"] is False
     assert migrated.get_message_by_request(17)["id"] == user["id"]
+    assert restored["messages"][0]["generation_metadata"] is None
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
 
 
 def test_set_pinned_rejects_invalid_values_and_missing_conversations(tmp_path: Path):
