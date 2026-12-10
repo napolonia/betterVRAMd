@@ -56,7 +56,7 @@ def test_schema_v2_database_migrates_without_losing_conversations(tmp_path):
     restored = database.get_conversation("legacy-conversation")
 
     with sqlite3.connect(path) as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == ConversationDatabase.SCHEMA_VERSION
         columns = {
             row[1] for row in migrated.execute("PRAGMA table_info(messages)")
         }
