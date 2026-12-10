@@ -102,6 +102,34 @@ def test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation():
 
 
 
+
+def test_scheduler_preserves_priority_within_each_fair_model_turn():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(worker_max_parallel_requests=2)
+    )
+    alpha_urgent = scheduler.submit("alpha", "urgent", priority=10)
+    alpha_normal = scheduler.submit("alpha", "normal", priority=1)
+    beta_urgent = scheduler.submit("beta", "beta urgent", priority=9)
+    beta_normal = scheduler.submit("beta", "beta normal", priority=2)
+
+    first = scheduler.next_request(max_running=2)
+    assert first.request_id == alpha_urgent.request_id
+
+    # A higher-priority request for another model must not displace alpha
+    # while its initial same-model batch is being filled.
+    second = scheduler.next_request(active_model="alpha", max_running=2)
+    assert second.request_id == alpha_normal.request_id
+
+    scheduler.complete(first.request_id)
+    scheduler.complete(second.request_id)
+
+    # Once alpha drains, beta receives its fair turn and retains its own
+    # priority ordering.
+    third = scheduler.next_request(max_running=2)
+    assert third.request_id == beta_urgent.request_id
+    fourth = scheduler.next_request(active_model="beta", max_running=2)
+    assert fourth.request_id == beta_normal.request_id
+
 def test_scheduler_round_robins_three_waiting_models():
     scheduler = InferenceScheduler(VRAMdConfig(worker_max_parallel_requests=1))
     requests = {
