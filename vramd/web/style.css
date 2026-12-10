@@ -1141,15 +1141,19 @@ footer { max-width: 1160px; margin: 0 auto; }
 .sidebar-nav-group-toggle[aria-expanded="false"] + .sidebar-nav-submenu,
 .sidebar-nav-submenu[hidden] { display: none !important; }
 .sidebar-recent-group { margin: 1px 0 8px; }
-.sidebar-recent-toggle,
 .sidebar-recent-heading {
   display: flex;
   align-items: center;
-  min-height: 31px;
-  padding: 5px 12px 5px 42px;
-  color: #8999ad;
-  font-size: 10px;
-  letter-spacing: .035em;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 14px 10px 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #b6c1cf;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 650;
+  text-align: left;
 }
 .sidebar-recent-label { flex: 1; }
 .sidebar-recent-count {
