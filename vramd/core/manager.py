@@ -915,6 +915,7 @@ class VRAMdManager:
         if prepare_request is not None and not callable(prepare_request):
             raise TypeError("prepare_request must be callable.")
 
+        release_idle_model = False
         with self._inference_condition:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("VRAMDManager must be running to execute inference.")
@@ -941,12 +942,48 @@ class VRAMdManager:
                     active_model=active_model,
                     max_running=max_running,
                 )
-            if request is None:
+                if (
+                    request is None
+                    and active_model is not None
+                    and self._active_inference_count == 0
+                    and getattr(
+                        self.config,
+                        "scheduler_model_selection_policy",
+                        "drain_active",
+                    ) == "drain_active"
+                    and not self.scheduler.has_queued_for_model(active_model)
+                ):
+                    # Queued work may have been cancelled after the previous
+                    # request retained this model. Release it once the queue
+                    # is truly empty, rather than pinning an idle worker.
+                    self._inference_transition = True
+                    release_idle_model = True
+            if request is None and not release_idle_model:
                 return None
-            if self._active_inference_model is None:
-                self._active_inference_model = request.model_name
-                self._active_model_abort_reason = None
-            self._active_inference_count += 1
+            if request is not None:
+                if self._active_inference_model is None:
+                    self._active_inference_model = request.model_name
+                    self._active_model_abort_reason = None
+                self._active_inference_count += 1
+
+        if release_idle_model:
+            try:
+                with self._operation_lock:
+                    if (
+                        self.lifecycle.active_model == active_model
+                        and self.lifecycle.backend is not None
+                    ):
+                        self.lifecycle.sleep_model(active_model)
+            finally:
+                with self._inference_condition:
+                    if (
+                        self._active_inference_count == 0
+                        and self._active_inference_model == active_model
+                    ):
+                        self._active_inference_model = None
+                    self._inference_transition = False
+                    self._inference_condition.notify_all()
+            return None
 
         if on_request_started is not None:
             try:
