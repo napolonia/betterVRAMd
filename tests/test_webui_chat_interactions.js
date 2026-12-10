@@ -192,6 +192,7 @@ test("History preview has accessible close, status, message, and explicit send c
   assert.match(html, /id="history-preview-messages"[^>]*aria-label="Preview messages"/);
   assert.match(html, /id="history-preview-send"[^>]*>Send a message<\/button>/);
   assert.match(app, /event\.key === "Escape"[\s\S]*?closeHistoryPreview\(\)/);
+  assert.match(app, /window\.requestAnimationFrame\(\(\) => window\.scrollTo\(0, scrollY\)\)/);
   assert.match(css, /\.history-workspace\.has-preview[\s\S]*?grid-template-columns: minmax\(0, 1\.05fr\) minmax\(320px, \.95fr\)/);
   assert.match(css, /@media \(max-width: 980px\)[\s\S]*?\.history-workspace\.has-preview \{ grid-template-columns: minmax\(0, 1fr\); \}/);
 });
