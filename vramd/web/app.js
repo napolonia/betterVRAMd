@@ -3784,11 +3784,24 @@
     pin.title = pinned ? "Unpin conversation" : "Pin conversation";
     pin.setAttribute("aria-pressed", String(pinned));
 
-    const rename = addText(row, "button", "Rename", "sidebar-recent-rename");
+    const rename = addText(row, "button", "", "sidebar-recent-rename");
     rename.type = "button";
     rename.dataset.renameConversation = conversation.id;
     rename.setAttribute("aria-label", "Rename " + (conversation.title || "conversation"));
     rename.title = "Rename conversation";
+    const renameIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    renameIcon.setAttribute("viewBox", "0 0 24 24");
+    renameIcon.setAttribute("aria-hidden", "true");
+    renameIcon.classList.add("ui-icon");
+    const renamePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    renamePath.setAttribute("d", "m16 4 4 4M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2 4 20z");
+    renamePath.setAttribute("fill", "none");
+    renamePath.setAttribute("stroke", "currentColor");
+    renamePath.setAttribute("stroke-width", "1.8");
+    renamePath.setAttribute("stroke-linecap", "round");
+    renamePath.setAttribute("stroke-linejoin", "round");
+    renameIcon.appendChild(renamePath);
+    rename.appendChild(renameIcon);
 
     const remove = addText(row, "button", "", "sidebar-recent-delete");
     remove.type = "button";
