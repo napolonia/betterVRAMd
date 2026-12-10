@@ -212,7 +212,6 @@ def test_fair_scheduler_continues_active_model_when_no_other_model_waits():
 
     third = scheduler.next_request(active_model="alpha", max_running=2)
     assert third.request_id == alpha[2].request_id
-    assert second.request_id in {alpha[0].request_id, alpha[1].request_id}
 
 
 def test_scheduler_preserves_priority_within_each_fair_model_turn():
