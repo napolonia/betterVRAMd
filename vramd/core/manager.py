@@ -284,6 +284,14 @@ class VRAMdManager:
     def stop(self) -> None:
         """Stop components and release cached model mappings."""
 
+        # Close admission before waiting for in-flight generations to drain.
+        with self._submission_lock:
+            if self.state != ManagerState.STOPPED:
+                self.state = ManagerState.STOPPING
+        with self._inference_condition:
+            while self._active_inference_count or self._inference_transition:
+                self._inference_condition.wait()
+
         with self._operation_lock:
             if self.state == ManagerState.STOPPED:
                 try:
@@ -513,7 +521,7 @@ class VRAMdManager:
             if callable(progress_callback):
                 progress_callback(stage, message)
 
-        with self._operation_lock:
+        with self._exclusive_inference_operation():
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("Model loading requires a running manager.")
 
@@ -571,7 +579,7 @@ class VRAMdManager:
     def sleep_model(self, name: str) -> bool:
         """Put one retained model to sleep without unregistering it."""
 
-        with self._operation_lock:
+        with self._exclusive_inference_operation():
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("Model sleeping requires a running manager.")
             model_name = self._resolve_model(name)
@@ -580,7 +588,7 @@ class VRAMdManager:
     def unload_model(self, name: str | None = None) -> str | None:
         """Release one model's resources while preserving its registration."""
 
-        with self._operation_lock:
+        with self._exclusive_inference_operation():
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "Model unloading requires a running manager."
@@ -590,7 +598,7 @@ class VRAMdManager:
     def unload_all_models(self) -> None:
         """Release every worker and RAM mapping without unregistering models."""
 
-        with self._operation_lock:
+        with self._exclusive_inference_operation():
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "Model unloading requires a running manager."
@@ -1242,7 +1250,7 @@ class VRAMdManager:
 
     def set_model_projector(self, name: str, path: str | None):
         """Update a model's projector association through lifecycle safety checks."""
-        with self._operation_lock:
+        with self._exclusive_inference_operation():
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "Changing a projector association requires a running manager."
@@ -1354,7 +1362,7 @@ class VRAMdManager:
     def unregister_model(self, name: str) -> None:
         """Unregister a model and release associated resources safely."""
 
-        with self._operation_lock:
+        with self._exclusive_inference_operation():
             self.lifecycle.unregister_model(name)
 
     # Queue operations.
@@ -1506,7 +1514,7 @@ class VRAMdManager:
 
     def clear_cache(self) -> None:
         """Clear cached model mappings safely."""
-        with self._operation_lock:
+        with self._exclusive_inference_operation():
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "Cache management requires a running manager."
