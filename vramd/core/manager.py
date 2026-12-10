@@ -977,7 +977,7 @@ class VRAMdManager:
                         slept = self.lifecycle.sleep_model(active_model)
                         if not slept:
                             logger.warning(
-                                "Could not sleep drained model %s after its queued work was cancelled",
+                                "Could not sleep drained model %s after its scheduling turn ended",
                                 active_model,
                             )
             except Exception:
