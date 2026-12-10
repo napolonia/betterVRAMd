@@ -65,7 +65,11 @@ class InferenceScheduler:
         self.max_queue_size = config.max_queue_size
         self.priority_enabled = config.priority_enabled
         self.history_limit = config.scheduler_history_limit
-        self.model_selection_policy = config.scheduler_model_selection_policy
+        # Keep lightweight config doubles and older integrations compatible;
+        # the validated application config always supplies this setting.
+        self.model_selection_policy = getattr(
+            config, "scheduler_model_selection_policy", "drain_active"
+        )
 
         # Request IDs are persisted in the conversation database. A plain
         # counter restarting at zero on every application launch can collide
