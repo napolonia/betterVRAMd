@@ -1376,7 +1376,7 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
     retried_user_message = database.get_message_by_request(88)
     assert retried_user_message["id"] == user_message["id"]
     assert retried_user_message["client_message_id"] == "client-original"
-    assert database.get_message_by_request(42) is None
+    assert database.get_message_by_request(42)["id"] == user_message["id"]
     assert api._queued_conversation_contexts[88] == api._queued_conversation_contexts[42]
     api._persist_conversation_request(
         InferenceRequest(
