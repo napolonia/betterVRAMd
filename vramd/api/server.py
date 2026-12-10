@@ -754,6 +754,8 @@ class BetterVRAMdAPI:
         self._worker_parallelism = max(
             1, int(getattr(self.config, "worker_max_parallel_requests", 1))
         )
+        self._worker_pool_lock = threading.RLock()
+        self._worker_thread_sequence = 0
         self._worker_stop = threading.Event()
         self._queue_wakeup = threading.Event()
         self._queue_condition = threading.Condition()
@@ -798,6 +800,50 @@ class BetterVRAMdAPI:
         with self._queue_condition:
             self._queue_generation += 1
             self._queue_condition.notify_all()
+
+    def _ensure_queue_worker_capacity(self, capacity: int) -> None:
+        """Grow the API consumer pool to match a loaded worker's slot count."""
+        if not self._worker_enabled or self._server is None or self._worker_stop.is_set():
+            return
+        if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
+            logger.warning("Ignoring invalid model parallel capacity: %r", capacity)
+            return
+
+        with self._worker_pool_lock:
+            alive = [worker for worker in self._worker_threads if worker.is_alive()]
+            self._worker_threads = alive
+            self._worker_thread = alive[0] if alive else None
+            target = max(self._worker_parallelism, capacity)
+
+            while len(alive) < target:
+                self._worker_thread_sequence += 1
+                worker_thread = threading.Thread(
+                    target=self._run_queue_worker,
+                    name=f"bettervramd-api-queue-{self._worker_thread_sequence}",
+                    daemon=True,
+                )
+                self._worker_threads.append(worker_thread)
+                if self._worker_thread is None:
+                    self._worker_thread = worker_thread
+                try:
+                    worker_thread.start()
+                except Exception:
+                    self._worker_threads.remove(worker_thread)
+                    self._worker_thread = alive[0] if alive else None
+                    self._worker_parallelism = len(alive)
+                    with self._worker_state_lock:
+                        self._worker_last_error = (
+                            "API queue workers could not be expanded to the loaded model's parallel capacity."
+                        )
+                        self._worker_last_error_code = "queue_worker_capacity_failed"
+                        self._worker_last_error_at = time.time()
+                    logger.exception("Unable to expand API queue workers to model capacity")
+                    return
+                alive.append(worker_thread)
+
+            self._worker_parallelism = target
+
+        self._wake_queue_workers()
 
     def _queue_worker_diagnostics(self) -> tuple[str | None, str | None, float | None]:
         """Return one consistent snapshot of queue-worker error state."""
@@ -2747,6 +2793,12 @@ class BetterVRAMdAPI:
                             "message": "Model loading failed. Check the application logs.",
                         })
                         raise
+                    lifecycle = getattr(owner.manager, "lifecycle", None)
+                    capacity_getter = getattr(lifecycle, "get_parallel_capacity", None)
+                    if callable(capacity_getter):
+                        owner._ensure_queue_worker_capacity(
+                            capacity_getter(loaded_model)
+                        )
                     owner._finish_model_load()
                     return {"loaded_model": loaded_model}
                 if path == "/v1/models/sleep":
@@ -3108,20 +3160,37 @@ class BetterVRAMdAPI:
         try:
             self._thread.start()
             if self._worker_enabled:
-                self._worker_stop.clear()
-                self._queue_wakeup.clear()
-                self._worker_threads = started_workers
-                for index in range(self._worker_parallelism):
-                    worker_thread = threading.Thread(
-                        target=self._run_queue_worker,
-                        name=f"bettervramd-api-queue-{index + 1}",
-                        daemon=True,
-                    )
-                    started_workers.append(worker_thread)
-                    if self._worker_thread is None:
-                        self._worker_thread = worker_thread
-                    worker_thread.start()
-                self._worker_threads = started_workers
+                lifecycle = getattr(self.manager, "lifecycle", None)
+                active_model = getattr(lifecycle, "active_model", None)
+                capacity_getter = getattr(lifecycle, "get_parallel_capacity", None)
+                if active_model and callable(capacity_getter):
+                    try:
+                        self._worker_parallelism = max(
+                            self._worker_parallelism,
+                            int(capacity_getter(active_model)),
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Unable to read active model parallel capacity during API startup"
+                        )
+                with self._worker_pool_lock:
+                    self._worker_stop.clear()
+                    self._queue_wakeup.clear()
+                    self._worker_threads = started_workers
+                    self._worker_thread = None
+                    self._worker_thread_sequence = 0
+                    for _ in range(self._worker_parallelism):
+                        self._worker_thread_sequence += 1
+                        worker_thread = threading.Thread(
+                            target=self._run_queue_worker,
+                            name=f"bettervramd-api-queue-{self._worker_thread_sequence}",
+                            daemon=True,
+                        )
+                        started_workers.append(worker_thread)
+                        if self._worker_thread is None:
+                            self._worker_thread = worker_thread
+                        worker_thread.start()
+                    self._worker_threads = started_workers
         except Exception:
             # Startup is transactional: do not leave a bound HTTP socket or
             # partially started queue-consumer group behind.
