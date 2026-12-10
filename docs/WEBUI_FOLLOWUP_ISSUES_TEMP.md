@@ -218,6 +218,19 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - Pinned rows must expose the same selected-row menu/hover affordances as unpinned Recent rows and the New Chat/current row. Pin state must not suppress or alter the row's action menu.
 - Do not add message-level pinning as part of this feature.
 
+### Sidebar Current/Recent implementation checklist
+
+- [x] Current contains only explicitly pinned conversations; Recent contains all unpinned conversations, including the selected conversation.
+- [x] Selecting an unpinned Recent conversation changes only its active styling and does not promote or reorder it.
+- [x] A submitted prompt promotes the Recent conversation only after scheduler admission succeeds and persists the pin state.
+- [x] Newly created WebUI conversations are created pinned and appear at the top of Current.
+- [x] Current and Recent rows share the same selected-row styling and pin/delete controls, including keyboard-accessible labels and focus behavior.
+- [x] Recent chats is placed under History rather than a nested submenu, with heading typography matching Current chats.
+- [x] Conversation creation API/database accepts an explicit pinned state while retaining the unpinned default for callers that omit it.
+- [x] Node and API regression tests cover Current/Recent membership, promotion timing, shared row affordances, Recent placement, and pinned creation.
+- [ ] User-run automated validation passes after the dataset-assertion correction and favicon addition.
+- [ ] User confirms the updated sidebar behavior in the browser.
+
 ### Investigation findings and implementation progress
 
 - Conversation metadata is already persisted in SQLite. The database schema was advanced to version 5 with a durable `pinned` boolean, defaulting to false for existing conversations through a migration.
@@ -289,9 +302,10 @@ This is an additional feature request within the sidebar/History workstream. Kee
 - [x] Pinned state survives refresh.
 - [x] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
 - [x] Deleting a chat continues to behave exactly as before.
-- [ ] A selected pinned chat shows the same row menu/hover affordances as a selected unpinned chat.
-- [ ] New conversations appear at the top of Current and remain there.
-- [ ] Selecting a Recent chat does not promote or reorder it; sending the first prompt is what moves it into Current.
+- [ ] Browser acceptance: a selected pinned chat shows the same row menu/hover affordances as a selected unpinned chat.
+- [ ] Browser acceptance: new conversations appear at the top of Current and remain there.
+- [ ] Browser acceptance: selecting a Recent chat does not promote or reorder it; sending the first prompt is what moves it into Current.
+- [ ] Browser acceptance: Recent chats appears under History with matching heading prominence.
 
 ## 4. Per-chat queue activity indicators
 
@@ -573,8 +587,8 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - The API and conversation database now support creating a conversation with an explicit pinned state. The default remains unpinned for non-WebUI/API callers that do not request pinning.
 - Added Node regression coverage for selection/membership/order, promotion only after submission admission, shared row affordances, and Recent-under-History structure. Added API coverage for pinned creation and invalid pinned values.
 - Changed files: `vramd/web/app.js`, `vramd/web/index.html`, `vramd/web/style.css`, `vramd/api/server.py`, `vramd/db/database.py`, `tests/test_webui_chat_interactions.js`, and `tests/test_conversation_api.py`.
-- Branch head at this checkpoint: `c3dea0f9b439d420bcf78ec87b1dab33f2ec9cce`.
-- Not yet verified locally: JavaScript syntax, Node sidebar interaction tests, conversation API tests, and the full relevant regression suite. The user should run the focused commands and then visually check that selecting a Recent chat does not move it, sending a prompt moves it to Current, pin/unpin survives refresh, and pinned rows show the same hover/keyboard controls as Recent rows.
+- Branch head at the latest documentation update: pending final verification.
+- User-run validation so far: `node --check vramd/web/app.js` passed; `tests/test_conversation_api.py` passed **50/50**. `tests/test_webui_chat_interactions.js` passed **8/9**; the sole failure was a test assertion searching for an HTML `data-*` attribute name even though the DOM code correctly sets the corresponding `dataset` property. The assertion has now been corrected. The favicon static-serving regression has also been added and is awaiting local validation. The user should run the focused commands and then visually check that selecting a Recent chat does not move it, sending a prompt moves it to Current, pin/unpin survives refresh, pinned rows show the same hover/keyboard controls as Recent rows, and Recent chats sits under History with matching heading prominence.
 
 **Next:** after these checks pass, continue to the deterministic active-model queue-draining audit/tests. Do not reopen accepted queue-panel Retry behavior.
 
