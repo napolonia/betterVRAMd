@@ -83,6 +83,11 @@
       || activeForConversation.find((request) => request.status === "queued")
       || activeForConversation.find((request) => request.status === "submitting")
       || activeForConversation[0];
+    if (!current && chatSubmissionInProgress) {
+      progress.textContent = "Submitting request…";
+      progress.hidden = false;
+      return;
+    }
     if (!current) {
       progress.hidden = true;
       progress.textContent = "";
