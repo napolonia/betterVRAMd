@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, favicon, History side preview, sidebar conversation rename, and the conversation-aware chat header are implemented and accepted. The conversation-aware header's focused validation passed (17/17 Node interaction tests) and all browser checks were confirmed. Per-message generation metadata, durable message IDs, and scheduler request ID tags are now implemented with database/API/streaming/WebUI regression coverage; local test execution and browser acceptance are pending. Active-model queue draining remains the next scheduler/lifecycle audit after metadata acceptance. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, favicon, History side preview, sidebar conversation rename, and the conversation-aware chat header are implemented and accepted. Same-model parallel-inference support has also been committed across betterVRAMd and the custom llama.cpp fork; the full Python suite passed at the opening-session checkpoint, while real-runtime concurrency validation remains outstanding. The conversation-aware header's focused validation passed (17/17 Node interaction tests) and all browser checks were confirmed. Per-message generation metadata, durable message IDs, and scheduler request ID tags are now implemented with database/API/streaming/WebUI regression coverage; local test execution and browser acceptance are pending. Active-model queue draining remains the next scheduler/lifecycle audit after metadata acceptance. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all tracked non-deferred implementation items are complete and validated.
 
@@ -757,3 +757,26 @@ The user reported that the animated progress indicator previously shown above th
 - Added a focused Node regression test for the composer indicator's lifecycle mapping and retained spinner CSS.
 
 **Validation checkpoint:** Before this targeted change, the user ran `.venv/bin/python -m pytest tests/test_conversation_database.py tests/test_conversation_api.py -q` (**94 passed in 30.97s**), `node --check vramd/web/app.js`, `node --check vramd/web/streaming.js`, and `node --test tests/test_streaming.js tests/test_webui_chat_interactions.js` (**30 passed**). The user confirmed the conversation appears and saves correctly in-browser. These are baseline results before the indicator correction, not validation of the new code. Rerun the focused commands below and visually confirm the indicator remains visible from submission through queue/wake/load/generation, then disappears on completion or failure.
+
+
+### Opening-session implementation and validation checkpoint (2026-12-10)
+
+This checkpoint records the validation and implementation information supplied at the start of the 2026-12-10 continuation. These results predate the later per-message metadata and composer-indicator follow-ups; do not treat them as validation of those later changes.
+
+**User-run automated validation (2026-12-10):**
+
+- Focused manager/lifecycle, llama.cpp chat, dashboard feedback, conversation attachment, and conversation branching tests:
+  `.venv/bin/python -m pytest -q --tb=short tests/test_manager_module_lifecycle.py tests/test_llama_cpp_chat.py tests/test_dashboard_feedback.py tests/test_conversation_attachments.py tests/test_conversation_branching.py `
+  - **173 passed in 1.46s.**
+- Full Python test suite:
+  ` .venv/bin/python -m pytest-q`
+  - **924 passed in 117.51s (0:01:57).**
+
+**Implementation status captured at this checkpoint:**
+
+- Queue-enabled chat submission and queue/activity feedback had automated validation; real-model browser acceptance was still pending at that point.
+- Per-conversation unsent drafts were implemented, covered by automated checks, and manually accepted in the browser.
+- Pinned-chat / Current-Recent behavior was implemented, covered by automated checks, and manually accepted in the browser.
+- Same-model parallel inference was initially described as planned, but that status was corrected after reviewing the committed implementation: scheduler concurrency, lifecycle/deferred cleanup, per-request cancellation, correlated Python/C++ IPC, multiple queue consumers and per-model capacity, wakeups, and recovery had been implemented across **56 betterVRAMd commits and 8 custom llama.cpp commits** (implementation checkpoint commit `7f6f042`). The remaining validation was to rebuild the custom llama.cpp fork and exercise simultaneous same-model inference with the real runtime. The 924-test Python result does not substitute for that runtime validation.
+
+**Documentation correction:** The opening-session test results and the distinction between committed same-model concurrency support and still-pending real-runtime validation are now recorded here. Later checkpoints in this file supersede earlier status statements where explicitly noted.
