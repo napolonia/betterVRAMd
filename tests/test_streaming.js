@@ -71,6 +71,28 @@ test("SSE parser handles chunking, error events, missing DONE, and HTTP errors",
 });
 
 
+
+test("consumeSSE reports scheduler admission before generation starts", async () => {
+  const response = responseFromChunks([
+    'data: {"object":"bettervramd.request","type":"submitted","request_id":"91"}\n\n',
+    'data: {"object":"bettervramd.request","type":"started","request_id":"91"}\n\n',
+    'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+  const submitted = [];
+  const events = [];
+  const tokens = [];
+  await consumeSSE(
+    response,
+    (token) => tokens.push(token),
+    (name, value) => events.push([name, value]),
+    (requestId) => submitted.push(requestId),
+  );
+  assert.deepEqual(submitted, ["91"]);
+  assert.deepEqual(events, [["request_started", "91"], ["content", "answer"]]);
+  assert.deepEqual(tokens, ["answer"]);
+});
+
 test("consumeSSE cancels the reader as soon as DONE arrives", async () => {
   let cancelled = false;
   const encoder = new TextEncoder();
