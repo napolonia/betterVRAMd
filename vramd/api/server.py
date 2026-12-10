@@ -1450,6 +1450,7 @@ class BetterVRAMdAPI:
                     })
 
                 try:
+                    execution_started_at = time.monotonic()
                     run_options = dict(options)
                     run_options["model"] = response_model
                     if is_chat:
@@ -1512,9 +1513,19 @@ class BetterVRAMdAPI:
                     # uploads before sending the terminal SSE events so clients
                     # cannot observe a completed response while files remain.
                     cleanup_image_directory()
+                    elapsed_fallback = max(0.0, time.monotonic() - execution_started_at)
+                    request_snapshot = owner._request_snapshot_for_id(state["request_id"])
+                    generation_metadata = owner._generation_metadata(
+                        result,
+                        request=request_snapshot,
+                        elapsed_fallback=elapsed_fallback,
+                    )
                     if not queued_execution or response_model == _DEMO_MODEL_NAME:
                         owner._finish_persistent_conversation_turn(
-                            conversation_turn, status="completed", result=result
+                            conversation_turn,
+                            status="completed",
+                            result=result,
+                            elapsed_seconds=elapsed_fallback,
                         )
                     if not state["disconnected"]:
                         if is_chat:
@@ -1558,6 +1569,10 @@ class BetterVRAMdAPI:
                             "timings": {
                                 "predicted_per_second": result.generation_tokens_per_second,
                             },
+                            "elapsed_seconds": (
+                                generation_metadata.get("elapsed_seconds")
+                                if generation_metadata is not None else None
+                            ),
                         })
                         write_done()
                 except InferenceCancelledError as exc:
@@ -3520,6 +3535,66 @@ class BetterVRAMdAPI:
         )
         turn["request_id"] = request_id
 
+    def _request_snapshot_for_id(self, request_id: Any) -> Any:
+        if request_id is None:
+            return None
+        getter = getattr(self.manager, "get_request", None)
+        if not callable(getter):
+            return None
+        try:
+            return getter(int(request_id))
+        except (TypeError, ValueError, KeyError):
+            return None
+
+    @staticmethod
+    def _generation_metadata(
+        result: Any,
+        *,
+        request: Any = None,
+        elapsed_fallback: float | None = None,
+    ) -> dict[str, Any] | None:
+        """Build versioned metrics only from validated inference/request values."""
+        if result is None:
+            return None
+
+        def finite_nonnegative(value: Any) -> float | None:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or float(value) < 0
+            ):
+                return None
+            return float(value)
+
+        elapsed = finite_nonnegative(getattr(result, "total_duration_seconds", None))
+        if elapsed is None and request is not None:
+            started = finite_nonnegative(getattr(request, "started_at", None))
+            finished = finite_nonnegative(getattr(request, "finished_at", None))
+            if started is not None and finished is not None and finished >= started:
+                elapsed = finished - started
+        if elapsed is None:
+            elapsed = finite_nonnegative(elapsed_fallback)
+
+        completion_tokens = getattr(result, "completion_tokens", None)
+        if (
+            isinstance(completion_tokens, bool)
+            or not isinstance(completion_tokens, int)
+            or completion_tokens < 0
+        ):
+            completion_tokens = None
+        tokens_per_second = finite_nonnegative(
+            getattr(result, "generation_tokens_per_second", None)
+        )
+        if elapsed is None and completion_tokens is None and tokens_per_second is None:
+            return None
+        return {
+            "version": 1,
+            "elapsed_seconds": elapsed,
+            "completion_tokens": completion_tokens,
+            "tokens_per_second": tokens_per_second,
+        }
+
     def _finish_persistent_conversation_turn(
         self,
         turn: dict[str, Any] | None,
@@ -3527,6 +3602,7 @@ class BetterVRAMdAPI:
         status: str,
         result: Any = None,
         error: str | None = None,
+        elapsed_seconds: float | None = None,
     ) -> None:
         if turn is None:
             return
@@ -3538,6 +3614,14 @@ class BetterVRAMdAPI:
         if status == "completed" and _is_incomplete_chat_result(result):
             status = "incomplete"
             error = "Generation ended before a final answer was produced."
+        generation_metadata = (
+            self._generation_metadata(
+                result,
+                request=self._request_snapshot_for_id(request_id),
+                elapsed_fallback=elapsed_seconds,
+            )
+            if status == "completed" else None
+        )
         if status == "completed":
             content: Any = (
                 {"text": result_text, "reasoning_content": reasoning_text}
@@ -3561,6 +3645,7 @@ class BetterVRAMdAPI:
                     content,
                     request_id=request_id,
                     client_message_id=client_message_id,
+                    generation_metadata=generation_metadata,
                 )
             else:
                 database.append_message(
@@ -3569,6 +3654,7 @@ class BetterVRAMdAPI:
                     content,
                     request_id=request_id,
                     client_message_id=client_message_id,
+                    generation_metadata=generation_metadata,
                 )
         except Exception:
             logger.exception(
@@ -3643,6 +3729,10 @@ class BetterVRAMdAPI:
             if status == "completed" and _is_incomplete_chat_result(result):
                 status = "incomplete"
                 error = "Generation ended before a final answer was produced."
+            generation_metadata = (
+                self._generation_metadata(result, request=request)
+                if status == "completed" else None
+            )
             if status == "completed":
                 content = (
                     {"text": result_text, "reasoning_content": reasoning_text}
@@ -3662,6 +3752,7 @@ class BetterVRAMdAPI:
                     content,
                     request_id=request_id,
                     client_message_id=f"assistant-request-{request_id}",
+                    generation_metadata=generation_metadata,
                 )
             else:
                 database.append_message(
@@ -3670,6 +3761,7 @@ class BetterVRAMdAPI:
                     content,
                     request_id=request_id,
                     client_message_id=f"assistant-request-{request_id}",
+                    generation_metadata=generation_metadata,
                 )
         except Exception:
             logger.exception(
