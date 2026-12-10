@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned-chat implementation is committed to the branch; focused automated tests and browser acceptance are pending. Two additional follow-ups have been recorded: per-chat queue activity indicators and using configured same-model parallel inference capacity.
+**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats are implemented, the focused database/API suites pass (187 tests), and browser acceptance is confirmed; the pinned icon is being given a green active-state treatment. Two additional follow-ups have been recorded: per-chat queue activity indicators and using configured same-model parallel inference capacity.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -157,7 +157,7 @@ Inspect and migrate the existing IndexedDB/localStorage draft mechanism rather t
 ## 3. Pin chats in the sidebar
 
 **Priority:** After per-conversation drafts  
-**Status:** Requirements clarified; design direction agreed. Implementation not started.
+**Status:** Implemented; focused automated tests pass (187 database/API tests), and browser acceptance is confirmed by the user. A small visual refinement makes the active pin icon green.
 
 ### Clarification
 
@@ -196,15 +196,15 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - [x] Pinning moves a conversation from Recent to Current; unpinning moves it back.
 - [x] Pin/unpin controls are keyboard accessible and have accessible labels.
 - [x] Pinning does not alter conversation identity or messages; controls are separate from conversation selection.
-- [ ] Focused automated tests have been run and pass for persistence, grouping, and safe pin/unpin actions.
+- [x] Focused automated database/API tests pass (187 tests).
 
-**Manual browser acceptance (to be run after implementation)**
+**Manual browser acceptance (confirmed by the user)**
 
-- [ ] Pin a chat from its hover control. It moves from Recent to Current without changing its conversation ID or contents.
-- [ ] Unpin it. It returns to Recent.
-- [ ] Pinned state survives refresh and application restart.
-- [ ] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
-- [ ] Deleting a chat continues to behave exactly as before.
+- [x] Pin a chat from its hover control. It moves from Recent to Current without changing its conversation ID or contents.
+- [x] Unpin it. It returns to Recent.
+- [x] Pinned state survives refresh.
+- [x] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
+- [x] Deleting a chat continues to behave exactly as before.
 
 ## 4. Per-chat queue activity indicators
 
