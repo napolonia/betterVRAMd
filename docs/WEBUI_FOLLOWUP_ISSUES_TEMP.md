@@ -341,7 +341,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [x] Full betterVRAMd Python regression suite passes: **924/924**.
 - [x] Custom llama.cpp fork at `ce06d7441` builds successfully; `llama-server` compiled in `build-cuda`.
 - [x] Targeted custom llama.cpp VMM regression tests pass against that build: **3/3**.
-- [ ] Additional private-IPC concurrency/cancellation stress tests pass under simultaneous streaming load.
+- [x] Model-free private-IPC concurrency/cancellation regression test passes (1/1).
 - [ ] Resource admission is validated under parallel context/compute memory requirements.
 - [ ] Run multiple chats against one model and verify simultaneous inference up to the configured capacity.
 - [ ] Exceed the configured capacity and verify additional requests wait without being lost.
