@@ -294,7 +294,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 
 ### Implementation now committed
 
-- Scheduler admission accepts a maximum running count and filters claims to the currently active model. Requests for other models remain queued until that model drains.
+- Scheduler admission accepts a maximum running count and filters claims to the currently active model. It fills the active model's initial capacity batch, then lets it drain when another model is waiting. Drained model turns rotate round-robin across queued models; priority remains meaningful within each model.
 - Manager execution now reserves active-model capacity, serializes model preparation/switching, releases the operation lock during generation, and tracks active requests per model.
 - The manager sleeps or aborts the active model only after the final request has left generation. A shared-worker failure prevents additional requests from being admitted while remaining active requests drain.
 - Explicit load, sleep, unload, projector, cache and unregister operations wait for active inference to drain before changing lifecycle state.
@@ -317,7 +317,7 @@ The implementation has not yet been built or executed locally. In particular:
 
 ### Regression tests added (execution pending)
 
-- Scheduler tests for same-model capacity, blocked other-model requests, and explicit request claims.
+- Scheduler tests for same-model capacity, blocked other-model requests, explicit request claims, and round-robin fairness across three models.
 - Manager test using a synchronized fake backend to assert two same-model generations overlap, the model is prepared once, and cleanup happens once after both finish.
 - API test asserting the configured number of queue consumers start.
 - Python IPC tests for out-of-order concurrent responses and request-tag-scoped cancellation.
