@@ -2868,3 +2868,18 @@ def test_conversation_pin_patch_is_durable_and_validates(api_server, tmp_path):
         payload={"pinned": "yes"},
     )
     assert status == 400
+
+
+
+def test_sidebar_pin_controls_are_accessible_and_grouped():
+    root = Path(__file__).resolve().parents[1]
+    markup = (root / "vramd" / "web" / "index.html").read_text(encoding="utf-8")
+    script = (root / "vramd" / "web" / "app.js").read_text(encoding="utf-8")
+    styles = (root / "vramd" / "web" / "style.css").read_text(encoding="utf-8")
+
+    assert 'aria-controls="sidebar-current-chats"' in markup
+    assert 'id="sidebar-current-chats"' in markup
+    assert 'data-pin-conversation' in script
+    assert 'setAttribute("aria-label", (pinned ? "Unpin " : "Pin ")' in script
+    assert 'setAttribute("aria-pressed", String(pinned))' in script
+    assert '.sidebar-recent-row:focus-within .sidebar-recent-pin' in styles
