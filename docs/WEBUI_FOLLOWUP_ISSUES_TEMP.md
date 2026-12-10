@@ -210,7 +210,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 ## 4. Per-chat queue activity indicators
 
 **Priority:** Next active item, after pinned chats  
-**Status:** Investigation underway; no implementation changes yet.
+**Status:** Initial implementation committed; automated and browser validation pending.
 
 ### Problem
 
@@ -245,16 +245,25 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - Terminal requests should not display activity. Their pending database turn is expected to be persisted into an assistant outcome and disappear from `list_pending_turns()`; if a request is missing from the runtime snapshot, do not invent a status for it.
 
 
+### Implementation progress
+
+- Added `GET /v1/conversations/activity`, which joins durable pending user turns (conversation ID plus scheduler request ID) to live scheduler request snapshots. It returns per-conversation queued/running counts and a derived status; terminal or unresolvable requests do not create an activity indicator.
+- The endpoint intentionally does not rely on the paginated `/v1/requests` history endpoint, and it does not add a second mutable activity-state store.
+- The WebUI polls the activity snapshot alongside the existing 2-second queue refresh. Sidebar rows in both Current and Recent render a clock for queued work and a spinner for running work; working takes precedence when a chat has both.
+- Indicators expose accessible labels and titles. Spinner animation is disabled under `prefers-reduced-motion: reduce`.
+- Added API coverage for multiple requests in one conversation, multiple conversations, working-over-queued precedence, and ignoring terminal requests, plus static accessibility/reduced-motion checks.
+- Code is committed, but no local test or browser result is claimed yet. The user should run the focused test suite and inspect the sidebar before the checklist is accepted.
+
 ### Acceptance checklist
 
 **Implementation and automated validation**
 
-- [ ] Sidebar rows derive queued/working/idle state from authoritative request lifecycle data.
-- [ ] Working takes precedence over queued when a conversation has both running and waiting requests.
-- [ ] State updates on admission, start, completion, failure, and cancellation.
-- [ ] Initial state is correct after page load/refresh, including outstanding requests.
-- [ ] Indicators are accessible and respect reduced-motion preferences.
-- [ ] Automated tests cover multiple requests, multiple conversations, and lifecycle transitions.
+- [x] Sidebar rows derive queued/working/idle state from authoritative request lifecycle data.
+- [x] Working takes precedence over queued when a conversation has both running and waiting requests.
+- [x] State updates on admission, start, completion, failure, and cancellation through the 2-second authoritative snapshot poll.
+- [x] Initial state is restored after page load/refresh from the durable pending-turn association and scheduler snapshot.
+- [x] Indicators are accessible and respect reduced-motion preferences.
+- [ ] Automated tests cover multiple requests, multiple conversations, and lifecycle transitions. (Added; local execution pending.)
 
 **Manual browser acceptance**
 
