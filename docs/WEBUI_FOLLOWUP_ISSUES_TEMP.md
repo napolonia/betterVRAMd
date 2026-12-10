@@ -2,18 +2,21 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The separately requested History side preview remains unimplemented and explicitly tracked below. Active-model queue draining remains the final scheduler/lifecycle audit after the History preview. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The History side preview remains unimplemented. Newly clarified follow-ups are conversation renaming from the sidebar, a conversation-aware chat header, and restoring per-message generation metrics and IDs when loading saved history. Active-model queue draining remains a later scheduler/lifecycle audit. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
 ## Remaining implementation order (reconciled 2026-12-10)
 
-The next work is limited to these four items, in order:
+The next work is ordered as follows:
 
 1. **Queue-panel Retry:** accepted. Continue restores and selects the linked conversation; Retry submits a new attempt, refreshes the still-open transcript on completion, and the queue drawer groups attempts by logical turn.
 2. **Sidebar behaviour:** accepted. Current/Recent membership, stable selection/order, pin/delete affordances, selected green styling, and the counted collapsible Recent group are implemented, regression-tested, and confirmed in-browser. The browser-tab favicon is also confirmed visible. Preserve this accepted behavior unless a concrete regression appears.
 3. **History side preview:** newly requested feature within the sidebar/History workstream. Keep the History page visible while previewing conversations in an accessible, responsive, read-only side panel. Preview selection must not change the active chat or mutate conversations. Its implementation and acceptance checklist below must be completed before moving on.
-4. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
+4. **Sidebar conversation rename:** expose an explicit, accessible Rename action for each saved conversation in Current and Recent. Reuse the existing conversation PATCH title contract and keep the History-page rename behavior consistent. Double-click may be considered as an optional shortcut, not the only way to rename.
+5. **Conversation-aware chat header:** replace the generic Chat-only heading with a breadcrumb/context treatment such as Workspace / [conversation title] when a saved conversation is active, and a sensible New Chat label when it is not. Keep it synchronized on navigation, rename, reset, and history restore. Any additional info shown must be grounded in available conversation/model metadata.
+6. **Persisted per-message metadata:** restore generation duration, completion token count, and tokens/sec below assistant messages when reopening saved conversations. Also show a compact message ID tag, and expose the request ID where one exists. Trace and preserve the metadata through streaming completion, database persistence, conversation API serialization, and history rendering; old messages without metrics should display a clear unavailable/absent state rather than fabricated values.
+7. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
 
 App-style confirmation dialogs remain deferred until queue/wake, navigation, Current/Recent sidebar behavior, and History side-preview work are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
 
@@ -546,6 +549,50 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - The user has now completed browser acceptance for queue submission/navigation and cancellation/error scenarios and reports them OK. Activity icons appeared correctly, although sub-second transitions made intermediate states difficult to inspect.
 - A separate scheduler invariant remains to be verified: once a model wakes, same-model queued requests should be drained across available parallel slots before the worker sleeps or the scheduler switches to another model. The user believes this is likely already happening, but wants a code audit and deterministic regression coverage because real-model testing is difficult and sleeping both retained models crashed the PC.
 - The app-style confirmation dialog feature remains deferred until the current queue/wake and navigation acceptance is complete.
+
+
+## Newly clarified conversation UX and history metadata (2026-12-10)
+
+These follow-ups were added after the user accepted the Current/Recent sidebar and favicon behavior. They are separate from the History side-preview feature and must not regress its read-only isolation requirements.
+
+### Sidebar conversation rename
+
+**Status:** Not implemented in Current/Recent; History already has a Rename action.
+
+- Add an explicit Rename action to every saved conversation row in both Current and Recent, alongside the existing pin/delete affordances.
+- Reuse the existing conversation PATCH title update contract. After success, update the conversation row, sidebar label, History entry, and active chat header without changing selection, pin state, or recency order except for server-defined update timestamps.
+- Use an accessible name that includes the current conversation title and make the action keyboard reachable. A double-click shortcut may be added later, but must not replace the explicit action.
+- Keep the existing History-page Rename action consistent with the sidebar action. Prefer one shared rename helper so validation, cancellation, error handling, and refresh behavior do not diverge.
+- Add regression tests for rename from Current and Recent, active conversation rename, cancellation/failure, and preservation of pin/selection state. Browser acceptance must verify the row action is discoverable and does not accidentally open the conversation.
+
+### Conversation-aware chat header
+
+**Status:** The current chat header is generic (WORKSPACE / Chat) and does not identify the open saved conversation.
+
+- Show a breadcrumb/context line such as Workspace / [conversation title] in the main chat header.
+- For New Chat, use an explicit New Chat label rather than a stale previous conversation title.
+- Keep the displayed title synchronized after opening a saved conversation, creating/resetting New Chat, renaming the active conversation, and restoring navigation state.
+- Include only useful information that is actually available (for example, a compact conversation identifier or selected model); do not add decorative or inferred metadata.
+- Preserve responsive layout and accessible heading semantics. Add tests for saved chat, New Chat, switching, rename, and refresh/restore.
+
+### Per-message generation statistics and ID tags
+
+**Status:** Live streaming has a completion-stat renderer, but saved-history restoration does not currently restore those statistics. The persistence path also appears not to store the completion usage/timing values.
+
+**Initial source inspection (2026-12-10):**
+- appendMessage() creates a hidden .chat-completion-stats footer and exposes setCompletionStats({elapsedSeconds, usage, timings}).
+- The live SSE completion path calls setCompletionStats() with elapsed time, completion.usage, and completion.timings, so the live response can show duration, generated-token count, and tokens/sec.
+- loadSavedConversation() reconstructs assistant messages from saved content and reasoning fields, but does not pass usage/timing metadata into appendMessage() or call setCompletionStats(). It also does not currently pass the saved message ID into the rendered message metadata beyond action IDs.
+- _finish_persistent_conversation_turn() currently persists assistant text/reasoning and status/error details, but not elapsed duration, token usage, or timing data. The message database schema already stores message IDs and request links; those should be surfaced rather than inventing a second identity.
+- The conversation API serializes database message fields, including message id and request_id; inspect the exact serialization and request-link semantics before deciding whether the visible tag should show message ID, request ID, or both.
+
+**Expected behaviour:**
+- Preserve generation duration, completion token count, and predicted tokens/sec for completed assistant messages.
+- Persist these values with the assistant message (or in a properly versioned metadata field) so they survive reload/restart and are returned by the conversation API.
+- Render the same statistics for live and restored messages. Legacy messages without saved metrics should remain readable and show unavailable/omitted values without fabricated numbers.
+- Add a compact, copyable or selectable ID tag for each message using its durable database message ID. Where a scheduler request ID exists, show it separately and label it clearly; do not conflate message IDs with request IDs.
+- Preserve metadata for failed, cancelled, incomplete, retried, and branched turns where available. Do not assign a completed-generation metric to an unsuccessful response.
+- Add database/API tests for metadata persistence and round-trip serialization, plus WebUI tests for restored rendering and legacy records.
 
 ## Implementation and documentation discipline
 
