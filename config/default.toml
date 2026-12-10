@@ -114,6 +114,9 @@ queue_enabled = true
 max_queue_size = 10
 priority_enabled = false
 history_limit = 1000
+# drain_active keeps one model resident until its queued work is exhausted.
+# fair rotates between waiting models after each parallel capacity batch.
+model_selection_policy = "drain_active"
 
 # ============================================================
 # MODEL REGISTRY
