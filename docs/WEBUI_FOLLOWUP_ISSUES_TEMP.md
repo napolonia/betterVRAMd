@@ -620,18 +620,20 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 
 ### Per-message generation statistics and ID tags
 
-**Status:** Live streaming has a completion-stat renderer, but saved-history restoration does not currently restore those statistics. The persistence path also appears not to store the completion usage/timing values.
+**Status:** Implementation committed; focused database, API, streaming, and WebUI regression coverage has been added. User-run tests and browser acceptance are pending.
+
+Generation metadata schema v1 is stored separately on assistant messages as `generation_metadata`: `elapsed_seconds`, `completion_tokens`, and `tokens_per_second`. Only completed assistant outcomes receive metrics. Elapsed time uses backend-reported duration when available, otherwise the scheduler request's start/finish interval (or the streamed endpoint's measured fallback). Legacy, failed, cancelled, and incomplete messages retain null metadata. Each retry remains a distinct assistant message with its own durable message ID, scheduler request ID, and metrics. Branch clones receive new message IDs while retaining the copied assistant response's original request ID and metrics.
 
 **Implementation checklist**
-- [ ] Trace the complete metadata path from inference result and SSE completion through persistent turn finalization, database storage, conversation API serialization, and WebUI history restoration.
-- [ ] Define and persist a versioned/validated metadata shape for elapsed generation time, completion token count, and predicted tokens/sec.
-- [ ] Preserve the metadata on completed assistant messages and keep unsuccessful/incomplete outcomes distinguishable without inventing completed-generation metrics.
-- [ ] Return the persisted metadata through conversation retrieval and ensure branch/retry behavior preserves the correct association.
-- [ ] Pass durable message IDs and associated scheduler request IDs into the message renderer as separate fields.
-- [ ] Render generation statistics consistently for live and restored assistant messages.
-- [ ] Render a compact, clearly labelled message ID tag and, where available, a separately labelled request ID.
-- [ ] Handle legacy messages with absent metadata without fabricated values or broken layouts.
-- [ ] Add database/API round-trip tests and WebUI tests for restored, legacy, failed, retried, and branched messages.
+- [x] Trace the complete metadata path from inference result and SSE completion through persistent turn finalization, database storage, conversation API serialization, and WebUI history restoration.
+- [x] Define and persist a versioned/validated metadata shape for elapsed generation time, completion token count, and predicted tokens/sec.
+- [x] Preserve the metadata on completed assistant messages and keep unsuccessful/incomplete outcomes distinguishable without inventing completed-generation metrics.
+- [x] Return the persisted metadata through conversation retrieval and ensure branch/retry behavior preserves the correct association.
+- [x] Pass durable message IDs and associated scheduler request IDs into the message renderer as separate fields.
+- [x] Render generation statistics consistently for live and restored assistant messages.
+- [x] Render a compact, clearly labelled message ID tag and, where available, a separately labelled request ID.
+- [x] Handle legacy messages with absent metadata without fabricated values or broken layouts.
+- [x] Add database/API round-trip tests and WebUI tests for restored, legacy, failed, retried, and branched messages.
 
 **Acceptance checklist**
 - [ ] Complete an inference and verify elapsed time, generated-token count, and tokens/sec appear below the assistant response.
