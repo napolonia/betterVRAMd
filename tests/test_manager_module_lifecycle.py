@@ -3,7 +3,7 @@
 All worker, backend, registry and scheduler interactions are mocked.
 """
 
-from threading import RLock
+from threading import Condition, RLock
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -20,6 +20,12 @@ def manager():
     instance = VRAMdManager.__new__(VRAMdManager)
     instance._operation_lock = RLock()
     instance._submission_lock = RLock()
+    instance._inference_condition = Condition(RLock())
+    instance._active_inference_model = None
+    instance._active_inference_count = 0
+    instance._inference_transition = False
+    instance._synchronous_execution = False
+    instance._synchronous_request_id = None
     instance._active_cancel_lock = RLock()
     instance._active_cancel_request_id = None
     instance._active_cancel_callback = None
