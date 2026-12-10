@@ -1483,6 +1483,12 @@
       awakeModel ? "Use active model (" + awakeModel + ")" : "Use default model",
       ""
     ));
+    picker.add(new Option("Demo model (simulated, no loading)", "bettervramd-demo"));
+    modelCapabilitiesByName.set("bettervramd-demo", {
+      supports_reasoning_channel: false,
+      supports_thinking_toggle: false,
+    });
+    if (previous === "bettervramd-demo") picker.value = previous;
     if (!models.length) {
       for (const target of [loadBody]) {
         const row = target.insertRow();
@@ -1687,7 +1693,7 @@
         for (const control of row.querySelectorAll("button")) control.disabled = true;
       }
     }
-    if (models.some((item) => item.name === previous)) picker.value = previous;
+    if (models.some((item) => item.name === previous) || previous === "bettervramd-demo") picker.value = previous;
     updateThinkingControl(models);
   }
 
