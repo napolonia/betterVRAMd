@@ -137,6 +137,12 @@ function findRunningChatRequest(requests) {
   return null;
 }
 
+function abortChatRequest(request) {
+  if (!request?.controller?.signal || request.controller.signal.aborted) return false;
+  request.controller.abort();
+  return true;
+}
+
 function requestsForConversation(requests, conversationId) {
   if (typeof conversationId !== "string" || !conversationId) return [];
   return [...(requests || [])].filter((request) =>
@@ -172,6 +178,7 @@ if (typeof module !== "undefined" && module.exports) {
     insertAssistantAfterUser,
     findRunningChatRequest,
     requestsForConversation,
+    abortChatRequest,
   };
 } else if (typeof window !== "undefined") {
   window.betterVRAMdChatContext = {
