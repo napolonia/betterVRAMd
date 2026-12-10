@@ -1576,7 +1576,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'let modelActionInProgress = false' in script
         assert 'messages: requestMessages' in script
         assert 'chatContextSize = Math.max(512, number(latestConfig.context_size) || 2048)' in script
-        assert 'chatStatus.textContent = "Checking inference queue…"' in script
+        assert 'byId("chat-status").textContent = "Submitting request to scheduler…"' in script
         assert 'aria-busy", "true"' in script
         html_ids = set(re.findall(r'\bid="([^"]+)"', html))
         script_ids = set(re.findall(r'byId\("([^"]+)"\)', script))
