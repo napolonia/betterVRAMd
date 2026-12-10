@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 5
+    SCHEMA_VERSION = 6
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -163,6 +163,35 @@ class ConversationDatabase:
                 if version < 5:
                     connection.execute(
                         "ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0, 1))"
+                    )
+                if version < 6:
+                    connection.execute(
+                        """
+                        CREATE TABLE message_requests (
+                            request_id TEXT PRIMARY KEY,
+                            message_id TEXT NOT NULL
+                                REFERENCES messages(id) ON DELETE CASCADE,
+                            conversation_id TEXT NOT NULL
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            created_at REAL NOT NULL
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX message_requests_message
+                        ON message_requests(message_id, created_at, request_id)
+                        """
+                    )
+                    connection.execute(
+                        """
+                        INSERT OR IGNORE INTO message_requests(
+                            request_id, message_id, conversation_id, created_at
+                        )
+                        SELECT request_id, id, conversation_id, created_at
+                        FROM messages
+                        WHERE role = 'user' AND request_id IS NOT NULL
+                        """
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
@@ -554,11 +583,18 @@ class ConversationDatabase:
                 anchor_request_id = str(insert_after_request_id)
                 anchor = connection.execute(
                     """
-                    SELECT position FROM messages
-                    WHERE conversation_id = ? AND request_id = ? AND role = 'user'
-                    ORDER BY position LIMIT 1
+                    SELECT message.position FROM messages AS message
+                    LEFT JOIN message_requests AS request_link
+                        ON request_link.message_id = message.id
+                    WHERE message.conversation_id = ?
+                        AND message.role = 'user'
+                        AND (
+                            message.request_id = ?
+                            OR request_link.request_id = ?
+                        )
+                    ORDER BY message.position LIMIT 1
                     """,
-                    (conversation_id, anchor_request_id),
+                    (conversation_id, anchor_request_id, anchor_request_id),
                 ).fetchone()
                 if anchor is None:
                     connection.rollback()
@@ -1104,12 +1140,18 @@ class ConversationDatabase:
         with self._connection() as connection:
             row = connection.execute(
                 """
-                SELECT * FROM messages
-                WHERE request_id = ? AND role = 'user'
-                ORDER BY position
+                SELECT message.* FROM messages AS message
+                LEFT JOIN message_requests AS request_link
+                    ON request_link.message_id = message.id
+                WHERE message.role = 'user'
+                    AND (
+                        message.request_id = ?
+                        OR request_link.request_id = ?
+                    )
+                ORDER BY message.position
                 LIMIT 1
                 """,
-                (str(request_id),),
+                (str(request_id), str(request_id)),
             ).fetchone()
         return self._message(row) if row is not None else None
 
@@ -1236,6 +1278,14 @@ class ConversationDatabase:
                 "SELECT * FROM messages WHERE id = ?",
                 (message_id,),
             ).fetchone()
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO message_requests(
+                    request_id, message_id, conversation_id, created_at
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (str(request_id), message_id, conversation_id, time.time()),
+            )
             connection.execute(
                 "UPDATE conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?",
                 (time.time(), conversation_id),
