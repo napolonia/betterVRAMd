@@ -133,7 +133,7 @@ def test_retry_submission_hook_runs_before_request_can_be_claimed(manager):
     assert retried.max_tokens == 123
     assert retried.temperature == 0.4
     assert retried.top_p == 0.8
-    assert retried.priority == 1
+    assert retried.priority == original.priority
     assert retried.thinking is False
 
 
