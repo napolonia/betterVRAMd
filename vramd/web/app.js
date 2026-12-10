@@ -5285,6 +5285,7 @@
           return;
         }
         if (channel !== "thinking") return;
+        request.started = true;
         streamedThinking += token;
         request.streamedThinking = streamedThinking;
         if (request.status !== "cancelling") updateChatRequestStatus(request, "running");
