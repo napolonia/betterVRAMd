@@ -1215,6 +1215,7 @@ class VRAMdManager:
             cleanup_model = None
             abort_reason = None
             is_last_request = False
+            retain_model_for_queued_work = False
             with self._inference_condition:
                 self._active_inference_count -= 1
                 if self._active_inference_count < 0:
@@ -1224,6 +1225,16 @@ class VRAMdManager:
                     is_last_request = True
                     cleanup_model = self._active_inference_model
                     abort_reason = self._active_model_abort_reason
+                    with self._submission_lock:
+                        retain_model_for_queued_work = (
+                            cleanup_model is not None
+                            and getattr(
+                                self.config,
+                                "scheduler_model_selection_policy",
+                                "drain_active",
+                            ) == "drain_active"
+                            and self.scheduler.has_queued_for_model(cleanup_model)
+                        )
                     self._inference_transition = True
 
             if is_last_request:
@@ -1240,9 +1251,13 @@ class VRAMdManager:
                                     cleanup_model,
                                 )
                                 self.lifecycle.abort_model(cleanup_model, abort_reason)
-                            elif model_ready and self.lifecycle.backend is not None:
+                            elif (
+                                not retain_model_for_queued_work
+                                and model_ready
+                                and self.lifecycle.backend is not None
+                            ):
                                 logger.info(
-                                    "All requests for model %s have drained; "
+                                    "No active or retained queued work remains for model %s; "
                                     "requesting SLEEP 2.0",
                                     cleanup_model,
                                 )
@@ -1302,6 +1317,8 @@ class VRAMdManager:
                     self._active_inference_model = None
                     self._active_inference_count = 0
                     self._active_model_abort_reason = None
+                    if not retain_model_for_queued_work:
+                        self._active_inference_model = None
                     self._inference_transition = False
                     self._inference_condition.notify_all()
 
