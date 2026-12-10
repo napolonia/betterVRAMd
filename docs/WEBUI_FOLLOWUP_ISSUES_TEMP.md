@@ -541,6 +541,7 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - The dialog reuses the centered Settings overlay conventions, uses action-specific button labels, focuses Cancel initially, traps Tab navigation, supports Escape/backdrop cancellation, and restores focus to the invoking control.
 - The confirmation overlay is layered above existing application popups and does not touch chat request or scheduler state. Browser acceptance should specifically check coexistence with open drawers and Settings.
 - Focused Node tests cover confirmation, cancellation, keyboard dismissal, focus behavior, and the complete 11-site native-prompt audit.
+- Integration issue found during the first browser check: the API server's static asset mapping and unauthenticated GET allowlist did not include `/assets/confirmation-dialog.js`, so the browser could not load the helper. Both server routing points are now fixed, and `tests/test_api_server.py` verifies the helper asset is served and referenced by the page. User-run validation and browser acceptance remain pending.
 
 ### Acceptance checklist
 
