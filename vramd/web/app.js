@@ -6112,10 +6112,10 @@
       if (activeConversationId === conversationId && !pendingBranchTurn) {
         input.readOnly = false;
       }
-      if (activeConversationId === conversationId && conversationId) {
+      if (activeConversationId === conversationId && conversationId && request?.clientMessageId) {
         void refreshLastTurnMessageActions(
-          request?.requestId ?? null,
-          request?.clientMessageId ?? null
+          request.requestId ?? null,
+          request.clientMessageId
         );
       }
       void refreshConversationHistory();
