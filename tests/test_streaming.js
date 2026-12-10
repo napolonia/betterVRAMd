@@ -93,6 +93,16 @@ test("consumeSSE reports scheduler admission before generation starts", async ()
   assert.deepEqual(tokens, ["answer"]);
 });
 
+test("consumeSSE preserves validated elapsed completion time", async () => {
+  const response = new Response([
+    'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n',
+    'data: {"choices":[],"usage":{"completion_tokens":2},"timings":{"predicted_per_second":2.5},"elapsed_seconds":1.25}\n\n',
+    'data: [DONE]\n\n',
+  ].join(""));
+  const result = await consumeSSE(response, () => {});
+  assert.equal(result.elapsed_seconds, 1.25);
+});
+
 test("consumeSSE cancels the reader as soon as DONE arrives", async () => {
   let cancelled = false;
   const encoder = new TextEncoder();
