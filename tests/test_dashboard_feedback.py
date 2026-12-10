@@ -28,7 +28,7 @@ def test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports
     assert ".chat-form { display: flex; align-items: flex-start;" in css
     assert ".chat-form > button { box-sizing: border-box; flex: 0 0 76px;" in css
     assert "height: 40px; align-self: flex-start;" in css
-    assert 'sendButton.querySelector(".send-button-label").textContent = "Working…";' in app
+    assert 'byId("send-button").querySelector(".send-button-label").textContent = "Queueing…";' in app
 
 
 def test_dashboard_inspect_and_estimate_actions_show_progress_and_inline_errors():
@@ -199,7 +199,7 @@ def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_out
     assert "thinkingPreferences[selectedName]" in app
     assert 'thinkingPreferences[selectedName] = byId("chat-thinking").checked' in app
     assert "supports_reasoning_channel" in app and "supports_thinking_toggle" in app
-    assert "thinkingEnabled !== undefined ? { thinking: thinkingEnabled } : {}" in app
+    assert "...(thinkingEnabled !== undefined ? {thinking: thinkingEnabled} : {})" in app
     assert 'onEvent("thinking", reasoning)' in app
     assert 'addText(node, "details", "", "chat-thinking")' in app
     assert "reasoning_content" in streaming
@@ -922,8 +922,8 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
     assert guard < rename < api_mutation
     assert guard < remove < active_delete_guard < delete_confirmation < api_delete
     assert "Wait for the conversation branch operation to finish" in handler
-    assert "editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress" in handler
-    assert "or wait for the active chat, conversation restore, or attachment read to finish" in handler
+    assert "editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress" in handler
+    assert "or wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation." in handler
 
 
 def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
@@ -936,7 +936,7 @@ def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
 
     branch_guard = function.index("if (branchCreationInProgress)")
     edit_guard = function.index("if (editingConversationMessage)")
-    chat_guard = function.index("if (chatRequestInProgress)")
+    chat_guard = function.index("if (chatSubmissionInProgress)")
     attachment_guard = function.index("if (imageReadInProgress || libraryReadInProgress)")
     invalidate_restore = function.index("conversationLoadSequence += 1;")
     clear_pending = function.index("conversationLoadPending = false;")
@@ -944,7 +944,7 @@ def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
     assert branch_guard < edit_guard < chat_guard < attachment_guard
     assert attachment_guard < invalidate_restore < clear_pending < reset
     assert "Finish or cancel the current prompt edit" in function[edit_guard:chat_guard]
-    assert "Wait for the current response to finish" in function[chat_guard:attachment_guard]
+    assert "Wait for the current message to be accepted by the queue" in function[chat_guard:attachment_guard]
     assert "Wait for attachments to finish reading" in function[attachment_guard:invalidate_restore]
     assert function.count("conversationLoadSequence += 1;") == 1
     assert function.count("conversationLoadPending = false;") == 1
@@ -1002,7 +1002,7 @@ def test_chat_and_model_lifecycle_actions_are_serialized():
     model_end = app.index('\n  byId("model-details").addEventListener', model_start)
     model_actions = app[model_start:model_end]
     assert "if (branchCreationInProgress)" in model_actions
-    assert 'const changesModelState = ["load", "unload", "remove", "projector"].includes(action);' in model_actions
+    assert 'const changesModelState = ["load", "sleep", "unload", "remove", "projector"].includes(action);' in model_actions
     assert "if (changesModelState) modelStateChangeInProgress = false;" in model_actions
 
     recovery_start = app.index('byId("recover-worker").addEventListener("click"')
@@ -1026,15 +1026,14 @@ def test_pending_branch_prompt_is_restored_when_submission_fails_before_persiste
     submit = app[start:end]
 
     branch_capture = submit.index("const branchTurn = pendingBranchTurn;")
-    clear_composer = submit.index("input.value = \"\";", branch_capture)
-    pre_persistence_restore = submit.index("if (branchTurn && !persistentTurnSubmitted)")
-    restore_content = submit.index("branchTurn.message.content", pre_persistence_restore)
-    restore_attachments = submit.index("restoreMessageAttachments(branchTurn.message.content)", pre_persistence_restore)
-    restore_read_only = submit.index("input.readOnly = true;", pre_persistence_restore)
     persistent_submission = submit.index("persistentTurnSubmitted = true;")
+    catch_start = submit.index("} catch (error) {", persistent_submission)
+    restore_branch = submit.index("if (!branchTurn)", catch_start)
+    restore_content = submit.index("branchTurn.message.content", restore_branch)
+    restore_attachments = submit.index("restoreMessageAttachments(branchTurn.message.content)", restore_branch)
+    restore_read_only = submit.index("input.readOnly = true;", restore_branch)
 
-    assert branch_capture < clear_composer < persistent_submission
-    assert persistent_submission < pre_persistence_restore
+    assert branch_capture < persistent_submission < catch_start < restore_branch
     assert restore_content < restore_attachments < restore_read_only
     assert "branchTurn.message.clientMessageId" in submit
 
@@ -1043,19 +1042,15 @@ def test_submitted_pending_branch_prompt_is_not_left_queued_for_next_turn():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
-    start = app.index('byId("chat-form").addEventListener("submit"')
-    end = app.index("\n  function resetCurrentChat()", start)
-    submit = app[start:end]
+    start = app.index("function setChatRequestComposerReady(request)")
+    end = app.index("\n  function updateChatRequestActivity()", start)
+    admission = app[start:end]
 
-    submitted_cleanup = submit.index("if (persistentTurnSubmitted)")
-    clear_pending_turn = submit.index("pendingBranchTurn = null;", submitted_cleanup)
-    clear_images = submit.index("pendingImages = [];", submitted_cleanup)
-    clear_documents = submit.index("pendingLibraryDocs = [];", submitted_cleanup)
-    clear_image_input = submit.index("imageInput.value = \"\";", submitted_cleanup)
-    clear_file_input = submit.index("fileInput.value = \"\";", submitted_cleanup)
-    assert submitted_cleanup < clear_pending_turn < clear_images < clear_documents
-    assert clear_documents < clear_image_input < clear_file_input
-    assert "The attachment references are now part of the submitted turn." in submit
+    admitted = admission.index("request.admitted = true;")
+    clear_pending_turn = admission.index("pendingBranchTurn = null;", admitted)
+    clear_composer = admission.index('byId("chat-input").value = "";', clear_pending_turn)
+    assert admitted < clear_pending_turn < clear_composer
+    assert "pendingBranchTurn?.message?.clientMessageId === request.clientMessageId" in admission
 
 
 def test_chat_generation_defaults_are_distinct_from_conversation_turn_settings():
