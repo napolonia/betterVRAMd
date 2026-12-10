@@ -4365,10 +4365,10 @@
         (message) => message.role === "user" || message.role === "assistant"
       );
       if (!saved.length) return;
-      const assistantIndex = requestId == null ? -1 : saved.findIndex(
+      const assistantIndex = saved.findIndex(
         (message) => message.role === "assistant"
           && (
-            String(message.request_id ?? "") === String(requestId)
+            (requestId != null && String(message.request_id ?? "") === String(requestId))
             || (
               clientMessageId
               && message.client_message_id === "assistant-" + clientMessageId
