@@ -900,6 +900,8 @@ class BetterVRAMdAPI:
                     on_token(event.get("token", ""))
                 elif event_type == "delta":
                     on_event(event.get("channel", ""), event.get("token", ""))
+                elif event_type == "started":
+                    on_event("request_started", str(request.request_id))
                 elif event_type == "completed":
                     completed = event["request"]
                     status = getattr(completed.status, "value", completed.status)
@@ -3316,6 +3318,7 @@ class BetterVRAMdAPI:
                 def request_started(request_id: int) -> None:
                     nonlocal active_request_id
                     active_request_id = request_id
+                    self._publish_stream_event(request_id, {"type": "started"})
 
                 def emit_token(token: str) -> None:
                     if active_request_id is not None:
