@@ -318,9 +318,9 @@ The implementation has not yet been built or executed locally. In particular:
 ### Regression tests added (execution pending)
 
 - Scheduler tests for same-model capacity, blocked other-model requests, explicit request claims, and round-robin fairness across three models.
-- Manager test using a synchronized fake backend to assert two same-model generations overlap, the model is prepared once, and cleanup happens once after both finish.
+- Manager tests using a synchronized fake backend to assert two same-model generations overlap, a different model waits for the active model to drain, cleanup happens once after the final request, and synchronous CLI execution cannot be claimed by an API queue consumer.
 - API test asserting the configured number of queue consumers start.
-- Python IPC tests for out-of-order concurrent responses and request-tag-scoped cancellation.
+- Python IPC tests for out-of-order concurrent responses, request-tag-scoped cancellation across chat preparation/generation stages, and timeout cancellation that leaves unrelated requests alive.
 - Existing API, lifecycle, worker IPC, and streaming suites still need to be run against the combined changes.
 - The custom llama.cpp fork must be rebuilt and its VMM tests rerun.
 
