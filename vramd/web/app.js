@@ -3965,11 +3965,16 @@
   }
 
   async function handleSidebarConversationAction(event) {
+    const currentEntry = event.target.closest("#sidebar-current-chat-entry");
     const open = event.target.closest("button[data-load-conversation]");
     const pin = event.target.closest("button[data-pin-conversation]");
     const remove = event.target.closest("button[data-delete-sidebar-conversation]");
     try {
-      if (open) {
+      if (currentEntry && !open) {
+        activateView("chat");
+        pushWebNavigationState("chat");
+        byId("chat-input").focus();
+      } else if (open) {
         await loadSavedConversation(open.dataset.loadConversation);
       } else if (pin) {
         const conversation = conversationRows.find((item) => item.id === pin.dataset.pinConversation);
