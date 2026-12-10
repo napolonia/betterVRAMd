@@ -5,6 +5,7 @@ import copy
 import heapq
 import itertools
 import math
+import secrets
 import threading
 import time
 from collections import deque
@@ -65,7 +66,13 @@ class InferenceScheduler:
         self.priority_enabled = config.priority_enabled
         self.history_limit = config.scheduler_history_limit
 
-        self._request_ids = itertools.count()
+        # Request IDs are persisted in the conversation database. A plain
+        # counter restarting at zero on every application launch can collide
+        # with outcomes from an earlier process. Keep IDs JSON-safe while
+        # giving each scheduler process a random 32-bit namespace and a
+        # 20-bit per-process sequence.
+        self._request_id_prefix = secrets.randbits(32) << 20
+        self._request_ids = itertools.count(self._request_id_prefix)
         self._sequence = itertools.count()
         self._queue: list[tuple[int, int, int]] = []
         self._requests: dict[int, InferenceRequest] = {}
