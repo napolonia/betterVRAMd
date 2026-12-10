@@ -19,6 +19,7 @@
   let branchCreationInProgress = false;
   let branchOperationRetry = null;
   let conversationRows = [];
+  let conversationActivity = {};
   let conversationHistoryOffset = 0;
   let conversationHistoryHasMore = false;
   let historySearchQuery = "";
@@ -2824,15 +2825,21 @@
     ) return;
     topbarRefreshInProgress = true;
     try {
-      // The synchronous inference path holds the manager operation lock for
-      // the duration of generation, so /v1/status can block until it ends.
-      // Queue statistics use their own scheduler lock and remain responsive.
-      latestQueue = await api("/v1/queue");
+      // Queue statistics and conversation activity use scheduler/database
+      // snapshots, so they remain responsive while model lifecycle work runs.
+      const [queueResult, activityResult] = await Promise.allSettled([
+        api("/v1/queue"),
+        api("/v1/conversations/activity"),
+      ]);
       if (applicationShutdown) return;
+      if (queueResult.status === "fulfilled") latestQueue = queueResult.value;
+      if (activityResult.status === "fulfilled") {
+        conversationActivity = activityResult.value.data || {};
+        if (conversationHistoryLoaded) renderSidebarRecentChats();
+      }
       renderStatus(latestStatus);
     } catch {
-      // The full refresh owns connection/error messaging. Keep the last
-      // authoritative top-bar snapshot visible until the next successful poll.
+      // Keep the last authoritative snapshots visible until the next poll.
     } finally {
       topbarRefreshInProgress = false;
     }
@@ -3565,6 +3572,43 @@
     open.title = conversation.title || "New chat";
     open.classList.toggle("is-active", conversation.id === activeConversationId);
     if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
+
+    const activity = conversationActivity[conversation.id];
+    const activityStatus = activity?.running > 0
+      ? "working" : activity?.queued > 0 ? "queued" : null;
+    if (activityStatus) {
+      const indicator = addText(row, "span", "", "sidebar-activity-indicator is-" + activityStatus);
+      const activityLabel = activityStatus === "working"
+        ? "Generating response" : "Waiting in inference queue";
+      indicator.setAttribute("role", "img");
+      indicator.setAttribute("aria-label", activityLabel);
+      indicator.title = activityLabel;
+      const activityIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      activityIcon.setAttribute("viewBox", "0 0 24 24");
+      activityIcon.setAttribute("aria-hidden", "true");
+      activityIcon.classList.add("ui-icon");
+      if (activityStatus === "queued") {
+        const clockFace = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        clockFace.setAttribute("cx", "12");
+        clockFace.setAttribute("cy", "12");
+        clockFace.setAttribute("r", "9");
+        const clockHands = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        clockHands.setAttribute("d", "M12 7v5l3 2");
+        activityIcon.append(clockFace, clockHands);
+      } else {
+        const spinner = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        spinner.setAttribute("d", "M12 2a10 10 0 1 0 10 10");
+        activityIcon.appendChild(spinner);
+      }
+      for (const shape of activityIcon.children) {
+        shape.setAttribute("fill", "none");
+        shape.setAttribute("stroke", "currentColor");
+        shape.setAttribute("stroke-width", "2");
+        shape.setAttribute("stroke-linecap", "round");
+        shape.setAttribute("stroke-linejoin", "round");
+      }
+      indicator.appendChild(activityIcon);
+    }
 
     const pinned = conversation.pinned === true;
     const pin = addText(row, "button", "", "sidebar-recent-pin");
