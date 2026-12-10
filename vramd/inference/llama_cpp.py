@@ -251,6 +251,8 @@ class LlamaCppBackend(InferenceBackend):
         endpoint: str,
         payload: dict,
         timeout: float | None = None,
+        *,
+        request_tag: int | None = None,
     ) -> dict:
         """Compatibility helper mapping existing utility calls to IPC commands."""
         commands = {
@@ -262,7 +264,7 @@ class LlamaCppBackend(InferenceBackend):
             raise InferenceRequestError(
                 f"Unsupported llama.cpp worker utility operation: {endpoint}"
             )
-        return self._request(command, payload, timeout)
+        return self._request(command, payload, timeout, request_tag=request_tag)
 
     def get_chat_capabilities(self) -> dict[str, bool] | None:
         """Read cached chat-template capabilities without waking a sleeping worker."""
@@ -365,6 +367,7 @@ class LlamaCppBackend(InferenceBackend):
                 reasoning_budget_tokens=reasoning_budget_tokens,
                 on_token=on_token,
                 on_event=on_event,
+                request_tag=request_tag,
             )
 
         if any(not isinstance(item["content"], str) for item in normalized):
@@ -436,6 +439,7 @@ class LlamaCppBackend(InferenceBackend):
                 "/apply-template",
                 template_payload,
                 timeout,
+                request_tag=request_tag,
             )
             prompt = template_data.get("prompt")
             if not isinstance(prompt, str) or not prompt.strip():
@@ -447,6 +451,7 @@ class LlamaCppBackend(InferenceBackend):
                 "/tokenize",
                 {"content": prompt, "add_special": True, "parse_special": True},
                 timeout,
+                request_tag=request_tag,
             )
             tokens = token_data.get("tokens")
             if (
@@ -474,6 +479,7 @@ class LlamaCppBackend(InferenceBackend):
                         timeout=timeout,
                         on_token=on_token,
                         on_event=on_event,
+                        request_tag=request_tag,
                     )
                 generation_options = {
                     "max_tokens": max_tokens,
@@ -481,6 +487,7 @@ class LlamaCppBackend(InferenceBackend):
                     "top_p": top_p,
                     "stop": stop,
                     "timeout": timeout,
+                    "request_tag": request_tag,
                 }
                 if on_token is not None and on_event is not None:
                     generation_options["on_token"] = lambda text: (
@@ -516,6 +523,7 @@ class LlamaCppBackend(InferenceBackend):
         timeout: float | None,
         on_token: Callable[[str], None] | None,
         on_event: Callable[[str, str], None] | None,
+        request_tag: int | None = None,
     ) -> InferenceResult:
         """Use llama.cpp's native chat parser for explicit or template-provided reasoning channels."""
         payload = {
@@ -723,6 +731,7 @@ class LlamaCppBackend(InferenceBackend):
         reasoning_budget_tokens: int | None,
         on_token: Callable[[str], None] | None,
         on_event: Callable[[str, str], None] | None,
+        request_tag: int | None = None,
     ) -> InferenceResult:
         """Submit image-bearing messages through llama.cpp's native chat route."""
         if not self.is_ready():
@@ -794,7 +803,12 @@ class LlamaCppBackend(InferenceBackend):
         if stop:
             payload["stop"] = list(stop)
 
-        data = self._request("chat_completion", payload, timeout)
+        data = self._request(
+            "chat_completion",
+            payload,
+            timeout,
+            request_tag=request_tag,
+        )
         choices = data.get("choices")
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             raise InferenceRequestError(
