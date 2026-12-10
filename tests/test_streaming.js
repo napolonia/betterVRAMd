@@ -258,7 +258,10 @@ test("consumeSSE reports when a request has been accepted by the scheduler", asy
   );
 
   assert.deepEqual(submitted, ["73"]);
-  assert.deepEqual(events, [["request_started", "73"]]);
+  assert.deepEqual(events, [
+    ["request_started", "73"],
+    ["content", "answer"],
+  ]);
   assert.equal(completion.choices[0].delta.content, "answer");
   assert.equal(completion.usage.total_tokens, 3);
 });
