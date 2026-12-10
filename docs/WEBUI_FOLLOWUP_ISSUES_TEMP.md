@@ -231,8 +231,8 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - [x] Recent chats is placed under History rather than a nested submenu, with heading typography matching Current chats.
 - [x] Conversation creation API/database accepts an explicit pinned state while retaining the unpinned default for callers that omit it.
 - [x] Node and API regression tests cover Current/Recent membership, promotion timing, shared row affordances, Recent placement, and pinned creation.
-- [ ] User-run automated validation passes after the dataset-assertion correction and favicon addition.
-- [ ] User confirms the updated sidebar behavior in the browser.
+- [x] User-run automated validation passes after the dataset-assertion correction and favicon addition.
+- [x] User confirms the updated sidebar behavior in the browser.
 
 ### Investigation findings and implementation progress
 
@@ -291,20 +291,20 @@ This is an additional feature request within the sidebar/History workstream. Kee
 - [x] User ran `node --check vramd/web/app.js` successfully (no syntax errors reported).
 - [x] User ran `node --test tests/test_webui_chat_interactions.js`: **14 passed, 0 failed**.
 - [x] User confirmed the core preview interactions in the browser: History remains visible, preview switching works, closing preserves History state, active chat/draft remain unchanged, and the explicit send action activates the intended conversation.
-- [ ] User-run automated regression tests for the final width adjustment.
-- [ ] User confirms the expanded History/preview layout uses the available width comfortably while retaining the narrow-screen stacked layout.
+- [x] User-run automated regression tests for the final width adjustment.
+- [x] User confirms the expanded History/preview layout uses the available width comfortably while retaining the narrow-screen stacked layout.
 
 ### History side-preview acceptance checklist
 
-- [ ] Open a conversation preview from History and verify History remains visible.
-- [ ] Select several different entries and verify the same panel updates to the selected conversation.
-- [ ] Close the preview and verify History scroll position, search, and filters are preserved.
-- [ ] Verify previewing never changes the active chat or its composer/draft.
-- [ ] Verify previewing never changes conversation messages, pin state, or Current/Recent membership.
-- [ ] Verify the explicit send action navigates to the main chat and activates the intended conversation.
+- [x] Open a conversation preview from History and verify History remains visible.
+- [x] Select several different entries and verify the same panel updates to the selected conversation.
+- [x] Close the preview and verify History scroll position, search, and filters are preserved.
+- [x] Verify previewing never changes the active chat or its composer/draft.
+- [x] Verify previewing never changes conversation messages, pin state, or Current/Recent membership.
+- [x] Verify the explicit send action navigates to the main chat and activates the intended conversation.
 - [x] Verify keyboard operation, focus management, accessible labels, and narrow-screen layout.
 - [x] Verify the expanded desktop layout uses available horizontal space without squeezing either column.
-- [ ] Run and pass the focused automated regression tests for the final layout.
+- [x] Run and pass the focused automated regression tests for the final layout.
 
 ### Acceptance checklist
 
@@ -323,10 +323,10 @@ This is an additional feature request within the sidebar/History workstream. Kee
 - [x] Pinned state survives refresh.
 - [x] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
 - [x] Deleting a chat continues to behave exactly as before.
-- [ ] Browser acceptance: a selected pinned chat shows the same row menu/hover affordances as a selected unpinned chat.
-- [ ] Browser acceptance: new conversations appear at the top of Current and remain there.
-- [ ] Browser acceptance: selecting a Recent chat does not promote or reorder it; sending the first prompt is what moves it into Current.
-- [ ] Browser acceptance: Recent chats appears under History with matching heading prominence.
+- [x] Browser acceptance: a selected pinned chat shows the same row menu/hover affordances as a selected unpinned chat.
+- [x] Browser acceptance: new conversations appear at the top of Current and remain there.
+- [x] Browser acceptance: selecting a Recent chat does not promote or reorder it; sending the first prompt is what moves it into Current.
+- [x] Browser acceptance: Recent chats appears under History with matching heading prominence.
 
 ## 4. Per-chat queue activity indicators
 
@@ -420,11 +420,11 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 
 **Acceptance checklist**
 
-- [ ] Retry resubmits the failed prompt through the scheduler.
-- [ ] The retry retains the original conversation, model, and generation settings.
-- [ ] The original user turn is not duplicated and the retry uses fresh request/message identity where required.
-- [ ] The queue panel reflects the new queued/running lifecycle and final outcome.
-- [ ] Automated tests cover retry success and failure; user confirms the browser behavior.
+- [x] Retry resubmits the failed prompt through the scheduler.
+- [x] The retry retains the original conversation, model, and generation settings.
+- [x] The original user turn is not duplicated and the retry uses fresh request/message identity where required.
+- [x] The queue panel reflects the new queued/running lifecycle and final outcome.
+- [x] Automated tests cover retry success and failure; user confirms the browser behavior.
 
 ---
 
@@ -620,7 +620,7 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 
 ### Per-message generation statistics and ID tags
 
-**Status:** Implementation committed; focused database, API, streaming, and WebUI regression coverage has been added. User-run tests and browser acceptance are pending.
+**Status: Complete and accepted.** User-run database/API and Node streaming/WebUI tests passed, and the user confirmed generation statistics and IDs appear in the browser and are saved. The acceptance checklist below is complete.
 
 Generation metadata schema v1 is stored separately on assistant messages as `generation_metadata`: `elapsed_seconds`, `completion_tokens`, and `tokens_per_second`. Only completed assistant outcomes receive metrics. Elapsed time uses backend-reported duration when available, otherwise the scheduler request's start/finish interval (or the streamed endpoint's measured fallback). Legacy, failed, cancelled, and incomplete messages retain null metadata. Each retry remains a distinct assistant message with its own durable message ID, scheduler request ID, and metrics. Branch clones receive new message IDs while retaining the copied assistant response's original request ID and metrics.
 
@@ -636,16 +636,16 @@ Generation metadata schema v1 is stored separately on assistant messages as `gen
 - [x] Add database/API round-trip tests and WebUI tests for restored, legacy, failed, retried, and branched messages.
 
 **Acceptance checklist**
-- [ ] Complete an inference and verify elapsed time, generated-token count, and tokens/sec appear below the assistant response.
-- [ ] Reload the page and reopen the conversation; verify the same statistics are restored.
-- [ ] Restart the application and verify persisted statistics remain available.
-- [ ] Verify the message ID shown matches the durable ID returned by the conversation API.
-- [ ] Verify the request ID is separately labelled and matches the linked scheduler request when one exists.
-- [ ] Verify older messages without stored metrics remain readable and do not show invented values.
-- [ ] Verify failed, cancelled, and incomplete turns do not display misleading successful-generation statistics.
-- [ ] Verify retry and branch messages show metadata belonging to the correct attempt/message.
-- [ ] Run and pass the focused database, API, and WebUI regression tests.
-- [ ] User confirms the details appear correctly for both live and reopened conversations.
+- [x] Complete an inference and verify elapsed time, generated-token count, and tokens/sec appear below the assistant response.
+- [x] Reload the page and reopen the conversation; verify the same statistics are restored.
+- [x] Restart the application and verify persisted statistics remain available.
+- [x] Verify the message ID shown matches the durable ID returned by the conversation API.
+- [x] Verify the request ID is separately labelled and matches the linked scheduler request when one exists.
+- [x] Verify older messages without stored metrics remain readable and do not show invented values.
+- [x] Verify failed, cancelled, and incomplete turns do not display misleading successful-generation statistics.
+- [x] Verify retry and branch messages show metadata belonging to the correct attempt/message.
+- [x] Run and pass the focused database, API, and WebUI regression tests. User-run validation (2026-12-10): 94/94 Python database/API tests and 30/30 Node streaming/WebUI tests passed; both `node --check` checks passed.
+- [x] User confirms the details appear correctly for both live and reopened conversations; the user reports the details appear in-browser and are saved.
 
 
 ## Implementation and documentation discipline
@@ -740,7 +740,7 @@ The user reports three browser-visible regressions after the Current/Recent chan
 
 ### Composer generation/loading indicator regression (2026-12-10)
 
-**Status: Root cause identified; targeted WebUI correction and regression test added. Local validation and browser confirmation pending.**
+**Status: Complete and browser-accepted.** User-run Node syntax checks passed, the focused streaming/WebUI suite passed (31/31 at the indicator-specific checkpoint), and the user confirmed the animated indicator reappears in-browser.
 
 The user reported that the animated progress indicator previously shown above the chat composer (for generating, awakening, and loading) no longer appeared when submitting a message. The indicator element remains in index.html as #chat-status, and its .chat-progress CSS still supplies the animated spinner. The regression was in lifecycle wiring, not removal of the UI or CSS:
 
