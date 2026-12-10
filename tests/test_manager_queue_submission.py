@@ -104,6 +104,53 @@ def test_request_submission_cancels_queued_request_when_persistence_hook_fails(m
     assert manager.get_queue_status()["cancelled"] == 1
 
 
+def test_retry_submission_hook_runs_before_request_can_be_claimed(manager):
+    original = manager.submit_request(
+        "demo",
+        messages=[
+            {"role": "user", "content": "Retry this"},
+        ],
+        max_tokens=123,
+        temperature=0.4,
+        top_p=0.8,
+        priority=1,
+        thinking=False,
+    )
+    manager.scheduler.cancel_if_queued(original.request_id)
+    observed = []
+
+    retried = manager.retry_request(
+        original.request_id,
+        on_submitted=lambda submitted: observed.append(
+            (submitted.request_id, submitted.status)
+        ),
+    )
+
+    assert observed == [(retried.request_id, RequestStatus.QUEUED)]
+    assert retried.request_id != original.request_id
+    assert retried.model_name == original.model_name
+    assert retried.messages == original.messages
+    assert retried.max_tokens == 123
+    assert retried.temperature == 0.4
+    assert retried.top_p == 0.8
+    assert retried.priority == 1
+    assert retried.thinking is False
+
+
+def test_retry_submission_cancels_new_request_when_persistence_hook_fails(manager):
+    original = manager.submit_request("demo", prompt="Retry this")
+    manager.scheduler.cancel_if_queued(original.request_id)
+
+    def fail_persistence(_request):
+        raise OSError("database unavailable")
+
+    with pytest.raises(OSError, match="database unavailable"):
+        manager.retry_request(original.request_id, on_submitted=fail_persistence)
+
+    assert manager.get_queue_status()["queued"] == 0
+    assert manager.get_queue_status()["cancelled"] == 2
+
+
 
 def test_chat_request_submission_calculates_bounded_reasoning_budget(manager):
     request = manager.submit_request(
