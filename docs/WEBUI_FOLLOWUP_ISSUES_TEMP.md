@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; real-model browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats are implemented and browser-validated. Per-chat queue activity indicators are implemented and focused automated tests pass (160 Python API tests and 31 Node tests); real scheduler-backed browser acceptance remains pending until a real model can be loaded. The built-in demo chat model is API-only and does not exercise scheduler lifecycle or queue indicators. The next active item is investigation of configured same-model parallel inference capacity.
+**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; real-model browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats are implemented and browser-validated. Per-chat queue activity indicators are implemented and focused automated tests pass (160 Python API tests and 31 Node tests); real scheduler-backed browser acceptance remains pending until a real model can be loaded. The built-in demo chat model is API-only and does not exercise scheduler lifecycle or queue indicators. The next active item is implementation of configured same-model parallel inference capacity. The first coordinated implementation slice is committed across betterVRAMd and the custom llama.cpp fork; focused regression tests have been added but have not yet been run locally.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -280,56 +280,62 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 ## 5. Use configured parallel capacity for same-model inference
 
 **Priority:** After per-chat activity indicators  
-**Status:** Investigation required; no scheduler concurrency changes started.
+**Status:** Initial coordinated implementation committed across betterVRAMd and the custom llama.cpp fork. Focused regression tests have been added; local test execution and C++ build validation are pending. Runtime acceptance with a real model remains pending.
 
-### Current behaviour confirmed from the implementation
+### Original constraints confirmed
 
-- `InferenceScheduler.next_request()` explicitly refuses to claim another request whenever any request is already in `RUNNING` state. This enforces one running request globally, not merely one awake model.
-- The API queue worker is a single consumer and calls `manager.execute_next()` serially.
-- `VRAMDManager.execute_next()` holds the manager-wide `_operation_lock` across preparation, generation, and cleanup, so concurrent calls cannot currently progress in parallel even if the scheduler began claiming multiple requests.
-- The manager tracks only one active cancellation request/callback, which is incompatible with independently cancelling multiple concurrent generations.
-- `WorkerPool.execution()` is a pool-wide serialization gate. The configuration also constrains `max_workers` to exactly one; this is distinct from llama.cpp's per-server `--parallel` slot count.
-- The model worker configuration already includes `worker_max_parallel_requests`, and model admission estimates accept a `parallel_requests` value. The worker launch command passes this value to llama.cpp as `--parallel`, and the estimator has a parallel-request input for context/KV sizing. However, the current scheduler/queue-worker execution path does not use that capacity to run multiple requests concurrently.
-- `threads` configures worker CPU threading; it is not itself a count of simultaneous inference requests.
-- `VRAMDManager.execute_next()` switches/prepares the requested model before inference and currently requests model sleep during each request's cleanup. The current serial scheduler avoids concurrent model switches by allowing only one running request and makes that per-request sleep safe.
+- The llama.cpp worker is launched with `--parallel` from `worker_max_parallel_requests`, and the estimator accepts a `parallel_requests` input for context/KV sizing.
+- The C++ server's normal task queue and slot scheduler support multiple in-flight tasks.
+- The private betterVRAMd IPC bridge and Python client previously serialized requests, so those slots were not reachable concurrently.
+- The manager previously held its operation lock through generation and slept the model after every request.
+- The API queue previously had one consumer, and manager cancellation state represented only one active request.
+- `max_workers` controls the number of retained worker processes; it is distinct from the per-worker llama.cpp parallel slot count.
+- `threads` configures CPU threading, not simultaneous inference count.
 
-### Intended behaviour to investigate and implement
+### Implementation now committed
 
-Retain the **one-model-awake** constraint while allowing concurrent requests against that one active model, up to a safe configured parallel capacity.
+- Scheduler admission accepts a maximum running count and filters claims to the currently active model. Requests for other models remain queued until that model drains.
+- Manager execution now reserves active-model capacity, serializes model preparation/switching, releases the operation lock during generation, and tracks active requests per model.
+- The manager sleeps or aborts the active model only after the final request has left generation. A shared-worker failure prevents additional requests from being admitted while remaining active requests drain.
+- Explicit load, sleep, unload, projector, cache and unregister operations wait for active inference to drain before changing lifecycle state.
+- Cancellation callbacks are tracked per scheduler request. The llama.cpp backend tags its corresponding IPC request so one concurrent request can be cancelled without interrupting another.
+- Python worker IPC now uses a dedicated response reader, correlated request IDs, serialized frame writes, and independent pending-request state.
+- The custom llama.cpp private IPC dispatcher now handles ordinary requests on independent dispatch threads, serializes response frames, and tracks cancellation IDs independently.
+- The API queue starts a configured group of consumers and wakes them when requests arrive or capacity is freed.
+- Lifecycle exposes the active worker's configured parallel capacity so the manager can respect per-model worker settings.
 
-- Allow up to the active model's configured parallel request/slot capacity to execute concurrently, subject to resource admission and backend support.
-- Requests beyond the available slots for that same model remain queued.
-- Requests for a different model remain queued while the current model has active requests.
-- Do not switch or unload the active model until all its running requests have completed or been safely cancelled and cleaned up.
-- Once the active model has no running requests, allow the scheduler to select the next model and switch safely.
-- Preserve per-request streaming, cancellation, failure isolation, conversation ordering, and queue priority semantics.
-- Ensure model-specific parallel capacity is respected when requests for different models are interleaved in the global queue. Avoid starving other models indefinitely.
-- Validate actual llama.cpp/worker slot behaviour instead of assuming that setting `worker_max_parallel_requests` automatically provides safe concurrency.
-- Keep CPU `threads` and parallel request slots as distinct settings with clearly documented meanings.
+### Important boundaries still to validate
 
-### Investigation findings: additional concurrency boundaries
+The implementation has not yet been built or executed locally. In particular:
 
-The Python worker IPC client is explicitly single-flight: one lock owns the request/response stream, and it tracks only one active request ID/command. The C++ private IPC dispatcher is also single-threaded and calls each HTTP route handler inline, waiting for its full response (including streamed completion) before reading the next IPC command. Its cancellation channel stores one atomic cancellation request ID. Therefore, although the llama.cpp server is launched with `--parallel` and its internal task/slot scheduler supports multiple slots, the current private IPC bridge serializes requests before those slots can be used concurrently.
+- Verify that concurrent private-IPC route handlers safely use llama.cpp's task queue and slot scheduler under streaming load.
+- Verify cancellation arriving just before dispatch, simultaneous cancellations, client disconnects, and shutdown while requests are active.
+- Verify that manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it.
+- Verify model-specific capacity overrides against the API consumer-pool size. The API consumer count currently derives from the application-level configured capacity.
+- Verify the memory estimator and admission path account for the configured number of parallel contexts/slots. The existing estimator accepts the value, but this needs targeted regression coverage.
+- Verify fairness when the global queue interleaves requests for several models.
 
-The C++ server's normal task queue and slot scheduler are already designed around multiple in-flight tasks, so the backend may provide the execution capability. That is not yet sufficient evidence that the custom private IPC route, streaming response framing, cancellation, and lifecycle transitions support concurrent use. The IPC transport would need request multiplexing: concurrent dispatch, response-frame serialization, per-request correlation, and independently addressable cancellation, with explicit shutdown/error semantics.
+### Regression tests added (execution pending)
 
-The manager also sleeps the model in each request's cleanup. Under concurrency, one request finishing must not sleep or unload the shared model while another request is still generating. Model cleanup therefore needs to become an active-model/request-count transition, not a per-request action. Model switching must wait for every request using the current model to leave generation and cleanup safely.
-
-### Investigation required before implementation
-
-Trace the worker process protocol and backend's parallel slot support, `worker_max_parallel_requests` configuration, model memory estimator/admission calculations, scheduler locking, request cancellation/cleanup, and model-switch lifecycle. Determine whether one worker can safely serve multiple simultaneous requests and what additional memory/context costs each parallel slot introduces. Design concurrency around the one-awake-model invariant rather than simply removing the scheduler's single-running-request guard or starting multiple queue workers. The investigation has confirmed several required changes across the scheduler, manager, Python IPC client, C++ IPC dispatcher/cancellation channel, and lifecycle cleanup. No concurrency implementation has started.
+- Scheduler tests for same-model capacity, blocked other-model requests, and explicit request claims.
+- Manager test using a synchronized fake backend to assert two same-model generations overlap, the model is prepared once, and cleanup happens once after both finish.
+- API test asserting the configured number of queue consumers start.
+- Python IPC tests for out-of-order concurrent responses and request-tag-scoped cancellation.
+- Existing API, lifecycle, worker IPC, and streaming suites still need to be run against the combined changes.
+- The custom llama.cpp fork must be rebuilt and its VMM tests rerun.
 
 ### Acceptance checklist
 
 **Implementation and automated validation**
 
-- [ ] Same-model requests can execute concurrently up to the validated configured capacity.
+- [ ] Same-model requests execute concurrently up to the validated configured capacity.
 - [ ] Requests above that capacity remain queued and are admitted as slots become free.
 - [ ] Requests for other models cannot trigger a model switch while any request for the active model is running or cleaning up.
 - [ ] Model switching occurs only after all active requests for the current model are safely finished.
 - [ ] Per-request streaming, cancellation, errors, and conversation association remain isolated under concurrency.
-- [ ] Resource admission accounts for parallel context/compute memory requirements.
-- [ ] Tests cover capacity limits, mixed-model queues, completion/cancellation races, and safe model switching.
+- [ ] Resource admission is verified for parallel context/compute memory requirements.
+- [ ] Focused Python regression tests pass.
+- [ ] Custom llama.cpp fork builds and its IPC/VMM regression tests pass.
 
 **Manual/runtime acceptance**
 
@@ -337,7 +343,7 @@ Trace the worker process protocol and backend's parallel slot support, `worker_m
 - [ ] Exceed the configured capacity and verify additional requests wait without being lost.
 - [ ] Queue a different model while same-model requests are active and verify it waits until safe switching is possible.
 - [ ] Verify VRAM/model state never shows two models awake simultaneously.
-- [ ] Verify throughput, memory use, and stability with the target llama.cpp worker build.
+- [ ] Verify throughput, memory use, cancellation, and stability with the target llama.cpp worker build.
 
 ## Implementation and documentation discipline
 
