@@ -60,15 +60,16 @@ test("selecting a Recent chat does not promote it into Current or reorder either
   assert.match(recentRows, /\.slice\(0, 5\)/);
 });
 
-test("Recent chats is listed beneath History without becoming a nested submenu", () => {
+test("Recent chats is listed beneath History as its own counted collapsible group", () => {
   const historyStart = html.indexOf('<section class="sidebar-nav-group sidebar-history-group">');
   const modelsStart = html.indexOf('<section class="sidebar-nav-group">', historyStart);
   assert.notEqual(historyStart, -1);
   assert.notEqual(modelsStart, -1);
   const historyGroup = html.slice(historyStart, modelsStart);
   assert.ok(historyGroup.indexOf('data-view-target="history"') < historyGroup.indexOf('class="sidebar-recent-heading"'));
-  assert.match(historyGroup, /class="sidebar-recent-list" id="sidebar-recent-chats"/);
-  assert.doesNotMatch(historyGroup, /sidebar-nav-submenu/);
+  assert.match(historyGroup, /<button[^>]*data-nav-group-toggle[^>]*aria-controls="sidebar-recent-chats"/);
+  assert.match(historyGroup, /id="sidebar-recent-count"/);
+  assert.match(historyGroup, /class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats"/);
   assert.match(css, /\.sidebar-recent-heading\s*\{[\s\S]*?padding: 10px 14px 10px 11px;[\s\S]*?font-size: 11px;[\s\S]*?font-weight: 650;/);
 });
 
