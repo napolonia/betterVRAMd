@@ -51,6 +51,7 @@ class WorkerIPCRemoteError(WorkerIPCError):
 class _PendingRequest:
     """One outstanding request and its response consumer."""
 
+    command: str
     on_event: Callable[[str], None] | None
     request_tag: int | None = None
     completed: threading.Event = field(default_factory=threading.Event)
@@ -194,7 +195,11 @@ class WorkerIPCClient:
                 )
             request_id = self._next_id
             self._next_id += 1
-            pending = _PendingRequest(on_event=on_event, request_tag=request_tag)
+            pending = _PendingRequest(
+                command=command,
+                on_event=on_event,
+                request_tag=request_tag,
+            )
             self._pending[request_id] = pending
             self._pending_condition.notify_all()
 
@@ -215,6 +220,19 @@ class WorkerIPCClient:
             error = WorkerIPCTimeout(
                 f"Worker IPC request {request_id} ({command}) timed out."
             )
+            cancellation_sent = False
+            if command in {"completion", "chat_completion"}:
+                try:
+                    cancellation_sent = self.cancel_request(request_id)
+                except WorkerIPCError:
+                    cancellation_sent = False
+            if cancellation_sent and pending.completed.wait(1.0):
+                # The timed-out stream has been drained and its final frame
+                # consumed, so other concurrent requests can keep using IPC.
+                with self._pending_condition:
+                    self._pending.pop(request_id, None)
+                    self._pending_condition.notify_all()
+                raise error
             self._abort(error)
             raise error
 
