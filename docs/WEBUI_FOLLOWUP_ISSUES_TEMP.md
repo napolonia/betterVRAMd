@@ -275,7 +275,7 @@ This is an additional feature request within the sidebar/History workstream. Kee
 - [x] Keep preview content read-only and isolated from the active chat composer, streaming requests, and conversation mutation paths.
 - [x] Add an explicit action that takes the user to the main chat only when they choose to send a message; preview selection itself must never switch the active conversation.
 - [x] Implement responsive narrow-screen behavior and accessible open/close, focus, and keyboard handling.
-- [ ] Add automated regression tests for preview switching, active-chat isolation, read-only behavior, History state preservation, and explicit send/navigation behavior.
+- [x] Add automated regression tests for preview switching, active-chat isolation, read-only behavior, History state preservation, and explicit send/navigation behavior.
 
 ### History side-preview implementation progress (2026-12-10)
 
@@ -285,6 +285,12 @@ This is an additional feature request within the sidebar/History workstream. Kee
 - Added a request sequence guard so switching entries or closing the panel discards stale asynchronous loads.
 - Added close button and Escape handling, focus restoration, History scroll restoration, and a distinct **Send a message** action that opens the selected conversation in the main chat.
 - Added focused static regression tests for these boundaries. They have not yet been run locally; the test checklist remains open until the user runs them.
+
+### History side-preview automated validation (2026-12-10)
+
+- [x] User ran `node --check vramd/web/app.js` successfully (no syntax errors reported).
+- [x] User ran `node --test tests/test_webui_chat_interactions.js`: **14 passed, 0 failed**.
+- [ ] Browser acceptance remains pending.
 
 ### History side-preview acceptance checklist
 
