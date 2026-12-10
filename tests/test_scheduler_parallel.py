@@ -65,3 +65,37 @@ def test_scheduler_specific_request_claim_respects_active_model_and_capacity():
         active_model="alpha",
         max_running=1,
     ) is None
+
+
+
+def test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation():
+    scheduler = InferenceScheduler(
+        VRAMDConfig(worker_max_parallel_requests=2)
+    )
+    alpha_first = scheduler.submit("alpha", "alpha first")
+    alpha_second = scheduler.submit("alpha", "alpha second")
+    alpha_third = scheduler.submit("alpha", "alpha third")
+    beta = scheduler.submit("beta", "beta")
+
+    first = scheduler.next_request(max_running=2)
+    second = scheduler.next_request(active_model="alpha", max_running=2)
+    assert {first.request_id, second.request_id} == {
+        alpha_first.request_id,
+        alpha_second.request_id,
+    }
+
+    scheduler.complete(first.request_id)
+    # Beta is waiting and the initial alpha capacity batch has been filled.
+    # Do not keep replenishing alpha while another model waits.
+    assert scheduler.next_request(
+        active_model="alpha",
+        max_running=2,
+    ) is None
+
+    scheduler.complete(second.request_id)
+    next_model = scheduler.next_request(max_running=2)
+    assert next_model.request_id == beta.request_id
+
+    scheduler.complete(next_model.request_id)
+    final_alpha = scheduler.next_request(max_running=2)
+    assert final_alpha.request_id == alpha_third.request_id
