@@ -584,7 +584,7 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 - [x] Use shared validation, cancel, error, and refresh handling for sidebar and History rename.
 - [x] Ensure a title-only rename does not modify the conversation's updated_at timestamp or change its Current/Recent/History ordering; database and API regression tests added.
 - [x] Update the sidebar label and History entry after a successful rename without disturbing selection or pin state. Active chat header synchronization is intentionally part of the following conversation-aware header task.
-- [x] Add focused automated regression tests for shared Current/Recent and History rename controls, validation, cancellation, PATCH, and refresh behavior. Runtime cancellation/failure and active-header behavior still require browser acceptance/integration coverage.
+- [x] Add focused automated regression tests for shared Current/Recent and History rename controls, validation, cancellation, PATCH, refresh behavior, and recency preservation. Active-header synchronization remains part of the separate header task.
 
 **Acceptance checklist**
 - [x] Rename a conversation from Current and verify its title updates immediately.
