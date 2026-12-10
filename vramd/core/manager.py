@@ -973,7 +973,16 @@ class VRAMdManager:
                         self.lifecycle.active_model == active_model
                         and self.lifecycle.backend is not None
                     ):
-                        self.lifecycle.sleep_model(active_model)
+                        slept = self.lifecycle.sleep_model(active_model)
+                        if not slept:
+                            logger.warning(
+                                "Could not sleep drained model %s after its queued work was cancelled",
+                                active_model,
+                            )
+            except Exception:
+                logger.exception(
+                    "Could not release idle drained model %s", active_model
+                )
             finally:
                 with self._inference_condition:
                     if (
