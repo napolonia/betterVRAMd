@@ -100,6 +100,7 @@ def test_conversation_create_list_read_rename_and_delete(conversation_api):
     assert status == 200
     conversation_id = created["data"]["id"]
     assert created["data"]["title"] == "Project notes"
+    assert created["data"]["pinned"] is False
 
     status, listing = call(base, "/v1/conversations")
     assert status == 200
@@ -121,6 +122,25 @@ def test_conversation_create_list_read_rename_and_delete(conversation_api):
     assert status == 200
     assert deleted["deleted_conversation"] == conversation_id
     assert manager.conversation_database.list_conversations()["pagination"]["total"] == 0
+
+
+
+
+def test_conversation_create_can_start_pinned_and_rejects_non_boolean_state(conversation_api):
+    _, base = conversation_api
+    status, created = call(
+        base, "/v1/conversations", method="POST",
+        payload={"title": "Current by default", "pinned": True},
+    )
+    assert status == 200
+    assert created["data"]["pinned"] is True
+
+    status, response = call(
+        base, "/v1/conversations", method="POST",
+        payload={"title": "Invalid pin state", "pinned": "yes"},
+    )
+    assert status == 400
+    assert response["error"]["code"] == "invalid_request"
 
 
 def test_user_message_endpoint_is_durable_and_idempotent(conversation_api):
