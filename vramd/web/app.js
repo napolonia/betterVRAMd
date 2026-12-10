@@ -4349,7 +4349,7 @@
     }
   }
 
-  async function refreshLastTurnMessageActions(requestId = null) {
+  async function refreshLastTurnMessageActions(requestId = null, clientMessageId = null) {
     if (!activeConversationId) return;
     const conversationId = activeConversationId;
     const loadSequence = conversationLoadSequence;
@@ -4370,8 +4370,8 @@
           && (
             String(message.request_id ?? "") === String(requestId)
             || (
-              request?.clientMessageId
-              && message.client_message_id === "assistant-" + request.clientMessageId
+              clientMessageId
+              && message.client_message_id === "assistant-" + clientMessageId
             )
           )
       );
@@ -4385,9 +4385,9 @@
       const savedUser = savedAssistant
         ? saved.slice(0, selectedAssistantIndex).reverse()
           .find((message) => message.role === "user")
-        : request?.clientMessageId
+        : clientMessageId
           ? saved.find((message) => message.role === "user"
-            && message.client_message_id === request.clientMessageId)
+            && message.client_message_id === clientMessageId)
           : saved.filter((message) => message.role === "user").at(-1);
       if (!savedUser) return;
 
@@ -6113,7 +6113,10 @@
         input.readOnly = false;
       }
       if (activeConversationId === conversationId && conversationId) {
-        void refreshLastTurnMessageActions(request?.requestId ?? null);
+        void refreshLastTurnMessageActions(
+          request?.requestId ?? null,
+          request?.clientMessageId ?? null
+        );
       }
       void refreshConversationHistory();
     }
