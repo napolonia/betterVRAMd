@@ -23,14 +23,14 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"conversations", "messages", "attachments"} <= tables
+    assert {"conversations", "messages", "attachments", "message_requests"} <= tables
 
 
 def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
@@ -241,6 +241,8 @@ def test_retry_assistant_outcome_is_appended_after_previous_attempt(tmp_path: Pa
         request_id=42,
     )
 
+    assert database.get_message_by_request(41)["id"] == user["id"]
+    assert database.get_message_by_request(42)["id"] == user["id"]
     messages = database.get_conversation(conversation["id"])["messages"]
     assert [message["role"] for message in messages] == [
         "user", "assistant", "assistant",
