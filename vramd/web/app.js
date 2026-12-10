@@ -4517,7 +4517,11 @@
   async function renameSavedConversation(conversationId) {
     const conversation = conversationRows.find((item) => item.id === conversationId);
     if (!conversation) return false;
-    const title = window.prompt("Conversation title", conversation.title || "");
+    const title = await window.betterVRAMdConfirmation.prompt(
+      "Choose a name for this conversation.",
+      conversation.title || "",
+      {title: "Rename conversation", inputLabel: "Conversation title", confirmLabel: "Save"}
+    );
     if (title === null) return false;
     const normalizedTitle = title.trim();
     if (!normalizedTitle) {
@@ -5440,6 +5444,16 @@
     }
     if (modelActionInProgress) return;
     const previousName = action === "load" ? getAwakeModelName(latestStatus) : null;
+    let projectorPath = null;
+    if (action === "projector") {
+      const nextPath = await window.betterVRAMdConfirmation.prompt(
+        "Multimodal projector GGUF path. Leave empty to clear the association.",
+        button.dataset.projector || "",
+        {title: "Set projector", inputLabel: "Projector GGUF path", confirmLabel: "Save"}
+      );
+      if (nextPath === null) return;
+      projectorPath = nextPath.trim() || null;
+    }
     if (action === "load" && previousName && previousName !== name) {
       if (!await window.betterVRAMdConfirmation.confirm(
         "Switch to " + name + "? The current model will be put to sleep before the new model is loaded. It may remain as a retained sleeping worker or be unloaded if its placement or resource policy requires it; its registration is preserved.",
@@ -5496,17 +5510,11 @@
         await api("/v1/models/default", { method: "POST", body: JSON.stringify({ name }) });
         successMessage = "Default model updated.";
       } else if (action === "projector") {
-        const nextPath = window.prompt(
-          "Multimodal projector GGUF path. Leave empty to clear the association.",
-          button.dataset.projector || ""
-        );
-        if (nextPath === null) return;
-        const path = nextPath.trim() || null;
         await api("/v1/models/" + encodeURIComponent(name) + "/projector", {
           method: "PATCH",
-          body: JSON.stringify({ path }),
+          body: JSON.stringify({ path: projectorPath }),
         });
-        successMessage = path ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
+        successMessage = projectorPath ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
       } else if (action === "load") {
         renderModelActionProgress(name, "load");
         button.textContent = previousName && previousName !== name ? "Switching…" : "Loading…";
