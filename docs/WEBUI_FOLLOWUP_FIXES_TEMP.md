@@ -2,7 +2,7 @@
 
 **Branch:** `vmm-sleep-wake`  
 **Repository:** `napolonia/betterVRAMd`  
-**Status:** The original follow-up fixes and the later New Chat model-selection fix have passed focused local automated validation. The user confirmed JavaScript syntax checks, **5/5** model-selection tests, and **97/97** focused Python regression tests. Live browser validation continues for queue/concurrency behavior; current blockers are recorded in `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md`.
+**Status:** COMPLETE. All fixes in this document, including the later New Chat model-selection fix, have passed automated validation and user browser/runtime acceptance. The user explicitly confirmed follow-up items 1–4 as OK on 2026-12-10. The separate remaining queue, sidebar, retry, and scheduler-batching work is tracked in `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md`.
 
 This file is a temporary handoff/checkpoint so the WebUI follow-up work can resume without losing the agreed behavior. Remove or reconcile it into the permanent project documentation once the fixes are implemented.
 
@@ -91,14 +91,14 @@ UI behavior:
 - [x] UI distinguishes loaded/resident from awake state.
 - [x] User confirmed Resource Preflight can now be closed after a model is loaded.
 - [x] Focused manual-Sleep API and WebUI action regression tests are covered by the full suite (929 passed, including these tests).
-- [ ] User performs local visual/runtime validation of Sleep/Awake behaviour with a model running.
+- [x] User performed local visual/runtime validation of Sleep/Awake behaviour with models running and confirmed the general lifecycle/UI checks. A later attempt to sleep both retained models crashed the PC; that separate stress-test result is inconclusive and is tracked in `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md`.
 
 ### Additional live browser finding (2026-12-10)
 
 - After unloading one of two retained models, the user observed that New Chat did not select the model that remained loaded. The WebUI had preserved the previous registered model selection instead of resolving the current resident worker.
 - Fixed in `vramd/web/app.js` with the shared `model-selection.js` helper. New Chat now prefers an awake worker, then the active retained worker, then another retained worker, and finally the registered default. The helper is covered by `tests/test_model_selection.js`.
 - Local validation of this latest change passed: `node --check vramd/web/app.js`, `node --check vramd/web/model-selection.js`, `node --test tests/test_model_selection.js` (**5/5**), and focused Python tests for manager lifecycle, scheduler parallelism, and conversation persistence (**97/97**).
-- In subsequent live browser testing, two same-model inferences ran simultaneously at configured capacity 2. Queueing beyond capacity and submitting/switching chats during model wake-up remain blocked/unverified. The user also observed that selecting a chat moves it to the top of Current chats; the desired behavior is stable list order. These follow-up issues and the planned app-style confirmation dialog are tracked in `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md`.
+- Subsequent queue/concurrency work is tracked separately in `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md`. The user has since completed browser acceptance for that document's items 1–4; the remaining sidebar, Retry, and scheduler batching issues are not part of this completed fixes document.
 
 ## Implementation notes
 
@@ -108,5 +108,5 @@ UI behavior:
 - `vramd/web/app.js`: the Manage row action now toggles between **Sleep** for an awake retained GPU worker and **Awake** for a sleeping worker. CPU-only workers expose **Unload**, since they cannot use retained CUDA sleep.
 - `vramd/api/server.py` and `vramd/core/manager.py`: added `POST /v1/models/sleep`, routed through the manager operation lock to the existing lifecycle sleep implementation. The underlying lifecycle policy was not changed; if sleep cannot be retained, its existing fallback unload behavior is reported to the UI.
 - `tests/test_api_server.py`: added API coverage for the sleep endpoint and static regression assertions for the new row actions, alongside the existing status/queue and close-button checks.
-- The full suite subsequently passed **929 tests** in 114.06 seconds. This includes the manual-Sleep endpoint tests and WebUI action assertions, so the automated-test checkpoint is complete. Browser/runtime behaviour remains pending because loading a model previously froze the user's PC; the user will perform this acceptance when the environment is ready.
+- The full suite subsequently passed **929 tests** in 114.06 seconds. This includes the manual-Sleep endpoint tests and WebUI action assertions, so the automated-test checkpoint is complete. Browser/runtime behaviour for this fixes scope was subsequently confirmed by the user. Later queue/scheduler stress testing is tracked separately.
 
