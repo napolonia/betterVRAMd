@@ -1028,13 +1028,13 @@ class BetterVRAMdAPI:
     def _start_locked(self) -> None:
         if self._server is not None:
             return
-        if self._worker_thread is not None:
-            if self._worker_thread.is_alive():
-                raise RuntimeError(
-                    "The previous API queue worker is still stopping; "
-                    "wait for it to exit before restarting the API."
-                )
-            self._worker_thread = None
+        if any(thread.is_alive() for thread in self._worker_threads):
+            raise RuntimeError(
+                "The previous API queue workers are still stopping; "
+                "wait for them to exit before restarting the API."
+            )
+        self._worker_threads = []
+        self._worker_thread = None
         self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
@@ -3095,25 +3095,30 @@ class BetterVRAMdAPI:
             name="bettervramd-api",
             daemon=True,
         )
-        worker_thread = None
+        started_workers: list[threading.Thread] = []
         try:
             self._thread.start()
             if self._worker_enabled:
                 self._worker_stop.clear()
-                worker_thread = threading.Thread(
-                    target=self._run_queue_worker,
-                    name="bettervramd-api-queue",
-                    daemon=True,
-                )
-                self._worker_thread = worker_thread
-                worker_thread.start()
+                self._queue_wakeup.clear()
+                for index in range(self._worker_parallelism):
+                    worker_thread = threading.Thread(
+                        target=self._run_queue_worker,
+                        name=f"bettervramd-api-queue-{index + 1}",
+                        daemon=True,
+                    )
+                    started_workers.append(worker_thread)
+                    worker_thread.start()
+                self._worker_threads = started_workers
+                self._worker_thread = started_workers[0] if started_workers else None
         except Exception:
             # Startup is transactional: do not leave a bound HTTP socket or
-            # half-started queue consumer behind when either thread fails.
+            # partially started queue-consumer group behind.
             self._worker_stop.set()
-            self._queue_wakeup.set()
-            if worker_thread is not None and worker_thread.is_alive():
-                worker_thread.join(timeout=5)
+            self._wake_queue_workers()
+            for worker_thread in started_workers:
+                if worker_thread.is_alive():
+                    worker_thread.join(timeout=5)
             server_thread = self._thread
             server = self._server
             if server_thread is not None and server_thread.is_alive():
@@ -3127,7 +3132,8 @@ class BetterVRAMdAPI:
                 server_thread.join(timeout=5)
             self._server = None
             self._thread = None
-            if worker_thread is None or not worker_thread.is_alive():
+            if not any(worker.is_alive() for worker in started_workers):
+                self._worker_threads = []
                 self._worker_thread = None
             raise
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
@@ -3547,14 +3553,18 @@ class BetterVRAMdAPI:
                 self._request_condition.wait()
 
         self._worker_stop.set()
-        self._queue_wakeup.set()
-        worker_thread = self._worker_thread
-        if worker_thread is not None:
+        self._wake_queue_workers()
+        worker_threads = list(self._worker_threads)
+        for worker_thread in worker_threads:
             worker_thread.join(timeout=5)
-            # Keep ownership visible if execution has not returned yet. A
-            # later start() must not create a second queue consumer.
-            if not worker_thread.is_alive():
-                self._worker_thread = None
+        # Keep ownership visible if any consumer has not returned yet. A
+        # later start() must not create a second queue-consumer group.
+        self._worker_threads = [
+            worker for worker in worker_threads if worker.is_alive()
+        ]
+        self._worker_thread = (
+            self._worker_threads[0] if self._worker_threads else None
+        )
 
         if thread is not None:
             thread.join(timeout=5)
