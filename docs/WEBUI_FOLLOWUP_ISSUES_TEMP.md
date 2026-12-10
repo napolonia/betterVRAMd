@@ -614,4 +614,6 @@ The user reports three browser-visible regressions after the Current/Recent chan
 - Recent chats is restored as a counted `data-nav-group-toggle` button controlling the Recent list, with the shared chevron and collapse behavior.
 - Regression tests assert the shared row class, hover action selectors, and Recent group toggle/count/list relationship.
 
-**Validation still required:** user-run Node syntax and focused interaction tests, followed by browser checks for Current/Recent selected styling, hover/focus pin/delete controls in both groups, and Recent collapse/expand with its count visible.
+**Latest follow-up (2026-12-10):** The user reports that all other sidebar behavior is now correct, but the selected saved conversation lost the green treatment previously shared with New Chat. The selected saved row now receives the same green border/background and accent dot, without applying that treatment to every pinned row. Focused CSS assertions cover the active-row treatment.
+
+**Validation still required:** user-run Node syntax and focused interaction tests, then browser checks confirming the selected green treatment works in both Current and Recent, hover/focus pin/delete controls remain available in both groups, and Recent collapse/expand still works with its count visible. The versioned favicon URL also needs browser confirmation.
