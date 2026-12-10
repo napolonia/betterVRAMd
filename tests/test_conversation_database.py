@@ -250,6 +250,23 @@ def test_retry_assistant_outcome_is_appended_after_previous_attempt(tmp_path: Pa
     assert messages[1]["content"]["status"] == "failed"
     assert messages[2]["content"] == "Recovered answer"
 
+    followup = database.append_message(
+        conversation["id"],
+        "user",
+        "Follow-up",
+        client_message_id="followup-turn",
+    )
+    context = database.get_context_messages_for_turn(
+        conversation["id"],
+        ["retry-turn", "followup-turn"],
+        "followup-turn",
+    )
+    assert [message["role"] for message in context] == [
+        "user", "assistant", "user",
+    ]
+    assert context[1]["content"] == "Recovered answer"
+    assert context[2]["id"] == followup["id"]
+
 
 def test_conversation_list_is_updated_and_paginated(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
