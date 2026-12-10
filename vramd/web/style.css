@@ -974,8 +974,10 @@ footer { max-width: 1160px; margin: 0 auto; }
   padding-bottom: 16px;
   border-bottom: 1px solid rgba(57, 72, 91, .55);
 }
+.chat-title-block { min-width: 0; flex: 1 1 auto; }
 .chat-title-block .eyebrow { margin-bottom: 5px; }
-.chat-title-block h2 { font-size: 23px; letter-spacing: -.035em; }
+.chat-title-block h2 { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 23px; letter-spacing: -.035em; }
+.chat-heading-actions { flex: 0 0 auto; }
 .chat-subtitle { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
 .chat-heading-actions { display: flex; align-items: center; gap: 8px; }
 .chat-config-trigger { display: inline-flex; align-items: center; gap: 7px; }
