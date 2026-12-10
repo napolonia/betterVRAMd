@@ -4,7 +4,7 @@
 **Branch:** `vmm-sleep-wake`  
 **Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The History side preview remains unimplemented. Newly clarified follow-ups are conversation renaming from the sidebar, a conversation-aware chat header, and restoring per-message generation metrics and IDs when loading saved history. Active-model queue draining remains a later scheduler/lifecycle audit. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
-This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
+This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all tracked non-deferred implementation items are complete and validated.
 
 ## Remaining implementation order (reconciled 2026-12-10)
 
@@ -18,7 +18,7 @@ The next work is ordered as follows:
 6. **Persisted per-message metadata:** restore generation duration, completion token count, and tokens/sec below assistant messages when reopening saved conversations. Also show a compact message ID tag, and expose the request ID where one exists. Trace and preserve the metadata through streaming completion, database persistence, conversation API serialization, and history rendering; old messages without metrics should display a clear unavailable/absent state rather than fabricated values.
 7. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
 
-App-style confirmation dialogs remain deferred until queue/wake, navigation, Current/Recent sidebar behavior, and History side-preview work are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
+App-style confirmation dialogs remain deferred until queue/wake, navigation, Current/Recent sidebar behavior, History side-preview, conversation rename, chat-header identity, and message-metadata restoration are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
 
 
 ## 1. Queue-enabled chat submission
