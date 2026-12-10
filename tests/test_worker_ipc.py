@@ -427,7 +427,7 @@ def test_worker_ipc_cancels_one_tagged_request_while_another_is_active():
     assert not errors
 
 
-def test_worker_ipc_cancel_tag_waits_for_request_registration():
+def test_worker_ipc_latches_cancel_before_request_registration():
     client_socket, worker_socket = socket.socketpair()
     control_client, control_worker = socket.socketpair()
     client = WorkerIPCClient(client_socket, control_channel=control_client)
