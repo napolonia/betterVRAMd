@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prepareChatContext, appendFailedTurn } = require("../vramd/web/chat-context.js");
+const { prepareChatContext, appendFailedTurn, insertAssistantAfterUser } = require("../vramd/web/chat-context.js");
 
 test("context trimming never keeps half of a completed exchange", () => {
   const messages = [
