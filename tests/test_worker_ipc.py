@@ -363,6 +363,63 @@ def test_worker_ipc_cancels_one_tagged_request_while_another_is_active():
     assert not errors
 
 
+def test_worker_ipc_cancel_tag_waits_for_request_registration():
+    client_socket, worker_socket = socket.socketpair()
+    control_client, control_worker = socket.socketpair()
+    client = WorkerIPCClient(client_socket, control_channel=control_client)
+    cancel_result = []
+    request_errors = []
+    cancel_started = threading.Event()
+
+    def worker():
+        send_frame(worker_socket, ready_message())
+        request = receive_frame(worker_socket)
+        cancelled_id = struct.unpack("!Q", receive_exact(control_worker, 8))[0]
+        assert cancelled_id == request["id"]
+        send_frame(worker_socket, {
+            "version": PROTOCOL_VERSION,
+            "id": request["id"],
+            "ok": False,
+            "error": {"code": "cancelled", "message": "cancelled"},
+        })
+        worker_socket.close()
+        control_worker.close()
+
+    def cancel():
+        cancel_started.set()
+        cancel_result.append(client.cancel_request_tag(303))
+
+    def issue():
+        try:
+            client.request(
+                "chat_completion",
+                {"prompt": "wait for cancellation"},
+                timeout=2,
+                request_tag=303,
+            )
+        except WorkerIPCRemoteError as exc:
+            request_errors.append(exc.code)
+
+    worker_thread = threading.Thread(target=worker)
+    worker_thread.start()
+    try:
+        client.wait_ready(timeout=1)
+        cancel_thread = threading.Thread(target=cancel)
+        cancel_thread.start()
+        assert cancel_started.wait(timeout=1)
+        request_thread = threading.Thread(target=issue)
+        request_thread.start()
+        cancel_thread.join(timeout=2)
+        request_thread.join(timeout=2)
+        assert not cancel_thread.is_alive()
+        assert not request_thread.is_alive()
+        assert cancel_result == [True]
+        assert request_errors == ["cancelled"]
+    finally:
+        client.close()
+        worker_thread.join(timeout=1)
+
+
 def test_worker_ipc_close_interrupts_an_in_flight_request():
     client_socket, worker_socket = socket.socketpair()
     client = WorkerIPCClient(client_socket)
