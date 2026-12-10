@@ -240,7 +240,7 @@ Expected behaviour:
 - Selecting a history entry opens its conversation in a side panel; it must not navigate away from the History page or replace the main chat page.
 - Selecting another history entry replaces the preview content in the same panel.
 - Closing the preview returns to the unobstructed History page and preserves its scroll position and any active history filters/search.
-- Provide an explicit **Open in chat** action when the user wants to continue the conversation in the main chat interface. Preview selection alone must not switch the main chat's active conversation.
+- Do not provide an **Open in chat** action merely to inspect or preview a conversation. The preview is sufficient for browsing. Only when the user explicitly chooses to send a message should the UI take them to the main chat interface and activate that conversation; preview selection alone must never switch the main chat's active conversation.
 - The preview is read-only: it must not submit prompts, alter conversation contents, change pin/current/recent membership, or otherwise mutate conversation state.
 - Preserve the existing History page layout and visual language. Treat this as an additive inspection workflow, not a History redesign.
 - Ensure the side panel works responsively, including an appropriate narrow-screen treatment, and has accessible open/close controls and keyboard behaviour.
