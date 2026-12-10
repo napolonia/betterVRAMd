@@ -127,7 +127,10 @@ function insertAssistantAfterUser(messages, clientMessageId, assistantMessage) {
 
 function findRunningChatRequest(requests) {
   for (const request of requests || []) {
-    if (request?.status === "running" || request?.status === "cancelling") {
+    if (
+      request?.status === "running"
+      || (request?.status === "cancelling" && request.started === true)
+    ) {
       return request;
     }
   }
