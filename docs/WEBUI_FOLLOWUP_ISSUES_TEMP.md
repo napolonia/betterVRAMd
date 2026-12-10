@@ -412,6 +412,19 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 ---
 
+### Queue/wake-up and navigation fixes (2026-12-10)
+
+**Implementation committed; local automated validation and browser acceptance pending.**
+
+- Chat submission is no longer rejected solely because a model load/wake lifecycle operation is in progress. The selected model and request options are captured before submission, and the request can be admitted to the scheduler while model execution is temporarily unavailable.
+- A submission that has already acquired its conversation and request identity can now detach from the shared composer. This lets the user switch to another saved conversation or start New Chat while that request is still awaiting scheduler admission. Navigation remains blocked during the brief initial preparation window before the request has an owning conversation.
+- Composer release is request-owner scoped. When a detached request is admitted, it cannot clear or unlock a different conversation's composer. Draft cleanup checks that the stored draft still matches the submitted snapshot, so a newer draft is not erased.
+- The Current chats list now keeps pinned chats and the selected unpinned chat in stable recency order. Selecting a chat changes its active styling without promoting it to the first row.
+- Added focused helper tests for safe submission detachment, composer ownership by conversation/revision, and preserving newer drafts. Added an SSE parser regression test for the scheduler-submitted event, plus WebUI source-level regression tests for wake-up submission/navigation and stable sidebar ordering.
+- Added a scheduler regression test proving that a third same-model request remains queued while both configured slots are occupied, then becomes claimable when one slot is released. This validates scheduler admission, not the live WebUI queue path.
+- The user previously confirmed two simultaneous same-model inferences at capacity 2. The additional-request queue behavior was not confirmed in that run. After pulling these changes, retest by submitting at least three prompts against the same model: two should run and the third should remain queued, then start when a slot becomes available. Also verify that submission and chat switching remain usable while a model is waking.
+- The app-style confirmation dialog feature remains deferred until the current queue/wake and navigation acceptance is complete.
+
 ## Implementation and documentation discipline
 
 - Implement and validate these as five distinct changes, in the priority order above.
