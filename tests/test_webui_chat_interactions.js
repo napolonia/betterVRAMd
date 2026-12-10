@@ -35,7 +35,12 @@ test("sidebar current chats sort independently of which pinned chat is selected"
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const renderer = app.slice(start, end);
-  assert.match(renderer, /conversation\.pinned === true \|\| conversation\.id === activeConversationId/);
-  assert.match(renderer, /Number\(right\.updated_at \|\| 0\) - Number\(left\.updated_at \|\| 0\)/);
-  assert.doesNotMatch(renderer, /conversation\.id !== activeConversationId/);
+  const currentRowsStart = renderer.indexOf("const currentRows =");
+  const currentRowsEnd = renderer.indexOf('byId("sidebar-current-count")', currentRowsStart);
+  assert.notEqual(currentRowsStart, -1);
+  assert.notEqual(currentRowsEnd, -1);
+  const currentRows = renderer.slice(currentRowsStart, currentRowsEnd);
+  assert.match(currentRows, /conversation\.pinned === true \|\| conversation\.id === activeConversationId/);
+  assert.match(currentRows, /Number\(right\.updated_at \|\| 0\) - Number\(left\.updated_at \|\| 0\)/);
+  assert.doesNotMatch(currentRows, /conversation\.id !== activeConversationId/);
 });
