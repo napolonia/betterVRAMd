@@ -789,8 +789,12 @@ class VRAMdManager:
     ) -> InferenceResult:
         """Submit and execute one synchronous inference request."""
         with self._inference_condition:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("VRAMDManager must be running to execute inference.")
             while self._inference_transition:
                 self._inference_condition.wait()
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("VRAMDManager is stopping.")
             if self._synchronous_execution:
                 raise RuntimeError("A synchronous inference request is already active.")
             self._synchronous_execution = True
