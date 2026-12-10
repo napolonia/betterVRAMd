@@ -320,6 +320,16 @@ class InferenceScheduler:
                 # A fair-policy model may have been retained because no
                 # competitor was waiting at the previous batch boundary.
                 # Re-check before starting another batch in case one arrived.
+                if any(
+                    request.status == RequestStatus.QUEUED
+                    and request.model_name == active_model
+                    for request in self._requests.values()
+                ):
+                    try:
+                        self._model_turn_order.remove(active_model)
+                    except ValueError:
+                        pass
+                    self._model_turn_order.append(active_model)
                 return None
 
             def claim(request: InferenceRequest) -> InferenceRequest:
