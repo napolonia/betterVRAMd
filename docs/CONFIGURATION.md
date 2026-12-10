@@ -108,6 +108,7 @@ The worker receives the configured RAM/VRAM limits and reserves through its envi
 | `scheduler.max_queue_size` | `max_queue_size` | `10` | Maximum queued requests. |
 | `scheduler.priority_enabled` | `priority_enabled` | `false` | Enables request priorities. |
 | `scheduler.history_limit` | `scheduler_history_limit` | `1000` | Maximum retained request-history entries. |
+| `scheduler.model_selection_policy` | `scheduler_model_selection_policy` | `drain_active` | `drain_active` keeps filling the active model's parallel capacity until its queued work is exhausted; `fair` rotates to another waiting model after the current parallel batch drains. |
 | `registry.enabled` | `registry_enabled` | `true` | Enables persistent model registration. |
 | `registry.auto_discover` | `auto_discover` | `false` | Automatic discovery; disabled by default. |
 | `registry.supported_formats` | `supported_formats` | `["gguf"]` | Accepted model formats. |
