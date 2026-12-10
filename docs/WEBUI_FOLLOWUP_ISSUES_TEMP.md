@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; real-model browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats are implemented and browser-validated. Per-chat queue activity indicators are implemented and focused automated tests pass (160 Python API tests and 31 Node tests); real scheduler-backed browser acceptance remains pending until a real model can be loaded. The built-in demo chat model is API-only and does not exercise scheduler lifecycle or queue indicators. The next active item is implementation of configured same-model parallel inference capacity. The first coordinated implementation slice is committed across betterVRAMd and the custom llama.cpp fork; focused regression tests have been added but have not yet been run locally.
+**Status:** Queue-enabled chat submission, per-conversation drafts, pinned chats, and per-chat queue activity indicators are implemented. Drafts and pinned chats have passed manual browser acceptance. Queue submission and activity indicators still need real-model browser acceptance because scheduler-backed inference has not yet been validated in the browser. The built-in demo chat model bypasses the scheduler and cannot validate queue activity. The complete betterVRAMd automated test suite now passes: **924 passed**. Same-model parallel inference remains planned and is not yet implemented.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -83,7 +83,8 @@ Backend work completed in this branch:
 - [x] New Chat and saved-conversation switching are supported while accepted requests remain in flight.
 - [x] Assistant outcomes are routed beside their originating user turns.
 - [x] Queue admission/start events distinguish queued work from running work.
-- [x] Automated regression validation passed: 24/24 Node tests and 193/193 focused Python tests.
+- [x] Focused automated regression validation passed (24/24 Node tests and 193/193 focused Python tests at the original implementation checkpoint).
+- [x] Latest full-project validation: `.venv/bin/python -m pytest -q --tb=short` passed **924/924** tests in 117.51 seconds.
 
 **Manual browser acceptance (pending)**
 
@@ -210,7 +211,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 ## 4. Per-chat queue activity indicators
 
 **Priority:** After pinned chats  
-**Status:** Implementation committed; focused automated validation passes; real-model browser acceptance pending.
+**Status:** Implementation complete; focused automated validation and the full project test suite pass; real-model browser acceptance pending.
 
 ### Problem
 
@@ -252,7 +253,8 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - The WebUI polls the activity snapshot alongside the existing 2-second queue refresh. Sidebar rows in both Current and Recent render a clock for queued work and a spinner for running work; working takes precedence when a chat has both.
 - Indicators expose accessible labels and titles. Spinner animation is disabled under `prefers-reduced-motion: reduce`.
 - Added API coverage for multiple requests in one conversation, multiple conversations, working-over-queued precedence, and ignoring terminal requests, plus static accessibility/reduced-motion checks.
-- Code is committed, but no local test or browser result is claimed yet. The user should run the focused test suite and inspect the sidebar before the checklist is accepted.
+- Focused validation passed: `.venv/bin/python -m pytest tests/test_api_server.py -q` passed **160/160**; `node --test tests/test_chat_context.js tests/test_streaming.js` passed **31/31**; `node --check vramd/web/app.js` completed cleanly.
+- The latest full-project run also passed **924/924** tests in 117.51 seconds.
 - The built-in `bettervramd-demo` chat model deliberately bypasses the scheduler, so it cannot produce genuine queued/working sidebar activity. Use scheduler-backed inference to validate those indicators; do not treat demo chat as an activity-indicator test.
 
 ### Acceptance checklist
@@ -292,18 +294,11 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - `max_workers` controls the number of retained worker processes; it is distinct from the per-worker llama.cpp parallel slot count.
 - `threads` configures CPU threading, not simultaneous inference count.
 
-### Implementation now committed
+### Implementation status
 
-- Scheduler admission accepts a maximum running count and filters claims to the currently active model. It fills the active model's initial capacity batch, then lets it drain when another model is waiting. Drained model turns rotate round-robin across queued models; priority remains meaningful within each model.
-- Manager execution now reserves active-model capacity, serializes model preparation/switching, releases the operation lock during generation, and tracks active requests per model.
-- The manager sleeps or aborts the active model only after the final request has left generation. A shared-worker failure prevents additional requests from being admitted while remaining active requests drain.
-- Explicit load, sleep, unload, projector, cache and unregister operations wait for active inference to drain before changing lifecycle state.
-- Cancellation callbacks are tracked per scheduler request. The llama.cpp backend tags its corresponding IPC request so one concurrent request can be cancelled without interrupting another.
-- Python worker IPC now uses a dedicated response reader, correlated request IDs, serialized frame writes, and independent pending-request state.
-- The custom llama.cpp private IPC dispatcher now handles ordinary requests on independent dispatch threads, serializes response frames, and tracks cancellation IDs independently.
-- The API queue starts a configured group of consumers and wakes them when requests arrive or capacity is freed.
-- The API consumer pool expands when an explicitly loaded model has a higher per-model parallel capacity than the application default. It does not shrink when a lower-capacity model is loaded; scheduler admission enforces that model's actual limit.
-- Lifecycle exposes the active worker's configured parallel capacity so the manager can respect per-model worker settings.
+Same-model parallel inference remains planned and is **not yet implemented**. The architectural findings and constraints above describe the work required; they must not be read as evidence that concurrent same-model execution is already available.
+
+The intended implementation needs coordinated changes across the scheduler, manager lifecycle, API queue consumers, Python worker IPC, and the custom llama.cpp private IPC dispatcher. Preserve the distinction between per-worker `--parallel` capacity and the application's `max_workers` setting. Do not mark this item implemented based only on configuration or estimator support.
 
 ### Important boundaries still to validate
 
@@ -316,14 +311,14 @@ The implementation has not yet been built or executed locally. In particular:
 - Verify the memory estimator and admission path account for the configured number of parallel contexts/slots. The existing estimator accepts the value, but this needs targeted regression coverage.
 - Verify fairness when the global queue interleaves requests for several models.
 
-### Regression tests added (execution pending)
+### Regression coverage to add
 
 - Scheduler tests for same-model capacity, blocked other-model requests, explicit request claims, and round-robin fairness across three models.
 - Manager tests using a synchronized fake backend to assert two same-model generations overlap, a different model waits for the active model to drain, cleanup happens once after the final request, and synchronous CLI execution cannot be claimed by an API queue consumer.
-- API test asserting the configured number of queue consumers start.
+- API tests asserting the configured number of queue consumers start and expand safely for a higher-capacity loaded model.
 - Python IPC tests for out-of-order concurrent responses, request-tag-scoped cancellation across chat preparation/generation stages, and timeout cancellation that leaves unrelated requests alive.
-- Existing API, lifecycle, worker IPC, and streaming suites still need to be run against the combined changes.
-- The custom llama.cpp fork must be rebuilt and its VMM tests rerun.
+- Run the full API, lifecycle, worker IPC, and streaming suites after implementation.
+- Rebuild the custom llama.cpp fork and rerun its relevant IPC and VMM tests.
 
 ### Acceptance checklist
 
