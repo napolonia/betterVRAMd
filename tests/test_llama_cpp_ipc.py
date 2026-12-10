@@ -63,6 +63,7 @@ def test_backend_formats_tokenizes_and_completes_over_ipc():
         [{"role": "user", "content": "hello"}],
         max_tokens=8,
         timeout=12,
+        request_tag=99,
     )
 
     assert isinstance(result, InferenceResult)
@@ -80,13 +81,16 @@ def test_backend_formats_tokenizes_and_completes_over_ipc():
     assert client.request.call_args_list[0] == call(
         "apply_template", {"messages": [{"role": "user", "content": "hello"}]},
         timeout=12,
+        request_tag=99,
     )
     assert client.request.call_args_list[1] == call(
         "tokenize",
         {"content": "formatted prompt", "add_special": True, "parse_special": True},
         timeout=12,
+        request_tag=99,
     )
     completion_payload = client.request.call_args_list[2].args[1]
+    assert client.request.call_args_list[2].kwargs["request_tag"] == 99
     assert completion_payload["prompt"] == "formatted prompt"
     assert completion_payload["stream"] is False
 
