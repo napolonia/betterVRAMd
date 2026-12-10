@@ -283,6 +283,9 @@ if (typeof module !== "undefined" && module.exports) {
     findRunningChatRequest,
     requestsForConversation,
     abortChatRequest,
+    chatDraftScopeKey,
+    chatDraftStorageKey,
+    createChatDraftStore,
   };
 } else if (typeof window !== "undefined") {
   window.betterVRAMdChatContext = {
@@ -292,5 +295,8 @@ if (typeof module !== "undefined" && module.exports) {
     findRunningChatRequest,
     requestsForConversation,
     abortChatRequest,
+    chatDraftScopeKey,
+    chatDraftStorageKey,
+    createChatDraftStore,
   };
 }
