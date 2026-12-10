@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission, per-conversation drafts, pinned chats, and per-chat queue activity indicators are implemented. Drafts and pinned chats have passed manual browser acceptance. Queue submission and activity indicators still need real-model browser acceptance because scheduler-backed inference has not yet been validated in the browser. The built-in demo chat model bypasses the scheduler and cannot validate queue activity. The complete betterVRAMd automated test suite passes: **924 passed**. Same-model parallel inference is implemented and committed across betterVRAMd and the custom llama.cpp fork. The custom fork was built successfully at `ce06d7441`, and the targeted VMM regression tests passed **3/3**. Real-model simultaneous WebUI inference and broader runtime stress acceptance remain pending.
+**Status:** Queue-enabled chat submission, per-conversation drafts, pinned chats, and per-chat queue activity indicators are implemented. Drafts and pinned chats have passed manual browser acceptance. Queue submission and activity indicators still need real-model browser acceptance because scheduler-backed inference has not yet been validated in the browser. The built-in demo chat model bypasses the scheduler and cannot validate queue activity. The complete betterVRAMd automated test suite passes: **924 passed**. Same-model parallel inference is implemented and committed across betterVRAMd and the custom llama.cpp fork. The custom fork was built successfully at `ce06d7441`, and the targeted VMM regression tests passed **3/3**. The model-free private-IPC regression target, including deterministic cancellation-before-dispatch coverage, passes **1/1**. Real-model simultaneous WebUI inference and broader runtime stress acceptance remain pending.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -315,7 +315,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [x] Build the custom llama.cpp fork at `ce06d7441` successfully (`build-cuda`, Release, CUDA architecture 61; `llama-server` built).
 - [x] Run targeted custom llama.cpp VMM regression tests against that build: `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` passed **3/3**.
 - [x] Build and run the new model-free llama.cpp `test-server-ipc` regression target. It exercises concurrent streamed route dispatch, two simultaneous request-scoped cancellations while a third stream continues, active-dispatcher draining on shutdown, and active-dispatcher cleanup after client disconnect. User validation on the CUDA 12.6 / architecture 61 build: `test-server-ipc` passed (1/1, 2.89s). This test uses controlled fake route handlers: it validates the private IPC dispatcher and cancellation plumbing, but does not replace real-model scheduler/slot validation.
-- [ ] Build and run the extended `test-server-ipc` regression target with deterministic cancellation-before-dispatch coverage. The test orders cancellation frames on the independent cancellation socket and uses a later cancelled request as a synchronization barrier before submitting the pre-cancelled request.
+- [x] Build and run the extended `test-server-ipc` regression target with deterministic cancellation-before-dispatch coverage. The test orders cancellation frames on the independent cancellation socket and uses a later cancelled request as a synchronization barrier before submitting the pre-cancelled request. User validation on the CUDA 12.6 / architecture 61 build at llama.cpp commit `30d5b6897`: target built successfully and passed **1/1** in 2.60 seconds.
 - [ ] Run real-model private-IPC concurrency/cancellation stress under simultaneous streaming load, including the llama.cpp task queue and slot scheduler.
 
 ### Remaining technical validation
@@ -341,7 +341,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [x] Full betterVRAMd Python regression suite passes: **924/924**.
 - [x] Custom llama.cpp fork at `ce06d7441` builds successfully; `llama-server` compiled in `build-cuda`.
 - [x] Targeted custom llama.cpp VMM regression tests pass against that build: **3/3**.
-- [x] Model-free private-IPC concurrency/cancellation regression test passes (1/1).
+- [x] Model-free private-IPC concurrency/cancellation regression test passes (1/1), including cancellation-before-dispatch coverage (1/1; 2.60s).
 - [ ] Resource admission is validated under parallel context/compute memory requirements.
 - [ ] Run multiple chats against one model and verify simultaneous inference up to the configured capacity.
 - [ ] Exceed the configured capacity and verify additional requests wait without being lost.
