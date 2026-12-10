@@ -273,7 +273,8 @@ def test_dashboard_uses_chat_first_sidebar_and_compact_global_status_bar():
     assert 'id="app-sidebar"' in html
     assert 'id="new-chat"' in html
     assert 'id="conversation-history"' in html
-    assert "Search and reopen recent conversations." in html
+    assert '<span class="sidebar-recent-label">Current chats</span>' in html
+    assert '<span class="sidebar-recent-label">Recent chats</span>' in html
     assert "Saved conversations will appear here" not in html
     assert 'id="view-chat" class="view-panel" data-view-panel="chat"' in html
     assert "Select a model, then send a message to begin." in html
@@ -873,7 +874,7 @@ def test_saved_message_action_refresh_ignores_results_for_previous_chat():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
-    start = app.index("  async function refreshLastTurnMessageActions() {")
+    start = app.index("  async function refreshLastTurnMessageActions(requestId = null, clientMessageId = null) {")
     end = app.index("\n  async function ", start + 1)
     function = app[start:end]
 
@@ -908,22 +909,30 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
         'byId("conversation-history").addEventListener("click", async (event) => {'
     )
     end = app.index(
-        '\n  byId("chat-messages").addEventListener("click"', start
+        '\\n  byId("chat-messages").addEventListener("click"', start
     )
     handler = app[start:end]
 
     guard = handler.index("if (branchCreationInProgress)")
+    preview = handler.index('button[data-preview-conversation]')
     rename = handler.index('button[data-rename-conversation]')
     remove = handler.index('button[data-delete-conversation]')
-    api_mutation = handler.index('method: "PATCH"')
     active_delete_guard = handler.index("activeConversationId === conversation.id")
     delete_confirmation = handler.index("Delete this conversation and its saved image attachments?")
     api_delete = handler.index('method: "DELETE"')
-    assert guard < rename < api_mutation
-    assert guard < remove < active_delete_guard < delete_confirmation < api_delete
+    assert guard < preview < rename < remove
+    assert remove < active_delete_guard < delete_confirmation < api_delete
     assert "Wait for the conversation branch operation to finish" in handler
+    assert "await renameSavedConversation(rename.dataset.renameConversation)" in handler
     assert "editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress" in handler
     assert "or wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation." in handler
+
+    rename_start = app.index("async function renameSavedConversation(")
+    rename_end = app.index("\\n  async function ", rename_start + 1)
+    rename_function = app[rename_start:rename_end]
+    assert 'method: "PATCH"' in rename_function
+    assert "await refreshConversationHistory();" in rename_function
+    assert "focusTarget?.focus();" in rename_function
 
 
 def test_new_chat_does_not_discard_an_unsaved_saved_prompt_edit():
