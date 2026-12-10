@@ -6,11 +6,12 @@
     const dialog = doc.getElementById("confirmation-dialog");
     const title = doc.getElementById("confirmation-title");
     const message = doc.getElementById("confirmation-message");
+    const input = doc.getElementById("confirmation-input");
     const cancelButton = doc.getElementById("confirmation-cancel");
     const confirmButton = doc.getElementById("confirmation-ok");
     let pending = null;
 
-    if (!overlay || !dialog || !title || !message || !cancelButton || !confirmButton) {
+    if (!overlay || !dialog || !title || !message || !input || !cancelButton || !confirmButton) {
       throw new Error("The confirmation dialog markup is incomplete.");
     }
 
@@ -33,31 +34,56 @@
       pending = null;
       overlay.hidden = true;
       confirmButton.classList.remove("danger");
-      current.resolve(Boolean(confirmed));
+      current.resolve(confirmed);
       if (current.returnFocus?.isConnected) current.returnFocus.focus();
     }
 
-    function confirm(text, options = {}) {
-      if (pending) return Promise.resolve(false);
+    function open(text, options, mode, initialValue = "") {
+      if (pending) return Promise.resolve(mode === "confirm" ? false : null);
 
       const returnFocus = doc.activeElement;
-      title.textContent = options.title || "Please confirm";
+      title.textContent = options.title || (mode === "prompt" ? "Enter a value" : "Please confirm");
       message.textContent = String(text ?? "");
       cancelButton.textContent = options.cancelLabel || "Cancel";
-      confirmButton.textContent = options.confirmLabel || "OK";
+      confirmButton.textContent = options.confirmLabel || (mode === "prompt" ? "Save" : "OK");
       confirmButton.classList.toggle("danger", options.tone === "danger");
+      input.hidden = mode !== "prompt";
+      input.value = mode === "prompt" ? String(initialValue ?? "") : "";
+      input.setAttribute("aria-label", options.inputLabel || "Value");
       overlay.hidden = false;
 
       const promise = new Promise((resolve) => {
-        pending = {resolve, returnFocus};
+        pending = {
+          resolve,
+          returnFocus,
+          mode,
+          input,
+        };
       });
-      // Destructive actions should default to the safe choice.
-      cancelButton.focus();
+      // Destructive confirmations default to Cancel; text-entry dialogs focus
+      // the field so the user can edit the supplied value immediately.
+      if (mode === "prompt") {
+        input.focus();
+        input.select?.();
+      } else {
+        cancelButton.focus();
+      }
       return promise;
     }
 
-    cancelButton.addEventListener("click", () => settle(false));
-    confirmButton.addEventListener("click", () => settle(true));
+    function confirm(text, options = {}) {
+      return open(text, options, "confirm");
+    }
+
+    function prompt(text, initialValue = "", options = {}) {
+      return open(text, options, "prompt", initialValue);
+    }
+
+    cancelButton.addEventListener("click", () => settle(pending?.mode === "prompt" ? null : false));
+    confirmButton.addEventListener("click", () => {
+      if (!pending) return;
+      settle(pending.mode === "prompt" ? pending.input.value : true);
+    });
     overlay.addEventListener("click", (event) => {
       if (event.target === overlay) settle(false);
     });
@@ -93,7 +119,7 @@
       }
     });
 
-    return {confirm};
+    return {confirm, prompt};
   }
 
   if (typeof module !== "undefined" && module.exports) {
