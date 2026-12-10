@@ -2984,7 +2984,14 @@ class BetterVRAMdAPI:
                         ),
                     )
                     owner._wake_queue_workers()
-                    return {"data": request}
+                    return {
+                        "data": request,
+                        "conversation_id": (
+                            original_user_message["conversation_id"]
+                            if original_user_message is not None
+                            else None
+                        ),
+                    }
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _run_inference(self, **kwargs):
