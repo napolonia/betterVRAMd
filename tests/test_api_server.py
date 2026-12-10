@@ -1497,6 +1497,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "findRunningChatRequest(" in script
         assert "requestsForConversation(" in script
         assert "context_client_message_ids" in script
+        assert "priority," in script
+        assert "scheduler-backed streamed chat" in script
+        assert 'stream: false' not in script
         assert "Browser streaming chat uses the synchronous inference path" not in script
         assert 'actionButton("Retry", "retry", String(request.request_id)' in script
         assert 'actionButton("Continue", "continue", String(request.request_id)' in script
