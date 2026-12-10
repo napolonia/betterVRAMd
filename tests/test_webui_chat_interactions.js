@@ -142,7 +142,7 @@ test("Recent chats keeps its counted collapsible group and expanded-list target"
 
 test("saved Current and Recent rows keep the same compact layout so row actions remain reachable", () => {
   const start = app.indexOf("function createSidebarConversationRow(");
-  const end = app.indexOf("\\n  function renderSidebarRecentChats()", start);
+  const end = app.indexOf("\n  function renderSidebarRecentChats()", start);
   const renderer = app.slice(start, end);
   assert.match(renderer, /"sidebar-recent-item"/);
   assert.doesNotMatch(renderer, /sidebar-nav-item|sidebar-current-chat-entry/);
