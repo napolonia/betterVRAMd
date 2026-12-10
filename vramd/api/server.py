@@ -2316,10 +2316,15 @@ class BetterVRAMdAPI:
                     return {"data": reference}
                 if path == "/v1/conversations":
                     title = payload.get("title", "New chat")
+                    pinned = payload.get("pinned", False)
                     if not isinstance(title, str):
                         raise ApiRequestError(400, "'title' must be a string.")
+                    if not isinstance(pinned, bool):
+                        raise ApiRequestError(400, "'pinned' must be a boolean.")
                     try:
-                        conversation = owner.manager.conversation_database.create_conversation(title)
+                        conversation = owner.manager.conversation_database.create_conversation(
+                            title, pinned=pinned
+                        )
                     except (ValueError, TypeError) as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     return {"data": conversation}
