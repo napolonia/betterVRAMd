@@ -16,6 +16,7 @@
   <script src="/assets/streaming.js" defer></script>
   <script src="/assets/composer-editor.bundle.js" defer></script>
   <script src="/assets/message-actions.js" defer></script>
+  <script src="/assets/confirmation-dialog.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -723,6 +724,20 @@
         </div>
       </section>
     </div>
+
+    <section id="confirmation-modal" class="settings-modal confirmation-modal" hidden>
+      <div id="confirmation-dialog" class="settings-modal-dialog confirmation-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message" tabindex="-1">
+        <div class="confirmation-modal-content">
+          <p class="eyebrow">CONFIRM ACTION</p>
+          <h2 id="confirmation-title">Please confirm</h2>
+          <p id="confirmation-message" class="muted">Are you sure?</p>
+          <div class="confirmation-modal-actions">
+            <button id="confirmation-cancel" class="button secondary" type="button">Cancel</button>
+            <button id="confirmation-ok" class="button primary" type="button">OK</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <footer><span>betterVRAMd · Local-first model management</span><span id="last-updated">Not refreshed yet</span></footer>
   </main>
