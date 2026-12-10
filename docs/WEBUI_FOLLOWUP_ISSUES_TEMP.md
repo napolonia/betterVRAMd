@@ -302,6 +302,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - Python worker IPC now uses a dedicated response reader, correlated request IDs, serialized frame writes, and independent pending-request state.
 - The custom llama.cpp private IPC dispatcher now handles ordinary requests on independent dispatch threads, serializes response frames, and tracks cancellation IDs independently.
 - The API queue starts a configured group of consumers and wakes them when requests arrive or capacity is freed.
+- The API consumer pool expands when an explicitly loaded model has a higher per-model parallel capacity than the application default. It does not shrink when a lower-capacity model is loaded; scheduler admission enforces that model's actual limit.
 - Lifecycle exposes the active worker's configured parallel capacity so the manager can respect per-model worker settings.
 
 ### Important boundaries still to validate
@@ -311,7 +312,7 @@ The implementation has not yet been built or executed locally. In particular:
 - Verify that concurrent private-IPC route handlers safely use llama.cpp's task queue and slot scheduler under streaming load.
 - Verify cancellation arriving just before dispatch, simultaneous cancellations, client disconnects, and shutdown while requests are active.
 - Verify that manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it.
-- Verify model-specific capacity overrides against the API consumer-pool size. The API consumer count currently derives from the application-level configured capacity.
+- Verify dynamic API consumer-pool expansion when a model is loaded with a per-model parallel capacity above the application default. Focused regression coverage has been added; local execution is pending.
 - Verify the memory estimator and admission path account for the configured number of parallel contexts/slots. The existing estimator accepts the value, but this needs targeted regression coverage.
 - Verify fairness when the global queue interleaves requests for several models.
 
