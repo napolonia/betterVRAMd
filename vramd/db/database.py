@@ -1214,28 +1214,34 @@ class ConversationDatabase:
                 result.append(user_message)
                 continue
 
-            request_id = user_message.get("request_id")
-            assistant_message = next(
-                (
-                    message for message in all_messages
-                    if message["role"] == "assistant"
-                    and (
-                        (
-                            request_id is not None
-                            and message.get("request_id") == request_id
-                        )
-                        or message.get("client_message_id")
-                        == f"assistant-{user_message['client_message_id']}"
+            request_ids = {
+                str(user_message["request_id"])
+            } if user_message.get("request_id") is not None else set()
+            with self._connection() as connection:
+                linked_requests = connection.execute(
+                    "SELECT request_id FROM message_requests WHERE message_id = ?",
+                    (user_message["id"],),
+                ).fetchall()
+            request_ids.update(row["request_id"] for row in linked_requests)
+            assistant_messages = [
+                message for message in all_messages
+                if message["role"] == "assistant"
+                and (
+                    (
+                        message.get("request_id") is not None
+                        and str(message["request_id"]) in request_ids
                     )
-                ),
-                None,
-            )
-            if assistant_message is None:
-                continue
-            eligible_pair = self._eligible_branch_prefix(
-                [user_message, assistant_message], 2
-            )
-            result.extend(eligible_pair)
+                    or message.get("client_message_id")
+                    == f"assistant-{user_message['client_message_id']}"
+                )
+            ]
+            for assistant_message in reversed(assistant_messages):
+                eligible_pair = self._eligible_branch_prefix(
+                    [user_message, assistant_message], 2
+                )
+                if eligible_pair:
+                    result.extend(eligible_pair)
+                    break
         return result
 
     def link_message_to_request(
