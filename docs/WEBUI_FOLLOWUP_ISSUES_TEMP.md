@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Per-conversation drafts and pinned chats have passed manual browser acceptance. Same-model parallel inference has been confirmed in the browser at **2 simultaneous inferences with capacity 2**; queueing beyond capacity and wake-up usability exposed additional WebUI blockers. Fixes for model-transition submission, detaching a pending submission during chat navigation, request-scoped composer/draft cleanup, and stable Current chats ordering are now committed. Focused regression tests cover those paths and excess same-model scheduler queueing; local validation of these newest commits is pending. The app-style confirmation-dialog feature remains deferred until the current queue/wake acceptance is complete. The last full betterVRAMd automated test run before these follow-up changes passed **929/929** tests. The custom llama.cpp fork was built successfully at `ce06d7441`, and the targeted VMM regression tests passed **3/3**. The model-free private-IPC regression target, including deterministic cancellation-before-dispatch coverage, passes **1/1**. Real-model queue overflow, cancellation timing, and broader runtime stress acceptance remain pending.
+**Status:** The user has now completed browser acceptance for follow-up items 1–4, including queue/navigation feedback, cancellation/error handling, multi-model behavior, and general WebUI/resource checks. The user reports all visible activity icons appeared correctly, although the transitions were too fast to inspect closely. Same-model parallel inference was observed with two models loaded, but sleeping both retained models crashed the PC; this is recorded as an inconclusive environment/runtime stress result, not an app pass or app failure. Remaining work is focused on sidebar Current/Recent semantics, queue-panel Retry, and verifying same-model queue batching across wake/sleep cycles. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -86,25 +86,28 @@ Backend work completed in this branch:
 - [x] Focused automated regression validation passed (24/24 Node tests and 193/193 focused Python tests at the original implementation checkpoint).
 - [x] Latest full-project validation: `.venv/bin/python -m pytest -q --tb=short` passed **929/929** tests in 114.06 seconds.
 
-**Manual browser acceptance (pending)**
+**Manual browser acceptance (user-confirmed, 2026-12-10)**
 
-- [ ] Submit a second prompt while the first is generating. It is accepted and appears as queued.
-- [ ] Submit multiple prompts while one is running. Queue counts increase and decrease as requests are processed.
-- [ ] Start a new chat during an active request and submit a prompt there. Both conversations retain their own messages and receive the correct responses.
-- [ ] Switch between conversations while responses are running. Streaming content remains attached to its originating conversation.
-- [ ] Verify cancellation and error handling affect only the intended request.
-- [ ] Verify the UI remains usable and queue counters settle at zero when all requests finish.
-- [ ] Refresh during active requests and verify restoration/reconnection behaves correctly.
+- [x] Submit another prompt while inference is active and observe its queued/working state.
+- [x] Submit multiple prompts and observe queue/activity indicators.
+- [x] Start New Chat and switch between conversations while requests are active; the user visually confirmed correct behavior.
+- [x] Exercise cancellation and error handling paths; the user reports all scenarios completed successfully.
+- [x] Verify queue counters and per-chat activity icons appear and settle. The transitions were often under one second, so the user could confirm the icons appeared but could not inspect every intermediate state in detail.
+- [x] Refresh/reconnection and general UI behavior were included in the user's completed checks.
+- [ ] Re-run a deliberately slowed or otherwise observable queue scenario if needed; current fast transitions make detailed visual inspection difficult.
 
-**Manual-test status:** Real-model browser testing is now underway. Two simultaneous same-model inferences were confirmed at configured capacity 2. Queueing beyond that capacity, queueing during model wake-up, and chat switching during wake-up remain blocked/unverified.
+**Manual-test status:** The user reports items 1 and 2 as checked OK, including the queue/navigation and cancellation/error scenarios. All expected activity icons were visible, even during very short transitions. The scheduler-backed browser paths have therefore passed practical visual acceptance, with the caveat that transient states were difficult to inspect because work completed quickly.
 
-### Additional live browser findings (2026-12-10)
+### Additional live browser findings and remaining questions (2026-12-10)
 
-- The user confirmed **2 simultaneous inferences at configured capacity 2**. Additional requests could not be submitted, so excess-capacity queueing is not working as expected or is not accessible through the current UI flow.
-- While a model is waking, the user cannot submit/queue another chat message and cannot switch to another conversation. This is a usability and workflow blocker for queueing/concurrency. Trace why the frontend remains locked during wake/preparation and make chat navigation independent of an in-flight wake/admission operation, while preserving per-request isolation and correct conversation routing.
-- The **Current chats** menu currently moves the selected conversation to the top. Remove this active-chat promotion/reordering; selecting a chat should not change the ordering of the list.
-- The latest answers displayed correctly. The earlier duplicated-output symptom was not reproduced generally; the user associates it with having two models loaded. Retain this as a regression scenario rather than declaring the model-count-related symptom conclusively resolved.
-- The user reported checklist item 6 as OK. Item 5 could not be tested reliably because wake-up blocks queueing and chat switching, making cancellation/concurrency timing difficult to control.
+- The user confirmed two-model loading and the per-model behavior tested so far. Attempting to sleep both retained models crashed the PC. This is inconclusive: it may be a host/driver/resource limitation, but it must not be attributed to the PC or the application without logs. Avoid repeating this high-risk stress test until there is a safer diagnostic path.
+- The user wants queued requests for the currently awake model to be grouped/drained together: when that model wakes, its eligible queued requests should run before the scheduler switches away and sleeps it. The intended behavior is to fill available same-model parallel slots, continue claiming same-model queued work as slots free, and sleep/switch only when no eligible request for that model remains. Existing implementation appears designed around same-model capacity and deferred last-request cleanup, but this exact wake → drain queue → sleep batching invariant needs a focused code audit and deterministic regression test. Do not mark it verified based only on the current browser run.
+- Earlier duplicated output and conversation-ID collision fixes remain regression scenarios, especially with multiple retained models. The user reports item 3 as checked OK in the latest browser session; retain the multi-model scenario as a regression check without reopening already accepted behavior unless new evidence appears.
+- The user reports general WebUI/resource checks (item 4) as checked OK.
+- **Open issue: Current chats row affordances.** A pinned chat, when selected, does not receive the same menu/hover treatment as a newly created chat or a selected unpinned chat. Inspect the row rendering and active-state/menu affordances for pinned rows; selection, hover controls, and pin state should behave consistently across Current and Recent.
+- **Open issue: Current chat membership and ordering.** A newly created chat should remain in **Current** and appear at the top. The preferred behavior is to make a newly created conversation pinned by default (or provide an equivalent explicit Current state) so it stays there. Merely selecting an existing Recent chat must not promote it to Current or change its ordering; it should become Current only after the user sends a prompt in that conversation. Preserve selected styling without changing the list's recency order on click.
+- **Open issue: Queue panel Retry.** Selecting Retry from the queue panel currently produces an error and does not resubmit the failed prompt. It is not yet clear whether Retry is intended to be fully implemented or is still a placeholder. Trace the UI action, API contract, request persistence/context reconstruction, and scheduler submission path. Define retry semantics before implementation: retry the original failed prompt once with its original conversation, model, and generation settings, without duplicating the user turn or reusing an idempotency key that conflicts with the original request. Capture the exact error and add an end-to-end regression test.
+- Do not reopen already accepted queue/navigation/cancellation behavior without a concrete regression. The remaining work above is narrower than the original browser acceptance checklist.
 
 ## 2. Per-conversation unsent drafts
 
@@ -184,6 +187,9 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - Pinning or unpinning must not delete, duplicate, or otherwise alter the conversation or its messages.
 - Pinned state must persist across refreshes and application restarts.
 - Preserve the existing conversation selection and navigation behaviour.
+- A newly created conversation should be kept in **Current** and appear at the top. The preferred implementation is to pin new conversations by default, unless the existing data model requires an equivalent explicit Current state.
+- Selecting an existing conversation in **Recent** must not promote it to **Current** or reorder it. It becomes Current only after the user sends a prompt in that conversation; selection alone changes only the active visual treatment.
+- Pinned rows must expose the same selected-row menu/hover affordances as unpinned Recent rows and the New Chat/current row. Pin state must not suppress or alter the row's action menu.
 - Do not add message-level pinning as part of this feature.
 
 ### Investigation findings and implementation progress
@@ -215,6 +221,9 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - [x] Pinned state survives refresh.
 - [x] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
 - [x] Deleting a chat continues to behave exactly as before.
+- [ ] A selected pinned chat shows the same row menu/hover affordances as a selected unpinned chat.
+- [ ] New conversations appear at the top of Current and remain there.
+- [ ] Selecting a Recent chat does not promote or reorder it; sending the first prompt is what moves it into Current.
 
 ## 4. Per-chat queue activity indicators
 
@@ -286,6 +295,26 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [ ] Queue requests in different chats and verify each row shows its own state.
 - [ ] Verify indicators disappear after completion, failure, and cancellation.
 - [ ] Switch chats and refresh during queued/running work; indicators remain accurate.
+
+### Additional live browser finding: Retry action
+
+**Status:** Broken in the current browser build; investigation required.
+
+- The user selected Retry in the queue panel, received an error, and the original prompt was not resubmitted.
+- It is not yet established whether Retry is a supported end-to-end feature or a UI placeholder.
+- Trace the queue-panel button handler, retry API route, persisted failed-turn data, reconstruction of the original request, and scheduler admission.
+- Retry should preserve the original conversation, model, generation settings, and prompt content; it must not duplicate the user message or collide with the original request/message idempotency identifiers.
+- Capture the exact error from the browser/API logs before changing behavior. Add API and WebUI regression coverage for successful retry, retry rejection, and repeated retry attempts.
+
+**Acceptance checklist**
+
+- [ ] Retry resubmits the failed prompt through the scheduler.
+- [ ] The retry retains the original conversation, model, and generation settings.
+- [ ] The original user turn is not duplicated and the retry uses fresh request/message identity where required.
+- [ ] The queue panel reflects the new queued/running lifecycle and final outcome.
+- [ ] Automated tests cover retry success and failure; user confirms the browser behavior.
+
+---
 
 ## 5. Use configured parallel capacity for same-model inference
 
@@ -414,7 +443,7 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 ### Queue/wake-up and navigation fixes (2026-12-10)
 
-**Implementation committed; local automated validation and browser acceptance pending.**
+**Implementation committed; local automated validation passed and browser acceptance reported OK on 2026-12-10, subject to the new sidebar and retry issues recorded above.**
 
 - Chat submission is no longer rejected solely because a model load/wake lifecycle operation is in progress. The selected model and request options are captured before submission, and the request can be admitted to the scheduler while model execution is temporarily unavailable.
 - A submission that has already acquired its conversation and request identity can now detach from the shared composer. This lets the user switch to another saved conversation or start New Chat while that request is still awaiting scheduler admission. Navigation remains blocked during the brief initial preparation window before the request has an owning conversation.
@@ -423,7 +452,8 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - Added focused helper tests for safe submission detachment, composer ownership by conversation/revision, and preserving newer drafts. Added an SSE parser regression test for the scheduler-submitted event, plus WebUI source-level regression tests for wake-up submission/navigation and stable sidebar ordering.
 - Added a scheduler regression test proving that a third same-model request remains queued while both configured slots are occupied, then becomes claimable when one slot is released. This validates scheduler admission, not the live WebUI queue path.
 - Composer ownership revision tracking also advances when image or Library attachments are added/removed. This prevents a delayed admission callback from clearing attachments added to the active composer after navigation.
-- The user previously confirmed two simultaneous same-model inferences at capacity 2. The additional-request queue behavior was not confirmed in that run. After pulling these changes, retest by submitting at least three prompts against the same model: two should run and the third should remain queued, then start when a slot becomes available. Also verify that submission and chat switching remain usable while a model is waking.
+- The user has now completed browser acceptance for queue submission/navigation and cancellation/error scenarios and reports them OK. Activity icons appeared correctly, although sub-second transitions made intermediate states difficult to inspect.
+- A separate scheduler invariant remains to be verified: once a model wakes, same-model queued requests should be drained across available parallel slots before the worker sleeps or the scheduler switches to another model. The user believes this is likely already happening, but wants a code audit and deterministic regression coverage because real-model testing is difficult and sleeping both retained models crashed the PC.
 - The app-style confirmation dialog feature remains deferred until the current queue/wake and navigation acceptance is complete.
 
 ## Implementation and documentation discipline
