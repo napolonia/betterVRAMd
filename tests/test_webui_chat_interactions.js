@@ -165,6 +165,7 @@ test("Current and Recent saved conversation rows expose an explicit accessible R
   assert.match(app, /button\[data-rename-conversation\]/);
   assert.match(css, /\.sidebar-recent-row:hover \.sidebar-recent-rename/);
   assert.match(css, /\.sidebar-recent-rename:focus-visible/);
+  assert.match(css, /@media \(max-width: 460px\)[\s\S]*?\.sidebar-recent-rename \{ opacity: 1; \}/);
 });
 
 test("Sidebar and History rename share validation, PATCH, refresh, and cancellation handling", () => {
