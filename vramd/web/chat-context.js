@@ -105,6 +105,39 @@ function createChatDraftStore(adapters) {
   return {save, clear, restore};
 }
 
+function canDetachChatSubmission(isSubmitting, request) {
+  if (!isSubmitting) return true;
+  return Boolean(
+    request
+    && typeof request.conversationId === "string"
+    && request.conversationId
+    && request.admitted !== true
+  );
+}
+
+function chatRequestOwnsComposer(activeConversationId, composerRevision, request) {
+  return Boolean(
+    request
+    && activeConversationId === request.conversationId
+    && composerRevision === request.composerRevisionAtSubmit
+  );
+}
+
+function chatDraftMatchesSubmission(draft, submittedDraft) {
+  if (!draft || !submittedDraft) return false;
+  const snapshot = (value) => JSON.stringify({
+    text: typeof value.text === "string" ? value.text : "",
+    images: (Array.isArray(value.images) ? value.images : []).map((image) => ({
+      name: image.name || "",
+      size: Number(image.size) || 0,
+      mimeType: image.mimeType || "",
+      libraryId: image.libraryId || null,
+      dataUrl: image.dataUrl || "",
+    })),
+  });
+  return snapshot(draft) === snapshot(submittedDraft);
+}
+
 function dataUrlByteLength(value) {
   if (typeof value !== "string") return 0;
   const comma = value.indexOf(",");
@@ -287,6 +320,9 @@ if (typeof module !== "undefined" && module.exports) {
     chatDraftScopeKey,
     chatDraftStorageKey,
     createChatDraftStore,
+    canDetachChatSubmission,
+    chatRequestOwnsComposer,
+    chatDraftMatchesSubmission,
   };
 } else if (typeof window !== "undefined") {
   window.betterVRAMdChatContext = {
@@ -299,5 +335,8 @@ if (typeof module !== "undefined" && module.exports) {
     chatDraftScopeKey,
     chatDraftStorageKey,
     createChatDraftStore,
+    canDetachChatSubmission,
+    chatRequestOwnsComposer,
+    chatDraftMatchesSubmission,
   };
 }
