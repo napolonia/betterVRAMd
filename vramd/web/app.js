@@ -3740,6 +3740,7 @@
             role: "user",
             content,
             messageId: saved.id,
+            clientMessageId: saved.client_message_id || null,
             generationOptions: saved.generation_options || null,
           });
           previousUserMessageId = saved.id;
