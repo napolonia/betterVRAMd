@@ -946,11 +946,6 @@ class VRAMdManager:
                     request is None
                     and active_model is not None
                     and self._active_inference_count == 0
-                    and getattr(
-                        self.config,
-                        "scheduler_model_selection_policy",
-                        "drain_active",
-                    ) == "drain_active"
                     and not self.scheduler.has_queued_for_model(active_model)
                 ):
                     # Queued work may have been cancelled after the previous
@@ -1272,14 +1267,18 @@ class VRAMdManager:
                     cleanup_model = self._active_inference_model
                     abort_reason = self._active_model_abort_reason
                     with self._submission_lock:
+                        policy = getattr(
+                            self.config,
+                            "scheduler_model_selection_policy",
+                            "drain_active",
+                        )
                         retain_model_for_queued_work = (
                             cleanup_model is not None
-                            and getattr(
-                                self.config,
-                                "scheduler_model_selection_policy",
-                                "drain_active",
-                            ) == "drain_active"
                             and self.scheduler.has_queued_for_model(cleanup_model)
+                            and not (
+                                policy == "fair"
+                                and self.scheduler.has_queued_for_other_models(cleanup_model)
+                            )
                         )
                     self._inference_transition = True
 
