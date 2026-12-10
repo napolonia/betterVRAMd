@@ -211,6 +211,67 @@ def test_worker_ipc_times_out_and_closes_uncertain_channel():
         thread.join(timeout=1)
 
 
+def test_worker_ipc_timeout_cancels_only_its_request():
+    client_socket, worker_socket = socket.socketpair()
+    control_client, control_worker = socket.socketpair()
+    client = WorkerIPCClient(client_socket, control_channel=control_client)
+    results = {}
+    failures = {}
+
+    def worker():
+        send_frame(worker_socket, ready_message())
+        requests = [receive_frame(worker_socket), receive_frame(worker_socket)]
+        slow = next(item for item in requests if item["payload"]["marker"] == "slow")
+        control_worker.settimeout(1)
+        cancelled_id = struct.unpack("!Q", receive_exact(control_worker, 8))[0]
+        assert cancelled_id == slow["id"]
+        fast = next(item for item in requests if item["payload"]["marker"] == "fast")
+        send_frame(worker_socket, {
+            "version": PROTOCOL_VERSION,
+            "id": fast["id"],
+            "ok": True,
+            "result": {"marker": "fast"},
+        })
+        send_frame(worker_socket, {
+            "version": PROTOCOL_VERSION,
+            "id": slow["id"],
+            "ok": False,
+            "error": {"code": "cancelled", "message": "cancelled"},
+        })
+        worker_socket.close()
+        control_worker.close()
+
+    def issue(marker, command, timeout):
+        try:
+            results[marker] = client.request(
+                command,
+                {"marker": marker},
+                timeout=timeout,
+            )
+        except WorkerIPCTimeout:
+            failures[marker] = "timeout"
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    slow_thread = threading.Thread(target=issue, args=("slow", "completion", 0.1))
+    fast_thread = threading.Thread(target=issue, args=("fast", "chat_completion", 2))
+    try:
+        client.wait_ready(timeout=1)
+        slow_thread.start()
+        fast_thread.start()
+        slow_thread.join(timeout=2)
+        fast_thread.join(timeout=2)
+        assert not slow_thread.is_alive()
+        assert not fast_thread.is_alive()
+        assert failures == {"slow": "timeout"}
+        assert results == {"fast": {"marker": "fast"}}
+        assert client.is_ready
+        assert not client.is_closed
+    finally:
+        client.close()
+        thread.join(timeout=1)
+
+
 def test_worker_ipc_detects_unexpected_eof():
     client_socket, worker_socket = socket.socketpair()
     client = WorkerIPCClient(client_socket)
