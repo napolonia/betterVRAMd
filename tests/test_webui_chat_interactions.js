@@ -154,6 +154,38 @@ test("saved Current and Recent rows keep the same compact layout so row actions 
 });
 
 
+test("Current and Recent saved conversation rows expose an explicit accessible Rename action", () => {
+  const start = app.indexOf("function createSidebarConversationRow(");
+  const end = app.indexOf("\n  function renderSidebarRecentChats()", start);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /"sidebar-recent-rename"/);
+  assert.match(renderer, /rename\.dataset\.renameConversation = conversation\.id/);
+  assert.match(renderer, /setAttribute\("aria-label", "Rename "/);
+  assert.match(renderer, /sidebar-recent-rename/);
+  assert.match(app, /button\[data-rename-conversation\]/);
+  assert.match(css, /\.sidebar-recent-row:hover \.sidebar-recent-rename/);
+  assert.match(css, /\.sidebar-recent-rename:focus-visible/);
+});
+
+test("Sidebar and History rename share validation, PATCH, refresh, and cancellation handling", () => {
+  const start = app.indexOf("async function renameSavedConversation(");
+  const end = app.indexOf("\n  async function handleSidebarConversationAction", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const helper = app.slice(start, end);
+  assert.match(helper, /window\.prompt\("Conversation title"/);
+  assert.match(helper, /if \(title === null\) return false/);
+  assert.match(helper, /normalizedTitle = title\.trim\(\)/);
+  assert.match(helper, /if \(!normalizedTitle\)/);
+  assert.match(helper, /method: "PATCH"/);
+  assert.match(helper, /JSON\.stringify\(\{title: normalizedTitle\}\)/);
+  assert.match(helper, /await refreshConversationHistory\(\)/);
+  assert.match(helper, /button\[data-rename-conversation=/);
+  assert.match(app, /await renameSavedConversation\(rename\.dataset\.renameConversation\)/);
+  assert.equal((app.match(/await renameSavedConversation\(rename\.dataset\.renameConversation\)/g) || []).length, 2);
+  assert.match(app, /const rename = event\.target\.closest\("button\[data-rename-conversation\]"\)/);
+});
+
 test("History conversation selection opens a side preview without navigating the active chat", () => {
   const start = app.indexOf("async function openHistoryPreview(");
   const end = app.indexOf("\n  async function refreshConversationHistory", start);
