@@ -2637,16 +2637,19 @@ class BetterVRAMdAPI:
                                 },
                             )
                         linked_messages = []
+                        selected_client_message_ids = [
+                            message["client_message_id"]
+                            for message in history_messages
+                            if message["role"] == "user"
+                            and isinstance(message.get("client_message_id"), str)
+                            and message["client_message_id"]
+                        ]
+                        if client_message_id not in selected_client_message_ids:
+                            selected_client_message_ids.append(client_message_id)
                         conversation_context = {
                             "conversation_id": conversation_id,
                             "current_client_message_id": client_message_id,
-                            "client_message_ids": [
-                                message["client_message_id"]
-                                for message in history_messages
-                                if message["role"] == "user"
-                                and isinstance(message.get("client_message_id"), str)
-                                and message["client_message_id"]
-                            ],
+                            "client_message_ids": selected_client_message_ids,
                         }
 
                         def register_conversation_request(submitted: Any) -> None:
