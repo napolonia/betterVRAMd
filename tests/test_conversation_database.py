@@ -67,6 +67,24 @@ def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
     assert restored["messages"][1]["request_id"] == "42"
 
 
+def test_renaming_conversation_does_not_change_recency(tmp_path: Path, monkeypatch):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Original title")
+    original_updated_at = conversation["updated_at"]
+
+    # A title-only update must not consult the clock or move the conversation
+    # in Current, Recent, or History ordering.
+    monkeypatch.setattr(
+        "vramd.db.database.time.time",
+        lambda: original_updated_at + 3600,
+    )
+    renamed = database.update_title(conversation["id"], "Renamed title")
+
+    assert renamed["title"] == "Renamed title"
+    assert renamed["updated_at"] == original_updated_at
+    assert database.get_conversation(conversation["id"])["updated_at"] == original_updated_at
+
+
 def test_messages_keep_structured_multimodal_content_as_json(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
