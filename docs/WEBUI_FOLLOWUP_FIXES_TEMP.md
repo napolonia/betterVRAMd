@@ -2,7 +2,7 @@
 
 **Branch:** `vmm-sleep-wake`  
 **Repository:** `napolonia/betterVRAMd`  
-**Status:** The original follow-up fixes and their automated validation are complete; local visual/runtime acceptance remains pending. A later live browser session exposed an additional New Chat model-selection issue; its fix and focused tests are committed, pending local validation.
+**Status:** The original follow-up fixes and the later New Chat model-selection fix have passed focused local automated validation. The user confirmed JavaScript syntax checks, **5/5** model-selection tests, and **97/97** focused Python regression tests. Live browser validation continues for queue/concurrency behavior; current blockers are recorded in `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md`.
 
 This file is a temporary handoff/checkpoint so the WebUI follow-up work can resume without losing the agreed behavior. Remove or reconcile it into the permanent project documentation once the fixes are implemented.
 
@@ -97,7 +97,8 @@ UI behavior:
 
 - After unloading one of two retained models, the user observed that New Chat did not select the model that remained loaded. The WebUI had preserved the previous registered model selection instead of resolving the current resident worker.
 - Fixed in `vramd/web/app.js` with the shared `model-selection.js` helper. New Chat now prefers an awake worker, then the active retained worker, then another retained worker, and finally the registered default. The helper is covered by `tests/test_model_selection.js`.
-- Local validation of this latest change is pending. The user's next live acceptance session will continue with checklist items 4, 5, and 6.
+- Local validation of this latest change passed: `node --check vramd/web/app.js`, `node --check vramd/web/model-selection.js`, `node --test tests/test_model_selection.js` (**5/5**), and focused Python tests for manager lifecycle, scheduler parallelism, and conversation persistence (**97/97**).
+- In subsequent live browser testing, two same-model inferences ran simultaneously at configured capacity 2. Queueing beyond capacity and submitting/switching chats during model wake-up remain blocked/unverified. The user also observed that selecting a chat moves it to the top of Current chats; the desired behavior is stable list order. These follow-up issues and the planned app-style confirmation dialog are tracked in `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md`.
 
 ## Implementation notes
 
