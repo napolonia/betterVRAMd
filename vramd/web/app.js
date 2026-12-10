@@ -4190,6 +4190,9 @@
     // Reflect the accepted prompt immediately; persist the membership so it
     // survives refreshes and application restarts.
     conversation.pinned = true;
+    // The accepted prompt is new activity, so this conversation should lead
+    // the Current list without relying on selection to change its position.
+    conversation.updated_at = Date.now() / 1000;
     renderConversationHistory();
     void api("/v1/conversations/" + encodeURIComponent(conversationId), {
       method: "PATCH",
