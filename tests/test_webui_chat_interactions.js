@@ -161,6 +161,9 @@ test("Current and Recent saved conversation rows expose an explicit accessible R
   assert.match(renderer, /"sidebar-recent-rename"/);
   assert.match(renderer, /rename\.dataset\.renameConversation = conversation\.id/);
   assert.match(renderer, /setAttribute\("aria-label", "Rename "/);
+  assert.match(renderer, /renameIcon\.classList\.add\("ui-icon"\)/);
+  assert.match(renderer, /rename\.appendChild\(renameIcon\)/);
+  assert.match(renderer, /rename\.title = "Rename conversation"/);
   assert.match(renderer, /sidebar-recent-rename/);
   assert.match(app, /button\[data-rename-conversation\]/);
   assert.match(css, /\.sidebar-recent-row:hover \.sidebar-recent-rename/);
