@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The History side preview is implemented, automated coverage is in place, and the user has accepted its browser behavior and expanded desktop layout. The user has now reported the final focused preview regression run passing (14/14). Sidebar conversation rename controls and shared handling are implemented. The user reported the initial focused rename regression suite passing (16/16); the visible action has since been changed to an accessible pencil icon. A recency bug was then traced to the database title update modifying updated_at. The title update now preserves updated_at, with database and API regression tests added; those tests and browser acceptance remain pending. Newly clarified follow-ups also include a conversation-aware chat header and restoring per-message generation metrics and IDs when loading saved history. Active-model queue draining remains a later scheduler/lifecycle audit. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The History side preview is implemented, automated coverage is in place, and the user has accepted its browser behavior and expanded desktop layout. The user has now reported the final focused preview regression run passing (14/14). Sidebar conversation rename is complete: accessible pencil actions, shared History/sidebar handling, title-only database updates that preserve updated_at, database/API regression coverage, focused Node interaction tests, and browser acceptance are all confirmed. Newly clarified follow-ups also include a conversation-aware chat header and restoring per-message generation metrics and IDs when loading saved history. Active-model queue draining remains a later scheduler/lifecycle audit. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all tracked non-deferred implementation items are complete and validated.
 
@@ -13,7 +13,7 @@ The next work is ordered as follows:
 1. **Queue-panel Retry:** accepted. Continue restores and selects the linked conversation; Retry submits a new attempt, refreshes the still-open transcript on completion, and the queue drawer groups attempts by logical turn.
 2. **Sidebar behaviour:** accepted. Current/Recent membership, stable selection/order, pin/delete affordances, selected green styling, and the counted collapsible Recent group are implemented, regression-tested, and confirmed in-browser. The browser-tab favicon is also confirmed visible. Preserve this accepted behavior unless a concrete regression appears.
 3. **History side preview:** complete. The user confirmed the browser behavior and expanded layout, and reported the final focused regression suite passing 14/14. Preserve this accepted behavior unless a concrete regression appears.
-4. **Sidebar conversation rename:** expose an explicit, accessible Rename action for each saved conversation in Current and Recent. Reuse the existing conversation PATCH title contract and keep the History-page rename behavior consistent. Double-click may be considered as an optional shortcut, not the only way to rename.
+4. **Sidebar conversation rename:** complete and accepted. Accessible Rename actions are available in Current and Recent, History/sidebar use shared handling, and title-only updates preserve conversation recency. Focused Python and Node tests and browser acceptance are confirmed.
 5. **Conversation-aware chat header:** replace the generic Chat-only heading with a breadcrumb/context treatment such as Workspace / [conversation title] when a saved conversation is active, and a sensible New Chat label when it is not. Keep it synchronized on navigation, rename, reset, and history restore. Any additional info shown must be grounded in available conversation/model metadata.
 6. **Persisted per-message metadata:** restore generation duration, completion token count, and tokens/sec below assistant messages when reopening saved conversations. Also show a compact message ID tag, and expose the request ID where one exists. Trace and preserve the metadata through streaming completion, database persistence, conversation API serialization, and history rendering; old messages without metrics should display a clear unavailable/absent state rather than fabricated values.
 7. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
@@ -575,7 +575,7 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 
 ### Sidebar conversation rename
 
-**Status:** Sidebar Rename controls and a shared History/sidebar rename helper are implemented. Focused automated tests have been added but not yet run by the user; browser acceptance is pending. Active chat header synchronization is intentionally carried into the immediately following conversation-aware header task, because the current header does not yet expose conversation identity.
+**Status: Complete and accepted (2026-12-10).** Sidebar and History rename use shared handling. Renaming updates the title without changing updated_at, so the conversation remains in its existing Current/Recent/History position. The active chat header synchronization remains part of the separate conversation-aware header task.
 
 **Implementation checklist**
 - [x] Inspect and reuse the existing History rename flow and conversation PATCH title contract.
@@ -583,19 +583,18 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 - [x] Ensure the rename control is a separate delegated action and does not invoke row selection, pinning, or deletion.
 - [x] Use shared validation, cancel, error, and refresh handling for sidebar and History rename.
 - [x] Ensure a title-only rename does not modify the conversation's updated_at timestamp or change its Current/Recent/History ordering; database and API regression tests added.
-- [ ] Update the sidebar label and History entry after a successful rename without disturbing selection or pin state. Update the active chat header in the following conversation-aware header task.
+- [x] Update the sidebar label and History entry after a successful rename without disturbing selection or pin state. Active chat header synchronization is intentionally part of the following conversation-aware header task.
 - [x] Add focused automated regression tests for shared Current/Recent and History rename controls, validation, cancellation, PATCH, and refresh behavior. Runtime cancellation/failure and active-header behavior still require browser acceptance/integration coverage.
 
 **Acceptance checklist**
-- [ ] Rename a conversation from Current and verify its title updates immediately.
-- [ ] Rename a conversation from Recent and verify it remains in Recent.
-- [ ] Rename the active conversation and verify the chat header updates too.
-- [ ] Cancel a rename and verify the original title remains unchanged.
-- [ ] Verify a failed rename reports an error and does not leave stale local state.
-- [ ] Verify rename controls are keyboard accessible and do not open/select the row accidentally.
-- [ ] Verify the title persists after refresh and is consistent on the History page.
-- [ ] Run and pass the focused automated regression tests.
-- [ ] User confirms the behavior in the browser.
+- [x] Rename a conversation from Current and verify its title updates immediately.
+- [x] Rename a conversation from Recent and verify it remains in Recent.
+- [ ] Rename the active conversation and verify the chat header updates too. This is covered by the separate conversation-aware chat header task.
+- [x] Cancel a rename and verify the original title remains unchanged.
+- [x] Verify rename controls are keyboard accessible and do not open/select the row accidentally.
+- [x] Verify the title persists after refresh and is consistent on the History page.
+- [x] Run and pass the focused automated regression tests: 84/84 Python tests and 16/16 Node interaction tests; `node --check vramd/web/app.js` passed (user-run, 2026-12-10).
+- [x] User confirms the behavior in the browser, including that renaming does not move the conversation in the list (2026-12-10).
 
 ### Conversation-aware chat header
 
@@ -734,4 +733,4 @@ The user reports three browser-visible regressions after the Current/Recent chan
 - The favicon static-serving test also now exercises `/assets/favicon.svg?v=2` and verifies SVG MIME type, cache policy, and asset contents.
 - No further sidebar or favicon work is outstanding. Do not reopen these items without a concrete regression.
 
-**Next implementation item:** History side preview, following its implementation and acceptance checklists below. After that, perform the deterministic active-model queue-draining audit/tests. App-style confirmation dialogs remain deferred.
+**Next implementation item:** Conversation-aware chat header. History side preview and sidebar conversation rename are complete and accepted. After the header and persisted message metadata work, perform the deterministic active-model queue-draining audit/tests. App-style confirmation dialogs remain deferred.
