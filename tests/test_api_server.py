@@ -2871,6 +2871,59 @@ def test_conversation_pin_patch_is_durable_and_validates(api_server, tmp_path):
 
 
 
+def test_conversation_activity_snapshot_groups_pending_requests_by_conversation(
+    api_server, tmp_path
+):
+    manager, _, base = api_server
+    database = ConversationDatabase(tmp_path / "conversation-activity.sqlite3")
+    manager.conversation_database = database
+    working_chat = database.create_conversation("Working chat")
+    queued_chat = database.create_conversation("Queued chat")
+    terminal_chat = database.create_conversation("Terminal chat")
+
+    database.append_message(
+        working_chat["id"], "user", "First prompt", request_id=101
+    )
+    database.append_message(
+        working_chat["id"], "user", "Second prompt", request_id=102
+    )
+    database.append_message(
+        queued_chat["id"], "user", "Waiting prompt", request_id=103
+    )
+    database.append_message(
+        terminal_chat["id"], "user", "Finished prompt", request_id=104
+    )
+
+    manager.requests = [
+        InferenceRequest(101, "demo", status=RequestStatus.RUNNING),
+        InferenceRequest(102, "demo", status=RequestStatus.QUEUED),
+        InferenceRequest(103, "demo", status=RequestStatus.QUEUED),
+        InferenceRequest(104, "demo", status=RequestStatus.COMPLETED),
+    ]
+
+    status, payload = request_json(base + "/v1/conversations/activity")
+
+    assert status == 200
+    assert payload["data"] == {
+        working_chat["id"]: {"queued": 1, "running": 1, "status": "working"},
+        queued_chat["id"]: {"queued": 1, "running": 0, "status": "queued"},
+    }
+
+
+def test_sidebar_activity_indicators_are_accessible_and_respect_reduced_motion():
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "vramd" / "web" / "app.js").read_text(encoding="utf-8")
+    styles = (root / "vramd" / "web" / "style.css").read_text(encoding="utf-8")
+
+    assert 'api("/v1/conversations/activity")' in script
+    assert 'activity?.running > 0' in script
+    assert 'activity?.queued > 0 ? "queued" : null' in script
+    assert 'setAttribute("aria-label", activityLabel)' in script
+    assert 'sidebar-activity-indicator is-' in script
+    assert '@media (prefers-reduced-motion: reduce)' in styles
+    assert '.sidebar-activity-indicator.is-working .ui-icon { animation: none; }' in styles
+
+
 def test_sidebar_pin_controls_are_accessible_and_grouped():
     root = Path(__file__).resolve().parents[1]
     markup = (root / "vramd" / "web" / "index.html").read_text(encoding="utf-8")
