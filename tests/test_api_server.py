@@ -1114,6 +1114,20 @@ def test_demo_model_streams_chat_without_calling_inference_backend(api_server):
     ]
     assert data_lines[-1] == "[DONE]"
     chunks = [json.loads(line) for line in data_lines[:-1]]
+    submitted_events = [
+        (index, chunk)
+        for index, chunk in enumerate(chunks)
+        if chunk.get("object") == "bettervramd.request"
+        and chunk.get("type") == "submitted"
+    ]
+    first_content_index = next(
+        index for index, chunk in enumerate(chunks)
+        if chunk.get("choices")
+        and chunk["choices"][0].get("delta", {}).get("content")
+    )
+    assert len(submitted_events) == 1
+    assert submitted_events[0][1]["request_id"].startswith("demo-")
+    assert submitted_events[0][0] < first_content_index
     content = "".join(
         chunk["choices"][0]["delta"].get("content", "")
         for chunk in chunks
