@@ -433,7 +433,7 @@ def test_worker_ipc_latches_cancel_before_request_registration():
     client = WorkerIPCClient(client_socket, control_channel=control_client)
     cancel_result = []
     request_errors = []
-    cancel_started = threading.Event()
+    cancel_done = threading.Event()
 
     def worker():
         send_frame(worker_socket, ready_message())
@@ -450,8 +450,8 @@ def test_worker_ipc_latches_cancel_before_request_registration():
         control_worker.close()
 
     def cancel():
-        cancel_started.set()
         cancel_result.append(client.cancel_request_tag(303))
+        cancel_done.set()
 
     def issue():
         try:
@@ -470,7 +470,8 @@ def test_worker_ipc_latches_cancel_before_request_registration():
         client.wait_ready(timeout=1)
         cancel_thread = threading.Thread(target=cancel)
         cancel_thread.start()
-        assert cancel_started.wait(timeout=1)
+        assert cancel_done.wait(timeout=1)
+        assert cancel_result == [True]
         request_thread = threading.Thread(target=issue)
         request_thread.start()
         cancel_thread.join(timeout=2)
