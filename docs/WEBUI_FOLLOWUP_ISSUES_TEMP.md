@@ -576,7 +576,7 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 ### Sidebar Current/Recent implementation checkpoint (2026-12-10)
 
-**Status: Implementation committed; local automated validation partially passed. The Node suite has one failing source assertion that is being corrected; API conversation tests passed 50/50. Browser acceptance is pending.** This entry supersedes the earlier open-issue description above once the user validates the new behavior.
+**Status: Implementation committed; focused Node and conversation API validation passed. The favicon route had one failing static-serving test and has been corrected in commit `004d849`; rerun the focused API test to confirm. Browser acceptance is pending.** This entry supersedes the earlier open-issue description above once the user validates the new behavior.
 
 - Current chats now contains only explicitly pinned conversations. Selecting an unpinned Recent conversation changes its selected styling but leaves it in Recent and does not change either list's ordering.
 - Recent chats includes the selected unpinned conversation and remains sorted by conversation recency, with the existing five-row sidebar limit.
@@ -595,5 +595,5 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 ### Browser tab icon (2026-12-10)
 
 - Added a browser-tab favicon using the existing brand-mark concept: a green rounded square with a dark **V**, matching the WebUI's current accent treatment.
-- The SVG is served through the API's explicit static-asset allowlist and referenced from the page head.
-- Added static-serving regression coverage for the favicon URL, MIME type, and mark.
+- The SVG is referenced from the page head and included in both static-serving allowlists. The initial implementation missed the `_dispatch_active()` path allowlist, producing a 404 even though `_serve_static()` knew the filename; commit `004d849` fixes that routing gap.
+- Added static-serving regression coverage for the favicon URL, MIME type, and mark. The user's first run passed the other 50 conversation API tests but failed this favicon request; rerun the focused test after pulling `004d849`.
