@@ -99,3 +99,30 @@ def test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation():
     scheduler.complete(next_model.request_id)
     final_alpha = scheduler.next_request(max_running=2)
     assert final_alpha.request_id == alpha_third.request_id
+
+
+
+def test_scheduler_round_robins_three_waiting_models():
+    scheduler = InferenceScheduler(VRAMdConfig(worker_max_parallel_requests=1))
+    requests = {
+        model: [
+            scheduler.submit(model, f"{model} first"),
+            scheduler.submit(model, f"{model} second"),
+        ]
+        for model in ("alpha", "beta", "gamma")
+    }
+
+    first = scheduler.next_request()
+    assert first.request_id == requests["alpha"][0].request_id
+    scheduler.complete(first.request_id)
+
+    second = scheduler.next_request()
+    assert second.request_id == requests["beta"][0].request_id
+    scheduler.complete(second.request_id)
+
+    third = scheduler.next_request()
+    assert third.request_id == requests["gamma"][0].request_id
+    scheduler.complete(third.request_id)
+
+    next_alpha = scheduler.next_request()
+    assert next_alpha.request_id == requests["alpha"][1].request_id
