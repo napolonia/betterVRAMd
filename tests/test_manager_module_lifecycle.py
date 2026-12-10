@@ -122,6 +122,9 @@ def test_last_request_keeps_model_awake_when_drain_policy_has_queued_work(manage
         prompt="first capacity wave",
     )
     manager.scheduler.has_queued_for_model.return_value = True
+    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
     )
@@ -145,6 +148,9 @@ def test_last_request_releases_model_for_fair_rotation_when_other_models_wait(ma
         prompt="first fair batch",
     )
     manager.scheduler.has_queued_for_model.return_value = True
+    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
     )
