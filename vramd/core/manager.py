@@ -1147,17 +1147,16 @@ class VRAMdManager:
             cleanup_model = None
             abort_reason = None
             is_last_request = False
-            with self._submission_lock:
-                with self._inference_condition:
-                    self._active_inference_count -= 1
-                    if self._active_inference_count < 0:
-                        self._active_inference_count = 0
-                        logger.error("Active inference request count underflow")
-                    if self._active_inference_count == 0:
-                        is_last_request = True
-                        cleanup_model = self._active_inference_model
-                        abort_reason = self._active_model_abort_reason
-                        self._inference_transition = True
+            with self._inference_condition:
+                self._active_inference_count -= 1
+                if self._active_inference_count < 0:
+                    self._active_inference_count = 0
+                    logger.error("Active inference request count underflow")
+                if self._active_inference_count == 0:
+                    is_last_request = True
+                    cleanup_model = self._active_inference_model
+                    abort_reason = self._active_model_abort_reason
+                    self._inference_transition = True
 
             if is_last_request:
                 try:
