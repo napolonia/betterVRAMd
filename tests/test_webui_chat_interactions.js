@@ -43,6 +43,10 @@ test("chat header follows saved conversation identity and returns to New Chat", 
   assert.match(app, /activeConversationTitle = String\(conversation\.title \|\| "Conversation"\)/);
   assert.match(app, /activeConversationTitle = title;\s*updateChatHeader\(\)/);
   assert.match(app, /activeConversationTitle = normalizedTitle;\s*updateChatHeader\(\)/);
+  const navigationStart = app.indexOf('window.addEventListener("popstate"');
+  const navigationEnd = app.indexOf("\n    applyGlobalChatGenerationDefaults()", navigationStart);
+  const navigationHandler = app.slice(navigationStart, navigationEnd);
+  assert.match(navigationHandler, /loadSavedConversation\(state\.conversationId, false, "none"\)/);
   assert.match(app, /activeConversationTitle = null;\s*updateChatHeader\(\)/);
   assert.match(app, /if \(activeConversation && typeof activeConversation\.title === "string"\)[\s\S]*?activeConversationTitle = activeConversation\.title;[\s\S]*?updateChatHeader\(\)/);
   assert.match(css, /\.chat-title-block \{ min-width: 0; flex: 1 1 auto; \}/);
