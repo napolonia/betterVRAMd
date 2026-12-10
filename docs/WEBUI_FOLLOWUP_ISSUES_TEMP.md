@@ -598,7 +598,7 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 
 ### Conversation-aware chat header
 
-**Status:** Implementation committed; focused regression coverage added. User-run syntax/tests and browser acceptance are pending.
+**Status: Complete and accepted (2026-12-10).** User confirmed all browser checks. `node --check vramd/web/app.js` passed and the focused interaction suite passed 17/17.
 
 **Implementation checklist**
 - [x] Inspect the chat header markup, navigation state, conversation metadata cache, and New Chat/reset paths.
@@ -609,14 +609,14 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 - [x] Add automated regression tests for saved chat, New Chat, switching, rename, and refresh/navigation restoration.
 
 **Acceptance checklist**
-- [ ] Open a saved conversation and verify its correct title appears in the header.
-- [ ] Switch between two conversations and verify the header follows the active one.
-- [ ] Start New Chat and verify the previous conversation title is not left behind.
-- [ ] Rename the active conversation and verify the header updates without a reload.
-- [ ] Verify a fresh page load shows the existing startup state (New Chat), and browser Back/Forward restores the saved conversation title correctly.
-- [ ] Verify long titles and narrow-screen layout remain usable and accessible.
-- [ ] Run and pass the focused automated regression tests.
-- [ ] User confirms the behavior in the browser.
+- [x] Open a saved conversation and verify its correct title appears in the header.
+- [x] Switch between two conversations and verify the header follows the active one.
+- [x] Start New Chat and verify the previous conversation title is not left behind.
+- [x] Rename the active conversation and verify the header updates without a reload.
+- [x] Verify a fresh page load shows the existing startup state (New Chat), and browser Back/Forward restores the saved conversation title correctly.
+- [x] Verify long titles and narrow-screen layout remain usable and accessible.
+- [x] Run and pass focused automated regression tests: `node --check vramd/web/app.js` and 17/17 Node interaction tests (user-run, 2026-12-10).
+- [x] User confirms all browser behavior checks (2026-12-10).
 
 ### Per-message generation statistics and ID tags
 
