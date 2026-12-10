@@ -209,8 +209,8 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 ## 4. Per-chat queue activity indicators
 
-**Priority:** After pinned chats  
-**Status:** Requirements clarified; design direction agreed. Implementation not started.
+**Priority:** Next active item, after pinned chats  
+**Status:** Investigation underway; no implementation changes yet.
 
 ### Problem
 
@@ -232,6 +232,18 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - Reuse authoritative scheduler/request lifecycle state and the existing request-submitted/request-started/completion/failure/cancellation events wherever possible. Avoid creating a second independent activity-state tracker that can drift from scheduler state.
 - Determine how the sidebar can obtain an initial snapshot of outstanding requests and receive subsequent changes. Consider page reloads, disconnected streams, and multiple requests belonging to one conversation.
 - Keep the presentation scoped to conversation rows; do not confuse queued activity with the global model-awake indicator.
+
+### Investigation findings (current branch)
+
+- The scheduler is the authoritative source for request lifecycle state. `InferenceScheduler.list_requests()` returns snapshots containing `request_id`, `status`, and `phase`; `queued` and `running` are explicit statuses. The request dataclass itself does not contain a conversation ID.
+- Persistent conversation association already exists in SQLite: each submitted user message is linked to its scheduler request ID, and `ConversationDatabase.list_pending_turns()` returns submitted user turns that do not yet have a persisted assistant outcome. Each row includes the owning `conversation_id` and `request_id`.
+- The existing `GET /v1/requests` endpoint is paginated request history (default 50, maximum 200), so it is not a reliable sidebar activity snapshot. It also does not join scheduler requests to their conversation IDs.
+- The API already exposes global queue counts at `GET /v1/queue`. The WebUI polls that endpoint every 2 seconds in `refreshTopbar()`, while the broader monitoring refresh runs every 5 seconds.
+- Per-request SSE events (`request_submitted` and `request_started`) are delivered to the submitting browser connection. They are not a broadcast channel for all sidebar rows, and therefore cannot alone restore state after switching chats or refreshing the page.
+- Proposed approach: add a small conversation-activity snapshot endpoint that joins the durable pending-turn rows to the scheduler's current request snapshots, returning per-conversation queued/running counts. Poll it alongside the existing 2-second queue refresh, then render the sidebar state from that snapshot. This keeps the scheduler authoritative, supports reloads and disconnected streams, and avoids a second mutable activity tracker.
+- Derivation rule: for each conversation, show **working** if one or more linked requests are running; otherwise show **queued** if one or more are queued; otherwise show no indicator. This naturally handles multiple outstanding requests and gives working precedence.
+- Terminal requests should not display activity. Their pending database turn is expected to be persisted into an assistant outcome and disappear from `list_pending_turns()`; if a request is missing from the runtime snapshot, do not invent a status for it.
+
 
 ### Acceptance checklist
 
