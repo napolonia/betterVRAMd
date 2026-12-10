@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, and general WebUI/resource checks have been accepted by the user. Sidebar Current/Recent behavior and the browser-tab favicon are implemented; focused local validation and sidebar browser acceptance are pending. The separately requested History side preview remains unimplemented and explicitly tracked below. Active-model queue draining remains the final scheduler/lifecycle audit after the History preview. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The separately requested History side preview remains unimplemented and explicitly tracked below. Active-model queue draining remains the final scheduler/lifecycle audit after the History preview. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -11,7 +11,7 @@ This file records the requirements clarified after the WebUI redesign. Keep it a
 The next work is limited to these four items, in order:
 
 1. **Queue-panel Retry:** accepted. Continue restores and selects the linked conversation; Retry submits a new attempt, refreshes the still-open transcript on completion, and the queue drawer groups attempts by logical turn.
-2. **Sidebar behaviour:** implementation committed; local regression validation and browser acceptance are pending. Correct Current/Recent membership and pinned-row affordances as a targeted behaviour correction, not a visual redesign. Preserve the existing sidebar layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment.
+2. **Sidebar behaviour:** accepted. Current/Recent membership, stable selection/order, pin/delete affordances, selected green styling, and the counted collapsible Recent group are implemented, regression-tested, and confirmed in-browser. The browser-tab favicon is also confirmed visible. Preserve this accepted behavior unless a concrete regression appears.
 3. **History side preview:** newly requested feature within the sidebar/History workstream. Keep the History page visible while previewing conversations in an accessible, responsive, read-only side panel. Preview selection must not change the active chat or mutate conversations. Its implementation and acceptance checklist below must be completed before moving on.
 4. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
 
@@ -617,3 +617,21 @@ The user reports three browser-visible regressions after the Current/Recent chan
 **Latest follow-up (2026-12-10):** The user reports that all other sidebar behavior is now correct, but the selected saved conversation lost the green treatment previously shared with New Chat. The selected saved row now receives the same green border/background and accent dot, without applying that treatment to every pinned row. Focused CSS assertions cover the active-row treatment.
 
 **Validation still required:** user-run Node syntax and focused interaction tests, then browser checks confirming the selected green treatment works in both Current and Recent, hover/focus pin/delete controls remain available in both groups, and Recent collapse/expand still works with its count visible. The versioned favicon URL also needs browser confirmation.
+
+
+### Sidebar Current/Recent and browser-tab favicon acceptance (2026-12-10)
+
+**Status: Accepted by the user.** This closes the sidebar behavior item in the implementation order and the favicon follow-up.
+
+- The user confirmed the favicon is now visible in the Chrome tab, including after the cache-busting URL change.
+- The user confirmed the sidebar is working as intended in-browser:
+  - Current and Recent membership behave correctly; selecting a Recent conversation does not promote or reorder it.
+  - The selected saved conversation receives the green selected treatment, matching the New Chat visual, in either group.
+  - Pin/delete controls and compact row layout work as intended.
+  - Recent chats remains a counted, collapsible group beneath History.
+- User-run Node interaction suite: **11/11 passed**.
+- User-run Python test run: **164/164 passed** in 82.54 seconds. The command was not included in the report, so this is recorded as the reported test result without assuming it was the entire project suite.
+- The favicon static-serving test also now exercises `/assets/favicon.svg?v=2` and verifies SVG MIME type, cache policy, and asset contents.
+- No further sidebar or favicon work is outstanding. Do not reopen these items without a concrete regression.
+
+**Next implementation item:** History side preview, following its implementation and acceptance checklists below. After that, perform the deterministic active-model queue-draining audit/tests. App-style confirmation dialogs remain deferred.
