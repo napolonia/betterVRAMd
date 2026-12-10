@@ -1221,19 +1221,21 @@ footer { max-width: 1160px; margin: 0 auto; }
   background: var(--accent);
 }
 .sidebar-recent-rename {
-  flex: 0 0 auto;
-  min-width: 42px;
+  display: inline-flex;
+  flex: 0 0 23px;
+  width: 23px;
   height: 23px;
-  padding: 0 5px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 0;
   border-radius: 6px;
-  color: #aab8c8;
+  color: #8392a5;
   background: transparent;
   opacity: 0;
   cursor: pointer;
-  font: inherit;
-  font-size: 9px;
 }
+.sidebar-recent-rename .ui-icon { width: 13px; height: 13px; }
 .sidebar-recent-row:hover .sidebar-recent-rename,
 .sidebar-recent-row:focus-within .sidebar-recent-rename { opacity: 1; }
 .sidebar-recent-rename:hover { color: var(--text); background: rgba(120,150,190,.14); }
