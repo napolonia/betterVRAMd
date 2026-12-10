@@ -282,7 +282,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 ## 5. Use configured parallel capacity for same-model inference
 
 **Priority:** After per-chat activity indicators  
-**Status:** <badge>Implementation committed</badge> The coordinated implementation is committed across betterVRAMd and the custom llama.cpp fork. The complete betterVRAMd Python suite passes **924/924** tests. The custom llama.cpp fork at `ce06d7441` was successfully built, and the targeted VMM regression tests passed **3/3**. Simultaneous real-model WebUI inference and broader runtime stress acceptance remain to be validated.
+**Status:** <badge>Implementation committed</badge> The coordinated implementation is committed across betterVRAMd and the custom llama.cpp fork. The complete betterVRAMd Python suite previously passed **929/929** tests. The custom llama.cpp fork at `ce06d7441` was successfully built, and the targeted VMM regression tests passed **3/3**. Simultaneous real-model WebUI inference and broader runtime stress acceptance remain to be validated.
 
 ### Original constraints confirmed
 
@@ -349,6 +349,16 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [ ] Queue a different model while same-model requests are active and verify it waits until safe switching is possible.
 - [ ] Verify VRAM/model state never shows two models awake simultaneously.
 - [ ] Verify throughput, memory use, cancellation, and stability with the target llama.cpp worker build.
+
+### Live browser observations and follow-up fixes (2026-12-10)
+
+- The user loaded two different models as retained workers. The first model was explicitly put to sleep before the second was loaded. Logs confirmed each model was later woken for inference, returned to the sleeping state, and its llama.cpp process remained retained. The workers were subsequently unloaded separately. This confirms multi-model retention and per-worker Sleep/Wake lifecycle, but it does not validate simultaneous same-model inference.
+- The top-bar status updates were confirmed correct.
+- The user's normal streaming checks (item 3 of the live checklist) passed again.
+- One inference produced a conversation-persistence error: `Client message ID was already used for different content`. The scheduler's request counter restarted at zero for each application process, while assistant message idempotency keys were derived from that reusable request ID. Scheduler IDs now use a random per-process namespace with a JSON-safe integer range; a database regression test covers two scheduler instances writing separate turns into one conversation.
+- The same inference displayed duplicated text (for example, `YesYes,, I I am am!!`). The regression was traced to chat content being forwarded through both `on_token` and `on_event`: the llama.cpp chat backend emitted content to both, and the queue relay forwarded both streams. The manager now routes chat content through the richer event callback only, falling back to the token callback only when no event callback was supplied. Focused regression tests were added.
+- After unloading one model, New Chat did not automatically select the remaining resident model. The WebUI preserved the previous registered selection and New Chat did not resolve it against resident-worker state. A shared model-selection helper now prefers an awake worker, then the active retained worker, then another retained worker, and finally the registered default. Node tests cover these fallbacks.
+- The three fixes and their focused regression tests are committed on `vmm-sleep-wake`; local automated validation of these new commits is pending. The user will continue live acceptance with items 4, 5, and 6 after pulling and validating these changes.
 
 ## Implementation and documentation discipline
 
