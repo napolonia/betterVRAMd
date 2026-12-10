@@ -3203,6 +3203,31 @@
     return minutes + "m " + remainder + "s total";
   }
 
+  function updateMessageIdentity(node, role, messageId, requestId) {
+    if (!node) return;
+    const footer = node.querySelector(".chat-message-footer");
+    if (!footer) return;
+    let identityNode = footer.querySelector(".chat-message-identity");
+    if (!identityNode) {
+      identityNode = addText(footer, "small", "", "chat-message-identity");
+    }
+    const parts = [];
+    if (typeof messageId === "string" && messageId) {
+      parts.push("Message ID: " + messageId);
+      node.dataset.messageId = messageId;
+    } else {
+      delete node.dataset.messageId;
+    }
+    if (role === "assistant" && typeof requestId === "string" && requestId) {
+      parts.push("Request ID: " + requestId);
+      node.dataset.requestId = requestId;
+    } else {
+      delete node.dataset.requestId;
+    }
+    identityNode.textContent = parts.join(" · ");
+    identityNode.hidden = parts.length === 0;
+  }
+
   function appendMessage(role, content, thinking = "", interruption = null, actionMeta = {}) {
     const area = actionMeta.targetArea || byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
@@ -3291,7 +3316,7 @@
       regenerateButton.setAttribute("aria-label", "Regenerate this response in a new conversation");
     }
     area.scrollTop = area.scrollHeight;
-    return {
+    const messageView = {
       node,
       footer,
       contentNode,
@@ -3302,8 +3327,16 @@
         copyText = typeof value === "string" ? value : "";
         copyButton?.refresh();
       },
-      setCompletionStats({elapsedSeconds, usage, timings} = {}) {
+      setIdentity(messageId, requestId) {
+        updateMessageIdentity(node, role, messageId, requestId);
+      },
+      setCompletionStats({elapsedSeconds, usage, timings, generationMetadata} = {}) {
         if (role !== "assistant") return;
+        if (generationMetadata && generationMetadata.version === 1) {
+          elapsedSeconds = generationMetadata.elapsed_seconds;
+          usage = {completion_tokens: generationMetadata.completion_tokens};
+          timings = {predicted_per_second: generationMetadata.tokens_per_second};
+        }
         const parts = [formatCompletionElapsed(elapsedSeconds)];
         const completionTokens = usage?.completion_tokens;
         parts.push(
@@ -3321,6 +3354,11 @@
         statsNode.hidden = false;
       },
     };
+    messageView.setIdentity(actionMeta.messageId, actionMeta.requestId);
+    if (actionMeta.generationMetadata) {
+      messageView.setCompletionStats({generationMetadata: actionMeta.generationMetadata});
+    }
+    return messageView;
   }
 
   async function fetchConversationAttachmentDataUrl(conversationId, attachmentId) {
@@ -4184,6 +4222,8 @@
             sourceUserMessageId: previousUserMessageId,
             ...(thinking ? {thinking} : {}),
             ...(incomplete ? {incomplete: true} : {}),
+            requestId: saved.request_id ?? null,
+            generationMetadata: saved.generation_metadata || null,
           });
           renderedMessages.push({
             role: "assistant",
@@ -4196,6 +4236,8 @@
             interruption,
             messageId: saved.id,
             sourceUserMessageId: previousUserMessageId,
+            requestId: saved.request_id ?? null,
+            generationMetadata: saved.generation_metadata || null,
           });
         }
       }
@@ -4215,6 +4257,8 @@
             appendMessage("assistant", message.content, message.thinking, message.interruption, {
               messageId: message.messageId,
               sourceUserMessageId: message.sourceUserMessageId,
+              requestId: message.requestId,
+              generationMetadata: message.generationMetadata,
             });
           }
         }
@@ -4287,7 +4331,7 @@
     }
   }
 
-  async function refreshLastTurnMessageActions() {
+  async function refreshLastTurnMessageActions(requestId = null) {
     if (!activeConversationId) return;
     const conversationId = activeConversationId;
     const loadSequence = conversationLoadSequence;
@@ -4303,12 +4347,27 @@
         (message) => message.role === "user" || message.role === "assistant"
       );
       if (saved.length < 2) return;
-      const savedUser = saved[saved.length - 2];
-      const savedAssistant = saved[saved.length - 1];
-      if (savedUser.role !== "user" || savedAssistant.role !== "assistant") return;
+      const assistantIndex = requestId == null ? -1 : saved.findIndex(
+        (message) => message.role === "assistant"
+          && String(message.request_id ?? "") === String(requestId)
+      );
+      const selectedAssistantIndex = assistantIndex >= 0
+        ? assistantIndex
+        : saved.map((message) => message.role).lastIndexOf("assistant");
+      if (selectedAssistantIndex < 0) return;
+      const savedAssistant = saved[selectedAssistantIndex];
+      const savedUser = saved.slice(0, selectedAssistantIndex).reverse()
+        .find((message) => message.role === "user");
+      if (!savedUser) return;
 
-      const userMessage = [...chatHistory].reverse().find((message) => message.role === "user");
-      const assistantMessage = [...chatHistory].reverse().find((message) => message.role === "assistant");
+      const userMessage = [...chatHistory].reverse().find((message) =>
+        message.role === "user"
+        && (!savedUser.client_message_id || message.clientMessageId === savedUser.client_message_id)
+      );
+      const assistantMessage = [...chatHistory].reverse().find((message) =>
+        message.role === "assistant"
+        && (requestId == null || String(message.requestId ?? "") === String(requestId))
+      );
       if (userMessage) {
         userMessage.messageId = savedUser.id;
         userMessage.savedContent = savedUser.content;
@@ -4317,13 +4376,25 @@
       if (assistantMessage) {
         assistantMessage.messageId = savedAssistant.id;
         assistantMessage.sourceUserMessageId = savedUser.id;
+        assistantMessage.requestId = savedAssistant.request_id ?? null;
+        assistantMessage.generationMetadata = savedAssistant.generation_metadata || null;
       }
 
-      const userNodes = byId("chat-messages").querySelectorAll(".chat-message.user");
-      const assistantNodes = byId("chat-messages").querySelectorAll(".chat-message.assistant");
+      const userNodes = [...byId("chat-messages").querySelectorAll(".chat-message.user")];
+      const assistantNodes = [...byId("chat-messages").querySelectorAll(".chat-message.assistant")];
       if (!userNodes.length || !assistantNodes.length) return;
-      const userNode = userNodes[userNodes.length - 1];
-      const assistantNode = assistantNodes[assistantNodes.length - 1];
+      const userNode = userNodes.find((node) =>
+        savedUser.client_message_id
+        && node.dataset.clientMessageId === savedUser.client_message_id
+      ) || userNodes[userNodes.length - 1];
+      const assistantNode = assistantNodes.find((node) =>
+        savedAssistant.request_id != null
+        && node.dataset.requestId === String(savedAssistant.request_id)
+      ) || assistantNodes[assistantNodes.length - 1];
+      updateMessageIdentity(userNode, "user", savedUser.id, null);
+      updateMessageIdentity(
+        assistantNode, "assistant", savedAssistant.id, savedAssistant.request_id ?? null
+      );
       const userFooter = userNode.querySelector(".chat-message-footer");
       const assistantFooter = assistantNode.querySelector(".chat-message-footer");
       if (userFooter && !userFooter.querySelector("[data-edit-message]")) {
@@ -5812,6 +5883,7 @@
         if (channel === "request_started") {
           request.requestId = String(token);
           request.started = true;
+          assistantNodes.setIdentity(null, request.requestId);
           updateChatRequestStatus(request, "running");
           return;
         }
@@ -5831,6 +5903,7 @@
         }
       }, (requestId) => {
         request.requestId = String(requestId);
+        assistantNodes.setIdentity(null, request.requestId);
         setChatRequestComposerReady(request);
         markConversationCurrentAfterSubmission(conversationId);
       });
@@ -5877,7 +5950,7 @@
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(streamedAnswer);
         if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = false;
         assistantNodes.setCompletionStats({
-          elapsedSeconds: answerElapsedSeconds,
+          elapsedSeconds: completion?.elapsed_seconds ?? answerElapsedSeconds,
           usage: completion?.usage,
           timings: completion?.timings,
         });
@@ -6003,7 +6076,7 @@
         input.readOnly = false;
       }
       if (activeConversationId === conversationId && conversationId) {
-        void refreshLastTurnMessageActions();
+        void refreshLastTurnMessageActions(request.requestId);
       }
       void refreshConversationHistory();
     }
