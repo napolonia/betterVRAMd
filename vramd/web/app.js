@@ -3784,6 +3784,12 @@
     pin.title = pinned ? "Unpin conversation" : "Pin conversation";
     pin.setAttribute("aria-pressed", String(pinned));
 
+    const rename = addText(row, "button", "Rename", "sidebar-recent-rename");
+    rename.type = "button";
+    rename.dataset.renameConversation = conversation.id;
+    rename.setAttribute("aria-label", "Rename " + (conversation.title || "conversation"));
+    rename.title = "Rename conversation";
+
     const remove = addText(row, "button", "", "sidebar-recent-delete");
     remove.type = "button";
     remove.dataset.deleteSidebarConversation = conversation.id;
@@ -4319,8 +4325,34 @@
     });
   }
 
+  async function renameSavedConversation(conversationId) {
+    const conversation = conversationRows.find((item) => item.id === conversationId);
+    if (!conversation) return false;
+    const title = window.prompt("Conversation title", conversation.title || "");
+    if (title === null) return false;
+    const normalizedTitle = title.trim();
+    if (!normalizedTitle) {
+      notice("Conversation title cannot be empty.");
+      return false;
+    }
+    if (normalizedTitle === (conversation.title || "")) return false;
+
+    await api("/v1/conversations/" + encodeURIComponent(conversationId), {
+      method: "PATCH",
+      body: JSON.stringify({title: normalizedTitle}),
+    });
+    await refreshConversationHistory();
+
+    // Refresh replaces the row nodes. Restore focus to the same conversation's
+    // Rename action when it is still visible, without changing active selection.
+    const escapedId = CSS.escape(conversationId);
+    document.querySelector(`button[data-rename-conversation="${escapedId}"]`)?.focus();
+    return true;
+  }
+
   async function handleSidebarConversationAction(event) {
     const currentEntry = event.target.closest("#sidebar-current-chat-entry");
+    const rename = event.target.closest("button[data-rename-conversation]");
     const open = event.target.closest("button[data-load-conversation]");
     const pin = event.target.closest("button[data-pin-conversation]");
     const remove = event.target.closest("button[data-delete-sidebar-conversation]");
@@ -4329,6 +4361,8 @@
         activateView("chat");
         pushWebNavigationState("chat");
         byId("chat-input").focus();
+      } else if (rename) {
+        await renameSavedConversation(rename.dataset.renameConversation);
       } else if (open) {
         await loadSavedConversation(open.dataset.loadConversation);
       } else if (pin) {
@@ -4403,17 +4437,7 @@
       if (preview) {
         await openHistoryPreview(preview.dataset.previewConversation, preview);
       } else if (rename) {
-        const conversation = conversationRows.find(
-          (item) => item.id === rename.dataset.renameConversation
-        );
-        if (!conversation) return;
-        const title = window.prompt("Conversation title", conversation.title || "");
-        if (title === null) return;
-        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
-          method: "PATCH",
-          body: JSON.stringify({title}),
-        });
-        await refreshConversationHistory();
+        await renameSavedConversation(rename.dataset.renameConversation);
       } else if (remove) {
         const conversation = conversationRows.find(
           (item) => item.id === remove.dataset.deleteConversation
