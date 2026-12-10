@@ -466,10 +466,10 @@ class ConversationDatabase:
             cursor = connection.execute(
                 """
                 UPDATE conversations
-                SET title = ?, updated_at = ?
+                SET title = ?
                 WHERE id = ?
                 """,
-                (title, time.time(), conversation_id),
+                (title, conversation_id),
             )
             if cursor.rowcount != 1:
                 connection.rollback()
