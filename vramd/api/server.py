@@ -1411,7 +1411,7 @@ class BetterVRAMdAPI:
                     # uploads before sending the terminal SSE events so clients
                     # cannot observe a completed response while files remain.
                     cleanup_image_directory()
-                    if not queued_execution:
+                    if not queued_execution or response_model == _DEMO_MODEL_NAME:
                         owner._finish_persistent_conversation_turn(
                             conversation_turn, status="completed", result=result
                         )
