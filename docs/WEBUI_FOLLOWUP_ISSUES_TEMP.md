@@ -323,8 +323,8 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [ ] Verify concurrent private-IPC route handlers safely use llama.cpp's task queue and slot scheduler under streaming load.
 - [ ] Verify cancellation arriving just before dispatch, simultaneous cancellations, client disconnects, and shutdown while requests are active against the rebuilt worker.
 - [ ] Verify manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it. The deterministic same-model parallel-preparation/final-cleanup regression test passed locally (1/1). The parallel generation-failure regression test passed locally (1/1), confirming that worker abort is deferred until its sibling request drains. The parallel-cancellation regression test also passed locally (1/1), confirming that cancellation does not abort or sleep the shared worker while its sibling continues, and that sleep occurs after the sibling drains.
-- [ ] Verify the memory estimator and admission path account for the configured number of parallel contexts/slots under realistic memory pressure. Added a model-free estimator regression test for per-slot context padding and per-slot recurrent-state memory; local execution is pending. This validates estimator arithmetic, not live VRAM admission under pressure.
-- [ ] Verify fairness when the global queue interleaves requests for several models. Added a scheduler regression test that checks same-model priority ordering while preserving fair model turns; local execution is pending.
+- [ ] Verify the memory estimator and admission path account for the configured number of parallel contexts/slots under realistic memory pressure. The model-free estimator regression test for per-slot context padding and per-slot recurrent-state memory passed locally as part of `tests/test_scheduler_parallel.py` and `tests/test_model_memory_estimator.py` (**47/47** combined). This validates estimator arithmetic, not live VRAM admission under pressure.
+- [x] Verify scheduler priority ordering within fair model turns using a model-free regression test. The combined scheduler and estimator test run passed locally: **47/47**.
 
 ### Acceptance checklist
 
@@ -342,7 +342,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [x] Custom llama.cpp fork at `ce06d7441` builds successfully; `llama-server` compiled in `build-cuda`.
 - [x] Targeted custom llama.cpp VMM regression tests pass against that build: **3/3**.
 - [x] Model-free private-IPC concurrency/cancellation regression test passes (1/1), including cancellation-before-dispatch coverage (1/1; 2.60s).
-- [ ] Resource admission is validated under parallel context/compute memory requirements.
+- [ ] Live resource admission is validated under parallel context/compute memory requirements and realistic VRAM pressure. The model-free estimator arithmetic regression passed (included in the **47/47** scheduler/estimator run), but live admission under pressure remains untested.
 - [ ] Run multiple chats against one model and verify simultaneous inference up to the configured capacity.
 - [ ] Exceed the configured capacity and verify additional requests wait without being lost.
 - [ ] Queue a different model while same-model requests are active and verify it waits until safe switching is possible.
