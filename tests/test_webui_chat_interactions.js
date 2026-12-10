@@ -29,7 +29,7 @@ test("conversation navigation can detach a request after it owns a conversation"
   assert.match(app, /clearStoredChatDraftIfSubmissionMatches\(request\)/);
 });
 
-test("sidebar current chats sort independently of which pinned chat is selected", () => {
+test("selecting a Recent chat does not promote it into Current or reorder either list", () => {
   const start = app.indexOf("function renderSidebarRecentChats()");
   const end = app.indexOf("\n  function renderConversationHistory()", start);
   assert.notEqual(start, -1);
@@ -40,9 +40,41 @@ test("sidebar current chats sort independently of which pinned chat is selected"
   assert.notEqual(currentRowsStart, -1);
   assert.notEqual(currentRowsEnd, -1);
   const currentRows = renderer.slice(currentRowsStart, currentRowsEnd);
-  assert.match(currentRows, /conversation\.pinned === true \|\| conversation\.id === activeConversationId/);
+  assert.match(currentRows, /filter\(\(conversation\) => conversation\.pinned === true\)/);
+  assert.doesNotMatch(currentRows, /activeConversationId/);
   assert.match(currentRows, /Number\(right\.updated_at \|\| 0\) - Number\(left\.updated_at \|\| 0\)/);
-  assert.doesNotMatch(currentRows, /conversation\.id !== activeConversationId/);
+
+  const recentStart = renderer.indexOf("const recent =");
+  const recentEnd = renderer.indexOf('byId("sidebar-recent-count")', recentStart);
+  const recentRows = renderer.slice(recentStart, recentEnd);
+  assert.match(recentRows, /filter\(\(conversation\) => conversation\.pinned !== true\)/);
+  assert.doesNotMatch(recentRows, /activeConversationId/);
+  assert.match(recentRows, /\.slice\(0, 5\)/);
+});
+
+test("new conversations start pinned and a submitted Recent chat is persisted in Current", () => {
+  const createStart = app.indexOf("async function ensureActiveConversation(");
+  const createEnd = app.indexOf("\n  async function loadSavedConversation", createStart);
+  const create = app.slice(createStart, createEnd);
+  assert.match(create, /JSON\.stringify\(\{title, pinned: true\}\)/);
+
+  const promoteStart = app.indexOf("function markConversationCurrentAfterSubmission(");
+  const promoteEnd = app.indexOf("\n  async function handleSidebarConversationAction", promoteStart);
+  const promote = app.slice(promoteStart, promoteEnd);
+  assert.match(promote, /conversation\.pinned = true/);
+  assert.match(promote, /method: "PATCH"/);
+  assert.match(promote, /JSON\.stringify\(\{pinned: true\}\)/);
+  assert.match(app, /markConversationCurrentAfterSubmission\(conversationId\)/);
+});
+
+test("Current and Recent conversation rows share pin, delete, and selected-row affordances", () => {
+  const start = app.indexOf("function createSidebarConversationRow(");
+  const end = app.indexOf("\n  function renderSidebarRecentChats()", start);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /inCurrent \? "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" : "sidebar-recent-item"/);
+  assert.match(renderer, /data-pin-conversation/);
+  assert.match(renderer, /data-delete-sidebar-conversation/);
+  assert.match(renderer, /open\.classList\.toggle\("is-active", conversation\.id === activeConversationId\)/);
 });
 
 
