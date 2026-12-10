@@ -244,7 +244,7 @@ test("History conversation selection opens a side preview without navigating the
   assert.match(preview, /api\("\/v1\/conversations\/" \+ encodeURIComponent\(conversationId\)\)/);
   assert.match(preview, /historyPreviewLoadSequence/);
   assert.match(preview, /hydrateConversationContent\(conversationId, saved\.content\)/);
-  assert.match(preview, /targetArea:\\s*area,\\s*readOnly:\\s*true/);
+  assert.match(preview, /targetArea:\s*area,\s*readOnly:\s*true/);
   assert.doesNotMatch(preview, /activeConversationId\s*=|chatHistory\s*=|loadSavedConversation\(/);
   const historyHandlerStart = app.indexOf('byId("conversation-history").addEventListener("click"');
   const historyHandlerEnd = app.indexOf('byId("chat-messages").addEventListener("click"', historyHandlerStart);
