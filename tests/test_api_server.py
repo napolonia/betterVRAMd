@@ -2883,3 +2883,5 @@ def test_sidebar_pin_controls_are_accessible_and_grouped():
     assert 'setAttribute("aria-label", (pinned ? "Unpin " : "Pin ")' in script
     assert 'setAttribute("aria-pressed", String(pinned))' in script
     assert '.sidebar-recent-row:focus-within .sidebar-recent-pin' in styles
+    assert 'classList.toggle("is-pinned", pinned)' in script
+    assert '.sidebar-recent-pin.is-pinned { color: #86efac; }' in styles
