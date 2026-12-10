@@ -533,6 +533,13 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
 
     manager.lifecycle.abort_model.side_effect = abort_and_clear_active_model
 
+    def prepare_recovered_model(*, name, budget, force):
+        manager.lifecycle.active_model = name
+
+    manager.lifecycle.prepare_model_for_inference.side_effect = (
+        prepare_recovered_model
+    )
+
     first = manager.execute_next()
     assert first is failed
     manager.lifecycle.abort_model.assert_called_once_with(
