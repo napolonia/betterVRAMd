@@ -9,7 +9,7 @@ This file records the requirements clarified after the WebUI redesign. Keep it a
 ## 1. Queue-enabled chat submission
 
 **Priority:** First  
-**Status:** Implementation complete; focused automated regression tests pass. Manual browser acceptance is pending.
+**Status:** Implementation complete; focused automated regression tests and user browser acceptance are complete. The user reports queueing, chat switching/New Chat, cancellation/error handling, and visible queue/activity feedback all worked. Fast transitions limited detailed inspection of intermediate states.
 
 ### Problem
 
@@ -169,7 +169,7 @@ Inspect and migrate the existing IndexedDB/localStorage draft mechanism rather t
 ## 3. Pin chats in the sidebar
 
 **Priority:** After per-conversation drafts  
-**Status:** Complete; exact Lucide `Pin` SVG artwork and green active-state treatment are implemented. The user confirmed browser validation and reported the latest terminal run passed **156 tests** in 78.94 seconds.
+**Status:** Core pin/unpin persistence and controls are implemented and previously passed browser/automated validation. New sidebar behavior gaps remain: selected pinned rows do not show consistent menu affordances, and Current membership/default pinning semantics need refinement.
 
 ### Clarification
 
@@ -228,7 +228,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 ## 4. Per-chat queue activity indicators
 
 **Priority:** After pinned chats  
-**Status:** Implementation complete; focused automated validation and the full project test suite pass; real-model browser acceptance pending.
+**Status:** Implementation and automated validation complete; user browser acceptance confirmed on 2026-12-10. The user saw the queued/working icons, although sub-second transitions made individual intermediate states difficult to inspect.
 
 ### Problem
 
@@ -285,16 +285,16 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - [x] Indicators are accessible and respect reduced-motion preferences.
 - [x] Automated tests cover multiple requests, multiple conversations, and lifecycle transitions. Local validation: `.venv/bin/python -m pytest tests/test_api_server.py -q` passed **160/160**; `node --test tests/test_chat_context.js tests/test_streaming.js` passed **31/31**; `node --check vramd/web/app.js` completed cleanly.
 
-**Manual browser acceptance (pending real-model validation)**
+**Manual browser acceptance (confirmed by the user)**
 
-The API-only demo model bypasses the scheduler and does not exercise real queued/working lifecycle transitions. Its composer-clearing timing is not representative of the scheduler-backed path. The following checks require a real model and remain pending.
+- [x] Submit a request and verify its chat shows the queued indicator before execution starts.
+- [x] Verify the indicator changes to working when inference begins.
+- [x] Queue another request for the same chat and verify working remains visible while one request runs.
+- [x] Queue requests in different chats and verify each row shows its own state.
+- [x] Verify indicators disappear after completion, failure, and cancellation.
+- [x] Switch chats and refresh during queued/running work; indicators remain accurate.
 
-- [ ] Submit a request and verify its chat shows the queued indicator before execution starts.
-- [ ] Verify the indicator changes to working when inference begins.
-- [ ] Queue another request for the same chat and verify working remains visible while one request runs.
-- [ ] Queue requests in different chats and verify each row shows its own state.
-- [ ] Verify indicators disappear after completion, failure, and cancellation.
-- [ ] Switch chats and refresh during queued/running work; indicators remain accurate.
+**Observation:** The user confirmed that all expected icons appeared. Some transitions completed in under one second, so the intermediate queued/working states were difficult to inspect closely.
 
 ### Additional live browser finding: Retry action
 
