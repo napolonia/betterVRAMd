@@ -613,7 +613,7 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 - [ ] Switch between two conversations and verify the header follows the active one.
 - [ ] Start New Chat and verify the previous conversation title is not left behind.
 - [ ] Rename the active conversation and verify the header updates without a reload.
-- [ ] Refresh or restore navigation and verify the correct title is shown.
+- [ ] Verify a fresh page load shows the existing startup state (New Chat), and browser Back/Forward restores the saved conversation title correctly.
 - [ ] Verify long titles and narrow-screen layout remain usable and accessible.
 - [ ] Run and pass the focused automated regression tests.
 - [ ] User confirms the behavior in the browser.
