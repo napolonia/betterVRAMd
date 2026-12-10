@@ -3478,7 +3478,9 @@ class BetterVRAMdAPI:
         if request_id is None:
             return
         try:
-            database = self.manager.conversation_database
+            database = getattr(self.manager, "conversation_database", None)
+            if database is None:
+                return
             user_message = database.get_message_by_request(request_id)
             if user_message is None:
                 return
