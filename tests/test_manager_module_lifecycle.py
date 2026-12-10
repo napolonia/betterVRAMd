@@ -1467,6 +1467,68 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
 
 
 
+def test_chat_stream_uses_one_content_callback_when_both_are_available(manager):
+    request = InferenceRequest(
+        request_id=53,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.complete.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": False,
+        "supports_thinking_toggle": False,
+        "supports_reasoning_budget": False,
+    }
+    manager.lifecycle.backend.get_chat_capabilities.return_value = None
+    token_callback = Mock()
+    event_callback = Mock()
+
+    def generate_messages(messages, **kwargs):
+        assert "on_token" not in kwargs
+        kwargs["on_event"]("content", "answer")
+        return InferenceResult(text="answer")
+
+    manager.lifecycle.backend.generate_messages.side_effect = generate_messages
+
+    manager.execute_next(on_token=token_callback, on_event=event_callback)
+
+    token_callback.assert_not_called()
+    event_callback.assert_called_once_with("content", "answer")
+    result = manager.scheduler.complete.call_args.args[1]
+    assert result.text == "answer"
+
+
+def test_chat_stream_falls_back_to_token_callback_when_no_event_callback(manager):
+    request = InferenceRequest(
+        request_id=58,
+        model_name="example",
+        prompt=None,
+        messages=(("user", "Question"),),
+    )
+    manager.scheduler.next_request.return_value = request
+    manager.scheduler.complete.return_value = object()
+    manager.model_registry.get.return_value.chat_capabilities = {
+        "supports_reasoning_channel": False,
+        "supports_thinking_toggle": False,
+        "supports_reasoning_budget": False,
+    }
+    manager.lifecycle.backend.get_chat_capabilities.return_value = None
+    token_callback = Mock()
+
+    def generate_messages(messages, **kwargs):
+        assert "on_token" not in kwargs
+        kwargs["on_event"]("content", "answer")
+        return InferenceResult(text="answer")
+
+    manager.lifecycle.backend.generate_messages.side_effect = generate_messages
+
+    manager.execute_next(on_token=token_callback)
+
+    token_callback.assert_called_once_with("answer")
+
+
 def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
     request = InferenceRequest(
         request_id=52,
