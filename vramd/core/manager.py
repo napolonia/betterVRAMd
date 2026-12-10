@@ -1130,14 +1130,7 @@ class VRAMdManager:
                         self._active_model_abort_reason = str(exc)
             logger.error("Inference request %s failed: %s", request.request_id, exc)
         finally:
-            if isinstance(backend, LlamaCppBackend):
-                try:
-                    backend.release_request(request.request_id)
-                except Exception:
-                    logger.exception(
-                        "Could not release cancellation state for request %s",
-                        request.request_id,
-                    )
+            self._set_request_phase(request.request_id, "cleaning_up")
             with self._active_cancel_lock:
                 self._active_cancel_callbacks.pop(request.request_id, None)
                 if self._active_cancel_request_id == request.request_id:
@@ -1151,6 +1144,15 @@ class VRAMdManager:
                         self._active_cancel_request_id = None
                         self._active_cancel_callback = None
 
+            if isinstance(backend, LlamaCppBackend):
+                try:
+                    backend.release_request(request.request_id)
+                except Exception:
+                    logger.exception(
+                        "Could not release cancellation state for request %s",
+                        request.request_id,
+                    )
+
             if (
                 model_ready
                 and execution_error is not None
@@ -1160,7 +1162,6 @@ class VRAMdManager:
                     if self._active_model_abort_reason is None:
                         self._active_model_abort_reason = str(execution_error)
 
-            self._set_request_phase(request.request_id, "cleaning_up")
             cleanup_model = None
             abort_reason = None
             is_last_request = False
@@ -1483,6 +1484,9 @@ class VRAMdManager:
         request = self.scheduler.request_cancel_running(request_id)
         if request.phase == "preparing":
             return "requested"
+        if request.phase == "cleaning_up":
+            self.scheduler.clear_cancel_request(request_id)
+            raise RuntimeError("Inference request is already in cleanup and cannot be cancelled.")
 
         with self._active_cancel_lock:
             callbacks = getattr(self, "_active_cancel_callbacks", {})
