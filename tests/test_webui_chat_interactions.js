@@ -18,6 +18,23 @@ const css = fs.readFileSync(
   "utf8",
 );
 
+test("saved messages restore generation metrics and separately labelled IDs", () => {
+  assert.match(app, /generationMetadata: saved\.generation_metadata \|\| null/);
+  assert.match(app, /messageView\.setCompletionStats\(\{generationMetadata: actionMeta\.generationMetadata\}\)/);
+  assert.match(app, /Message ID: " \+ messageId/);
+  assert.match(app, /Request ID: " \+ requestId/);
+  assert.match(app, /requestId: saved\.request_id \?\? null/);
+  assert.match(app, /updateMessageIdentity\(\s*assistantNode, "assistant", savedAssistant\.id, savedAssistant\.request_id \?\? null\s*\)/);
+  assert.match(app, /refreshLastTurnMessageActions\(request\.requestId\)/);
+  assert.match(css, /\.chat-message-identity \{[^}]*overflow-wrap: anywhere;/);
+});
+
+test("retry metadata is restored against the assistant attempt's own request ID", () => {
+  assert.match(app, /message\.role === "assistant"[\s\S]*?String\(message\.request_id \?\? ""\) === String\(requestId\)/);
+  assert.match(app, /savedAssistant\.request_id != null[\s\S]*?node\.dataset\.requestId === String\(savedAssistant\.request_id\)/);
+  assert.match(app, /if \(actionMeta\.generationMetadata\)[\s\S]*?messageView\.setCompletionStats/);
+});
+
 test("chat submission is not blocked by a model load or wake transition", () => {
   const start = app.indexOf('byId("chat-form").addEventListener("submit"');
   const end = app.indexOf("\n  function resetCurrentChat()", start);
