@@ -544,13 +544,13 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - Current chats now contains only explicitly pinned conversations. Selecting an unpinned Recent conversation changes its selected styling but leaves it in Recent and does not change either list's ordering.
 - Recent chats includes the selected unpinned conversation and remains sorted by conversation recency, with the existing five-row sidebar limit.
 - New conversations created by the WebUI are created as pinned, so they enter Current immediately and remain there across refresh/restart.
-- When a user submits a prompt in an existing unpinned Recent conversation, the WebUI promotes it to Current only after the scheduler confirms request admission, then persists the pinned state through the existing conversation PATCH endpoint.
+- When a user submits a prompt in an existing unpinned Recent conversation, the WebUI promotes it to Current only after the scheduler confirms request admission, updates its local recency position, and persists the pinned state through the existing conversation PATCH endpoint.
 - Current and Recent saved-conversation rows now use the same row-button class and expose the same keyboard-accessible pin/unpin and delete controls. Selected-state styling is shared between pinned and unpinned rows.
 - Recent chats has been moved beneath the existing History destination. Its heading keeps the existing sidebar typography and spacing, while the chat list is no longer rendered as a nested navigation submenu. Current chats remains independently collapsible.
 - The API and conversation database now support creating a conversation with an explicit pinned state. The default remains unpinned for non-WebUI/API callers that do not request pinning.
 - Added Node regression coverage for selection/membership/order, promotion only after submission admission, shared row affordances, and Recent-under-History structure. Added API coverage for pinned creation and invalid pinned values.
 - Changed files: `vramd/web/app.js`, `vramd/web/index.html`, `vramd/web/style.css`, `vramd/api/server.py`, `vramd/db/database.py`, `tests/test_webui_chat_interactions.js`, and `tests/test_conversation_api.py`.
-- Branch head at this checkpoint: `56dd17ba3a9644f2a01812992ec06885a8b3d868`.
+- Branch head at this checkpoint: `c3dea0f9b439d420bcf78ec87b1dab33f2ec9cce`.
 - Not yet verified locally: JavaScript syntax, Node sidebar interaction tests, conversation API tests, and the full relevant regression suite. The user should run the focused commands and then visually check that selecting a Recent chat does not move it, sending a prompt moves it to Current, pin/unpin survives refresh, and pinned rows show the same hover/keyboard controls as Recent rows.
 
 **Next:** after these checks pass, continue to the deterministic active-model queue-draining audit/tests. Do not reopen accepted queue-panel Retry behavior.
