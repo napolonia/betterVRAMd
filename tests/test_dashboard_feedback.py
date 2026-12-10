@@ -909,7 +909,7 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
         'byId("conversation-history").addEventListener("click", async (event) => {'
     )
     end = app.index(
-        '\\n  byId("chat-messages").addEventListener("click"', start
+        '\n  byId("chat-messages").addEventListener("click"', start
     )
     handler = app[start:end]
 
@@ -928,7 +928,7 @@ def test_conversation_history_mutations_are_blocked_during_branch_creation():
     assert "or wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation." in handler
 
     rename_start = app.index("async function renameSavedConversation(")
-    rename_end = app.index("\\n  async function ", rename_start + 1)
+    rename_end = app.index("\n  async function ", rename_start + 1)
     rename_function = app[rename_start:rename_end]
     assert 'method: "PATCH"' in rename_function
     assert "await refreshConversationHistory();" in rename_function
