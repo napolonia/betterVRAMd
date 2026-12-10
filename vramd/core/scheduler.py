@@ -1,14 +1,13 @@
 
 """Inference request scheduling and queue management."""
 
+import copy
 import heapq
 import itertools
+import math
 import threading
 import time
-import copy
-import math
-from collections import deque 
-
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
