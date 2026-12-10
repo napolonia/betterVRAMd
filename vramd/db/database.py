@@ -566,6 +566,20 @@ class ConversationDatabase:
                         "The user turn for this inference response no longer exists."
                     )
                 position = int(anchor["position"]) + 1
+                # A retried turn can have more than one assistant outcome.
+                # Keep each later attempt after the earlier outcome(s), while
+                # still placing the complete turn before the next user prompt.
+                while True:
+                    following = connection.execute(
+                        """
+                        SELECT position, role FROM messages
+                        WHERE conversation_id = ? AND position = ?
+                        """,
+                        (conversation_id, position),
+                    ).fetchone()
+                    if following is None or following["role"] != "assistant":
+                        break
+                    position = int(following["position"]) + 1
                 # Move later rows above the current maximum first. Negative
                 # temporary positions are forbidden by the schema CHECK
                 # constraint, and shifting in place can collide with the
