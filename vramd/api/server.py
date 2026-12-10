@@ -749,9 +749,13 @@ class BetterVRAMdAPI:
         self._server: BetterVRAMdHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._worker_thread: threading.Thread | None = None
+        self._worker_threads: list[threading.Thread] = []
         self._worker_enabled = queue_worker
+        self._worker_parallelism = max(1, int(self.config.worker_max_parallel_requests))
         self._worker_stop = threading.Event()
         self._queue_wakeup = threading.Event()
+        self._queue_condition = threading.Condition()
+        self._queue_generation = 0
         self._worker_state_lock = threading.Lock()
         self._worker_last_error: str | None = None
         self._worker_last_error_code: str | None = None
@@ -785,6 +789,13 @@ class BetterVRAMdAPI:
     def wait_for_shutdown(self) -> None:
         """Block the standalone service entrypoint until the UI requests exit."""
         self._shutdown_requested.wait()
+
+    def _wake_queue_workers(self) -> None:
+        """Wake every queue consumer after admission or a capacity change."""
+        self._wake_queue_workers()
+        with self._queue_condition:
+            self._queue_generation += 1
+            self._queue_condition.notify_all()
 
     def _queue_worker_diagnostics(self) -> tuple[str | None, str | None, float | None]:
         """Return one consistent snapshot of queue-worker error state."""
@@ -2579,7 +2590,7 @@ class BetterVRAMdAPI:
                             "The user message was saved, but inference could not be queued. Retry with the same client_message_id.",
                             "conversation_submission_failed",
                         ) from exc
-                    owner._queue_wakeup.set()
+                    owner._wake_queue_workers()
                     return {
                         "data": {
                             "message": user_message,
