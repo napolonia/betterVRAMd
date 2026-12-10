@@ -2985,7 +2985,8 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
         ("assistant", "First answer"),
         ("user", "Current prompt"),
     )
-    assert 52 not in api._queued_conversation_contexts
+    assert 52 in api._queued_conversation_contexts
+    assert api._queued_conversation_contexts[52]["current_client_message_id"] == "client-current"
 
 
 
