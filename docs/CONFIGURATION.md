@@ -115,6 +115,8 @@ The worker receives the configured RAM/VRAM limits and reserves through its envi
 
 Registration is metadata/persistence only. It does not load a model or reserve VRAM.
 
+The model-selection policy is read when the scheduler is created, so change it in `config/default.toml` (or set `VRAMD_SCHEDULER_MODEL_SELECTION_POLICY`) and restart betterVRAMd to apply it.
+
 ## Application HTTP API
 
 | TOML key | Python field | Committed default | Meaning |
