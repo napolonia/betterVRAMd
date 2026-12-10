@@ -2637,15 +2637,54 @@ class BetterVRAMdAPI:
                                 },
                             )
                         linked_messages = []
+                        conversation_context = {
+                            "conversation_id": conversation_id,
+                            "current_client_message_id": client_message_id,
+                            "client_message_ids": [
+                                message["client_message_id"]
+                                for message in history_messages
+                                if message["role"] == "user"
+                                and isinstance(message.get("client_message_id"), str)
+                                and message["client_message_id"]
+                            ],
+                        }
+
+                        def register_conversation_request(submitted: Any) -> None:
+                            linked_messages.append(
+                                owner.manager.conversation_database.link_message_to_request(
+                                    conversation_id,
+                                    user_message["id"],
+                                    submitted.request_id,
+                                )
+                            )
+                            with owner._queued_conversation_contexts_lock:
+                                owner._queued_conversation_contexts[
+                                    submitted.request_id
+                                ] = dict(conversation_context)
+                                history_limit = getattr(
+                                    getattr(owner.manager, "scheduler", None),
+                                    "history_limit",
+                                    200,
+                                )
+                                try:
+                                    history_limit = max(1, int(history_limit))
+                                except (TypeError, ValueError):
+                                    history_limit = 200
+                                while len(owner._queued_conversation_contexts) > history_limit:
+                                    oldest_request_id = next(
+                                        iter(owner._queued_conversation_contexts)
+                                    )
+                                    if oldest_request_id == submitted.request_id:
+                                        break
+                                    owner._queued_conversation_contexts.pop(
+                                        oldest_request_id, None
+                                    )
+
                         request = owner.manager.submit_request(
                             model_name=model_name,
                             messages=history,
                             priority=priority,
-                            on_submitted=lambda submitted: linked_messages.append(
-                                owner.manager.conversation_database.link_message_to_request(
-                                    conversation_id, user_message["id"], submitted.request_id
-                                )
-                            ),
+                            on_submitted=register_conversation_request,
                             **options,
                         )
                         user_message = linked_messages[0]
