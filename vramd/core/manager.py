@@ -78,6 +78,8 @@ class VRAMdManager:
         self._active_inference_model: str | None = None
         self._active_inference_count = 0
         self._inference_transition = False
+        self._synchronous_execution = False
+        self._synchronous_request_id: int | None = None
         self._active_model_abort_reason: str | None = None
         self._conversation_database: ConversationDatabase | None = None
         self._conversation_database_lock = threading.Lock()
@@ -154,7 +156,11 @@ class VRAMdManager:
     def _exclusive_inference_operation(self):
         """Pause request admission and wait until the active model is unused."""
         with self._inference_condition:
-            while self._active_inference_count or self._inference_transition:
+            while (
+                self._active_inference_count
+                or self._inference_transition
+                or self._synchronous_execution
+            ):
                 self._inference_condition.wait()
             self._inference_transition = True
         try:
@@ -289,7 +295,11 @@ class VRAMdManager:
             if self.state != ManagerState.STOPPED:
                 self.state = ManagerState.STOPPING
         with self._inference_condition:
-            while self._active_inference_count or self._inference_transition:
+            while (
+                self._active_inference_count
+                or self._inference_transition
+                or self._synchronous_execution
+            ):
                 self._inference_condition.wait()
 
         with self._operation_lock:
@@ -778,93 +788,112 @@ class VRAMdManager:
         on_request_started: Callable[[int], None] | None = None,
     ) -> InferenceResult:
         """Submit and execute one synchronous inference request."""
+        with self._inference_condition:
+            while self._inference_transition:
+                self._inference_condition.wait()
+            if self._synchronous_execution:
+                raise RuntimeError("A synchronous inference request is already active.")
+            self._synchronous_execution = True
+            self._synchronous_request_id = None
+        try:
 
-        # Keep the synchronous run path's empty-queue check and submission
-        # atomic with respect to API/CLI request admission. Release this lock
-        # before generation so new requests can queue behind the active run.
-        with self._submission_lock:
-            queue_status = self.get_queue_status()
 
-            if queue_status["queued"] > 0 or queue_status["running"] > 0:
+            # Keep the synchronous run path's empty-queue check and submission
+            # atomic with respect to API/CLI request admission. Release this lock
+            # before generation so new requests can queue behind the active run.
+            with self._submission_lock:
+                queue_status = self.get_queue_status()
+
+                if queue_status["queued"] > 0 or queue_status["running"] > 0:
+                    raise RuntimeError(
+                        "Cannot execute run while other inference requests "
+                        "are queued or running."
+                    )
+
+                request = self.submit_request(
+                    model_name=model_name,
+                    prompt=prompt,
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    top_p=top_p,
+                    stop=stop,
+                    timeout=timeout,
+                    thinking=thinking,
+                    force=force,
+                )
+            with self._inference_condition:
+                self._synchronous_request_id = request.request_id
+            if on_request_started is not None:
+                try:
+                    on_request_started(request.request_id)
+                except Exception:
+                    logger.exception(
+                        "Could not notify the caller that inference request %s started",
+                        request.request_id,
+                    )
+
+            try:
+                completed = self.execute_next(
+                    request_id=request.request_id,
+                    on_token=on_token,
+                    on_event=on_event,
+                )
+            except Exception:
+                self.scheduler.cancel_if_queued(request.request_id)
+                raise
+
+            if completed is None:
                 raise RuntimeError(
-                    "Cannot execute run while other inference requests "
-                    "are queued or running."
+                    "The inference scheduler did not execute the request."
                 )
 
-            request = self.submit_request(
-                model_name=model_name,
-                prompt=prompt,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                top_p=top_p,
-                stop=stop,
-                timeout=timeout,
-                thinking=thinking,
-                force=force,
-            )
-        if on_request_started is not None:
+            if completed.request_id != request.request_id:
+                raise RuntimeError(
+                    "The scheduler executed an unexpected request."
+                )
+
+            if completed.status == RequestStatus.CANCELLED:
+                raise InferenceCancelledError(
+                    "Inference request was cancelled."
+                )
+
+            if completed.status == RequestStatus.FAILED:
+                raise RuntimeError(
+                    f"Inference failed: {completed.error}"
+                )
+
+            if completed.status != RequestStatus.COMPLETED:
+                raise RuntimeError(
+                    f"Unexpected inference request state: "
+                    f"{completed.status.value}"
+                )
+
+            if not isinstance(completed.result, InferenceResult):
+                raise TypeError(
+                    "Inference backend returned an invalid result."
+                )
+
+            return completed.result
+
+        def _set_request_phase(self, request_id: int, phase: str) -> None:
+            """Record diagnostics without allowing telemetry to interrupt inference."""
             try:
-                on_request_started(request.request_id)
+                self.scheduler.set_phase(request_id, phase)
             except Exception:
                 logger.exception(
-                    "Could not notify the caller that inference request %s started",
-                    request.request_id,
+                    "Could not update phase %s for inference request %s",
+                    phase,
+                    request_id,
                 )
 
-        try:
-            completed = self.execute_next(
-                request_id=request.request_id,
-                on_token=on_token,
-                on_event=on_event,
-            )
-        except Exception:
-            self.scheduler.cancel_if_queued(request.request_id)
-            raise
 
-        if completed is None:
-            raise RuntimeError(
-                "The inference scheduler did not execute the request."
-            )
+        finally:
+            with self._inference_condition:
+                self._synchronous_execution = False
+                self._synchronous_request_id = None
+                self._inference_condition.notify_all()
 
-        if completed.request_id != request.request_id:
-            raise RuntimeError(
-                "The scheduler executed an unexpected request."
-            )
-
-        if completed.status == RequestStatus.CANCELLED:
-            raise InferenceCancelledError(
-                "Inference request was cancelled."
-            )
-
-        if completed.status == RequestStatus.FAILED:
-            raise RuntimeError(
-                f"Inference failed: {completed.error}"
-            )
-
-        if completed.status != RequestStatus.COMPLETED:
-            raise RuntimeError(
-                f"Unexpected inference request state: "
-                f"{completed.status.value}"
-            )
-
-        if not isinstance(completed.result, InferenceResult):
-            raise TypeError(
-                "Inference backend returned an invalid result."
-            )
-
-        return completed.result
-
-    def _set_request_phase(self, request_id: int, phase: str) -> None:
-        """Record diagnostics without allowing telemetry to interrupt inference."""
-        try:
-            self.scheduler.set_phase(request_id, phase)
-        except Exception:
-            logger.exception(
-                "Could not update phase %s for inference request %s",
-                phase,
-                request_id,
-            )
 
     def execute_next(
         self,
@@ -889,7 +918,14 @@ class VRAMdManager:
         with self._inference_condition:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("VRAMDManager must be running to execute inference.")
-            if self._inference_transition or self._active_model_abort_reason is not None:
+            if (
+                self._inference_transition
+                or self._active_model_abort_reason is not None
+                or (
+                    self._synchronous_execution
+                    and request_id != self._synchronous_request_id
+                )
+            ):
                 return None
             active_model = self._active_inference_model
             max_running = self.config.worker_max_parallel_requests
