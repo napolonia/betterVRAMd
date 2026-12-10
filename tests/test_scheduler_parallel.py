@@ -214,6 +214,29 @@ def test_fair_scheduler_continues_active_model_when_no_other_model_waits():
     assert third.request_id == alpha[2].request_id
 
 
+def test_fair_scheduler_yields_if_competing_model_arrives_between_batches():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(
+            worker_max_parallel_requests=2,
+            scheduler_model_selection_policy="fair",
+        )
+    )
+    alpha_first = scheduler.submit("alpha", "alpha first")
+    alpha_second = scheduler.submit("alpha", "alpha second")
+
+    claimed = scheduler.next_request(max_running=2)
+    assert claimed.request_id == alpha_first.request_id
+    scheduler.complete(claimed.request_id)
+
+    # Alpha was the only waiting model at the previous batch boundary.
+    # Beta arrives before the retained alpha model starts its next batch.
+    beta = scheduler.submit("beta", "beta")
+    assert scheduler.next_request(active_model="alpha", max_running=2) is None
+    next_model = scheduler.next_request(max_running=2)
+    assert next_model.request_id == beta.request_id
+    assert scheduler.get_request(alpha_second.request_id).status == RequestStatus.QUEUED
+
+
 def test_scheduler_preserves_priority_within_each_fair_model_turn():
     scheduler = InferenceScheduler(
         VRAMdConfig(
