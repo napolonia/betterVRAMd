@@ -1165,7 +1165,7 @@ footer { max-width: 1160px; margin: 0 auto; }
   font-size: 9px;
   text-align: center;
 }
-.sidebar-recent-list { gap: 2px; padding-left: 13px; }
+.sidebar-recent-list { gap: 2px; padding: 0 0 5px 13px; }
 .sidebar-recent-row { display: flex; align-items: center; gap: 3px; min-width: 0; }
 .sidebar-activity-indicator {
   display: inline-flex;
