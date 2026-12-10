@@ -933,6 +933,7 @@ class VRAMdManager:
         model_ready = False
         safe_to_sleep_after_error = False
         generation_started = False
+        backend = None
 
         def emit_partial_token(token: str) -> None:
             nonlocal partial_text
@@ -1129,6 +1130,14 @@ class VRAMdManager:
                         self._active_model_abort_reason = str(exc)
             logger.error("Inference request %s failed: %s", request.request_id, exc)
         finally:
+            if isinstance(backend, LlamaCppBackend):
+                try:
+                    backend.release_request(request.request_id)
+                except Exception:
+                    logger.exception(
+                        "Could not release cancellation state for request %s",
+                        request.request_id,
+                    )
             with self._active_cancel_lock:
                 self._active_cancel_callbacks.pop(request.request_id, None)
                 if self._active_cancel_request_id == request.request_id:
