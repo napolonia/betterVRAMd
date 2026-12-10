@@ -4998,15 +4998,6 @@
     updateThinkingControl();
   });
 
-  byId("chat-cancel").addEventListener("click", () => {
-    if (!activeChatAbortController) return;
-    const button = byId("chat-cancel");
-    button.disabled = true;
-    button.textContent = "Cancelling…";
-    byId("chat-status").textContent = "Disconnecting stream and requesting worker cancellation…";
-    activeChatAbortController.abort();
-  });
-
   byId("chat-input").addEventListener("input", () => {
     chatDraftRestoreEpoch += 1;
     resizeChatInput();
@@ -5024,6 +5015,7 @@
 
   byId("chat-form").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (chatSubmissionInProgress) return;
     const input = byId("chat-input");
     const message = input.value.trim();
     if (modelStateChangeInProgress) {
@@ -5053,11 +5045,30 @@
       await createBranchAndResubmit("edit", editState.userMessage, message);
       return;
     }
+
     const answerStartedAt = window.performance?.now?.() ?? Date.now();
     const branchTurn = pendingBranchTurn;
     const model = byId("chat-model").value;
-    const hasComposerAttachments = pendingImages.length > 0 || pendingLibraryDocs.length > 0;
-    const libraryReferences = pendingLibraryDocs.map((file) => ({
+    const maxTokens = Number(byId("chat-max-tokens").value);
+    const temperature = Number(byId("chat-temperature").value);
+    const topP = Number(byId("chat-top-p").value);
+    if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
+      notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
+      return;
+    }
+    if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+      notice("Temperature must be between 0 and 2.");
+      return;
+    }
+    if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+      notice("Top-p must be greater than 0 and no greater than 1.");
+      return;
+    }
+
+    const submittedImages = pendingImages.slice();
+    const submittedLibraryDocs = pendingLibraryDocs.slice();
+    const hasComposerAttachments = submittedImages.length > 0 || submittedLibraryDocs.length > 0;
+    const libraryReferences = submittedLibraryDocs.map((file) => ({
       type: "library_document",
       library_file_id: file.id,
       filename: file.filename,
@@ -5065,7 +5076,7 @@
       size_bytes: file.size_bytes,
       sha256: file.sha256,
     }));
-    const libraryContextParts = pendingLibraryDocs.map((file, index) => ({
+    const libraryContextParts = submittedLibraryDocs.map((file, index) => ({
       ...libraryReferences[index],
       content_text: file.content_text,
     }));
@@ -5075,7 +5086,7 @@
         ? [
           ...(message ? [{type: "text", text: message}] : []),
           ...libraryContextParts,
-          ...pendingImages.map((item) => ({
+          ...submittedImages.map((item) => ({
             type: "image_url",
             image_url: {url: item.dataUrl},
           })),
@@ -5084,7 +5095,9 @@
     const previousHistory = chatHistory;
     const previousOmitted = chatOmittedMessageCount;
     let persistentTurnSubmitted = false;
-    const pending = [...chatHistory, { role: "user", content: userContent }];
+    let conversationId = null;
+    let request = null;
+    const pending = [...chatHistory, {role: "user", content: userContent}];
     const context = window.betterVRAMdChatContext.prepareChatContext(pending, {
       maxChars: Math.max(1024, Math.floor(chatContextSize * 1.5)),
       messageLimit: CHAT_CONTEXT_MESSAGE_LIMIT,
@@ -5093,6 +5106,19 @@
     });
     chatHistory = context.messages;
     chatOmittedMessageCount += context.omitted;
+
+    const clientMessageId = branchTurn
+      ? branchTurn.message.clientMessageId
+      : typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+    const contextUserMessages = context.messages.filter((item) => item.role === "user");
+    const currentContextMessage = contextUserMessages[contextUserMessages.length - 1];
+    if (currentContextMessage) currentContextMessage.clientMessageId = clientMessageId;
+    const contextClientMessageIds = contextUserMessages.map((item) => item.clientMessageId);
+    const hasCompleteContextMessageIds = contextClientMessageIds.length > 0
+      && contextClientMessageIds.every((item) => typeof item === "string" && item.length > 0);
+
     const contextNote = byId("chat-context-note");
     const contextWarnings = [];
     if (chatOmittedMessageCount > 0) {
@@ -5103,7 +5129,10 @@
     }
     contextNote.hidden = contextWarnings.length === 0;
     contextNote.textContent = contextWarnings.join(" ");
-    if (!branchTurn) appendMessage("user", userContent);
+
+    const userNodes = branchTurn
+      ? null
+      : appendMessage("user", userContent, "", null, {clientMessageId});
     const assistantNodes = appendMessage("assistant", "");
     const assistantContent = assistantNodes.markdownNode;
     const thinkingContent = assistantNodes.thinkingNode;
@@ -5112,63 +5141,19 @@
       : null;
     let streamedAnswer = "";
     let streamedThinking = "";
-    input.value = "";
-    resizeChatInput();
-    const sendButton = byId("send-button");
-    const modelPicker = byId("chat-model");
-    const cancelButton = byId("chat-cancel");
-    const imageInput = byId("chat-image-input");
-    const fileInput = byId("chat-file-input");
-    const chatStatus = byId("chat-status");
-    sendButton.disabled = true;
-    sendButton.querySelector(".send-button-label").textContent = "Working…";
-    input.disabled = true;
-    modelPicker.disabled = true;
-    imageInput.disabled = true;
-    fileInput.disabled = true;
-    byId("chat-library-select").disabled = true;
-    byId("chat-library-add").disabled = true;
-    byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
-      button.disabled = true;
-    });
-    cancelButton.hidden = true;
-    cancelButton.disabled = false;
-    chatStatus.hidden = false;
-    chatStatus.textContent = "Checking inference queue…";
-    byId("chat-messages").setAttribute("aria-busy", "true");
-    chatRequestInProgress = true;
+
+    chatSubmissionInProgress = true;
+    setChatComposerLocked(true);
+    byId("send-button").querySelector(".send-button-label").textContent = "Queueing…";
+    byId("chat-status").hidden = false;
+    byId("chat-status").textContent = "Submitting request to scheduler…";
+
     try {
-      const queue = await api("/v1/queue");
-      if (number(queue.queued) > 0 || number(queue.running) > 0) {
-        throw new Error("Browser streaming chat uses the synchronous inference path and requires an idle queue. Wait for queued or running requests to finish.");
-      }
-      const maxTokens = Number(byId("chat-max-tokens").value);
-      const temperature = Number(byId("chat-temperature").value);
-      const topP = Number(byId("chat-top-p").value);
-      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
-        throw new Error("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
-      }
-      if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
-        throw new Error("Temperature must be between 0 and 2.");
-      }
-      if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
-        throw new Error("Top-p must be greater than 0 and no greater than 1.");
-      }
-
-      const hasImages = context.messages.some((item) =>
-        Array.isArray(item.content)
-        && item.content.some((part) => part?.type === "image_url")
-      );
-      const canAbortStream = !hasImages
-        && typeof ReadableStream !== "undefined"
-        && typeof AbortController !== "undefined"
-        && typeof window.betterVRAMdConsumeSSE === "function";
-      const controller = canAbortStream ? new AbortController() : null;
-      activeChatAbortController = controller;
-      cancelButton.hidden = controller === null;
-      cancelButton.textContent = "Cancel generation";
-      chatStatus.textContent = hasImages ? "Processing image input…" : "Generating…";
-
+      conversationId = branchTurn
+        ? activeConversationId
+        : await ensureActiveConversation(
+          message || (submittedImages.length ? "Image conversation" : "File conversation")
+        );
       const selectedModel = model || latestStatus.active_model || Array.from(modelCapabilitiesByName.keys()).find((name) =>
         latestStatus.default_model === name
       );
@@ -5189,22 +5174,7 @@
             : [part])
           : item.content,
       }));
-      const conversationId = branchTurn
-        ? activeConversationId
-        : await ensureActiveConversation(
-          message || (pendingImages.length ? "Image conversation" : "File conversation")
-        );
-      const clientMessageId = branchTurn
-        ? branchTurn.message.clientMessageId
-        : typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-      const contextUserMessages = context.messages.filter((item) => item.role === "user");
-      const currentContextMessage = contextUserMessages[contextUserMessages.length - 1];
-      if (currentContextMessage) currentContextMessage.clientMessageId = clientMessageId;
-      const contextClientMessageIds = contextUserMessages.map((item) => item.clientMessageId);
-      const hasCompleteContextMessageIds = contextClientMessageIds.length > 0
-        && contextClientMessageIds.every((item) => typeof item === "string" && item.length > 0);
+
       let persistedContent = branchTurn
         ? branchTurn.message.savedContent
         : hasComposerAttachments
@@ -5213,9 +5183,9 @@
             ...libraryReferences,
           ]
           : message;
-      if (pendingImages.length && !branchTurn) {
+      if (submittedImages.length && !branchTurn) {
         const attachmentParts = [];
-        for (const item of pendingImages) {
+        for (const item of submittedImages) {
           const uploaded = await api(
             "/v1/conversations/" + encodeURIComponent(conversationId) + "/attachments",
             {
@@ -5239,39 +5209,76 @@
         ];
       }
 
+      const controller = typeof AbortController !== "undefined"
+        ? new AbortController() : null;
+      request = {
+        localId: ++activeChatRequestSequence,
+        conversationId,
+        clientMessageId,
+        requestId: null,
+        controller,
+        assistantNodes,
+        streamedAnswer: "",
+        streamedThinking: "",
+        admitted: false,
+        status: "submitting",
+        startedAt: answerStartedAt,
+      };
+      request.statusNode = addText(
+        assistantNodes.footer, "small", "Submitting…", "chat-request-status"
+      );
+      request.cancelButton = controller
+        ? addText(assistantNodes.footer, "button", "Cancel", "chat-message-action")
+        : null;
+      if (request.cancelButton) {
+        request.cancelButton.type = "button";
+        request.cancelButton.addEventListener("click", () => cancelChatRequest(request));
+      }
+      activeChatRequests.set(request.localId, request);
+      updateChatRequestActivity();
+
       persistentTurnSubmitted = true;
-      chatDraftRestoreEpoch += 1;
-      void clearStoredChatDraft();
       const completion = await streamChatCompletion({
-        ...(model ? { model } : {}),
+        ...(model ? {model} : {}),
         conversation_id: conversationId,
         client_message_id: clientMessageId,
         conversation_content: persistedContent,
         messages: requestMessages,
         ...(hasCompleteContextMessageIds
-          ? { context_client_message_ids: contextClientMessageIds }
+          ? {context_client_message_ids: contextClientMessageIds}
           : {}),
-        ...(thinkingEnabled !== undefined ? { thinking: thinkingEnabled } : {}),
+        ...(thinkingEnabled !== undefined ? {thinking: thinkingEnabled} : {}),
         max_tokens: maxTokens,
         temperature,
         top_p: topP,
       }, controller?.signal, (token) => {
         streamedAnswer += token;
+        request.streamedAnswer = streamedAnswer;
+        if (request.status !== "cancelling") updateChatRequestStatus(request, "running");
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.update(streamedAnswer);
         else assistantContent.textContent = streamedAnswer;
         assistantNodes.setCopyText(streamedAnswer);
-        const area = byId("chat-messages");
-        area.scrollTop = area.scrollHeight;
+        if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
+          const area = byId("chat-messages");
+          area.scrollTop = area.scrollHeight;
+        }
       }, (channel, token) => {
         if (channel !== "thinking") return;
         streamedThinking += token;
+        request.streamedThinking = streamedThinking;
+        if (request.status !== "cancelling") updateChatRequestStatus(request, "running");
         if (thinkingContent) {
           thinkingContent.textContent = streamedThinking;
           thinkingContent.parentElement.hidden = !streamedThinking;
           thinkingContent.parentElement.open = true;
         }
-        const area = byId("chat-messages");
-        area.scrollTop = area.scrollHeight;
+        if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
+          const area = byId("chat-messages");
+          area.scrollTop = area.scrollHeight;
+        }
+      }, (requestId) => {
+        request.requestId = String(requestId);
+        setChatRequestComposerReady(request);
       });
 
       pendingBranchTurn = null;
@@ -5287,135 +5294,141 @@
           : "The model ended without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry.";
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(incompleteNotice);
         else assistantContent.textContent = incompleteNotice;
-        if (thinkingContent && streamedThinking) {
-          thinkingContent.parentElement.open = true;
+        if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = true;
+        const incompleteUser = context.messages[context.messages.length - 1];
+        if (activeConversationId === conversationId && incompleteUser?.role === "user") {
+          chatHistory = chatHistory.map((item) => (
+            item.role === "user" && item.clientMessageId === clientMessageId
+              ? {...item, incomplete: true} : item
+          ));
+          chatHistory = window.betterVRAMdChatContext.insertAssistantAfterUser(
+            chatHistory,
+            clientMessageId,
+            {
+              role: "assistant",
+              content: "",
+              ...(streamedThinking ? {thinking: streamedThinking} : {}),
+              incomplete: true,
+              requestId: request.requestId,
+            }
+          );
         }
-        const incompleteContext = context.messages.map((item, index) => (
-          index === context.messages.length - 1 && item.role === "user"
-            ? {...item, incomplete: true}
-            : item
-        ));
-        chatHistory = [
-          ...incompleteContext,
-          {
-            role: "assistant",
-            content: "",
-            ...(streamedThinking ? {thinking: streamedThinking} : {}),
-            incomplete: true,
-          },
-        ];
-        notice("The turn ended without a final answer. You can continue in this conversation.");
+        if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = true;
+        notice("The model ended without a final answer. You can continue in this conversation.");
+        updateChatRequestStatus(request, "incomplete", "Incomplete");
       } else {
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(streamedAnswer);
-        if (thinkingContent && streamedThinking) {
-          thinkingContent.parentElement.open = false;
-        }
+        if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = false;
         assistantNodes.setCompletionStats({
           elapsedSeconds: answerElapsedSeconds,
           usage: completion?.usage,
           timings: completion?.timings,
         });
-        chatHistory = [
-          ...context.messages,
-          {role: "assistant", content: streamedAnswer, ...(streamedThinking ? {thinking: streamedThinking} : {})},
-        ];
+        if (activeConversationId === conversationId) {
+          chatHistory = window.betterVRAMdChatContext.insertAssistantAfterUser(
+            chatHistory,
+            clientMessageId,
+            {
+              role: "assistant",
+              content: streamedAnswer,
+              ...(streamedThinking ? {thinking: streamedThinking} : {}),
+              requestId: request.requestId,
+            }
+          );
+        }
+        updateChatRequestStatus(request, "completed", "Completed");
       }
-      pendingImages = [];
-      pendingLibraryDocs = [];
-      imageInput.value = "";
-      fileInput.value = "";
-      renderPendingImages();
       try {
         await refresh();
         await refreshConversationHistory();
       } catch (refreshError) {
-        notice("Response completed, but dashboard refresh failed: " + refreshError.message);
+        if (activeConversationId === conversationId) {
+          notice("Response completed, but dashboard refresh failed: " + refreshError.message);
+        }
       }
     } catch (error) {
-      // Once the persistent turn request has been submitted, retain its user
-      // message in the in-memory context. The backend records failed and
-      // cancelled outcomes, so rolling back here would make the next prompt
-      // disagree with the saved transcript.
-      const cancelled = Boolean(activeChatAbortController?.signal.aborted);
-      chatHistory = persistentTurnSubmitted
-        ? window.betterVRAMdChatContext.appendFailedTurn(context.messages, {
-          answer: streamedAnswer,
-          thinking: streamedThinking,
-          interruption: cancelled ? "cancelled" : "failed",
-        })
-        : previousHistory;
-      if (!persistentTurnSubmitted && !branchTurn) {
-        input.value = message;
-        void queueChatDraftSave();
-      }
-      if (branchTurn && !persistentTurnSubmitted) {
-        input.value = window.betterVRAMdMessageActions.messageTextForComposer(
-          branchTurn.message.content
-        );
-        restoreMessageAttachments(branchTurn.message.content);
-        input.readOnly = true;
-      }
-      chatOmittedMessageCount = persistentTurnSubmitted
-        ? previousOmitted + context.omitted
-        : previousOmitted;
+      const cancelled = Boolean(request?.controller?.signal.aborted);
       if (persistentTurnSubmitted) {
-        pendingBranchTurn = null;
-        // The attachment references are now part of the submitted turn. Do
-        // not leave the same files queued in the composer for the next turn.
-        pendingImages = [];
-        pendingLibraryDocs = [];
-        imageInput.value = "";
-        fileInput.value = "";
-        renderPendingImages();
-      }
-      if (cancelled) {
-        const cancelledAnswer = streamedAnswer
-          ? streamedAnswer + "\n\n[Generation cancelled]"
-          : "Generation cancelled.";
-        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(cancelledAnswer);
-        else assistantContent.textContent = cancelledAnswer;
-        if (thinkingContent && streamedThinking) {
-          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
-          thinkingContent.parentElement.hidden = false;
+        const failedTurn = window.betterVRAMdChatContext.appendFailedTurn(
+          [context.messages[context.messages.length - 1]],
+          {
+            answer: streamedAnswer,
+            thinking: streamedThinking,
+            interruption: cancelled ? "cancelled" : "failed",
+          }
+        );
+        const assistantOutcome = failedTurn[failedTurn.length - 1];
+        if (!streamedAnswer.trim() && activeConversationId === conversationId) {
+          chatHistory = chatHistory.map((item) => (
+            item.role === "user" && item.clientMessageId === clientMessageId
+              ? {...item, incomplete: true} : item
+          ));
         }
-        notice("Generation cancelled. Worker cleanup continues under manager control.");
-      } else {
+        if (activeConversationId === conversationId) {
+          chatHistory = window.betterVRAMdChatContext.insertAssistantAfterUser(
+            chatHistory,
+            clientMessageId,
+            {...assistantOutcome, requestId: request?.requestId ?? null}
+          );
+        }
         const interruptedAnswer = streamedAnswer
-          ? streamedAnswer + "\n\n[Generation interrupted: " + formatError(error) + "]"
-          : "Request failed: " + formatError(error);
+          ? streamedAnswer + (cancelled
+            ? "\n\n[Generation cancelled]"
+            : "\n\n[Generation interrupted: " + formatError(error) + "]")
+          : cancelled ? "Generation cancelled." : "Request failed: " + formatError(error);
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(interruptedAnswer);
         else assistantContent.textContent = interruptedAnswer;
         if (thinkingContent && streamedThinking) {
-          thinkingContent.textContent = streamedThinking + "\n\n[Thinking interrupted]";
+          thinkingContent.textContent = streamedThinking + (cancelled
+            ? "\n\n[Thinking interrupted]" : "\n\n[Thinking interrupted]");
           thinkingContent.parentElement.hidden = false;
         }
+        if (request) {
+          updateChatRequestStatus(
+            request,
+            cancelled ? "cancelled" : "failed",
+            cancelled ? "Cancelled" : "Failed"
+          );
+        }
+        if (activeConversationId === conversationId) {
+          notice(cancelled
+            ? "Generation cancelled. Worker cleanup continues under manager control."
+            : error);
+        }
+        pendingBranchTurn = null;
+      } else {
+        chatHistory = previousHistory;
+        chatOmittedMessageCount = previousOmitted;
+        if (!branchTurn) {
+          input.value = message;
+          void queueChatDraftSave();
+        } else {
+          input.value = window.betterVRAMdMessageActions.messageTextForComposer(
+            branchTurn.message.content
+          );
+          restoreMessageAttachments(branchTurn.message.content);
+          input.readOnly = true;
+        }
+        if (request) updateChatRequestStatus(request, "failed", "Not queued");
         notice(error);
       }
     } finally {
-      sendButton.disabled = false;
-      sendButton.querySelector(".send-button-label").textContent = "Send";
-      input.disabled = false;
+      chatSubmissionInProgress = false;
+      if (!request?.admitted) setChatComposerLocked(false);
+      byId("chat-status").hidden = true;
+      byId("chat-status").textContent = "";
+      if (request) {
+        activeChatRequests.delete(request.localId);
+        updateChatRequestActivity();
+      }
+      if (!request?.admitted) {
+        byId("send-button").querySelector(".send-button-label").textContent = "Send";
+      }
       if (!pendingBranchTurn) input.readOnly = false;
-      modelPicker.disabled = false;
-      imageInput.disabled = false;
-      fileInput.disabled = false;
-      byId("chat-library-select").disabled = false;
-      byId("chat-library-add").disabled = false;
-      byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
-        button.disabled = false;
-      });
-      chatStatus.hidden = true;
-      chatStatus.textContent = "";
-      activeChatAbortController = null;
-      chatRequestInProgress = false;
-      cancelButton.hidden = true;
-      cancelButton.disabled = false;
-      cancelButton.textContent = "Cancel generation";
-      byId("chat-messages").removeAttribute("aria-busy");
-      setComposerEditMode(Boolean(editingConversationMessage));
-      input.focus();
+      if (activeConversationId === conversationId && conversationId) {
+        void refreshLastTurnMessageActions();
+      }
       void refreshConversationHistory();
-      if (persistentTurnSubmitted) void refreshLastTurnMessageActions();
     }
   });
 
