@@ -1660,6 +1660,7 @@ class BetterVRAMdAPI:
                     "/assets/chat-context.js": "chat-context.js",
                     "/assets/streaming.js": "streaming.js",
                     "/assets/style.css": "style.css",
+                    "/assets/favicon.svg": "favicon.svg",
                 }
                 filename = assets.get(path)
                 if filename is None:
