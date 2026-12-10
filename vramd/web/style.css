@@ -1160,6 +1160,24 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 .sidebar-recent-list { gap: 2px; padding-left: 13px; }
 .sidebar-recent-row { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.sidebar-activity-indicator {
+  display: inline-flex;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 23px;
+  align-items: center;
+  justify-content: center;
+  color: #e7c77b;
+}
+.sidebar-activity-indicator.is-working { color: #86efac; }
+.sidebar-activity-indicator .ui-icon { width: 13px; height: 13px; }
+.sidebar-activity-indicator.is-working .ui-icon {
+  animation: sidebar-activity-spin 1.2s linear infinite;
+}
+@keyframes sidebar-activity-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-activity-indicator.is-working .ui-icon { animation: none; }
+}
 .sidebar-recent-item {
   flex: 1 1 auto;
   min-width: 0;
