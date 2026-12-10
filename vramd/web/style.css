@@ -1683,7 +1683,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 
 
 /* History remains in place while a selected conversation is inspected read-only. */
-.history-view { width: 100%; }
+.history-view { width: 100%; max-width: 1600px; }
 .history-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1692,7 +1692,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 .history-list-panel { min-width: 0; max-width: 920px; }
 .history-workspace.has-preview {
-  grid-template-columns: minmax(0, 1.05fr) minmax(320px, .95fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(400px, .9fr);
 }
 .history-workspace.has-preview .history-list-panel { max-width: none; }
 .history-preview-panel {
