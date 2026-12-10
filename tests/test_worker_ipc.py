@@ -231,22 +231,61 @@ def test_worker_ipc_rejects_non_finite_timeout():
     worker_socket.close()
 
 
-def test_worker_ipc_shutdown_can_reject_a_busy_single_flight_channel():
+def test_worker_ipc_multiplexes_concurrent_requests_and_correlates_responses():
     client_socket, worker_socket = socket.socketpair()
     client = WorkerIPCClient(client_socket)
-    client._ready = True
-    client._lock.acquire()
+    errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready_message())
+            first = receive_frame(worker_socket)
+            second = receive_frame(worker_socket)
+            assert first["id"] != second["id"]
+            # Deliberately return in the opposite order from submission.
+            for request in (second, first):
+                send_frame(worker_socket, {
+                    "version": PROTOCOL_VERSION,
+                    "id": request["id"],
+                    "ok": True,
+                    "result": {"command": request["command"]},
+                })
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            worker_socket.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    results = {}
+    failures = []
+
+    def issue(command):
+        try:
+            results[command] = client.request(command, timeout=2)
+        except Exception as exc:
+            failures.append(exc)
+
     try:
-        with pytest.raises(WorkerIPCUnavailable, match="busy"):
-            client.request(
-                "shutdown",
-                timeout=1,
-                wait_for_channel=False,
-            )
+        client.wait_ready(timeout=1)
+        first = threading.Thread(target=issue, args=("status",))
+        second = threading.Thread(target=issue, args=("props",))
+        first.start()
+        second.start()
+        first.join(timeout=2)
+        second.join(timeout=2)
+        assert not first.is_alive()
+        assert not second.is_alive()
+        assert not failures
+        assert results == {
+            "status": {"command": "status"},
+            "props": {"command": "props"},
+        }
+        assert not client.is_busy
     finally:
-        client._lock.release()
         client.close()
-        worker_socket.close()
+        thread.join(timeout=1)
+    assert not errors
 
 
 def test_worker_ipc_close_interrupts_an_in_flight_request():
