@@ -132,6 +132,22 @@ def test_retained_drain_model_is_slept_after_its_queued_work_is_cancelled(manage
         assert manager._inference_transition is False
 
 
+def test_fair_policy_releases_retained_model_when_competing_queue_arrives(manager):
+    manager.config.scheduler_model_selection_policy = "fair"
+    manager._active_inference_model = "example"
+    manager.scheduler.next_request.return_value = None
+    manager.scheduler.has_queued_for_model.return_value = True
+    manager.scheduler.has_queued_for_other_models.return_value = True
+
+    result = manager.execute_next()
+
+    assert result is None
+    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    with manager._inference_condition:
+        assert manager._active_inference_model is None
+        assert manager._inference_transition is False
+
+
 def test_last_request_keeps_model_awake_when_drain_policy_has_queued_work(manager):
     manager.scheduler.next_request.return_value = InferenceRequest(
         request_id=131,
