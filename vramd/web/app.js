@@ -3573,19 +3573,18 @@
     pinIcon.setAttribute("viewBox", "0 0 24 24");
     pinIcon.setAttribute("aria-hidden", "true");
     pinIcon.classList.add("ui-icon");
-    const pinHead = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    pinHead.setAttribute("d", "M15 9.5 17 7l-4-4-2.5 2.5");
+    const pinPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    pinPath.setAttribute("d", "M12 17v5");
+    pinIcon.appendChild(pinPath);
     const pinBody = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    pinBody.setAttribute("d", "m9 8.5-6 6 6.5 1L11 22l6-6-1-6.5Z");
-    const pinStem = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    pinStem.setAttribute("d", "M12 17v5");
-    for (const path of [pinHead, pinBody, pinStem]) {
+    pinBody.setAttribute("d", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z");
+    pinIcon.appendChild(pinBody);
+    for (const path of [pinPath, pinBody]) {
       path.setAttribute("fill", "none");
       path.setAttribute("stroke", "currentColor");
       path.setAttribute("stroke-width", "2");
       path.setAttribute("stroke-linecap", "round");
       path.setAttribute("stroke-linejoin", "round");
-      pinIcon.appendChild(path);
     }
     pin.appendChild(pinIcon);
     pin.type = "button";
