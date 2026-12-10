@@ -1342,7 +1342,7 @@ def test_request_retry_route_rejects_invalid_ids(api_server, request_path):
 
 @pytest.mark.parametrize(
     "failed_thread_name",
-    ["bettervramd-api", "bettervramd-api-queue"],
+    ["bettervramd-api", "bettervramd-api-queue-1"],
 )
 def test_api_start_rolls_back_when_thread_start_fails(monkeypatch, failed_thread_name):
     manager = FakeManager()
