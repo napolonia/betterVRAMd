@@ -1882,6 +1882,23 @@
       addText(list, "p", "No requests yet.", "empty");
       return;
     }
+    const attemptsByTurn = new Map();
+    for (const request of requests) {
+      if (!request.conversation_message_id) continue;
+      const key = String(request.conversation_message_id);
+      if (!attemptsByTurn.has(key)) attemptsByTurn.set(key, []);
+      attemptsByTurn.get(key).push(request);
+    }
+    const attemptLabels = new Map();
+    for (const attempts of attemptsByTurn.values()) {
+      attempts.sort((left, right) =>
+        (Number(left.created_at) || 0) - (Number(right.created_at) || 0)
+        || (Number(left.request_id) || 0) - (Number(right.request_id) || 0)
+      );
+      attempts.forEach((request, index) => {
+        attemptLabels.set(String(request.request_id), "Attempt " + (index + 1) + " of " + attempts.length);
+      });
+    }
     for (const request of requests) {
       const requestId = String(request.request_id);
       const item = addText(list, "article", "", "request-item");
@@ -1893,6 +1910,8 @@
       const phase = request.status === "failed" ? request.failure_phase : request.phase;
       if (phase) addText(info, "small", "Phase: " + String(phase).replaceAll("_", " "));
       addText(info, "small", "Submitted " + formatTimestamp(request.created_at));
+      const attemptLabel = attemptLabels.get(requestId);
+      if (attemptLabel) addText(info, "small", attemptLabel + " · same conversation turn");
       if (request.started_at) {
         const finished = request.finished_at || Date.now() / 1000;
         const elapsed = Math.max(0, finished - request.started_at);
@@ -1970,10 +1989,28 @@
   }
 
   function renderQueueDrawer(requests, queue) {
-    const active = requests.filter((request) =>
+    const latestAttemptByTurn = new Map();
+    for (const request of requests) {
+      if (!request.conversation_message_id) continue;
+      const key = String(request.conversation_message_id);
+      const previous = latestAttemptByTurn.get(key);
+      if (
+        !previous
+        || (Number(request.created_at) || 0) > (Number(previous.created_at) || 0)
+        || (
+          (Number(request.created_at) || 0) === (Number(previous.created_at) || 0)
+          && (Number(request.request_id) || 0) > (Number(previous.request_id) || 0)
+        )
+      ) latestAttemptByTurn.set(key, request);
+    }
+    const latestAttempts = requests.filter((request) =>
+      !request.conversation_message_id
+      || latestAttemptByTurn.get(String(request.conversation_message_id)) === request
+    );
+    const active = latestAttempts.filter((request) =>
       request.status === "queued" || request.status === "running"
     );
-    const recent = requests.filter((request) =>
+    const recent = latestAttempts.filter((request) =>
       !["queued", "running"].includes(request.status)
     );
     const visible = active.concat(recent.slice(0, Math.max(0, 10 - active.length)));
