@@ -2,7 +2,7 @@
 
 **Branch:** `vmm-sleep-wake`  
 **Repository:** `napolonia/betterVRAMd`  
-**Status:** Implementation and automated validation complete; local visual/runtime acceptance pending.
+**Status:** The original follow-up fixes and their automated validation are complete; local visual/runtime acceptance remains pending. A later live browser session exposed an additional New Chat model-selection issue; its fix and focused tests are committed, pending local validation.
 
 This file is a temporary handoff/checkpoint so the WebUI follow-up work can resume without losing the agreed behavior. Remove or reconcile it into the permanent project documentation once the fixes are implemented.
 
