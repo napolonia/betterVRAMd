@@ -244,22 +244,39 @@
       </aside>
 
     <section id="view-history" class="view-panel history-view" data-view-panel="history" hidden>
-      <section class="panel">
-        <div class="section-heading">
-          <div><p class="eyebrow">CONVERSATIONS</p><h2>History</h2></div>
-          <button id="history-new-chat" class="button primary" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> New chat</button>
-        </div>
-        <p class="muted compact">Search and reopen recent conversations. Rename or delete saved threads from their action menu.</p>
-        <div class="history-toolbar">
-          <label class="sr-only" for="history-search">Search conversation titles</label>
-          <input id="history-search" type="search" placeholder="Search conversations…" autocomplete="off">
-          <span id="history-count" class="muted compact" aria-live="polite">Loading history…</span>
-        </div>
-        <div id="conversation-history" class="conversation-history history-list">
-          <p class="sidebar-empty">Loading conversations…</p>
-        </div>
-        <div class="history-load-more-wrap"><button id="history-load-more" class="button secondary" type="button" hidden>Load older conversations</button></div>
-      </section>
+      <div id="history-workspace" class="history-workspace">
+        <section class="panel history-list-panel">
+          <div class="section-heading">
+            <div><p class="eyebrow">CONVERSATIONS</p><h2>History</h2></div>
+            <button id="history-new-chat" class="button primary" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> New chat</button>
+          </div>
+          <p class="muted compact">Browse saved conversations. Select one to preview it without leaving History.</p>
+          <div class="history-toolbar">
+            <label class="sr-only" for="history-search">Search conversation titles</label>
+            <input id="history-search" type="search" placeholder="Search conversations…" autocomplete="off">
+            <span id="history-count" class="muted compact" aria-live="polite">Loading history…</span>
+          </div>
+          <div id="conversation-history" class="conversation-history history-list">
+            <p class="sidebar-empty">Loading conversations…</p>
+          </div>
+          <div class="history-load-more-wrap"><button id="history-load-more" class="button secondary" type="button" hidden>Load older conversations</button></div>
+        </section>
+        <aside id="history-preview-panel" class="panel history-preview-panel" aria-labelledby="history-preview-title" hidden>
+          <div class="section-heading history-preview-heading">
+            <div class="history-preview-heading-copy">
+              <p class="eyebrow">READ-ONLY PREVIEW</p>
+              <h2 id="history-preview-title">Conversation preview</h2>
+              <p id="history-preview-subtitle" class="muted compact"></p>
+            </div>
+            <button id="history-preview-close" class="button quiet compact-button" type="button" aria-label="Close conversation preview">Close</button>
+          </div>
+          <p id="history-preview-status" class="muted compact" role="status" aria-live="polite">Select a conversation to preview it.</p>
+          <div id="history-preview-messages" class="chat-messages history-preview-messages" aria-label="Preview messages"></div>
+          <div class="history-preview-actions">
+            <button id="history-preview-send" class="button primary" type="button">Send a message</button>
+          </div>
+        </aside>
+      </div>
     </section>
 
     <section id="view-chat" class="view-panel" data-view-panel="chat">
