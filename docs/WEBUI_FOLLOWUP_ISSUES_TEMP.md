@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission, per-conversation drafts, pinned chats, and per-chat queue activity indicators are implemented. Drafts and pinned chats have passed manual browser acceptance. Queue submission and activity indicators still need real-model browser acceptance because scheduler-backed inference has not yet been validated in the browser. The built-in demo chat model bypasses the scheduler and cannot validate queue activity. The complete betterVRAMd automated test suite passes: **924 passed**. Same-model parallel inference is implemented and committed across betterVRAMd and the custom llama.cpp fork. The custom fork was built successfully at `ce06d7441`, and the targeted VMM regression tests passed **3/3**. The model-free private-IPC regression target, including deterministic cancellation-before-dispatch coverage, passes **1/1**. Real-model simultaneous WebUI inference and broader runtime stress acceptance remain pending.
+**Status:** Queue-enabled chat submission, per-conversation drafts, pinned chats, and per-chat queue activity indicators are implemented. Drafts and pinned chats have passed manual browser acceptance. Queue submission and activity indicators still need real-model browser acceptance because scheduler-backed inference has not yet been validated in the browser. The built-in demo chat model bypasses the scheduler and cannot validate queue activity. The complete betterVRAMd automated test suite passes: **929 passed**. Same-model parallel inference is implemented and committed across betterVRAMd and the custom llama.cpp fork. The custom fork was built successfully at `ce06d7441`, and the targeted VMM regression tests passed **3/3**. The model-free private-IPC regression target, including deterministic cancellation-before-dispatch coverage, passes **1/1**. Real-model simultaneous WebUI inference and broader runtime stress acceptance remain pending.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -84,7 +84,7 @@ Backend work completed in this branch:
 - [x] Assistant outcomes are routed beside their originating user turns.
 - [x] Queue admission/start events distinguish queued work from running work.
 - [x] Focused automated regression validation passed (24/24 Node tests and 193/193 focused Python tests at the original implementation checkpoint).
-- [x] Latest full-project validation: `.venv/bin/python -m pytest -q --tb=short` passed **924/924** tests in 117.51 seconds.
+- [x] Latest full-project validation: `.venv/bin/python -m pytest -q --tb=short` passed **929/929** tests in 114.06 seconds.
 
 **Manual browser acceptance (pending)**
 
@@ -254,7 +254,7 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - Indicators expose accessible labels and titles. Spinner animation is disabled under `prefers-reduced-motion: reduce`.
 - Added API coverage for multiple requests in one conversation, multiple conversations, working-over-queued precedence, and ignoring terminal requests, plus static accessibility/reduced-motion checks.
 - Focused validation passed: `.venv/bin/python -m pytest tests/test_api_server.py -q` passed **160/160**; `node --test tests/test_chat_context.js tests/test_streaming.js` passed **31/31**; `node --check vramd/web/app.js` completed cleanly.
-- The latest full-project run also passed **924/924** tests in 117.51 seconds.
+- The latest full-project run passed **929/929** tests in 114.06 seconds.
 - The built-in `bettervramd-demo` chat model deliberately bypasses the scheduler, so it cannot produce genuine queued/working sidebar activity. Use scheduler-backed inference to validate those indicators; do not treat demo chat as an activity-indicator test.
 
 ### Acceptance checklist
@@ -311,7 +311,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 
 ### Automated validation
 
-- [x] Focused and full betterVRAMd Python regression suite: `.venv/bin/python -m pytest -q` passed **924/924** tests in 117.51 seconds.
+- [x] Focused and full betterVRAMd Python regression suite: `.venv/bin/python -m pytest -q --tb=short` passed **929/929** tests in 114.06 seconds, including the IPC socket-close race regression fix.
 - [x] Build the custom llama.cpp fork at `ce06d7441` successfully (`build-cuda`, Release, CUDA architecture 61; `llama-server` built).
 - [x] Run targeted custom llama.cpp VMM regression tests against that build: `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` passed **3/3**.
 - [x] Build and run the new model-free llama.cpp `test-server-ipc` regression target. It exercises concurrent streamed route dispatch, two simultaneous request-scoped cancellations while a third stream continues, active-dispatcher draining on shutdown, and active-dispatcher cleanup after client disconnect. User validation on the CUDA 12.6 / architecture 61 build: `test-server-ipc` passed (1/1, 2.89s). This test uses controlled fake route handlers: it validates the private IPC dispatcher and cancellation plumbing, but does not replace real-model scheduler/slot validation.
@@ -325,6 +325,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [ ] Verify manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it. The deterministic same-model parallel-preparation/final-cleanup regression test passed locally (1/1). The parallel generation-failure regression test passed locally (1/1), confirming that worker abort is deferred until its sibling request drains. The parallel-cancellation regression test also passed locally (1/1), confirming that cancellation does not abort or sleep the shared worker while its sibling continues, and that sleep occurs after the sibling drains.
 - [ ] Verify the memory estimator and admission path account for the configured number of parallel contexts/slots under realistic memory pressure. The model-free estimator regression test for per-slot context padding and per-slot recurrent-state memory passed locally as part of `tests/test_scheduler_parallel.py` and `tests/test_model_memory_estimator.py` (**47/47** combined). This validates estimator arithmetic, not live VRAM admission under pressure.
 - [x] Verify scheduler priority ordering within fair model turns using a model-free regression test. The combined scheduler and estimator test run passed locally: **47/47**.
+- [x] Verify the worker IPC cancellation response remains observable when the peer closes immediately afterward. The focused `completion`/`chat_completion` regression passed **10 consecutive runs** (2 parametrized cases per run), and the subsequent full suite passed **929/929**.
 
 ### Acceptance checklist
 
@@ -338,7 +339,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 
 **Automated and runtime acceptance**
 
-- [x] Full betterVRAMd Python regression suite passes: **924/924**.
+- [x] Full betterVRAMd Python regression suite passes: **929/929**.
 - [x] Custom llama.cpp fork at `ce06d7441` builds successfully; `llama-server` compiled in `build-cuda`.
 - [x] Targeted custom llama.cpp VMM regression tests pass against that build: **3/3**.
 - [x] Model-free private-IPC concurrency/cancellation regression test passes (1/1), including cancellation-before-dispatch coverage (1/1; 2.60s).
