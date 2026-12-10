@@ -1645,6 +1645,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         icon = response.read().decode("utf-8")
         assert response.status == 200
         assert response.headers["Content-Type"].startswith("image/svg+xml")
+        assert response.headers["Cache-Control"] == "no-store"
         assert '<rect width="64" height="64" rx="14" fill="#86efac"/>' in icon
         assert '<path d="M15 13L32 51L49 13"' in icon
 
