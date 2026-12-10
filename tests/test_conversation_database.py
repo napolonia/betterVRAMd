@@ -336,6 +336,47 @@ def test_branch_copies_assistant_generation_metadata_and_request_id(tmp_path: Pa
     assert cloned["generation_metadata"] == metadata
 
 
+def test_retry_generation_metadata_stays_with_its_assistant_attempt(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Retry metrics")
+    user = database.append_message(
+        conversation["id"], "user", "Retry this prompt",
+        client_message_id="retry-metrics-turn",
+    )
+    first_metadata = {
+        "version": 1,
+        "elapsed_seconds": 4.0,
+        "completion_tokens": 20,
+        "tokens_per_second": 5.0,
+    }
+    second_metadata = {
+        "version": 1,
+        "elapsed_seconds": 2.5,
+        "completion_tokens": 15,
+        "tokens_per_second": 6.0,
+    }
+
+    database.link_message_to_request(conversation["id"], user["id"], 61)
+    database.append_assistant_response(
+        conversation["id"], "First attempt", request_id=61,
+        generation_metadata=first_metadata,
+    )
+    database.link_message_to_request(conversation["id"], user["id"], 62)
+    database.append_assistant_response(
+        conversation["id"], "Retried answer", request_id=62,
+        generation_metadata=second_metadata,
+    )
+
+    assistants = [
+        message for message in database.get_conversation(conversation["id"])["messages"]
+        if message["role"] == "assistant"
+    ]
+    assert [(message["request_id"], message["generation_metadata"]) for message in assistants] == [
+        ("61", first_metadata),
+        ("62", second_metadata),
+    ]
+
+
 def test_retry_assistant_outcome_is_appended_after_previous_attempt(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation("Retry ordering")
