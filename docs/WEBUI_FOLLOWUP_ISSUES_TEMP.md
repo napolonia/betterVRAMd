@@ -559,40 +559,74 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 
 **Status:** Not implemented in Current/Recent; History already has a Rename action.
 
-- Add an explicit Rename action to every saved conversation row in both Current and Recent, alongside the existing pin/delete affordances.
-- Reuse the existing conversation PATCH title update contract. After success, update the conversation row, sidebar label, History entry, and active chat header without changing selection, pin state, or recency order except for server-defined update timestamps.
-- Use an accessible name that includes the current conversation title and make the action keyboard reachable. A double-click shortcut may be added later, but must not replace the explicit action.
-- Keep the existing History-page Rename action consistent with the sidebar action. Prefer one shared rename helper so validation, cancellation, error handling, and refresh behavior do not diverge.
-- Add regression tests for rename from Current and Recent, active conversation rename, cancellation/failure, and preservation of pin/selection state. Browser acceptance must verify the row action is discoverable and does not accidentally open the conversation.
+**Implementation checklist**
+- [ ] Inspect and reuse the existing History rename flow and conversation PATCH title contract.
+- [ ] Add an explicit, accessible Rename action to every saved conversation row in both Current and Recent.
+- [ ] Ensure the rename control does not trigger row selection, pinning, or deletion.
+- [ ] Use shared validation, cancel, error, and refresh handling for sidebar and History rename.
+- [ ] Update the sidebar label, History entry, and active chat header after a successful rename without disturbing selection or pin state.
+- [ ] Add automated tests for Current/Recent rename, active conversation rename, cancellation/failure, and state preservation.
+
+**Acceptance checklist**
+- [ ] Rename a conversation from Current and verify its title updates immediately.
+- [ ] Rename a conversation from Recent and verify it remains in Recent.
+- [ ] Rename the active conversation and verify the chat header updates too.
+- [ ] Cancel a rename and verify the original title remains unchanged.
+- [ ] Verify a failed rename reports an error and does not leave stale local state.
+- [ ] Verify rename controls are keyboard accessible and do not open/select the row accidentally.
+- [ ] Verify the title persists after refresh and is consistent on the History page.
+- [ ] Run and pass the focused automated regression tests.
+- [ ] User confirms the behavior in the browser.
 
 ### Conversation-aware chat header
 
 **Status:** The current chat header is generic (WORKSPACE / Chat) and does not identify the open saved conversation.
 
-- Show a breadcrumb/context line such as Workspace / [conversation title] in the main chat header.
-- For New Chat, use an explicit New Chat label rather than a stale previous conversation title.
-- Keep the displayed title synchronized after opening a saved conversation, creating/resetting New Chat, renaming the active conversation, and restoring navigation state.
-- Include only useful information that is actually available (for example, a compact conversation identifier or selected model); do not add decorative or inferred metadata.
-- Preserve responsive layout and accessible heading semantics. Add tests for saved chat, New Chat, switching, rename, and refresh/restore.
+**Implementation checklist**
+- [ ] Inspect the chat header markup, navigation state, conversation metadata cache, and New Chat/reset paths.
+- [ ] Add a breadcrumb/context line such as Workspace / [conversation title] for an active saved conversation.
+- [ ] Display an explicit New Chat label when no saved conversation is active.
+- [ ] Synchronize the header after opening/switching conversations, New Chat/reset, rename, and navigation restore.
+- [ ] Keep heading semantics, responsive truncation, and accessible naming correct.
+- [ ] Add automated tests for saved chat, New Chat, switching, rename, and refresh/navigation restoration.
+
+**Acceptance checklist**
+- [ ] Open a saved conversation and verify its correct title appears in the header.
+- [ ] Switch between two conversations and verify the header follows the active one.
+- [ ] Start New Chat and verify the previous conversation title is not left behind.
+- [ ] Rename the active conversation and verify the header updates without a reload.
+- [ ] Refresh or restore navigation and verify the correct title is shown.
+- [ ] Verify long titles and narrow-screen layout remain usable and accessible.
+- [ ] Run and pass the focused automated regression tests.
+- [ ] User confirms the behavior in the browser.
 
 ### Per-message generation statistics and ID tags
 
 **Status:** Live streaming has a completion-stat renderer, but saved-history restoration does not currently restore those statistics. The persistence path also appears not to store the completion usage/timing values.
 
-**Initial source inspection (2026-12-10):**
-- appendMessage() creates a hidden .chat-completion-stats footer and exposes setCompletionStats({elapsedSeconds, usage, timings}).
-- The live SSE completion path calls setCompletionStats() with elapsed time, completion.usage, and completion.timings, so the live response can show duration, generated-token count, and tokens/sec.
-- loadSavedConversation() reconstructs assistant messages from saved content and reasoning fields, but does not pass usage/timing metadata into appendMessage() or call setCompletionStats(). It also does not currently pass the saved message ID into the rendered message metadata beyond action IDs.
-- _finish_persistent_conversation_turn() currently persists assistant text/reasoning and status/error details, but not elapsed duration, token usage, or timing data. The message database schema already stores message IDs and request links; those should be surfaced rather than inventing a second identity.
-- The conversation API serializes database message fields, including message id and request_id; inspect the exact serialization and request-link semantics before deciding whether the visible tag should show message ID, request ID, or both.
+**Implementation checklist**
+- [ ] Trace the complete metadata path from inference result and SSE completion through persistent turn finalization, database storage, conversation API serialization, and WebUI history restoration.
+- [ ] Define and persist a versioned/validated metadata shape for elapsed generation time, completion token count, and predicted tokens/sec.
+- [ ] Preserve the metadata on completed assistant messages and keep unsuccessful/incomplete outcomes distinguishable without inventing completed-generation metrics.
+- [ ] Return the persisted metadata through conversation retrieval and ensure branch/retry behavior preserves the correct association.
+- [ ] Pass durable message IDs and associated scheduler request IDs into the message renderer as separate fields.
+- [ ] Render generation statistics consistently for live and restored assistant messages.
+- [ ] Render a compact, clearly labelled message ID tag and, where available, a separately labelled request ID.
+- [ ] Handle legacy messages with absent metadata without fabricated values or broken layouts.
+- [ ] Add database/API round-trip tests and WebUI tests for restored, legacy, failed, retried, and branched messages.
 
-**Expected behaviour:**
-- Preserve generation duration, completion token count, and predicted tokens/sec for completed assistant messages.
-- Persist these values with the assistant message (or in a properly versioned metadata field) so they survive reload/restart and are returned by the conversation API.
-- Render the same statistics for live and restored messages. Legacy messages without saved metrics should remain readable and show unavailable/omitted values without fabricated numbers.
-- Add a compact, copyable or selectable ID tag for each message using its durable database message ID. Where a scheduler request ID exists, show it separately and label it clearly; do not conflate message IDs with request IDs.
-- Preserve metadata for failed, cancelled, incomplete, retried, and branched turns where available. Do not assign a completed-generation metric to an unsuccessful response.
-- Add database/API tests for metadata persistence and round-trip serialization, plus WebUI tests for restored rendering and legacy records.
+**Acceptance checklist**
+- [ ] Complete an inference and verify elapsed time, generated-token count, and tokens/sec appear below the assistant response.
+- [ ] Reload the page and reopen the conversation; verify the same statistics are restored.
+- [ ] Restart the application and verify persisted statistics remain available.
+- [ ] Verify the message ID shown matches the durable ID returned by the conversation API.
+- [ ] Verify the request ID is separately labelled and matches the linked scheduler request when one exists.
+- [ ] Verify older messages without stored metrics remain readable and do not show invented values.
+- [ ] Verify failed, cancelled, and incomplete turns do not display misleading successful-generation statistics.
+- [ ] Verify retry and branch messages show metadata belonging to the correct attempt/message.
+- [ ] Run and pass the focused database, API, and WebUI regression tests.
+- [ ] User confirms the details appear correctly for both live and reopened conversations.
+
 
 ## Implementation and documentation discipline
 
