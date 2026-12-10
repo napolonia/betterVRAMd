@@ -595,8 +595,9 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 ### Browser tab icon (2026-12-10)
 
 - Added a browser-tab favicon using the existing brand-mark concept: a green rounded square with a dark **V**, matching the WebUI's current accent treatment.
-- The SVG is referenced from the page head and included in both static-serving allowlists. The initial implementation missed the `_dispatch_active()` path allowlist, producing a 404 even though `_serve_static()` knew the filename; commit `004d849` fixes that routing gap.
-- Added static-serving regression coverage for the favicon URL, MIME type, and mark. The user's first run passed the other 50 conversation API tests but failed this favicon request; rerun the focused test after pulling `004d849`.
+- The SVG is served at `/assets/favicon.svg`; both static-serving allowlists include it, and the response uses `Cache-Control: no-store`.
+- The user reports that the tab icon still does not visibly change, even after refreshing or opening a new tab. To address browser favicon-cache persistence, the page now references the same SVG with a versioned URL, `/assets/favicon.svg?v=2`. The API test requests that exact versioned URL to verify query-string routing, response MIME type, and SVG contents.
+- Browser confirmation remains pending after the versioned URL is pulled.
 
 
 ### Sidebar visual regression reported by the user (2026-12-10)
