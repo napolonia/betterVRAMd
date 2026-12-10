@@ -1354,6 +1354,11 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
         generation_options={"model": "demo", "max_tokens": 123},
     )
     database.link_message_to_request(conversation["id"], user_message["id"], 42)
+    database.append_assistant_response(
+        conversation["id"],
+        {"status": "failed", "error": "temporary failure", "partial_text": ""},
+        request_id=42,
+    )
     api._queued_conversation_contexts[42] = {
         "conversation_id": conversation["id"],
         "current_client_message_id": "client-original",
@@ -1373,7 +1378,20 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
     assert retried_user_message["client_message_id"] == "client-original"
     assert database.get_message_by_request(42) is None
     assert api._queued_conversation_contexts[88] == api._queued_conversation_contexts[42]
-    assert len(database.get_conversation(conversation["id"])["messages"]) == 1
+    api._persist_conversation_request(
+        InferenceRequest(
+            request_id=88,
+            model_name="demo",
+            status=RequestStatus.COMPLETED,
+            result=InferenceResult(text="Recovered answer"),
+        )
+    )
+    messages = database.get_conversation(conversation["id"])["messages"]
+    assert [message["role"] for message in messages] == [
+        "user", "assistant", "assistant",
+    ]
+    assert messages[1]["content"]["status"] == "failed"
+    assert messages[2]["content"] == "Recovered answer"
 
 
 @pytest.mark.parametrize("request_path", [
