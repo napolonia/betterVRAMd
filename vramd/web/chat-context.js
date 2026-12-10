@@ -1,5 +1,109 @@
 "use strict";
 
+
+function chatDraftScopeKey(conversationId) {
+  return typeof conversationId === "string" && conversationId
+    ? "conversation:" + conversationId
+    : "new-chat";
+}
+
+function chatDraftStorageKey(scopeKey) {
+  return "composer:" + String(scopeKey || "new-chat");
+}
+
+function createChatDraftStore(adapters) {
+  const {
+    read,
+    write,
+    remove,
+    readFallback,
+    writeFallback,
+    removeFallback,
+  } = adapters || {};
+  if (![read, write, remove, readFallback, writeFallback, removeFallback]
+    .every((item) => typeof item === "function")) {
+    throw new TypeError("Chat draft storage adapters must provide read, write, remove, and fallback operations.");
+  }
+
+  let writeQueue = Promise.resolve();
+  function enqueue(operation) {
+    writeQueue = writeQueue.catch(() => {}).then(operation);
+    return writeQueue;
+  }
+
+  async function clear(key) {
+    return enqueue(async () => {
+      try { await remove(key); } catch {}
+      try { await removeFallback(key); } catch {}
+      return true;
+    });
+  }
+
+  async function save(key, draft) {
+    const snapshot = {
+      text: typeof draft?.text === "string" ? draft.text : "",
+      images: Array.isArray(draft?.images) ? draft.images : [],
+      savedAt: Number(draft?.savedAt) || Date.now(),
+    };
+    return enqueue(async () => {
+      if (!snapshot.text && snapshot.images.length === 0) {
+        try { await remove(key); } catch {}
+        try { await removeFallback(key); } catch {}
+        return "cleared";
+      }
+      try {
+        await write(key, snapshot);
+        try { await removeFallback(key); } catch {}
+        return "indexeddb";
+      } catch {
+        try {
+          await writeFallback(key, snapshot.text);
+          return "fallback";
+        } catch {
+          return "failed";
+        }
+      }
+    });
+  }
+
+  async function restore(key, options = {}) {
+    await writeQueue.catch(() => {});
+    let draft = null;
+    let legacySource = null;
+    try { draft = await read(key); } catch {}
+    if (!draft && options.legacyKey && options.legacyKey !== key) {
+      try { draft = await read(options.legacyKey); } catch {}
+      if (draft) legacySource = options.legacyKey;
+    }
+    if (!draft) {
+      try {
+        const text = await readFallback(key);
+        if (typeof text === "string" && text) draft = {text, images: []};
+      } catch {}
+    }
+    if (!draft && options.legacyKey && options.legacyKey !== key) {
+      try {
+        const text = await readFallback(options.legacyKey);
+        if (typeof text === "string" && text) {
+          draft = {text, images: []};
+          legacySource = options.legacyKey;
+        }
+      } catch {}
+    }
+    if (draft && legacySource) {
+      const migrated = await save(key, draft);
+      // Never discard a legacy IndexedDB draft containing images unless the
+      // complete draft was copied successfully to IndexedDB.
+      if (migrated === "indexeddb" || (
+        migrated === "fallback" && (!Array.isArray(draft.images) || draft.images.length === 0)
+      )) await clear(legacySource);
+    }
+    return draft;
+  }
+
+  return {save, clear, restore};
+}
+
 function dataUrlByteLength(value) {
   if (typeof value !== "string") return 0;
   const comma = value.indexOf(",");
