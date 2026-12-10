@@ -275,7 +275,15 @@
       })),
       savedAt: Date.now(),
     };
-    return chatDraftStore.save(storageKey, draft);
+    return chatDraftStore.save(storageKey, draft).then((result) => {
+      const imageNote = byId("chat-image-note");
+      if (draft.images.length && result === "fallback" && imageNote) {
+        imageNote.textContent = "Your text draft is saved, but image attachments could not be saved in browser storage. They remain in the Library and can be reattached.";
+      } else if (draft.images.length && result === "indexeddb" && imageNote) {
+        imageNote.textContent = "Image attachments are saved with this draft and in the Library.";
+      }
+      return result;
+    });
   }
 
   function clearStoredChatDraft(scopeKey = currentChatDraftScopeKey()) {
