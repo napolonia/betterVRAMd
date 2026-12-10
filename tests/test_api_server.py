@@ -1641,7 +1641,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
 
-    with urllib.request.urlopen(base + "/assets/favicon.svg", timeout=3) as response:
+    with urllib.request.urlopen(base + "/assets/favicon.svg?v=2", timeout=3) as response:
         icon = response.read().decode("utf-8")
         assert response.status == 200
         assert response.headers["Content-Type"].startswith("image/svg+xml")
