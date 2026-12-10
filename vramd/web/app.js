@@ -3547,9 +3547,9 @@
     return date.getFullYear() === now.getFullYear() ? "Earlier this year" : String(date.getFullYear());
   }
 
-  function createSidebarConversationRow(conversation, {current = false, pinned = false} = {}) {
+  function createSidebarConversationRow(conversation, {current = false, pinnedGroup = false} = {}) {
     const row = addText(
-      byId(current || pinned ? "sidebar-current-chats" : "sidebar-recent-chats"),
+      byId(current || pinnedGroup ? "sidebar-current-chats" : "sidebar-recent-chats"),
       "div",
       "",
       "sidebar-recent-row"
@@ -3567,7 +3567,7 @@
     if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
 
     const pinned = conversation.pinned === true;
-    const pin = addText(row, "button", "📌", "sidebar-recent-pin");
+    const pin = addText(row, "button", pinned ? "📌" : "📍", "sidebar-recent-pin");
     pin.type = "button";
     pin.dataset.pinConversation = conversation.id;
     pin.setAttribute("aria-label", (pinned ? "Unpin " : "Pin ") + (conversation.title || "conversation"));
@@ -3618,7 +3618,7 @@
     const pinned = conversationRows
       .filter((conversation) => conversation.pinned === true && conversation.id !== activeConversationId)
       .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0));
-    for (const conversation of pinned) createSidebarConversationRow(conversation, {pinned: true});
+    for (const conversation of pinned) createSidebarConversationRow(conversation, {pinnedGroup: true});
     byId("sidebar-current-count").textContent = String(pinned.length + 1);
 
     const recent = conversationRows
