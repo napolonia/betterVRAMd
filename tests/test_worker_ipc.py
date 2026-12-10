@@ -288,6 +288,80 @@ def test_worker_ipc_multiplexes_concurrent_requests_and_correlates_responses():
     assert not errors
 
 
+def test_worker_ipc_cancels_one_tagged_request_while_another_is_active():
+    client_socket, worker_socket = socket.socketpair()
+    control_client, control_worker = socket.socketpair()
+    client = WorkerIPCClient(client_socket, control_channel=control_client)
+    errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready_message())
+            requests = [receive_frame(worker_socket), receive_frame(worker_socket)]
+            target = next(item for item in requests if item["payload"]["marker"] == "two")
+            control_worker.settimeout(1)
+            cancelled_id = struct.unpack("!Q", receive_exact(control_worker, 8))[0]
+            assert cancelled_id == target["id"]
+            for item in requests:
+                if item["id"] == cancelled_id:
+                    send_frame(worker_socket, {
+                        "version": PROTOCOL_VERSION,
+                        "id": item["id"],
+                        "ok": False,
+                        "error": {"code": "cancelled", "message": "cancelled"},
+                    })
+                else:
+                    send_frame(worker_socket, {
+                        "version": PROTOCOL_VERSION,
+                        "id": item["id"],
+                        "ok": True,
+                        "result": {"marker": item["payload"]["marker"]},
+                    })
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            worker_socket.close()
+            control_worker.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    results = {}
+    failures = {}
+
+    def issue(marker, tag):
+        try:
+            results[marker] = client.request(
+                "chat_completion",
+                {"marker": marker},
+                timeout=2,
+                request_tag=tag,
+            )
+        except WorkerIPCRemoteError as exc:
+            failures[marker] = exc.code
+
+    first = threading.Thread(target=issue, args=("one", 101))
+    second = threading.Thread(target=issue, args=("two", 202))
+    try:
+        client.wait_ready(timeout=1)
+        first.start()
+        second.start()
+        deadline = time.monotonic() + 1
+        while len(client.active_request_ids) < 2 and time.monotonic() < deadline:
+            threading.Event().wait(0.005)
+        assert len(client.active_request_ids) == 2
+        assert client.cancel_request_tag(202) is True
+        first.join(timeout=2)
+        second.join(timeout=2)
+        assert not first.is_alive()
+        assert not second.is_alive()
+        assert results == {"one": {"marker": "one"}}
+        assert failures == {"two": "cancelled"}
+    finally:
+        client.close()
+        thread.join(timeout=1)
+    assert not errors
+
+
 def test_worker_ipc_close_interrupts_an_in_flight_request():
     client_socket, worker_socket = socket.socketpair()
     client = WorkerIPCClient(client_socket)
