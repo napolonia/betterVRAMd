@@ -8,11 +8,12 @@ This file records the requirements clarified after the WebUI redesign. Keep it a
 
 ## Remaining implementation order (reconciled 2026-12-10)
 
-The next work is limited to these three items, in order:
+The next work is limited to these four items, in order:
 
 1. **Queue-panel Retry:** accepted. Continue restores and selects the linked conversation; Retry submits a new attempt, refreshes the still-open transcript on completion, and the queue drawer groups attempts by logical turn.
 2. **Sidebar behaviour:** implementation committed; local regression validation and browser acceptance are pending. Correct Current/Recent membership and pinned-row affordances as a targeted behaviour correction, not a visual redesign. Preserve the existing sidebar layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment.
-3. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
+3. **History side preview:** newly requested feature within the sidebar/History workstream. Keep the History page visible while previewing conversations in an accessible, responsive, read-only side panel. Preview selection must not change the active chat or mutate conversations. Its implementation and acceptance checklist below must be completed before moving on.
+4. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
 
 App-style confirmation dialogs remain deferred until these queue/wake, navigation, and sidebar issues are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
 
@@ -231,7 +232,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 ### Additional requested behaviour: History side preview (2026-12-10)
 
-**Status:** Newly requested; not yet investigated or implemented.
+**Status:** Newly requested; not yet investigated or implemented. This feature has its own implementation and acceptance tick lists below and is an explicit remaining item in the top-level implementation order.
 
 When the user selects a conversation from the History page, open that conversation in a side preview panel while keeping the History page visible. The purpose is to let the user inspect several conversations in succession without navigating back and forth between History and the main chat page.
 
@@ -248,6 +249,28 @@ Expected behaviour:
 - Add regression tests proving that previewing multiple conversations does not navigate away, mutate the active chat, or lose History scroll/filter state; test the explicit **Open in chat** action separately.
 
 This is an additional feature request within the sidebar/History workstream. Keep it separate from the already agreed targeted Current/Recent sidebar corrections, and do not let it silently expand or redesign that task.
+
+### History side-preview implementation checklist
+
+- [ ] Inspect the History page rendering, conversation retrieval APIs, existing message renderer, and popup/panel conventions.
+- [ ] Implement a side preview that opens from a History entry while leaving the History page visible.
+- [ ] Support replacing the preview by selecting another History entry, without leaving stale content or racing older loads.
+- [ ] Implement close behavior that preserves History scroll position, search, and filters.
+- [ ] Keep preview content read-only and isolated from the active chat composer, streaming requests, and conversation mutation paths.
+- [ ] Add an explicit action that takes the user to the main chat only when they choose to send a message; preview selection itself must never switch the active conversation.
+- [ ] Implement responsive narrow-screen behavior and accessible open/close, focus, and keyboard handling.
+- [ ] Add automated regression tests for preview switching, active-chat isolation, read-only behavior, History state preservation, and explicit send/navigation behavior.
+
+### History side-preview acceptance checklist
+
+- [ ] Open a conversation preview from History and verify History remains visible.
+- [ ] Select several different entries and verify the same panel updates to the selected conversation.
+- [ ] Close the preview and verify History scroll position, search, and filters are preserved.
+- [ ] Verify previewing never changes the active chat or its composer/draft.
+- [ ] Verify previewing never changes conversation messages, pin state, or Current/Recent membership.
+- [ ] Verify the explicit send action navigates to the main chat and activates the intended conversation.
+- [ ] Verify keyboard operation, focus management, accessible labels, and narrow-screen layout.
+- [ ] Run and pass the focused automated regression tests.
 
 ### Acceptance checklist
 
@@ -539,7 +562,7 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 ### Sidebar Current/Recent implementation checkpoint (2026-12-10)
 
-**Status: Implementation committed; local automated validation and browser acceptance pending.** This entry supersedes the earlier open-issue description above once the user validates the new behavior.
+**Status: Implementation committed; local automated validation partially passed. The Node suite has one failing source assertion that is being corrected; API conversation tests passed 50/50. Browser acceptance is pending.** This entry supersedes the earlier open-issue description above once the user validates the new behavior.
 
 - Current chats now contains only explicitly pinned conversations. Selecting an unpinned Recent conversation changes its selected styling but leaves it in Recent and does not change either list's ordering.
 - Recent chats includes the selected unpinned conversation and remains sorted by conversation recency, with the existing five-row sidebar limit.
@@ -554,3 +577,9 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - Not yet verified locally: JavaScript syntax, Node sidebar interaction tests, conversation API tests, and the full relevant regression suite. The user should run the focused commands and then visually check that selecting a Recent chat does not move it, sending a prompt moves it to Current, pin/unpin survives refresh, and pinned rows show the same hover/keyboard controls as Recent rows.
 
 **Next:** after these checks pass, continue to the deterministic active-model queue-draining audit/tests. Do not reopen accepted queue-panel Retry behavior.
+
+### Browser tab icon (2026-12-10)
+
+- Added a browser-tab favicon using the existing brand-mark concept: a green rounded square with a dark **V**, matching the WebUI's current accent treatment.
+- The SVG is served through the API's explicit static-asset allowlist and referenced from the page head.
+- Added static-serving regression coverage for the favicon URL, MIME type, and mark.
