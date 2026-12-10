@@ -3547,53 +3547,90 @@
     return date.getFullYear() === now.getFullYear() ? "Earlier this year" : String(date.getFullYear());
   }
 
+  function createSidebarConversationRow(conversation, {current = false} = {}) {
+    const row = addText(
+      byId(current ? "sidebar-current-chats" : "sidebar-recent-chats"),
+      "div",
+      "",
+      "sidebar-recent-row"
+    );
+    const open = addText(
+      row,
+      "button",
+      conversation.title || "New chat",
+      current ? "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" : "sidebar-recent-item"
+    );
+    open.type = "button";
+    open.dataset.loadConversation = conversation.id;
+    open.title = conversation.title || "New chat";
+    open.classList.toggle("is-active", conversation.id === activeConversationId);
+    if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
+
+    const pinned = conversation.pinned === true;
+    const pin = addText(row, "button", "📌", "sidebar-recent-pin");
+    pin.type = "button";
+    pin.dataset.pinConversation = conversation.id;
+    pin.setAttribute("aria-label", (pinned ? "Unpin " : "Pin ") + (conversation.title || "conversation"));
+    pin.title = pinned ? "Unpin conversation" : "Pin conversation";
+    pin.setAttribute("aria-pressed", String(pinned));
+
+    const remove = addText(row, "button", "", "sidebar-recent-delete");
+    remove.type = "button";
+    remove.dataset.deleteSidebarConversation = conversation.id;
+    remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
+    remove.title = "Delete conversation";
+    const deleteIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    deleteIcon.setAttribute("viewBox", "0 0 24 24");
+    deleteIcon.setAttribute("aria-hidden", "true");
+    deleteIcon.classList.add("ui-icon");
+    const deletePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    deletePath.setAttribute("d", "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5");
+    deleteIcon.appendChild(deletePath);
+    remove.appendChild(deleteIcon);
+    return row;
+  }
+
   function renderSidebarRecentChats() {
-    const area = byId("sidebar-recent-chats");
-    if (!area) return;
-    area.replaceChildren();
-    const currentEntry = byId("sidebar-current-chat-entry");
+    const currentArea = byId("sidebar-current-chats");
+    const recentArea = byId("sidebar-recent-chats");
+    if (!currentArea || !recentArea) return;
+    currentArea.replaceChildren();
+    recentArea.replaceChildren();
+
     const currentConversation = conversationRows.find((item) => item.id === activeConversationId);
-    if (currentEntry) {
-      currentEntry.textContent = currentConversation?.title || "New chat";
-      currentEntry.title = currentConversation?.title || "Current unsaved conversation";
+    if (currentConversation) {
+      createSidebarConversationRow(currentConversation, {current: true});
+    } else {
+      const row = addText(currentArea, "div", "", "sidebar-recent-row");
+      const currentEntry = addText(
+        row, "button", "New chat",
+        "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item"
+      );
+      currentEntry.id = "sidebar-current-chat-entry";
+      currentEntry.type = "button";
+      currentEntry.dataset.viewTarget = "chat";
+      currentEntry.title = "Current unsaved conversation";
       const chatViewActive = !byId("view-chat").hidden;
       currentEntry.classList.toggle("is-active", chatViewActive);
       if (chatViewActive) currentEntry.setAttribute("aria-current", "page");
-      else currentEntry.removeAttribute("aria-current");
     }
+
+    const pinned = conversationRows
+      .filter((conversation) => conversation.pinned === true && conversation.id !== activeConversationId)
+      .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0));
+    for (const conversation of pinned) createSidebarConversationRow(conversation);
+    byId("sidebar-current-count").textContent = String(pinned.length + (currentConversation ? 1 : 0));
+
     const recent = conversationRows
-      .filter((conversation) => conversation.id !== activeConversationId)
+      .filter((conversation) => conversation.id !== activeConversationId && conversation.pinned !== true)
       .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0))
       .slice(0, 5);
     byId("sidebar-recent-count").textContent = String(recent.length);
     if (!recent.length) {
-      addText(area, "p", conversationHistoryLoaded ? "No previous conversations" : "Loading…", "sidebar-empty");
+      addText(recentArea, "p", conversationHistoryLoaded ? "No recent conversations" : "Loading…", "sidebar-empty");
       return;
     }
-    for (const conversation of recent) {
-      const row = addText(area, "div", "", "sidebar-recent-row");
-      const open = addText(row, "button", conversation.title || "New chat", "sidebar-recent-item");
-      open.type = "button";
-      open.dataset.loadConversation = conversation.id;
-      open.title = conversation.title || "New chat";
-      if (conversation.id === activeConversationId) {
-        open.classList.add("is-active");
-        open.setAttribute("aria-current", "page");
-      }
-      const remove = addText(row, "button", "", "sidebar-recent-delete");
-      remove.type = "button";
-      remove.dataset.deleteRecentConversation = conversation.id;
-      remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
-      remove.title = "Delete conversation";
-      const deleteIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      deleteIcon.setAttribute("viewBox", "0 0 24 24");
-      deleteIcon.setAttribute("aria-hidden", "true");
-      deleteIcon.classList.add("ui-icon");
-      const deletePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      deletePath.setAttribute("d", "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5");
-      deleteIcon.appendChild(deletePath);
-      remove.appendChild(deleteIcon);
-    }
+    for (const conversation of recent) createSidebarConversationRow(conversation);
   }
 
   function renderConversationHistory() {
@@ -3927,18 +3964,29 @@
     }
   }
 
-  byId("sidebar-recent-chats").addEventListener("click", async (event) => {
+  async function handleSidebarConversationAction(event) {
     const open = event.target.closest("button[data-load-conversation]");
-    const remove = event.target.closest("button[data-delete-recent-conversation]");
+    const pin = event.target.closest("button[data-pin-conversation]");
+    const remove = event.target.closest("button[data-delete-sidebar-conversation]");
     try {
       if (open) {
         await loadSavedConversation(open.dataset.loadConversation);
+      } else if (pin) {
+        const conversation = conversationRows.find((item) => item.id === pin.dataset.pinConversation);
+        if (!conversation) return;
+        pin.disabled = true;
+        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
+          method: "PATCH",
+          body: JSON.stringify({pinned: conversation.pinned !== true}),
+        });
+        await refreshConversationHistory();
+        notice(conversation.pinned === true ? "Chat unpinned." : "Chat pinned in Current chats.");
       } else if (remove) {
         if (branchCreationInProgress) {
           notice("Wait for the conversation branch operation to finish before deleting a conversation.");
           return;
         }
-        const conversation = conversationRows.find((item) => item.id === remove.dataset.deleteRecentConversation);
+        const conversation = conversationRows.find((item) => item.id === remove.dataset.deleteSidebarConversation);
         if (!conversation) return;
         if (activeConversationId === conversation.id
           && (editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)) {
@@ -3953,7 +4001,10 @@
     } catch (error) {
       notice(error);
     }
-  });
+  }
+
+  byId("sidebar-current-chats").addEventListener("click", handleSidebarConversationAction);
+  byId("sidebar-recent-chats").addEventListener("click", handleSidebarConversationAction);
 
   byId("conversation-history").addEventListener("click", async (event) => {
     if (branchCreationInProgress) {
