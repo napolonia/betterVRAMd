@@ -3687,8 +3687,8 @@
       notice("Finish or cancel the current prompt edit before changing conversations.");
       return;
     }
-    if (chatRequestInProgress || imageReadInProgress || libraryReadInProgress) {
-      notice("Wait for the active chat operation or attachment read to finish before changing conversations.");
+    if (imageReadInProgress || libraryReadInProgress) {
+      notice("Wait for the attachment read to finish before changing conversations.");
       return;
     }
     const loadSequence = ++conversationLoadSequence;
@@ -3787,6 +3787,7 @@
           if (message.role === "user") {
             appendMessage("user", message.content, "", null, {
               messageId: message.messageId,
+              clientMessageId: message.clientMessageId,
             });
           } else {
             appendMessage("assistant", message.content, message.thinking, message.interruption, {
@@ -3798,6 +3799,7 @@
       }
       activeConversationId = conversationId;
       chatHistory = messages;
+      attachActiveChatRequests(conversationId);
       pendingBranchTurn = null;
       const latestUserMessage = [...messages].reverse().find(
         (message) => message.role === "user"
