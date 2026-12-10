@@ -1410,7 +1410,8 @@ footer { max-width: 1160px; margin: 0 auto; }
   .chat-form { padding: 8px; }
   .composer-input-row { grid-template-columns: minmax(0,1fr); }
   .chat-form > .chat-input-column > .composer-input-row > .send-button { justify-self: end; }
-  .sidebar-recent-delete { opacity: 1; }
+  .sidebar-recent-delete,
+  .sidebar-recent-rename { opacity: 1; }
 }
 
 /* Give the primary New Chat action breathing room before workspace navigation. */
