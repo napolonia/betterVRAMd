@@ -1234,11 +1234,7 @@ class VRAMdManager:
                                     cleanup_model,
                                 )
                                 self.lifecycle.abort_model(cleanup_model, abort_reason)
-                            elif (
-                                self.lifecycle.backend is not None
-                                and self.lifecycle.get_model_state(cleanup_model)
-                                == "running"
-                            ):
+                            elif model_ready and self.lifecycle.backend is not None:
                                 logger.info(
                                     "All requests for model %s have drained; "
                                     "requesting SLEEP 2.0",
