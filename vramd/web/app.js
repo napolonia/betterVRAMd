@@ -4367,19 +4367,28 @@
       if (!saved.length) return;
       const assistantIndex = requestId == null ? -1 : saved.findIndex(
         (message) => message.role === "assistant"
-          && String(message.request_id ?? "") === String(requestId)
+          && (
+            String(message.request_id ?? "") === String(requestId)
+            || (
+              request?.clientMessageId
+              && message.client_message_id === "assistant-" + request.clientMessageId
+            )
+          )
       );
       const selectedAssistantIndex = assistantIndex >= 0
         ? assistantIndex
-        : saved.map((message) => message.role).lastIndexOf("assistant");
+        : request?.clientMessageId
+          ? -1
+          : saved.map((message) => message.role).lastIndexOf("assistant");
       const savedAssistant = selectedAssistantIndex >= 0
         ? saved[selectedAssistantIndex] : null;
       const savedUser = savedAssistant
         ? saved.slice(0, selectedAssistantIndex).reverse()
           .find((message) => message.role === "user")
-        : saved.find((message) => message.role === "user"
-          && message.client_message_id === request?.clientMessageId)
-          || saved.filter((message) => message.role === "user").at(-1);
+        : request?.clientMessageId
+          ? saved.find((message) => message.role === "user"
+            && message.client_message_id === request.clientMessageId)
+          : saved.filter((message) => message.role === "user").at(-1);
       if (!savedUser) return;
 
       const userMessage = [...chatHistory].reverse().find((message) =>
