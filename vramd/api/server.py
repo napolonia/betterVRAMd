@@ -1781,6 +1781,41 @@ class BetterVRAMdAPI:
                     return owner.manager.conversation_database.list_conversations(
                         limit=limit, offset=offset
                     )
+                if path == "/v1/conversations/activity":
+                    database = getattr(owner.manager, "conversation_database", None)
+                    list_requests = getattr(owner.manager, "list_requests", None)
+                    if database is None or not callable(list_requests):
+                        return {"data": {}}
+                    pending_turns = database.list_pending_turns()
+                    requests = self._manager_operation(
+                        "conversation_activity_failed",
+                        list_requests,
+                        classify_expected_errors=False,
+                    )
+                    requests_by_id = {
+                        str(request.request_id): request for request in requests
+                    }
+                    activity: dict[str, dict[str, int | str]] = {}
+                    for turn in pending_turns:
+                        request = requests_by_id.get(str(turn.get("request_id")))
+                        if request is None:
+                            continue
+                        status = getattr(request, "status", None)
+                        status = getattr(status, "value", status)
+                        if status not in {"queued", "running"}:
+                            continue
+                        conversation_id = turn.get("conversation_id")
+                        if not isinstance(conversation_id, str) or not conversation_id:
+                            continue
+                        counts = activity.setdefault(
+                            conversation_id, {"queued": 0, "running": 0}
+                        )
+                        counts[status] += 1
+                    for counts in activity.values():
+                        counts["status"] = (
+                            "working" if counts["running"] else "queued"
+                        )
+                    return {"data": activity}
                 if path.startswith("/v1/conversations/"):
                     conversation_id = unquote(path[len("/v1/conversations/"):])
                     if not conversation_id or "/" in conversation_id:
