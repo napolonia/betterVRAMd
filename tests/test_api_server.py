@@ -1486,8 +1486,12 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "betterVRAMdMessageActions?.createCopyButton" in script
         assert 'node.setAttribute("role", "group")' in script
         assert '"Your message"' in script and '"Assistant response"' in script
-        assert "activeChatAbortController.abort()" in script
-        assert "Disconnecting stream and requesting worker cancellation" in script
+        assert "activeChatRequests" in script
+        assert "cancelChatRequest(request)" in script
+        assert "request.controller.abort()" in script
+        assert "insertAssistantAfterUser" in script
+        assert "context_client_message_ids" in script
+        assert "Browser streaming chat uses the synchronous inference path" not in script
         assert 'actionButton("Retry", "retry", String(request.request_id)' in script
         assert 'actionButton("Continue", "continue", String(request.request_id)' in script
         assert "restoreConversation(request)" in script
@@ -1535,7 +1539,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'api("/v1/queue")' in topbar_refresh
         assert 'api("/v1/status")' not in topbar_refresh
         assert "refreshInProgress" not in topbar_refresh.split("try {", 1)[0]
-        assert "chatRequestInProgress ? 1 : 0" in script
+        assert "hasRunningChatRequest() ? 1 : 0" in script
         assert '"Awake · generating"' in script
         assert 'const scheduler = latestQueue || status.scheduler || {};' in script
         assert 'void refreshTopbar();' in script
