@@ -1460,11 +1460,7 @@ class VRAMdManager:
             return "requested"
 
         with self._active_cancel_lock:
-            callback = (
-                self._active_cancel_callback
-                if self._active_cancel_request_id == request_id
-                else None
-            )
+            callback = self._active_cancel_callbacks.get(request_id)
         if callback is None:
             self.scheduler.clear_cancel_request(request_id)
             raise RuntimeError(
@@ -1485,7 +1481,11 @@ class VRAMdManager:
     def cancel_active_request(self) -> bool:
         """Cooperatively cancel the current generation, if one is active."""
         with self._active_cancel_lock:
-            request_id = self._active_cancel_request_id
+            request_id = (
+                max(self._active_cancel_callbacks)
+                if self._active_cancel_callbacks
+                else self._active_cancel_request_id
+            )
         if request_id is None:
             return False
         try:
