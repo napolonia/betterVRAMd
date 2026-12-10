@@ -1,6 +1,7 @@
 """Mock-only HTTP tests for persistent conversation endpoints."""
 import base64
-import json\nimport re
+import json
+import re
 import sys
 import urllib.error
 import urllib.request
