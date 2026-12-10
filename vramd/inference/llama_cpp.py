@@ -197,6 +197,11 @@ class LlamaCppBackend(InferenceBackend):
             )
         return result
 
+    def release_request(self, request_id: int) -> None:
+        """Release cancellation state for a completed scheduler request."""
+        if self.ipc_client is not None:
+            self.ipc_client.release_request_tag(request_id)
+
     def cancel_active(self, request_id: int | None = None) -> bool:
         """Request cancellation without touching the inference IPC channel."""
         if self.ipc_client is None:
