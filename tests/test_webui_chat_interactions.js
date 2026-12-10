@@ -152,3 +152,46 @@ test("saved Current and Recent rows keep the same compact layout so row actions 
   assert.match(css, /\.sidebar-recent-row:hover \.sidebar-recent-pin/);
   assert.match(css, /\.sidebar-recent-row:hover \.sidebar-recent-delete/);
 });
+
+
+test("History conversation selection opens a side preview without navigating the active chat", () => {
+  const start = app.indexOf("async function openHistoryPreview(");
+  const end = app.indexOf("\n  async function refreshConversationHistory", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const preview = app.slice(start, end);
+  assert.match(preview, /api\("\/v1\/conversations\/" \+ encodeURIComponent\(conversationId\)\)/);
+  assert.match(preview, /historyPreviewLoadSequence/);
+  assert.match(preview, /hydrateConversationContent\(conversationId, saved\.content\)/);
+  assert.match(preview, /targetArea: area, readOnly: true/);
+  assert.doesNotMatch(preview, /activeConversationId\s*=|chatHistory\s*=|loadSavedConversation\(/);
+  const historyHandlerStart = app.indexOf('byId("conversation-history").addEventListener("click"');
+  const historyHandlerEnd = app.indexOf('byId("chat-messages").addEventListener("click"', historyHandlerStart);
+  const historyHandler = app.slice(historyHandlerStart, historyHandlerEnd);
+  assert.match(historyHandler, /button\[data-preview-conversation\]/);
+  assert.match(historyHandler, /openHistoryPreview\(preview\.dataset\.previewConversation, preview\)/);
+  assert.doesNotMatch(historyHandler, /loadSavedConversation\(open\.dataset\.loadConversation\)/);
+});
+
+test("History preview message rendering is read-only and isolated from the active transcript", () => {
+  assert.match(app, /const area = actionMeta\.targetArea \|\| byId\("chat-messages"\)/);
+  assert.match(app, /!actionMeta\.readOnly && role === "user"/);
+  assert.match(app, /!actionMeta\.readOnly\s+&& role === "assistant"/);
+  const sendStart = app.indexOf('byId("history-preview-send").addEventListener("click"');
+  const sendEnd = app.indexOf('document.addEventListener("keydown"', sendStart);
+  const sendHandler = app.slice(sendStart, sendEnd);
+  assert.match(sendHandler, /loadSavedConversation\(conversationId\)/);
+  assert.match(sendHandler, /activeConversationId === conversationId/);
+  assert.match(sendHandler, /closeHistoryPreview\(\{restoreFocus: false\}\)/);
+});
+
+test("History preview has accessible close, status, message, and explicit send controls", () => {
+  assert.match(html, /<aside id="history-preview-panel"[^>]*aria-labelledby="history-preview-title"[^>]*hidden>/);
+  assert.match(html, /id="history-preview-close"[^>]*aria-label="Close conversation preview"/);
+  assert.match(html, /id="history-preview-status"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(html, /id="history-preview-messages"[^>]*aria-label="Preview messages"/);
+  assert.match(html, /id="history-preview-send"[^>]*>Send a message<\/button>/);
+  assert.match(app, /event\.key === "Escape"[\s\S]*?closeHistoryPreview\(\)/);
+  assert.match(css, /\.history-workspace\.has-preview[\s\S]*?grid-template-columns: minmax\(0, 1\.05fr\) minmax\(320px, \.95fr\)/);
+  assert.match(css, /@media \(max-width: 980px\)[\s\S]*?\.history-workspace\.has-preview \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+});
