@@ -244,48 +244,91 @@ class InferenceScheduler:
 
             return replace(request, messages=copy.deepcopy(request.messages))
 
-    def next_request(self, request_id: int | None = None) -> InferenceRequest | None:
-        """Retrieve the next queued request, or claim a specific request."""
-        with self._lock:
+    def next_request(
+        self,
+        request_id: int | None = None,
+        *,
+        active_model: str | None = None,
+        max_running: int = 1,
+    ) -> InferenceRequest | None:
+        """Claim a request without exceeding capacity or mixing active models.
 
-            # Enforce single-request execution.
-            if any(
-                request.status == RequestStatus.RUNNING
-                for request in self._requests.values()
-            ):
+        If a model is already active, only queued requests for that model may
+        be claimed. Other models remain queued until the active model drains.
+        """
+        if (
+            isinstance(max_running, bool)
+            or not isinstance(max_running, int)
+            or max_running < 1
+        ):
+            raise ValueError("max_running must be a positive integer.")
+
+        with self._lock:
+            running = [
+                request for request in self._requests.values()
+                if request.status == RequestStatus.RUNNING
+            ]
+            if len(running) >= max_running:
                 return None
+
+            running_models = {request.model_name for request in running}
+            if len(running_models) > 1:
+                # A mixed-model running state is never a valid scheduler state.
+                return None
+            if running_models:
+                running_model = next(iter(running_models))
+                if active_model is not None and active_model != running_model:
+                    return None
+                active_model = running_model
+
+            def claim(request: InferenceRequest) -> InferenceRequest:
+                request.status = RequestStatus.RUNNING
+                request.phase = "preparing"
+                request.started_at = time.time()
+                request.phase_updated_at = request.started_at
+                return replace(
+                    request,
+                    messages=copy.deepcopy(request.messages),
+                )
 
             # Synchronous manager.run() must claim the request it just
             # submitted even if a concurrent API submission has higher
-            # priority. Its stale heap entry is skipped by the normal path.
+            # priority. It still obeys model and capacity constraints.
             if request_id is not None:
                 request = self._requests.get(request_id)
                 if request is None or request.status != RequestStatus.QUEUED:
                     return None
-                request.status = RequestStatus.RUNNING
-                request.phase = "preparing"
-                request.started_at = time.time()
-                request.phase_updated_at = request.started_at
-                return replace(request, messages=copy.deepcopy(request.messages))
+                if active_model is not None and request.model_name != active_model:
+                    return None
+                return claim(request)
 
+            skipped: list[tuple[int, int, int]] = []
+            selected: InferenceRequest | None = None
             while self._queue:
-                _, _, request_id = heapq.heappop(self._queue)
-                request = self._requests.get(request_id)
-
-                if request is None:
+                entry = heapq.heappop(self._queue)
+                _, _, queued_id = entry
+                request = self._requests.get(queued_id)
+                if request is None or request.status != RequestStatus.QUEUED:
                     continue
-
-                if request.status != RequestStatus.QUEUED:
+                if active_model is not None and request.model_name != active_model:
+                    skipped.append(entry)
                     continue
+                selected = request
+                break
 
-                request.status = RequestStatus.RUNNING
-                request.phase = "preparing"
-                request.started_at = time.time()
-                request.phase_updated_at = request.started_at
+            for entry in skipped:
+                heapq.heappush(self._queue, entry)
 
-                return replace(request, messages=copy.deepcopy(request.messages))
+            return claim(selected) if selected is not None else None
 
-            return None
+    def has_queued_for_model(self, model_name: str) -> bool:
+        """Return whether a queued request exists for the given model."""
+        with self._lock:
+            return any(
+                request.status == RequestStatus.QUEUED
+                and request.model_name == model_name
+                for request in self._requests.values()
+            )
 
     def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
         """Update the diagnostic phase of a running request."""
