@@ -217,6 +217,7 @@ def test_worker_ipc_timeout_cancels_only_its_request():
     client = WorkerIPCClient(client_socket, control_channel=control_client)
     results = {}
     failures = {}
+    release_worker = threading.Event()
 
     def worker():
         send_frame(worker_socket, ready_message())
@@ -238,6 +239,7 @@ def test_worker_ipc_timeout_cancels_only_its_request():
             "ok": False,
             "error": {"code": "cancelled", "message": "cancelled"},
         })
+        release_worker.wait(timeout=1)
         worker_socket.close()
         control_worker.close()
 
@@ -268,6 +270,7 @@ def test_worker_ipc_timeout_cancels_only_its_request():
         assert client.is_ready
         assert not client.is_closed
     finally:
+        release_worker.set()
         client.close()
         thread.join(timeout=1)
 
