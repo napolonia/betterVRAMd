@@ -118,9 +118,45 @@ def test_scheduler_specific_request_claim_respects_active_model_and_capacity():
 
 
 
+
+def test_scheduler_drain_active_policy_replenishes_slots_until_model_queue_is_empty():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(
+            worker_max_parallel_requests=2,
+            scheduler_model_selection_policy="drain_active",
+        )
+    )
+    alpha = [scheduler.submit("alpha", f"alpha {index}") for index in range(4)]
+    beta = scheduler.submit("beta", "beta")
+
+    first = scheduler.next_request(max_running=2)
+    second = scheduler.next_request(active_model="alpha", max_running=2)
+    assert {first.request_id, second.request_id} == {
+        alpha[0].request_id,
+        alpha[1].request_id,
+    }
+
+    scheduler.complete(first.request_id)
+    third = scheduler.next_request(active_model="alpha", max_running=2)
+    assert third.request_id == alpha[2].request_id
+
+    scheduler.complete(second.request_id)
+    fourth = scheduler.next_request(active_model="alpha", max_running=2)
+    assert fourth.request_id == alpha[3].request_id
+
+    scheduler.complete(third.request_id)
+    assert scheduler.next_request(active_model="alpha", max_running=2) is None
+    scheduler.complete(fourth.request_id)
+
+    next_model = scheduler.next_request(max_running=2)
+    assert next_model.request_id == beta.request_id
+
 def test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation():
     scheduler = InferenceScheduler(
-        VRAMdConfig(worker_max_parallel_requests=2)
+        VRAMdConfig(
+            worker_max_parallel_requests=2,
+            scheduler_model_selection_policy="fair",
+        )
     )
     alpha_first = scheduler.submit("alpha", "alpha first")
     alpha_second = scheduler.submit("alpha", "alpha second")
@@ -155,7 +191,10 @@ def test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation():
 
 def test_scheduler_preserves_priority_within_each_fair_model_turn():
     scheduler = InferenceScheduler(
-        VRAMdConfig(worker_max_parallel_requests=2)
+        VRAMdConfig(
+            worker_max_parallel_requests=2,
+            scheduler_model_selection_policy="fair",
+        )
     )
     alpha_urgent = scheduler.submit("alpha", "urgent", priority=10)
     alpha_normal = scheduler.submit("alpha", "normal", priority=1)
