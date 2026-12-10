@@ -87,6 +87,7 @@ class WorkerIPCClient:
         self._control_lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._state_lock = threading.RLock()
+        self._pending_condition = threading.Condition(self._state_lock)
         self._ready_lock = threading.Lock()
         self._pending: dict[int, _PendingRequest] = {}
         self._next_id = 1
@@ -195,6 +196,7 @@ class WorkerIPCClient:
             self._next_id += 1
             pending = _PendingRequest(on_event=on_event, request_tag=request_tag)
             self._pending[request_id] = pending
+            self._pending_condition.notify_all()
 
         request = {
             "version": PROTOCOL_VERSION,
@@ -216,8 +218,9 @@ class WorkerIPCClient:
             self._abort(error)
             raise error
 
-        with self._state_lock:
+        with self._pending_condition:
             self._pending.pop(request_id, None)
+            self._pending_condition.notify_all()
         if pending.error is not None:
             raise pending.error
         if pending.callback_error is not None:
@@ -269,15 +272,31 @@ class WorkerIPCClient:
         return True
 
     def cancel_request_tag(self, request_tag: int) -> bool:
-        """Cancel the outstanding request carrying a caller-defined tag."""
-        with self._state_lock:
-            matches = [
-                request_id for request_id, pending in self._pending.items()
-                if pending.request_tag == request_tag
-            ]
-        if len(matches) != 1:
-            return False
-        return self.cancel_request(matches[0])
+        """Cancel the outstanding request carrying a caller-defined tag.
+
+        A generation can be marked as running just before its IPC request is
+        registered. Wait briefly for that registration instead of losing a
+        cancellation in this narrow admission-to-send window.
+        """
+        if isinstance(request_tag, bool) or not isinstance(request_tag, int) or request_tag < 0:
+            raise ValueError("request_tag must be a non-negative integer")
+        deadline = time.monotonic() + 1.0
+        with self._pending_condition:
+            while True:
+                matches = [
+                    request_id for request_id, pending in self._pending.items()
+                    if pending.request_tag == request_tag
+                ]
+                if len(matches) == 1:
+                    request_id = matches[0]
+                    break
+                if len(matches) > 1 or self._closed:
+                    return False
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._pending_condition.wait(remaining)
+        return self.cancel_request(request_id)
 
     def cancel_active(self, request_id: int | None = None) -> bool:
         """Cancel an identified request, or the sole active request for legacy callers."""
@@ -461,6 +480,7 @@ class WorkerIPCClient:
             self._ready = False
             pending_requests = tuple(self._pending.values())
             self._pending.clear()
+            self._pending_condition.notify_all()
         failure = error or WorkerIPCUnavailable("Worker IPC channel was closed.")
         for pending in pending_requests:
             pending.error = failure
