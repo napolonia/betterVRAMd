@@ -9,6 +9,14 @@ const app = fs.readFileSync(
   path.join(__dirname, "..", "vramd", "web", "app.js"),
   "utf8",
 );
+const html = fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "web", "index.html"),
+  "utf8",
+);
+const css = fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "web", "style.css"),
+  "utf8",
+);
 
 test("chat submission is not blocked by a model load or wake transition", () => {
   const start = app.indexOf('byId("chat-form").addEventListener("submit"');
@@ -50,6 +58,18 @@ test("selecting a Recent chat does not promote it into Current or reorder either
   assert.match(recentRows, /filter\(\(conversation\) => conversation\.pinned !== true\)/);
   assert.doesNotMatch(recentRows, /activeConversationId/);
   assert.match(recentRows, /\.slice\(0, 5\)/);
+});
+
+test("Recent chats is listed beneath History without becoming a nested submenu", () => {
+  const historyStart = html.indexOf('<section class="sidebar-nav-group sidebar-history-group">');
+  const modelsStart = html.indexOf('<section class="sidebar-nav-group">', historyStart);
+  assert.notEqual(historyStart, -1);
+  assert.notEqual(modelsStart, -1);
+  const historyGroup = html.slice(historyStart, modelsStart);
+  assert.ok(historyGroup.indexOf('data-view-target="history"') < historyGroup.indexOf('class="sidebar-recent-heading"'));
+  assert.match(historyGroup, /class="sidebar-recent-list" id="sidebar-recent-chats"/);
+  assert.doesNotMatch(historyGroup, /sidebar-nav-submenu/);
+  assert.match(css, /\.sidebar-recent-toggle,\s*\.sidebar-recent-heading\s*\{[\s\S]*?font-size: 10px;[\s\S]*?letter-spacing: \.035em;/);
 });
 
 test("new conversations start pinned and a submitted Recent chat is persisted in Current", () => {
