@@ -22,7 +22,8 @@ test("saved messages restore generation metrics and separately labelled IDs", ()
   assert.match(app, /generationMetadata: saved\.generation_metadata \|\| null/);
   assert.match(app, /messageView\.setCompletionStats\(\{generationMetadata: actionMeta\.generationMetadata\}\)/);
   assert.match(app, /Message ID: " \+ messageId/);
-  assert.match(app, /Request ID: " \+ requestId/);
+  assert.match(app, /Scheduler Request ID: " \+ requestId/);
+  assert.match(app, /\^\\d\+\$/.test(requestId)/);
   assert.match(app, /requestId: saved\.request_id \?\? null/);
   assert.match(app, /updateMessageIdentity\(\s*assistantNode, "assistant", savedAssistant\.id, savedAssistant\.request_id \?\? null\s*\)/);
   assert.match(app, /refreshLastTurnMessageActions\(request\.requestId\)/);
