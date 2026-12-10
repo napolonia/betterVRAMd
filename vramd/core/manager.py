@@ -942,17 +942,23 @@ class VRAMdManager:
                     active_model=active_model,
                     max_running=max_running,
                 )
-                if (
-                    request is None
-                    and active_model is not None
-                    and self._active_inference_count == 0
-                    and not self.scheduler.has_queued_for_model(active_model)
-                ):
-                    # Queued work may have been cancelled after the previous
-                    # request retained this model. Release it once the queue
-                    # is truly empty, rather than pinning an idle worker.
-                    self._inference_transition = True
-                    release_idle_model = True
+                if request is None and active_model is not None and self._active_inference_count == 0:
+                    policy = getattr(
+                        self.config,
+                        "scheduler_model_selection_policy",
+                        "drain_active",
+                    )
+                    queued_same_model = self.scheduler.has_queued_for_model(active_model)
+                    fair_turn_waiting = (
+                        policy == "fair"
+                        and self.scheduler.has_queued_for_other_models(active_model)
+                    )
+                    if not queued_same_model or fair_turn_waiting:
+                        # Queued work may have been cancelled after the previous
+                        # request retained this model, or a competing model may
+                        # have arrived before the next fair batch could start.
+                        self._inference_transition = True
+                        release_idle_model = True
             if request is None and not release_idle_model:
                 return None
             if request is not None:
