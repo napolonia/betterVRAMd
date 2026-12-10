@@ -125,6 +125,22 @@ function insertAssistantAfterUser(messages, clientMessageId, assistantMessage) {
   ];
 }
 
+function findRunningChatRequest(requests) {
+  for (const request of requests || []) {
+    if (request?.status === "running" || request?.status === "cancelling") {
+      return request;
+    }
+  }
+  return null;
+}
+
+function requestsForConversation(requests, conversationId) {
+  if (typeof conversationId !== "string" || !conversationId) return [];
+  return [...(requests || [])].filter((request) =>
+    request?.conversationId === conversationId
+  );
+}
+
 function appendFailedTurn(messages, {answer = "", thinking = "", interruption = "failed"} = {}) {
   const hasPartialAnswer = typeof answer === "string" && Boolean(answer.trim());
   const previous = messages.map((item, index) => (
@@ -147,7 +163,19 @@ function appendFailedTurn(messages, {answer = "", thinking = "", interruption = 
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { prepareChatContext, appendFailedTurn, insertAssistantAfterUser };
+  module.exports = {
+    prepareChatContext,
+    appendFailedTurn,
+    insertAssistantAfterUser,
+    findRunningChatRequest,
+    requestsForConversation,
+  };
 } else if (typeof window !== "undefined") {
-  window.betterVRAMdChatContext = { prepareChatContext, appendFailedTurn, insertAssistantAfterUser };
+  window.betterVRAMdChatContext = {
+    prepareChatContext,
+    appendFailedTurn,
+    insertAssistantAfterUser,
+    findRunningChatRequest,
+    requestsForConversation,
+  };
 }
