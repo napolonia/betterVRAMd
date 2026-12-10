@@ -792,7 +792,7 @@ class BetterVRAMdAPI:
 
     def _wake_queue_workers(self) -> None:
         """Wake every queue consumer after admission or a capacity change."""
-        self._wake_queue_workers()
+        self._queue_wakeup.set()
         with self._queue_condition:
             self._queue_generation += 1
             self._queue_condition.notify_all()
@@ -3439,9 +3439,20 @@ class BetterVRAMdAPI:
 
     def _run_queue_worker(self) -> None:
         """Execute queued requests and relay per-request streaming events."""
+        seen_generation = -1
         while not self._worker_stop.is_set():
-            self._queue_wakeup.wait()
-            self._queue_wakeup.clear()
+            with self._queue_condition:
+                self._queue_condition.wait_for(
+                    lambda: (
+                        self._worker_stop.is_set()
+                        or self._queue_generation != seen_generation
+                    ),
+                    timeout=0.5,
+                )
+                if self._worker_stop.is_set():
+                    break
+                seen_generation = self._queue_generation
+
             while not self._worker_stop.is_set():
                 active_request_id: int | None = None
 
@@ -3472,9 +3483,6 @@ class BetterVRAMdAPI:
                     )
                 except Exception as exc:
                     if self._worker_stop.is_set():
-                        # Manager shutdown can acquire its operation lock
-                        # before a worker already waiting on that lock. The
-                        # resulting not-running error is an expected stop race.
                         logger.debug("API queue worker stopped during manager execution")
                         break
                     owner_error = str(exc).strip() or type(exc).__name__
@@ -3483,33 +3491,39 @@ class BetterVRAMdAPI:
                         self._worker_last_error_code = "queue_worker_execution_failed"
                         self._worker_last_error_at = time.time()
                     logger.exception("Queued API inference execution failed")
-                    # Do not strand already-submitted requests behind a lost
-                    # wakeup. Retry after a short cooldown; a fresh submission
-                    # can also wake the worker sooner. The delay prevents a
-                    # persistent infrastructure fault from creating a hot loop.
-                    if not self._worker_stop.is_set():
-                        self._queue_wakeup.wait(timeout=1.0)
-                        if not self._worker_stop.is_set():
-                            self._queue_wakeup.set()
+                    with self._queue_condition:
+                        self._queue_condition.wait_for(
+                            lambda: (
+                                self._worker_stop.is_set()
+                                or self._queue_generation != seen_generation
+                            ),
+                            timeout=1.0,
+                        )
+                        seen_generation = self._queue_generation
                     break
-                # A normal scheduler poll, including an empty queue, confirms
-                # that the worker loop has recovered from its last exception.
+
                 with self._worker_state_lock:
                     self._worker_last_error = None
                     self._worker_last_error_code = None
                     self._worker_last_error_at = None
                 if request is None:
                     break
+
                 self._persist_conversation_request(request)
                 self._publish_stream_event(
                     request.request_id, {"type": "completed", "request": request}
                 )
-                if getattr(getattr(request, "status", None), "value", getattr(request, "status", None)) == "failed":
+                if getattr(
+                    getattr(request, "status", None),
+                    "value",
+                    getattr(request, "status", None),
+                ) == "failed":
                     logger.error(
                         "Queued API request %s failed: %s",
                         getattr(request, "request_id", "unknown"),
                         getattr(request, "error", "unknown error"),
                     )
+                self._wake_queue_workers()
 
     def stop(self) -> None:
         with self._lifecycle_lock:
