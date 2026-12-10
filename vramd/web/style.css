@@ -1606,3 +1606,36 @@ footer { max-width: 1160px; margin: 0 auto; }
 /* An empty conversation is a calm canvas, not a scroll container. */
 .chat-messages:has(.chat-empty) { overflow-y: hidden; }
 .chat-messages:not(:has(.chat-empty)) { overflow-y: auto; }
+
+
+/* Pinned conversations share the Current chats group with the active chat. */
+.sidebar-current-toggle { width: 100%; }
+.sidebar-current-list { gap: 2px; padding-left: 13px; }
+.sidebar-current-chat-entry {
+  width: auto;
+  min-height: 34px;
+  margin: 0;
+  border-color: rgba(167,243,107,.2);
+  background: rgba(167,243,107,.055);
+  color: var(--text);
+  font-size: 10px;
+}
+.sidebar-recent-pin {
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: #aab8c8;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+.sidebar-recent-row:hover .sidebar-recent-pin,
+.sidebar-recent-row:focus-within .sidebar-recent-pin { opacity: 1; }
+.sidebar-recent-pin:hover { color: #d7e6ff; background: rgba(120,150,190,.14); }
+.sidebar-recent-pin:focus-visible,
+.sidebar-recent-delete:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
+.sidebar-current-list .sidebar-empty { padding: 5px 8px; font-size: 9px; }
