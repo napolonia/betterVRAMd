@@ -1766,6 +1766,7 @@ class BetterVRAMdAPI:
                         "/assets/chat-context.js",
                         "/assets/streaming.js",
                         "/assets/style.css",
+                        "/assets/favicon.svg",
                     }
                     or path.startswith("/assets/vendor/")
                     and path in {
