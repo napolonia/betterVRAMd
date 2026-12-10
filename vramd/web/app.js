@@ -28,6 +28,9 @@
   let conversationHistoryLoaded = false;
   let conversationHistoryLoadSequence = 0;
   let conversationLoadSequence = 0;
+  let historyPreviewConversationId = null;
+  let historyPreviewLoadSequence = 0;
+  let historyPreviewReturnFocus = null;
   let conversationLoadPending = false;
   let imageReadInProgress = false;
   let libraryReadInProgress = false;
@@ -3185,7 +3188,7 @@
   }
 
   function appendMessage(role, content, thinking = "", interruption = null, actionMeta = {}) {
-    const area = byId("chat-messages");
+    const area = actionMeta.targetArea || byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
@@ -3255,13 +3258,14 @@
       },
     );
     if (copyButton) footer.appendChild(copyButton);
-    if (role === "user" && typeof actionMeta.messageId === "string") {
+    if (!actionMeta.readOnly && role === "user" && typeof actionMeta.messageId === "string") {
       const editButton = addText(footer, "button", "Edit", "chat-message-action");
       editButton.type = "button";
       editButton.dataset.editMessage = actionMeta.messageId;
       editButton.setAttribute("aria-label", "Edit this prompt in a new conversation");
     } else if (
-      role === "assistant"
+      !actionMeta.readOnly
+      && role === "assistant"
       && typeof actionMeta.messageId === "string"
       && typeof actionMeta.sourceUserMessageId === "string"
     ) {
@@ -3878,9 +3882,10 @@
         const row = addText(group, "div", "", "conversation-row");
         const open = addText(row, "button", conversation.title || "New chat", "conversation-item");
         open.type = "button";
-        open.dataset.loadConversation = conversation.id;
-        open.classList.toggle("is-active", conversation.id === activeConversationId);
-        if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
+        open.dataset.previewConversation = conversation.id;
+        open.setAttribute("aria-controls", "history-preview-panel");
+        open.setAttribute("aria-pressed", String(conversation.id === historyPreviewConversationId));
+        open.classList.toggle("is-preview", conversation.id === historyPreviewConversationId);
         addText(open, "small", String(conversation.message_count || 0) + " messages · " + conversationTimestamp(conversation.updated_at));
         if (conversation.parent_conversation_id) {
           const parent = conversationRows.find((item) => item.id === conversation.parent_conversation_id);
@@ -3896,6 +3901,104 @@
         remove.dataset.deleteConversation = conversation.id;
         remove.setAttribute("aria-label", "Delete " + (conversation.title || "conversation"));
       }
+    }
+  }
+
+  function closeHistoryPreview({restoreFocus = true} = {}) {
+    historyPreviewLoadSequence += 1;
+    historyPreviewConversationId = null;
+    const panel = byId("history-preview-panel");
+    if (panel) panel.hidden = true;
+    byId("history-workspace")?.classList.remove("has-preview");
+    renderConversationHistory();
+    if (restoreFocus) {
+      const target = historyPreviewReturnFocus?.isConnected
+        ? historyPreviewReturnFocus
+        : byId("history-search");
+      target?.focus();
+    }
+    historyPreviewReturnFocus = null;
+  }
+
+  async function openHistoryPreview(conversationId, trigger = null) {
+    if (typeof conversationId !== "string" || !conversationId) return;
+    const sequence = ++historyPreviewLoadSequence;
+    historyPreviewConversationId = conversationId;
+    historyPreviewReturnFocus = trigger || historyPreviewReturnFocus;
+    const panel = byId("history-preview-panel");
+    const area = byId("history-preview-messages");
+    const summary = conversationRows.find((item) => item.id === conversationId);
+    panel.hidden = false;
+    byId("history-workspace").classList.add("has-preview");
+    byId("history-preview-title").textContent = summary?.title || "Conversation preview";
+    byId("history-preview-subtitle").textContent = summary
+      ? String(summary.message_count || 0) + " messages · " + conversationTimestamp(summary.updated_at)
+      : "Loading conversation details…";
+    byId("history-preview-status").textContent = "Loading conversation…";
+    area.replaceChildren();
+    renderConversationHistory();
+    try {
+      const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
+      if (sequence !== historyPreviewLoadSequence) return;
+      const conversation = result.data || {};
+      byId("history-preview-title").textContent = conversation.title || summary?.title || "Conversation preview";
+      byId("history-preview-subtitle").textContent =
+        String((conversation.messages || []).length) + " messages · "
+        + conversationTimestamp(conversation.updated_at || summary?.updated_at);
+      const rendered = [];
+      for (const saved of conversation.messages || []) {
+        if (saved.role !== "user" && saved.role !== "assistant") continue;
+        if (saved.role === "user") {
+          const content = await hydrateConversationContent(conversationId, saved.content);
+          if (sequence !== historyPreviewLoadSequence) return;
+          rendered.push({role: "user", content});
+          continue;
+        }
+        const savedContent = saved.content;
+        let content = savedContent;
+        let thinking = "";
+        let interruption = null;
+        if (savedContent && typeof savedContent === "object" && !Array.isArray(savedContent)) {
+          content = savedContent.text || savedContent.partial_text || "";
+          thinking = savedContent.reasoning_content || savedContent.thinking || "";
+          if (savedContent.status === "failed" || savedContent.status === "cancelled") {
+            interruption = savedContent.status;
+            if (!(typeof content === "string" && content.trim())) {
+              content = savedContent.status === "cancelled"
+                ? "Generation cancelled." : "Generation failed.";
+            }
+          } else if (savedContent.status === "incomplete" || savedContent.status === "interrupted") {
+            interruption = savedContent.status;
+            if (!content) content = savedContent.status === "interrupted"
+              ? "The application restarted before this turn completed."
+              : "The model ended without a final answer.";
+          } else if (!content && typeof savedContent.error === "string") {
+            content = savedContent.error;
+          }
+        }
+        rendered.push({role: "assistant", content, thinking, interruption});
+      }
+      if (sequence !== historyPreviewLoadSequence) return;
+      area.replaceChildren();
+      if (!rendered.length) {
+        addText(area, "div", "This conversation is empty.", "chat-empty");
+      } else {
+        for (const message of rendered) {
+          appendMessage(
+            message.role,
+            message.content,
+            message.thinking || "",
+            message.interruption || null,
+            {targetArea: area, readOnly: true},
+          );
+        }
+      }
+      byId("history-preview-status").textContent = "Read-only preview";
+    } catch (error) {
+      if (sequence !== historyPreviewLoadSequence) return;
+      area.replaceChildren();
+      addText(area, "p", "Could not load this conversation: " + formatError(error), "request-error");
+      byId("history-preview-status").textContent = "Preview unavailable";
     }
   }
 
@@ -4256,17 +4359,38 @@
   byId("sidebar-current-chats").addEventListener("click", handleSidebarConversationAction);
   byId("sidebar-recent-chats").addEventListener("click", handleSidebarConversationAction);
 
+  byId("history-preview-close").addEventListener("click", () => closeHistoryPreview());
+  byId("history-preview-send").addEventListener("click", async () => {
+    const conversationId = historyPreviewConversationId;
+    if (!conversationId) return;
+    await loadSavedConversation(conversationId);
+    if (activeConversationId === conversationId) {
+      closeHistoryPreview({restoreFocus: false});
+      byId("chat-input").focus();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key === "Escape"
+      && !byId("history-preview-panel").hidden
+      && !byId("view-history").hidden
+    ) {
+      event.preventDefault();
+      closeHistoryPreview();
+    }
+  });
+
   byId("conversation-history").addEventListener("click", async (event) => {
     if (branchCreationInProgress) {
       notice("Wait for the conversation branch operation to finish before managing conversation history.");
       return;
     }
-    const open = event.target.closest("button[data-load-conversation]");
+    const preview = event.target.closest("button[data-preview-conversation]");
     const rename = event.target.closest("button[data-rename-conversation]");
     const remove = event.target.closest("button[data-delete-conversation]");
     try {
-      if (open) {
-        await loadSavedConversation(open.dataset.loadConversation);
+      if (preview) {
+        await openHistoryPreview(preview.dataset.previewConversation, preview);
       } else if (rename) {
         const conversation = conversationRows.find(
           (item) => item.id === rename.dataset.renameConversation
