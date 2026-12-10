@@ -2,9 +2,9 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned-chat implementation is committed to the branch; focused automated tests have been added but not yet run locally, and browser acceptance is pending.
+**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned-chat implementation is committed to the branch; focused automated tests and browser acceptance are pending. Two additional follow-ups have been recorded: per-chat queue activity indicators and using configured same-model parallel inference capacity.
 
-This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all three items are complete and validated.
+This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
 ## 1. Queue-enabled chat submission
 
@@ -206,11 +206,108 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - [ ] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
 - [ ] Deleting a chat continues to behave exactly as before.
 
+## 4. Per-chat queue activity indicators
+
+**Priority:** After pinned chats  
+**Status:** Requirements clarified; design direction agreed. Implementation not started.
+
+### Problem
+
+The scheduler now accepts multiple requests across chats, but the sidebar does not show whether a conversation has work waiting or actively generating. With several chats in flight, users need a quick way to see which chats are queued and which one is currently using the inference worker.
+
+### Expected behaviour
+
+- Show a compact **queued** indicator (for example, a clock) beside a conversation when it has one or more requests accepted by the scheduler but not yet claimed for execution.
+- Show a distinct **working** indicator (for example, an animated spinner) when that conversation has a request actively executing.
+- Keep idle conversations visually clean, with no activity indicator.
+- Apply indicators consistently to the Current chats group (including pinned chats) and Recent chats.
+- If a conversation has multiple outstanding requests, show **working** when at least one request is running; otherwise show **queued** while one or more requests remain queued.
+- Update indicators as requests are admitted, claimed by the worker, completed, failed, or cancelled. Do not rely only on whether a browser SSE connection is open.
+- Keep the indicators correct when the user switches conversations, starts New Chat, or reloads the WebUI.
+- Keep accessibility in mind: indicators need meaningful accessible labels, and animation must respect reduced-motion preferences.
+
+### Investigation notes
+
+- Reuse authoritative scheduler/request lifecycle state and the existing request-submitted/request-started/completion/failure/cancellation events wherever possible. Avoid creating a second independent activity-state tracker that can drift from scheduler state.
+- Determine how the sidebar can obtain an initial snapshot of outstanding requests and receive subsequent changes. Consider page reloads, disconnected streams, and multiple requests belonging to one conversation.
+- Keep the presentation scoped to conversation rows; do not confuse queued activity with the global model-awake indicator.
+
+### Acceptance checklist
+
+**Implementation and automated validation**
+
+- [ ] Sidebar rows derive queued/working/idle state from authoritative request lifecycle data.
+- [ ] Working takes precedence over queued when a conversation has both running and waiting requests.
+- [ ] State updates on admission, start, completion, failure, and cancellation.
+- [ ] Initial state is correct after page load/refresh, including outstanding requests.
+- [ ] Indicators are accessible and respect reduced-motion preferences.
+- [ ] Automated tests cover multiple requests, multiple conversations, and lifecycle transitions.
+
+**Manual browser acceptance**
+
+- [ ] Submit a request and verify its chat shows the queued indicator before execution starts.
+- [ ] Verify the indicator changes to working when inference begins.
+- [ ] Queue another request for the same chat and verify working remains visible while one request runs.
+- [ ] Queue requests in different chats and verify each row shows its own state.
+- [ ] Verify indicators disappear after completion, failure, and cancellation.
+- [ ] Switch chats and refresh during queued/running work; indicators remain accurate.
+
+## 5. Use configured parallel capacity for same-model inference
+
+**Priority:** After per-chat activity indicators  
+**Status:** Investigation required; no scheduler concurrency changes started.
+
+### Current behaviour confirmed from the implementation
+
+- `InferenceScheduler.next_request()` explicitly refuses to claim another request whenever any request is already in `RUNNING` state. This enforces one running request globally, not merely one awake model.
+- The API queue worker is a single consumer and calls `manager.execute_next()` serially.
+- The model worker configuration already includes `worker_max_parallel_requests`, and model admission estimates accept a `parallel_requests` value. However, the current scheduler/queue-worker execution path does not use that capacity to run multiple requests concurrently.
+- `threads` configures worker CPU threading; it is not itself a count of simultaneous inference requests.
+- `VRAMDManager.execute_next()` switches/prepares the requested model before inference. The current serial scheduler avoids concurrent model switches by allowing only one running request.
+
+### Intended behaviour to investigate and implement
+
+Retain the **one-model-awake** constraint while allowing concurrent requests against that one active model, up to a safe configured parallel capacity.
+
+- Allow up to the active model's configured parallel request/slot capacity to execute concurrently, subject to resource admission and backend support.
+- Requests beyond the available slots for that same model remain queued.
+- Requests for a different model remain queued while the current model has active requests.
+- Do not switch or unload the active model until all its running requests have completed or been safely cancelled and cleaned up.
+- Once the active model has no running requests, allow the scheduler to select the next model and switch safely.
+- Preserve per-request streaming, cancellation, failure isolation, conversation ordering, and queue priority semantics.
+- Ensure model-specific parallel capacity is respected when requests for different models are interleaved in the global queue. Avoid starving other models indefinitely.
+- Validate actual llama.cpp/worker slot behaviour instead of assuming that setting `worker_max_parallel_requests` automatically provides safe concurrency.
+- Keep CPU `threads` and parallel request slots as distinct settings with clearly documented meanings.
+
+### Investigation required before implementation
+
+Trace the worker process protocol and backend's parallel slot support, `worker_max_parallel_requests` configuration, model memory estimator/admission calculations, scheduler locking, request cancellation/cleanup, and model-switch lifecycle. Determine whether one worker can safely serve multiple simultaneous requests and what additional memory/context costs each parallel slot introduces. Design concurrency around the one-awake-model invariant rather than simply removing the scheduler's single-running-request guard or starting multiple queue workers.
+
+### Acceptance checklist
+
+**Implementation and automated validation**
+
+- [ ] Same-model requests can execute concurrently up to the validated configured capacity.
+- [ ] Requests above that capacity remain queued and are admitted as slots become free.
+- [ ] Requests for other models cannot trigger a model switch while any request for the active model is running or cleaning up.
+- [ ] Model switching occurs only after all active requests for the current model are safely finished.
+- [ ] Per-request streaming, cancellation, errors, and conversation association remain isolated under concurrency.
+- [ ] Resource admission accounts for parallel context/compute memory requirements.
+- [ ] Tests cover capacity limits, mixed-model queues, completion/cancellation races, and safe model switching.
+
+**Manual/runtime acceptance**
+
+- [ ] Run multiple chats against one model and verify simultaneous inference up to the configured capacity.
+- [ ] Exceed the configured capacity and verify additional requests wait without being lost.
+- [ ] Queue a different model while same-model requests are active and verify it waits until safe switching is possible.
+- [ ] Verify VRAM/model state never shows two models awake simultaneously.
+- [ ] Verify throughput, memory use, and stability with the target llama.cpp worker build.
+
 ## Implementation and documentation discipline
 
-- Implement and validate these as three distinct changes, in the priority order above.
+- Implement and validate these as five distinct changes, in the priority order above.
 - Inspect existing architecture and tests before editing. Do not make superficial UI-only changes to queue submission.
 - Add regression tests for the underlying behaviour, not only static source-text assertions.
 - Keep CLI/API lifecycle and WebUI feedback consistent.
 - The user performs local compilation, test execution and visual acceptance; report clearly which checks have and have not been run.
-- Once all three items are complete, reconcile the permanent project documentation and delete this temporary file.
+- Once all five items are complete, reconcile the permanent project documentation and delete this temporary file.
