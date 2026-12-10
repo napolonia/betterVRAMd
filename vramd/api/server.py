@@ -1288,7 +1288,16 @@ class BetterVRAMdAPI:
                     })
 
                 def emit_event(channel: str, token: str) -> None:
-                    if channel not in {"thinking", "content"} or not isinstance(token, str) or not token or state["disconnected"]:
+                    if state["disconnected"]:
+                        return
+                    if channel == "request_started":
+                        write_data({
+                            "object": "bettervramd.request",
+                            "type": "started",
+                            "request_id": token,
+                        })
+                        return
+                    if channel not in {"thinking", "content"} or not isinstance(token, str) or not token:
                         return
                     delta = {"reasoning_content" if channel == "thinking" else "content": token}
                     write_data({
