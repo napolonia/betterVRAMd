@@ -4,6 +4,14 @@ from vramd.core.config import VRAMdConfig
 from vramd.core.scheduler import InferenceScheduler, RequestStatus
 
 
+def test_scheduler_model_selection_policy_defaults_to_drain_active_and_accepts_fair():
+    assert VRAMdConfig().scheduler_model_selection_policy == "drain_active"
+    assert (
+        VRAMdConfig(scheduler_model_selection_policy="fair").scheduler_model_selection_policy
+        == "fair"
+    )
+
+
 def test_scheduler_claims_same_model_up_to_parallel_capacity_and_holds_other_models():
     scheduler = InferenceScheduler(
         VRAMdConfig(worker_max_parallel_requests=2)
