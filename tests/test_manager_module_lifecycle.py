@@ -44,6 +44,7 @@ def manager():
     instance.model_registry.models = {"example": object()}
     instance.scheduler = Mock()
     instance.scheduler.is_cancel_requested.return_value = False
+    instance.scheduler.has_queued_for_model.return_value = False
     instance.get_resource_budget = Mock(return_value=object())
     instance.scheduler.next_request.return_value = InferenceRequest(
         request_id=7,
@@ -110,6 +111,30 @@ def test_unregister_model_delegates_to_lifecycle(manager):
 
     manager.lifecycle.unregister_model.assert_called_once_with("example")
 
+
+
+
+
+def test_last_request_keeps_model_awake_when_drain_policy_has_queued_work(manager):
+    manager.scheduler.next_request.return_value = InferenceRequest(
+        request_id=131,
+        model_name="example",
+        prompt="first capacity wave",
+    )
+    manager.scheduler.has_queued_for_model.return_value = True
+    manager.lifecycle.backend.generate.return_value = InferenceResult(
+        text="completed"
+    )
+
+    completed = manager.execute_next()
+
+    assert completed.status == RequestStatus.COMPLETED
+    manager.scheduler.has_queued_for_model.assert_called_once_with("example")
+    manager.lifecycle.sleep_model.assert_not_called()
+    with manager._inference_condition:
+        assert manager._active_inference_count == 0
+        assert manager._active_inference_model == "example"
+        assert manager._inference_transition is False
 
 
 def test_parallel_requests_share_preparation_and_defer_sleep_until_last_finishes(manager):
