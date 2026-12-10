@@ -5,7 +5,9 @@
   let chatHistory = [];
   let modelCapabilitiesByName = new Map();
   let thinkingPreferences = {};
-  let activeChatAbortController = null;
+  const activeChatRequests = new Map();
+  let activeChatRequestSequence = 0;
+  let chatSubmissionInProgress = false;
   let pendingImages = [];
   let pendingLibraryDocs = [];
   let chatLibraryRows = [];
@@ -27,6 +29,99 @@
   let imageReadInProgress = false;
   let libraryReadInProgress = false;
   let chatRequestInProgress = false;
+
+  function updateChatRequestActivity() {
+    chatRequestInProgress = activeChatRequests.size > 0;
+    const activeForConversation = activeConversationId
+      ? [...activeChatRequests.values()].filter((request) =>
+        request.conversationId === activeConversationId
+      )
+      : [];
+    const area = byId("chat-messages");
+    if (area) {
+      if (activeForConversation.length) area.setAttribute("aria-busy", "true");
+      else area.removeAttribute("aria-busy");
+    }
+  }
+
+  function setChatComposerLocked(locked) {
+    const ids = [
+      "chat-input", "chat-model", "chat-max-tokens", "chat-temperature",
+      "chat-top-p", "chat-priority", "chat-thinking", "send-button",
+      "chat-image-input", "chat-file-input", "chat-library-select", "chat-library-add",
+    ];
+    for (const id of ids) {
+      const control = byId(id);
+      if (control) {
+        control.disabled = Boolean(locked)
+          || (id === "chat-model" && modelStateChangeInProgress);
+      }
+    }
+    byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
+      button.disabled = Boolean(locked);
+    });
+    if (!locked) setComposerEditMode(Boolean(editingConversationMessage));
+  }
+
+  function updateChatRequestStatus(request, status, message = null) {
+    request.status = status;
+    if (request.statusNode) {
+      request.statusNode.textContent = message || ({
+        submitting: "Submitting…",
+        queued: "Queued",
+        running: "Generating",
+        cancelling: "Cancelling…",
+      }[status] || "");
+      request.statusNode.hidden = !request.statusNode.textContent;
+    }
+    if (request.cancelButton) {
+      request.cancelButton.hidden = !["submitting", "queued", "running", "cancelling"].includes(status);
+      request.cancelButton.disabled = status === "cancelling";
+      request.cancelButton.textContent = status === "cancelling" ? "Cancelling…" : "Cancel";
+    }
+  }
+
+  function cancelChatRequest(request) {
+    if (!request || request.controller.signal.aborted) return;
+    updateChatRequestStatus(request, "cancelling");
+    request.controller.abort();
+  }
+
+  function attachActiveChatRequests(conversationId) {
+    if (!conversationId) return;
+    const area = byId("chat-messages");
+    const userNodes = [...area.querySelectorAll(".chat-message.user[data-client-message-id]")];
+    for (const request of activeChatRequests.values()) {
+      if (request.conversationId !== conversationId || !request.assistantNodes?.node) continue;
+      const userNode = userNodes.find((node) =>
+        node.dataset.clientMessageId === request.clientMessageId
+      );
+      if (!userNode) continue;
+      userNode.after(request.assistantNodes.node);
+    }
+    updateChatRequestActivity();
+  }
+
+  function setChatRequestComposerReady(request) {
+    if (request.admitted) return;
+    request.admitted = true;
+    updateChatRequestStatus(request, "queued");
+    chatSubmissionInProgress = false;
+    byId("chat-input").value = "";
+    byId("chat-input").readOnly = false;
+    pendingImages = [];
+    pendingLibraryDocs = [];
+    byId("chat-image-input").value = "";
+    byId("chat-file-input").value = "";
+    renderPendingImages();
+    chatDraftRestoreEpoch += 1;
+    void clearStoredChatDraft();
+    resizeChatInput();
+    setChatComposerLocked(false);
+    byId("chat-status").hidden = true;
+    byId("chat-status").textContent = "";
+  }
+
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let topbarRefreshInProgress = false;
