@@ -2989,7 +2989,6 @@
     byId("chat-image-input").value = "";
     byId("chat-file-input").value = "";
     renderPendingImages();
-    void restoreChatDraft("new-chat");
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     const modelPicker = byId("chat-model");
@@ -5508,6 +5507,7 @@
     byId("chat-image-input").value = "";
     byId("chat-file-input").value = "";
     renderPendingImages();
+    void restoreChatDraft("new-chat");
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     byId("chat-messages").replaceChildren();
