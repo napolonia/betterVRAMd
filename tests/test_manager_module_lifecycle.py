@@ -535,6 +535,10 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
 
     first = manager.execute_next()
     assert first is failed
+    manager.lifecycle.abort_model.assert_called_once_with(
+        "example",
+        "generation failed",
+    )
     manager.lifecycle.sleep_model.assert_not_called()
 
     second = manager.execute_next()
