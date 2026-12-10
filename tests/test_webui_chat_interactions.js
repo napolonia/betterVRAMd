@@ -26,7 +26,7 @@ test("saved messages restore generation metrics and separately labelled IDs", ()
   assert.match(app, /\/\^\\d\+\$\/.test\(requestId\)/);
   assert.match(app, /requestId: saved\.request_id \?\? null/);
   assert.match(app, /updateMessageIdentity\(\s*assistantNode, "assistant", savedAssistant\.id, savedAssistant\.request_id \?\? null\s*\)/);
-  assert.match(app, /refreshLastTurnMessageActions\([\s\S]*?request\?\.clientMessageId \?\? null/);
+  assert.match(app, /refreshLastTurnMessageActions\([\s\S]*?request\.clientMessageId/);
   assert.match(css, /\.chat-message-identity \{[^}]*overflow-wrap: anywhere;/);
 });
 
