@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, and general WebUI/resource checks have been accepted by the user. The targeted Sidebar Current/Recent correction is now implemented and committed; local automated validation and browser acceptance are pending. The remaining technical work after sidebar acceptance is the deterministic audit/tests for active-model queue draining. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, and general WebUI/resource checks have been accepted by the user. Sidebar Current/Recent behavior and the browser-tab favicon are implemented; focused local validation and sidebar browser acceptance are pending. The separately requested History side preview remains unimplemented and explicitly tracked below. Active-model queue draining remains the final scheduler/lifecycle audit after the History preview. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -15,7 +15,7 @@ The next work is limited to these four items, in order:
 3. **History side preview:** newly requested feature within the sidebar/History workstream. Keep the History page visible while previewing conversations in an accessible, responsive, read-only side panel. Preview selection must not change the active chat or mutate conversations. Its implementation and acceptance checklist below must be completed before moving on.
 4. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
 
-App-style confirmation dialogs remain deferred until these queue/wake, navigation, and sidebar issues are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
+App-style confirmation dialogs remain deferred until queue/wake, navigation, Current/Recent sidebar behavior, and History side-preview work are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
 
 
 ## 1. Queue-enabled chat submission
@@ -554,7 +554,7 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - Add regression tests for the underlying behaviour, not only static source-text assertions.
 - Keep CLI/API lifecycle and WebUI feedback consistent.
 - The user performs local compilation, test execution and visual acceptance; report clearly which checks have and have not been run.
-- Once all five items are complete, reconcile the permanent project documentation and delete this temporary file.
+- Once all non-deferred implementation items are complete and accepted, including the History side preview, reconcile the permanent project documentation and delete this temporary file.
 
 ### Latest Retry and queue-panel acceptance (2026-12-10)
 
