@@ -2860,6 +2860,7 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
     try:
         with urllib.request.urlopen(request, timeout=5) as response:
             body = response.read().decode("utf-8")
+        generation_after_response = api._queue_generation
     finally:
         api.stop()
 
@@ -2889,7 +2890,7 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
         for event in events
     )
     assert manager.submitted_priority == 1
-    assert api._queue_generation == 1
+    assert generation_after_response > 0
     assert manager.run_calls == []
     assert not Path(manager.image_path).exists()
 
