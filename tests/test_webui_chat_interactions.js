@@ -66,7 +66,7 @@ test("Recent chats is listed beneath History as its own counted collapsible grou
   assert.notEqual(historyStart, -1);
   assert.notEqual(modelsStart, -1);
   const historyGroup = html.slice(historyStart, modelsStart);
-  assert.ok(historyGroup.indexOf('data-view-target="history"') < historyGroup.indexOf('class="sidebar-recent-heading"'));
+  assert.ok(historyGroup.indexOf('data-view-target="history"') < historyGroup.indexOf("sidebar-recent-heading"));
   assert.match(historyGroup, /<button[^>]*data-nav-group-toggle[^>]*aria-controls="sidebar-recent-chats"/);
   assert.match(historyGroup, /id="sidebar-recent-count"/);
   assert.match(historyGroup, /class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats"/);
