@@ -228,7 +228,12 @@ def test_scheduler_preserves_priority_within_each_fair_model_turn():
     assert fourth.request_id == beta_normal.request_id
 
 def test_scheduler_round_robins_three_waiting_models():
-    scheduler = InferenceScheduler(VRAMdConfig(worker_max_parallel_requests=1))
+    scheduler = InferenceScheduler(
+        VRAMdConfig(
+            worker_max_parallel_requests=1,
+            scheduler_model_selection_policy="fair",
+        )
+    )
     requests = {
         model: [
             scheduler.submit(model, f"{model} first"),
