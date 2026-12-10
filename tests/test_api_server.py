@@ -148,8 +148,15 @@ class FakeManager:
         self.cancelled = request_id
         return getattr(self, "cancel_outcome", None)
 
-    def retry_request(self, request_id):
+    def retry_request(self, request_id, on_submitted=None):
         self.retried = request_id
+        request = SimpleNamespace(
+            request_id=88,
+            model_name="demo",
+            status="queued",
+        )
+        if callable(on_submitted):
+            on_submitted(request)
         return {"request_id": 88, "model_name": "demo", "status": "queued"}
 
     def execute_next(self, *, on_token=None, on_event=None, on_request_started=None, prepare_request=None):
@@ -1332,6 +1339,41 @@ def test_request_retry_route_requeues_existing_request(api_server):
     assert payload["data"]["request_id"] == 88
     assert manager.retried == 42
     assert api._queue_generation == 1
+
+
+def test_request_retry_relinks_existing_conversation_turn_and_context(api_server, tmp_path):
+    manager, api, base = api_server
+    database = ConversationDatabase(tmp_path / "retry-conversations.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Retry conversation")
+    user_message = database.append_message(
+        conversation["id"],
+        "user",
+        "Original prompt",
+        client_message_id="client-original",
+        generation_options={"model": "demo", "max_tokens": 123},
+    )
+    database.link_message_to_request(conversation["id"], user_message["id"], 42)
+    api._queued_conversation_contexts[42] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": "client-original",
+        "client_message_ids": ["client-original"],
+    }
+
+    status, payload = request_json(
+        base + "/v1/requests/42/retry",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 200
+    assert payload["data"]["request_id"] == 88
+    retried_user_message = database.get_message_by_request(88)
+    assert retried_user_message["id"] == user_message["id"]
+    assert retried_user_message["client_message_id"] == "client-original"
+    assert database.get_message_by_request(42) is None
+    assert api._queued_conversation_contexts[88] == api._queued_conversation_contexts[42]
+    assert len(database.get_conversation(conversation["id"])["messages"]) == 1
 
 
 @pytest.mark.parametrize("request_path", [
