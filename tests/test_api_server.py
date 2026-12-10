@@ -1518,7 +1518,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "top_p: topP" in script
         assert 'id="chat-priority-wrap"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert 'byId("chat-priority-wrap").hidden = true' in script
-        assert 'id="chat-cancel"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
+        assert 'id="chat-cancel"' not in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert "resource-budget" in script
         assert "window.mergeRequestHistory(requestRows, requests.data || [])" in script
         assert 'actionButton("Inspect", "inspect", name)' in script
