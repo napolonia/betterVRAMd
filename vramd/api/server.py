@@ -3452,7 +3452,8 @@ class BetterVRAMdAPI:
 
     def _run_queue_worker(self) -> None:
         """Execute queued requests and relay per-request streaming events."""
-        seen_generation = -1
+        with self._queue_condition:
+            seen_generation = self._queue_generation
         while not self._worker_stop.is_set():
             with self._queue_condition:
                 self._queue_condition.wait_for(
