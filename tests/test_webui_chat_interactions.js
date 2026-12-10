@@ -97,8 +97,8 @@ test("Current and Recent conversation rows share pin, delete, and selected-row a
   assert.match(renderer, /pin\.dataset\.pinConversation = conversation\.id/);
   assert.match(renderer, /remove\.dataset\.deleteSidebarConversation = conversation\.id/);
   assert.match(renderer, /open\.classList\.toggle\("is-active", conversation\.id === activeConversationId\)/);
-  assert.match(css, /\.sidebar-recent-item\.is-active[\\s\\S]*?background: rgba\\(167,243,107,\\.1\\)/);
-  assert.match(css, /\.sidebar-recent-item\.is-active::before[\\s\\S]*?background: var\\(--accent\\)/);
+  assert.match(css, /\.sidebar-recent-item\.is-active[\s\S]*?background: rgba\\(167,243,107,\\.1\\)/);
+  assert.match(css, /\.sidebar-recent-item\.is-active::before[\s\S]*?background: var\\(--accent\\)/);
 });
 
 
