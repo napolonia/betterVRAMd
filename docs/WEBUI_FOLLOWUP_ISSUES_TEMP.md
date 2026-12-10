@@ -517,8 +517,8 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 
 ## 6. App-style confirmation dialogs
 
-**Priority:** Deferred UX enhancement, after Retry, sidebar behaviour, and active-model queue-draining are complete and accepted  
-**Status:** Recorded for future investigation; not implemented.
+**Priority:** Active implementation  
+**Status:** Reusable dialog implemented on `vmm-sleep-wake`; automated validation and browser acceptance are pending.
 
 ### User request
 
@@ -536,19 +536,19 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 ### Investigation notes
 
-- First inventory all uses of native `window.confirm` (and any equivalent native verification prompts) in the WebUI.
-- Inspect the existing Settings popup implementation and reuse its established modal/backdrop conventions where practical, without coupling confirmation state to Settings itself.
-- Design a reusable asynchronous confirmation API so existing action handlers can await the user's decision and preserve their current control flow.
-- Check modal stacking and interactions with existing popups, loading states, and in-flight inference. A confirmation should not accidentally submit, cancel, or alter an inference request.
-- Add focused automated tests for confirm, cancel, keyboard dismissal, and action-handler behavior, then ask the user to validate the visual treatment in the browser.
+- Inventory completed: 11 native confirmation sites were found across Library deletion, plugin descriptor removal, conversation branching/deletion, worker recovery, model unload/switch/unregister, and application shutdown.
+- The reusable asynchronous API lives in `confirmation-dialog.js`, separate from Settings; callers await the result and retain their existing early-return safety checks.
+- The dialog reuses the centered Settings overlay conventions, uses action-specific button labels, focuses Cancel initially, traps Tab navigation, supports Escape/backdrop cancellation, and restores focus to the invoking control.
+- The confirmation overlay is layered above existing application popups and does not touch chat request or scheduler state. Browser acceptance should specifically check coexistence with open drawers and Settings.
+- Focused Node tests cover confirmation, cancellation, keyboard dismissal, focus behavior, and the complete 11-site native-prompt audit.
 
 ### Acceptance checklist
 
-- [ ] All browser-native confirmation prompts in the WebUI have been inventoried.
-- [ ] A reusable centered app-style confirmation dialog is implemented, matching the Settings popup design.
-- [ ] Existing confirmation actions retain their original safety semantics and only proceed after explicit confirmation.
-- [ ] Keyboard, focus, accessibility, responsive layout, and reduced-motion behavior are covered.
-- [ ] Automated tests cover confirmation and cancellation paths.
+- [x] Inventory all 11 browser-native confirmation prompts in the WebUI.
+- [x] Implement a reusable centered app-style confirmation dialog, matching the Settings popup design.
+- [x] Replace all 11 native prompts while preserving action-specific confirm/cancel semantics.
+- [x] Add keyboard dismissal, focus containment/restoration, accessible dialog labels, responsive styling, and reduced-motion handling.
+- [ ] User-run automated tests cover confirmation and cancellation paths.
 - [ ] User confirms the dialogs look and behave correctly in the browser.
 
 ---
