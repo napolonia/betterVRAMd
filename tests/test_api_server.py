@@ -953,6 +953,7 @@ def test_request_submission_uses_manager_scheduler(api_server):
     assert payload["data"]["model_name"] == "demo"
     assert payload["data"]["prompt"] == "queued prompt"
     assert payload["data"]["priority"] == 0
+    assert api._queue_generation == 1
 
 
 def test_request_submission_accepts_integer_priority(api_server):
@@ -1323,7 +1324,7 @@ def test_request_retry_route_requeues_existing_request(api_server):
     assert status == 200
     assert payload["data"]["request_id"] == 88
     assert manager.retried == 42
-    assert api._queue_wakeup.is_set()
+    assert api._queue_generation == 1
 
 
 @pytest.mark.parametrize("request_path", [
@@ -2864,6 +2865,7 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
         for event in events
     )
     assert manager.submitted_priority == 1
+    assert api._queue_generation == 1
     assert manager.run_calls == []
     assert not Path(manager.image_path).exists()
 
