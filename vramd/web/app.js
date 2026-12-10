@@ -3218,8 +3218,8 @@
     } else {
       delete node.dataset.messageId;
     }
-    if (role === "assistant" && typeof requestId === "string" && requestId) {
-      parts.push("Request ID: " + requestId);
+    if (role === "assistant" && typeof requestId === "string" && /^\d+$/.test(requestId)) {
+      parts.push("Scheduler Request ID: " + requestId);
       node.dataset.requestId = requestId;
     } else {
       delete node.dataset.requestId;
