@@ -12,6 +12,9 @@ const {
   chatDraftScopeKey,
   chatDraftStorageKey,
   createChatDraftStore,
+  canDetachChatSubmission,
+  chatRequestOwnsComposer,
+  chatDraftMatchesSubmission,
 } = require("../vramd/web/chat-context.js");
 
 test("context trimming never keeps half of a completed exchange", () => {
@@ -324,6 +327,59 @@ test("cancelling one chat request leaves other request streams untouched", () =>
   assert.equal(second.controller.signal.aborted, true);
 });
 
+
+
+test("a submitted chat can detach from the shared composer while admission is pending", () => {
+  assert.equal(canDetachChatSubmission(false, null), true);
+  assert.equal(canDetachChatSubmission(true, null), false);
+  assert.equal(canDetachChatSubmission(true, {
+    conversationId: null,
+    admitted: false,
+  }), false);
+  assert.equal(canDetachChatSubmission(true, {
+    conversationId: "conversation-a",
+    admitted: false,
+  }), true);
+  assert.equal(canDetachChatSubmission(true, {
+    conversationId: "conversation-a",
+    admitted: true,
+  }), false);
+});
+
+test("a request only clears the composer that still belongs to its conversation and revision", () => {
+  const request = {
+    conversationId: "conversation-a",
+    composerRevisionAtSubmit: 7,
+  };
+  assert.equal(chatRequestOwnsComposer("conversation-a", 7, request), true);
+  assert.equal(chatRequestOwnsComposer("conversation-b", 7, request), false);
+  assert.equal(chatRequestOwnsComposer("conversation-a", 8, request), false);
+});
+
+test("admission clears only the submitted draft and preserves a newer draft", () => {
+  const submitted = {
+    text: "Prompt being queued",
+    images: [{
+      name: "photo.png",
+      size: 12,
+      mimeType: "image/png",
+      libraryId: null,
+      dataUrl: "data:image/png;base64,AAAA",
+    }],
+  };
+  assert.equal(chatDraftMatchesSubmission({
+    ...submitted,
+    savedAt: 123,
+  }, submitted), true);
+  assert.equal(chatDraftMatchesSubmission({
+    text: "A newer draft",
+    images: submitted.images,
+  }, submitted), false);
+  assert.equal(chatDraftMatchesSubmission({
+    text: submitted.text,
+    images: [],
+  }, submitted), false);
+});
 
 function createMemoryDraftStore() {
   const drafts = new Map();
