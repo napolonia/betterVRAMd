@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 6
+    SCHEMA_VERSION = 7
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -193,6 +193,10 @@ class ConversationDatabase:
                         WHERE role = 'user' AND request_id IS NOT NULL
                         """
                     )
+                if version < 7:
+                    connection.execute(
+                        "ALTER TABLE messages ADD COLUMN generation_metadata_json TEXT"
+                    )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
@@ -297,6 +301,55 @@ class ConversationDatabase:
         return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
     @staticmethod
+    def _serialize_generation_metadata(metadata: dict[str, Any] | None) -> str | None:
+        """Validate and serialize versioned metrics for a completed assistant response."""
+        if metadata is None:
+            return None
+        if not isinstance(metadata, dict):
+            raise TypeError("Generation metadata must be an object.")
+        if set(metadata) != {
+            "version", "elapsed_seconds", "completion_tokens", "tokens_per_second"
+        }:
+            raise ValueError("Generation metadata contains unsupported or missing fields.")
+        if metadata.get("version") != 1 or isinstance(metadata.get("version"), bool):
+            raise ValueError("Generation metadata version must be 1.")
+        normalized: dict[str, Any] = {"version": 1}
+        elapsed = metadata.get("elapsed_seconds")
+        if elapsed is not None:
+            if (
+                isinstance(elapsed, bool)
+                or not isinstance(elapsed, (int, float))
+                or not math.isfinite(float(elapsed))
+                or float(elapsed) < 0
+            ):
+                raise ValueError("Generation metadata elapsed_seconds must be finite and non-negative.")
+            normalized["elapsed_seconds"] = float(elapsed)
+        else:
+            normalized["elapsed_seconds"] = None
+        tokens = metadata.get("completion_tokens")
+        if tokens is not None:
+            if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
+                raise ValueError("Generation metadata completion_tokens must be a non-negative integer.")
+        normalized["completion_tokens"] = tokens
+        rate = metadata.get("tokens_per_second")
+        if rate is not None:
+            if (
+                isinstance(rate, bool)
+                or not isinstance(rate, (int, float))
+                or not math.isfinite(float(rate))
+                or float(rate) < 0
+            ):
+                raise ValueError("Generation metadata tokens_per_second must be finite and non-negative.")
+            normalized["tokens_per_second"] = float(rate)
+        else:
+            normalized["tokens_per_second"] = None
+        if all(normalized[field] is None for field in (
+            "elapsed_seconds", "completion_tokens", "tokens_per_second"
+        )):
+            raise ValueError("Generation metadata must contain at least one metric.")
+        return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    @staticmethod
     def _attachment_references(content: Any, attachment_id: str) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
 
@@ -368,6 +421,11 @@ class ConversationDatabase:
             "generation_options": (
                 json.loads(row["generation_options_json"])
                 if "generation_options_json" in row.keys() and row["generation_options_json"] is not None
+                else None
+            ),
+            "generation_metadata": (
+                json.loads(row["generation_metadata_json"])
+                if "generation_metadata_json" in row.keys() and row["generation_metadata_json"] is not None
                 else None
             ),
         }
@@ -510,14 +568,22 @@ class ConversationDatabase:
         request_id: str | int | None = None,
         client_message_id: str | None = None,
         generation_options: dict[str, Any] | None = None,
+        generation_metadata: dict[str, Any] | None = None,
         insert_after_request_id: str | int | None = None,
     ) -> dict[str, Any]:
         if not isinstance(role, str) or role not in self.MESSAGE_ROLES:
             raise ValueError("Unsupported conversation message role.")
         content_json = self._serialize_content(content)
         generation_options_json = self._serialize_generation_options(generation_options)
+        generation_metadata_json = self._serialize_generation_metadata(generation_metadata)
         if generation_options_json is not None and role != "user":
             raise ValueError("Generation options may be stored only on user messages.")
+        if generation_metadata_json is not None and role != "assistant":
+            raise ValueError("Generation metadata may be stored only on assistant messages.")
+        if generation_metadata_json is not None:
+            parsed_content = json.loads(content_json)
+            if isinstance(parsed_content, dict) and parsed_content.get("status") is not None:
+                raise ValueError("Generation metadata may be stored only for completed assistant responses.")
         if request_id is not None:
             request_id = str(request_id)
             if not request_id:
@@ -579,6 +645,24 @@ class ConversationDatabase:
                         raise ValueError(
                             "Client message ID was already used for different content."
                         )
+                    existing_metadata = existing["generation_metadata_json"]
+                    if (
+                        existing_metadata is not None
+                        and generation_metadata_json is not None
+                        and existing_metadata != generation_metadata_json
+                    ):
+                        connection.rollback()
+                        raise ValueError(
+                            "Client message ID was already used with different generation metadata."
+                        )
+                    if existing_metadata is None and generation_metadata_json is not None:
+                        connection.execute(
+                            "UPDATE messages SET generation_metadata_json = ? WHERE id = ?",
+                            (generation_metadata_json, existing["id"]),
+                        )
+                        existing = connection.execute(
+                            "SELECT * FROM messages WHERE id = ?", (existing["id"],)
+                        ).fetchone()
                     connection.commit()
                     return self._message(existing)
 
@@ -659,8 +743,9 @@ class ConversationDatabase:
                 """
                 INSERT INTO messages(
                     id, conversation_id, position, role, content_json,
-                    created_at, request_id, client_message_id, generation_options_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, request_id, client_message_id, generation_options_json,
+                    generation_metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message_id,
@@ -672,6 +757,7 @@ class ConversationDatabase:
                     request_id,
                     client_message_id,
                     generation_options_json,
+                    generation_metadata_json,
                 ),
             )
             connection.execute(
@@ -692,6 +778,7 @@ class ConversationDatabase:
         *,
         request_id: str | int,
         client_message_id: str | None = None,
+        generation_metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Insert a request outcome directly after its originating user turn."""
         return self.append_message(
@@ -700,6 +787,7 @@ class ConversationDatabase:
             content,
             request_id=request_id,
             client_message_id=client_message_id or f"assistant-request-{request_id}",
+            generation_metadata=generation_metadata,
             insert_after_request_id=request_id,
         )
 
@@ -1076,8 +1164,8 @@ class ConversationDatabase:
                     INSERT INTO messages(
                         id, conversation_id, position, role, content_json,
                         created_at, request_id, client_message_id,
-                        generation_options_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                        generation_options_json, generation_metadata_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         uuid.uuid4().hex,
@@ -1086,11 +1174,14 @@ class ConversationDatabase:
                         message["role"],
                         content_json,
                         now,
+                        message.get("request_id") if message["role"] == "assistant" else None,
                         f"branch-{branch_id}" if is_target else None,
                         target_options_json if is_target else (
                             self._serialize_generation_options(message.get("generation_options"))
                             if message["role"] == "user" else None
                         ),
+                        self._serialize_generation_metadata(message.get("generation_metadata"))
+                        if message["role"] == "assistant" else None,
                     ),
                 )
             connection.execute(
