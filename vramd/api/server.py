@@ -2831,13 +2831,22 @@ class BetterVRAMdAPI:
                     conversation_id = unquote(path[len("/v1/conversations/"):])
                     if not conversation_id or "/" in conversation_id:
                         raise ApiRequestError(400, "Invalid conversation ID.")
-                    title = payload.get("title")
-                    if not isinstance(title, str):
-                        raise ApiRequestError(400, "'title' must be a string.")
+                    if not payload or set(payload) - {"title", "pinned"}:
+                        raise ApiRequestError(400, "Conversation updates accept only 'title' and/or 'pinned'.")
+                    database = owner.manager.conversation_database
                     try:
-                        return {"data": owner.manager.conversation_database.update_title(
-                            conversation_id, title
-                        )}
+                        if "title" in payload:
+                            title = payload["title"]
+                            if not isinstance(title, str):
+                                raise ApiRequestError(400, "'title' must be a string.")
+                            updated = database.update_title(conversation_id, title)
+                        else:
+                            updated = database.get_conversation(conversation_id)
+                        if "pinned" in payload:
+                            updated = database.set_pinned(conversation_id, payload["pinned"])
+                        return {"data": updated}
+                    except ApiRequestError:
+                        raise
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     except (ValueError, TypeError) as exc:
