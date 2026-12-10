@@ -48,7 +48,9 @@ class ConversationManager:
             reasoning_text="",
             prompt_tokens=3,
             completion_tokens=2,
+            total_duration_seconds=1.25,
             finish_reason="stop",
+            generation_tokens_per_second=2.5,
         )
 
     def submit_request(self, **kwargs):
@@ -892,7 +894,15 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
     request = SimpleNamespace(
         request_id=101,
         status="completed",
-        result=SimpleNamespace(text="Hello!", reasoning_text="Because it is a greeting."),
+        result=InferenceResult(
+            text="Hello!",
+            reasoning_text="Because it is a greeting.",
+            completion_tokens=7,
+            total_duration_seconds=2.0,
+            generation_tokens_per_second=3.5,
+        ),
+        started_at=10.0,
+        finished_at=12.0,
         error=None,
     )
 
@@ -904,6 +914,12 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
         "reasoning_content": "Because it is a greeting.",
     }
     assert persisted["messages"][1]["request_id"] == "101"
+    assert persisted["messages"][1]["generation_metadata"] == {
+        "version": 1,
+        "elapsed_seconds": 2.0,
+        "completion_tokens": 7,
+        "tokens_per_second": 3.5,
+    }
 
     status, response = call(
         base, f"/v1/conversations/{conversation_id}/turns",
@@ -1179,6 +1195,7 @@ def test_queue_worker_persists_failed_and_cancelled_turns(conversation_api, stat
     assert outcome["error"] == error
     assert outcome["partial_text"] == "Partial answer"
     assert outcome["reasoning_content"] == "Partial reasoning"
+    assert persisted["messages"][1]["generation_metadata"] is None
 
 
 def test_queue_worker_persists_empty_completed_chat_as_incomplete(conversation_api):
@@ -1208,6 +1225,7 @@ def test_queue_worker_persists_empty_completed_chat_as_incomplete(conversation_a
     assert outcome["status"] == "incomplete"
     assert outcome["error"] == "Generation ended before a final answer was produced."
     assert outcome["partial_text"] == ""
+    assert saved["messages"][-1]["generation_metadata"] is None
 
 
 def test_api_restart_marks_orphaned_conversation_turn_interrupted(conversation_api):
@@ -1532,6 +1550,13 @@ def test_streamed_conversation_turn_persists_user_request_and_assistant_outcome(
     }
     assert saved[1]["content"] == "persisted answer"
     assert saved[1]["request_id"] == "200"
+    assert saved[1]["generation_metadata"] == {
+        "version": 1,
+        "elapsed_seconds": 1.25,
+        "completion_tokens": 2,
+        "tokens_per_second": 2.5,
+    }
+    assert '"elapsed_seconds": 1.25' in body
 
 
 def test_streamed_conversation_turn_rejects_replayed_client_message_id(conversation_api):
