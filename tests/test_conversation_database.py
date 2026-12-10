@@ -218,6 +218,37 @@ def test_assistant_outcomes_remain_distinct_across_scheduler_restarts(
     ]
 
 
+def test_retry_assistant_outcome_is_appended_after_previous_attempt(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Retry ordering")
+    user = database.append_message(
+        conversation["id"],
+        "user",
+        "Original prompt",
+        client_message_id="retry-turn",
+    )
+    database.link_message_to_request(conversation["id"], user["id"], 41)
+    database.append_assistant_response(
+        conversation["id"],
+        {"status": "failed", "error": "temporary failure", "partial_text": ""},
+        request_id=41,
+    )
+
+    database.link_message_to_request(conversation["id"], user["id"], 42)
+    database.append_assistant_response(
+        conversation["id"],
+        "Recovered answer",
+        request_id=42,
+    )
+
+    messages = database.get_conversation(conversation["id"])["messages"]
+    assert [message["role"] for message in messages] == [
+        "user", "assistant", "assistant",
+    ]
+    assert messages[1]["content"]["status"] == "failed"
+    assert messages[2]["content"] == "Recovered answer"
+
+
 def test_conversation_list_is_updated_and_paginated(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     first = database.create_conversation("First")
