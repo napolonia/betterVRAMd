@@ -343,13 +343,18 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 
 ### Additional live browser finding: Retry action
 
-**Status:** Broken in the current browser build; investigation required.
+**Status:** Implementation committed; local automated validation and browser acceptance are pending.
 
 - The user selected Retry in the queue panel, received an error, and the original prompt was not resubmitted.
-- It is not yet established whether Retry is a supported end-to-end feature or a UI placeholder.
-- Trace the queue-panel button handler, retry API route, persisted failed-turn data, reconstruction of the original request, and scheduler admission.
-- Retry should preserve the original conversation, model, generation settings, and prompt content; it must not duplicate the user message or collide with the original request/message idempotency identifiers.
-- Capture the exact error from the browser/API logs before changing behavior. Add API and WebUI regression coverage for successful retry, retry rejection, and repeated retry attempts.
+- The queue panel already called the retry API; this was not a placeholder. The missing integration was on the backend.
+- The retry API previously re-enqueued a scheduler request without restoring the durable conversation association. The new request therefore could not be matched to the original user turn for queued-context reconstruction and assistant-outcome persistence.
+- VRAMDManager.retry_request() now accepts the same pre-claim persistence hook as normal submission. The API uses it to relink the existing user message to the fresh scheduler request ID before a worker can claim the retry. If persistence fails, scheduler admission is cancelled.
+- The original selected conversation context is now retained in a bounded request-context cache after execution and copied to the retry. Queued retries rebuild their selected context from the database at execution time, including durable attachment resolution, rather than relying on stale temporary image paths.
+- The /v1/conversations/{id}/turns submission path now records the selected message IDs too, so its requests can also be retried with their original context.
+- A retried turn reuses the original user message rather than appending a duplicate. Assistant outcomes from repeated attempts are kept in chronological order immediately after that user turn and before the next user prompt.
+- Generation settings, model, prompt/messages, priority, stop sequences, timeout, thinking mode, reasoning budget, and force flag continue to be copied from the original scheduler request.
+- Regression tests were added for pre-claim retry persistence, rollback when the persistence hook fails, conversation relinking/context transfer, and chronological storage of multiple assistant outcomes. The user must run these locally; no test result is claimed yet.
+- The exact browser error has not yet been captured. After local tests pass, reproduce Retry in the browser and inspect the API response/log if any error remains.
 
 **Acceptance checklist**
 
