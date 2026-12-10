@@ -96,7 +96,15 @@ Backend work completed in this branch:
 - [ ] Verify the UI remains usable and queue counters settle at zero when all requests finish.
 - [ ] Refresh during active requests and verify restoration/reconnection behaves correctly.
 
-**Manual-test blocker:** These checks require working inference/model loading. The user currently cannot load models, so none of the manual browser checks should be marked complete until that issue is resolved and the scenarios are exercised.
+**Manual-test status:** Real-model browser testing is now underway. Two simultaneous same-model inferences were confirmed at configured capacity 2. Queueing beyond that capacity, queueing during model wake-up, and chat switching during wake-up remain blocked/unverified.
+
+### Additional live browser findings (2026-12-10)
+
+- The user confirmed **2 simultaneous inferences at configured capacity 2**. Additional requests could not be submitted, so excess-capacity queueing is not working as expected or is not accessible through the current UI flow.
+- While a model is waking, the user cannot submit/queue another chat message and cannot switch to another conversation. This is a usability and workflow blocker for queueing/concurrency. Trace why the frontend remains locked during wake/preparation and make chat navigation independent of an in-flight wake/admission operation, while preserving per-request isolation and correct conversation routing.
+- The **Current chats** menu currently moves the selected conversation to the top. Remove this active-chat promotion/reordering; selecting a chat should not change the ordering of the list.
+- The latest answers displayed correctly. The earlier duplicated-output symptom was not reproduced generally; the user associates it with having two models loaded. Retain this as a regression scenario rather than declaring the model-count-related symptom conclusively resolved.
+- The user reported checklist item 6 as OK. Item 5 could not be tested reliably because wake-up blocks queueing and chat switching, making cancellation/concurrency timing difficult to control.
 
 ## 2. Per-conversation unsent drafts
 
