@@ -70,7 +70,7 @@ def test_scheduler_specific_request_claim_respects_active_model_and_capacity():
 
 def test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation():
     scheduler = InferenceScheduler(
-        VRAMDConfig(worker_max_parallel_requests=2)
+        VRAMdConfig(worker_max_parallel_requests=2)
     )
     alpha_first = scheduler.submit("alpha", "alpha first")
     alpha_second = scheduler.submit("alpha", "alpha second")
