@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission, per-conversation drafts, pinned chats, and per-chat queue activity indicators are implemented. Drafts and pinned chats have passed manual browser acceptance. Queue submission and activity indicators still need real-model browser acceptance because scheduler-backed inference has not yet been validated in the browser. The built-in demo chat model bypasses the scheduler and cannot validate queue activity. The complete betterVRAMd automated test suite now passes: **924 passed**. Same-model parallel inference remains planned and is not yet implemented.
+**Status:** Queue-enabled chat submission, per-conversation drafts, pinned chats, and per-chat queue activity indicators are implemented. Drafts and pinned chats have passed manual browser acceptance. Queue submission and activity indicators still need real-model browser acceptance because scheduler-backed inference has not yet been validated in the browser. The built-in demo chat model bypasses the scheduler and cannot validate queue activity. The complete betterVRAMd automated test suite passes: **924 passed**. Same-model parallel inference is implemented and committed across betterVRAMd and the custom llama.cpp fork. The custom fork was built successfully at `ce06d7441`, and the targeted VMM regression tests passed **3/3**. Real-model simultaneous WebUI inference and broader runtime stress acceptance remain pending.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -282,7 +282,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 ## 5. Use configured parallel capacity for same-model inference
 
 **Priority:** After per-chat activity indicators  
-**Status:** <badge>Implementation committed</badge> The coordinated implementation is committed across betterVRAMd and the custom llama.cpp fork. The complete betterVRAMd Python suite passes **924/924** tests. The latest custom llama.cpp concurrency changes still need a rebuild and their IPC/VMM tests rerun; simultaneous real-model WebUI inference remains to be validated.
+**Status:** <badge>Implementation committed</badge> The coordinated implementation is committed across betterVRAMd and the custom llama.cpp fork. The complete betterVRAMd Python suite passes **924/924** tests. The custom llama.cpp fork at `ce06d7441` was successfully built, and the targeted VMM regression tests passed **3/3**. Simultaneous real-model WebUI inference and broader runtime stress acceptance remain to be validated.
 
 ### Original constraints confirmed
 
@@ -312,8 +312,9 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 ### Automated validation
 
 - [x] Focused and full betterVRAMd Python regression suite: `.venv/bin/python -m pytest -q` passed **924/924** tests in 117.51 seconds.
-- [ ] Rebuild the custom llama.cpp fork with the latest private-IPC concurrency changes.
-- [ ] Run the relevant custom llama.cpp IPC and VMM regression tests against that rebuilt fork. Earlier VMM test results from a prior build do not validate the latest concurrency changes.
+- [x] Build the custom llama.cpp fork at `ce06d7441` successfully (`build-cuda`, Release, CUDA architecture 61; `llama-server` built).
+- [x] Run targeted custom llama.cpp VMM regression tests against that build: `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` passed **3/3**.
+- [ ] Run additional private-IPC concurrency/cancellation stress tests under simultaneous streaming load.
 
 ### Remaining technical validation
 
@@ -336,8 +337,9 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 **Automated and runtime acceptance**
 
 - [x] Full betterVRAMd Python regression suite passes: **924/924**.
-- [ ] Latest custom llama.cpp fork builds with the concurrency changes.
-- [ ] Custom llama.cpp IPC/VMM regression tests pass against that build.
+- [x] Custom llama.cpp fork at `ce06d7441` builds successfully; `llama-server` compiled in `build-cuda`.
+- [x] Targeted custom llama.cpp VMM regression tests pass against that build: **3/3**.
+- [ ] Additional private-IPC concurrency/cancellation stress tests pass under simultaneous streaming load.
 - [ ] Resource admission is validated under parallel context/compute memory requirements.
 - [ ] Run multiple chats against one model and verify simultaneous inference up to the configured capacity.
 - [ ] Exceed the configured capacity and verify additional requests wait without being lost.
