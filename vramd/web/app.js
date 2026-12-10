@@ -4377,7 +4377,7 @@
       );
       const selectedAssistantIndex = assistantIndex >= 0
         ? assistantIndex
-        : request?.clientMessageId
+        : clientMessageId
           ? -1
           : saved.map((message) => message.role).lastIndexOf("assistant");
       const savedAssistant = selectedAssistantIndex >= 0
