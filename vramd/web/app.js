@@ -994,29 +994,13 @@
   }
 
   async function streamChatCompletion(payload, signal, onToken, onEvent, onSubmitted) {
-    const hasImages = payload.messages.some((message) =>
-      Array.isArray(message.content)
-      && message.content.some((part) => part?.type === "image_url")
-    );
     const canStream = typeof ReadableStream !== "undefined"
       && typeof AbortController !== "undefined"
       && typeof window.betterVRAMdConsumeSSE === "function";
     if (!canStream) {
-      const result = await api("/v1/chat/completions", {
-        method: "POST",
-        body: JSON.stringify({ ...payload, stream: false }),
-        signal,
-      });
-      const answer = result?.choices?.[0]?.message?.content;
-      if (typeof answer !== "string") {
-        throw new Error("The API returned an invalid chat completion.");
-      }
-      const reasoning = result?.choices?.[0]?.message?.reasoning_content;
-      if (typeof reasoning === "string" && reasoning && typeof onEvent === "function") {
-        onEvent("thinking", reasoning);
-      }
-      if (answer) onToken(answer);
-      return result;
+      throw new Error(
+        "This browser cannot use scheduler-backed streamed chat. Update to a browser with Fetch streaming and AbortController support."
+      );
     }
 
     const headers = {
@@ -5074,6 +5058,7 @@
     const maxTokens = Number(byId("chat-max-tokens").value);
     const temperature = Number(byId("chat-temperature").value);
     const topP = Number(byId("chat-top-p").value);
+    const priority = Number(byId("chat-priority").value);
     if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
       notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
       return;
@@ -5084,6 +5069,10 @@
     }
     if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
       notice("Top-p must be greater than 0 and no greater than 1.");
+      return;
+    }
+    if (![-1, 0, 1].includes(priority)) {
+      notice("Queue priority must be Low, Normal, or High.");
       return;
     }
 
@@ -5274,6 +5263,7 @@
         max_tokens: maxTokens,
         temperature,
         top_p: topP,
+        priority,
       }, controller?.signal, (token) => {
         streamedAnswer += token;
         request.streamedAnswer = streamedAnswer;
