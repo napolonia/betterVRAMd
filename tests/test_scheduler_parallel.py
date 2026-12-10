@@ -1,0 +1,67 @@
+"""Regression tests for same-model parallel scheduler admission."""
+
+from vramd.core.config import VRAMdConfig
+from vramd.core.scheduler import InferenceScheduler, RequestStatus
+
+
+def test_scheduler_claims_same_model_up_to_parallel_capacity_and_holds_other_models():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(worker_max_parallel_requests=2)
+    )
+    first = scheduler.submit("alpha", "first")
+    second = scheduler.submit("alpha", "second")
+    other = scheduler.submit("beta", "other")
+
+    claimed_first = scheduler.next_request(max_running=2)
+    assert claimed_first.request_id == first.request_id
+    assert claimed_first.status == RequestStatus.RUNNING
+
+    claimed_second = scheduler.next_request(
+        active_model="alpha",
+        max_running=2,
+    )
+    assert claimed_second.request_id == second.request_id
+    assert claimed_second.status == RequestStatus.RUNNING
+
+    # Capacity is full, and a request for another model cannot displace
+    # either active request.
+    assert scheduler.next_request(
+        active_model="alpha",
+        max_running=2,
+    ) is None
+    assert scheduler.get_request(other.request_id).status == RequestStatus.QUEUED
+
+    scheduler.complete(claimed_first.request_id)
+    # The remaining active alpha request still pins model selection.
+    assert scheduler.next_request(
+        active_model="alpha",
+        max_running=2,
+    ) is None
+
+    scheduler.complete(claimed_second.request_id)
+    claimed_other = scheduler.next_request(max_running=2)
+    assert claimed_other.request_id == other.request_id
+    assert claimed_other.model_name == "beta"
+
+
+def test_scheduler_specific_request_claim_respects_active_model_and_capacity():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(worker_max_parallel_requests=2)
+    )
+    first = scheduler.submit("alpha", "first")
+    second = scheduler.submit("beta", "second")
+
+    claimed = scheduler.next_request(request_id=first.request_id, max_running=2)
+    assert claimed.request_id == first.request_id
+
+    assert scheduler.next_request(
+        request_id=second.request_id,
+        active_model="alpha",
+        max_running=2,
+    ) is None
+
+    assert scheduler.next_request(
+        request_id=second.request_id,
+        active_model="alpha",
+        max_running=1,
+    ) is None
