@@ -1091,6 +1091,48 @@ def test_streaming_completion_emits_sse_chunks(
     assert chunks[-2]["choices"][0]["finish_reason"] == "stop"
 
 
+def test_demo_model_streams_chat_without_calling_inference_backend(api_server):
+    manager, _, base = api_server
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps({
+            "model": "bettervramd-demo",
+            "messages": [{"role": "user", "content": "Can I test the chat UI?"}],
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers.get_content_type() == "text/event-stream"
+
+    data_lines = [
+        line[6:] for line in body.splitlines() if line.startswith("data: ")
+    ]
+    assert data_lines[-1] == "[DONE]"
+    chunks = [json.loads(line) for line in data_lines[:-1]]
+    content = "".join(
+        chunk["choices"][0]["delta"].get("content", "")
+        for chunk in chunks
+        if chunk.get("choices") and chunk["choices"][0].get("delta")
+    )
+    assert "Demo mode is active" in content
+    assert "Can I test the chat UI?" in content
+    assert all(chunk.get("model") == "bettervramd-demo" for chunk in chunks if "model" in chunk)
+    assert manager.run_calls == []
+
+
+def test_demo_model_is_available_in_chat_picker_but_not_model_management():
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "vramd" / "web" / "app.js").read_text(encoding="utf-8")
+
+    assert 'picker.add(new Option("Demo model (simulated, no loading)", "bettervramd-demo"))' in script
+    assert 'modelCapabilitiesByName.set("bettervramd-demo"' in script
+
+
 def test_streaming_completion_handles_cancellation_without_error_log(api_server, caplog):
     manager, _, base_url = api_server
 
