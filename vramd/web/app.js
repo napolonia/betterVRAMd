@@ -3708,7 +3708,7 @@
       row,
       "button",
       conversation.title || "New chat",
-      inCurrent ? "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" : "sidebar-recent-item"
+      "sidebar-recent-item"
     );
     open.type = "button";
     open.dataset.loadConversation = conversation.id;
