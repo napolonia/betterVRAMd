@@ -382,6 +382,15 @@ class InferenceScheduler:
                 for request in self._requests.values()
             )
 
+    def has_queued_for_other_models(self, model_name: str) -> bool:
+        """Return whether queued work exists for any different model."""
+        with self._lock:
+            return any(
+                request.status == RequestStatus.QUEUED
+                and request.model_name != model_name
+                for request in self._requests.values()
+            )
+
     def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
         """Update the diagnostic phase of a running request."""
         allowed = {"preparing", "generating", "cleaning_up"}
