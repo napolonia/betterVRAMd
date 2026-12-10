@@ -312,6 +312,15 @@ class InferenceScheduler:
             elif active_model is None:
                 self._active_model_batch = None
                 self._active_model_batch_claimed = 0
+            elif self.model_selection_policy == "fair" and any(
+                request.status == RequestStatus.QUEUED
+                and request.model_name != active_model
+                for request in self._requests.values()
+            ):
+                # A fair-policy model may have been retained because no
+                # competitor was waiting at the previous batch boundary.
+                # Re-check before starting another batch in case one arrived.
+                return None
 
             def claim(request: InferenceRequest) -> InferenceRequest:
                 if self._active_model_batch != request.model_name:
