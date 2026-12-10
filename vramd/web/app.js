@@ -3547,9 +3547,9 @@
     return date.getFullYear() === now.getFullYear() ? "Earlier this year" : String(date.getFullYear());
   }
 
-  function createSidebarConversationRow(conversation, {current = false} = {}) {
+  function createSidebarConversationRow(conversation, {current = false, pinned = false} = {}) {
     const row = addText(
-      byId(current ? "sidebar-current-chats" : "sidebar-recent-chats"),
+      byId(current || pinned ? "sidebar-current-chats" : "sidebar-recent-chats"),
       "div",
       "",
       "sidebar-recent-row"
@@ -3618,8 +3618,8 @@
     const pinned = conversationRows
       .filter((conversation) => conversation.pinned === true && conversation.id !== activeConversationId)
       .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0));
-    for (const conversation of pinned) createSidebarConversationRow(conversation);
-    byId("sidebar-current-count").textContent = String(pinned.length + (currentConversation ? 1 : 0));
+    for (const conversation of pinned) createSidebarConversationRow(conversation, {pinned: true});
+    byId("sidebar-current-count").textContent = String(pinned.length + 1);
 
     const recent = conversationRows
       .filter((conversation) => conversation.id !== activeConversationId && conversation.pinned !== true)
