@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 4
+    SCHEMA_VERSION = 5
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -159,6 +159,10 @@ class ConversationDatabase:
                 if version < 4:
                     connection.execute(
                         "ALTER TABLE conversation_fork_operations ADD COLUMN request_fingerprint TEXT"
+                    )
+                if version < 5:
+                    connection.execute(
+                        "ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0, 1))"
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
@@ -311,6 +315,7 @@ class ConversationDatabase:
             "title": row["title"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+            "pinned": bool(row["pinned"]) if "pinned" in row.keys() else False,
             "parent_conversation_id": row["parent_conversation_id"] if "parent_conversation_id" in row.keys() else None,
             "forked_from_message_id": row["forked_from_message_id"] if "forked_from_message_id" in row.keys() else None,
             **(
@@ -368,6 +373,7 @@ class ConversationDatabase:
             "title": title,
             "created_at": now,
             "updated_at": now,
+            "pinned": False,
         }
 
     def list_conversations(self, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
@@ -386,7 +392,7 @@ class ConversationDatabase:
                     WHERE m.conversation_id = c.id
                 ) AS message_count
                 FROM conversations c
-                ORDER BY c.updated_at DESC, c.id
+                ORDER BY c.pinned DESC, c.updated_at DESC, c.id
                 LIMIT ? OFFSET ?
                 """,
                 (limit, offset),
@@ -432,6 +438,26 @@ class ConversationDatabase:
                 WHERE id = ?
                 """,
                 (title, time.time(), conversation_id),
+            )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                raise ConversationNotFoundError("Conversation not found.")
+            row = connection.execute(
+                "SELECT * FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            connection.commit()
+        return self._conversation(row)
+
+    def set_pinned(self, conversation_id: str, pinned: bool) -> dict[str, Any]:
+        """Persist a conversation's pinned state without changing its recency."""
+        if not isinstance(pinned, bool):
+            raise TypeError("Pinned state must be a boolean.")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "UPDATE conversations SET pinned = ? WHERE id = ?",
+                (int(pinned), conversation_id),
             )
             if cursor.rowcount != 1:
                 connection.rollback()
