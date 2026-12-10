@@ -300,6 +300,7 @@ test("composer progress indicator follows the active conversation request lifecy
   assert.match(activity, /Loading model/);
   assert.match(activity, /activeForConversation/);
   assert.match(activity, /progress\.hidden = true/);
+  assert.match(activity, /!current && chatSubmissionInProgress/);
   assert.match(app, /updateChatRequestStatus\(request, "preparing"\)/);
   assert.doesNotMatch(app, /byId\("chat-status"\)\.hidden = true/);
   assert.match(css, /\.chat-progress::before[^{]*\{[^}]*animation: chat-progress-spin/);
