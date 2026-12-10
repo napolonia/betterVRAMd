@@ -44,6 +44,28 @@ def test_scheduler_claims_same_model_up_to_parallel_capacity_and_holds_other_mod
     assert claimed_other.model_name == "beta"
 
 
+def test_scheduler_request_ids_use_distinct_process_namespaces(monkeypatch):
+    from vramd.core.scheduler import InferenceScheduler
+
+    prefixes = iter((0x12345678, 0x12345679))
+    monkeypatch.setattr(
+        "vramd.core.scheduler.secrets.randbits",
+        lambda bits: next(prefixes),
+    )
+    config = VRAMdConfig(worker_max_parallel_requests=1)
+    first_scheduler = InferenceScheduler(config)
+    second_scheduler = InferenceScheduler(config)
+
+    first = first_scheduler.submit("alpha", "first")
+    second = second_scheduler.submit("alpha", "second")
+
+    assert first.request_id == 0x12345678 << 20
+    assert second.request_id == 0x12345679 << 20
+    assert first.request_id != second.request_id
+    assert first.request_id < 2**53
+    assert second.request_id < 2**53
+
+
 def test_scheduler_specific_request_claim_respects_active_model_and_capacity():
     scheduler = InferenceScheduler(
         VRAMdConfig(worker_max_parallel_requests=2)
