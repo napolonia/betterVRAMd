@@ -151,6 +151,7 @@ class LlamaCppBackend(InferenceBackend):
         *,
         wait_for_channel: bool = True,
         on_event: Callable[[str], None] | None = None,
+        request_tag: int | None = None,
     ) -> dict:
         if self.ipc_client is None:
             raise BackendUnavailableError("Worker IPC channel is not configured.")
@@ -300,6 +301,7 @@ class LlamaCppBackend(InferenceBackend):
         reasoning_budget_tokens: int | None = None,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
+        request_tag: int | None = None,
     ) -> InferenceResult:
         """Format structured messages and trim whole old turns to fit context."""
         if on_token is not None and not callable(on_token):
@@ -633,6 +635,7 @@ class LlamaCppBackend(InferenceBackend):
                 payload,
                 timeout,
                 on_event=consume_sse,
+                request_tag=request_tag,
             )
             text = state["text"]
             reasoning_text = state["reasoning_text"]
@@ -641,7 +644,7 @@ class LlamaCppBackend(InferenceBackend):
             completion_tokens = state["completion_tokens"]
             generation_rate = state["generation_tokens_per_second"]
         else:
-            data = self._request("chat_completion", payload, timeout)
+            data = self._request("chat_completion", payload, timeout, request_tag=request_tag)
             choices = data.get("choices")
             if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
                 raise InferenceRequestError(
@@ -867,6 +870,7 @@ class LlamaCppBackend(InferenceBackend):
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         on_token: Callable[[str], None] | None = None,
+        request_tag: int | None = None,
     ) -> InferenceResult:
         """Submit one completion request, optionally streaming text deltas."""
         if on_token is not None and not callable(on_token):
@@ -957,13 +961,14 @@ class LlamaCppBackend(InferenceBackend):
                     on_token(delta)
 
         if on_token is None:
-            data = self._request("completion", payload, timeout)
+            data = self._request("completion", payload, timeout, request_tag=request_tag)
         else:
             self._request(
                 "completion",
                 payload,
                 timeout,
                 on_event=consume_sse,
+                request_tag=request_tag,
             )
             data = stream_state["final"]
             if not isinstance(data, dict):
