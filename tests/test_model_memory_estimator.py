@@ -307,10 +307,20 @@ def test_parallel_slots_account_for_per_slot_padding_and_recurrent_state():
     assert parallel.estimated_kv_ram_mb > single.estimated_kv_ram_mb
 
     # Recurrent state is allocated per slot, independent of context padding.
+    # Compare against the byte-level formula because the public MB values are
+    # rounded to two decimals, so multiplying the single-slot display value
+    # introduces a second rounding error.
+    recurrent_bytes_per_layer = (
+        (3 * (128 + 2 * 2 * 16) + 16 * 128) * 4
+    )
+    expected_recurrent_ram_mb = (
+        recurrent_bytes_per_layer * 2 * 3 * 1.15 / (1024 ** 2)
+    )
     assert parallel.estimated_recurrent_ram_mb == round(
-        single.estimated_recurrent_ram_mb * 3,
+        expected_recurrent_ram_mb,
         2,
     )
+    assert parallel.estimated_recurrent_ram_mb > single.estimated_recurrent_ram_mb
     assert parallel.parallel_requests == 3
 
 def test_mla_kv_layout_fails_closed():
