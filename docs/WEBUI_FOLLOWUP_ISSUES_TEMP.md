@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats remain to be implemented.
+**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned-chat implementation is committed to the branch; focused automated tests have been added but not yet run locally, and browser acceptance is pending.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all three items are complete and validated.
 
@@ -177,19 +177,26 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - Preserve the existing conversation selection and navigation behaviour.
 - Do not add message-level pinning as part of this feature.
 
-### Investigation before implementation
+### Investigation findings and implementation progress
 
-Inspect the conversation persistence model and existing Current/Recent sidebar rendering. Decide where pinned state belongs so it is durable and consistent across WebUI reloads. Prefer backend persistence if conversation metadata is already stored server-side; avoid treating browser-only state as authoritative if the same conversations can be accessed by multiple clients.
+- Conversation metadata is already persisted in SQLite. The database schema was advanced to version 5 with a durable `pinned` boolean, defaulting to false for existing conversations through a migration.
+- Pin state is included in conversation metadata and conversation-list responses. Pinned conversations sort ahead of unpinned conversations in the API result so they remain available to the sidebar even when history is paginated.
+- Added a conversation `PATCH` update for `pinned`, while retaining the existing title-rename behavior. Pinning does not modify messages or conversation identity, and the pin toggle does not rewrite the chat's activity timestamp.
+- The sidebar's **Current chat** shortcut was expanded into a **Current chats** group. It retains the active-chat shortcut and lists other pinned conversations there without duplicating the active conversation.
+- Unpinned conversations remain in **Recent chats**. Pin/unpin controls appear beside Delete on sidebar rows, with accessible labels, titles, pressed state, and keyboard focus visibility.
+- Added database tests for persistence, ordering, unchanged message content/recency, invalid values, missing conversations, and schema migration.
+- Added API tests for pin/unpin persistence and invalid input, plus a static sidebar accessibility/grouping regression test.
+- Automated and browser validation remain pending.
 
 ### Acceptance checklist
 
 **Implementation and automated validation**
 
-- [ ] Pinned state is persisted durably with conversation metadata.
-- [ ] Pinning moves a conversation from Recent to Current; unpinning moves it back.
-- [ ] Pin/unpin controls are keyboard accessible and have accessible labels.
-- [ ] Pinning does not alter conversation identity, messages, or selection behavior.
-- [ ] Focused automated tests cover persistence, grouping, and safe pin/unpin actions.
+- [x] Pinned state is persisted durably with conversation metadata.
+- [x] Pinning moves a conversation from Recent to Current; unpinning moves it back.
+- [x] Pin/unpin controls are keyboard accessible and have accessible labels.
+- [x] Pinning does not alter conversation identity or messages; controls are separate from conversation selection.
+- [ ] Focused automated tests have been run and pass for persistence, grouping, and safe pin/unpin actions.
 
 **Manual browser acceptance (to be run after implementation)**
 
