@@ -1777,3 +1777,23 @@ footer { max-width: 1160px; margin: 0 auto; }
   .history-preview-messages { min-height: 180px; max-height: 52vh; padding: 10px; }
   .history-preview-actions .button { width: 100%; }
 }
+
+/* Reusable application confirmation popup. */
+.confirmation-modal { z-index: 90; }
+.confirmation-modal-dialog { width: min(480px, 100%); max-height: min(90dvh, 520px); }
+.confirmation-modal-content { display: grid; gap: 12px; padding: 24px; }
+.confirmation-modal-content .eyebrow { margin: 0; }
+.confirmation-modal-content h2 { margin: 0; font-size: 19px; }
+.confirmation-modal-content > p:not(.eyebrow) { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.confirmation-modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+.confirmation-modal-actions button { min-width: 88px; }
+@media (max-width: 520px) {
+  .confirmation-modal { padding: 14px; }
+  .confirmation-modal-dialog { width: 100%; max-height: min(90dvh, 520px); height: auto; border-radius: 14px; }
+  .confirmation-modal-content { padding: 20px; }
+  .confirmation-modal-actions { flex-direction: column-reverse; }
+  .confirmation-modal-actions button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confirmation-modal-dialog { animation: none !important; transition: none !important; }
+}
