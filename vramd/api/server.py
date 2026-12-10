@@ -1281,7 +1281,7 @@ class BetterVRAMdAPI:
                     disconnect()
                     return False
 
-                def write_submitted(request_id: int) -> bool:
+                def write_submitted(request_id: int | str) -> bool:
                     return write_data({
                         "object": "bettervramd.request",
                         "type": "submitted",
@@ -1369,6 +1369,13 @@ class BetterVRAMdAPI:
                         if not is_chat:
                             raise ApiRequestError(
                                 400, "The built-in demo model supports chat completions only."
+                            )
+                        # The demo bypasses the scheduler, but it still needs to
+                        # acknowledge admission so the WebUI clears the submitted
+                        # composer draft just as it does for a real queued request.
+                        if not write_submitted(f"demo-{time.time_ns()}"):
+                            raise InferenceCancelledError(
+                                "The demo response was cancelled before streaming."
                             )
                         result = _demo_inference_result(messages)
                         for offset in range(0, len(result.text), 18):
