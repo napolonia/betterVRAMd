@@ -73,6 +73,17 @@ Backend work completed in this branch:
 
 **Implementation status:** The request-scoped WebUI work described above has since been completed. The composer is held only during submission/admission, multiple accepted requests can remain in flight independently, and New Chat/conversation switching are supported while those requests continue. The WebUI uses the streaming route; non-streaming API chat remains a separate synchronous compatibility path. The automated checks are recorded in the acceptance checklist below. Manual browser acceptance is still pending.
 
+### Implementation progress
+
+- Added stable draft scopes for each saved conversation and a separate **New Chat** scope.
+- Reused the existing IndexedDB store and localStorage text fallback, rather than introducing another storage system.
+- Added migration from the previous global IndexedDB/localStorage draft to the New Chat draft. Legacy image data is retained unless the complete image-bearing draft is copied successfully.
+- Draft saves capture their text/image snapshot and are serialized through one write queue, with storage operations scoped to the owning conversation.
+- Switching to a saved conversation saves the outgoing draft and restores the destination draft after its transcript is loaded. Restore epochs and active-scope checks prevent a delayed restore from overwriting a newer conversation.
+- New Chat saves the outgoing conversation draft and restores its own independent draft.
+- Accepting a submitted request clears only the draft scope from which that request was submitted.
+- Added focused Node.js tests for scope isolation, independent save/restore, per-scope clearing, legacy migration, and text-only fallback behavior. These tests still need to be executed locally.
+
 ### Acceptance checklist
 
 **Implementation and automated validation**
@@ -100,7 +111,7 @@ Backend work completed in this branch:
 ## 2. Per-conversation unsent drafts
 
 **Priority:** After queue-enabled chat  
-**Status:** Requirements agreed.
+**Status:** Initial implementation is committed to the branch; focused Node.js regression tests have been added but have not yet been run locally. Browser acceptance remains pending.
 
 ### Current limitation
 
