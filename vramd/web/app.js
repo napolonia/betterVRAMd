@@ -2998,6 +2998,7 @@
 
     chatHistory = messages;
     activeConversationId = null;
+    updateChatRequestActivity();
     replaceWebNavigationState("chat");
     chatOmittedMessageCount = 0;
     pendingImages = [];
