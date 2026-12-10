@@ -618,6 +618,8 @@ def test_worker_ipc_channel_remains_reusable_after_cancelled_completion():
                 "ok": True,
                 "result": {"status": "sleeping"},
             })
+            # Keep the worker endpoint alive until the client explicitly closes.
+            assert worker_socket.recv(1) == b""
         except Exception as exc:
             errors.append(exc)
         finally:
@@ -675,6 +677,8 @@ def test_worker_ipc_stream_delivers_correlated_chunks_before_final_response():
                 "ok": True,
                 "result": {"streamed": True},
             })
+            # A completed stream does not terminate the worker IPC session.
+            assert worker_socket.recv(1) == b""
         except Exception as exc:
             errors.append(exc)
         finally:
