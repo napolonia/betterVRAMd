@@ -268,14 +268,23 @@ This is an additional feature request within the sidebar/History workstream. Kee
 
 ### History side-preview implementation checklist
 
-- [ ] Inspect the History page rendering, conversation retrieval APIs, existing message renderer, and popup/panel conventions.
-- [ ] Implement a side preview that opens from a History entry while leaving the History page visible.
-- [ ] Support replacing the preview by selecting another History entry, without leaving stale content or racing older loads.
-- [ ] Implement close behavior that preserves History scroll position, search, and filters.
-- [ ] Keep preview content read-only and isolated from the active chat composer, streaming requests, and conversation mutation paths.
-- [ ] Add an explicit action that takes the user to the main chat only when they choose to send a message; preview selection itself must never switch the active conversation.
-- [ ] Implement responsive narrow-screen behavior and accessible open/close, focus, and keyboard handling.
+- [x] Inspect the History page rendering, conversation retrieval APIs, existing message renderer, and popup/panel conventions.
+- [x] Implement a side preview that opens from a History entry while leaving the History page visible.
+- [x] Support replacing the preview by selecting another History entry, without leaving stale content or racing older loads.
+- [x] Implement close behavior that preserves History scroll position, search, and filters.
+- [x] Keep preview content read-only and isolated from the active chat composer, streaming requests, and conversation mutation paths.
+- [x] Add an explicit action that takes the user to the main chat only when they choose to send a message; preview selection itself must never switch the active conversation.
+- [x] Implement responsive narrow-screen behavior and accessible open/close, focus, and keyboard handling.
 - [ ] Add automated regression tests for preview switching, active-chat isolation, read-only behavior, History state preservation, and explicit send/navigation behavior.
+
+### History side-preview implementation progress (2026-12-10)
+
+- Implemented the first pass of the two-column History/preview layout, with a stacked narrow-screen layout.
+- History row selection now opens a separate preview fetch/render path; it does not call `loadSavedConversation()` or update active chat state.
+- Preview messages reuse the existing message renderer in a target container with read-only actions disabled. User image attachments are hydrated for preview display.
+- Added a request sequence guard so switching entries or closing the panel discards stale asynchronous loads.
+- Added close button and Escape handling, focus restoration, History scroll restoration, and a distinct **Send a message** action that opens the selected conversation in the main chat.
+- Added focused static regression tests for these boundaries. They have not yet been run locally; the test checklist remains open until the user runs them.
 
 ### History side-preview acceptance checklist
 
