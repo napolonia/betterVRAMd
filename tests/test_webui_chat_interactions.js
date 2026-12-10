@@ -29,6 +29,26 @@ test("chat submission is not blocked by a model load or wake transition", () => 
   assert.match(handler, /onSubmitted|setChatRequestComposerReady/);
 });
 
+test("chat header follows saved conversation identity and returns to New Chat", () => {
+  assert.match(html, /<h2 id="chat-heading-title" aria-live="polite" aria-atomic="true">New Chat<\/h2>/);
+  assert.match(app, /let activeConversationTitle = null/);
+  const headerStart = app.indexOf("function updateChatHeader()");
+  const headerEnd = app.indexOf("\n  function runningChatRequest()", headerStart);
+  assert.notEqual(headerStart, -1);
+  assert.notEqual(headerEnd, -1);
+  const header = app.slice(headerStart, headerEnd);
+  assert.match(header, /activeConversationTitle \|\| cachedTitle \|\| "Conversation"/);
+  assert.match(header, /: "New Chat"/);
+  assert.match(header, /heading\.textContent = title/);
+  assert.match(app, /activeConversationTitle = String\(conversation\.title \|\| "Conversation"\)/);
+  assert.match(app, /activeConversationTitle = title;\s*updateChatHeader\(\)/);
+  assert.match(app, /activeConversationTitle = normalizedTitle;\s*updateChatHeader\(\)/);
+  assert.match(app, /activeConversationTitle = null;\s*updateChatHeader\(\)/);
+  assert.match(app, /if \(activeConversation && typeof activeConversation\.title === "string"\)[\s\S]*?activeConversationTitle = activeConversation\.title;[\s\S]*?updateChatHeader\(\)/);
+  assert.match(css, /\.chat-title-block \{ min-width: 0; flex: 1 1 auto; \}/);
+  assert.match(css, /\.chat-title-block h2 \{[^}]*text-overflow: ellipsis; white-space: nowrap;/);
+});
+
 test("conversation navigation can detach a request after it owns a conversation", () => {
   assert.match(app, /function releasePendingChatSubmissionForNavigation\(\)/);
   assert.match(app, /canDetachChatSubmission\(/);
