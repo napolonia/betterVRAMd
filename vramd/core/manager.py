@@ -988,6 +988,11 @@ class VRAMdManager:
                 partial_text += token
             if on_event is not None:
                 on_event(channel, token)
+            elif channel == "content" and on_token is not None:
+                # Chat events are richer than token callbacks. Route content
+                # through exactly one public callback to avoid duplicate SSE
+                # chunks when callers provide both callbacks.
+                on_token(token)
 
         try:
             if prepare_request is not None:
@@ -1122,9 +1127,10 @@ class VRAMdManager:
                     generation_options["reasoning_budget_tokens"] = (
                         request.reasoning_budget_tokens
                     )
-                if on_token is not None:
-                    generation_options["on_token"] = on_token
                 if on_event is not None or on_token is not None or reasoning_channel:
+                    # Chat backends emit content through on_event when it is
+                    # available. Supplying on_token as well duplicates every
+                    # content delta in the API queue relay.
                     generation_options["on_event"] = emit_partial_event
                 structured_messages = [
                     {"role": role, "content": content}
