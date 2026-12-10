@@ -33,7 +33,10 @@ test("saved messages restore generation metrics and separately labelled IDs", ()
 test("retry metadata is restored against the assistant attempt's own request ID", () => {
   assert.match(app, /message\.role === "assistant"[\s\S]*?String\(message\.request_id \?\? ""\) === String\(requestId\)/);
   assert.match(app, /savedAssistant\.request_id != null[\s\S]*?node\.dataset\.requestId === String\(savedAssistant\.request_id\)/);
+  assert.match(app, /message\.client_message_id === "assistant-" \+ clientMessageId/);
   assert.match(app, /if \(actionMeta\.generationMetadata\)[\s\S]*?messageView\.setCompletionStats/);
+  assert.match(app, /statsNode\.hidden = true/);
+  assert.match(app, /targetArea: area,[\s\S]*?generationMetadata: message\.generationMetadata/);
 });
 
 test("chat submission is not blocked by a model load or wake transition", () => {
