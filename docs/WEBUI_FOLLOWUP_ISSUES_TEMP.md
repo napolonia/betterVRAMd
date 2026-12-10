@@ -736,3 +736,24 @@ The user reports three browser-visible regressions after the Current/Recent chan
 - No further sidebar or favicon work is outstanding. Do not reopen these items without a concrete regression.
 
 **Next implementation item:** Conversation-aware chat header. History side preview and sidebar conversation rename are complete and accepted. After the header and persisted message metadata work, perform the deterministic active-model queue-draining audit/tests. App-style confirmation dialogs remain deferred.
+
+
+### Composer generation/loading indicator regression (2026-12-10)
+
+**Status: Root cause identified; targeted WebUI correction and regression test added. Local validation and browser confirmation pending.**
+
+The user reported that the animated progress indicator previously shown above the chat composer (for generating, awakening, and loading) no longer appeared when submitting a message. The indicator element remains in index.html as #chat-status, and its .chat-progress CSS still supplies the animated spinner. The regression was in lifecycle wiring, not removal of the UI or CSS:
+
+- setChatRequestComposerReady() hid and cleared the shared indicator as soon as scheduler admission succeeded. At that point the request was only queued, not finished.
+- releasePendingChatSubmissionForNavigation() and the submit handler's finally path also hid the shared element directly, without considering other active requests.
+- Per-assistant status labels remained, but they are separate from the original prominent composer-level indicator.
+
+**Correction:**
+
+- The composer-level indicator is now derived from active requests belonging to the currently selected conversation, so switching chats does not show another conversation's activity.
+- It remains visible through submission, queue admission, model preparation, and generation, and clears only when that conversation has no active request.
+- The status text distinguishes **Submitting**, **Queued**, **Preparing model**, **Loading model**, **Awakening model**, **Generating**, and **Cancelling**. Loading/awakening labels are selected only from the latest backend model_state when it corresponds to the request's model; otherwise the fallback is Preparing model.
+- The per-message status and cancel controls remain intact. Terminal requests are excluded from the composer activity summary.
+- Added a focused Node regression test for the composer indicator's lifecycle mapping and retained spinner CSS.
+
+**Validation checkpoint:** Before this targeted change, the user ran `.venv/bin/python -m pytest tests/test_conversation_database.py tests/test_conversation_api.py -q` (**94 passed in 30.97s**), `node --check vramd/web/app.js`, `node --check vramd/web/streaming.js`, and `node --test tests/test_streaming.js tests/test_webui_chat_interactions.js` (**30 passed**). The user confirmed the conversation appears and saves correctly in-browser. These are baseline results before the indicator correction, not validation of the new code. Rerun the focused commands below and visually confirm the indicator remains visible from submission through queue/wake/load/generation, then disappears on completion or failure.
