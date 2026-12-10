@@ -748,7 +748,8 @@ class VRAMdManager:
                 execution_options["on_event"] = on_event
             if on_request_started is not None:
                 execution_options["on_request_started"] = on_request_started
-            return self._execute_inference(**execution_options)
+
+        return self._execute_inference(**execution_options)
 
 
     def _execute_inference(
