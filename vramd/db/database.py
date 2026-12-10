@@ -1174,7 +1174,11 @@ class ConversationDatabase:
                         message["role"],
                         content_json,
                         now,
-                        None,
+                        (
+                            message.get("request_id")
+                            if operation == "regenerate" and message["role"] == "assistant"
+                            else None
+                        ),
                         f"branch-{branch_id}" if is_target else None,
                         target_options_json if is_target else (
                             self._serialize_generation_options(message.get("generation_options"))
