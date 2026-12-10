@@ -133,7 +133,7 @@
     byId("chat-file-input").value = "";
     renderPendingImages();
     chatDraftRestoreEpoch += 1;
-    void clearStoredChatDraft();
+    void clearStoredChatDraft(request.draftScopeKey || window.betterVRAMdChatContext.chatDraftScopeKey(request.conversationId));
     resizeChatInput();
     setChatComposerLocked(false);
     byId("chat-status").hidden = true;
@@ -181,15 +181,13 @@
     priority: 0,
   });
 
-  // Keep an unsent composer draft across page refreshes. IndexedDB is used for
-  // image data because the supported attachment size is too large for
-  // localStorage; localStorage is only a text-only fallback.
+  // Keep a separate unsent composer draft for each conversation. IndexedDB
+  // stores image data; localStorage remains a text-only fallback.
   const CHAT_DRAFT_DATABASE = "betterVRAMd.webui";
   const CHAT_DRAFT_STORE = "drafts";
   const CHAT_DRAFT_KEY = "composer";
   const CHAT_DRAFT_TEXT_FALLBACK_KEY = "betterVRAMd.chatDraftText.v1";
   let chatDraftDatabasePromise = null;
-  let chatDraftWriteQueue = Promise.resolve();
   let chatDraftRestoreEpoch = 0;
 
   function openChatDraftDatabase() {
@@ -213,39 +211,59 @@
     return chatDraftDatabasePromise;
   }
 
-  async function readStoredChatDraft() {
+  async function readStoredChatDraft(key) {
     const database = await openChatDraftDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(CHAT_DRAFT_STORE, "readonly");
-      const request = transaction.objectStore(CHAT_DRAFT_STORE).get(CHAT_DRAFT_KEY);
+      const request = transaction.objectStore(CHAT_DRAFT_STORE).get(key);
       request.onsuccess = () => resolve(request.result || null);
       request.onerror = () => reject(request.error || new Error("Could not read the saved chat draft."));
     });
   }
 
-  async function writeStoredChatDraft(draft) {
+  async function writeStoredChatDraft(key, draft) {
     const database = await openChatDraftDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(CHAT_DRAFT_STORE, "readwrite");
-      transaction.objectStore(CHAT_DRAFT_STORE).put(draft, CHAT_DRAFT_KEY);
+      transaction.objectStore(CHAT_DRAFT_STORE).put(draft, key);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error || new Error("Could not save the chat draft."));
       transaction.onabort = () => reject(transaction.error || new Error("Saving the chat draft was aborted."));
     });
   }
 
-  async function deleteStoredChatDraft() {
+  async function deleteStoredChatDraft(key) {
     const database = await openChatDraftDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(CHAT_DRAFT_STORE, "readwrite");
-      transaction.objectStore(CHAT_DRAFT_STORE).delete(CHAT_DRAFT_KEY);
+      transaction.objectStore(CHAT_DRAFT_STORE).delete(key);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error || new Error("Could not clear the saved chat draft."));
       transaction.onabort = () => reject(transaction.error || new Error("Clearing the chat draft was aborted."));
     });
   }
 
-  function queueChatDraftSave() {
+  function chatDraftFallbackStorageKey(key) {
+    return key === CHAT_DRAFT_KEY
+      ? CHAT_DRAFT_TEXT_FALLBACK_KEY
+      : CHAT_DRAFT_TEXT_FALLBACK_KEY + ":" + encodeURIComponent(key);
+  }
+
+  const chatDraftStore = window.betterVRAMdChatContext.createChatDraftStore({
+    read: readStoredChatDraft,
+    write: writeStoredChatDraft,
+    remove: deleteStoredChatDraft,
+    readFallback: (key) => window.localStorage.getItem(chatDraftFallbackStorageKey(key)),
+    writeFallback: (key, text) => window.localStorage.setItem(chatDraftFallbackStorageKey(key), text),
+    removeFallback: (key) => window.localStorage.removeItem(chatDraftFallbackStorageKey(key)),
+  });
+
+  function currentChatDraftScopeKey() {
+    return window.betterVRAMdChatContext.chatDraftScopeKey(activeConversationId);
+  }
+
+  function queueChatDraftSave(scopeKey = currentChatDraftScopeKey()) {
+    const storageKey = window.betterVRAMdChatContext.chatDraftStorageKey(scopeKey);
     const draft = {
       text: byId("chat-input").value,
       images: pendingImages.map((item) => ({
@@ -257,48 +275,24 @@
       })),
       savedAt: Date.now(),
     };
-    chatDraftWriteQueue = chatDraftWriteQueue.catch(() => {}).then(async () => {
-      if (!draft.text && draft.images.length === 0) {
-        try { await deleteStoredChatDraft(); } catch {}
-        try { window.localStorage.removeItem(CHAT_DRAFT_TEXT_FALLBACK_KEY); } catch {}
-        return;
-      }
-      try {
-        await writeStoredChatDraft(draft);
-        try { window.localStorage.removeItem(CHAT_DRAFT_TEXT_FALLBACK_KEY); } catch {}
-      } catch {
-        // Preserve text even when IndexedDB is unavailable. Image attachments
-        // require IndexedDB and are not silently represented as recoverable.
-        try { window.localStorage.setItem(CHAT_DRAFT_TEXT_FALLBACK_KEY, draft.text); } catch {}
-      }
-    });
-    return chatDraftWriteQueue;
+    return chatDraftStore.save(storageKey, draft);
   }
 
-  async function clearStoredChatDraft() {
-    chatDraftWriteQueue = chatDraftWriteQueue.catch(() => {}).then(async () => {
-      try { await deleteStoredChatDraft(); } catch {}
-      try { window.localStorage.removeItem(CHAT_DRAFT_TEXT_FALLBACK_KEY); } catch {}
-    });
-    return chatDraftWriteQueue;
+  function clearStoredChatDraft(scopeKey = currentChatDraftScopeKey()) {
+    return chatDraftStore.clear(
+      window.betterVRAMdChatContext.chatDraftStorageKey(scopeKey)
+    );
   }
 
-  async function restoreChatDraft() {
+  async function restoreChatDraft(scopeKey = currentChatDraftScopeKey()) {
     const restoreEpoch = chatDraftRestoreEpoch;
-    let draft = null;
-    try {
-      draft = await readStoredChatDraft();
-    } catch {
-      // The text-only fallback below keeps the composer usable without IndexedDB.
-    }
-    if (!draft) {
-      try {
-        const text = window.localStorage.getItem(CHAT_DRAFT_TEXT_FALLBACK_KEY);
-        if (text) draft = {text, images: []};
-      } catch {}
-    }
+    const storageKey = window.betterVRAMdChatContext.chatDraftStorageKey(scopeKey);
+    const draft = await chatDraftStore.restore(storageKey, {
+      ...(scopeKey === "new-chat" ? {legacyKey: CHAT_DRAFT_KEY} : {}),
+    });
     if (
       restoreEpoch !== chatDraftRestoreEpoch
+      || scopeKey !== currentChatDraftScopeKey()
       || !draft
       || byId("chat-input").value
       || pendingImages.length
@@ -2995,6 +2989,7 @@
     byId("chat-image-input").value = "";
     byId("chat-file-input").value = "";
     renderPendingImages();
+    void restoreChatDraft("new-chat");
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     const modelPicker = byId("chat-model");
@@ -3695,6 +3690,7 @@
       notice("Wait for the current submission or attachment read to finish before changing conversations.");
       return;
     }
+    void queueChatDraftSave(currentChatDraftScopeKey());
     const loadSequence = ++conversationLoadSequence;
     conversationLoadPending = true;
     try {
@@ -3827,6 +3823,8 @@
       }
       chatOmittedMessageCount = 0;
       pendingImages = [];
+      byId("chat-input").value = "";
+      chatDraftRestoreEpoch += 1;
       byId("chat-image-input").value = "";
       byId("chat-file-input").value = "";
       pendingLibraryDocs = [];
@@ -3839,6 +3837,7 @@
         setComposerEditMode(false);
       } else {
         byId("chat-input").readOnly = false;
+        await restoreChatDraft(currentChatDraftScopeKey());
       }
       setComposerEditMode(Boolean(editingConversationMessage));
       byId("chat-context-note").hidden = true;
@@ -5107,6 +5106,7 @@
     let persistentTurnSubmitted = false;
     let conversationId = null;
     let request = null;
+    const draftScopeKey = currentChatDraftScopeKey();
     const pending = [...chatHistory, {role: "user", content: userContent}];
     const context = window.betterVRAMdChatContext.prepareChatContext(pending, {
       maxChars: Math.max(1024, Math.floor(chatContextSize * 1.5)),
@@ -5225,6 +5225,7 @@
         localId: ++activeChatRequestSequence,
         modelName: selectedModel,
         conversationId,
+        draftScopeKey,
         clientMessageId,
         requestId: null,
         controller,
@@ -5484,6 +5485,9 @@
       notice("Wait for attachments to finish reading before starting a new chat.");
       return false;
     }
+    // Preserve the outgoing conversation's composer before switching to the
+    // independent New Chat draft. The save captures its snapshot immediately.
+    void queueChatDraftSave(currentChatDraftScopeKey());
     // A New Chat intentionally supersedes a pending conversation restore,
     // but only after every condition that can reject the reset has passed.
     conversationLoadSequence += 1;
@@ -5496,7 +5500,6 @@
     setComposerEditMode(false);
     byId("chat-input").value = "";
     chatDraftRestoreEpoch += 1;
-    void clearStoredChatDraft();
     byId("chat-input").readOnly = false;
     applyGlobalChatGenerationDefaults();
     chatOmittedMessageCount = 0;
