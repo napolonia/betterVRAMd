@@ -2887,6 +2887,24 @@ class BetterVRAMdAPI:
                                 owner._queued_conversation_contexts[
                                     submitted.request_id
                                 ] = dict(original_context)
+                                history_limit = getattr(
+                                    getattr(owner.manager, "scheduler", None),
+                                    "history_limit",
+                                    200,
+                                )
+                                try:
+                                    history_limit = max(1, int(history_limit))
+                                except (TypeError, ValueError):
+                                    history_limit = 200
+                                while len(owner._queued_conversation_contexts) > history_limit:
+                                    oldest_request_id = next(
+                                        iter(owner._queued_conversation_contexts)
+                                    )
+                                    if oldest_request_id == submitted.request_id:
+                                        break
+                                    owner._queued_conversation_contexts.pop(
+                                        oldest_request_id, None
+                                    )
 
                     request = self._manager_operation(
                         "request_retry_failed",
