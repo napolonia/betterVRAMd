@@ -198,6 +198,10 @@
         ...lastChoicePayload,
         usage: usagePayload.usage,
         ...(usagePayload.timings ? {timings: usagePayload.timings} : {}),
+        ...(typeof usagePayload.elapsed_seconds === "number"
+          && Number.isFinite(usagePayload.elapsed_seconds)
+          && usagePayload.elapsed_seconds >= 0
+          ? {elapsed_seconds: usagePayload.elapsed_seconds} : {}),
       };
     }
     return lastPayload;
