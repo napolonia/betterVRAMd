@@ -159,6 +159,8 @@ class LlamaCppBackend(InferenceBackend):
             request_options = {"timeout": request_timeout}
             if not wait_for_channel:
                 request_options["wait_for_channel"] = False
+            if request_tag is not None:
+                request_options["request_tag"] = request_tag
             if on_event is None:
                 result = self.ipc_client.request(
                     command,
@@ -199,7 +201,9 @@ class LlamaCppBackend(InferenceBackend):
         if self.ipc_client is None:
             raise BackendUnavailableError("Worker IPC channel is not configured.")
         try:
-            return self.ipc_client.cancel_active(request_id)
+            if request_id is not None:
+                return self.ipc_client.cancel_request_tag(request_id)
+            return self.ipc_client.cancel_active()
         except WorkerIPCError as exc:
             raise BackendUnavailableError(
                 f"Could not signal worker inference cancellation: {exc}"
