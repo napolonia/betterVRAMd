@@ -79,13 +79,17 @@
       return open(text, options, "prompt", initialValue);
     }
 
-    cancelButton.addEventListener("click", () => settle(pending?.mode === "prompt" ? null : false));
+    function cancel() {
+      settle(pending?.mode === "prompt" ? null : false);
+    }
+
+    cancelButton.addEventListener("click", cancel);
     confirmButton.addEventListener("click", () => {
       if (!pending) return;
       settle(pending.mode === "prompt" ? pending.input.value : true);
     });
     overlay.addEventListener("click", (event) => {
-      if (event.target === overlay) settle(false);
+      if (event.target === overlay) cancel();
     });
 
     doc.addEventListener("focusin", (event) => {
@@ -96,7 +100,7 @@
       if (!pending) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        settle(false);
+        cancel();
         return;
       }
       if (event.key !== "Tab") return;
