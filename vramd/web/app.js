@@ -3980,12 +3980,16 @@
         const conversation = conversationRows.find((item) => item.id === pin.dataset.pinConversation);
         if (!conversation) return;
         pin.disabled = true;
-        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
-          method: "PATCH",
-          body: JSON.stringify({pinned: conversation.pinned !== true}),
-        });
-        await refreshConversationHistory();
-        notice(conversation.pinned === true ? "Chat unpinned." : "Chat pinned in Current chats.");
+        try {
+          await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
+            method: "PATCH",
+            body: JSON.stringify({pinned: conversation.pinned !== true}),
+          });
+          await refreshConversationHistory();
+          notice(conversation.pinned === true ? "Chat unpinned." : "Chat pinned in Current chats.");
+        } finally {
+          if (pin.isConnected) pin.disabled = false;
+        }
       } else if (remove) {
         if (branchCreationInProgress) {
           notice("Wait for the conversation branch operation to finish before deleting a conversation.");
