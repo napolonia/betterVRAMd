@@ -597,3 +597,20 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - Added a browser-tab favicon using the existing brand-mark concept: a green rounded square with a dark **V**, matching the WebUI's current accent treatment.
 - The SVG is referenced from the page head and included in both static-serving allowlists. The initial implementation missed the `_dispatch_active()` path allowlist, producing a 404 even though `_serve_static()` knew the filename; commit `004d849` fixes that routing gap.
 - Added static-serving regression coverage for the favicon URL, MIME type, and mark. The user's first run passed the other 50 conversation API tests but failed this favicon request; rerun the focused test after pulling `004d849`.
+
+
+### Sidebar visual regression reported by the user (2026-12-10)
+
+The user reports three browser-visible regressions after the Current/Recent change: hover no longer reveals pin/delete controls; all Current rows appear selected while selecting a Recent row no longer receives the selected treatment; and Recent chats is no longer a collapsible list with its count.
+
+**Diagnosis from the current source:**
+- Saved pinned rows were given the broad `sidebar-nav-item` and `sidebar-current-chat-entry` classes. The latter applies the green Current-entry treatment to every pinned row, while the former gives the row button full navigation-item sizing and interferes with the compact row/action layout.
+- The Recent heading had become a non-interactive `div`, so it had no collapse control or chevron despite retaining its count.
+- The generic `data-nav-group-toggle` handler already supports the required collapse behavior.
+
+**Targeted correction committed:**
+- Saved conversations in both groups now use the same compact `sidebar-recent-item` row-button class. Active styling is driven only by the matching `is-active` state; the special green Current-entry class remains limited to the unsaved New Chat entry.
+- Recent chats is restored as a counted `data-nav-group-toggle` button controlling the Recent list, with the shared chevron and collapse behavior.
+- Regression tests assert the shared row class, hover action selectors, and Recent group toggle/count/list relationship.
+
+**Validation still required:** user-run Node syntax and focused interaction tests, followed by browser checks for Current/Recent selected styling, hover/focus pin/delete controls in both groups, and Recent collapse/expand with its count visible.
