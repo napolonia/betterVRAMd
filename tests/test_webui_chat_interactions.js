@@ -69,7 +69,7 @@ test("Recent chats is listed beneath History without becoming a nested submenu",
   assert.ok(historyGroup.indexOf('data-view-target="history"') < historyGroup.indexOf('class="sidebar-recent-heading"'));
   assert.match(historyGroup, /class="sidebar-recent-list" id="sidebar-recent-chats"/);
   assert.doesNotMatch(historyGroup, /sidebar-nav-submenu/);
-  assert.match(css, /\.sidebar-recent-toggle,\s*\.sidebar-recent-heading\s*\{[\s\S]*?font-size: 10px;[\s\S]*?letter-spacing: \.035em;/);
+  assert.match(css, /\.sidebar-recent-heading\s*\{[\s\S]*?padding: 10px 14px 10px 11px;[\s\S]*?font-size: 11px;[\s\S]*?font-weight: 650;/);
 });
 
 test("new conversations start pinned and a submitted Recent chat is persisted in Current", () => {
