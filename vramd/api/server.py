@@ -679,6 +679,21 @@ def _json_value(value: Any) -> Any:
     return value
 
 
+def _request_with_conversation_link(owner: Any, request_id: int, request: Any) -> Any:
+    """Expose the durable conversation turn associated with a scheduler request."""
+    database = getattr(owner.manager, "conversation_database", None)
+    if database is None:
+        return request
+    message = database.get_message_by_request(request_id)
+    if message is None:
+        return request
+    serialized = _json_value(request)
+    if isinstance(serialized, dict):
+        serialized["conversation_id"] = message["conversation_id"]
+        serialized["conversation_message_id"] = message["id"]
+    return serialized
+
+
 def _api_error_code(status: int) -> str:
     """Return a stable broad error category for an HTTP status."""
     return {
@@ -2056,10 +2071,11 @@ class BetterVRAMdAPI:
                     if not raw_id or "/" in raw_id or not raw_id.isascii() or not raw_id.isdecimal():
                         raise ApiRequestError(400, "Invalid request ID.")
                     request_id = int(raw_id, 10)
-                    return self._manager_operation(
+                    request = self._manager_operation(
                         "request_lookup_failed",
                         lambda: owner.manager.get_request(request_id),
                     )
+                    return _request_with_conversation_link(owner, request_id, request)
                 if path == "/v1/requests":
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
@@ -2084,7 +2100,14 @@ class BetterVRAMdAPI:
                         reverse=True,
                     )
                     total = len(requests)
-                    page = requests[offset:offset + limit]
+                    page = [
+                        _request_with_conversation_link(
+                            owner,
+                            int(item.get("request_id") if isinstance(item, dict) else item.request_id),
+                            item,
+                        )
+                        for item in requests[offset:offset + limit]
+                    ]
                     return {
                         "data": page,
                         "pagination": {
