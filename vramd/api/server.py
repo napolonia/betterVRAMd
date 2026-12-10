@@ -839,7 +839,8 @@ class BetterVRAMdAPI:
                         self._worker_last_error_at = time.time()
                     logger.exception("Unable to expand API queue workers to model capacity")
                     return
-                alive.append(worker_thread)
+                # self._worker_threads aliases alive above, so the append
+                # performed before start() already updates its length.
 
             self._worker_parallelism = target
 
