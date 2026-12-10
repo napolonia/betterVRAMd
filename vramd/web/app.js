@@ -4345,8 +4345,9 @@
 
     // Refresh replaces the row nodes. Restore focus to the same conversation's
     // Rename action when it is still visible, without changing active selection.
-    const escapedId = CSS.escape(conversationId);
-    document.querySelector(`button[data-rename-conversation="${escapedId}"]`)?.focus();
+    const focusTarget = [...document.querySelectorAll("button[data-rename-conversation]")]
+      .find((button) => button.dataset.renameConversation === conversationId);
+    focusTarget?.focus();
     return true;
   }
 
