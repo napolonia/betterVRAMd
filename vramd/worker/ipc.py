@@ -353,7 +353,7 @@ class WorkerIPCClient:
             pending = self._pending.get(request_id)
         if pending is None:
             raise WorkerIPCProtocolError(
-                f"Worker response references unknown request ID {request_id}."
+                f"Worker response ID {request_id} references an unknown request."
             )
 
         if "event" in message:
@@ -504,8 +504,12 @@ class WorkerIPCClient:
             self._pending_condition.notify_all()
         failure = error or WorkerIPCUnavailable("Worker IPC channel was closed.")
         for pending in pending_requests:
-            pending.error = failure
-            pending.completed.set()
+            # A peer may close immediately after its final response. Preserve
+            # any response already dispatched; EOF only invalidates requests
+            # that were still outstanding when the channel failed.
+            if not pending.completed.is_set():
+                pending.error = failure
+                pending.completed.set()
         try:
             self._channel.shutdown(socket.SHUT_RDWR)
         except OSError:
