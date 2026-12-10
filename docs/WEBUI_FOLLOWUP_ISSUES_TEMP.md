@@ -766,10 +766,10 @@ This checkpoint records the validation and implementation information supplied a
 **User-run automated validation (2026-12-10):**
 
 - Focused manager/lifecycle, llama.cpp chat, dashboard feedback, conversation attachment, and conversation branching tests:
-  `.venv/bin/python -m pytest -q --tb=short tests/test_manager_module_lifecycle.py tests/test_llama_cpp_chat.py tests/test_dashboard_feedback.py tests/test_conversation_attachments.py tests/test_conversation_branching.py `
+  `.venv/bin/python -m pytest -q --tb=short tests/test_manager_module_lifecycle.py tests/test_llama_cpp_chat.py tests/test_dashboard_feedback.py tests/test_conversation_attachments.py tests/test_conversation_branching.py`
   - **173 passed in 1.46s.**
 - Full Python test suite:
-  ` .venv/bin/python -m pytest-q`
+  `.venv/bin/python -m pytest -q`
   - **924 passed in 117.51s (0:01:57).**
 
 **Implementation status captured at this checkpoint:**
