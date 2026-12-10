@@ -1616,6 +1616,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         html = response.read().decode("utf-8")
         assert response.status == 200
         assert "betterVRAMd" in html
+        assert 'href="/assets/favicon.svg"' in html
         assert 'id="ram-budget"' in html
         assert 'id="vram-budget"' in html
         assert 'id="config-form"' in html
@@ -1639,6 +1640,13 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+    with urllib.request.urlopen(base + "/assets/favicon.svg", timeout=3) as response:
+        icon = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers["Content-Type"].startswith("image/svg+xml")
+        assert '<rect width="64" height="64" rx="14" fill="#86efac"/>' in icon
+        assert '<path d="M15 13L32 51L49 13"' in icon
 
     with urllib.request.urlopen(base + "/assets/composer-editor.bundle.js", timeout=3) as response:
         bundle = response.read().decode("utf-8")
