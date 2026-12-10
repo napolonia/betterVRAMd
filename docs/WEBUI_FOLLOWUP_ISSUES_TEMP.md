@@ -184,6 +184,14 @@ Inspect and migrate the existing IndexedDB/localStorage draft mechanism rather t
 **Priority:** Second remaining implementation item, after queue-panel Retry  
 **Status:** Core pin/unpin persistence and controls are implemented and previously passed browser/automated validation. New sidebar behavior gaps remain: selected pinned rows do not show consistent menu affordances, and Current membership/default pinning semantics need refinement.
 
+### Sidebar hierarchy clarification (confirmed 2026-12-10)
+
+- **Recent chats** should not be presented as a nested submenu.
+- Place the Recent chats list under the existing **History** area/heading.
+- Style the **Recent chats** heading to match **Current chats** in text size, weight, spacing, and overall visual prominence.
+- Keep the existing conversation-row appearance and controls. This is a small information-hierarchy adjustment, not a row redesign.
+- Preserve the Current chats section and its existing pinned/current semantics.
+
 ### Visual-preservation constraint (confirmed 2026-12-10)
 
 The user likes the existing sidebar look and feel. Treat the remaining work as a narrow behaviour fix, not a redesign or simplification. Preserve the current layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment. Inspect the full row markup, relevant CSS, and event handling before editing. Do not remove, consolidate, or restyle existing affordances merely to make the implementation shorter. Keep changes limited to the specific Current/Recent membership and selected pinned-row interaction defects, with regression tests protecting the existing presentation.
