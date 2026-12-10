@@ -30,6 +30,12 @@
   let libraryReadInProgress = false;
   let chatRequestInProgress = false;
 
+  function hasRunningChatRequest() {
+    return [...activeChatRequests.values()].some((request) =>
+      request.status === "running" || request.status === "cancelling"
+    );
+  }
+
   function updateChatRequestActivity() {
     chatRequestInProgress = activeChatRequests.size > 0;
     const activeForConversation = activeConversationId
@@ -1120,16 +1126,16 @@
     const workerRows = workerEntries.map(([, worker]) => worker);
     const awakeEntries = workerEntries.filter(([, worker]) => worker.running && !worker.sleeping);
     const sleepingWorkers = workerRows.filter((worker) => worker.running && worker.sleeping).length;
-    const awakeWorkers = Math.max(awakeEntries.length, chatRequestInProgress ? 1 : 0);
+    const awakeWorkers = Math.max(awakeEntries.length, hasRunningChatRequest() ? 1 : 0);
     const retainedCount = number(status.retained_models ?? workerRows.length);
-    const awakeModel = chatRequestInProgress
+    const awakeModel = hasRunningChatRequest()
       ? (byId("chat-model").value || status.active_model || status.default_model || "Inference in progress")
       : getAwakeModelName(status);
     byId("active-model").textContent = awakeModel
       || (sleepingWorkers ? "No model awake" : "None");
     const lifecycleLabel = status.worker_tracked && !status.worker_running
       ? "Cleanup required · worker process retained"
-      : chatRequestInProgress
+      : hasRunningChatRequest()
         ? "Awake · generating"
         : awakeWorkers
           ? "Awake"
@@ -5266,6 +5272,11 @@
           area.scrollTop = area.scrollHeight;
         }
       }, (channel, token) => {
+        if (channel === "request_started") {
+          request.requestId = String(token);
+          updateChatRequestStatus(request, "running");
+          return;
+        }
         if (channel !== "thinking") return;
         streamedThinking += token;
         request.streamedThinking = streamedThinking;
