@@ -45,6 +45,7 @@ def manager():
     instance.scheduler = Mock()
     instance.scheduler.is_cancel_requested.return_value = False
     instance.scheduler.has_queued_for_model.return_value = False
+    instance.scheduler.has_queued_for_other_models.return_value = False
     instance.get_resource_budget = Mock(return_value=object())
     instance.scheduler.next_request.return_value = InferenceRequest(
         request_id=7,
@@ -138,6 +139,7 @@ def test_last_request_keeps_model_awake_when_drain_policy_has_queued_work(manage
         prompt="first capacity wave",
     )
     manager.scheduler.has_queued_for_model.return_value = True
+    manager.scheduler.has_queued_for_other_models.return_value = True
     manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
         request_id=request_id, status=RequestStatus.COMPLETED, result=result
     )
@@ -178,6 +180,31 @@ def test_last_request_releases_model_for_fair_rotation_when_other_models_wait(ma
     with manager._inference_condition:
         assert manager._active_inference_count == 0
         assert manager._active_inference_model is None
+        assert manager._inference_transition is False
+
+
+def test_fair_policy_keeps_model_when_no_other_model_is_waiting(manager):
+    manager.config.scheduler_model_selection_policy = "fair"
+    manager.scheduler.next_request.return_value = InferenceRequest(
+        request_id=133,
+        model_name="example",
+        prompt="first fair batch",
+    )
+    manager.scheduler.has_queued_for_model.return_value = True
+    manager.scheduler.has_queued_for_other_models.return_value = False
+    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    )
+    manager.lifecycle.backend.generate.return_value = InferenceResult(
+        text="completed"
+    )
+
+    completed = manager.execute_next()
+
+    assert completed.status == RequestStatus.COMPLETED
+    manager.lifecycle.sleep_model.assert_not_called()
+    with manager._inference_condition:
+        assert manager._active_inference_model == "example"
         assert manager._inference_transition is False
 
 
