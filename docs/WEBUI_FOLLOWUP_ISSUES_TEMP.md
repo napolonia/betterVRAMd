@@ -358,7 +358,51 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - One inference produced a conversation-persistence error: `Client message ID was already used for different content`. The scheduler's request counter restarted at zero for each application process, while assistant message idempotency keys were derived from that reusable request ID. Scheduler IDs now use a random per-process namespace with a JSON-safe integer range; a database regression test covers two scheduler instances writing separate turns into one conversation.
 - The same inference displayed duplicated text (for example, `YesYes,, I I am am!!`). The regression was traced to chat content being forwarded through both `on_token` and `on_event`: the llama.cpp chat backend emitted content to both, and the queue relay forwarded both streams. The manager now routes chat content through the richer event callback only, falling back to the token callback only when no event callback was supplied. Focused regression tests were added.
 - After unloading one model, New Chat did not automatically select the remaining resident model. The WebUI preserved the previous registered selection and New Chat did not resolve it against resident-worker state. A shared model-selection helper now prefers an awake worker, then the active retained worker, then another retained worker, and finally the registered default. Node tests cover these fallbacks.
-- The three fixes and their focused regression tests are committed on `vmm-sleep-wake`; local automated validation of these new commits is pending. The user will continue live acceptance with items 4, 5, and 6 after pulling and validating these changes.
+- The three fixes and their focused regression tests are committed on `vmm-sleep-wake`. The user pulled the changes and confirmed local validation: JavaScript syntax checks passed, `tests/test_model_selection.js` passed **5/5**, and the focused Python regression group (`test_manager_module_lifecycle.py`, `test_scheduler_parallel.py`, and `test_conversation_database.py`) passed **97/97**.
+- Follow-up live browser acceptance: same-model concurrency successfully ran **2 simultaneous inferences with a configured capacity of 2**. However, the user could not submit additional requests beyond those two, so queueing beyond the running capacity is not yet demonstrated and appears not to work as intended.
+- During model wake-up, the WebUI blocks both message submission/queueing and switching to another chat. This prevents users from naturally building a queue while a worker wakes and undermines the intended queue/concurrency workflow. Investigate the frontend submission/preparation lock and chat-navigation state separately; do not weaken scheduler admission or allow duplicate submissions as a superficial fix.
+- The user also observed that the **Current chats** menu reorders the active conversation to the top whenever a different conversation is selected. This causes the list to move under the pointer. Keep the active conversation selectable, but do not automatically move it to the top; preserve a stable list order while selection changes.
+- The answers displayed correctly in the latest run. The earlier duplicated-text symptom was not reproduced as a general issue; the user reports it appeared when two models were loaded. Keep this condition in mind during regression testing, but do not assume the callback fix alone conclusively explains the model-count correlation.
+- Checklist item 6 was reported **OK**. Item 5 could not be meaningfully exercised because queueing and chat switching are blocked during wake-up, making cancellation/concurrency timing difficult to control. Do not mark the blocked queue/cancellation scenarios as accepted.
+- The user will continue testing items 4, 5, and 6 after the wake-up interaction blocker and queueing behavior are addressed.
+
+## 6. App-style confirmation dialogs
+
+**Priority:** Follow-up UX enhancement, after the current queue/wake interaction blockers are addressed  
+**Status:** Recorded for future investigation; not implemented.
+
+### User request
+
+Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout the WebUI with an application-styled confirmation dialog. The dialog should appear centered in the viewport and visually match the existing centered Settings popups, so confirmations feel like part of the application rather than browser chrome.
+
+### Expected behaviour
+
+- Provide one reusable confirmation-dialog component/pattern for actions that currently require browser-native verification/confirmation.
+- Display it centered in the viewport, using the same visual language, spacing, backdrop, layering, and responsive behavior as the existing Settings popups.
+- Present clear action-specific text and explicit confirm/cancel controls. Preserve the meaning and safety of each existing confirmation.
+- Do not silently convert confirmations into one-click actions or change which operations require confirmation.
+- Support keyboard operation, sensible initial focus, Escape/cancel behavior where appropriate, focus containment, and returning focus to the invoking control.
+- Use accessible dialog semantics and labels; ensure it works at narrow viewport sizes and with reduced-motion preferences.
+- Audit all native confirmation prompts in the WebUI so the experience is consistent, rather than replacing only the first one encountered.
+
+### Investigation notes
+
+- First inventory all uses of native `window.confirm` (and any equivalent native verification prompts) in the WebUI.
+- Inspect the existing Settings popup implementation and reuse its established modal/backdrop conventions where practical, without coupling confirmation state to Settings itself.
+- Design a reusable asynchronous confirmation API so existing action handlers can await the user's decision and preserve their current control flow.
+- Check modal stacking and interactions with existing popups, loading states, and in-flight inference. A confirmation should not accidentally submit, cancel, or alter an inference request.
+- Add focused automated tests for confirm, cancel, keyboard dismissal, and action-handler behavior, then ask the user to validate the visual treatment in the browser.
+
+### Acceptance checklist
+
+- [ ] All browser-native confirmation prompts in the WebUI have been inventoried.
+- [ ] A reusable centered app-style confirmation dialog is implemented, matching the Settings popup design.
+- [ ] Existing confirmation actions retain their original safety semantics and only proceed after explicit confirmation.
+- [ ] Keyboard, focus, accessibility, responsive layout, and reduced-motion behavior are covered.
+- [ ] Automated tests cover confirmation and cancellation paths.
+- [ ] User confirms the dialogs look and behave correctly in the browser.
+
+---
 
 ## Implementation and documentation discipline
 
