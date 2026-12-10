@@ -91,6 +91,25 @@ def test_backend_formats_tokenizes_and_completes_over_ipc():
     assert completion_payload["stream"] is False
 
 
+def test_backend_passes_scheduler_request_tag_to_ipc_and_cancellation():
+    backend, client = make_backend()
+    client.request.return_value = {
+        "content": "answer",
+        "tokens_evaluated": 1,
+        "tokens_predicted": 1,
+        "stop_type": "eos",
+        "timings": {},
+    }
+
+    result = backend.generate("hello", request_tag=99)
+
+    assert result.text == "answer"
+    assert client.request.call_args.kwargs["request_tag"] == 99
+    client.cancel_request_tag.return_value = True
+    assert backend.cancel_active(99) is True
+    client.cancel_request_tag.assert_called_once_with(99)
+
+
 def test_backend_maps_remote_worker_errors_to_request_errors():
     backend, client = make_backend()
     client.request.side_effect = WorkerIPCRemoteError(
