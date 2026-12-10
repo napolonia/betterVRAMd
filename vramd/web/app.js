@@ -30,7 +30,6 @@
   let conversationLoadSequence = 0;
   let historyPreviewConversationId = null;
   let historyPreviewLoadSequence = 0;
-  let historyPreviewReturnFocus = null;
   let historyPreviewScrollY = null;
   let conversationLoadPending = false;
   let imageReadInProgress = false;
@@ -3905,7 +3904,7 @@
     }
   }
 
-  function closeHistoryPreview({restoreFocus = true} = {}) {
+  function closeHistoryPreview({restoreFocus = true, restoreScroll = true} = {}) {
     historyPreviewLoadSequence += 1;
     const returnConversationId = historyPreviewConversationId;
     historyPreviewConversationId = null;
@@ -3920,11 +3919,12 @@
         : null;
       (refreshedTrigger || byId("history-search"))?.focus();
     }
-    historyPreviewReturnFocus = null;
-    if (historyPreviewScrollY !== null) {
+    if (restoreScroll && historyPreviewScrollY !== null) {
       const scrollY = historyPreviewScrollY;
       historyPreviewScrollY = null;
       window.requestAnimationFrame(() => window.scrollTo(0, scrollY));
+    } else if (!restoreScroll) {
+      historyPreviewScrollY = null;
     }
   }
 
@@ -3933,7 +3933,6 @@
     const sequence = ++historyPreviewLoadSequence;
     historyPreviewConversationId = conversationId;
     if (historyPreviewScrollY === null) historyPreviewScrollY = window.scrollY;
-    historyPreviewReturnFocus = trigger || historyPreviewReturnFocus;
     const panel = byId("history-preview-panel");
     const area = byId("history-preview-messages");
     const summary = conversationRows.find((item) => item.id === conversationId);
@@ -3948,7 +3947,6 @@
     renderConversationHistory();
     const refreshedTrigger = [...byId("conversation-history").querySelectorAll("button[data-preview-conversation]")]
       .find((button) => button.dataset.previewConversation === conversationId);
-    historyPreviewReturnFocus = refreshedTrigger || trigger || historyPreviewReturnFocus;
     refreshedTrigger?.focus();
     try {
       const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
@@ -4378,7 +4376,7 @@
     if (!conversationId) return;
     await loadSavedConversation(conversationId);
     if (activeConversationId === conversationId) {
-      closeHistoryPreview({restoreFocus: false});
+      closeHistoryPreview({restoreFocus: false, restoreScroll: false});
       byId("chat-input").focus();
     }
   });
