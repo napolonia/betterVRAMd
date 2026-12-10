@@ -3697,8 +3697,9 @@
   }
 
   function createSidebarConversationRow(conversation, {current = false, pinnedGroup = false} = {}) {
+    const inCurrent = current || pinnedGroup;
     const row = addText(
-      byId(current || pinnedGroup ? "sidebar-current-chats" : "sidebar-recent-chats"),
+      byId(inCurrent ? "sidebar-current-chats" : "sidebar-recent-chats"),
       "div",
       "",
       "sidebar-recent-row"
@@ -3707,7 +3708,7 @@
       row,
       "button",
       conversation.title || "New chat",
-      current ? "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" : "sidebar-recent-item"
+      inCurrent ? "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" : "sidebar-recent-item"
     );
     open.type = "button";
     open.dataset.loadConversation = conversation.id;
@@ -3803,7 +3804,7 @@
     recentArea.replaceChildren();
 
     const currentConversation = conversationRows.find((item) => item.id === activeConversationId);
-    if (!currentConversation) {
+    if (!activeConversationId || (!currentConversation && !conversationHistoryLoaded)) {
       const row = addText(currentArea, "div", "", "sidebar-recent-row");
       const currentEntry = addText(
         row, "button", "New chat",
@@ -3818,25 +3819,26 @@
       if (chatViewActive) currentEntry.setAttribute("aria-current", "page");
     }
 
-    // Keep pinned chats and the selected unpinned chat in one stable recency
-    // order. Selection changes the active styling, not the row position.
+    // Current membership is explicit and persistent: only pinned chats live
+    // here. Selecting an unpinned Recent chat changes its active styling but
+    // does not promote it or disturb either list's recency order.
     const currentRows = conversationRows
-      .filter((conversation) => conversation.pinned === true || conversation.id === activeConversationId)
+      .filter((conversation) => conversation.pinned === true)
       .sort((left, right) => (
         Number(right.updated_at || 0) - Number(left.updated_at || 0)
         || String(left.id).localeCompare(String(right.id))
       ));
     for (const conversation of currentRows) {
-      createSidebarConversationRow(conversation, {
-        current: conversation.id === activeConversationId && conversation.pinned !== true,
-        pinnedGroup: conversation.pinned === true,
-      });
+      createSidebarConversationRow(conversation, {current: true, pinnedGroup: true});
     }
-    byId("sidebar-current-count").textContent = String(currentRows.length + (currentConversation ? 0 : 1));
+    byId("sidebar-current-count").textContent = String(currentRows.length + (!activeConversationId ? 1 : 0));
 
     const recent = conversationRows
-      .filter((conversation) => conversation.id !== activeConversationId && conversation.pinned !== true)
-      .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0))
+      .filter((conversation) => conversation.pinned !== true)
+      .sort((left, right) => (
+        Number(right.updated_at || 0) - Number(left.updated_at || 0)
+        || String(left.id).localeCompare(String(right.id))
+      ))
       .slice(0, 5);
     byId("sidebar-recent-count").textContent = String(recent.length);
     if (!recent.length) {
@@ -3926,7 +3928,7 @@
     const title = String(firstMessage || "New chat").trim().replace(/\s+/g, " ").slice(0, 64) || "New chat";
     const result = await api("/v1/conversations", {
       method: "POST",
-      body: JSON.stringify({title}),
+      body: JSON.stringify({title, pinned: true}),
     });
     activeConversationId = result.data.id;
     replaceWebNavigationState("chat");
@@ -4180,6 +4182,24 @@
       // The response remains usable if the optional action metadata refresh fails.
       console.debug("Could not refresh saved message actions:", error);
     }
+  }
+
+  function markConversationCurrentAfterSubmission(conversationId) {
+    const conversation = conversationRows.find((item) => item.id === conversationId);
+    if (!conversation || conversation.pinned === true) return;
+    // Reflect the accepted prompt immediately; persist the membership so it
+    // survives refreshes and application restarts.
+    conversation.pinned = true;
+    renderConversationHistory();
+    void api("/v1/conversations/" + encodeURIComponent(conversationId), {
+      method: "PATCH",
+      body: JSON.stringify({pinned: true}),
+    }).catch((error) => {
+      const current = conversationRows.find((item) => item.id === conversationId);
+      if (current) current.pinned = false;
+      renderConversationHistory();
+      notice("The prompt was submitted, but this chat could not be moved to Current: " + formatError(error));
+    });
   }
 
   async function handleSidebarConversationAction(event) {
@@ -5605,6 +5625,7 @@
       }, (requestId) => {
         request.requestId = String(requestId);
         setChatRequestComposerReady(request);
+        markConversationCurrentAfterSubmission(conversationId);
       });
 
       if (
