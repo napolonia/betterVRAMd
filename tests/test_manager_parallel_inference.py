@@ -14,6 +14,9 @@ class _ParallelBackend:
         self.barrier = threading.Barrier(2)
         self.release_generation = threading.Event()
         self.entered_parallel = threading.Event()
+        self.hold_call_number = None
+        self.hold_entered = threading.Event()
+        self.release_hold = threading.Event()
         self.lock = threading.Lock()
         self.active = 0
         self.total_calls = 0
@@ -31,7 +34,10 @@ class _ParallelBackend:
             if self.active == 2:
                 self.entered_parallel.set()
         try:
-            if call_number <= 2:
+            if self.hold_call_number == call_number:
+                self.hold_entered.set()
+                assert self.release_hold.wait(timeout=3)
+            elif call_number <= 2:
                 self.barrier.wait(timeout=3)
                 assert self.release_generation.wait(timeout=3)
             return InferenceResult(text=prompt)
@@ -154,3 +160,34 @@ def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     assert manager.get_queue_status()["completed"] == 3
     assert manager._active_inference_count == 0
     assert manager._active_inference_model is None
+
+
+
+def test_synchronous_run_reserves_its_request_from_api_queue_consumers():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    backend.hold_call_number = 1
+    results = []
+    errors = []
+
+    def run_sync():
+        try:
+            results.append(manager._execute_inference("alpha", "synchronous"))
+        except Exception as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=run_sync)
+    thread.start()
+    assert backend.hold_entered.wait(timeout=3)
+
+    queued = manager.submit_request(model_name="alpha", prompt="queued behind run")
+    # A queue consumer must not steal the synchronous request or run beside it.
+    assert manager.execute_next() is None
+
+    backend.release_hold.set()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert not errors
+    assert len(results) == 1
+    assert results[0].text == "synchronous"
+    assert manager._synchronous_execution is False
+    assert manager.scheduler.cancel_if_queued(queued.request_id) is True
