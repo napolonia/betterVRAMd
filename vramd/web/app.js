@@ -2123,6 +2123,28 @@
     if (restoreFocus) byId("queue-toggle").focus();
   }
 
+  async function monitorRetriedConversationRequest(requestId, conversationId, refreshOpenChat) {
+    // The retry receives its own scheduler ID, but its result belongs to the
+    // original durable conversation turn. Poll only that attempt and refresh
+    // the transcript if the user is still viewing the same conversation.
+    for (let attempt = 0; attempt < 600; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      let request;
+      try {
+        request = await api("/v1/requests/" + encodeURIComponent(requestId));
+      } catch {
+        continue;
+      }
+      if (!["completed", "failed", "cancelled"].includes(request.status)) continue;
+      await refreshTopbar();
+      if (refreshOpenChat && activeConversationId === conversationId) {
+        await loadSavedConversation(conversationId, false, "replace");
+        await refreshConversationHistory();
+      }
+      return;
+    }
+  }
+
   function bindRequestList(listId) {
     const list = byId(listId);
     list.addEventListener("click", (event) => {
@@ -2153,7 +2175,11 @@
         const requestId = encodeURIComponent(button.dataset.name);
         if (action === "continue") {
           const request = await api("/v1/requests/" + requestId);
-          restoreConversation(request);
+          if (request.conversation_id) {
+            await loadSavedConversation(request.conversation_id);
+          } else {
+            restoreConversation(request);
+          }
           closeQueueDrawer({ restoreFocus: false });
           return;
         }
@@ -2164,6 +2190,13 @@
         await refresh();
         if (action === "retry") {
           notice("Request #" + button.dataset.name + " re-enqueued as #" + result.data.request_id + ".");
+          if (result.conversation_id) {
+            void monitorRetriedConversationRequest(
+              result.data.request_id,
+              result.conversation_id,
+              activeConversationId === result.conversation_id
+            );
+          }
         }
       } catch (error) { notice(error); }
       finally { button.disabled = false; }
