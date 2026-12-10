@@ -5439,6 +5439,23 @@
       return;
     }
     if (modelActionInProgress) return;
+    const previousName = action === "load" ? getAwakeModelName(latestStatus) : null;
+    if (action === "load" && previousName && previousName !== name) {
+      if (!await window.betterVRAMdConfirmation.confirm(
+        "Switch to " + name + "? The current model will be put to sleep before the new model is loaded. It may remain as a retained sleeping worker or be unloaded if its placement or resource policy requires it; its registration is preserved.",
+        {title: "Switch active model", confirmLabel: "Switch"}
+      )) return;
+    } else if (action === "unload") {
+      if (!await window.betterVRAMdConfirmation.confirm(
+        "Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.",
+        {confirmLabel: "Unload", tone: "danger"}
+      )) return;
+    } else if (action === "remove") {
+      if (!await window.betterVRAMdConfirmation.confirm(
+        "Unregister " + name + "? This also removes its saved registration, unlike unloading.",
+        {confirmLabel: "Unregister", tone: "danger"}
+      )) return;
+    }
     const changesModelState = ["load", "sleep", "unload", "remove", "projector"].includes(action);
     if (changesModelState) modelStateChangeInProgress = true;
     modelActionInProgress = true;
@@ -5491,14 +5508,7 @@
         });
         successMessage = path ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
       } else if (action === "load") {
-        const previousName = getAwakeModelName(latestStatus);
         renderModelActionProgress(name, "load");
-        if (previousName && previousName !== name) {
-          if (!await window.betterVRAMdConfirmation.confirm(
-            "Switch to " + name + "? The current model will be put to sleep before the new model is loaded. It may remain as a retained sleeping worker or be unloaded if its placement or resource policy requires it; its registration is preserved.",
-            {title: "Switch active model", confirmLabel: "Switch"}
-          )) return;
-        }
         button.textContent = previousName && previousName !== name ? "Switching…" : "Loading…";
         const stopProgressWatch = startModelLoadProgressWatch(name);
         try {
@@ -5528,12 +5538,10 @@
           ? "Model " + name + " is sleeping and remains loaded."
           : "Model " + name + " could not remain asleep and was unloaded. Registration was preserved.";
       } else if (action === "unload") {
-        if (!await window.betterVRAMdConfirmation.confirm("Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.", {confirmLabel: "Unload", tone: "danger"})) return;
         button.textContent = "Unloading…";
         await api("/v1/models/unload", { method: "POST", body: JSON.stringify({ name }) });
         successMessage = "Model " + name + " unloaded. Registration was preserved.";
       } else if (action === "remove") {
-        if (!await window.betterVRAMdConfirmation.confirm("Unregister " + name + "? This also removes its saved registration, unlike unloading.", {confirmLabel: "Unregister", tone: "danger"})) return;
         button.textContent = "Removing…";
         await api("/v1/models/" + encodeURIComponent(name), { method: "DELETE" });
         successMessage = "Model " + name + " unregistered.";
