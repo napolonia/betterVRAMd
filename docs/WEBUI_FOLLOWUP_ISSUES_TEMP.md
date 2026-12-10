@@ -10,7 +10,7 @@ This file records the requirements clarified after the WebUI redesign. Keep it a
 
 The next work is limited to these three items, in order:
 
-1. **Queue-panel Retry:** trace and repair the end-to-end retry path, preserving the original conversation, prompt, model, and generation settings without duplicating the user turn.
+1. **Queue-panel Retry:** backend retry submission and durable turn association are implemented. Current follow-up fixes restore the linked conversation on Continue, refresh the open transcript after a retry completes, and group retry attempts in the queue drawer while retaining per-attempt history. Local regression tests and browser acceptance are pending.
 2. **Sidebar behaviour:** correct Current/Recent membership and pinned-row affordances. This is a targeted behaviour correction, not a visual redesign. Preserve the existing sidebar layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment. Inspect the complete row markup, CSS, and event handling before editing; change only the smallest necessary pieces and add regression coverage for the interaction and membership rules.
 3. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
 
@@ -343,7 +343,7 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 
 ### Additional live browser finding: Retry action
 
-**Status:** Implementation committed; local automated validation and browser acceptance are pending.
+**Status:** Backend retry submission is committed and the user confirmed the JSON-body issue is fixed. Follow-up UI/API fixes are now committed; focused local regression validation and browser acceptance are pending.
 
 - The user selected Retry in the queue panel, received an error, and the original prompt was not resubmitted.
 - The queue panel already called the retry API; this was not a placeholder. The missing integration was on the backend.
@@ -353,6 +353,10 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - The /v1/conversations/{id}/turns submission path now records the selected message IDs too, so its requests can also be retried with their original context.
 - A retried turn reuses the original user message rather than appending a duplicate. Schema version 6 adds a durable request-to-user-message association table, allowing every attempt to remain linked to the same turn across repeated retries and application restarts. Assistant outcomes from repeated attempts are kept in chronological order immediately after that user turn and before the next user prompt.
 - Generation settings, model, prompt/messages, priority, stop sequences, timeout, thinking mode, reasoning budget, and force flag continue to be copied from the original scheduler request.
+- A browser follow-up exposed three UI gaps after the retry API began working: Continue restored a detached transcript rather than selecting the saved conversation; Retry refreshed queue/request data but not the open transcript; and the queue drawer showed each retry as an unrelated row.
+- The API now includes the durable conversation ID and user-message ID in request lookup/history snapshots, and returns the conversation ID when accepting a retry. Continue loads the saved conversation when that association exists, preserving sidebar selection. Retry watches the new attempt and reloads the same conversation after a terminal outcome, but only if the user is still viewing that conversation.
+- The queue drawer now displays only the latest attempt for a logical conversation turn. Full Request History retains every attempt and labels attempts sharing the same user-message association, preserving auditability without presenting duplicate logical queue entries.
+- Commits for this follow-up: `26e62ce` (request/conversation link metadata), `c58f301` (Continue and retry transcript refresh), `c08036f` (retry response conversation link), `a1d21bc` (queue attempt grouping), `01d99cf` and `1314a6a` (regression tests).
 - Regression tests were added for pre-claim retry persistence, rollback when the persistence hook fails, conversation relinking/context transfer, and chronological storage of multiple assistant outcomes. The user must run these locally; no test result is claimed yet.
 - The exact browser error has not yet been captured. After local tests pass, reproduce Retry in the browser and inspect the API response/log if any error remains.
 
