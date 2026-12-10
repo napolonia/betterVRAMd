@@ -30,10 +30,14 @@
   let libraryReadInProgress = false;
   let chatRequestInProgress = false;
 
-  function hasRunningChatRequest() {
-    return [...activeChatRequests.values()].some((request) =>
+  function runningChatRequest() {
+    return [...activeChatRequests.values()].find((request) =>
       request.status === "running" || request.status === "cancelling"
-    );
+    ) || null;
+  }
+
+  function hasRunningChatRequest() {
+    return Boolean(runningChatRequest());
   }
 
   function updateChatRequestActivity() {
@@ -1128,8 +1132,9 @@
     const sleepingWorkers = workerRows.filter((worker) => worker.running && worker.sleeping).length;
     const awakeWorkers = Math.max(awakeEntries.length, hasRunningChatRequest() ? 1 : 0);
     const retainedCount = number(status.retained_models ?? workerRows.length);
-    const awakeModel = hasRunningChatRequest()
-      ? (byId("chat-model").value || status.active_model || status.default_model || "Inference in progress")
+    const runningRequest = runningChatRequest();
+    const awakeModel = runningRequest
+      ? (runningRequest.modelName || status.active_model || status.default_model || "Inference in progress")
       : getAwakeModelName(status);
     byId("active-model").textContent = awakeModel
       || (sleepingWorkers ? "No model awake" : "None");
@@ -5222,6 +5227,7 @@
         ? new AbortController() : null;
       request = {
         localId: ++activeChatRequestSequence,
+        modelName: selectedModel,
         conversationId,
         clientMessageId,
         requestId: null,
