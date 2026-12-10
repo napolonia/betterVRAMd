@@ -4035,7 +4035,11 @@
         if (saved.role === "user") {
           const content = await hydrateConversationContent(conversationId, saved.content);
           if (sequence !== historyPreviewLoadSequence) return;
-          rendered.push({role: "user", content});
+          rendered.push({
+            role: "user",
+            content,
+            messageId: saved.id,
+          });
           continue;
         }
         const savedContent = saved.content;
@@ -4060,7 +4064,15 @@
             content = savedContent.error;
           }
         }
-        rendered.push({role: "assistant", content, thinking, interruption});
+        rendered.push({
+          role: "assistant",
+          content,
+          thinking,
+          interruption,
+          messageId: saved.id,
+          requestId: saved.request_id ?? null,
+          generationMetadata: saved.generation_metadata || null,
+        });
       }
       if (sequence !== historyPreviewLoadSequence) return;
       area.replaceChildren();
@@ -4073,7 +4085,13 @@
             message.content,
             message.thinking || "",
             message.interruption || null,
-            {targetArea: area, readOnly: true},
+            {
+              targetArea: area,
+              readOnly: true,
+              messageId: message.messageId,
+              requestId: message.requestId,
+              generationMetadata: message.generationMetadata,
+            },
           );
         }
       }
@@ -6076,7 +6094,7 @@
         input.readOnly = false;
       }
       if (activeConversationId === conversationId && conversationId) {
-        void refreshLastTurnMessageActions(request.requestId);
+        void refreshLastTurnMessageActions(request?.requestId ?? null);
       }
       void refreshConversationHistory();
     }
