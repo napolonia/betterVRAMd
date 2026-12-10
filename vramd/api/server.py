@@ -926,7 +926,7 @@ class BetterVRAMdAPI:
                 with self._queued_conversation_contexts_lock:
                     self._queued_conversation_contexts.pop(submitted_request_id, None)
             raise
-        self._queue_wakeup.set()
+        self._wake_queue_workers()
         write_submitted(request.request_id)
         try:
             while True:
@@ -2661,7 +2661,7 @@ class BetterVRAMdAPI:
                             **options,
                         ),
                     )
-                    owner._queue_wakeup.set()
+                    owner._wake_queue_workers()
                     return {"data": request}
                 if path == "/v1/models":
                     model_path = payload.get("path")
@@ -2796,7 +2796,7 @@ class BetterVRAMdAPI:
                         "request_retry_failed",
                         lambda: owner.manager.retry_request(request_id),
                     )
-                    owner._queue_wakeup.set()
+                    owner._wake_queue_workers()
                     return {"data": request}
                 raise ApiRequestError(404, "Endpoint not found.")
 
