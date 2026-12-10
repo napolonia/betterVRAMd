@@ -111,6 +111,87 @@ def test_unregister_model_delegates_to_lifecycle(manager):
     manager.lifecycle.unregister_model.assert_called_once_with("example")
 
 
+
+def test_parallel_requests_share_preparation_and_defer_sleep_until_last_finishes(manager):
+    from threading import Event, Thread
+
+    manager.config.worker_max_parallel_requests = 2
+    requests = [
+        InferenceRequest(request_id=101, model_name="example", prompt="first"),
+        InferenceRequest(request_id=102, model_name="example", prompt="second"),
+    ]
+    manager.scheduler.next_request.side_effect = requests
+    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    )
+
+    first_generating = Event()
+    second_generating = Event()
+    release_first = Event()
+    release_second = Event()
+    preparation_entered = Event()
+    release_preparation = Event()
+    generation_releases = {"first": release_first, "second": release_second}
+    generation_started = {"first": first_generating, "second": second_generating}
+
+    def prepare(*, name, budget, force):
+        preparation_entered.set()
+        assert release_preparation.wait(timeout=3)
+        manager.lifecycle.active_model = name
+        manager.lifecycle.get_model_state.return_value = "running"
+
+    def generate(prompt, **kwargs):
+        generation_started[prompt].set()
+        assert generation_releases[prompt].wait(timeout=3)
+        return InferenceResult(text=prompt)
+
+    manager.lifecycle.prepare_model_for_inference.side_effect = prepare
+    manager.lifecycle.backend.generate.side_effect = generate
+
+    results = {}
+    first = Thread(target=lambda: results.setdefault("first", manager.execute_next()))
+    second = Thread(target=lambda: results.setdefault("second", manager.execute_next()))
+
+    first.start()
+    assert preparation_entered.wait(timeout=2)
+    second.start()
+    try:
+        # The second request can reserve capacity while the first prepares,
+        # but model preparation itself remains serialized.
+        with manager._inference_condition:
+            assert manager._inference_condition.wait_for(
+                lambda: manager._active_inference_count == 2,
+                timeout=2,
+            )
+        release_preparation.set()
+        assert first_generating.wait(timeout=2)
+        assert second_generating.wait(timeout=2)
+        manager.lifecycle.prepare_model_for_inference.assert_called_once()
+
+        release_first.set()
+        first.join(timeout=2)
+        assert not first.is_alive()
+        manager.lifecycle.sleep_model.assert_not_called()
+
+        release_second.set()
+        second.join(timeout=2)
+        assert not second.is_alive()
+    finally:
+        release_preparation.set()
+        release_first.set()
+        release_second.set()
+        first.join(timeout=2)
+        second.join(timeout=2)
+
+    assert results["first"].status == RequestStatus.COMPLETED
+    assert results["second"].status == RequestStatus.COMPLETED
+    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    with manager._inference_condition:
+        assert manager._active_inference_count == 0
+        assert manager._active_inference_model is None
+        assert manager._inference_transition is False
+
+
 def test_execute_request_prepares_then_generates_then_sleeps(manager):
     result = object()
     manager.lifecycle.backend.generate.return_value = result
