@@ -127,6 +127,15 @@
         if (typeof onSubmitted === "function") onSubmitted(payload.request_id);
         return;
       }
+      if (
+        payload?.object === "bettervramd.request"
+        && payload?.type === "started"
+      ) {
+        if (typeof onEvent === "function") {
+          onEvent("request_started", payload.request_id);
+        }
+        return;
+      }
       lastPayload = payload;
       if (Array.isArray(payload?.choices) && payload.choices.length > 0) {
         lastChoicePayload = payload;
