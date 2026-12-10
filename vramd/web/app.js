@@ -65,12 +65,46 @@
     const activeForConversation = window.betterVRAMdChatContext.requestsForConversation(
       activeChatRequests.values(),
       activeConversationId
-    );
+    ).filter((request) => [
+      "submitting", "queued", "preparing", "running", "cancelling",
+    ].includes(request.status));
     const area = byId("chat-messages");
     if (area) {
       if (activeForConversation.length) area.setAttribute("aria-busy", "true");
       else area.removeAttribute("aria-busy");
     }
+
+    // Keep the original progress indicator above the composer visible for the
+    // active conversation, independently of the per-message status labels.
+    const progress = byId("chat-status");
+    if (!progress) return;
+    const current = activeForConversation.find((request) => request.status === "running")
+      || activeForConversation.find((request) => request.status === "preparing")
+      || activeForConversation.find((request) => request.status === "queued")
+      || activeForConversation.find((request) => request.status === "submitting")
+      || activeForConversation[0];
+    if (!current) {
+      progress.hidden = true;
+      progress.textContent = "";
+      return;
+    }
+
+    let label = ({
+      submitting: "Submitting request…",
+      queued: "Queued for inference…",
+      preparing: "Preparing model…",
+      running: "Generating…",
+      cancelling: "Cancelling request…",
+    })[current.status] || "Working…";
+    if (current.status === "preparing") {
+      const activeModelMatches = !current.modelName || !latestStatus.active_model
+        || current.modelName === latestStatus.active_model;
+      const modelState = String(latestStatus.model_state || "").toLowerCase();
+      if (activeModelMatches && /sleep|wake/.test(modelState)) label = "Awakening model…";
+      else if (activeModelMatches && /load|prepar|worker|gpu/.test(modelState)) label = "Loading model…";
+    }
+    progress.textContent = label;
+    progress.hidden = false;
   }
 
   function setChatComposerLocked(locked) {
@@ -109,8 +143,7 @@
     chatSubmissionInProgress = false;
     chatSubmissionOwnerId = null;
     setChatComposerLocked(false);
-    byId("chat-status").hidden = true;
-    byId("chat-status").textContent = "";
+    updateChatRequestActivity();
     return true;
   }
 
@@ -134,16 +167,18 @@
       request.statusNode.textContent = message || ({
         submitting: "Submitting…",
         queued: "Queued",
+        preparing: "Preparing model…",
         running: "Generating",
         cancelling: "Cancelling…",
       }[status] || "");
       request.statusNode.hidden = !request.statusNode.textContent;
     }
     if (request.cancelButton) {
-      request.cancelButton.hidden = !["submitting", "queued", "running", "cancelling"].includes(status);
+      request.cancelButton.hidden = !["submitting", "queued", "preparing", "running", "cancelling"].includes(status);
       request.cancelButton.disabled = status === "cancelling";
       request.cancelButton.textContent = status === "cancelling" ? "Cancelling…" : "Cancel";
     }
+    updateChatRequestActivity();
   }
 
   function cancelChatRequest(request) {
@@ -205,8 +240,7 @@
     }
     if (ownsSubmission) {
       setChatComposerLocked(false);
-      byId("chat-status").hidden = true;
-      byId("chat-status").textContent = "";
+      updateChatRequestActivity();
     }
   }
 
@@ -5921,7 +5955,7 @@
           request.requestId = String(token);
           request.started = true;
           assistantNodes.setIdentity(null, request.requestId);
-          updateChatRequestStatus(request, "running");
+          updateChatRequestStatus(request, "preparing");
           return;
         }
         if (channel !== "thinking") return;
@@ -6097,10 +6131,6 @@
         chatSubmissionInProgress = false;
         chatSubmissionOwnerId = null;
         setChatComposerLocked(false);
-      }
-      if (ownsSubmission && !chatSubmissionInProgress) {
-        byId("chat-status").hidden = true;
-        byId("chat-status").textContent = "";
       }
       if (request) {
         activeChatRequests.delete(request.localId);
