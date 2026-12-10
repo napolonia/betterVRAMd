@@ -26,12 +26,6 @@ def manager():
     instance._inference_transition = False
     instance._synchronous_execution = False
     instance._synchronous_request_id = None
-    instance._inference_condition = Condition(RLock())
-    instance._active_inference_model = None
-    instance._active_inference_count = 0
-    instance._inference_transition = False
-    instance._synchronous_execution = False
-    instance._synchronous_request_id = None
     instance._active_cancel_lock = RLock()
     instance._active_cancel_request_id = None
     instance._active_cancel_callback = None
