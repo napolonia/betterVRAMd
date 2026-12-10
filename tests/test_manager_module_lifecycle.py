@@ -182,6 +182,7 @@ def test_last_request_releases_model_for_fair_rotation_when_other_models_wait(ma
         prompt="first fair batch",
     )
     manager.scheduler.has_queued_for_model.return_value = True
+    manager.scheduler.has_queued_for_other_models.return_value = True
     manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
         request_id=request_id, status=RequestStatus.COMPLETED, result=result
     )
@@ -192,6 +193,7 @@ def test_last_request_releases_model_for_fair_rotation_when_other_models_wait(ma
     completed = manager.execute_next()
 
     assert completed.status == RequestStatus.COMPLETED
+    manager.scheduler.has_queued_for_other_models.assert_called_once_with("example")
     manager.lifecycle.sleep_model.assert_called_once_with("example")
     with manager._inference_condition:
         assert manager._active_inference_count == 0
