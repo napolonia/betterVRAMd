@@ -2,7 +2,13 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prepareChatContext, appendFailedTurn, insertAssistantAfterUser } = require("../vramd/web/chat-context.js");
+const {
+  prepareChatContext,
+  appendFailedTurn,
+  insertAssistantAfterUser,
+  findRunningChatRequest,
+  requestsForConversation,
+} = require("../vramd/web/chat-context.js");
 
 test("context trimming never keeps half of a completed exchange", () => {
   const messages = [
@@ -273,4 +279,20 @@ test("assistant insertion replaces a duplicate outcome for the same request", ()
 
   assert.equal(result.length, 2);
   assert.equal(result[1].content, "Final answer");
+});
+
+
+test("active request selection distinguishes queued work from a running generation", () => {
+  const requests = [
+    {conversationId: "chat-a", status: "queued"},
+    {conversationId: "chat-b", status: "running"},
+    {conversationId: "chat-a", status: "cancelling"},
+  ];
+
+  assert.equal(findRunningChatRequest(requests), requests[1]);
+  assert.deepEqual(requestsForConversation(requests, "chat-a"), [
+    requests[0], requests[2],
+  ]);
+  assert.deepEqual(requestsForConversation(requests, "chat-b"), [requests[1]]);
+  assert.equal(findRunningChatRequest([{status: "queued"}]), null);
 });
