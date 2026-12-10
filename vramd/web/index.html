@@ -80,15 +80,17 @@
             </div>
           </div>
         </section>
-        <section class="sidebar-nav-group sidebar-recent-group">
-          <button class="sidebar-nav-group-toggle sidebar-recent-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="sidebar-recent-chats">
-            <span class="sidebar-recent-label">Recent chats</span><span id="sidebar-recent-count" class="sidebar-recent-count">0</span><span class="nav-chevron" aria-hidden="true">⌄</span>
-          </button>
-          <div class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats">
-            <p class="sidebar-empty">No recent conversations</p>
+        <section class="sidebar-nav-group sidebar-history-group">
+          <button class="sidebar-nav-item" type="button" data-view-target="history"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg> History</button>
+          <div class="sidebar-recent-group">
+            <div class="sidebar-recent-heading">
+              <span class="sidebar-recent-label">Recent chats</span><span id="sidebar-recent-count" class="sidebar-recent-count">0</span>
+            </div>
+            <div class="sidebar-recent-list" id="sidebar-recent-chats">
+              <p class="sidebar-empty">No recent conversations</p>
+            </div>
           </div>
         </section>
-        <button class="sidebar-nav-item" type="button" data-view-target="history"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg> History</button>
 
         <section class="sidebar-nav-group">
           <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="false" aria-controls="models-submenu">
