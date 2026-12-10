@@ -44,6 +44,34 @@ def test_scheduler_claims_same_model_up_to_parallel_capacity_and_holds_other_mod
     assert claimed_other.model_name == "beta"
 
 
+
+def test_scheduler_queues_excess_same_model_requests_until_capacity_frees():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(worker_max_parallel_requests=2)
+    )
+    first = scheduler.submit("alpha", "first")
+    second = scheduler.submit("alpha", "second")
+    third = scheduler.submit("alpha", "third")
+
+    claimed_first = scheduler.next_request(max_running=2)
+    claimed_second = scheduler.next_request(
+        active_model="alpha",
+        max_running=2,
+    )
+    assert {claimed_first.request_id, claimed_second.request_id} == {
+        first.request_id,
+        second.request_id,
+    }
+    assert scheduler.get_request(third.request_id).status == RequestStatus.QUEUED
+    assert scheduler.next_request(active_model="alpha", max_running=2) is None
+
+    scheduler.complete(claimed_first.request_id)
+    claimed_third = scheduler.next_request(active_model="alpha", max_running=2)
+    assert claimed_third.request_id == third.request_id
+    assert claimed_third.status == RequestStatus.RUNNING
+
+
+
 def test_scheduler_request_ids_use_distinct_process_namespaces(monkeypatch):
     from vramd.core.scheduler import InferenceScheduler
 
