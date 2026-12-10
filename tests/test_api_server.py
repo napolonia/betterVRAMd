@@ -364,8 +364,14 @@ def test_model_load_progress_can_be_polled_while_load_request_is_running(api_ser
 
 
 def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
-    manager, _, base = api_server
+    manager, api, base = api_server
     captured = {}
+    manager.lifecycle = SimpleNamespace(
+        get_parallel_capacity=lambda name: 3,
+    )
+    api._ensure_queue_worker_capacity = lambda capacity: captured.update(
+        queue_capacity=capacity
+    )
 
     def load_model(
         name=None,
@@ -404,6 +410,7 @@ def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
         "force": False,
         "context_size": 8192,
         "parallel_requests": 3,
+        "queue_capacity": 3,
     }
 
 
@@ -1977,6 +1984,23 @@ def test_model_projector_patch_rejects_invalid_path_type(api_server):
     )
     assert status == 400
     assert "'path'" in payload["error"]["message"]
+
+def test_queue_worker_pool_expands_to_loaded_model_capacity():
+    api = BetterVRAMdAPI(FakeManager(), port=0, queue_worker=True)
+    api._server = object()
+
+    api._ensure_queue_worker_capacity(3)
+
+    assert api._worker_parallelism == 3
+    assert len(api._worker_threads) == 3
+    assert api._worker_thread is api._worker_threads[0]
+
+    api._worker_stop.set()
+    api._wake_queue_workers()
+    for worker in api._worker_threads:
+        worker.join(timeout=2)
+    assert all(not worker.is_alive() for worker in api._worker_threads)
+
 
 def test_queue_worker_clears_error_after_successful_empty_poll():
     manager = FakeManager()
