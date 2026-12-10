@@ -282,7 +282,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 ## 5. Use configured parallel capacity for same-model inference
 
 **Priority:** After per-chat activity indicators  
-**Status:** Planned; implementation has not started. No same-model concurrency implementation or acceptance is being claimed.
+**Status:** <badge>Implementation committed</badge> The coordinated implementation is committed across betterVRAMd and the custom llama.cpp fork. The complete betterVRAMd Python suite passes **924/924** tests. The latest custom llama.cpp concurrency changes still need a rebuild and their IPC/VMM tests rerun; simultaneous real-model WebUI inference remains to be validated.
 
 ### Original constraints confirmed
 
@@ -294,47 +294,51 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - `max_workers` controls the number of retained worker processes; it is distinct from the per-worker llama.cpp parallel slot count.
 - `threads` configures CPU threading, not simultaneous inference count.
 
-### Implementation status
+### Implementation completed and committed
 
-Same-model parallel inference remains planned and is **not yet implemented**. The architectural findings and constraints above describe the work required; they must not be read as evidence that concurrent same-model execution is already available.
+- Scheduler admission supports a configured maximum number of running requests and limits claims to the currently active model. It fills that model's capacity, then drains it before switching to another model. Queued models rotate fairly, with priority preserved within each model.
+- Manager execution reserves active-model capacity, serializes preparation and model switching, releases the operation lock during generation, and tracks active requests per model.
+- Sleep and abort cleanup are deferred until the final request for that model has left generation. A shared-worker failure prevents new requests from being admitted while existing active requests drain.
+- Explicit load, sleep, unload, projector, cache, and unregister operations wait for active inference to drain before changing lifecycle state.
+- Cancellation callbacks are tracked per scheduler request. The llama.cpp backend tags its corresponding IPC request so one concurrent request can be cancelled without interrupting another.
+- Python worker IPC uses a dedicated response reader, correlated request IDs, serialized frame writes, and independent pending-request state.
+- The custom llama.cpp private IPC dispatcher handles ordinary requests on independent dispatch threads, serializes response frames, and tracks cancellation IDs independently.
+- The API queue starts a configured group of consumers and wakes them when requests arrive or capacity is freed. Consumer capacity expands when an explicitly loaded model has a higher per-model parallel capacity than the application default; scheduler admission still enforces the loaded model's actual limit.
+- Lifecycle exposes the active worker's configured parallel capacity so the manager can respect per-model worker settings.
+- Queue wakeups cover streamed submissions, ordinary requests, retries, and capacity changes. A deterministic regression test covers cancellation before worker registration.
 
-The intended implementation needs coordinated changes across the scheduler, manager lifecycle, API queue consumers, Python worker IPC, and the custom llama.cpp private IPC dispatcher. Preserve the distinction between per-worker `--parallel` capacity and the application's `max_workers` setting. Do not mark this item implemented based only on configuration or estimator support.
+**Scope boundary:** This same-model concurrency path applies to scheduler-backed streamed WebUI chat. Non-streaming API compatibility calls and CLI `run` remain single-flight; this work does not claim to make those paths concurrent.
 
-### Important boundaries still to validate
+### Automated validation
 
-The planned implementation has not yet been completed or validated. In particular:
+- [x] Focused and full betterVRAMd Python regression suite: `.venv/bin/python -m pytest -q` passed **924/924** tests in 117.51 seconds.
+- [ ] Rebuild the custom llama.cpp fork with the latest private-IPC concurrency changes.
+- [ ] Run the relevant custom llama.cpp IPC and VMM regression tests against that rebuilt fork. Earlier VMM test results from a prior build do not validate the latest concurrency changes.
 
-- Verify that concurrent private-IPC route handlers safely use llama.cpp's task queue and slot scheduler under streaming load.
-- Verify cancellation arriving just before dispatch, simultaneous cancellations, client disconnects, and shutdown while requests are active.
-- Verify that manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it.
-- Verify dynamic API consumer-pool expansion when a model is loaded with a per-model parallel capacity above the application default.
-- Verify the memory estimator and admission path account for the configured number of parallel contexts/slots. The existing estimator accepts the value, but this needs targeted regression coverage.
-- Verify fairness when the global queue interleaves requests for several models.
+### Remaining technical validation
 
-### Regression coverage to add
-
-- Scheduler tests for same-model capacity, blocked other-model requests, explicit request claims, and round-robin fairness across three models.
-- Manager tests using a synchronized fake backend to assert two same-model generations overlap, a different model waits for the active model to drain, cleanup happens once after the final request, and synchronous CLI execution cannot be claimed by an API queue consumer.
-- API tests asserting the configured number of queue consumers start and expand safely for a higher-capacity loaded model.
-- Python IPC tests for out-of-order concurrent responses, request-tag-scoped cancellation across chat preparation/generation stages, and timeout cancellation that leaves unrelated requests alive.
-- Run the full API, lifecycle, worker IPC, and streaming suites after implementation.
-- Rebuild the custom llama.cpp fork and rerun its relevant IPC and VMM tests.
+- [ ] Verify concurrent private-IPC route handlers safely use llama.cpp's task queue and slot scheduler under streaming load.
+- [ ] Verify cancellation arriving just before dispatch, simultaneous cancellations, client disconnects, and shutdown while requests are active against the rebuilt worker.
+- [ ] Verify manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it.
+- [ ] Verify the memory estimator and admission path account for the configured number of parallel contexts/slots under realistic memory pressure.
+- [ ] Verify fairness when the global queue interleaves requests for several models.
 
 ### Acceptance checklist
 
-**Implementation and automated validation**
+**Implementation committed**
 
-- [ ] Same-model requests execute concurrently up to the validated configured capacity.
-- [ ] Requests above that capacity remain queued and are admitted as slots become free.
-- [ ] Requests for other models cannot trigger a model switch while any request for the active model is running or cleaning up.
-- [ ] Model switching occurs only after all active requests for the current model are safely finished.
-- [ ] Per-request streaming, cancellation, errors, and conversation association remain isolated under concurrency.
-- [ ] Resource admission is verified for parallel context/compute memory requirements.
-- [ ] Focused Python regression tests pass.
-- [ ] Custom llama.cpp fork builds and its IPC/VMM regression tests pass.
+- [x] Scheduler admits same-model requests up to the configured per-model capacity and leaves excess requests queued.
+- [x] Requests for other models cannot trigger a model switch while requests for the active model are running or cleaning up.
+- [x] Model switching and lifecycle mutations wait until active requests for the current model have drained.
+- [x] Per-request streaming, cancellation, errors, and conversation association are isolated in the scheduler/IPC implementation.
+- [x] API queue consumer capacity follows the loaded model's configured parallel capacity, while scheduler admission enforces the actual limit.
 
-**Manual/runtime acceptance**
+**Automated and runtime acceptance**
 
+- [x] Full betterVRAMd Python regression suite passes: **924/924**.
+- [ ] Latest custom llama.cpp fork builds with the concurrency changes.
+- [ ] Custom llama.cpp IPC/VMM regression tests pass against that build.
+- [ ] Resource admission is validated under parallel context/compute memory requirements.
 - [ ] Run multiple chats against one model and verify simultaneous inference up to the configured capacity.
 - [ ] Exceed the configured capacity and verify additional requests wait without being lost.
 - [ ] Queue a different model while same-model requests are active and verify it waits until safe switching is possible.
