@@ -229,6 +229,26 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 - Added API tests for pin/unpin persistence and invalid input, plus a static sidebar accessibility/grouping regression test.
 - Earlier focused database/API validation passed 187 tests. After the exact Lucide icon correction, the user confirmed browser validation and reported the latest focused terminal suite passed **156 tests in 78.94s**. The user confirmed all browser and terminal checks passed.
 
+### Additional requested behaviour: History side preview (2026-12-10)
+
+**Status:** Newly requested; not yet investigated or implemented.
+
+When the user selects a conversation from the History page, open that conversation in a side preview panel while keeping the History page visible. The purpose is to let the user inspect several conversations in succession without navigating back and forth between History and the main chat page.
+
+Expected behaviour:
+
+- Selecting a history entry opens its conversation in a side panel; it must not navigate away from the History page or replace the main chat page.
+- Selecting another history entry replaces the preview content in the same panel.
+- Closing the preview returns to the unobstructed History page and preserves its scroll position and any active history filters/search.
+- Provide an explicit **Open in chat** action when the user wants to continue the conversation in the main chat interface. Preview selection alone must not switch the main chat's active conversation.
+- The preview is read-only: it must not submit prompts, alter conversation contents, change pin/current/recent membership, or otherwise mutate conversation state.
+- Preserve the existing History page layout and visual language. Treat this as an additive inspection workflow, not a History redesign.
+- Ensure the side panel works responsively, including an appropriate narrow-screen treatment, and has accessible open/close controls and keyboard behaviour.
+- Inspect existing History rendering, conversation-loading/navigation code, and popup/panel conventions before implementation. Reuse existing message rendering where practical without coupling preview state to the active chat composer or request lifecycle.
+- Add regression tests proving that previewing multiple conversations does not navigate away, mutate the active chat, or lose History scroll/filter state; test the explicit **Open in chat** action separately.
+
+This is an additional feature request within the sidebar/History workstream. Keep it separate from the already agreed targeted Current/Recent sidebar corrections, and do not let it silently expand or redesign that task.
+
 ### Acceptance checklist
 
 **Implementation and automated validation**
