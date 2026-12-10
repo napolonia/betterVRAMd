@@ -200,7 +200,7 @@ def test_dashboard_thinking_toggle_is_capability_aware_and_persists_separate_out
     assert 'thinkingPreferences[selectedName] = byId("chat-thinking").checked' in app
     assert "supports_reasoning_channel" in app and "supports_thinking_toggle" in app
     assert "...(thinkingEnabled !== undefined ? {thinking: thinkingEnabled} : {})" in app
-    assert 'onEvent("thinking", reasoning)' in app
+    assert 'onEvent("thinking", reasoning)' in streaming
     assert 'addText(node, "details", "", "chat-thinking")' in app
     assert "reasoning_content" in streaming
     assert "result.reasoning_text" in history
