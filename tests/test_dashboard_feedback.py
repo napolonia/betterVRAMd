@@ -762,8 +762,8 @@ def test_chat_composer_supports_local_document_files_alongside_images_and_librar
     assert 'api("/v1/library", {' in app
     assert '"/extract"' in app
     assert "pendingLibraryDocs = [...pendingLibraryDocs, ...additions]" in app
-    assert 'fileInput.disabled = true;' in app
-    assert 'fileInput.disabled = false;' in app
+    assert '"chat-file-input"' in app
+    assert "control.disabled = Boolean(locked)" in app
     assert 'byId("chat-file-input").value = "";' in app
     assert "saved to the Library" in app
 
