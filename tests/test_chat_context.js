@@ -387,13 +387,13 @@ test("legacy global draft migrates to New Chat without losing image data", async
   assert.equal(drafts.get("composer:new-chat").images.length, 1);
 });
 
-test("legacy text fallback migrates to the New Chat fallback key", async () => {
-  const {store, fallback} = createMemoryDraftStore();
+test("legacy text fallback migrates into the New Chat draft record", async () => {
+  const {store, drafts, fallback} = createMemoryDraftStore();
   fallback.set("legacy", "Old browser draft");
   const migrated = await store.restore("new-chat", {legacyKey: "legacy"});
 
   assert.equal(migrated.text, "Old browser draft");
-  assert.equal(fallback.get("new-chat"), "Old browser draft");
+  assert.equal(drafts.get("new-chat").text, "Old browser draft");
   assert.equal(fallback.has("legacy"), false);
 });
 
