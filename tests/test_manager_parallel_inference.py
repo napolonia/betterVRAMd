@@ -4,7 +4,7 @@ import threading
 from types import SimpleNamespace
 
 from vramd.core.config import VRAMdConfig
-from vramd.core.manager import ManagerState, VRAMDManager
+from vramd.core.manager import ManagerState, VRAMdManager
 from vramd.core.scheduler import InferenceScheduler
 from vramd.inference.base import InferenceResult
 
@@ -88,7 +88,7 @@ def _manager_for_parallel_test():
     config = VRAMdConfig(worker_max_parallel_requests=2)
     backend = _ParallelBackend()
     lifecycle = _ParallelLifecycle(backend)
-    manager = VRAMDManager.__new__(VRAMDManager)
+    manager = VRAMdManager.__new__(VRAMdManager)
     manager.config = config
     manager.state = ManagerState.RUNNING
     manager._operation_lock = threading.RLock()
