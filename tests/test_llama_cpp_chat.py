@@ -43,6 +43,7 @@ def test_generate_messages_uses_native_template_and_counts_special_tokens(backen
             "/apply-template",
             {"messages": messages},
             None,
+            request_tag=None,
         ),
         call(
             "/tokenize",
@@ -52,6 +53,7 @@ def test_generate_messages_uses_native_template_and_counts_special_tokens(backen
                 "parse_special": True,
             },
             None,
+            request_tag=None,
         ),
     ]
     backend.generate.assert_called_once_with(
@@ -61,6 +63,7 @@ def test_generate_messages_uses_native_template_and_counts_special_tokens(backen
         top_p=0.95,
         stop=None,
         timeout=None,
+        request_tag=None,
     )
 
 
@@ -73,7 +76,7 @@ def test_generate_messages_trims_oldest_complete_exchange(backend):
     ]
     formatted_messages = []
 
-    def post_json(endpoint, payload, timeout=None):
+    def post_json(endpoint, payload, timeout=None, *, request_tag=None):
         if endpoint == "/apply-template":
             formatted_messages.append(payload["messages"])
             return {"prompt": "formatted prompt"}
@@ -172,7 +175,7 @@ def test_backend_hides_incomplete_or_invalid_chat_capabilities(capabilities):
 def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backend):
     events = []
 
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         assert command == "chat_completion"
         assert payload["stream"] is True
         assert payload["stream_options"] == {"include_usage": True}
@@ -222,7 +225,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
 def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
     events = []
 
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         assert payload["chat_template_kwargs"] == {"enable_thinking": False}
         on_event('data: {"choices":[{"delta":{"reasoning_content":"must not display"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
@@ -284,7 +287,7 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
 def test_reasoning_channel_without_toggle_uses_native_chat_parser(backend):
     events = []
 
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         assert command == "chat_completion"
         assert "chat_template_kwargs" not in payload
         on_event('data: {"choices":[{"delta":{"reasoning_content":"channel"}}]}\n\n')
@@ -313,7 +316,7 @@ def test_reasoning_channel_without_toggle_uses_native_chat_parser(backend):
 def test_reasoning_and_answer_channel_boundary_can_split_across_ipc_chunks(backend):
     events = []
 
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         chunks = [
             'data: {"choices":[{"delta":{"reasoning_',
             'content":"thought"}}]}\n\n',
@@ -341,7 +344,7 @@ def test_reasoning_and_answer_channel_boundary_can_split_across_ipc_chunks(backe
 
 
 def test_answer_only_stream_does_not_create_thinking_output(backend):
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
         return {"streamed": True}
 
@@ -363,7 +366,7 @@ def test_answer_only_stream_does_not_create_thinking_output(backend):
 
 
 def test_thinking_only_stream_retains_reasoning_without_answer(backend):
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         on_event('data: {"choices":[{"delta":{"reasoning_content":"thought"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
         return {"streamed": True}
@@ -387,7 +390,7 @@ def test_thinking_only_stream_retains_reasoning_without_answer(backend):
 
 def test_literal_or_unclosed_think_markers_in_answer_are_not_reclassified(backend):
     answer = "<think>literal answer text without a closing marker"
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         on_event('data: {"choices":[{"delta":{"content":' + json.dumps(answer) + '}}]}\n\n')
         return {"streamed": True}
 
@@ -409,7 +412,7 @@ def test_literal_or_unclosed_think_markers_in_answer_are_not_reclassified(backen
 
 
 def test_malformed_chat_sse_event_fails_without_fabricating_reasoning(backend):
-    def request(command, payload, timeout=None, *, on_event=None):
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         on_event("data: {not-json}\n\n")
         return {"streamed": True}
 
