@@ -187,5 +187,6 @@ if (typeof module !== "undefined" && module.exports) {
     insertAssistantAfterUser,
     findRunningChatRequest,
     requestsForConversation,
+    abortChatRequest,
   };
 }
