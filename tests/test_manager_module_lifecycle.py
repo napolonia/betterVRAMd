@@ -192,6 +192,94 @@ def test_parallel_requests_share_preparation_and_defer_sleep_until_last_finishes
         assert manager._inference_transition is False
 
 
+
+def test_parallel_generation_failure_aborts_only_after_sibling_drains(manager):
+    from threading import Event, Thread
+
+    manager.config.worker_max_parallel_requests = 2
+    requests = [
+        InferenceRequest(request_id=111, model_name="example", prompt="failing"),
+        InferenceRequest(request_id=112, model_name="example", prompt="sibling"),
+    ]
+    manager.scheduler.next_request.side_effect = requests
+    manager.scheduler.fail.side_effect = lambda request_id, error, **kwargs: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.FAILED, error=error
+    )
+    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    )
+
+    preparation_entered = Event()
+    release_preparation = Event()
+    failing_generation_entered = Event()
+    sibling_generation_entered = Event()
+    release_failure = Event()
+    release_sibling = Event()
+
+    def prepare(*, name, budget, force):
+        preparation_entered.set()
+        assert release_preparation.wait(timeout=3)
+        manager.lifecycle.active_model = name
+        manager.lifecycle.get_model_state.return_value = "running"
+
+    def generate(prompt, **kwargs):
+        if prompt == "failing":
+            failing_generation_entered.set()
+            assert release_failure.wait(timeout=3)
+            raise RuntimeError("generation failed in parallel request")
+        sibling_generation_entered.set()
+        assert release_sibling.wait(timeout=3)
+        return InferenceResult(text="sibling completed")
+
+    manager.lifecycle.prepare_model_for_inference.side_effect = prepare
+    manager.lifecycle.backend.generate.side_effect = generate
+
+    results = {}
+    first = Thread(target=lambda: results.setdefault("failed", manager.execute_next()))
+    second = Thread(target=lambda: results.setdefault("sibling", manager.execute_next()))
+
+    first.start()
+    assert preparation_entered.wait(timeout=2)
+    second.start()
+    try:
+        with manager._inference_condition:
+            assert manager._inference_condition.wait_for(
+                lambda: manager._active_inference_count == 2,
+                timeout=2,
+            )
+        release_preparation.set()
+        assert failing_generation_entered.wait(timeout=2)
+        assert sibling_generation_entered.wait(timeout=2)
+
+        release_failure.set()
+        first.join(timeout=2)
+        assert not first.is_alive()
+        assert results["failed"].status == RequestStatus.FAILED
+        manager.lifecycle.abort_model.assert_not_called()
+        manager.lifecycle.sleep_model.assert_not_called()
+
+        release_sibling.set()
+        second.join(timeout=2)
+        assert not second.is_alive()
+    finally:
+        release_preparation.set()
+        release_failure.set()
+        release_sibling.set()
+        first.join(timeout=2)
+        second.join(timeout=2)
+
+    assert results["sibling"].status == RequestStatus.COMPLETED
+    manager.lifecycle.abort_model.assert_called_once_with(
+        "example", "generation failed in parallel request"
+    )
+    manager.lifecycle.sleep_model.assert_not_called()
+    with manager._inference_condition:
+        assert manager._active_inference_count == 0
+        assert manager._active_inference_model is None
+        assert manager._active_model_abort_reason is None
+        assert manager._inference_transition is False
+
+
 def test_execute_request_prepares_then_generates_then_sleeps(manager):
     result = object()
     manager.lifecycle.backend.generate.return_value = result
