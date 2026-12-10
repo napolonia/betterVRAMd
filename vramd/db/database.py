@@ -377,8 +377,11 @@ class ConversationDatabase:
         title: str = "New chat",
         *,
         conversation_id: str | None = None,
+        pinned: bool = False,
     ) -> dict[str, Any]:
         title = self._validate_title(title)
+        if not isinstance(pinned, bool):
+            raise TypeError("Pinned state must be a boolean.")
         conversation_id = conversation_id or uuid.uuid4().hex
         if not isinstance(conversation_id, str) or not conversation_id.strip():
             raise ValueError("Conversation ID must be a non-empty string.")
@@ -388,10 +391,10 @@ class ConversationDatabase:
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute(
                     """
-                    INSERT INTO conversations(id, title, created_at, updated_at)
-                    VALUES (?, ?, ?, ?)
+                    INSERT INTO conversations(id, title, created_at, updated_at, pinned)
+                    VALUES (?, ?, ?, ?, ?)
                     """,
-                    (conversation_id, title, now, now),
+                    (conversation_id, title, now, now, int(pinned)),
                 )
                 connection.commit()
             except sqlite3.IntegrityError as exc:
@@ -402,7 +405,7 @@ class ConversationDatabase:
             "title": title,
             "created_at": now,
             "updated_at": now,
-            "pinned": False,
+            "pinned": pinned,
         }
 
     def list_conversations(self, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
