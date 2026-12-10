@@ -69,6 +69,9 @@ class InferenceScheduler:
         self._sequence = itertools.count()
         self._queue: list[tuple[int, int, int]] = []
         self._requests: dict[int, InferenceRequest] = {}
+        self._last_served_model: str | None = None
+        self._active_model_batch: str | None = None
+        self._active_model_batch_claimed = 0
 
 
     def submit(
@@ -251,10 +254,12 @@ class InferenceScheduler:
         active_model: str | None = None,
         max_running: int = 1,
     ) -> InferenceRequest | None:
-        """Claim a request without exceeding capacity or mixing active models.
+        """Claim a request within capacity while keeping model turns fair.
 
-        If a model is already active, only queued requests for that model may
-        be claimed. Other models remain queued until the active model drains.
+        While a model is active, only its requests can be claimed. If another
+        model is waiting, the current model may fill its initial capacity
+        batch, but no further requests are admitted until that batch drains.
+        Once a model turn ends, a waiting different model is preferred.
         """
         if (
             isinstance(max_running, bool)
@@ -273,15 +278,37 @@ class InferenceScheduler:
 
             running_models = {request.model_name for request in running}
             if len(running_models) > 1:
-                # A mixed-model running state is never a valid scheduler state.
                 return None
             if running_models:
                 running_model = next(iter(running_models))
                 if active_model is not None and active_model != running_model:
                     return None
                 active_model = running_model
+                if self._active_model_batch != active_model:
+                    self._active_model_batch = active_model
+                    self._active_model_batch_claimed = len(running)
+
+                other_model_waiting = any(
+                    request.status == RequestStatus.QUEUED
+                    and request.model_name != active_model
+                    for request in self._requests.values()
+                )
+                if (
+                    other_model_waiting
+                    and self._active_model_batch_claimed >= max_running
+                ):
+                    return None
+            elif active_model is None:
+                # A completed model turn yields to another waiting model
+                # before taking more work for the model that just ran.
+                self._active_model_batch = None
+                self._active_model_batch_claimed = 0
 
             def claim(request: InferenceRequest) -> InferenceRequest:
+                if self._active_model_batch != request.model_name:
+                    self._active_model_batch = request.model_name
+                    self._active_model_batch_claimed = 0
+                self._active_model_batch_claimed += 1
                 request.status = RequestStatus.RUNNING
                 request.phase = "preparing"
                 request.started_at = time.time()
@@ -303,7 +330,18 @@ class InferenceScheduler:
                 return claim(request)
 
             skipped: list[tuple[int, int, int]] = []
+            fallback_entry: tuple[int, int, int] | None = None
             selected: InferenceRequest | None = None
+            prefer_different_model = (
+                not running
+                and active_model is None
+                and self._last_served_model is not None
+                and any(
+                    request.status == RequestStatus.QUEUED
+                    and request.model_name != self._last_served_model
+                    for request in self._requests.values()
+                )
+            )
             while self._queue:
                 entry = heapq.heappop(self._queue)
                 _, _, queued_id = entry
@@ -313,11 +351,25 @@ class InferenceScheduler:
                 if active_model is not None and request.model_name != active_model:
                     skipped.append(entry)
                     continue
+                if (
+                    prefer_different_model
+                    and request.model_name == self._last_served_model
+                ):
+                    if fallback_entry is None:
+                        fallback_entry = entry
+                    else:
+                        skipped.append(entry)
+                    continue
                 selected = request
                 break
 
             for entry in skipped:
                 heapq.heappush(self._queue, entry)
+            if selected is None and fallback_entry is not None:
+                _, _, fallback_id = fallback_entry
+                selected = self._requests.get(fallback_id)
+            elif fallback_entry is not None:
+                heapq.heappush(self._queue, fallback_entry)
 
             return claim(selected) if selected is not None else None
 
@@ -352,6 +404,14 @@ class InferenceScheduler:
 
             request.result = result
             request.status = RequestStatus.COMPLETED
+            self._last_served_model = request.model_name
+            if not any(
+                item.status == RequestStatus.RUNNING
+                and item.model_name == request.model_name
+                for item in self._requests.values()
+            ):
+                self._active_model_batch = None
+                self._active_model_batch_claimed = 0
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
@@ -393,6 +453,14 @@ class InferenceScheduler:
             request.failure_phase = failure_phase or request.phase
             request.cleanup_error = cleanup_error
             request.status = RequestStatus.FAILED
+            self._last_served_model = request.model_name
+            if not any(
+                item.status == RequestStatus.RUNNING
+                and item.model_name == request.model_name
+                for item in self._requests.values()
+            ):
+                self._active_model_batch = None
+                self._active_model_batch_claimed = 0
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
@@ -459,6 +527,14 @@ class InferenceScheduler:
             if result is not None:
                 request.result = result
             request.status = RequestStatus.CANCELLED
+            self._last_served_model = request.model_name
+            if not any(
+                item.status == RequestStatus.RUNNING
+                and item.model_name == request.model_name
+                for item in self._requests.values()
+            ):
+                self._active_model_batch = None
+                self._active_model_batch_claimed = 0
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
