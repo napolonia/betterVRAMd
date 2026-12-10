@@ -5234,6 +5234,7 @@
         streamedThinking: "",
         admitted: false,
         status: "submitting",
+        started: false,
         startedAt: answerStartedAt,
       };
       request.statusNode = addText(
@@ -5267,6 +5268,7 @@
       }, controller?.signal, (token) => {
         streamedAnswer += token;
         request.streamedAnswer = streamedAnswer;
+        request.started = true;
         if (request.status !== "cancelling") updateChatRequestStatus(request, "running");
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.update(streamedAnswer);
         else assistantContent.textContent = streamedAnswer;
@@ -5278,6 +5280,7 @@
       }, (channel, token) => {
         if (channel === "request_started") {
           request.requestId = String(token);
+          request.started = true;
           updateChatRequestStatus(request, "running");
           return;
         }
