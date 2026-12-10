@@ -31,6 +31,7 @@
   let historyPreviewConversationId = null;
   let historyPreviewLoadSequence = 0;
   let historyPreviewReturnFocus = null;
+  let historyPreviewScrollY = null;
   let conversationLoadPending = false;
   let imageReadInProgress = false;
   let libraryReadInProgress = false;
@@ -3920,12 +3921,18 @@
       (refreshedTrigger || byId("history-search"))?.focus();
     }
     historyPreviewReturnFocus = null;
+    if (historyPreviewScrollY !== null) {
+      const scrollY = historyPreviewScrollY;
+      historyPreviewScrollY = null;
+      window.requestAnimationFrame(() => window.scrollTo(0, scrollY));
+    }
   }
 
   async function openHistoryPreview(conversationId, trigger = null) {
     if (typeof conversationId !== "string" || !conversationId) return;
     const sequence = ++historyPreviewLoadSequence;
     historyPreviewConversationId = conversationId;
+    if (historyPreviewScrollY === null) historyPreviewScrollY = window.scrollY;
     historyPreviewReturnFocus = trigger || historyPreviewReturnFocus;
     const panel = byId("history-preview-panel");
     const area = byId("history-preview-messages");
