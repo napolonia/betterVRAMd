@@ -3563,6 +3563,8 @@ class BetterVRAMdAPI:
         self._worker_stop.set()
         self._wake_queue_workers()
         worker_threads = list(self._worker_threads)
+        if self._worker_thread is not None and self._worker_thread not in worker_threads:
+            worker_threads.append(self._worker_thread)
         for worker_thread in worker_threads:
             worker_thread.join(timeout=5)
         # Keep ownership visible if any consumer has not returned yet. A
