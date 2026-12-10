@@ -751,7 +751,9 @@ class BetterVRAMdAPI:
         self._worker_thread: threading.Thread | None = None
         self._worker_threads: list[threading.Thread] = []
         self._worker_enabled = queue_worker
-        self._worker_parallelism = max(1, int(self.config.worker_max_parallel_requests))
+        self._worker_parallelism = max(
+            1, int(getattr(self.config, "worker_max_parallel_requests", 1))
+        )
         self._worker_stop = threading.Event()
         self._queue_wakeup = threading.Event()
         self._queue_condition = threading.Condition()
