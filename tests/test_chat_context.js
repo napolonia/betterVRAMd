@@ -286,7 +286,7 @@ test("active request selection distinguishes queued work from a running generati
   const requests = [
     {conversationId: "chat-a", status: "queued"},
     {conversationId: "chat-b", status: "running"},
-    {conversationId: "chat-a", status: "cancelling"},
+    {conversationId: "chat-a", status: "cancelling", started: true},
   ];
 
   assert.equal(findRunningChatRequest(requests), requests[1]);
@@ -295,4 +295,14 @@ test("active request selection distinguishes queued work from a running generati
   ]);
   assert.deepEqual(requestsForConversation(requests, "chat-b"), [requests[1]]);
   assert.equal(findRunningChatRequest([{status: "queued"}]), null);
+});
+
+
+test("cancelling a queued request does not report a model as awake", () => {
+  assert.equal(findRunningChatRequest([
+    {status: "queued"},
+    {status: "cancelling", started: false},
+  ]), null);
+  const runningCancellation = {status: "cancelling", started: true};
+  assert.equal(findRunningChatRequest([runningCancellation]), runningCancellation);
 });
