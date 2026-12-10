@@ -3,6 +3,7 @@
 import logging
 import os
 import threading
+from contextlib import contextmanager
 from dataclasses import replace
 from collections.abc import Callable
 from collections.abc import Mapping, Sequence
@@ -22,6 +23,7 @@ from vramd.core.scheduler import (
     RequestStatus,
 )
 from vramd.inference.base import InferenceCancelledError, InferenceResult
+from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
@@ -71,6 +73,12 @@ class VRAMdManager:
         self._active_cancel_lock = threading.Lock()
         self._active_cancel_request_id: int | None = None
         self._active_cancel_callback = None
+        self._active_cancel_callbacks: dict[int, Callable[[], bool]] = {}
+        self._inference_condition = threading.Condition(threading.RLock())
+        self._active_inference_model: str | None = None
+        self._active_inference_count = 0
+        self._inference_transition = False
+        self._active_model_abort_reason: str | None = None
         self._conversation_database: ConversationDatabase | None = None
         self._conversation_database_lock = threading.Lock()
         self._attachment_store: AttachmentStore | None = None
@@ -141,6 +149,21 @@ class VRAMdManager:
         self.budget_calculator = ResourceBudgetCalculator(
             self.config
         )
+
+    @contextmanager
+    def _exclusive_inference_operation(self):
+        """Pause request admission and wait until the active model is unused."""
+        with self._inference_condition:
+            while self._active_inference_count or self._inference_transition:
+                self._inference_condition.wait()
+            self._inference_transition = True
+        try:
+            with self._operation_lock:
+                yield
+        finally:
+            with self._inference_condition:
+                self._inference_transition = False
+                self._inference_condition.notify_all()
 
     @property
     def conversation_database(self) -> ConversationDatabase:
@@ -843,7 +866,7 @@ class VRAMdManager:
         on_request_started: Callable[[int], None] | None = None,
         prepare_request: Callable[[InferenceRequest], None] | None = None,
     ) -> InferenceRequest | None:
-        """Execute one request; optionally prepare it and deliver generation deltas."""
+        """Execute one request, sharing one prepared model up to its slot capacity."""
 
         if on_token is not None and not callable(on_token):
             raise TypeError("on_token must be callable.")
@@ -853,56 +876,77 @@ class VRAMdManager:
             raise TypeError("on_request_started must be callable.")
         if prepare_request is not None and not callable(prepare_request):
             raise TypeError("prepare_request must be callable.")
-        with self._operation_lock:
+
+        with self._inference_condition:
             if self.state != ManagerState.RUNNING:
-                raise RuntimeError(
-                    "VRAMDManager must be running to execute inference."
-                )
-            # Admission and durable request association are atomic with
-            # respect to queue claiming: a worker cannot claim a newly
-            # enqueued request before its caller finishes the submission hook.
+                raise RuntimeError("VRAMDManager must be running to execute inference.")
+            if self._inference_transition:
+                return None
+            active_model = self._active_inference_model
             with self._submission_lock:
-                request = self.scheduler.next_request(request_id=request_id)
+                request = self.scheduler.next_request(
+                    request_id=request_id,
+                    active_model=active_model,
+                    max_running=self.config.worker_max_parallel_requests,
+                )
             if request is None:
                 return None
-            if on_request_started is not None:
-                try:
-                    on_request_started(request.request_id)
-                except Exception:
-                    logger.exception(
-                        "Could not notify the caller that queued request %s started",
-                        request.request_id,
-                    )
-            logger.info("Inference request %s started for model %s", request.request_id, request.model_name)
-            execution_error: Exception | None = None
-            cancelled = False
-            cleanup_error: Exception | None = None
-            failure_phase: str | None = None
-            result = None
-            partial_text = ""
-            partial_reasoning = ""
-            model_ready = False
-            safe_to_sleep_after_error = False
-            generation_started = False
+            if self._active_inference_model is None:
+                self._active_inference_model = request.model_name
+                self._active_model_abort_reason = None
+            self._active_inference_count += 1
 
-            def emit_partial_token(token: str) -> None:
-                nonlocal partial_text
-                partial_text += token
-                if on_token is not None:
-                    on_token(token)
-
-            def emit_partial_event(channel: str, token: str) -> None:
-                nonlocal partial_text, partial_reasoning
-                if channel == "thinking":
-                    partial_reasoning += token
-                elif channel == "content":
-                    partial_text += token
-                if on_event is not None:
-                    on_event(channel, token)
-
+        if on_request_started is not None:
             try:
-                if prepare_request is not None:
-                    prepare_request(request)
+                on_request_started(request.request_id)
+            except Exception:
+                logger.exception(
+                    "Could not notify the caller that queued request %s started",
+                    request.request_id,
+                )
+
+        logger.info(
+            "Inference request %s started for model %s",
+            request.request_id,
+            request.model_name,
+        )
+        execution_error: Exception | None = None
+        cancelled = False
+        cleanup_error: Exception | None = None
+        failure_phase: str | None = None
+        result = None
+        partial_text = ""
+        partial_reasoning = ""
+        model_ready = False
+        safe_to_sleep_after_error = False
+        generation_started = False
+
+        def emit_partial_token(token: str) -> None:
+            nonlocal partial_text
+            partial_text += token
+            if on_token is not None:
+                on_token(token)
+
+        def emit_partial_event(channel: str, token: str) -> None:
+            nonlocal partial_text, partial_reasoning
+            if channel == "thinking":
+                partial_reasoning += token
+            elif channel == "content":
+                partial_text += token
+            if on_event is not None:
+                on_event(channel, token)
+
+        try:
+            if prepare_request is not None:
+                prepare_request(request)
+
+            # Model selection, loading and switching are exclusive. Once the
+            # first request has prepared the active model, sibling requests
+            # reuse its ready backend and proceed directly to generation.
+            with self._operation_lock:
+                if self.state != ManagerState.RUNNING:
+                    raise RuntimeError("VRAMDManager is stopping.")
+
                 model_info = self.model_registry.get(request.model_name)
                 cached_capabilities = getattr(model_info, "chat_capabilities", None)
                 if request.thinking is not None and (
@@ -916,33 +960,36 @@ class VRAMdManager:
                         "This model or chat template cannot switch thinking mode per request."
                     )
 
-                # Retained models own independent workers. Recover only the
-                # requested model if its worker requires cleanup; other models
-                # remain asleep and resident.
+                backend = self.lifecycle.backend
+                backend_ready = backend is not None and backend.is_ready()
                 if (
-                    self.lifecycle.get_model_state(request.model_name)
-                    == "cleanup_required"
+                    self.lifecycle.active_model != request.model_name
+                    or not backend_ready
                 ):
-                    self.lifecycle.unload_model(request.model_name)
+                    if (
+                        self.lifecycle.get_model_state(request.model_name)
+                        == "cleanup_required"
+                    ):
+                        self.lifecycle.unload_model(request.model_name)
 
-                # Switching models must release the current worker's GPU
-                # weights before collecting the next admission budget.
-                self.lifecycle.sleep_active_model_for_switch(request.model_name)
-                budget = self.get_resource_budget()
-                self.lifecycle.prepare_model_for_inference(
-                    name=request.model_name,
-                    budget=budget,
-                    force=request.force,
-                )
+                    self.lifecycle.sleep_active_model_for_switch(request.model_name)
+                    budget = self.get_resource_budget()
+                    self.lifecycle.prepare_model_for_inference(
+                        name=request.model_name,
+                        budget=budget,
+                        force=request.force,
+                    )
+
                 model_ready = True
-                if self.scheduler.is_cancel_requested(request.request_id):
-                    raise InferenceCancelledError("Inference request was cancelled before generation began.")
-                logger.info("Model %s is ready; preparing inference request %s", request.model_name, request.request_id)
+                logger.info(
+                    "Model %s is ready for inference request %s",
+                    request.model_name,
+                    request.request_id,
+                )
                 backend = self.lifecycle.backend
                 if backend is None or not backend.is_ready():
-                    raise RuntimeError(
-                        "The active inference backend is unavailable."
-                    )
+                    raise RuntimeError("The active inference backend is unavailable.")
+
                 safe_to_sleep_after_error = True
                 self._refresh_chat_capabilities(request.model_name, backend)
                 model_info = self.model_registry.get(request.model_name)
@@ -964,143 +1011,217 @@ class VRAMdManager:
                     and capabilities.get("supports_reasoning_budget") is True
                 )
                 cancel_callback = getattr(backend, "cancel_active", None)
-                with self._active_cancel_lock:
-                    self._active_cancel_request_id = request.request_id
-                    self._active_cancel_callback = cancel_callback if callable(cancel_callback) else None
-                if self.scheduler.is_cancel_requested(request.request_id):
-                    raise InferenceCancelledError("Inference request was cancelled before generation began.")
-                self._set_request_phase(request.request_id, "generating")
-                logger.info("Beginning inference request %s for model %s", request.request_id, request.model_name)
-                safe_to_sleep_after_error = False
-                generation_started = True
-                generation_options = {
-                    "max_tokens": request.max_tokens,
-                    "temperature": request.temperature,
-                    "top_p": request.top_p,
-                    "stop": request.stop,
-                    "timeout": request.timeout,
-                }
-                if request.messages is not None:
-                    generation_options["thinking"] = request.thinking
-                    generation_options["reasoning_channel"] = reasoning_channel
-                    if (
-                        reasoning_channel
-                        and reasoning_budget_supported
-                        and request.thinking is not False
-                        and request.reasoning_budget_tokens is not None
-                    ):
-                        generation_options["reasoning_budget_tokens"] = (
-                            request.reasoning_budget_tokens
+                if callable(cancel_callback):
+                    if isinstance(backend, LlamaCppBackend):
+                        request_cancel_callback = (
+                            lambda callback=cancel_callback, rid=request.request_id:
+                            callback(rid)
                         )
-                    if on_token is not None:
-                        generation_options["on_token"] = on_token
-                    if on_event is not None or on_token is not None or reasoning_channel:
-                        # Keep an internal event stream for reasoning-capable
-                        # chat even when the caller requested a non-streaming
-                        # response. This preserves partial output if the worker
-                        # acknowledges cancellation before its final response.
-                        generation_options["on_event"] = emit_partial_event
-                    structured_messages = [
-                        {"role": role, "content": content}
-                        for role, content in request.messages
-                    ]
-                    result = backend.generate_messages(
-                        structured_messages,
-                        **generation_options,
-                    )
+                    else:
+                        request_cancel_callback = cancel_callback
                 else:
-                    if on_token is not None:
-                        generation_options["on_token"] = emit_partial_token
-                    result = backend.generate(
-                        request.prompt,
-                        **generation_options,
-                    )
-                # Some streaming backends expose deltas through callbacks but
-                # return an empty final text field. Persist the exact emitted
-                # text/reasoning in the scheduler result for history restoration.
-                if (
-                    isinstance(result, InferenceResult)
-                    and (on_token is not None or on_event is not None)
-                ):
-                    result = replace(
-                        result,
-                        text=partial_text or result.text,
-                        reasoning_text=partial_reasoning or result.reasoning_text,
-                    )
-                if self.scheduler.is_cancel_requested(request.request_id):
-                    raise InferenceCancelledError("Inference request was cancelled.")
-            except InferenceCancelledError:
-                cancelled = True
-                logger.info("Inference request %s acknowledged cancellation", request.request_id)
-            except Exception as exc:
-                execution_error = exc
-                failure_phase = "generating" if generation_started else "preparing"
-                logger.error("Inference request %s failed: %s", request.request_id, exc)
-            finally:
+                    request_cancel_callback = None
                 with self._active_cancel_lock:
-                    if self._active_cancel_request_id == request.request_id:
+                    if request_cancel_callback is not None:
+                        self._active_cancel_callbacks[request.request_id] = (
+                            request_cancel_callback
+                        )
+                    self._active_cancel_request_id = request.request_id
+                    self._active_cancel_callback = request_cancel_callback
+
+            if self.scheduler.is_cancel_requested(request.request_id):
+                raise InferenceCancelledError(
+                    "Inference request was cancelled before generation began."
+                )
+
+            self._set_request_phase(request.request_id, "generating")
+            logger.info(
+                "Beginning inference request %s for model %s",
+                request.request_id,
+                request.model_name,
+            )
+            safe_to_sleep_after_error = False
+            generation_started = True
+            generation_options = {
+                "max_tokens": request.max_tokens,
+                "temperature": request.temperature,
+                "top_p": request.top_p,
+                "stop": request.stop,
+                "timeout": request.timeout,
+            }
+            if isinstance(backend, LlamaCppBackend):
+                generation_options["request_tag"] = request.request_id
+
+            if request.messages is not None:
+                generation_options["thinking"] = request.thinking
+                generation_options["reasoning_channel"] = reasoning_channel
+                if (
+                    reasoning_channel
+                    and reasoning_budget_supported
+                    and request.thinking is not False
+                    and request.reasoning_budget_tokens is not None
+                ):
+                    generation_options["reasoning_budget_tokens"] = (
+                        request.reasoning_budget_tokens
+                    )
+                if on_token is not None:
+                    generation_options["on_token"] = on_token
+                if on_event is not None or on_token is not None or reasoning_channel:
+                    generation_options["on_event"] = emit_partial_event
+                structured_messages = [
+                    {"role": role, "content": content}
+                    for role, content in request.messages
+                ]
+                result = backend.generate_messages(
+                    structured_messages,
+                    **generation_options,
+                )
+            else:
+                if on_token is not None:
+                    generation_options["on_token"] = emit_partial_token
+                result = backend.generate(
+                    request.prompt,
+                    **generation_options,
+                )
+
+            if (
+                isinstance(result, InferenceResult)
+                and (on_token is not None or on_event is not None)
+            ):
+                result = replace(
+                    result,
+                    text=partial_text or result.text,
+                    reasoning_text=partial_reasoning or result.reasoning_text,
+                )
+            if self.scheduler.is_cancel_requested(request.request_id):
+                raise InferenceCancelledError("Inference request was cancelled.")
+
+        except InferenceCancelledError:
+            cancelled = True
+            logger.info(
+                "Inference request %s acknowledged cancellation",
+                request.request_id,
+            )
+        except Exception as exc:
+            execution_error = exc
+            failure_phase = "generating" if generation_started else "preparing"
+            logger.error("Inference request %s failed: %s", request.request_id, exc)
+        finally:
+            with self._active_cancel_lock:
+                self._active_cancel_callbacks.pop(request.request_id, None)
+                if self._active_cancel_request_id == request.request_id:
+                    if self._active_cancel_callbacks:
+                        latest_id = next(reversed(self._active_cancel_callbacks))
+                        self._active_cancel_request_id = latest_id
+                        self._active_cancel_callback = (
+                            self._active_cancel_callbacks[latest_id]
+                        )
+                    else:
                         self._active_cancel_request_id = None
                         self._active_cancel_callback = None
-                if model_ready:
-                    self._set_request_phase(request.request_id, "cleaning_up")
-                    try:
-                        if execution_error is None or safe_to_sleep_after_error:
-                            logger.info("Inference request %s finished or safely rejected before generation; requesting SLEEP 2.0 for model %s", request.request_id, request.model_name)
-                            slept = self.lifecycle.sleep_model(request.model_name)
-                            if slept:
-                                logger.info("SLEEP 2.0 completed for model %s after request %s", request.model_name, request.request_id)
-                            else:
-                                logger.warning("SLEEP 2.0 failed for model %s after request %s; lifecycle performed full-unload recovery", request.model_name, request.request_id)
-                        else:
-                            logger.warning(
-                                "Inference request %s failed; skipping SLEEP 2.0 "
-                                "and unloading model %s",
-                                request.request_id,
-                                request.model_name,
-                            )
-                            self.lifecycle.abort_model(
-                                request.model_name,
-                                str(execution_error),
-                            )
-                    except Exception as cleanup_exception:
-                        cleanup_error = cleanup_exception
-                        if execution_error is None:
-                            execution_error = cleanup_exception
-                            failure_phase = "cleaning_up"
-                        else:
-                            execution_error = RuntimeError(
-                                f"{execution_error}; "
-                                f"post-inference cleanup also failed: "
-                                f"{cleanup_exception}"
-                            )
-            partial_result = result
-            if partial_result is None and (partial_text or partial_reasoning):
-                partial_result = InferenceResult(
-                    text=partial_text,
-                    reasoning_text=partial_reasoning,
-                )
-            if cancelled and execution_error is None and cleanup_error is None:
-                if partial_result is not None:
-                    return self.scheduler.mark_cancelled(
-                        request.request_id,
-                        result=partial_result,
-                    )
-                return self.scheduler.mark_cancelled(request.request_id)
-            if execution_error is not None:
-                failure_options = {"failure_phase": failure_phase}
-                if partial_result is not None:
-                    failure_options["result"] = partial_result
-                if cleanup_error is not None:
-                    failure_options["cleanup_error"] = str(cleanup_error)
-                return self.scheduler.fail(
-                    request.request_id,
-                    str(execution_error),
-                    **failure_options,
-                )
-            logger.info("Inference request %s completed", request.request_id)
-            return self.scheduler.complete(request.request_id, result)
 
-        
+            if (
+                model_ready
+                and execution_error is not None
+                and not safe_to_sleep_after_error
+            ):
+                with self._inference_condition:
+                    if self._active_model_abort_reason is None:
+                        self._active_model_abort_reason = str(execution_error)
+
+            self._set_request_phase(request.request_id, "cleaning_up")
+            cleanup_model = None
+            abort_reason = None
+            is_last_request = False
+            with self._submission_lock:
+                with self._inference_condition:
+                    self._active_inference_count -= 1
+                    if self._active_inference_count < 0:
+                        self._active_inference_count = 0
+                        logger.error("Active inference request count underflow")
+                    if self._active_inference_count == 0:
+                        is_last_request = True
+                        cleanup_model = self._active_inference_model
+                        abort_reason = self._active_model_abort_reason
+                        self._inference_transition = True
+
+            if is_last_request:
+                try:
+                    with self._operation_lock:
+                        if (
+                            cleanup_model is not None
+                            and self.lifecycle.active_model == cleanup_model
+                        ):
+                            if abort_reason:
+                                logger.warning(
+                                    "A concurrent inference failed; aborting model %s "
+                                    "after all active requests have drained",
+                                    cleanup_model,
+                                )
+                                self.lifecycle.abort_model(cleanup_model, abort_reason)
+                            elif self.lifecycle.backend is not None:
+                                logger.info(
+                                    "All requests for model %s have drained; "
+                                    "requesting SLEEP 2.0",
+                                    cleanup_model,
+                                )
+                                slept = self.lifecycle.sleep_model(cleanup_model)
+                                if slept:
+                                    logger.info(
+                                        "SLEEP 2.0 completed for model %s",
+                                        cleanup_model,
+                                    )
+                                else:
+                                    logger.warning(
+                                        "SLEEP 2.0 failed for model %s; lifecycle "
+                                        "performed full-unload recovery",
+                                        cleanup_model,
+                                    )
+                except Exception as cleanup_exception:
+                    cleanup_error = cleanup_exception
+                    if execution_error is None:
+                        execution_error = cleanup_exception
+                        failure_phase = "cleaning_up"
+                    else:
+                        execution_error = RuntimeError(
+                            f"{execution_error}; post-inference cleanup also failed: "
+                            f"{cleanup_exception}"
+                        )
+                finally:
+                    with self._inference_condition:
+                        self._active_inference_model = None
+                        self._active_inference_count = 0
+                        self._active_model_abort_reason = None
+                        self._inference_transition = False
+                        self._inference_condition.notify_all()
+
+        partial_result = result
+        if partial_result is None and (partial_text or partial_reasoning):
+            partial_result = InferenceResult(
+                text=partial_text,
+                reasoning_text=partial_reasoning,
+            )
+        if cancelled and execution_error is None and cleanup_error is None:
+            if partial_result is not None:
+                return self.scheduler.mark_cancelled(
+                    request.request_id,
+                    result=partial_result,
+                )
+            return self.scheduler.mark_cancelled(request.request_id)
+        if execution_error is not None:
+            failure_options = {"failure_phase": failure_phase}
+            if partial_result is not None:
+                failure_options["result"] = partial_result
+            if cleanup_error is not None:
+                failure_options["cleanup_error"] = str(cleanup_error)
+            return self.scheduler.fail(
+                request.request_id,
+                str(execution_error),
+                **failure_options,
+            )
+        logger.info("Inference request %s completed", request.request_id)
+        return self.scheduler.complete(request.request_id, result)
+
     # Model management.
 
     def register_model(self, path: str, *, mmproj_path: str | None = None):
