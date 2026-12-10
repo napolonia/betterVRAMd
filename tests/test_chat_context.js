@@ -9,6 +9,9 @@ const {
   findRunningChatRequest,
   requestsForConversation,
   abortChatRequest,
+  chatDraftScopeKey,
+  chatDraftStorageKey,
+  createChatDraftStore,
 } = require("../vramd/web/chat-context.js");
 
 test("context trimming never keeps half of a completed exchange", () => {
@@ -319,4 +322,88 @@ test("cancelling one chat request leaves other request streams untouched", () =>
   assert.equal(abortChatRequest(first), false);
   assert.equal(abortChatRequest(second), true);
   assert.equal(second.controller.signal.aborted, true);
+});
+
+
+function createMemoryDraftStore() {
+  const drafts = new Map();
+  const fallback = new Map();
+  const store = createChatDraftStore({
+    read: async (key) => drafts.get(key) || null,
+    write: async (key, value) => { drafts.set(key, structuredClone(value)); },
+    remove: async (key) => { drafts.delete(key); },
+    readFallback: async (key) => fallback.get(key) ?? null,
+    writeFallback: async (key, value) => { fallback.set(key, value); },
+    removeFallback: async (key) => { fallback.delete(key); },
+  });
+  return {store, drafts, fallback};
+}
+
+test("chat draft keys isolate saved conversations from New Chat", () => {
+  assert.equal(chatDraftScopeKey(null), "new-chat");
+  assert.equal(chatDraftScopeKey("chat-a"), "conversation:chat-a");
+  assert.equal(chatDraftStorageKey("new-chat"), "composer:new-chat");
+  assert.equal(chatDraftStorageKey("conversation:chat-a"), "composer:conversation:chat-a");
+});
+
+test("chat draft store saves and restores independent conversation drafts", async () => {
+  const {store} = createMemoryDraftStore();
+  await Promise.all([
+    store.save("composer:conversation:a", {text: "Draft A", images: []}),
+    store.save("composer:conversation:b", {text: "Draft B", images: []}),
+    store.save("composer:new-chat", {text: "New chat draft", images: []}),
+  ]);
+
+  assert.equal((await store.restore("composer:conversation:a")).text, "Draft A");
+  assert.equal((await store.restore("composer:conversation:b")).text, "Draft B");
+  assert.equal((await store.restore("composer:new-chat")).text, "New chat draft");
+});
+
+test("clearing a sent conversation draft does not clear another conversation or New Chat", async () => {
+  const {store} = createMemoryDraftStore();
+  await store.save("composer:conversation:a", {text: "Sent", images: []});
+  await store.save("composer:conversation:b", {text: "Keep B", images: []});
+  await store.save("composer:new-chat", {text: "Keep new", images: []});
+
+  await store.clear("composer:conversation:a");
+
+  assert.equal(await store.restore("composer:conversation:a"), null);
+  assert.equal((await store.restore("composer:conversation:b")).text, "Keep B");
+  assert.equal((await store.restore("composer:new-chat")).text, "Keep new");
+});
+
+test("legacy global draft migrates to New Chat without losing image data", async () => {
+  const {store, drafts} = createMemoryDraftStore();
+  drafts.set("composer", {
+    text: "Legacy draft",
+    images: [{name: "photo.png", size: 12, mimeType: "image/png", dataUrl: "data:image/png;base64,AAAA"}],
+  });
+
+  const restored = await store.restore("composer:new-chat", {legacyKey: "composer"});
+
+  assert.equal(restored.text, "Legacy draft");
+  assert.equal(restored.images.length, 1);
+  assert.equal(drafts.has("composer"), false);
+  assert.equal(drafts.get("composer:new-chat").images.length, 1);
+});
+
+test("legacy text fallback migrates to the New Chat fallback key", async () => {
+  const {store, fallback} = createMemoryDraftStore();
+  fallback.set("legacy", "Old browser draft");
+  const migrated = await store.restore("new-chat", {legacyKey: "legacy"});
+
+  assert.equal(migrated.text, "Old browser draft");
+  assert.equal(fallback.get("new-chat"), "Old browser draft");
+  assert.equal(fallback.has("legacy"), false);
+});
+
+test("empty chat draft save clears only its own storage key", async () => {
+  const {store, drafts, fallback} = createMemoryDraftStore();
+  await store.save("a", {text: "A", images: []});
+  await store.save("b", {text: "B", images: []});
+  await store.save("a", {text: "", images: []});
+
+  assert.equal(drafts.has("a"), false);
+  assert.equal(drafts.get("b").text, "B");
+  assert.equal(fallback.has("a"), false);
 });
