@@ -52,6 +52,7 @@ class _PendingRequest:
     """One outstanding request and its response consumer."""
 
     on_event: Callable[[str], None] | None
+    request_tag: int | None = None
     completed: threading.Event = field(default_factory=threading.Event)
     result: dict[str, Any] | None = None
     error: BaseException | None = None
@@ -162,6 +163,7 @@ class WorkerIPCClient:
         timeout: float,
         wait_for_channel: bool = True,
         on_event: Callable[[str], None] | None = None,
+        request_tag: int | None = None,
     ) -> dict[str, Any]:
         """Send a request and wait for its correlated response.
 
@@ -174,6 +176,10 @@ class WorkerIPCClient:
             raise TypeError("payload must be a mapping")
         if on_event is not None and not callable(on_event):
             raise TypeError("on_event must be callable")
+        if request_tag is not None and (
+            isinstance(request_tag, bool) or not isinstance(request_tag, int) or request_tag < 0
+        ):
+            raise ValueError("request_tag must be a non-negative integer or None")
         if type(wait_for_channel) is not bool:
             raise TypeError("wait_for_channel must be a boolean")
         deadline = self._make_deadline(timeout)
@@ -187,7 +193,7 @@ class WorkerIPCClient:
                 )
             request_id = self._next_id
             self._next_id += 1
-            pending = _PendingRequest(on_event=on_event)
+            pending = _PendingRequest(on_event=on_event, request_tag=request_tag)
             self._pending[request_id] = pending
 
         request = {
@@ -228,6 +234,7 @@ class WorkerIPCClient:
         timeout: float,
         on_chunk: Callable[[str], None],
         wait_for_channel: bool = True,
+        request_tag: int | None = None,
     ) -> dict[str, Any]:
         """Consume a streamed command while other requests use the same channel."""
         if not callable(on_chunk):
@@ -238,6 +245,7 @@ class WorkerIPCClient:
             timeout=timeout,
             wait_for_channel=wait_for_channel,
             on_event=on_chunk,
+            request_tag=request_tag,
         )
 
     def cancel_request(self, request_id: int) -> bool:
@@ -259,6 +267,17 @@ class WorkerIPCClient:
                     f"Could not send worker cancellation control: {exc}"
                 ) from exc
         return True
+
+    def cancel_request_tag(self, request_tag: int) -> bool:
+        """Cancel the outstanding request carrying a caller-defined tag."""
+        with self._state_lock:
+            matches = [
+                request_id for request_id, pending in self._pending.items()
+                if pending.request_tag == request_tag
+            ]
+        if len(matches) != 1:
+            return False
+        return self.cancel_request(matches[0])
 
     def cancel_active(self, request_id: int | None = None) -> bool:
         """Cancel an identified request, or the sole active request for legacy callers."""
