@@ -248,7 +248,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 ### Additional requested behaviour: History side preview (2026-12-10)
 
-**Status:** Newly requested; not yet investigated or implemented. This feature has its own implementation and acceptance tick lists below and is an explicit remaining item in the top-level implementation order.
+**Status:** First-pass implementation committed; focused automated validation and user browser acceptance are still pending. This feature has its own implementation and acceptance tick lists below and remains the first active item in the top-level implementation order.
 
 When the user selects a conversation from the History page, open that conversation in a side preview panel while keeping the History page visible. The purpose is to let the user inspect several conversations in succession without navigating back and forth between History and the main chat page.
 
