@@ -2159,6 +2159,7 @@
         }
         const result = await api("/v1/requests/" + requestId + "/" + action, {
           method: "POST",
+          body: "{}",
         });
         await refresh();
         if (action === "retry") {
