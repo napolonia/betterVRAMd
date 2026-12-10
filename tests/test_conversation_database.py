@@ -12,6 +12,7 @@ from vramd.db import (
     ConversationNotFoundError,
 )
 from vramd.core.config import DEFAULT_CONFIG, VRAMdConfig, load_config
+from vramd.core.scheduler import InferenceScheduler
 
 
 def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
@@ -158,6 +159,63 @@ def test_link_message_to_request_survives_reopen(tmp_path: Path):
 
     assert linked["request_id"] == "123"
     assert restored["messages"][0]["request_id"] == "123"
+
+
+def test_assistant_outcomes_remain_distinct_across_scheduler_restarts(
+    tmp_path: Path, monkeypatch
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Persistent request identity")
+    prefixes = iter((0x12345678, 0x12345679))
+    monkeypatch.setattr(
+        "vramd.core.scheduler.secrets.randbits",
+        lambda bits: next(prefixes),
+    )
+
+    first_scheduler = InferenceScheduler(VRAMdConfig())
+    first_request = first_scheduler.submit("model", "First prompt")
+    first_user = database.append_message(
+        conversation["id"],
+        "user",
+        "First prompt",
+        client_message_id="first-turn",
+    )
+    database.link_message_to_request(
+        conversation["id"], first_user["id"], first_request.request_id
+    )
+    database.append_assistant_response(
+        conversation["id"],
+        "First answer",
+        request_id=first_request.request_id,
+    )
+
+    second_scheduler = InferenceScheduler(VRAMdConfig())
+    second_request = second_scheduler.submit("model", "Second prompt")
+    second_user = database.append_message(
+        conversation["id"],
+        "user",
+        "Second prompt",
+        client_message_id="second-turn",
+    )
+    database.link_message_to_request(
+        conversation["id"], second_user["id"], second_request.request_id
+    )
+    database.append_assistant_response(
+        conversation["id"],
+        "Second answer",
+        request_id=second_request.request_id,
+    )
+
+    restored = database.get_conversation(conversation["id"])
+    assert first_request.request_id != second_request.request_id
+    assert database.get_message_by_request(first_request.request_id)["id"] == first_user["id"]
+    assert database.get_message_by_request(second_request.request_id)["id"] == second_user["id"]
+    assert [message["content"] for message in restored["messages"]] == [
+        "First prompt",
+        "First answer",
+        "Second prompt",
+        "Second answer",
+    ]
 
 
 def test_conversation_list_is_updated_and_paginated(tmp_path: Path):
