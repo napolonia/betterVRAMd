@@ -70,8 +70,14 @@
         <p class="sidebar-heading">Workspace</p>
         <button class="sidebar-nav-item" type="button" data-view-target="chat"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5.5A1.5 1.5 0 0 1 4 18.5zM8 4v16"/></svg> Chat</button>
         <section class="sidebar-nav-group sidebar-current-group">
-          <p class="sidebar-current-heading">Current chat</p>
-          <button id="sidebar-current-chat-entry" class="sidebar-nav-item sidebar-current-chat-entry" type="button" data-view-target="chat" aria-current="page">New chat</button>
+          <button class="sidebar-nav-group-toggle sidebar-current-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="sidebar-current-chats">
+            <span class="sidebar-recent-label">Current chats</span><span id="sidebar-current-count" class="sidebar-recent-count">1</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="sidebar-nav-submenu sidebar-current-list" id="sidebar-current-chats">
+            <div class="sidebar-recent-row">
+              <button id="sidebar-current-chat-entry" class="sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" type="button" data-view-target="chat" aria-current="page">New chat</button>
+            </div>
+          </div>
         </section>
         <section class="sidebar-nav-group sidebar-recent-group">
           <button class="sidebar-nav-group-toggle sidebar-recent-toggle" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="sidebar-recent-chats">
