@@ -3294,7 +3294,7 @@
   }
 
   function beginEditingSavedMessage(messageId) {
-    if (branchCreationInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
+    if (branchCreationInProgress || chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress) {
       notice("Wait for the current chat operation to finish before editing a saved prompt.");
       return;
     }
@@ -3349,7 +3349,7 @@
   async function createBranchAndResubmit(operation, userMessage, editedText = null) {
     if (branchCreationInProgress) return;
     if (!activeConversationId || !userMessage?.messageId) return;
-    if (chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress || modelStateChangeInProgress) {
+    if (chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress || modelStateChangeInProgress) {
       notice("Wait for the current chat, attachment, or model lifecycle operation to finish before creating a branch.");
       return;
     }
@@ -3936,7 +3936,7 @@
         const conversation = conversationRows.find((item) => item.id === remove.dataset.deleteRecentConversation);
         if (!conversation) return;
         if (activeConversationId === conversation.id
-          && (editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)) {
+          && (editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)) {
           notice("Finish or cancel the current operation before deleting this conversation.");
           return;
         }
@@ -3980,7 +3980,7 @@
         if (!conversation) return;
         if (
           activeConversationId === conversation.id
-          && (editingConversationMessage || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)
+          && (editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress)
         ) {
           notice("Finish or cancel the prompt edit, or wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation.");
           return;
