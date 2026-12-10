@@ -1616,7 +1616,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         html = response.read().decode("utf-8")
         assert response.status == 200
         assert "betterVRAMd" in html
-        assert 'href="/assets/favicon.svg"' in html
+        assert 'href="/assets/favicon.svg?v=2"' in html
         assert 'id="ram-budget"' in html
         assert 'id="vram-budget"' in html
         assert 'id="config-form"' in html
