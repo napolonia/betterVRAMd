@@ -2,7 +2,7 @@
 
 **Branch:** `vmm-sleep-wake`  
 **Repository:** `napolonia/betterVRAMd`  
-**Status:** Implementation applied; automated and local visual/runtime validation pending.
+**Status:** Implementation and automated validation complete; local visual/runtime acceptance pending.
 
 This file is a temporary handoff/checkpoint so the WebUI follow-up work can resume without losing the agreed behavior. Remove or reconcile it into the permanent project documentation once the fixes are implemented.
 
@@ -90,7 +90,8 @@ UI behavior:
 - [x] Awake retained GPU models show **Sleep**; CPU-only models show **Unload** because the backend cannot retain them asleep.
 - [x] UI distinguishes loaded/resident from awake state.
 - [x] User confirmed Resource Preflight can now be closed after a model is loaded.
-- [ ] Focused tests for the manual Sleep action have been run; user performs local visual/runtime validation.
+- [x] Focused manual-Sleep API and WebUI action regression tests are covered by the full suite (929 passed, including these tests).
+- [ ] User performs local visual/runtime validation of Sleep/Awake behaviour with a model running.
 
 ## Implementation notes
 
@@ -100,5 +101,5 @@ UI behavior:
 - `vramd/web/app.js`: the Manage row action now toggles between **Sleep** for an awake retained GPU worker and **Awake** for a sleeping worker. CPU-only workers expose **Unload**, since they cannot use retained CUDA sleep.
 - `vramd/api/server.py` and `vramd/core/manager.py`: added `POST /v1/models/sleep`, routed through the manager operation lock to the existing lifecycle sleep implementation. The underlying lifecycle policy was not changed; if sleep cannot be retained, its existing fallback unload behavior is reported to the UI.
 - `tests/test_api_server.py`: added API coverage for the sleep endpoint and static regression assertions for the new row actions, alongside the existing status/queue and close-button checks.
-- The full suite passed **895 tests** before this latest manual-Sleep addition. The newly added sleep endpoint tests have not yet been executed. Browser/runtime behavior has not been tested locally because loading a model currently freezes the user's PC.
+- The full suite subsequently passed **929 tests** in 114.06 seconds. This includes the manual-Sleep endpoint tests and WebUI action assertions, so the automated-test checkpoint is complete. Browser/runtime behaviour remains pending because loading a model previously froze the user's PC; the user will perform this acceptance when the environment is ready.
 
