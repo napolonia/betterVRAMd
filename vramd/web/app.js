@@ -8,6 +8,8 @@
   const activeChatRequests = new Map();
   let activeChatRequestSequence = 0;
   let chatSubmissionInProgress = false;
+  let chatSubmissionOwnerId = null;
+  let chatComposerRevision = 0;
   let pendingImages = [];
   let pendingLibraryDocs = [];
   let chatLibraryRows = [];
@@ -76,6 +78,39 @@
     }
   }
 
+  function releasePendingChatSubmissionForNavigation() {
+    const request = activeChatRequests.get(chatSubmissionOwnerId);
+    if (!window.betterVRAMdChatContext.canDetachChatSubmission(
+      chatSubmissionInProgress,
+      request
+    )) return false;
+    if (!chatSubmissionInProgress) return true;
+
+    // The request has its own conversation and message nodes now. Release the
+    // shared composer so navigation or another chat can proceed while the
+    // scheduler finishes admitting the request.
+    chatSubmissionInProgress = false;
+    chatSubmissionOwnerId = null;
+    setChatComposerLocked(false);
+    byId("chat-status").hidden = true;
+    byId("chat-status").textContent = "";
+    return true;
+  }
+
+  async function clearStoredChatDraftIfSubmissionMatches(request) {
+    if (!request?.draftScopeKey || !request?.draftSnapshot) return;
+    try {
+      const storageKey = window.betterVRAMdChatContext.chatDraftStorageKey(request.draftScopeKey);
+      const current = await chatDraftStore.restore(storageKey);
+      if (window.betterVRAMdChatContext.chatDraftMatchesSubmission(
+        current,
+        request.draftSnapshot
+      )) await chatDraftStore.clear(storageKey);
+    } catch {
+      // A stale submitted draft is preferable to overwriting a newer draft.
+    }
+  }
+
   function updateChatRequestStatus(request, status, message = null) {
     request.status = status;
     if (request.statusNode) {
@@ -121,24 +156,41 @@
     if (request.admitted) return;
     request.admitted = true;
     updateChatRequestStatus(request, "queued");
-    chatSubmissionInProgress = false;
-    if (
-      activeConversationId === request.conversationId
-      && pendingBranchTurn?.message?.clientMessageId === request.clientMessageId
-    ) pendingBranchTurn = null;
-    byId("chat-input").value = "";
-    byId("chat-input").readOnly = false;
-    pendingImages = [];
-    pendingLibraryDocs = [];
-    byId("chat-image-input").value = "";
-    byId("chat-file-input").value = "";
-    renderPendingImages();
-    chatDraftRestoreEpoch += 1;
-    void clearStoredChatDraft(request.draftScopeKey || window.betterVRAMdChatContext.chatDraftScopeKey(request.conversationId));
-    resizeChatInput();
-    setChatComposerLocked(false);
-    byId("chat-status").hidden = true;
-    byId("chat-status").textContent = "";
+    const ownsSubmission = chatSubmissionOwnerId === request.localId;
+    if (ownsSubmission) {
+      chatSubmissionInProgress = false;
+      chatSubmissionOwnerId = null;
+    }
+    const ownsComposer = window.betterVRAMdChatContext.chatRequestOwnsComposer(
+      activeConversationId,
+      chatComposerRevision,
+      request
+    );
+    if (ownsComposer) {
+      if (pendingBranchTurn?.message?.clientMessageId === request.clientMessageId) {
+        pendingBranchTurn = null;
+      }
+      byId("chat-input").value = "";
+      byId("chat-input").readOnly = false;
+      pendingImages = [];
+      pendingLibraryDocs = [];
+      byId("chat-image-input").value = "";
+      byId("chat-file-input").value = "";
+      renderPendingImages();
+      chatDraftRestoreEpoch += 1;
+      chatComposerRevision += 1;
+      void clearStoredChatDraft(
+        request.draftScopeKey || window.betterVRAMdChatContext.chatDraftScopeKey(request.conversationId)
+      );
+      resizeChatInput();
+    } else {
+      void clearStoredChatDraftIfSubmissionMatches(request);
+    }
+    if (ownsSubmission) {
+      setChatComposerLocked(false);
+      byId("chat-status").hidden = true;
+      byId("chat-status").textContent = "";
+    }
   }
 
   let chatOmittedMessageCount = 0;
@@ -3680,28 +3732,33 @@
     recentArea.replaceChildren();
 
     const currentConversation = conversationRows.find((item) => item.id === activeConversationId);
-    if (currentConversation) {
-      createSidebarConversationRow(currentConversation, {current: true});
-    } else {
-      const row = addText(currentArea, "div", "", "sidebar-recent-row");
-      const currentEntry = addText(
-        row, "button", "New chat",
-        "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item"
-      );
-      currentEntry.id = "sidebar-current-chat-entry";
-      currentEntry.type = "button";
-      currentEntry.dataset.viewTarget = "chat";
-      currentEntry.title = "Current unsaved conversation";
-      const chatViewActive = !byId("view-chat").hidden;
-      currentEntry.classList.toggle("is-active", chatViewActive);
-      if (chatViewActive) currentEntry.setAttribute("aria-current", "page");
+    const needsCurrentShortcut = !currentConversation || currentConversation.pinned !== true;
+    if (needsCurrentShortcut) {
+      if (currentConversation) {
+        createSidebarConversationRow(currentConversation, {current: true});
+      } else {
+        const row = addText(currentArea, "div", "", "sidebar-recent-row");
+        const currentEntry = addText(
+          row, "button", "New chat",
+          "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item"
+        );
+        currentEntry.id = "sidebar-current-chat-entry";
+        currentEntry.type = "button";
+        currentEntry.dataset.viewTarget = "chat";
+        currentEntry.title = "Current unsaved conversation";
+        const chatViewActive = !byId("view-chat").hidden;
+        currentEntry.classList.toggle("is-active", chatViewActive);
+        if (chatViewActive) currentEntry.setAttribute("aria-current", "page");
+      }
     }
 
+    // Keep Current chats in its normal recency order. Selecting a pinned chat
+    // changes only its active styling, never its position in the list.
     const pinned = conversationRows
-      .filter((conversation) => conversation.pinned === true && conversation.id !== activeConversationId)
+      .filter((conversation) => conversation.pinned === true)
       .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0));
     for (const conversation of pinned) createSidebarConversationRow(conversation, {pinnedGroup: true});
-    byId("sidebar-current-count").textContent = String(pinned.length + 1);
+    byId("sidebar-current-count").textContent = String(pinned.length + (needsCurrentShortcut ? 1 : 0));
 
     const recent = conversationRows
       .filter((conversation) => conversation.id !== activeConversationId && conversation.pinned !== true)
@@ -3812,8 +3869,12 @@
       notice("Finish or cancel the current prompt edit before changing conversations.");
       return;
     }
-    if (chatSubmissionInProgress || imageReadInProgress || libraryReadInProgress) {
-      notice("Wait for the current submission or attachment read to finish before changing conversations.");
+    if (imageReadInProgress || libraryReadInProgress) {
+      notice("Wait for the current attachment read to finish before changing conversations.");
+      return;
+    }
+    if (!releasePendingChatSubmissionForNavigation()) {
+      notice("Wait for the message to finish preparing before changing conversations.");
       return;
     }
     void queueChatDraftSave(currentChatDraftScopeKey());
@@ -3925,6 +3986,7 @@
         }
       }
       activeConversationId = conversationId;
+      chatComposerRevision += 1;
       chatHistory = messages;
       attachActiveChatRequests(conversationId);
       pendingBranchTurn = null;
@@ -5152,6 +5214,7 @@
   });
 
   byId("chat-input").addEventListener("input", () => {
+    chatComposerRevision += 1;
     chatDraftRestoreEpoch += 1;
     resizeChatInput();
     void queueChatDraftSave();
@@ -5171,10 +5234,6 @@
     if (chatSubmissionInProgress) return;
     const input = byId("chat-input");
     const message = input.value.trim();
-    if (modelStateChangeInProgress) {
-      notice("Wait for the current model state change to finish before sending a chat message.");
-      return;
-    }
     if (conversationLoadPending) {
       notice("Wait for the selected conversation to finish restoring before sending.");
       return;
@@ -5301,7 +5360,20 @@
     let streamedAnswer = "";
     let streamedThinking = "";
 
+    const submissionId = ++activeChatRequestSequence;
+    const composerRevisionAtSubmit = chatComposerRevision;
+    const draftSnapshot = {
+      text: message,
+      images: submittedImages.map((item) => ({
+        name: item.name,
+        size: item.size,
+        mimeType: item.mimeType,
+        libraryId: item.libraryId || null,
+        dataUrl: item.dataUrl,
+      })),
+    };
     chatSubmissionInProgress = true;
+    chatSubmissionOwnerId = submissionId;
     setChatComposerLocked(true);
     byId("send-button").querySelector(".send-button-label").textContent = "Queueing…";
     byId("chat-status").hidden = false;
@@ -5371,7 +5443,9 @@
       const controller = typeof AbortController !== "undefined"
         ? new AbortController() : null;
       request = {
-        localId: ++activeChatRequestSequence,
+        localId: submissionId,
+        composerRevisionAtSubmit,
+        draftSnapshot,
         modelName: selectedModel,
         conversationId,
         draftScopeKey,
@@ -5574,29 +5648,38 @@
           && pendingBranchTurn?.message?.clientMessageId === clientMessageId
         ) pendingBranchTurn = null;
       } else {
-        chatHistory = previousHistory;
+        const composerStillOwned = window.betterVRAMdChatContext.chatRequestOwnsComposer(
+          activeConversationId,
+          chatComposerRevision,
+          request || {conversationId, composerRevisionAtSubmit}
+        );
         assistantNodes.node.remove();
         userNodes?.node.remove();
-        chatOmittedMessageCount = previousOmitted;
-        if (!branchTurn) {
-          input.value = message;
-          void queueChatDraftSave();
-        } else {
-          input.value = window.betterVRAMdMessageActions.messageTextForComposer(
-            branchTurn.message.content
-          );
-          restoreMessageAttachments(branchTurn.message.content);
-          input.readOnly = true;
+        if (composerStillOwned) {
+          chatHistory = previousHistory;
+          chatOmittedMessageCount = previousOmitted;
+          if (!branchTurn) {
+            input.value = message;
+            void queueChatDraftSave(draftScopeKey);
+          } else {
+            input.value = window.betterVRAMdMessageActions.messageTextForComposer(
+              branchTurn.message.content
+            );
+            restoreMessageAttachments(branchTurn.message.content);
+            input.readOnly = true;
+          }
         }
         if (request) updateChatRequestStatus(request, "failed", "Not queued");
         notice(error);
       }
     } finally {
-      if (!request?.admitted) {
+      const ownsSubmission = chatSubmissionOwnerId === submissionId;
+      if (!request?.admitted && ownsSubmission) {
         chatSubmissionInProgress = false;
+        chatSubmissionOwnerId = null;
         setChatComposerLocked(false);
       }
-      if (!chatSubmissionInProgress) {
+      if (ownsSubmission && !chatSubmissionInProgress) {
         byId("chat-status").hidden = true;
         byId("chat-status").textContent = "";
       }
@@ -5604,7 +5687,7 @@
         activeChatRequests.delete(request.localId);
         updateChatRequestActivity();
       }
-      if (!request?.admitted) {
+      if (!request?.admitted && ownsSubmission) {
         byId("send-button").querySelector(".send-button-label").textContent = "Send";
       }
       if (activeConversationId === conversationId && !pendingBranchTurn) {
@@ -5626,12 +5709,12 @@
       notice("Finish or cancel the current prompt edit before starting a new chat.");
       return false;
     }
-    if (chatSubmissionInProgress) {
-      notice("Wait for the current message to be accepted by the queue before starting a new chat.");
-      return false;
-    }
     if (imageReadInProgress || libraryReadInProgress) {
       notice("Wait for attachments to finish reading before starting a new chat.");
+      return false;
+    }
+    if (!releasePendingChatSubmissionForNavigation()) {
+      notice("Wait for the message to finish preparing before starting a new chat.");
       return false;
     }
     // Preserve the outgoing conversation's composer before switching to the
@@ -5643,6 +5726,7 @@
     conversationLoadPending = false;
     chatHistory = [];
     activeConversationId = null;
+    chatComposerRevision += 1;
     updateChatRequestActivity();
     editingConversationMessage = null;
     pendingBranchTurn = null;
