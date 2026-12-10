@@ -598,15 +598,15 @@ These follow-ups were added after the user accepted the Current/Recent sidebar a
 
 ### Conversation-aware chat header
 
-**Status:** The current chat header is generic (WORKSPACE / Chat) and does not identify the open saved conversation.
+**Status:** Implementation committed; focused regression coverage added. User-run syntax/tests and browser acceptance are pending.
 
 **Implementation checklist**
-- [ ] Inspect the chat header markup, navigation state, conversation metadata cache, and New Chat/reset paths.
-- [ ] Add a breadcrumb/context line such as Workspace / [conversation title] for an active saved conversation.
-- [ ] Display an explicit New Chat label when no saved conversation is active.
-- [ ] Synchronize the header after opening/switching conversations, New Chat/reset, rename, and navigation restore.
-- [ ] Keep heading semantics, responsive truncation, and accessible naming correct.
-- [ ] Add automated tests for saved chat, New Chat, switching, rename, and refresh/navigation restoration.
+- [x] Inspect the chat header markup, navigation state, conversation metadata cache, and New Chat/reset paths.
+- [x] Add a breadcrumb/context line such as Workspace / [conversation title] for an active saved conversation; New Chat is the explicit unsaved-state heading.
+- [x] Display an explicit New Chat label when no saved conversation is active.
+- [x] Synchronize the header after opening/switching conversations, New Chat/reset, rename, and navigation restore.
+- [x] Keep heading semantics, responsive truncation, and accessible naming correct.
+- [x] Add automated regression tests for saved chat, New Chat, switching, rename, and refresh/navigation restoration.
 
 **Acceptance checklist**
 - [ ] Open a saved conversation and verify its correct title appears in the header.
