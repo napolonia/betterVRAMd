@@ -14,6 +14,13 @@ class FakeElement {
     this.classList = {toggle() {}, remove() {}};
     this.isConnected = true;
     this.focusCount = 0;
+    this.value = "";
+  }
+
+  setAttribute() {}
+
+  select() {
+    this.selected = true;
   }
 
   addEventListener(name, callback) {
@@ -76,12 +83,14 @@ function createHarness() {
     "confirmation-dialog",
     "confirmation-title",
     "confirmation-message",
+    "confirmation-input",
     "confirmation-cancel",
     "confirmation-ok",
   ].forEach((id) => doc.getElementById(id));
 
   doc.getElementById("confirmation-dialog").focusables = [
     doc.getElementById("confirmation-cancel"),
+    doc.getElementById("confirmation-input"),
     doc.getElementById("confirmation-ok"),
   ];
   const trigger = new FakeElement();
@@ -141,6 +150,47 @@ test("Tab and Shift+Tab remain inside the dialog", () => {
   doc.activeElement = cancel;
   doc.dispatch("keydown", {key: "Tab", shiftKey: true});
   assert.equal(ok.focusCount, 1);
+});
+
+
+test("text-entry dialog returns the edited value and restores focus", async () => {
+  const {api, elements, trigger} = createHarness();
+  const input = elements.get("confirmation-input");
+  const promise = api.prompt("Projector GGUF path", "/models/mmproj.gguf", {
+    title: "Set projector",
+    inputLabel: "Projector GGUF path",
+    confirmLabel: "Save",
+  });
+
+  assert.equal(elements.get("confirmation-modal").hidden, false);
+  assert.equal(elements.get("confirmation-title").textContent, "Set projector");
+  assert.equal(input.hidden, false);
+  assert.equal(input.value, "/models/mmproj.gguf");
+  assert.equal(input.focusCount, 1);
+  assert.equal(input.selected, true);
+
+  input.value = "/models/new-mmproj.gguf";
+  elements.get("confirmation-ok").dispatch("click");
+  assert.equal(await promise, "/models/new-mmproj.gguf");
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+  assert.equal(trigger.focusCount, 1);
+});
+
+test("text-entry dialog cancellation returns null for button, Escape, and backdrop", async () => {
+  for (const mode of ["button", "escape", "backdrop"]) {
+    const {api, doc, elements} = createHarness();
+    const promise = api.prompt("Conversation title", "Draft");
+
+    if (mode === "button") elements.get("confirmation-cancel").dispatch("click");
+    if (mode === "escape") doc.dispatch("keydown", {key: "Escape"});
+    if (mode === "backdrop") {
+      elements.get("confirmation-modal").dispatch("click", {
+        target: elements.get("confirmation-modal"),
+      });
+    }
+    assert.equal(await promise, null, mode);
+    assert.equal(elements.get("confirmation-modal").hidden, true);
+  }
 });
 
 test("all eleven WebUI confirmation sites use the reusable dialog", () => {
