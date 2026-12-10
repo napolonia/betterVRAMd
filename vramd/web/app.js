@@ -16,6 +16,7 @@
   let chatLibraryPickerSequence = 0;
   let chatLibraryPickerAppendInProgress = false;
   let activeConversationId = null;
+  let activeConversationTitle = null;
   let editingConversationMessage = null;
   let pendingBranchTurn = null;
   let branchCreationInProgress = false;
@@ -35,6 +36,19 @@
   let imageReadInProgress = false;
   let libraryReadInProgress = false;
   let chatRequestInProgress = false;
+
+  function updateChatHeader() {
+    const heading = byId("chat-heading-title");
+    if (!heading) return;
+    const cachedTitle = activeConversationId
+      ? conversationRows.find((conversation) => conversation.id === activeConversationId)?.title
+      : null;
+    const title = activeConversationId
+      ? (activeConversationTitle || cachedTitle || "Conversation")
+      : "New Chat";
+    heading.textContent = title;
+    heading.title = title;
+  }
 
   function runningChatRequest() {
     return window.betterVRAMdChatContext.findRunningChatRequest(
@@ -3141,6 +3155,8 @@
 
     chatHistory = messages;
     activeConversationId = null;
+    activeConversationTitle = null;
+    updateChatHeader();
     updateChatRequestActivity();
     replaceWebNavigationState("chat");
     chatOmittedMessageCount = 0;
@@ -4048,6 +4064,13 @@
       conversationHistoryOffset = offset + incoming.length;
       conversationHistoryHasMore = Boolean(result.pagination?.has_more ?? incoming.length === 50);
       conversationHistoryLoaded = true;
+      const activeConversation = conversationRows.find(
+        (item) => item.id === activeConversationId
+      );
+      if (activeConversation && typeof activeConversation.title === "string") {
+        activeConversationTitle = activeConversation.title;
+      }
+      updateChatHeader();
       renderConversationHistory();
     } catch (error) {
       if (loadSequence !== conversationHistoryLoadSequence) return;
@@ -4064,6 +4087,8 @@
       body: JSON.stringify({title, pinned: true}),
     });
     activeConversationId = result.data.id;
+    activeConversationTitle = title;
+    updateChatHeader();
     replaceWebNavigationState("chat");
     await refreshConversationHistory();
     return activeConversationId;
@@ -4195,6 +4220,8 @@
         }
       }
       activeConversationId = conversationId;
+      activeConversationTitle = String(conversation.title || "Conversation");
+      updateChatHeader();
       chatComposerRevision += 1;
       chatHistory = messages;
       attachActiveChatRequests(conversationId);
@@ -4354,6 +4381,10 @@
       method: "PATCH",
       body: JSON.stringify({title: normalizedTitle}),
     });
+    if (activeConversationId === conversationId) {
+      activeConversationTitle = normalizedTitle;
+      updateChatHeader();
+    }
     await refreshConversationHistory();
 
     // Refresh replaces the row nodes. Restore focus to the same conversation's
@@ -6004,6 +6035,8 @@
     conversationLoadPending = false;
     chatHistory = [];
     activeConversationId = null;
+    activeConversationTitle = null;
+    updateChatHeader();
     chatComposerRevision += 1;
     updateChatRequestActivity();
     editingConversationMessage = null;
