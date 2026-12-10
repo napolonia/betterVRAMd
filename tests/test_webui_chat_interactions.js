@@ -92,8 +92,8 @@ test("Current and Recent conversation rows share pin, delete, and selected-row a
   const end = app.indexOf("\n  function renderSidebarRecentChats()", start);
   const renderer = app.slice(start, end);
   assert.match(renderer, /inCurrent \? "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" : "sidebar-recent-item"/);
-  assert.match(renderer, /data-pin-conversation/);
-  assert.match(renderer, /data-delete-sidebar-conversation/);
+  assert.match(renderer, /pin\.dataset\.pinConversation = conversation\.id/);
+  assert.match(renderer, /remove\.dataset\.deleteSidebarConversation = conversation\.id/);
   assert.match(renderer, /open\.classList\.toggle\("is-active", conversation\.id === activeConversationId\)/);
 });
 
