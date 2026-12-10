@@ -1174,7 +1174,7 @@ class ConversationDatabase:
                         message["role"],
                         content_json,
                         now,
-                        message.get("request_id") if message["role"] == "assistant" else None,
+                        None,
                         f"branch-{branch_id}" if is_target else None,
                         target_options_json if is_target else (
                             self._serialize_generation_options(message.get("generation_options"))
