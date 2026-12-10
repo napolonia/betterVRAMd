@@ -91,7 +91,8 @@ test("Current and Recent conversation rows share pin, delete, and selected-row a
   const start = app.indexOf("function createSidebarConversationRow(");
   const end = app.indexOf("\n  function renderSidebarRecentChats()", start);
   const renderer = app.slice(start, end);
-  assert.match(renderer, /inCurrent \? "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item" : "sidebar-recent-item"/);
+  assert.match(renderer, /"sidebar-recent-item"/);
+  assert.doesNotMatch(renderer, /sidebar-current-chat-entry/);
   assert.match(renderer, /pin\.dataset\.pinConversation = conversation\.id/);
   assert.match(renderer, /remove\.dataset\.deleteSidebarConversation = conversation\.id/);
   assert.match(renderer, /open\.classList\.toggle\("is-active", conversation\.id === activeConversationId\)/);
@@ -125,4 +126,26 @@ test("queue drawer shows only the latest retry attempt for a logical conversatio
   assert.match(renderer, /latestAttemptByTurn/);
   assert.match(renderer, /conversation_message_id/);
   assert.match(renderer, /latestAttempts/);
+});
+
+
+test("Recent chats keeps its counted collapsible group and expanded-list target", () => {
+  const start = html.indexOf('<div class="sidebar-recent-group sidebar-nav-group">');
+  const end = html.indexOf('</section>', start);
+  assert.notEqual(start, -1);
+  const group = html.slice(start, end);
+  assert.match(group, /<button[^>]*data-nav-group-toggle[^>]*aria-expanded="true"[^>]*aria-controls="sidebar-recent-chats"/);
+  assert.match(group, /id="sidebar-recent-count"/);
+  assert.match(group, /class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats"/);
+  assert.match(app, /document\.querySelectorAll\("\[data-nav-group-toggle\]"\)/);
+});
+
+test("saved Current and Recent rows keep the same compact layout so row actions remain reachable", () => {
+  const start = app.indexOf("function createSidebarConversationRow(");
+  const end = app.indexOf("\\n  function renderSidebarRecentChats()", start);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /"sidebar-recent-item"/);
+  assert.doesNotMatch(renderer, /sidebar-nav-item|sidebar-current-chat-entry/);
+  assert.match(css, /\.sidebar-recent-row:hover \.sidebar-recent-pin/);
+  assert.match(css, /\.sidebar-recent-row:hover \.sidebar-recent-delete/);
 });
