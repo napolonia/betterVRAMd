@@ -1033,8 +1033,8 @@ class BetterVRAMdAPI:
                     )
         finally:
             self._remove_stream_subscriber(request.request_id)
-            with self._queued_conversation_contexts_lock:
-                self._queued_conversation_contexts.pop(request.request_id, None)
+            # Keep the bounded conversation-selection snapshot after completion
+            # so the queue panel can retry this request in its original context.
 
     def _begin_model_load(self, model: str | None) -> bool:
         """Start a pollable load operation without taking the manager lifecycle lock."""
