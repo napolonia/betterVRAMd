@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass. Manual browser acceptance is pending because model loading is currently unavailable. Per-conversation drafts and pinned chats are not yet implemented.
+**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass; manual browser acceptance remains pending because model loading is currently unavailable. Per-conversation drafts are implemented, automated tests pass, and browser acceptance is confirmed. Pinned chats remain to be implemented.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all three items are complete and validated.
 
@@ -73,17 +73,6 @@ Backend work completed in this branch:
 
 **Implementation status:** The request-scoped WebUI work described above has since been completed. The composer is held only during submission/admission, multiple accepted requests can remain in flight independently, and New Chat/conversation switching are supported while those requests continue. The WebUI uses the streaming route; non-streaming API chat remains a separate synchronous compatibility path. The automated checks are recorded in the acceptance checklist below. Manual browser acceptance is still pending.
 
-### Implementation progress
-
-- Added stable draft scopes for each saved conversation and a separate **New Chat** scope.
-- Reused the existing IndexedDB store and localStorage text fallback, rather than introducing another storage system.
-- Added migration from the previous global IndexedDB/localStorage draft to the New Chat draft. Legacy image data is retained unless the complete image-bearing draft is copied successfully.
-- Draft saves capture their text/image snapshot and are serialized through one write queue, with storage operations scoped to the owning conversation.
-- Switching to a saved conversation saves the outgoing draft and restores the destination draft after its transcript is loaded. Restore epochs and active-scope checks prevent a delayed restore from overwriting a newer conversation.
-- New Chat saves the outgoing conversation draft and restores its own independent draft.
-- Accepting a submitted request clears only the draft scope from which that request was submitted.
-- Added focused Node.js tests for scope isolation, independent save/restore, per-scope clearing, legacy migration, and text-only fallback behavior. These tests still need to be executed locally.
-
 ### Acceptance checklist
 
 **Implementation and automated validation**
@@ -111,7 +100,7 @@ Backend work completed in this branch:
 ## 2. Per-conversation unsent drafts
 
 **Priority:** After queue-enabled chat  
-**Status:** Initial implementation is committed to the branch; focused Node.js regression tests have been added but have not yet been run locally. Browser acceptance remains pending.
+**Status:** Implementation complete; focused automated tests pass; manual browser acceptance confirmed by the user.
 
 ### Current limitation
 
@@ -132,29 +121,43 @@ The WebUI already has a browser-persisted composer draft, but it uses one global
 
 Inspect and migrate the existing IndexedDB/localStorage draft mechanism rather than adding a second competing storage system. Use a stable conversation key, plus a distinct key for the unsaved New Chat composer. Handle asynchronous save/restore races when switching conversations quickly.
 
+### Implementation progress
+
+- Stable draft scopes were added for each saved conversation and a separate **New Chat** scope.
+- The existing IndexedDB store and localStorage text fallback were reused, rather than introducing another storage system.
+- The previous global IndexedDB/localStorage draft is migrated to New Chat. Legacy image data is retained unless the complete image-bearing draft is copied successfully.
+- Draft saves capture their text/image snapshot and are serialized through one write queue, with storage operations scoped to the owning conversation.
+- Switching to a saved conversation saves the outgoing draft and restores the destination draft after its transcript is loaded. Restore epochs and active-scope checks prevent a delayed restore from overwriting a newer conversation.
+- New Chat saves the outgoing conversation draft and restores its own independent draft.
+- Accepting a submitted request clears only the draft scope from which that request was submitted.
+- If browser storage can persist only text and not image attachments, the UI explicitly discloses that limitation.
+- Focused Node.js tests cover scope isolation, independent save/restore, per-scope clearing, legacy migration, and text-only fallback behavior.
+- Local validation: `node --test tests/test_chat_context.js tests/test_streaming.js` passed **31/31** tests; `.venv/bin/python -m pytest tests/test_api_server.py -q` passed **154/154** tests.
+- The user completed browser acceptance and confirmed that unsent drafts restore correctly, including the independent New Chat draft.
+
 ### Acceptance checklist
 
 **Implementation and automated validation**
 
-- [ ] Draft storage is keyed independently by conversation, with a separate key for New Chat.
-- [ ] Switching conversations saves the outgoing draft and restores the incoming draft without async race corruption.
-- [ ] Existing IndexedDB/localStorage drafts are migrated safely without losing user content.
-- [ ] Text and supported image-attachment draft behavior is preserved and accurately reflects browser-storage limits.
-- [ ] Sending a prompt clears only the draft belonging to that conversation.
-- [ ] Focused automated tests cover draft isolation, switching, persistence, migration, and send/clear behavior.
+- [x] Draft storage is keyed independently by conversation, with a separate key for New Chat.
+- [x] Switching conversations saves the outgoing draft and restores the incoming draft without async race corruption.
+- [x] Existing IndexedDB/localStorage drafts are migrated safely without losing user content.
+- [x] Text and supported image-attachment draft behavior is preserved and accurately reflects browser-storage limits.
+- [x] Sending a prompt clears only the draft belonging to that conversation.
+- [x] Focused automated tests cover draft isolation, switching, persistence, migration, and send/clear behavior.
 
-**Manual browser acceptance (to be run after implementation)**
+**Manual browser acceptance**
 
-- [ ] Type an unsent draft in chat A, switch to chat B, then return to A. A's draft is restored.
-- [ ] Create drafts in A and B and verify they remain independent.
-- [ ] Type a draft in New Chat, navigate away and back, and verify it remains.
-- [ ] Refresh the page and verify drafts are restored to the matching conversations.
-- [ ] Send a prompt in A and verify only A's draft is cleared.
+- [x] Type an unsent draft in chat A, switch to chat B, then return to A. A's draft is restored.
+- [x] Create drafts in A and B and verify they remain independent.
+- [x] Type a draft in New Chat, navigate away and back, and verify it remains.
+- [x] Refresh the page and verify drafts are restored to the matching conversations.
+- [x] Send a prompt in A and verify only A's draft is cleared.
 
 ## 3. Pin chats in the sidebar
 
 **Priority:** After per-conversation drafts  
-**Status:** Requirements clarified; design direction agreed.
+**Status:** Requirements clarified; design direction agreed. Implementation not started.
 
 ### Clarification
 
