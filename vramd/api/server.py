@@ -3101,6 +3101,7 @@ class BetterVRAMdAPI:
             if self._worker_enabled:
                 self._worker_stop.clear()
                 self._queue_wakeup.clear()
+                self._worker_threads = started_workers
                 for index in range(self._worker_parallelism):
                     worker_thread = threading.Thread(
                         target=self._run_queue_worker,
@@ -3108,9 +3109,10 @@ class BetterVRAMdAPI:
                         daemon=True,
                     )
                     started_workers.append(worker_thread)
+                    if self._worker_thread is None:
+                        self._worker_thread = worker_thread
                     worker_thread.start()
                 self._worker_threads = started_workers
-                self._worker_thread = started_workers[0] if started_workers else None
         except Exception:
             # Startup is transactional: do not leave a bound HTTP socket or
             # partially started queue-consumer group behind.
@@ -3132,9 +3134,12 @@ class BetterVRAMdAPI:
                 server_thread.join(timeout=5)
             self._server = None
             self._thread = None
-            if not any(worker.is_alive() for worker in started_workers):
-                self._worker_threads = []
-                self._worker_thread = None
+            self._worker_threads = [
+                worker for worker in started_workers if worker.is_alive()
+            ]
+            self._worker_thread = (
+                self._worker_threads[0] if self._worker_threads else None
+            )
             raise
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
