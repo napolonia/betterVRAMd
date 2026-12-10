@@ -1220,6 +1220,28 @@ footer { max-width: 1160px; margin: 0 auto; }
   border-radius: 50%;
   background: var(--accent);
 }
+.sidebar-recent-rename {
+  flex: 0 0 auto;
+  min-width: 42px;
+  height: 23px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  color: #aab8c8;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+}
+.sidebar-recent-row:hover .sidebar-recent-rename,
+.sidebar-recent-row:focus-within .sidebar-recent-rename { opacity: 1; }
+.sidebar-recent-rename:hover { color: var(--text); background: rgba(120,150,190,.14); }
+.sidebar-recent-rename:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .sidebar-recent-delete {
   flex: 0 0 23px;
   width: 23px;
@@ -1678,7 +1700,8 @@ footer { max-width: 1160px; margin: 0 auto; }
 .sidebar-recent-pin:hover { color: #d7e6ff; background: rgba(120,150,190,.14); }
 .sidebar-recent-pin.is-pinned:hover { color: #bbf7d0; background: rgba(134,239,172,.12); }
 .sidebar-recent-pin:focus-visible,
-.sidebar-recent-delete:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
+.sidebar-recent-delete:focus-visible,
+.sidebar-recent-rename:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
 .sidebar-current-list .sidebar-empty { padding: 5px 8px; font-size: 9px; }
 
 
