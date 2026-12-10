@@ -1785,6 +1785,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .confirmation-modal-content .eyebrow { margin: 0; }
 .confirmation-modal-content h2 { margin: 0; font-size: 19px; }
 .confirmation-modal-content > p:not(.eyebrow) { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.confirmation-modal-input { width: 100%; min-width: 0; }
 .confirmation-modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
 .confirmation-modal-actions button { min-width: 88px; }
 @media (max-width: 520px) {
