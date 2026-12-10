@@ -3567,7 +3567,17 @@
     if (conversation.id === activeConversationId) open.setAttribute("aria-current", "page");
 
     const pinned = conversation.pinned === true;
-    const pin = addText(row, "button", pinned ? "📌" : "📍", "sidebar-recent-pin");
+    const pin = addText(row, "button", "", "sidebar-recent-pin");
+    pin.classList.toggle("is-pinned", pinned);
+    const pinIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    pinIcon.setAttribute("viewBox", "0 0 24 24");
+    pinIcon.setAttribute("aria-hidden", "true");
+    pinIcon.classList.add("ui-icon");
+    const pinPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    pinPath.setAttribute("d", "M8 3h8v5l3 3v2h-5l-2 8-2-8H5v-2l3-3V3z");
+    pinPath.setAttribute("fill", "currentColor");
+    pinIcon.appendChild(pinPath);
+    pin.appendChild(pinIcon);
     pin.type = "button";
     pin.dataset.pinConversation = conversation.id;
     pin.setAttribute("aria-label", (pinned ? "Unpin " : "Pin ") + (conversation.title || "conversation"));
