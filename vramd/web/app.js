@@ -4364,7 +4364,7 @@
       const saved = (result.data.messages || []).filter(
         (message) => message.role === "user" || message.role === "assistant"
       );
-      if (saved.length < 2) return;
+      if (!saved.length) return;
       const assistantIndex = requestId == null ? -1 : saved.findIndex(
         (message) => message.role === "assistant"
           && String(message.request_id ?? "") === String(requestId)
@@ -4372,26 +4372,32 @@
       const selectedAssistantIndex = assistantIndex >= 0
         ? assistantIndex
         : saved.map((message) => message.role).lastIndexOf("assistant");
-      if (selectedAssistantIndex < 0) return;
-      const savedAssistant = saved[selectedAssistantIndex];
-      const savedUser = saved.slice(0, selectedAssistantIndex).reverse()
-        .find((message) => message.role === "user");
+      const savedAssistant = selectedAssistantIndex >= 0
+        ? saved[selectedAssistantIndex] : null;
+      const savedUser = savedAssistant
+        ? saved.slice(0, selectedAssistantIndex).reverse()
+          .find((message) => message.role === "user")
+        : saved.find((message) => message.role === "user"
+          && message.client_message_id === request?.clientMessageId)
+          || saved.filter((message) => message.role === "user").at(-1);
       if (!savedUser) return;
 
       const userMessage = [...chatHistory].reverse().find((message) =>
         message.role === "user"
         && (!savedUser.client_message_id || message.clientMessageId === savedUser.client_message_id)
       );
-      const assistantMessage = [...chatHistory].reverse().find((message) =>
-        message.role === "assistant"
-        && (requestId == null || String(message.requestId ?? "") === String(requestId))
-      );
+      const assistantMessage = savedAssistant
+        ? [...chatHistory].reverse().find((message) =>
+          message.role === "assistant"
+          && (requestId == null || String(message.requestId ?? "") === String(requestId))
+        )
+        : null;
       if (userMessage) {
         userMessage.messageId = savedUser.id;
         userMessage.savedContent = savedUser.content;
         userMessage.generationOptions = savedUser.generation_options || null;
       }
-      if (assistantMessage) {
+      if (assistantMessage && savedAssistant) {
         assistantMessage.messageId = savedAssistant.id;
         assistantMessage.sourceUserMessageId = savedUser.id;
         assistantMessage.requestId = savedAssistant.request_id ?? null;
@@ -4400,21 +4406,25 @@
 
       const userNodes = [...byId("chat-messages").querySelectorAll(".chat-message.user")];
       const assistantNodes = [...byId("chat-messages").querySelectorAll(".chat-message.assistant")];
-      if (!userNodes.length || !assistantNodes.length) return;
+      if (!userNodes.length) return;
       const userNode = userNodes.find((node) =>
         savedUser.client_message_id
         && node.dataset.clientMessageId === savedUser.client_message_id
       ) || userNodes[userNodes.length - 1];
-      const assistantNode = assistantNodes.find((node) =>
-        savedAssistant.request_id != null
-        && node.dataset.requestId === String(savedAssistant.request_id)
-      ) || assistantNodes[assistantNodes.length - 1];
+      const assistantNode = savedAssistant
+        ? assistantNodes.find((node) =>
+          savedAssistant.request_id != null
+          && node.dataset.requestId === String(savedAssistant.request_id)
+        ) || assistantNodes[assistantNodes.length - 1]
+        : null;
       updateMessageIdentity(userNode, "user", savedUser.id, null);
-      updateMessageIdentity(
-        assistantNode, "assistant", savedAssistant.id, savedAssistant.request_id ?? null
-      );
+      if (assistantNode && savedAssistant) {
+        updateMessageIdentity(
+          assistantNode, "assistant", savedAssistant.id, savedAssistant.request_id ?? null
+        );
+      }
       const userFooter = userNode.querySelector(".chat-message-footer");
-      const assistantFooter = assistantNode.querySelector(".chat-message-footer");
+      const assistantFooter = assistantNode?.querySelector(".chat-message-footer");
       if (userFooter && !userFooter.querySelector("[data-edit-message]")) {
         const button = addText(userFooter, "button", "Edit", "chat-message-action");
         button.type = "button";
