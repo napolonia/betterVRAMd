@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The History side preview now has a first-pass implementation on this branch and is awaiting local automated and browser acceptance. Newly clarified follow-ups are conversation renaming from the sidebar, a conversation-aware chat header, and restoring per-message generation metrics and IDs when loading saved history. Active-model queue draining remains a later scheduler/lifecycle audit. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, and the browser-tab favicon have been accepted by the user. Sidebar focused validation passed (11/11 Node interaction tests and a 164-test Python run), and the user confirmed the browser behavior is correct. The History side preview is implemented, automated coverage is in place, and the user has accepted its browser behavior and expanded desktop layout. The final layout-specific automated assertion has not yet been reported as run. Newly clarified follow-ups are conversation renaming from the sidebar, a conversation-aware chat header, and restoring per-message generation metrics and IDs when loading saved history. Active-model queue draining remains a later scheduler/lifecycle audit. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all tracked non-deferred implementation items are complete and validated.
 
@@ -248,7 +248,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 ### Additional requested behaviour: History side preview (2026-12-10)
 
-**Status:** First-pass implementation and focused automated validation are complete. The user has confirmed the preview behavior in the browser. A final width adjustment is committed because the two-column History layout left too much unused horizontal space; the revised layout still needs local automated validation and a quick browser check.
+**Status:** Implementation and browser acceptance complete. The user confirmed the preview behavior and the expanded desktop proportions. The final layout-specific automated assertion remains unverified because no test result was reported after the width adjustment.
 
 When the user selects a conversation from the History page, open that conversation in a side preview panel while keeping the History page visible. The purpose is to let the user inspect several conversations in succession without navigating back and forth between History and the main chat page.
 
@@ -303,7 +303,7 @@ This is an additional feature request within the sidebar/History workstream. Kee
 - [ ] Verify previewing never changes conversation messages, pin state, or Current/Recent membership.
 - [ ] Verify the explicit send action navigates to the main chat and activates the intended conversation.
 - [x] Verify keyboard operation, focus management, accessible labels, and narrow-screen layout.
-- [ ] Verify the expanded desktop layout uses available horizontal space without squeezing either column.
+- [x] Verify the expanded desktop layout uses available horizontal space without squeezing either column.
 - [ ] Run and pass the focused automated regression tests for the final layout.
 
 ### Acceptance checklist
