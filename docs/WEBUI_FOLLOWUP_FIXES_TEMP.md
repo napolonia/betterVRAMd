@@ -93,6 +93,12 @@ UI behavior:
 - [x] Focused manual-Sleep API and WebUI action regression tests are covered by the full suite (929 passed, including these tests).
 - [ ] User performs local visual/runtime validation of Sleep/Awake behaviour with a model running.
 
+### Additional live browser finding (2026-12-10)
+
+- After unloading one of two retained models, the user observed that New Chat did not select the model that remained loaded. The WebUI had preserved the previous registered model selection instead of resolving the current resident worker.
+- Fixed in `vramd/web/app.js` with the shared `model-selection.js` helper. New Chat now prefers an awake worker, then the active retained worker, then another retained worker, and finally the registered default. The helper is covered by `tests/test_model_selection.js`.
+- Local validation of this latest change is pending. The user's next live acceptance session will continue with checklist items 4, 5, and 6.
+
 ## Implementation notes
 
 - `vramd/web/app.js`: added `getAwakeModelName()`, using per-worker `running` / `sleeping` flags instead of treating `status.active_model` as proof that a model is awake. The backend can retain `active_model` as a selected worker while it sleeps; that was the reason the old UI incorrectly offered **Switch to this** for a new model.
