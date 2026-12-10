@@ -6,6 +6,17 @@
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
+## Remaining implementation order (reconciled 2026-12-10)
+
+The next work is limited to these three items, in order:
+
+1. **Queue-panel Retry:** trace and repair the end-to-end retry path, preserving the original conversation, prompt, model, and generation settings without duplicating the user turn.
+2. **Sidebar behaviour:** correct Current/Recent membership and pinned-row affordances. This is a targeted behaviour correction, not a visual redesign. Preserve the existing sidebar layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment. Inspect the complete row markup, CSS, and event handling before editing; change only the smallest necessary pieces and add regression coverage for the interaction and membership rules.
+3. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
+
+App-style confirmation dialogs remain deferred until these queue/wake, navigation, and sidebar issues are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
+
+
 ## 1. Queue-enabled chat submission
 
 **Priority:** First  
@@ -170,8 +181,12 @@ Inspect and migrate the existing IndexedDB/localStorage draft mechanism rather t
 
 ## 3. Pin chats in the sidebar
 
-**Priority:** After per-conversation drafts  
+**Priority:** Second remaining implementation item, after queue-panel Retry  
 **Status:** Core pin/unpin persistence and controls are implemented and previously passed browser/automated validation. New sidebar behavior gaps remain: selected pinned rows do not show consistent menu affordances, and Current membership/default pinning semantics need refinement.
+
+### Visual-preservation constraint (confirmed 2026-12-10)
+
+The user likes the existing sidebar look and feel. Treat the remaining work as a narrow behaviour fix, not a redesign or simplification. Preserve the current layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment. Inspect the full row markup, relevant CSS, and event handling before editing. Do not remove, consolidate, or restyle existing affordances merely to make the implementation shorter. Keep changes limited to the specific Current/Recent membership and selected pinned-row interaction defects, with regression tests protecting the existing presentation.
 
 ### Clarification
 
@@ -320,7 +335,7 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 
 ## 5. Use configured parallel capacity for same-model inference
 
-**Priority:** After per-chat activity indicators  
+**Priority:** Third remaining implementation item, after Retry and sidebar behaviour  
 **Status:** <badge>Implementation committed</badge> The coordinated implementation is committed across betterVRAMd and the custom llama.cpp fork. The complete betterVRAMd Python suite previously passed **929/929** tests. The custom llama.cpp fork at `ce06d7441` was successfully built, and the targeted VMM regression tests passed **3/3**. Simultaneous real-model WebUI inference and broader runtime stress acceptance remain to be validated.
 
 ### Original constraints confirmed
@@ -407,7 +422,7 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 
 ## 6. App-style confirmation dialogs
 
-**Priority:** Follow-up UX enhancement, after the current queue/wake interaction blockers are addressed  
+**Priority:** Deferred UX enhancement, after Retry, sidebar behaviour, and active-model queue-draining are complete and accepted  
 **Status:** Recorded for future investigation; not implemented.
 
 ### User request
@@ -460,7 +475,7 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 ## Implementation and documentation discipline
 
-- Implement and validate these as five distinct changes, in the priority order above.
+- Implement and validate the remaining work in the explicit order recorded at the top of this document. Keep deferred confirmation-dialog work separate.
 - Inspect existing architecture and tests before editing. Do not make superficial UI-only changes to queue submission.
 - Add regression tests for the underlying behaviour, not only static source-text assertions.
 - Keep CLI/API lifecycle and WebUI feedback consistent.
