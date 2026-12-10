@@ -99,6 +99,32 @@ function prepareChatContext(messages, options = {}) {
   };
 }
 
+function insertAssistantAfterUser(messages, clientMessageId, assistantMessage) {
+  if (!Array.isArray(messages)) throw new TypeError("Conversation messages must be an array.");
+  if (!assistantMessage || assistantMessage.role !== "assistant") {
+    throw new TypeError("The inserted turn must be an assistant message.");
+  }
+  const userIndex = messages.findIndex((message) =>
+    message?.role === "user" && message.clientMessageId === clientMessageId
+  );
+  if (userIndex < 0) return [...messages, assistantMessage];
+  const existingAssistant = messages[userIndex + 1];
+  if (
+    existingAssistant?.role === "assistant"
+    && assistantMessage.requestId != null
+    && existingAssistant.requestId === assistantMessage.requestId
+  ) {
+    return messages.map((message, index) => (
+      index === userIndex + 1 ? assistantMessage : message
+    ));
+  }
+  return [
+    ...messages.slice(0, userIndex + 1),
+    assistantMessage,
+    ...messages.slice(userIndex + 1),
+  ];
+}
+
 function appendFailedTurn(messages, {answer = "", thinking = "", interruption = "failed"} = {}) {
   const hasPartialAnswer = typeof answer === "string" && Boolean(answer.trim());
   const previous = messages.map((item, index) => (
@@ -121,7 +147,7 @@ function appendFailedTurn(messages, {answer = "", thinking = "", interruption = 
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { prepareChatContext, appendFailedTurn };
+  module.exports = { prepareChatContext, appendFailedTurn, insertAssistantAfterUser };
 } else if (typeof window !== "undefined") {
-  window.betterVRAMdChatContext = { prepareChatContext, appendFailedTurn };
+  window.betterVRAMdChatContext = { prepareChatContext, appendFailedTurn, insertAssistantAfterUser };
 }
