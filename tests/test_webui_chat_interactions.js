@@ -181,7 +181,7 @@ test("Sidebar and History rename share validation, PATCH, refresh, and cancellat
   assert.match(helper, /method: "PATCH"/);
   assert.match(helper, /JSON\.stringify\(\{title: normalizedTitle\}\)/);
   assert.match(helper, /await refreshConversationHistory\(\)/);
-  assert.match(helper, /button\[data-rename-conversation=/);
+  assert.match(helper, /querySelectorAll\("button\\[data-rename-conversation\\]"\)/);
   assert.match(app, /await renameSavedConversation\(rename\.dataset\.renameConversation\)/);
   assert.equal((app.match(/await renameSavedConversation\(rename\.dataset\.renameConversation\)/g) || []).length, 2);
   assert.match(app, /const rename = event\.target\.closest\("button\[data-rename-conversation\]"\)/);
