@@ -217,6 +217,23 @@ def test_pinned_state_persists_and_does_not_change_conversation_recency(tmp_path
     assert unpinned["pinned"] is False
 
 
+def test_existing_schema_migrates_to_unpinned_conversations(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation("Existing chat")
+
+    with sqlite3.connect(database_file) as connection:
+        connection.execute("ALTER TABLE conversations DROP COLUMN pinned")
+        connection.execute("PRAGMA user_version = 4")
+
+    migrated = ConversationDatabase(database_file)
+    restored = migrated.get_conversation(conversation["id"])
+
+    assert restored["pinned"] is False
+    with sqlite3.connect(database_file) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+
+
 def test_set_pinned_rejects_invalid_values_and_missing_conversations(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
