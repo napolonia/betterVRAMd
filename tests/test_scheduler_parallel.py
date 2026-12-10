@@ -197,6 +197,24 @@ def test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation():
 
 
 
+def test_fair_scheduler_continues_active_model_when_no_other_model_waits():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(
+            worker_max_parallel_requests=2,
+            scheduler_model_selection_policy="fair",
+        )
+    )
+    alpha = [scheduler.submit("alpha", f"alpha {index}") for index in range(3)]
+
+    first = scheduler.next_request(max_running=2)
+    second = scheduler.next_request(active_model="alpha", max_running=2)
+    scheduler.complete(first.request_id)
+
+    third = scheduler.next_request(active_model="alpha", max_running=2)
+    assert third.request_id == alpha[2].request_id
+    assert second.request_id in {alpha[0].request_id, alpha[1].request_id}
+
+
 def test_scheduler_preserves_priority_within_each_fair_model_turn():
     scheduler = InferenceScheduler(
         VRAMdConfig(
