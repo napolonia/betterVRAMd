@@ -91,6 +91,7 @@ class VRAMdConfig(BaseModel):
     max_queue_size: int = Field(default=10, ge=1)
     priority_enabled: bool = False
     scheduler_history_limit: int = Field(default=1000, ge=0)
+    scheduler_model_selection_policy: Literal["drain_active", "fair"] = "drain_active"
 
     # Registry
     registry_enabled: bool = True
@@ -234,6 +235,7 @@ TOML_MAPPING = {
         "max_queue_size": "max_queue_size",
         "priority_enabled": "priority_enabled",
         "history_limit": "scheduler_history_limit",
+        "model_selection_policy": "scheduler_model_selection_policy",
     },
     "registry": {
         "enabled": "registry_enabled",
