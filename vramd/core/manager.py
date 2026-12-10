@@ -1497,9 +1497,20 @@ class VRAMdManager:
 
         return self.scheduler.list_requests()
 
-    def retry_request(self, request_id: int) -> InferenceRequest:
-        """Re-enqueue a terminal request with its original input and options."""
+    def retry_request(
+        self,
+        request_id: int,
+        *,
+        on_submitted: Callable[[InferenceRequest], None] | None = None,
+    ) -> InferenceRequest:
+        """Re-enqueue a terminal request with its original input and options.
 
+        The submission hook lets callers restore durable request associations
+        before a queue worker can claim the retry.
+        """
+
+        if on_submitted is not None and not callable(on_submitted):
+            raise TypeError("on_submitted must be callable.")
         request = self.scheduler.get_request(request_id)
         if request.status.value not in {"completed", "failed", "cancelled"}:
             raise RuntimeError(
@@ -1524,6 +1535,7 @@ class VRAMdManager:
             thinking=request.thinking,
             reasoning_budget_tokens=request.reasoning_budget_tokens,
             force=request.force,
+            on_submitted=on_submitted,
         )
 
     def cancel_request(self, request_id: int) -> str:
