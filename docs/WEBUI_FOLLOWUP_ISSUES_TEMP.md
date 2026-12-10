@@ -536,21 +536,22 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 ### Investigation notes
 
-- Inventory completed: 11 native confirmation sites were found across Library deletion, plugin descriptor removal, conversation branching/deletion, worker recovery, model unload/switch/unregister, and application shutdown.
-- The reusable asynchronous API lives in `confirmation-dialog.js`, separate from Settings; callers await the result and retain their existing early-return safety checks.
+- Inventory completed: 11 native confirmation sites were found across Library deletion, plugin descriptor removal, conversation branching/deletion, worker recovery, model unload/switch/unregister, and application shutdown. Two native text-entry prompts were also found: conversation rename and projector path selection.
+- The reusable asynchronous API lives in `confirmation-dialog.js`, separate from Settings; callers await the result and retain their existing early-return safety checks. It now supports both boolean confirmations and text-entry prompts, with `null` representing cancellation for prompts.
 - The dialog reuses the centered Settings overlay conventions, uses action-specific button labels, focuses Cancel initially, traps Tab navigation, supports Escape/backdrop cancellation, and restores focus to the invoking control.
 - The confirmation overlay is layered above existing application popups and does not touch chat request or scheduler state. Browser acceptance should specifically check coexistence with open drawers and Settings.
-- Focused Node tests cover confirmation, cancellation, keyboard dismissal, focus behavior, and the complete 11-site native-prompt audit.
+- Focused Node tests cover confirmation, cancellation, keyboard dismissal, focus behavior, text-entry submission/cancellation, and the 11-site confirmation audit. The test also asserts that no native `window.prompt()` remains in the WebUI.
 - Integration issue found during the first browser check: the API server's static asset mapping and unauthenticated GET allowlist did not include `/assets/confirmation-dialog.js`, so the browser could not load the helper. Both server routing points are now fixed, and `tests/test_api_server.py` verifies the helper asset is served and referenced by the page. User-run validation and browser acceptance remain pending.
 
 ### Acceptance checklist
 
 - [x] Inventory all 11 browser-native confirmation prompts in the WebUI.
 - [x] Implement a reusable centered app-style confirmation dialog, matching the Settings popup design.
-- [x] Replace all 11 native prompts while preserving action-specific confirm/cancel semantics.
+- [x] Replace all 11 native confirmation prompts while preserving action-specific confirm/cancel semantics.
+- [x] Replace both native text-entry prompts (conversation rename and projector selection) with the reusable app-style dialog.
 - [x] Add keyboard dismissal, focus containment/restoration, accessible dialog labels, responsive styling, and reduced-motion handling.
-- [ ] User-run automated tests cover confirmation and cancellation paths.
-- [ ] User confirms the dialogs look and behave correctly in the browser.
+- [ ] User-run automated tests cover confirmation and cancellation paths, including the new text-entry mode.
+- [ ] User confirms the confirmation and text-entry dialogs look and behave correctly in the browser.
 
 ---
 
