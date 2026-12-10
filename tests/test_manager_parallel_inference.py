@@ -12,8 +12,11 @@ from vramd.inference.base import InferenceResult
 class _ParallelBackend:
     def __init__(self):
         self.barrier = threading.Barrier(2)
+        self.release_generation = threading.Event()
+        self.entered_parallel = threading.Event()
         self.lock = threading.Lock()
         self.active = 0
+        self.total_calls = 0
         self.max_active = 0
 
     def is_ready(self):
@@ -22,9 +25,15 @@ class _ParallelBackend:
     def generate(self, prompt, **_options):
         with self.lock:
             self.active += 1
+            self.total_calls += 1
+            call_number = self.total_calls
             self.max_active = max(self.max_active, self.active)
+            if self.active == 2:
+                self.entered_parallel.set()
         try:
-            self.barrier.wait(timeout=3)
+            if call_number <= 2:
+                self.barrier.wait(timeout=3)
+                assert self.release_generation.wait(timeout=3)
             return InferenceResult(text=prompt)
         finally:
             with self.lock:
@@ -101,6 +110,7 @@ def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     manager, lifecycle, backend = _manager_for_parallel_test()
     first = manager.submit_request(model_name="alpha", prompt="first")
     second = manager.submit_request(model_name="alpha", prompt="second")
+    beta = manager.submit_request(model_name="beta", prompt="other model")
     results = []
     errors = []
 
@@ -113,6 +123,14 @@ def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     threads = [threading.Thread(target=execute) for _ in range(2)]
     for thread in threads:
         thread.start()
+    assert backend.entered_parallel.wait(timeout=3)
+
+    # A different model stays queued while alpha owns the active worker.
+    assert manager.execute_next() is None
+    assert lifecycle.prepare_calls == 1
+    assert lifecycle.active_model == "alpha"
+
+    backend.release_generation.set()
     for thread in threads:
         thread.join(timeout=5)
 
@@ -125,6 +143,12 @@ def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     assert backend.max_active == 2
     assert lifecycle.prepare_calls == 1
     assert lifecycle.sleep_calls == 1
-    assert manager.get_queue_status()["completed"] == 2
+
+    # Only after alpha drains may beta be prepared and executed.
+    beta_result = manager.execute_next()
+    assert beta_result.request_id == beta.request_id
+    assert lifecycle.prepare_calls == 2
+    assert lifecycle.sleep_calls == 2
+    assert manager.get_queue_status()["completed"] == 3
     assert manager._active_inference_count == 0
     assert manager._active_inference_model is None
