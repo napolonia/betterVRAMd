@@ -300,7 +300,7 @@ class WorkerIPCClient:
         if isinstance(request_tag, bool) or not isinstance(request_tag, int) or request_tag < 0:
             raise ValueError("request_tag must be a non-negative integer")
         with self._pending_condition:
-            if self._closed:
+            if self._closed or self._control_channel is None:
                 return False
             self._cancelled_tags.add(request_tag)
             matches = [
