@@ -3034,6 +3034,9 @@
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
+    if (typeof actionMeta.clientMessageId === "string") {
+      node.dataset.clientMessageId = actionMeta.clientMessageId;
+    }
     node.setAttribute("role", "group");
     node.setAttribute(
       "aria-label",
@@ -3114,6 +3117,8 @@
     }
     area.scrollTop = area.scrollHeight;
     return {
+      node,
+      footer,
       contentNode,
       markdownNode: markdownNode || contentNode,
       thinkingNode,
