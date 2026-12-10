@@ -1131,6 +1131,11 @@ class VRAMdManager:
             logger.error("Inference request %s failed: %s", request.request_id, exc)
         finally:
             self._set_request_phase(request.request_id, "cleaning_up")
+            if (
+                execution_error is None
+                and self.scheduler.is_cancel_requested(request.request_id)
+            ):
+                cancelled = True
             with self._active_cancel_lock:
                 self._active_cancel_callbacks.pop(request.request_id, None)
                 if self._active_cancel_request_id == request.request_id:
