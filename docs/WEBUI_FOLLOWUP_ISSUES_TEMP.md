@@ -48,7 +48,7 @@ The current architecture has two inference paths:
 
 The queue worker therefore existed, but streamed WebUI chat was not using it.
 
-Backend work now in progress:
+Backend work completed in this branch:
 
 - `VRAMDManager.execute_next()` exposes a request-start callback so the queue worker can associate streamed events with the request it claimed.
 - Streamed completions handled by an API instance with its queue worker enabled are submitted through `manager.submit_request()`; per-request token/reasoning events are relayed from the queue worker to the matching SSE connection.
@@ -71,7 +71,7 @@ Backend work now in progress:
 - Assistant outcomes are inserted into in-memory conversation history beside their originating user prompt, rather than appended when the response happens to finish. This preserves order when requests complete in a different order from submission.
 - Regression coverage now includes assistant-outcome insertion, per-conversation request selection, independent cancellation of two request controllers, queued-versus-running cancellation state, scheduler-start SSE events, and static checks for request-scoped controls and conversation reattachment.
 
-This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and request-specific UI state before this issue can be accepted. Non-streaming API chat requests also remain a separate synchronous compatibility path; the WebUI should use the streaming route.
+**Implementation status:** The request-scoped WebUI work described above has since been completed. The composer is held only during submission/admission, multiple accepted requests can remain in flight independently, and New Chat/conversation switching are supported while those requests continue. The WebUI uses the streaming route; non-streaming API chat remains a separate synchronous compatibility path. The automated checks are recorded in the acceptance checklist below. Manual browser acceptance is still pending.
 
 ### Acceptance checklist
 
