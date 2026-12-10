@@ -82,7 +82,7 @@
   }
 
   function cancelChatRequest(request) {
-    if (!request || request.controller.signal.aborted) return;
+    if (!request?.controller || request.controller.signal.aborted) return;
     updateChatRequestStatus(request, "cancelling");
     request.controller.abort();
   }
@@ -5281,7 +5281,10 @@
         setChatRequestComposerReady(request);
       });
 
-      pendingBranchTurn = null;
+      if (
+        activeConversationId === conversationId
+        && pendingBranchTurn?.message?.clientMessageId === clientMessageId
+      ) pendingBranchTurn = null;
       const answerElapsedSeconds = Math.max(
         0,
         ((window.performance?.now?.() ?? Date.now()) - answerStartedAt) / 1000,
@@ -5395,9 +5398,14 @@
             ? "Generation cancelled. Worker cleanup continues under manager control."
             : error);
         }
-        pendingBranchTurn = null;
+        if (
+          activeConversationId === conversationId
+          && pendingBranchTurn?.message?.clientMessageId === clientMessageId
+        ) pendingBranchTurn = null;
       } else {
         chatHistory = previousHistory;
+        assistantNodes.node.remove();
+        userNodes?.node.remove();
         chatOmittedMessageCount = previousOmitted;
         if (!branchTurn) {
           input.value = message;
@@ -5413,8 +5421,10 @@
         notice(error);
       }
     } finally {
-      chatSubmissionInProgress = false;
-      if (!request?.admitted) setChatComposerLocked(false);
+      if (!request?.admitted) {
+        chatSubmissionInProgress = false;
+        setChatComposerLocked(false);
+      }
       byId("chat-status").hidden = true;
       byId("chat-status").textContent = "";
       if (request) {
@@ -5441,8 +5451,8 @@
       notice("Finish or cancel the current prompt edit before starting a new chat.");
       return false;
     }
-    if (chatRequestInProgress) {
-      notice("Wait for the current response to finish before starting a new chat.");
+    if (chatSubmissionInProgress) {
+      notice("Wait for the current message to be accepted by the queue before starting a new chat.");
       return false;
     }
     if (imageReadInProgress || libraryReadInProgress) {
