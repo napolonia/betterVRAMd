@@ -1043,7 +1043,7 @@ def test_submitted_pending_branch_prompt_is_not_left_queued_for_next_turn():
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
     start = app.index("function setChatRequestComposerReady(request)")
-    end = app.index("\n  function updateChatRequestActivity()", start)
+    end = app.index("\n  let chatOmittedMessageCount", start)
     admission = app[start:end]
 
     admitted = admission.index("request.admitted = true;")
