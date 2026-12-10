@@ -1314,11 +1314,10 @@ class VRAMdManager:
         finally:
             if is_last_request:
                 with self._inference_condition:
-                    self._active_inference_model = None
-                    self._active_inference_count = 0
-                    self._active_model_abort_reason = None
                     if not retain_model_for_queued_work:
                         self._active_inference_model = None
+                    self._active_inference_count = 0
+                    self._active_model_abort_reason = None
                     self._inference_transition = False
                     self._inference_condition.notify_all()
 
