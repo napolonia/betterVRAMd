@@ -219,6 +219,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
             "chat_template_kwargs": {"enable_thinking": True},
         },
         None,
+        request_tag=None,
     )
 
 
