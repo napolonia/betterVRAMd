@@ -1736,7 +1736,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'actionButton("Sleep", "sleep", name, "primary")' in script
         assert '"/v1/models/sleep"' in script
         assert '"load", "sleep", "unload", "remove", "projector"' in script
-        assert 'const previousName = getAwakeModelName(latestStatus);' in script
+        assert 'const previousName = action === "load" ? getAwakeModelName(latestStatus) : null;' in script
         assert "async function refreshTopbar()" in script
         topbar_refresh = script.split("async function refreshTopbar()", 1)[1].split("async function refresh(", 1)[0]
         assert 'api("/v1/queue")' in topbar_refresh
