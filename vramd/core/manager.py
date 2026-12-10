@@ -796,20 +796,16 @@ class VRAMdManager:
             self._synchronous_execution = True
             self._synchronous_request_id = None
         try:
-
-
             # Keep the synchronous run path's empty-queue check and submission
             # atomic with respect to API/CLI request admission. Release this lock
             # before generation so new requests can queue behind the active run.
             with self._submission_lock:
                 queue_status = self.get_queue_status()
-
                 if queue_status["queued"] > 0 or queue_status["running"] > 0:
                     raise RuntimeError(
                         "Cannot execute run while other inference requests "
                         "are queued or running."
                     )
-
                 request = self.submit_request(
                     model_name=model_name,
                     prompt=prompt,
@@ -822,8 +818,10 @@ class VRAMdManager:
                     thinking=thinking,
                     force=force,
                 )
+
             with self._inference_condition:
                 self._synchronous_request_id = request.request_id
+
             if on_request_started is not None:
                 try:
                     on_request_started(request.request_id)
@@ -844,6 +842,7 @@ class VRAMdManager:
                 raise
 
             if completed is None:
+                self.scheduler.cancel_if_queued(request.request_id)
                 raise RuntimeError(
                     "The inference scheduler did not execute the request."
                 )
@@ -875,25 +874,22 @@ class VRAMdManager:
                 )
 
             return completed.result
-
-        def _set_request_phase(self, request_id: int, phase: str) -> None:
-            """Record diagnostics without allowing telemetry to interrupt inference."""
-            try:
-                self.scheduler.set_phase(request_id, phase)
-            except Exception:
-                logger.exception(
-                    "Could not update phase %s for inference request %s",
-                    phase,
-                    request_id,
-                )
-
-
         finally:
             with self._inference_condition:
                 self._synchronous_execution = False
                 self._synchronous_request_id = None
                 self._inference_condition.notify_all()
 
+    def _set_request_phase(self, request_id: int, phase: str) -> None:
+        """Record diagnostics without allowing telemetry to interrupt inference."""
+        try:
+            self.scheduler.set_phase(request_id, phase)
+        except Exception:
+            logger.exception(
+                "Could not update phase %s for inference request %s",
+                phase,
+                request_id,
+            )
 
     def execute_next(
         self,
