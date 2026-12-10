@@ -3906,16 +3906,18 @@
 
   function closeHistoryPreview({restoreFocus = true} = {}) {
     historyPreviewLoadSequence += 1;
+    const returnConversationId = historyPreviewConversationId;
     historyPreviewConversationId = null;
     const panel = byId("history-preview-panel");
     if (panel) panel.hidden = true;
     byId("history-workspace")?.classList.remove("has-preview");
     renderConversationHistory();
     if (restoreFocus) {
-      const target = historyPreviewReturnFocus?.isConnected
-        ? historyPreviewReturnFocus
-        : byId("history-search");
-      target?.focus();
+      const refreshedTrigger = returnConversationId
+        ? [...byId("conversation-history").querySelectorAll("button[data-preview-conversation]")]
+          .find((button) => button.dataset.previewConversation === returnConversationId)
+        : null;
+      (refreshedTrigger || byId("history-search"))?.focus();
     }
     historyPreviewReturnFocus = null;
   }
@@ -3937,6 +3939,10 @@
     byId("history-preview-status").textContent = "Loading conversation…";
     area.replaceChildren();
     renderConversationHistory();
+    const refreshedTrigger = [...byId("conversation-history").querySelectorAll("button[data-preview-conversation]")]
+      .find((button) => button.dataset.previewConversation === conversationId);
+    historyPreviewReturnFocus = refreshedTrigger || trigger || historyPreviewReturnFocus;
+    refreshedTrigger?.focus();
     try {
       const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
       if (sequence !== historyPreviewLoadSequence) return;
