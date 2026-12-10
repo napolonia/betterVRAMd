@@ -1030,7 +1030,10 @@ class BetterVRAMdAPI:
     def _start_locked(self) -> None:
         if self._server is not None:
             return
-        if any(thread.is_alive() for thread in self._worker_threads):
+        previous_workers = list(self._worker_threads)
+        if self._worker_thread is not None and self._worker_thread not in previous_workers:
+            previous_workers.append(self._worker_thread)
+        if any(thread.is_alive() for thread in previous_workers):
             raise RuntimeError(
                 "The previous API queue workers are still stopping; "
                 "wait for them to exit before restarting the API."
