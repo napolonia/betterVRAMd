@@ -1,8 +1,7 @@
-"""Private framed IPC protocol for the owned llama.cpp worker.
+"""Multiplexed private framed IPC for the owned llama.cpp worker.
 
-The transport is a connected local stream socket (planned to be an inherited
-AF_UNIX socketpair). It is deliberately independent of subprocess creation so
-protocol behaviour can be tested without starting llama.cpp or touching CUDA.
+Requests are correlated by monotonic IDs. A dedicated reader dispatches response
+frames to independent waiters while a write lock preserves frame boundaries.
 """
 from __future__ import annotations
 
@@ -14,6 +13,7 @@ import struct
 import threading
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -47,8 +47,19 @@ class WorkerIPCRemoteError(WorkerIPCError):
         self.code = code
 
 
+@dataclass
+class _PendingRequest:
+    """One outstanding request and its response consumer."""
+
+    on_event: Callable[[str], None] | None
+    completed: threading.Event = field(default_factory=threading.Event)
+    result: dict[str, Any] | None = None
+    error: BaseException | None = None
+    callback_error: BaseException | None = None
+
+
 class WorkerIPCClient:
-    """Synchronous, single-flight client for a connected worker socket."""
+    """Thread-safe multiplexed client for a connected worker socket."""
 
     def __init__(
         self,
@@ -67,47 +78,54 @@ class WorkerIPCClient:
             or max_frame_bytes > 0xFFFFFFFF
         ):
             raise ValueError("max_frame_bytes must be between 1 and 2^32-1")
-
         if control_channel is not None and not callable(getattr(control_channel, "sendall", None)):
             raise TypeError("control_channel must be a connected socket-like object")
 
         self._channel = channel
         self._control_channel = control_channel
         self._control_lock = threading.Lock()
-        self._state_lock = threading.Lock()
-        self._active_request_id: int | None = None
-        self._active_command: str | None = None
-        self._max_frame_bytes = max_frame_bytes
-        self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
+        self._state_lock = threading.RLock()
+        self._ready_lock = threading.Lock()
+        self._pending: dict[int, _PendingRequest] = {}
         self._next_id = 1
+        self._max_frame_bytes = max_frame_bytes
         self._ready = False
         self._ready_message: dict[str, Any] | None = None
         self._closed = False
+        self._reader_thread: threading.Thread | None = None
 
     @property
     def is_ready(self) -> bool:
-        return self._ready and not self._closed
+        with self._state_lock:
+            return self._ready and not self._closed
 
     @property
     def is_closed(self) -> bool:
-        return self._closed
+        with self._state_lock:
+            return self._closed
 
     @property
     def is_busy(self) -> bool:
-        """Return whether another thread currently owns the single-flight channel."""
-        return self._lock.locked()
+        """Return whether at least one request is awaiting a response."""
+        with self._state_lock:
+            return bool(self._pending)
+
+    @property
+    def active_request_ids(self) -> tuple[int, ...]:
+        """Return a stable snapshot of outstanding request IDs."""
+        with self._state_lock:
+            return tuple(self._pending)
 
     def wait_ready(self, timeout: float) -> dict[str, Any]:
         """Read and validate the worker's one-time startup-ready event."""
         deadline = self._make_deadline(timeout)
-        remaining = deadline - time.monotonic()
-        if remaining <= 0 or not self._lock.acquire(timeout=remaining):
-            raise WorkerIPCTimeout("Timed out waiting for the worker IPC channel.")
-        try:
-            if self._closed:
-                raise WorkerIPCUnavailable("Worker IPC channel is closed.")
-            if self._ready_message is not None:
-                return dict(self._ready_message)
+        with self._ready_lock:
+            with self._state_lock:
+                if self._closed:
+                    raise WorkerIPCUnavailable("Worker IPC channel is closed.")
+                if self._ready_message is not None:
+                    return dict(self._ready_message)
             try:
                 message = self._read_frame(deadline)
                 self._validate_version(message)
@@ -119,20 +137,22 @@ class WorkerIPCClient:
                     raise WorkerIPCProtocolError(
                         "Worker ready event did not report an awake model."
                     )
-                self._ready = True
-                self._ready_message = message
+                self._channel.settimeout(None)
+                with self._state_lock:
+                    if self._closed:
+                        raise WorkerIPCUnavailable("Worker IPC channel closed during readiness.")
+                    self._ready = True
+                    self._ready_message = message
+                    self._reader_thread = threading.Thread(
+                        target=self._reader_loop,
+                        name="bettervramd-worker-ipc-reader",
+                        daemon=True,
+                    )
+                    self._reader_thread.start()
                 return dict(message)
-            except WorkerIPCTimeout:
+            except (WorkerIPCTimeout, WorkerIPCProtocolError, WorkerIPCUnavailable):
                 self._abort()
                 raise
-            except WorkerIPCProtocolError:
-                self._abort()
-                raise
-            except WorkerIPCUnavailable:
-                self._abort()
-                raise
-        finally:
-            self._lock.release()
 
     def request(
         self,
@@ -143,125 +163,62 @@ class WorkerIPCClient:
         wait_for_channel: bool = True,
         on_event: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
-        """Send one request, optionally consuming correlated streaming events."""
-        if (
-            not isinstance(command, str)
-            or not command.strip()
-            or command != command.strip()
-        ):
+        """Send a request and wait for its correlated response.
+
+        The legacy wait_for_channel argument remains accepted. Multiplexed
+        requests no longer require exclusive ownership of the socket.
+        """
+        if not isinstance(command, str) or not command.strip() or command != command.strip():
             raise ValueError("command must be a trimmed, non-empty string")
         if payload is not None and not isinstance(payload, Mapping):
             raise TypeError("payload must be a mapping")
+        if on_event is not None and not callable(on_event):
+            raise TypeError("on_event must be callable")
+        if type(wait_for_channel) is not bool:
+            raise TypeError("wait_for_channel must be a boolean")
         deadline = self._make_deadline(timeout)
 
-        if wait_for_channel:
-            remaining = deadline - time.monotonic()
-            acquired = remaining > 0 and self._lock.acquire(timeout=max(remaining, 0))
-            if not acquired:
-                raise WorkerIPCTimeout(
-                    "Timed out waiting for the worker IPC channel."
-                )
-        else:
-            acquired = self._lock.acquire(blocking=False)
-            if not acquired:
-                raise WorkerIPCUnavailable(
-                    "Worker IPC channel is busy with another operation."
-                )
-
-        request_id: int | None = None
-        try:
+        with self._state_lock:
             if self._closed:
                 raise WorkerIPCUnavailable("Worker IPC channel is closed.")
             if not self._ready:
                 raise WorkerIPCUnavailable(
                     "Worker IPC readiness handshake has not completed."
                 )
-
             request_id = self._next_id
             self._next_id += 1
-            with self._state_lock:
-                self._active_request_id = request_id
-                self._active_command = command
-            request = {
-                "version": PROTOCOL_VERSION,
-                "id": request_id,
-                "command": command,
-                "payload": dict(payload or {}),
-            }
-            try:
-                self._write_frame(request, deadline)
-                callback_error: BaseException | None = None
-                while True:
-                    response = self._read_frame(deadline)
-                    self._validate_version(response)
-                    response_id = response.get("id")
-                    if (
-                        isinstance(response_id, bool)
-                        or not isinstance(response_id, int)
-                        or response_id != request_id
-                    ):
-                        raise WorkerIPCProtocolError(
-                            "Worker response ID does not match the outstanding request."
-                        )
-                    if "event" in response:
-                        if response.get("event") != "chunk" or not isinstance(response.get("data"), str):
-                            raise WorkerIPCProtocolError(
-                                "Worker IPC stream event has an invalid type or data field."
-                            )
-                        if on_event is None:
-                            raise WorkerIPCProtocolError(
-                                "Worker sent a streaming event for a non-streaming request."
-                            )
-                        if callback_error is None:
-                            try:
-                                on_event(response["data"])
-                            except BaseException as exc:
-                                callback_error = exc
-                        continue
-                    break
-                if not isinstance(response.get("ok"), bool):
-                    raise WorkerIPCProtocolError(
-                        "Worker response is missing its boolean 'ok' field."
-                    )
-                if not response["ok"]:
-                    error = response.get("error")
-                    if not isinstance(error, dict):
-                        raise WorkerIPCProtocolError(
-                            "Worker error response has an invalid error object."
-                        )
-                    message = error.get("message")
-                    code = error.get("code")
-                    if not isinstance(message, str) or not message:
-                        message = "Worker operation failed."
-                    raise WorkerIPCRemoteError(
-                        message,
-                        code=code if isinstance(code, str) else None,
-                    )
-                result = response.get("result", {})
-                if not isinstance(result, dict):
-                    raise WorkerIPCProtocolError(
-                        "Worker response result must be an object."
-                    )
-                if callback_error is not None:
-                    raise callback_error
-                return result
-            except WorkerIPCTimeout:
-                # A timed-out operation may still be executing in the worker;
-                # the stream can no longer be safely reused for another command.
-                self._abort()
-                raise
-            except WorkerIPCProtocolError:
-                self._abort()
-                raise
-            except WorkerIPCUnavailable:
-                self._abort()
-                raise
-        finally:
-            with self._state_lock:
-                if self._active_request_id == request_id:
-                    self._active_request_id = None
-                    self._active_command = None
-            self._lock.release()
+            pending = _PendingRequest(on_event=on_event)
+            self._pending[request_id] = pending
+
+        request = {
+            "version": PROTOCOL_VERSION,
+            "id": request_id,
+            "command": command,
+            "payload": dict(payload or {}),
+        }
+        try:
+            self._write_frame(request, deadline)
+        except (WorkerIPCTimeout, WorkerIPCProtocolError, WorkerIPCUnavailable):
+            self._abort()
+            raise
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not pending.completed.wait(remaining):
+            error = WorkerIPCTimeout(
+                f"Worker IPC request {request_id} ({command}) timed out."
+            )
+            self._abort(error)
+            raise error
+
+        with self._state_lock:
+            self._pending.pop(request_id, None)
+        if pending.error is not None:
+            raise pending.error
+        if pending.callback_error is not None:
+            raise pending.callback_error
+        if pending.result is None:
+            raise WorkerIPCProtocolError("Worker completed a request without a result.")
+        return pending.result
 
     def request_stream(
         self,
@@ -272,7 +229,7 @@ class WorkerIPCClient:
         on_chunk: Callable[[str], None],
         wait_for_channel: bool = True,
     ) -> dict[str, Any]:
-        """Consume a streamed command while retaining single-flight ownership."""
+        """Consume a streamed command while other requests use the same channel."""
         if not callable(on_chunk):
             raise TypeError("on_chunk must be callable")
         return self.request(
@@ -283,16 +240,17 @@ class WorkerIPCClient:
             on_event=on_chunk,
         )
 
-    def cancel_active(self) -> bool:
-        """Signal cooperative cancellation over the independent control socket."""
+    def cancel_request(self, request_id: int) -> bool:
+        """Signal cancellation for one request over the independent control socket."""
+        if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id <= 0:
+            raise ValueError("request_id must be a positive integer")
         if self._control_channel is None:
             return False
         with self._state_lock:
-            request_id = self._active_request_id
-            if self._active_command not in {"completion", "chat_completion"} or request_id is None:
+            if self._closed or request_id not in self._pending:
                 return False
         with self._control_lock:
-            if self._closed:
+            if self.is_closed:
                 raise WorkerIPCUnavailable("Worker IPC client is closed.")
             try:
                 self._control_channel.sendall(struct.pack("!Q", request_id))
@@ -302,9 +260,84 @@ class WorkerIPCClient:
                 ) from exc
         return True
 
+    def cancel_active(self, request_id: int | None = None) -> bool:
+        """Cancel an identified request, or the sole active request for legacy callers."""
+        if request_id is not None:
+            return self.cancel_request(request_id)
+        with self._state_lock:
+            active_ids = tuple(self._pending)
+        if len(active_ids) != 1:
+            return False
+        return self.cancel_request(active_ids[0])
+
     def close(self) -> None:
-        """Close immediately, even if another thread is blocked in a request."""
+        """Close immediately and wake every outstanding request waiter."""
         self._abort()
+
+    def _reader_loop(self) -> None:
+        while not self.is_closed:
+            try:
+                message = self._read_frame(None)
+                self._dispatch_response(message)
+            except (WorkerIPCProtocolError, WorkerIPCUnavailable) as exc:
+                self._abort(exc)
+                return
+            except Exception as exc:
+                self._abort(WorkerIPCUnavailable(f"Worker IPC reader failed: {exc}"))
+                return
+
+    def _dispatch_response(self, message: dict[str, Any]) -> None:
+        self._validate_version(message)
+        request_id = message.get("id")
+        if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id <= 0:
+            raise WorkerIPCProtocolError("Worker response is missing a valid request ID.")
+        with self._state_lock:
+            pending = self._pending.get(request_id)
+        if pending is None:
+            raise WorkerIPCProtocolError(
+                f"Worker response references unknown request ID {request_id}."
+            )
+
+        if "event" in message:
+            if message.get("event") != "chunk" or not isinstance(message.get("data"), str):
+                raise WorkerIPCProtocolError(
+                    "Worker IPC stream event has an invalid type or data field."
+                )
+            if pending.on_event is None:
+                raise WorkerIPCProtocolError(
+                    "Worker sent a streaming event for a non-streaming request."
+                )
+            if pending.callback_error is None:
+                try:
+                    pending.on_event(message["data"])
+                except BaseException as exc:
+                    pending.callback_error = exc
+            return
+
+        if not isinstance(message.get("ok"), bool):
+            raise WorkerIPCProtocolError(
+                "Worker response is missing its boolean 'ok' field."
+            )
+        if not message["ok"]:
+            error = message.get("error")
+            if not isinstance(error, dict):
+                raise WorkerIPCProtocolError(
+                    "Worker error response has an invalid error object."
+                )
+            text = error.get("message")
+            code = error.get("code")
+            pending.error = WorkerIPCRemoteError(
+                text if isinstance(text, str) and text else "Worker operation failed.",
+                code=code if isinstance(code, str) else None,
+            )
+        else:
+            result = message.get("result", {})
+            if not isinstance(result, dict):
+                raise WorkerIPCProtocolError(
+                    "Worker response result must be an object."
+                )
+            pending.result = result
+        pending.completed.set()
 
     def _make_deadline(self, timeout: float) -> float:
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
@@ -317,14 +350,6 @@ class WorkerIPCClient:
             raise ValueError("timeout must be a positive finite number")
         return time.monotonic() + timeout_value
 
-    def _set_remaining_timeout(self, deadline: float) -> None:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise WorkerIPCTimeout("Worker IPC operation timed out.")
-        setter = getattr(self._channel, "settimeout", None)
-        if setter is not None:
-            setter(remaining)
-
     def _write_frame(self, message: dict[str, Any], deadline: float) -> None:
         try:
             encoded = json.dumps(
@@ -334,16 +359,21 @@ class WorkerIPCClient:
                 separators=(",", ":"),
             ).encode("utf-8")
         except (TypeError, ValueError) as exc:
-            raise WorkerIPCProtocolError(
-                "Worker IPC request is not valid JSON."
-            ) from exc
+            raise WorkerIPCProtocolError("Worker IPC request is not valid JSON.") from exc
         if not encoded or len(encoded) > self._max_frame_bytes:
             raise WorkerIPCProtocolError(
                 "Worker IPC request exceeds the maximum frame size."
             )
         try:
-            self._set_remaining_timeout(deadline)
-            self._channel.sendall(_HEADER.pack(len(encoded)) + encoded)
+            with self._write_lock:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise WorkerIPCTimeout("Worker IPC send timed out.")
+                self._channel.settimeout(remaining)
+                try:
+                    self._channel.sendall(_HEADER.pack(len(encoded)) + encoded)
+                finally:
+                    self._channel.settimeout(None)
         except (socket.timeout, TimeoutError) as exc:
             raise WorkerIPCTimeout("Worker IPC send timed out.") from exc
         except OSError as exc:
@@ -351,7 +381,7 @@ class WorkerIPCClient:
                 f"Could not send a worker IPC request: {exc}"
             ) from exc
 
-    def _read_frame(self, deadline: float) -> dict[str, Any]:
+    def _read_frame(self, deadline: float | None) -> dict[str, Any]:
         header = self._read_exact(_HEADER.size, deadline)
         (size,) = _HEADER.unpack(header)
         if size < 1 or size > self._max_frame_bytes:
@@ -366,27 +396,29 @@ class WorkerIPCClient:
                 "Worker IPC frame does not contain valid UTF-8 JSON."
             ) from exc
         if not isinstance(message, dict):
-            raise WorkerIPCProtocolError(
-                "Worker IPC message must be a JSON object."
-            )
+            raise WorkerIPCProtocolError("Worker IPC message must be a JSON object.")
         return message
 
-    def _read_exact(self, size: int, deadline: float) -> bytes:
+    def _read_exact(self, size: int, deadline: float | None) -> bytes:
         chunks = bytearray()
         while len(chunks) < size:
             try:
-                self._set_remaining_timeout(deadline)
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise WorkerIPCTimeout("Worker IPC operation timed out.")
+                    self._channel.settimeout(remaining)
                 chunk = self._channel.recv(size - len(chunks))
             except (socket.timeout, TimeoutError) as exc:
+                if deadline is None:
+                    continue
                 raise WorkerIPCTimeout("Worker IPC receive timed out.") from exc
             except OSError as exc:
                 raise WorkerIPCUnavailable(
                     f"Could not receive a worker IPC response: {exc}"
                 ) from exc
             if not chunk:
-                raise WorkerIPCUnavailable(
-                    "Worker closed the IPC channel unexpectedly."
-                )
+                raise WorkerIPCUnavailable("Worker closed the IPC channel unexpectedly.")
             chunks.extend(chunk)
         return bytes(chunks)
 
@@ -402,11 +434,18 @@ class WorkerIPCClient:
                 f"Unsupported worker IPC protocol version: {version!r}."
             )
 
-    def _abort(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        self._ready = False
+    def _abort(self, error: BaseException | None = None) -> None:
+        with self._state_lock:
+            if self._closed:
+                return
+            self._closed = True
+            self._ready = False
+            pending_requests = tuple(self._pending.values())
+            self._pending.clear()
+        failure = error or WorkerIPCUnavailable("Worker IPC channel was closed.")
+        for pending in pending_requests:
+            pending.error = failure
+            pending.completed.set()
         try:
             self._channel.shutdown(socket.SHUT_RDWR)
         except OSError:
