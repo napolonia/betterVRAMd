@@ -875,7 +875,9 @@ class BetterVRAMdAPI:
         """Refresh a queued chat's selected history immediately before inference."""
         request_id = getattr(request, "request_id", None)
         with self._queued_conversation_contexts_lock:
-            context = self._queued_conversation_contexts.pop(request_id, None)
+            # Keep the original selection metadata for a later explicit Retry.
+            # The scheduler request history is bounded, so this cache is too.
+            context = self._queued_conversation_contexts.get(request_id)
         if context is None:
             return
 
@@ -950,6 +952,20 @@ class BetterVRAMdAPI:
                     self._queued_conversation_contexts[request.request_id] = (
                         dict(conversation_context)
                     )
+                    history_limit = getattr(
+                        getattr(self.manager, "scheduler", None),
+                        "history_limit",
+                        200,
+                    )
+                    try:
+                        history_limit = max(1, int(history_limit))
+                    except (TypeError, ValueError):
+                        history_limit = 200
+                    while len(self._queued_conversation_contexts) > history_limit:
+                        oldest_request_id = next(iter(self._queued_conversation_contexts))
+                        if oldest_request_id == request.request_id:
+                            break
+                        self._queued_conversation_contexts.pop(oldest_request_id, None)
             try:
                 on_request_started(request.request_id)
             except Exception:
@@ -2845,9 +2861,44 @@ class BetterVRAMdAPI:
                     if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
                         raise ApiRequestError(400, "Invalid request ID.")
                     request_id = int(raw_id, 10)
+                    database = getattr(owner.manager, "conversation_database", None)
+                    original_user_message = (
+                        database.get_message_by_request(request_id)
+                        if database is not None
+                        else None
+                    )
+                    with owner._queued_conversation_contexts_lock:
+                        original_context = owner._queued_conversation_contexts.get(
+                            request_id
+                        )
+                        original_context = (
+                            dict(original_context) if original_context is not None else None
+                        )
+
+                    def register_retry(submitted: Any) -> None:
+                        if original_user_message is not None:
+                            database.link_message_to_request(
+                                original_user_message["conversation_id"],
+                                original_user_message["id"],
+                                submitted.request_id,
+                            )
+                        if original_context is not None:
+                            with owner._queued_conversation_contexts_lock:
+                                owner._queued_conversation_contexts[
+                                    submitted.request_id
+                                ] = dict(original_context)
+
                     request = self._manager_operation(
                         "request_retry_failed",
-                        lambda: owner.manager.retry_request(request_id),
+                        lambda: owner.manager.retry_request(
+                            request_id,
+                            on_submitted=(
+                                register_retry
+                                if original_user_message is not None
+                                or original_context is not None
+                                else None
+                            ),
+                        ),
                     )
                     owner._wake_queue_workers()
                     return {"data": request}
