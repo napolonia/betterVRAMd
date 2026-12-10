@@ -315,7 +315,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 - [x] Build the custom llama.cpp fork at `ce06d7441` successfully (`build-cuda`, Release, CUDA architecture 61; `llama-server` built).
 - [x] Run targeted custom llama.cpp VMM regression tests against that build: `test-model-vmm-transaction`, `test-cuda-vmm`, and `test-cuda-vmm-fault` passed **3/3**.
 - [x] Build and run the new model-free llama.cpp `test-server-ipc` regression target. It exercises concurrent streamed route dispatch, two simultaneous request-scoped cancellations while a third stream continues, active-dispatcher draining on shutdown, and active-dispatcher cleanup after client disconnect. User validation on the CUDA 12.6 / architecture 61 build: `test-server-ipc` passed (1/1, 2.89s). This test uses controlled fake route handlers: it validates the private IPC dispatcher and cancellation plumbing, but does not replace real-model scheduler/slot validation.
-- [ ] Add deterministic coverage for cancellation arriving before its request is dispatched; the current IPC test covers cancellation during active streaming.
+- [ ] Build and run the extended `test-server-ipc` regression target with deterministic cancellation-before-dispatch coverage. The test orders cancellation frames on the independent cancellation socket and uses a later cancelled request as a synchronization barrier before submitting the pre-cancelled request.
 - [ ] Run real-model private-IPC concurrency/cancellation stress under simultaneous streaming load, including the llama.cpp task queue and slot scheduler.
 
 ### Remaining technical validation
