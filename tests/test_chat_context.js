@@ -236,3 +236,41 @@ test("unanswered failed turns exclude their submitted attachments from follow-up
     {role: "user", content: "Try a different question"},
   ]);
 });
+
+
+test("assistant outcomes are inserted beside their own user turn when later turns exist", () => {
+  const messages = [
+    {role: "user", content: "First prompt", clientMessageId: "first"},
+    {role: "user", content: "Second prompt", clientMessageId: "second"},
+    {role: "user", content: "Third prompt", clientMessageId: "third"},
+  ];
+  const firstAnswer = {
+    role: "assistant", content: "First answer", requestId: "41",
+  };
+
+  const afterFirst = insertAssistantAfterUser(messages, "first", firstAnswer);
+  const afterSecond = insertAssistantAfterUser(afterFirst, "second", {
+    role: "assistant", content: "Second answer", requestId: "42",
+  });
+
+  assert.deepEqual(afterSecond.map((item) => item.content), [
+    "First prompt", "First answer",
+    "Second prompt", "Second answer",
+    "Third prompt",
+  ]);
+  assert.equal(messages.length, 3, "the original history is not mutated");
+});
+
+test("assistant insertion replaces a duplicate outcome for the same request", () => {
+  const messages = [
+    {role: "user", content: "Prompt", clientMessageId: "turn"},
+    {role: "assistant", content: "Old partial", requestId: "51"},
+  ];
+
+  const result = insertAssistantAfterUser(messages, "turn", {
+    role: "assistant", content: "Final answer", requestId: "51",
+  });
+
+  assert.equal(result.length, 2);
+  assert.equal(result[1].content, "Final answer");
+});
