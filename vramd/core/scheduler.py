@@ -65,6 +65,7 @@ class InferenceScheduler:
         self.max_queue_size = config.max_queue_size
         self.priority_enabled = config.priority_enabled
         self.history_limit = config.scheduler_history_limit
+        self.model_selection_policy = config.scheduler_model_selection_policy
 
         # Request IDs are persisted in the conversation database. A plain
         # counter restarting at zero on every application launch can collide
@@ -264,13 +265,11 @@ class InferenceScheduler:
         active_model: str | None = None,
         max_running: int = 1,
     ) -> InferenceRequest | None:
-        """Claim requests within capacity and rotate fairly between models.
+        """Claim requests using the configured active-model selection policy.
 
-        The active model may fill its initial parallel batch. If another model
-        is waiting once that batch is full, no more requests for the active
-        model are admitted until it drains. Drained model turns rotate behind
-        other queued models, preventing a continuously busy model from
-        monopolizing the worker.
+        ``drain_active`` keeps filling the active model's capacity until its
+        queue is empty. ``fair`` yields after a full parallel batch when a
+        different model is waiting, then rotates drained model turns.
         """
         if (
             isinstance(max_running, bool)
@@ -299,16 +298,17 @@ class InferenceScheduler:
                     self._active_model_batch = active_model
                     self._active_model_batch_claimed = len(running)
 
-                other_model_waiting = any(
-                    request.status == RequestStatus.QUEUED
-                    and request.model_name != active_model
-                    for request in self._requests.values()
-                )
-                if (
-                    other_model_waiting
-                    and self._active_model_batch_claimed >= max_running
-                ):
-                    return None
+                if self.model_selection_policy == "fair":
+                    other_model_waiting = any(
+                        request.status == RequestStatus.QUEUED
+                        and request.model_name != active_model
+                        for request in self._requests.values()
+                    )
+                    if (
+                        other_model_waiting
+                        and self._active_model_batch_claimed >= max_running
+                    ):
+                        return None
             elif active_model is None:
                 self._active_model_batch = None
                 self._active_model_batch_claimed = 0
