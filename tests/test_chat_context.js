@@ -8,6 +8,7 @@ const {
   insertAssistantAfterUser,
   findRunningChatRequest,
   requestsForConversation,
+  abortChatRequest,
 } = require("../vramd/web/chat-context.js");
 
 test("context trimming never keeps half of a completed exchange", () => {
@@ -305,4 +306,17 @@ test("cancelling a queued request does not report a model as awake", () => {
   ]), null);
   const runningCancellation = {status: "cancelling", started: true};
   assert.equal(findRunningChatRequest([runningCancellation]), runningCancellation);
+});
+
+
+test("cancelling one chat request leaves other request streams untouched", () => {
+  const first = {controller: new AbortController()};
+  const second = {controller: new AbortController()};
+
+  assert.equal(abortChatRequest(first), true);
+  assert.equal(first.controller.signal.aborted, true);
+  assert.equal(second.controller.signal.aborted, false);
+  assert.equal(abortChatRequest(first), false);
+  assert.equal(abortChatRequest(second), true);
+  assert.equal(second.controller.signal.aborted, true);
 });
