@@ -961,7 +961,12 @@ class VRAMdManager:
                     )
 
                 backend = self.lifecycle.backend
-                backend_ready = backend is not None and backend.is_ready()
+                model_state = self.lifecycle.get_model_state(request.model_name)
+                backend_ready = (
+                    backend is not None
+                    and backend.is_ready()
+                    and model_state == "running"
+                )
                 if (
                     self.lifecycle.active_model != request.model_name
                     or not backend_ready
@@ -1187,40 +1192,42 @@ class VRAMdManager:
                             f"{execution_error}; post-inference cleanup also failed: "
                             f"{cleanup_exception}"
                         )
-                finally:
-                    with self._inference_condition:
-                        self._active_inference_model = None
-                        self._active_inference_count = 0
-                        self._active_model_abort_reason = None
-                        self._inference_transition = False
-                        self._inference_condition.notify_all()
-
         partial_result = result
         if partial_result is None and (partial_text or partial_reasoning):
             partial_result = InferenceResult(
                 text=partial_text,
                 reasoning_text=partial_reasoning,
             )
-        if cancelled and execution_error is None and cleanup_error is None:
-            if partial_result is not None:
-                return self.scheduler.mark_cancelled(
+
+        try:
+            if cancelled and execution_error is None and cleanup_error is None:
+                if partial_result is not None:
+                    return self.scheduler.mark_cancelled(
+                        request.request_id,
+                        result=partial_result,
+                    )
+                return self.scheduler.mark_cancelled(request.request_id)
+            if execution_error is not None:
+                failure_options = {"failure_phase": failure_phase}
+                if partial_result is not None:
+                    failure_options["result"] = partial_result
+                if cleanup_error is not None:
+                    failure_options["cleanup_error"] = str(cleanup_error)
+                return self.scheduler.fail(
                     request.request_id,
-                    result=partial_result,
+                    str(execution_error),
+                    **failure_options,
                 )
-            return self.scheduler.mark_cancelled(request.request_id)
-        if execution_error is not None:
-            failure_options = {"failure_phase": failure_phase}
-            if partial_result is not None:
-                failure_options["result"] = partial_result
-            if cleanup_error is not None:
-                failure_options["cleanup_error"] = str(cleanup_error)
-            return self.scheduler.fail(
-                request.request_id,
-                str(execution_error),
-                **failure_options,
-            )
-        logger.info("Inference request %s completed", request.request_id)
-        return self.scheduler.complete(request.request_id, result)
+            logger.info("Inference request %s completed", request.request_id)
+            return self.scheduler.complete(request.request_id, result)
+        finally:
+            if is_last_request:
+                with self._inference_condition:
+                    self._active_inference_model = None
+                    self._active_inference_count = 0
+                    self._active_model_abort_reason = None
+                    self._inference_transition = False
+                    self._inference_condition.notify_all()
 
     # Model management.
 
