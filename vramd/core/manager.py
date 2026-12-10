@@ -919,7 +919,10 @@ class VRAMdManager:
                 or self._active_model_abort_reason is not None
                 or (
                     self._synchronous_execution
-                    and request_id != self._synchronous_request_id
+                    and (
+                        request_id is None
+                        or request_id != self._synchronous_request_id
+                    )
                 )
             ):
                 return None
