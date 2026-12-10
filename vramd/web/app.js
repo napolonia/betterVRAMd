@@ -120,6 +120,10 @@
     request.admitted = true;
     updateChatRequestStatus(request, "queued");
     chatSubmissionInProgress = false;
+    if (
+      activeConversationId === request.conversationId
+      && pendingBranchTurn?.message?.clientMessageId === request.clientMessageId
+    ) pendingBranchTurn = null;
     byId("chat-input").value = "";
     byId("chat-input").readOnly = false;
     pendingImages = [];
