@@ -58,6 +58,7 @@ function createChatDraftStore(adapters) {
       } catch {
         try {
           await writeFallback(key, snapshot.text);
+          try { await remove(key); } catch {}
           return "fallback";
         } catch {
           return "failed";
