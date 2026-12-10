@@ -31,7 +31,10 @@ def manager():
     instance._active_cancel_request_id = None
     instance._active_cancel_callback = None
     instance.state = ManagerState.RUNNING
-    instance.config = SimpleNamespace(gpu_offload="auto")
+    instance.config = SimpleNamespace(
+        gpu_offload="auto",
+        worker_max_parallel_requests=1,
+    )
     instance.lifecycle = Mock()
     instance.lifecycle.active_model = "example"
     instance.lifecycle.get_model_state.return_value = "awake"
