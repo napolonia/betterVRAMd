@@ -518,3 +518,20 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - Keep CLI/API lifecycle and WebUI feedback consistent.
 - The user performs local compilation, test execution and visual acceptance; report clearly which checks have and have not been run.
 - Once all five items are complete, reconcile the permanent project documentation and delete this temporary file.
+
+### Latest Retry and queue-panel acceptance (2026-12-10)
+
+**Status: Queue-panel Continue and Retry are implemented, regression-tested, and confirmed working in the browser.** This entry supersedes the earlier Retry-pending wording in the implementation order and the older Retry issue/acceptance notes in this document.
+
+- **Continue:** Clicking Continue from the in-browser queue panel opens the linked saved conversation and selects it in the sidebar. It no longer leaves the sidebar selection on New Chat.
+- **Retry:** Clicking Retry successfully submits a new attempt for the original logical conversation turn. The queue panel monitors the new attempt, and when it reaches a terminal outcome the still-open original conversation transcript is refreshed.
+- **Attempt grouping:** The queue drawer shows only the latest retry attempt for a logical conversation turn, avoiding duplicate queue rows. Request History continues to retain the individual attempts.
+- **Browser acceptance:** The user explicitly confirmed both in-browser queue buttons, Continue and Retry, as working.
+- **Focused automated validation (user-run, 2026-12-10):**
+  - `node --check vramd/web/app.js` passed.
+  - `node --test tests/test_webui_chat_interactions.js` passed **6/6** tests, covering submission during load/wake, detaching navigation after conversation ownership, stable Current-chat ordering on selection, Continue loading the linked conversation, Retry monitoring and refreshing the open conversation, and latest-attempt-only queue grouping.
+  - `.venv/bin/python -m pytest tests/test_api_server.py -q --tb=short` passed **164/164** tests.
+- No further Retry implementation or browser acceptance work is currently outstanding. Do not reopen these behaviors unless a concrete regression is observed.
+
+**Next work remains:** sidebar Current/Recent membership and pinned-row affordances, followed by deterministic audit/tests for active-model queue draining. App-style confirmation dialogs remain deferred.
+
