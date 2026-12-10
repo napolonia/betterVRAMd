@@ -194,6 +194,39 @@ def test_title_update_persists(tmp_path: Path):
     assert restored["title"] == "Renamed"
 
 
+def test_pinned_state_persists_and_does_not_change_conversation_recency(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    recent = database.create_conversation("Recent")
+    pinned = database.create_conversation("Pinned")
+    database.append_message(pinned["id"], "user", "Keep this message")
+    original_updated_at = database.get_conversation(pinned["id"])["updated_at"]
+
+    updated = database.set_pinned(pinned["id"], True)
+    restored_database = ConversationDatabase(database_file)
+    restored = restored_database.get_conversation(pinned["id"])
+    page = restored_database.list_conversations()
+
+    assert updated["pinned"] is True
+    assert restored["pinned"] is True
+    assert restored["updated_at"] == original_updated_at
+    assert restored["messages"][0]["content"] == "Keep this message"
+    assert [item["id"] for item in page["data"][:2]] == [pinned["id"], recent["id"]]
+
+    unpinned = restored_database.set_pinned(pinned["id"], False)
+    assert unpinned["pinned"] is False
+
+
+def test_set_pinned_rejects_invalid_values_and_missing_conversations(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+
+    with pytest.raises(TypeError, match="boolean"):
+        database.set_pinned(conversation["id"], "true")
+    with pytest.raises(ConversationNotFoundError):
+        database.set_pinned("missing", True)
+
+
 def test_deleting_conversation_cascades_to_messages(tmp_path: Path):
     database_file = tmp_path / "conversations.sqlite3"
     database = ConversationDatabase(database_file)
