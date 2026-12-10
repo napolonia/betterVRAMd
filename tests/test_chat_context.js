@@ -407,3 +407,24 @@ test("empty chat draft save clears only its own storage key", async () => {
   assert.equal(drafts.get("b").text, "B");
   assert.equal(fallback.has("a"), false);
 });
+
+
+test("text-only fallback does not claim image attachments were persisted", async () => {
+  const fallback = new Map();
+  const store = createChatDraftStore({
+    read: async () => { throw new Error("IndexedDB unavailable"); },
+    write: async () => { throw new Error("IndexedDB unavailable"); },
+    remove: async () => { throw new Error("IndexedDB unavailable"); },
+    readFallback: async (key) => fallback.get(key) ?? null,
+    writeFallback: async (key, text) => { fallback.set(key, text); },
+    removeFallback: async (key) => { fallback.delete(key); },
+  });
+
+  assert.equal(await store.save("draft", {
+    text: "Keep the text",
+    images: [{name: "photo.png", dataUrl: "data:image/png;base64,AAAA"}],
+  }), "fallback");
+  const restored = await store.restore("draft");
+  assert.equal(restored.text, "Keep the text");
+  assert.deepEqual(restored.images, []);
+});
