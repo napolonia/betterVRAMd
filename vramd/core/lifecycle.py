@@ -1124,6 +1124,24 @@ class LifecycleController:
     #         self.cache.warm(name)
 
 
+    def get_parallel_capacity(self, name: str) -> int:
+        """Return the retained worker's configured parallel request capacity."""
+        with self._lock:
+            worker = self._worker_for(name, create=False)
+            worker_config = getattr(worker, "config", None) or self.config
+            capacity = getattr(
+                worker_config,
+                "worker_max_parallel_requests",
+                1,
+            )
+            if (
+                isinstance(capacity, bool)
+                or not isinstance(capacity, int)
+                or capacity < 1
+            ):
+                return 1
+            return capacity
+
     def get_model_state(self, name: str) -> str:
         """Return the model's registration and active inference state."""
 
