@@ -4380,6 +4380,7 @@
       }
 
       pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
+      chatComposerRevision += 1;
       renderPendingImages();
       void refreshLibrary();
       byId("chat-file-note").textContent = "TXT/Markdown or text-based PDF · 4 files · 128 KiB text total · 10 MiB each · saved to Library";
@@ -4389,6 +4390,7 @@
     } catch (error) {
       if (additions.length) {
         pendingLibraryDocs = [...pendingLibraryDocs, ...additions];
+        chatComposerRevision += 1;
         renderPendingImages();
       }
       notice("Could not add every selected file to chat: " + formatError(error));
@@ -4469,6 +4471,7 @@
         total += file.size;
       }
       pendingImages = next;
+      chatComposerRevision += 1;
       chatDraftRestoreEpoch += 1;
       renderPendingImages();
       void queueChatDraftSave();
@@ -4477,6 +4480,7 @@
     } catch (error) {
       if (next.length > pendingImages.length) {
         pendingImages = next;
+        chatComposerRevision += 1;
         chatDraftRestoreEpoch += 1;
         renderPendingImages();
         void queueChatDraftSave();
@@ -4496,11 +4500,13 @@
     const documentButton = event.target.closest("button[data-remove-library-document]");
     if (imageButton) {
       pendingImages.splice(Number(imageButton.dataset.removeImage), 1);
+      chatComposerRevision += 1;
       chatDraftRestoreEpoch += 1;
       renderPendingImages();
       void queueChatDraftSave();
     } else if (documentButton) {
       pendingLibraryDocs.splice(Number(documentButton.dataset.removeLibraryDocument), 1);
+      chatComposerRevision += 1;
       renderPendingImages();
     }
   });
@@ -4668,6 +4674,7 @@
       }
       pendingLibraryDocs = [...pendingLibraryDocs, ...documentAdditions];
       pendingImages = [...pendingImages, ...imageAdditions];
+      chatComposerRevision += 1;
       chatDraftRestoreEpoch += 1;
       renderPendingImages();
       void queueChatDraftSave();
