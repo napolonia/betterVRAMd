@@ -2759,6 +2759,12 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
         and event.get("request_id") == "41"
         for event in events
     )
+    assert any(
+        event.get("object") == "bettervramd.request"
+        and event.get("type") == "started"
+        and event.get("request_id") == "41"
+        for event in events
+    )
     assert manager.submitted_priority == 1
     assert manager.run_calls == []
     assert not Path(manager.image_path).exists()
