@@ -1589,20 +1589,24 @@ class VRAMdManager:
             if request.messages is not None
             else None
         )
+        submit_options = {
+            "priority": request.priority,
+            "max_tokens": request.max_tokens,
+            "temperature": request.temperature,
+            "top_p": request.top_p,
+            "stop": request.stop,
+            "timeout": request.timeout,
+            "thinking": request.thinking,
+            "reasoning_budget_tokens": request.reasoning_budget_tokens,
+            "force": request.force,
+        }
+        if on_submitted is not None:
+            submit_options["on_submitted"] = on_submitted
         return self.submit_request(
             model_name=request.model_name,
             prompt=request.prompt,
             messages=messages,
-            priority=request.priority,
-            max_tokens=request.max_tokens,
-            temperature=request.temperature,
-            top_p=request.top_p,
-            stop=request.stop,
-            timeout=request.timeout,
-            thinking=request.thinking,
-            reasoning_budget_tokens=request.reasoning_budget_tokens,
-            force=request.force,
-            on_submitted=on_submitted,
+            **submit_options,
         )
 
     def cancel_request(self, request_id: int) -> str:
