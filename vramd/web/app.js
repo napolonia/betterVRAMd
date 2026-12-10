@@ -31,9 +31,9 @@
   let chatRequestInProgress = false;
 
   function runningChatRequest() {
-    return [...activeChatRequests.values()].find((request) =>
-      request.status === "running" || request.status === "cancelling"
-    ) || null;
+    return window.betterVRAMdChatContext.findRunningChatRequest(
+      activeChatRequests.values()
+    );
   }
 
   function hasRunningChatRequest() {
@@ -42,11 +42,10 @@
 
   function updateChatRequestActivity() {
     chatRequestInProgress = activeChatRequests.size > 0;
-    const activeForConversation = activeConversationId
-      ? [...activeChatRequests.values()].filter((request) =>
-        request.conversationId === activeConversationId
-      )
-      : [];
+    const activeForConversation = window.betterVRAMdChatContext.requestsForConversation(
+      activeChatRequests.values(),
+      activeConversationId
+    );
     const area = byId("chat-messages");
     if (area) {
       if (activeForConversation.length) area.setAttribute("aria-busy", "true");
@@ -104,8 +103,11 @@
     if (!conversationId) return;
     const area = byId("chat-messages");
     const userNodes = [...area.querySelectorAll(".chat-message.user[data-client-message-id]")];
-    for (const request of activeChatRequests.values()) {
-      if (request.conversationId !== conversationId || !request.assistantNodes?.node) continue;
+    for (const request of window.betterVRAMdChatContext.requestsForConversation(
+      activeChatRequests.values(),
+      conversationId
+    )) {
+      if (!request.assistantNodes?.node) continue;
       const userNode = userNodes.find((node) =>
         node.dataset.clientMessageId === request.clientMessageId
       );
