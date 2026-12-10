@@ -1141,7 +1141,10 @@ footer { max-width: 1160px; margin: 0 auto; }
 .sidebar-nav-group-toggle[aria-expanded="false"] + .sidebar-nav-submenu,
 .sidebar-nav-submenu[hidden] { display: none !important; }
 .sidebar-recent-group { margin: 1px 0 8px; }
-.sidebar-recent-toggle {
+.sidebar-recent-toggle,
+.sidebar-recent-heading {
+  display: flex;
+  align-items: center;
   min-height: 31px;
   padding: 5px 12px 5px 42px;
   color: #8999ad;
