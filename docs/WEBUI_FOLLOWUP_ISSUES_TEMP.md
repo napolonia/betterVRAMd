@@ -2,14 +2,14 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat implementation in progress; per-conversation drafts and pinned chats remain queued behind it.
+**Status:** Backend scheduler streaming and the first request-scoped WebUI concurrency implementation are in place; focused local validation and visual acceptance remain. Per-conversation drafts and pinned chats remain queued behind it.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all three items are complete and validated.
 
 ## 1. Queue-enabled chat submission
 
 **Priority:** First  
-**Status:** Backend scheduler streaming is implemented; WebUI multi-request handling remains.
+**Status:** Backend scheduler streaming is implemented; request-scoped WebUI concurrency is implemented in the branch and awaits focused validation and visual acceptance.
 
 ### Problem
 
@@ -61,6 +61,15 @@ Backend work now in progress:
 - `VRAMDManager.execute_next()` now has a preparation callback that runs after a request is claimed and before model setup. Preparation failures are recorded as request failures in the preparing phase rather than silently executing a stale prompt.
 - Focused tests were added for ordered context selection, skipping unanswered earlier turns, and refreshing a queued request from persisted conversation data.
 - The API now emits a request-submitted SSE event only after scheduler admission succeeds, and the WebUI SSE parser exposes that event to the chat layer. This gives the frontend a reliable point to re-enable the composer without mistaking an HTTP response start for successful queue admission.
+- The WebUI now tracks each chat request independently, including its conversation ID, model, AbortController, assistant message nodes, stream buffers, scheduler request ID, and lifecycle status.
+- The composer is locked only while the request is being prepared and admitted. It becomes available again as soon as the scheduler confirms submission, so another prompt can be entered while earlier work is queued or running.
+- The idle-queue rejection was removed. Browser environments without Fetch streaming and AbortController now receive an explicit unsupported-browser error instead of silently falling back to the synchronous non-streaming route.
+- Queue priority is included in each chat submission, alongside the model and generation settings captured for that request.
+- A per-request Cancel control is attached to each in-flight assistant response. Cancelling one stream aborts only that request's connection; the API maps its disconnect to the matching scheduler request ID.
+- The API now relays a scheduler-start SSE event as well as admission. The frontend distinguishes queued requests from requests actually claimed by the worker, so queued work does not make the top bar falsely report an awake model.
+- New Chat and saved-conversation switching are permitted once the current submission has been accepted. Active stream message nodes are reattached to their owning conversation when it is opened again, using the persisted client message ID.
+- Assistant outcomes are inserted into in-memory conversation history beside their originating user prompt, rather than appended when the response happens to finish. This preserves order when requests complete in a different order from submission.
+- Regression coverage now includes assistant-outcome insertion, per-conversation request selection, queued-versus-running cancellation state, scheduler-start SSE events, and static checks for request-scoped controls and conversation reattachment.
 
 This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and request-specific UI state before this issue can be accepted. Non-streaming API chat requests also remain a separate synchronous compatibility path; the WebUI should use the streaming route.
 
