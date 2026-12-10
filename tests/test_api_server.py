@@ -1372,6 +1372,34 @@ def test_api_start_rolls_back_when_thread_start_fails(monkeypatch, failed_thread
         api.stop()
 
 
+def test_api_starts_queue_consumers_for_configured_parallel_capacity():
+    manager = FakeManager()
+    manager.config.worker_max_parallel_requests = 3
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    entered = threading.Event()
+    release = threading.Event()
+    lock = threading.Lock()
+    calls = {"count": 0}
+
+    def execute_next(**_callbacks):
+        with lock:
+            calls["count"] += 1
+            if calls["count"] >= 3:
+                entered.set()
+        release.wait(timeout=2)
+        return None
+
+    manager.execute_next = execute_next
+    api.start()
+    try:
+        assert entered.wait(timeout=2)
+        assert len(api._worker_threads) == 3
+        assert calls["count"] >= 3
+    finally:
+        release.set()
+        api.stop()
+
+
 def test_queue_worker_wakes_after_request_submission():
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
