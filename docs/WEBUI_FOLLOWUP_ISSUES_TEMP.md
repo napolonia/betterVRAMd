@@ -551,8 +551,8 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 - [x] Replace all 11 native confirmation prompts while preserving action-specific confirm/cancel semantics.
 - [x] Replace both native text-entry prompts (conversation rename and projector selection) with the reusable app-style dialog.
 - [x] Add keyboard dismissal, focus containment/restoration, accessible dialog labels, responsive styling, and reduced-motion handling.
-- [ ] User-run automated tests cover confirmation and cancellation paths, including the new text-entry mode.
-- [ ] User confirms the confirmation and text-entry dialogs look and behave correctly in the browser.
+- [x] User-run automated tests cover confirmation and cancellation paths, including the new text-entry mode (6 Node tests passed; `tests/test_api_server.py`: 165 passed, 2026-12-10).
+- [x] User confirms the confirmation and text-entry dialogs look and behave correctly in the browser, including rename, projector, delete, and other actions (2026-12-10).
 
 ---
 
