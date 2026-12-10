@@ -282,7 +282,7 @@ The API-only demo model bypasses the scheduler and does not exercise real queued
 ## 5. Use configured parallel capacity for same-model inference
 
 **Priority:** After per-chat activity indicators  
-**Status:** Initial coordinated implementation committed across betterVRAMd and the custom llama.cpp fork. Focused regression tests have been added; local test execution and C++ build validation are pending. Runtime acceptance with a real model remains pending.
+**Status:** Planned; implementation has not started. No same-model concurrency implementation or acceptance is being claimed.
 
 ### Original constraints confirmed
 
@@ -302,12 +302,12 @@ The intended implementation needs coordinated changes across the scheduler, mana
 
 ### Important boundaries still to validate
 
-The implementation has not yet been built or executed locally. In particular:
+The planned implementation has not yet been completed or validated. In particular:
 
 - Verify that concurrent private-IPC route handlers safely use llama.cpp's task queue and slot scheduler under streaming load.
 - Verify cancellation arriving just before dispatch, simultaneous cancellations, client disconnects, and shutdown while requests are active.
 - Verify that manager preparation, failure, cancellation, and last-request cleanup races never sleep or switch a model while another request is using it.
-- Verify dynamic API consumer-pool expansion when a model is loaded with a per-model parallel capacity above the application default. Focused regression coverage has been added; local execution is pending.
+- Verify dynamic API consumer-pool expansion when a model is loaded with a per-model parallel capacity above the application default.
 - Verify the memory estimator and admission path account for the configured number of parallel contexts/slots. The existing estimator accepts the value, but this needs targeted regression coverage.
 - Verify fairness when the global queue interleaves requests for several models.
 
