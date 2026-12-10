@@ -3732,33 +3732,36 @@
     recentArea.replaceChildren();
 
     const currentConversation = conversationRows.find((item) => item.id === activeConversationId);
-    const needsCurrentShortcut = !currentConversation || currentConversation.pinned !== true;
-    if (needsCurrentShortcut) {
-      if (currentConversation) {
-        createSidebarConversationRow(currentConversation, {current: true});
-      } else {
-        const row = addText(currentArea, "div", "", "sidebar-recent-row");
-        const currentEntry = addText(
-          row, "button", "New chat",
-          "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item"
-        );
-        currentEntry.id = "sidebar-current-chat-entry";
-        currentEntry.type = "button";
-        currentEntry.dataset.viewTarget = "chat";
-        currentEntry.title = "Current unsaved conversation";
-        const chatViewActive = !byId("view-chat").hidden;
-        currentEntry.classList.toggle("is-active", chatViewActive);
-        if (chatViewActive) currentEntry.setAttribute("aria-current", "page");
-      }
+    if (!currentConversation) {
+      const row = addText(currentArea, "div", "", "sidebar-recent-row");
+      const currentEntry = addText(
+        row, "button", "New chat",
+        "sidebar-nav-item sidebar-current-chat-entry sidebar-recent-item"
+      );
+      currentEntry.id = "sidebar-current-chat-entry";
+      currentEntry.type = "button";
+      currentEntry.dataset.viewTarget = "chat";
+      currentEntry.title = "Current unsaved conversation";
+      const chatViewActive = !byId("view-chat").hidden;
+      currentEntry.classList.toggle("is-active", chatViewActive);
+      if (chatViewActive) currentEntry.setAttribute("aria-current", "page");
     }
 
-    // Keep Current chats in its normal recency order. Selecting a pinned chat
-    // changes only its active styling, never its position in the list.
-    const pinned = conversationRows
-      .filter((conversation) => conversation.pinned === true)
-      .sort((left, right) => Number(right.updated_at || 0) - Number(left.updated_at || 0));
-    for (const conversation of pinned) createSidebarConversationRow(conversation, {pinnedGroup: true});
-    byId("sidebar-current-count").textContent = String(pinned.length + (needsCurrentShortcut ? 1 : 0));
+    // Keep pinned chats and the selected unpinned chat in one stable recency
+    // order. Selection changes the active styling, not the row position.
+    const currentRows = conversationRows
+      .filter((conversation) => conversation.pinned === true || conversation.id === activeConversationId)
+      .sort((left, right) => (
+        Number(right.updated_at || 0) - Number(left.updated_at || 0)
+        || String(left.id).localeCompare(String(right.id))
+      ));
+    for (const conversation of currentRows) {
+      createSidebarConversationRow(conversation, {
+        current: conversation.id === activeConversationId && conversation.pinned !== true,
+        pinnedGroup: conversation.pinned === true,
+      });
+    }
+    byId("sidebar-current-count").textContent = String(currentRows.length + (currentConversation ? 0 : 1));
 
     const recent = conversationRows
       .filter((conversation) => conversation.id !== activeConversationId && conversation.pinned !== true)
