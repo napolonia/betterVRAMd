@@ -94,9 +94,8 @@
   }
 
   function cancelChatRequest(request) {
-    if (!request?.controller || request.controller.signal.aborted) return;
+    if (!window.betterVRAMdChatContext.abortChatRequest(request)) return;
     updateChatRequestStatus(request, "cancelling");
-    request.controller.abort();
   }
 
   function attachActiveChatRequests(conversationId) {
