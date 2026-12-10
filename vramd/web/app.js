@@ -951,7 +951,7 @@
       else if (download) await downloadLibraryFile(download.dataset.libraryDownload);
       else if (remove) {
         const file = libraryRows.find((item) => item.id === remove.dataset.libraryDelete);
-        if (!file || !window.confirm("Delete " + file.filename + " from the Library?")) return;
+        if (!file || !await window.betterVRAMdConfirmation.confirm("Delete " + file.filename + " from the Library?", {confirmLabel: "Delete", tone: "danger"})) return;
         await api("/v1/library/" + encodeURIComponent(file.id), {method: "DELETE"});
         byId("library-preview").hidden = true;
         await refreshLibrary();
@@ -1436,7 +1436,7 @@
       actions.className = "actions";
       const remove = actionButton("Remove descriptor", "remove-plugin", plugin.id, "danger");
       remove.addEventListener("click", async () => {
-        if (!window.confirm("Remove the catalog descriptor for " + plugin.name + "?")) return;
+        if (!await window.betterVRAMdConfirmation.confirm("Remove the catalog descriptor for " + plugin.name + "?", {confirmLabel: "Remove", tone: "danger"})) return;
         remove.disabled = true;
         try {
           await api("/v1/plugins/" + encodeURIComponent(plugin.id), {method: "DELETE"});
@@ -3602,9 +3602,10 @@
       return;
     }
     const operationLabel = operation === "edit" ? "edit this prompt" : "regenerate this response";
-    if (!window.confirm(
+    if (!await window.betterVRAMdConfirmation.confirm(
       "Create a new conversation to " + operationLabel
-      + "? The original conversation and its later messages will remain unchanged."
+      + "? The original conversation and its later messages will remain unchanged.",
+      {title: "Create conversation branch", confirmLabel: "Create branch"}
     )) return;
     branchCreationInProgress = true;
     setBranchCreationControls(true);
@@ -4584,7 +4585,7 @@
           notice("Finish or cancel the current operation before deleting this conversation.");
           return;
         }
-        if (!window.confirm("Delete this conversation and its saved image attachments?")) return;
+        if (!await window.betterVRAMdConfirmation.confirm("Delete this conversation and its saved image attachments?", {confirmLabel: "Delete", tone: "danger"})) return;
         await api("/v1/conversations/" + encodeURIComponent(conversation.id), {method: "DELETE"});
         if (activeConversationId === conversation.id) resetCurrentChat();
         await refreshConversationHistory();
@@ -4643,7 +4644,7 @@
           notice("Finish or cancel the prompt edit, or wait for the active chat, conversation restore, or attachment read to finish before deleting this conversation.");
           return;
         }
-        if (!window.confirm("Delete this conversation and its saved image attachments?")) return;
+        if (!await window.betterVRAMdConfirmation.confirm("Delete this conversation and its saved image attachments?", {confirmLabel: "Delete", tone: "danger"})) return;
         await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
           method: "DELETE",
         });
@@ -5150,8 +5151,9 @@
       notice("Wait for the conversation branch operation to finish before changing model state.");
       return;
     }
-    if (modelActionInProgress || !window.confirm(
-      "Attempt to stop the retained worker and release any remaining model mappings? Model registrations will be preserved."
+    if (modelActionInProgress || !await window.betterVRAMdConfirmation.confirm(
+      "Attempt to stop the retained worker and release any remaining model mappings? Model registrations will be preserved.",
+      {title: "Recover worker", confirmLabel: "Recover"}
     )) return;
     modelActionInProgress = true;
     modelStateChangeInProgress = true;
@@ -5185,7 +5187,7 @@
       return;
     }
     if (!name || modelActionInProgress) return;
-    if (!window.confirm("Unload " + name + "? Its registration will be preserved, but the worker and model resources will be released.")) return;
+    if (!await window.betterVRAMdConfirmation.confirm("Unload " + name + "? Its registration will be preserved, but the worker and model resources will be released.", {confirmLabel: "Unload", tone: "danger"})) return;
     modelActionInProgress = true;
     modelStateChangeInProgress = true;
     const button = byId("topbar-unload");
@@ -5221,8 +5223,9 @@
 
   byId("app-close").addEventListener("click", async () => {
     if (shutdownInProgress || applicationShutdown) return;
-    if (!window.confirm(
-      "Close betterVRAMd? Active requests will be stopped and managed model resources will be released."
+    if (!await window.betterVRAMdConfirmation.confirm(
+      "Close betterVRAMd? Active requests will be stopped and managed model resources will be released.",
+      {title: "Close betterVRAMd", confirmLabel: "Close", tone: "danger"}
     )) return;
     const button = byId("app-close");
     shutdownInProgress = true;
@@ -5491,8 +5494,9 @@
         const previousName = getAwakeModelName(latestStatus);
         renderModelActionProgress(name, "load");
         if (previousName && previousName !== name) {
-          if (!window.confirm(
-            "Switch to " + name + "? The current model will be put to sleep before the new model is loaded. It may remain as a retained sleeping worker or be unloaded if its placement or resource policy requires it; its registration is preserved."
+          if (!await window.betterVRAMdConfirmation.confirm(
+            "Switch to " + name + "? The current model will be put to sleep before the new model is loaded. It may remain as a retained sleeping worker or be unloaded if its placement or resource policy requires it; its registration is preserved.",
+            {title: "Switch active model", confirmLabel: "Switch"}
           )) return;
         }
         button.textContent = previousName && previousName !== name ? "Switching…" : "Loading…";
@@ -5524,12 +5528,12 @@
           ? "Model " + name + " is sleeping and remains loaded."
           : "Model " + name + " could not remain asleep and was unloaded. Registration was preserved.";
       } else if (action === "unload") {
-        if (!window.confirm("Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.")) return;
+        if (!await window.betterVRAMdConfirmation.confirm("Unload " + name + "? The worker and model mapping will be released; the model registration will be kept.", {confirmLabel: "Unload", tone: "danger"})) return;
         button.textContent = "Unloading…";
         await api("/v1/models/unload", { method: "POST", body: JSON.stringify({ name }) });
         successMessage = "Model " + name + " unloaded. Registration was preserved.";
       } else if (action === "remove") {
-        if (!window.confirm("Unregister " + name + "? This also removes its saved registration, unlike unloading.")) return;
+        if (!await window.betterVRAMdConfirmation.confirm("Unregister " + name + "? This also removes its saved registration, unlike unloading.", {confirmLabel: "Unregister", tone: "danger"})) return;
         button.textContent = "Removing…";
         await api("/v1/models/" + encodeURIComponent(name), { method: "DELETE" });
         successMessage = "Model " + name + " unregistered.";
