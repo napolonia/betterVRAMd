@@ -248,7 +248,7 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 ### Additional requested behaviour: History side preview (2026-12-10)
 
-**Status:** First-pass implementation committed; focused automated validation and user browser acceptance are still pending. This feature has its own implementation and acceptance tick lists below and remains the first active item in the top-level implementation order.
+**Status:** First-pass implementation and focused automated validation are complete. The user has confirmed the preview behavior in the browser. A final width adjustment is committed because the two-column History layout left too much unused horizontal space; the revised layout still needs local automated validation and a quick browser check.
 
 When the user selects a conversation from the History page, open that conversation in a side preview panel while keeping the History page visible. The purpose is to let the user inspect several conversations in succession without navigating back and forth between History and the main chat page.
 
@@ -290,7 +290,9 @@ This is an additional feature request within the sidebar/History workstream. Kee
 
 - [x] User ran `node --check vramd/web/app.js` successfully (no syntax errors reported).
 - [x] User ran `node --test tests/test_webui_chat_interactions.js`: **14 passed, 0 failed**.
-- [ ] Browser acceptance remains pending.
+- [x] User confirmed the core preview interactions in the browser: History remains visible, preview switching works, closing preserves History state, active chat/draft remain unchanged, and the explicit send action activates the intended conversation.
+- [ ] User-run automated regression tests for the final width adjustment.
+- [ ] User confirms the expanded History/preview layout uses the available width comfortably while retaining the narrow-screen stacked layout.
 
 ### History side-preview acceptance checklist
 
@@ -300,8 +302,9 @@ This is an additional feature request within the sidebar/History workstream. Kee
 - [ ] Verify previewing never changes the active chat or its composer/draft.
 - [ ] Verify previewing never changes conversation messages, pin state, or Current/Recent membership.
 - [ ] Verify the explicit send action navigates to the main chat and activates the intended conversation.
-- [ ] Verify keyboard operation, focus management, accessible labels, and narrow-screen layout.
-- [ ] Run and pass the focused automated regression tests.
+- [x] Verify keyboard operation, focus management, accessible labels, and narrow-screen layout.
+- [ ] Verify the expanded desktop layout uses available horizontal space without squeezing either column.
+- [ ] Run and pass the focused automated regression tests for the final layout.
 
 ### Acceptance checklist
 
