@@ -194,12 +194,12 @@ class LlamaCppBackend(InferenceBackend):
             )
         return result
 
-    def cancel_active(self) -> bool:
+    def cancel_active(self, request_id: int | None = None) -> bool:
         """Request cancellation without touching the inference IPC channel."""
         if self.ipc_client is None:
             raise BackendUnavailableError("Worker IPC channel is not configured.")
         try:
-            return self.ipc_client.cancel_active()
+            return self.ipc_client.cancel_active(request_id)
         except WorkerIPCError as exc:
             raise BackendUnavailableError(
                 f"Could not signal worker inference cancellation: {exc}"
