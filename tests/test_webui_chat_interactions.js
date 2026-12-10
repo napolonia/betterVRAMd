@@ -285,3 +285,22 @@ test("History preview has accessible close, status, message, and explicit send c
   assert.match(css, /\.history-workspace\.has-preview[\s\S]*?grid-template-columns: minmax\(0, 1\.1fr\) minmax\(400px, \.9fr\)/);
   assert.match(css, /@media \(max-width: 980px\)[\s\S]*?\.history-workspace\.has-preview \{ grid-template-columns: minmax\(0, 1fr\); \}/);
 });
+test("composer progress indicator follows the active conversation request lifecycle", () => {
+  const start = app.indexOf("function updateChatRequestActivity()");
+  const end = app.indexOf("\n  function setChatComposerLocked", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const activity = app.slice(start, end);
+  assert.match(activity, /byId\("chat-status"\)/);
+  assert.match(activity, /submitting: "Submitting request/);
+  assert.match(activity, /queued: "Queued for inference/);
+  assert.match(activity, /preparing: "Preparing model/);
+  assert.match(activity, /running: "Generating/);
+  assert.match(activity, /Awakening model/);
+  assert.match(activity, /Loading model/);
+  assert.match(activity, /activeForConversation/);
+  assert.match(activity, /progress\.hidden = true/);
+  assert.match(app, /updateChatRequestStatus\(request, "preparing"\)/);
+  assert.doesNotMatch(app, /byId\("chat-status"\)\.hidden = true/);
+  assert.match(css, /\.chat-progress::before[^{]*\{[^}]*animation: chat-progress-spin/);
+});
