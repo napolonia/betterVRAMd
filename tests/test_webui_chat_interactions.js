@@ -44,3 +44,33 @@ test("sidebar current chats sort independently of which pinned chat is selected"
   assert.match(currentRows, /Number\(right\.updated_at \|\| 0\) - Number\(left\.updated_at \|\| 0\)/);
   assert.doesNotMatch(currentRows, /conversation\.id !== activeConversationId/);
 });
+
+
+test("request history Continue loads the linked saved conversation", () => {
+  const start = app.indexOf('if (action === "continue")');
+  const end = app.indexOf('const result = await api("/v1/requests/" + requestId + "/" + action', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const handler = app.slice(start, end);
+  assert.match(handler, /request\.conversation_id/);
+  assert.match(handler, /loadSavedConversation\(request\.conversation_id\)/);
+  assert.match(handler, /restoreConversation\(request\)/);
+});
+
+test("Retry monitors the new attempt and refreshes the still-open original conversation", () => {
+  assert.match(app, /function monitorRetriedConversationRequest\(requestId, conversationId, refreshOpenChat\)/);
+  assert.match(app, /api\("\/v1\/requests\/" \+ encodeURIComponent\(requestId\)\)/);
+  assert.match(app, /activeConversationId === conversationId/);
+  assert.match(app, /loadSavedConversation\(conversationId, false, "replace"\)/);
+});
+
+test("queue drawer shows only the latest retry attempt for a logical conversation turn", () => {
+  const start = app.indexOf("function renderQueueDrawer(requests, queue)");
+  const end = app.indexOf("\n  let settingsReturnFocus", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /latestAttemptByTurn/);
+  assert.match(renderer, /conversation_message_id/);
+  assert.match(renderer, /latestAttempts/);
+});
