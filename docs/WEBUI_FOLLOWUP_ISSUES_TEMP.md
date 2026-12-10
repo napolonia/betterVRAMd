@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** The user has now completed browser acceptance for follow-up items 1–4, including queue/navigation feedback, cancellation/error handling, multi-model behavior, and general WebUI/resource checks. The user reports all visible activity icons appeared correctly, although the transitions were too fast to inspect closely. Same-model parallel inference was observed with two models loaded, but sleeping both retained models crashed the PC; this is recorded as an inconclusive environment/runtime stress result, not an app pass or app failure. Remaining work is focused on sidebar Current/Recent semantics, queue-panel Retry, and verifying same-model queue batching across wake/sleep cycles. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, and general WebUI/resource checks have been accepted by the user. The targeted Sidebar Current/Recent correction is now implemented and committed; local automated validation and browser acceptance are pending. The remaining technical work after sidebar acceptance is the deterministic audit/tests for active-model queue draining. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all five items are complete and validated.
 
@@ -10,8 +10,8 @@ This file records the requirements clarified after the WebUI redesign. Keep it a
 
 The next work is limited to these three items, in order:
 
-1. **Queue-panel Retry:** backend retry submission and durable turn association are implemented. Current follow-up fixes restore the linked conversation on Continue, refresh the open transcript after a retry completes, and group retry attempts in the queue drawer while retaining per-attempt history. Local regression tests and browser acceptance are pending.
-2. **Sidebar behaviour:** correct Current/Recent membership and pinned-row affordances. This is a targeted behaviour correction, not a visual redesign. Preserve the existing sidebar layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment. Inspect the complete row markup, CSS, and event handling before editing; change only the smallest necessary pieces and add regression coverage for the interaction and membership rules.
+1. **Queue-panel Retry:** accepted. Continue restores and selects the linked conversation; Retry submits a new attempt, refreshes the still-open transcript on completion, and the queue drawer groups attempts by logical turn.
+2. **Sidebar behaviour:** implementation committed; local regression validation and browser acceptance are pending. Correct Current/Recent membership and pinned-row affordances as a targeted behaviour correction, not a visual redesign. Preserve the existing sidebar layout, visual hierarchy, spacing, typography, colours, icons, hover transitions, action placement, and responsive treatment.
 3. **Active-model queue draining:** reconcile the scheduler implementation and lifecycle with the user's confirmed drain-all policy. Keep the active model resident until all queued and running requests for it have drained, then allow sleep/switch. Prove this with deterministic tests before attempting risky multi-model runtime stress.
 
 App-style confirmation dialogs remain deferred until these queue/wake, navigation, and sidebar issues are complete and accepted. Do not combine that later UX work with the targeted sidebar fix.
@@ -535,3 +535,22 @@ Replace the browser-native `OK` / `Cancel` confirmation dialogs used throughout 
 
 **Next work remains:** sidebar Current/Recent membership and pinned-row affordances, followed by deterministic audit/tests for active-model queue draining. App-style confirmation dialogs remain deferred.
 
+
+
+### Sidebar Current/Recent implementation checkpoint (2026-12-10)
+
+**Status: Implementation committed; local automated validation and browser acceptance pending.** This entry supersedes the earlier open-issue description above once the user validates the new behavior.
+
+- Current chats now contains only explicitly pinned conversations. Selecting an unpinned Recent conversation changes its selected styling but leaves it in Recent and does not change either list's ordering.
+- Recent chats includes the selected unpinned conversation and remains sorted by conversation recency, with the existing five-row sidebar limit.
+- New conversations created by the WebUI are created as pinned, so they enter Current immediately and remain there across refresh/restart.
+- When a user submits a prompt in an existing unpinned Recent conversation, the WebUI promotes it to Current only after the scheduler confirms request admission, then persists the pinned state through the existing conversation PATCH endpoint.
+- Current and Recent saved-conversation rows now use the same row-button class and expose the same keyboard-accessible pin/unpin and delete controls. Selected-state styling is shared between pinned and unpinned rows.
+- Recent chats has been moved beneath the existing History destination. Its heading keeps the existing sidebar typography and spacing, while the chat list is no longer rendered as a nested navigation submenu. Current chats remains independently collapsible.
+- The API and conversation database now support creating a conversation with an explicit pinned state. The default remains unpinned for non-WebUI/API callers that do not request pinning.
+- Added Node regression coverage for selection/membership/order, promotion only after submission admission, shared row affordances, and Recent-under-History structure. Added API coverage for pinned creation and invalid pinned values.
+- Changed files: `vramd/web/app.js`, `vramd/web/index.html`, `vramd/web/style.css`, `vramd/api/server.py`, `vramd/db/database.py`, `tests/test_webui_chat_interactions.js`, and `tests/test_conversation_api.py`.
+- Branch head at this checkpoint: `56dd17ba3a9644f2a01812992ec06885a8b3d868`.
+- Not yet verified locally: JavaScript syntax, Node sidebar interaction tests, conversation API tests, and the full relevant regression suite. The user should run the focused commands and then visually check that selecting a Recent chat does not move it, sending a prompt moves it to Current, pin/unpin survives refresh, and pinned rows show the same hover/keyboard controls as Recent rows.
+
+**Next:** after these checks pass, continue to the deterministic active-model queue-draining audit/tests. Do not reopen accepted queue-panel Retry behavior.
