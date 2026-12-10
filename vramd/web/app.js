@@ -60,7 +60,10 @@
     byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
       button.disabled = Boolean(locked);
     });
-    if (!locked) setComposerEditMode(Boolean(editingConversationMessage));
+    if (!locked) {
+      byId("send-button").querySelector(".send-button-label").textContent = "Send";
+      setComposerEditMode(Boolean(editingConversationMessage));
+    }
   }
 
   function updateChatRequestStatus(request, status, message = null) {
@@ -2978,8 +2981,8 @@
   function restoreConversation(request) {
     const messages = window.buildConversationFromRequest(request);
     if (!messages) throw new Error("This request does not contain a restorable chat conversation.");
-    if (chatRequestInProgress || imageReadInProgress || libraryReadInProgress) {
-      throw new Error("Wait for the active chat operation to finish first.");
+    if (chatSubmissionInProgress || imageReadInProgress || libraryReadInProgress) {
+      throw new Error("Wait for the current submission or attachment read to finish first.");
     }
 
     chatHistory = messages;
@@ -3687,8 +3690,8 @@
       notice("Finish or cancel the current prompt edit before changing conversations.");
       return;
     }
-    if (imageReadInProgress || libraryReadInProgress) {
-      notice("Wait for the attachment read to finish before changing conversations.");
+    if (chatSubmissionInProgress || imageReadInProgress || libraryReadInProgress) {
+      notice("Wait for the current submission or attachment read to finish before changing conversations.");
       return;
     }
     const loadSequence = ++conversationLoadSequence;
@@ -5425,8 +5428,10 @@
         chatSubmissionInProgress = false;
         setChatComposerLocked(false);
       }
-      byId("chat-status").hidden = true;
-      byId("chat-status").textContent = "";
+      if (!chatSubmissionInProgress) {
+        byId("chat-status").hidden = true;
+        byId("chat-status").textContent = "";
+      }
       if (request) {
         activeChatRequests.delete(request.localId);
         updateChatRequestActivity();
@@ -5434,7 +5439,9 @@
       if (!request?.admitted) {
         byId("send-button").querySelector(".send-button-label").textContent = "Send";
       }
-      if (!pendingBranchTurn) input.readOnly = false;
+      if (activeConversationId === conversationId && !pendingBranchTurn) {
+        input.readOnly = false;
+      }
       if (activeConversationId === conversationId && conversationId) {
         void refreshLastTurnMessageActions();
       }
@@ -5465,6 +5472,7 @@
     conversationLoadPending = false;
     chatHistory = [];
     activeConversationId = null;
+    updateChatRequestActivity();
     editingConversationMessage = null;
     pendingBranchTurn = null;
     setComposerEditMode(false);
