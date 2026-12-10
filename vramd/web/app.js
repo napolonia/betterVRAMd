@@ -3573,10 +3573,20 @@
     pinIcon.setAttribute("viewBox", "0 0 24 24");
     pinIcon.setAttribute("aria-hidden", "true");
     pinIcon.classList.add("ui-icon");
-    const pinPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    pinPath.setAttribute("d", "M8 3h8v5l3 3v2h-5l-2 8-2-8H5v-2l3-3V3z");
-    pinPath.setAttribute("fill", "currentColor");
-    pinIcon.appendChild(pinPath);
+    const pinHead = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    pinHead.setAttribute("d", "M15 9.5 17 7l-4-4-2.5 2.5");
+    const pinBody = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    pinBody.setAttribute("d", "m9 8.5-6 6 6.5 1L11 22l6-6-1-6.5Z");
+    const pinStem = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    pinStem.setAttribute("d", "M12 17v5");
+    for (const path of [pinHead, pinBody, pinStem]) {
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "2");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      pinIcon.appendChild(path);
+    }
     pin.appendChild(pinIcon);
     pin.type = "button";
     pin.dataset.pinConversation = conversation.id;
