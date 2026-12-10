@@ -889,7 +889,7 @@ class VRAMdManager:
         with self._inference_condition:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError("VRAMDManager must be running to execute inference.")
-            if self._inference_transition:
+            if self._inference_transition or self._active_model_abort_reason is not None:
                 return None
             active_model = self._active_inference_model
             max_running = self.config.worker_max_parallel_requests
@@ -1123,6 +1123,10 @@ class VRAMdManager:
         except Exception as exc:
             execution_error = exc
             failure_phase = "generating" if generation_started else "preparing"
+            if model_ready and generation_started:
+                with self._inference_condition:
+                    if self._active_model_abort_reason is None:
+                        self._active_model_abort_reason = str(exc)
             logger.error("Inference request %s failed: %s", request.request_id, exc)
         finally:
             with self._active_cancel_lock:
