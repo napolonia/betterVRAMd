@@ -253,6 +253,7 @@ The scheduler now accepts multiple requests across chats, but the sidebar does n
 - Indicators expose accessible labels and titles. Spinner animation is disabled under `prefers-reduced-motion: reduce`.
 - Added API coverage for multiple requests in one conversation, multiple conversations, working-over-queued precedence, and ignoring terminal requests, plus static accessibility/reduced-motion checks.
 - Code is committed, but no local test or browser result is claimed yet. The user should run the focused test suite and inspect the sidebar before the checklist is accepted.
+- The built-in `bettervramd-demo` chat model deliberately bypasses the scheduler, so it cannot produce genuine queued/working sidebar activity. Use scheduler-backed inference to validate those indicators; do not treat demo chat as an activity-indicator test.
 
 ### Acceptance checklist
 
