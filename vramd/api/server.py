@@ -47,7 +47,7 @@ from vramd.db import (
     PDFExtractionUnavailableError,
     extract_pdf_text,
 )
-from vramd.inference.base import InferenceCancelledError
+from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.inference.media import (
     ImageInput,
     DEFAULT_MAX_IMAGE_BYTES,
@@ -61,6 +61,49 @@ from vramd.plugins import PluginCatalog, PluginCatalogError
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+# API-only chat model for exercising the WebUI without loading a real backend.
+_DEMO_MODEL_NAME = "bettervramd-demo"
+
+
+def _demo_inference_result(messages: list[dict[str, Any]]) -> InferenceResult:
+    last_user = next(
+        (message for message in reversed(messages) if message.get("role") == "user"),
+        {},
+    )
+    content = last_user.get("content", "")
+    if isinstance(content, list):
+        text_parts = [
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        ]
+        prompt = " ".join(part for part in text_parts if isinstance(part, str))
+        has_image = any(
+            isinstance(part, dict) and part.get("type") == "image_url"
+            for part in content
+        )
+    else:
+        prompt = content if isinstance(content, str) else ""
+        has_image = False
+    if len(prompt) > 500:
+        prompt = prompt[:497] + "..."
+    answer = (
+        "Demo mode is active. No GGUF model was loaded and no GPU inference was run.\n\n"
+        + (f"You said: {prompt}\n\n" if prompt else "")
+        + ("I received an image attachment, but this demo does not analyse images.\n\n" if has_image else "")
+        + "This simulated response lets you test the betterVRAMd chat interface, "
+        "streaming output, conversation history, drafts, and message controls."
+    )
+    prompt_tokens = max(1, len(prompt.split()))
+    completion_tokens = max(1, len(answer.split()))
+    return InferenceResult(
+        text=answer,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        finish_reason="stop",
+    )
+
 
 
 def _query_integer(
@@ -1322,7 +1365,20 @@ class BetterVRAMdAPI:
                         run_options["on_token"] = emit_token
                         run_options["prompt"] = prompt
                     run_options["on_request_started"] = request_started
-                    if queued_execution:
+                    if response_model == _DEMO_MODEL_NAME:
+                        if not is_chat:
+                            raise ApiRequestError(
+                                400, "The built-in demo model supports chat completions only."
+                            )
+                        result = _demo_inference_result(messages)
+                        for offset in range(0, len(result.text), 18):
+                            if state["disconnected"]:
+                                raise InferenceCancelledError(
+                                    "The demo response was cancelled."
+                                )
+                            emit_event("content", result.text[offset:offset + 18])
+                            time.sleep(0.025)
+                    elif queued_execution:
                         priority = payload.get("priority", 0)
                         if isinstance(priority, bool) or not isinstance(priority, int):
                             raise ApiRequestError(400, "'priority' must be an integer.")
@@ -2775,11 +2831,14 @@ class BetterVRAMdAPI:
                                 )
                             )
                         try:
-                            result = self._run_inference(
-                                model=model,
-                                messages=messages,
-                                **run_options,
-                            )
+                            if model == _DEMO_MODEL_NAME:
+                                result = _demo_inference_result(messages)
+                            else:
+                                result = self._run_inference(
+                                    model=model,
+                                    messages=messages,
+                                    **run_options,
+                                )
                         except Exception as exc:
                             context_error = _context_overflow_error_message(exc)
                             owner._finish_persistent_conversation_turn(
