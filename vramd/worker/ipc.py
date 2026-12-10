@@ -431,7 +431,17 @@ class WorkerIPCClient:
                 try:
                     self._channel.sendall(_HEADER.pack(len(encoded)) + encoded)
                 finally:
-                    self._channel.settimeout(None)
+                    try:
+                        self._channel.settimeout(None)
+                    except OSError:
+                        # The reader may consume the final response and close
+                        # the channel while this writer is restoring the
+                        # socket timeout. A completed send remains successful;
+                        # only surface this cleanup error if the channel is
+                        # still considered open.
+                        with self._state_lock:
+                            if not self._closed:
+                                raise
         except (socket.timeout, TimeoutError) as exc:
             raise WorkerIPCTimeout("Worker IPC send timed out.") from exc
         except OSError as exc:
