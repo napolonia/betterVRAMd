@@ -1557,7 +1557,7 @@ def test_streamed_conversation_turn_persists_user_request_and_assistant_outcome(
         "completion_tokens": 2,
         "tokens_per_second": 2.5,
     }
-    assert re.search(r'"elapsed_seconds"\\s*:\\s*1\\.25', body)
+    assert re.search(r'"elapsed_seconds"\s*:\s*1\.25', body)
     read_status, restored = call(base, f"/v1/conversations/{conversation_id}")
     assert read_status == 200
     assert restored["data"]["messages"][1]["id"] == saved[1]["id"]
