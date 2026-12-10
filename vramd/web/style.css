@@ -1205,7 +1205,21 @@ footer { max-width: 1160px; margin: 0 auto; }
   color: var(--text);
   background: #17212d;
 }
-.sidebar-recent-item.is-active { border-color: #354354; }
+.sidebar-recent-item.is-active {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-color: rgba(167,243,107,.34);
+  background: rgba(167,243,107,.1);
+}
+.sidebar-recent-item.is-active::before {
+  content: "";
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 .sidebar-recent-delete {
   flex: 0 0 23px;
   width: 23px;
