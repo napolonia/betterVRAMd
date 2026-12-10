@@ -1392,6 +1392,7 @@ def test_api_starts_queue_consumers_for_configured_parallel_capacity():
     manager.execute_next = execute_next
     api.start()
     try:
+        api._wake_queue_workers()
         assert entered.wait(timeout=2)
         assert len(api._worker_threads) == 3
         assert calls["count"] >= 3
