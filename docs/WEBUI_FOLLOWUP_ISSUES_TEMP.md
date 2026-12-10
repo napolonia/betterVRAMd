@@ -2,14 +2,14 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Backend scheduler streaming and the first request-scoped WebUI concurrency implementation are in place; focused local validation and visual acceptance remain. Per-conversation drafts and pinned chats remain queued behind it.
+**Status:** Queue-enabled chat submission is implemented and its focused automated regression suites pass. Manual browser acceptance is pending because model loading is currently unavailable. Per-conversation drafts and pinned chats are not yet implemented.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all three items are complete and validated.
 
 ## 1. Queue-enabled chat submission
 
 **Priority:** First  
-**Status:** Backend scheduler streaming is implemented; request-scoped WebUI concurrency is implemented in the branch and awaits focused validation and visual acceptance.
+**Status:** Implementation complete; focused automated regression tests pass. Manual browser acceptance is pending.
 
 ### Problem
 
@@ -73,14 +73,29 @@ Backend work now in progress:
 
 This is **not complete yet**. The WebUI still has its composer, New Chat, and conversation-switch guards, and its request UI still assumes one active request. The client must be updated to support multiple concurrent SSE connections, independent request cancellation, active conversation restoration, and request-specific UI state before this issue can be accepted. Non-streaming API chat requests also remain a separate synchronous compatibility path; the WebUI should use the streaming route.
 
-### Acceptance checks
+### Acceptance checklist
 
-- Submit a second prompt while the first is generating. It is accepted and appears as queued.
-- Submit multiple prompts while one is running. Queue counts increase and decrease as requests are processed.
-- Start a new chat during an active request and submit a prompt there. Both conversations retain their own messages and receive the correct responses.
-- Switch between conversations while responses are running. Streaming content remains attached to its originating conversation.
-- Verify cancellation and error handling affect only the intended request.
-- Verify the UI remains usable and queue counters settle at zero when all requests finish.
+**Implementation and automated validation**
+
+- [x] Chat submissions use the scheduler-backed streaming path.
+- [x] Each request has independent stream, cancellation, lifecycle, and message-routing state.
+- [x] The composer becomes available after scheduler admission, without waiting for inference to finish.
+- [x] New Chat and saved-conversation switching are supported while accepted requests remain in flight.
+- [x] Assistant outcomes are routed beside their originating user turns.
+- [x] Queue admission/start events distinguish queued work from running work.
+- [x] Automated regression validation passed: 24/24 Node tests and 193/193 focused Python tests.
+
+**Manual browser acceptance (pending)**
+
+- [ ] Submit a second prompt while the first is generating. It is accepted and appears as queued.
+- [ ] Submit multiple prompts while one is running. Queue counts increase and decrease as requests are processed.
+- [ ] Start a new chat during an active request and submit a prompt there. Both conversations retain their own messages and receive the correct responses.
+- [ ] Switch between conversations while responses are running. Streaming content remains attached to its originating conversation.
+- [ ] Verify cancellation and error handling affect only the intended request.
+- [ ] Verify the UI remains usable and queue counters settle at zero when all requests finish.
+- [ ] Refresh during active requests and verify restoration/reconnection behaves correctly.
+
+**Manual-test blocker:** These checks require working inference/model loading. The user currently cannot load models, so none of the manual browser checks should be marked complete until that issue is resolved and the scenarios are exercised.
 
 ## 2. Per-conversation unsent drafts
 
@@ -106,13 +121,24 @@ The WebUI already has a browser-persisted composer draft, but it uses one global
 
 Inspect and migrate the existing IndexedDB/localStorage draft mechanism rather than adding a second competing storage system. Use a stable conversation key, plus a distinct key for the unsaved New Chat composer. Handle asynchronous save/restore races when switching conversations quickly.
 
-### Acceptance checks
+### Acceptance checklist
 
-- Type an unsent draft in chat A, switch to chat B, then return to A. A's draft is restored.
-- Create drafts in A and B and verify they remain independent.
-- Type a draft in New Chat, navigate away and back, and verify it remains.
-- Refresh the page and verify drafts are restored to the matching conversations.
-- Send a prompt in A and verify only A's draft is cleared.
+**Implementation and automated validation**
+
+- [ ] Draft storage is keyed independently by conversation, with a separate key for New Chat.
+- [ ] Switching conversations saves the outgoing draft and restores the incoming draft without async race corruption.
+- [ ] Existing IndexedDB/localStorage drafts are migrated safely without losing user content.
+- [ ] Text and supported image-attachment draft behavior is preserved and accurately reflects browser-storage limits.
+- [ ] Sending a prompt clears only the draft belonging to that conversation.
+- [ ] Focused automated tests cover draft isolation, switching, persistence, migration, and send/clear behavior.
+
+**Manual browser acceptance (to be run after implementation)**
+
+- [ ] Type an unsent draft in chat A, switch to chat B, then return to A. A's draft is restored.
+- [ ] Create drafts in A and B and verify they remain independent.
+- [ ] Type a draft in New Chat, navigate away and back, and verify it remains.
+- [ ] Refresh the page and verify drafts are restored to the matching conversations.
+- [ ] Send a prompt in A and verify only A's draft is cleared.
 
 ## 3. Pin chats in the sidebar
 
@@ -141,13 +167,23 @@ The sidebar currently separates chats into **Current** and **Recent** submenus. 
 
 Inspect the conversation persistence model and existing Current/Recent sidebar rendering. Decide where pinned state belongs so it is durable and consistent across WebUI reloads. Prefer backend persistence if conversation metadata is already stored server-side; avoid treating browser-only state as authoritative if the same conversations can be accessed by multiple clients.
 
-### Acceptance checks
+### Acceptance checklist
 
-- Pin a chat from its hover control. It moves from Recent to Current without changing its conversation ID or contents.
-- Unpin it. It returns to Recent.
-- Pinned state survives refresh and application restart.
-- Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
-- Deleting a chat continues to behave exactly as before.
+**Implementation and automated validation**
+
+- [ ] Pinned state is persisted durably with conversation metadata.
+- [ ] Pinning moves a conversation from Recent to Current; unpinning moves it back.
+- [ ] Pin/unpin controls are keyboard accessible and have accessible labels.
+- [ ] Pinning does not alter conversation identity, messages, or selection behavior.
+- [ ] Focused automated tests cover persistence, grouping, and safe pin/unpin actions.
+
+**Manual browser acceptance (to be run after implementation)**
+
+- [ ] Pin a chat from its hover control. It moves from Recent to Current without changing its conversation ID or contents.
+- [ ] Unpin it. It returns to Recent.
+- [ ] Pinned state survives refresh and application restart.
+- [ ] Pin/unpin controls work with keyboard navigation and do not trigger conversation selection or deletion accidentally.
+- [ ] Deleting a chat continues to behave exactly as before.
 
 ## Implementation and documentation discipline
 
