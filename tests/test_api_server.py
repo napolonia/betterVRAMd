@@ -1297,6 +1297,36 @@ def test_get_request_endpoint_returns_404_for_unknown_request(api_server):
     assert "Unknown request" in payload["error"]["message"]
 
 
+def test_request_lookup_and_history_expose_linked_conversation_turn(api_server, tmp_path):
+    manager, _, base = api_server
+    database = ConversationDatabase(tmp_path / "request-links.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Linked request")
+    user_message = database.append_message(
+        conversation["id"], "user", "Original prompt",
+        client_message_id="client-linked",
+    )
+    database.link_message_to_request(conversation["id"], user_message["id"], 42)
+    manager.requests = [
+        SimpleNamespace(
+            request_id=42,
+            status="failed",
+            created_at=10,
+            model_name="demo",
+        )
+    ]
+
+    status, detail = request_json(base + "/v1/requests/42")
+    assert status == 200
+    assert detail["conversation_id"] == conversation["id"]
+    assert detail["conversation_message_id"] == user_message["id"]
+
+    status, history = request_json(base + "/v1/requests")
+    assert status == 200
+    assert history["data"][0]["conversation_id"] == conversation["id"]
+    assert history["data"][0]["conversation_message_id"] == user_message["id"]
+
+
 def test_request_cancellation_route_accepts_empty_body(api_server):
     manager, api, base = api_server
 
@@ -1378,6 +1408,7 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
     assert retried_user_message["client_message_id"] == "client-original"
     assert database.get_message_by_request(42)["id"] == user_message["id"]
     assert api._queued_conversation_contexts[88] == api._queued_conversation_contexts[42]
+    assert payload["conversation_id"] == conversation["id"]
     api._persist_conversation_request(
         InferenceRequest(
             request_id=88,
