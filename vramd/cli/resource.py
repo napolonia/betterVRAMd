@@ -157,7 +157,8 @@ def handle_estimate(args: argparse.Namespace, manager=None) -> int:
             },
         }
         for title, values in details.items():
-            emit(values, title=title)
+            display_title = "KV Cache" if title == "KV cache" else title
+            emit(values, title=display_title)
         warnings = estimate.get("warnings") or []
         if warnings:
             print("Notes:")
