@@ -319,10 +319,26 @@ def handle_load(args, manager=None) -> int:
                 raise RuntimeError(
                     "No model was specified and no default model is selected."
                 )
-            estimate = app.estimate_model_memory(estimate_name, **load_options)
-            emit(
+            progress = LifecycleReporter(
+                enabled=not getattr(args, "quiet", False),
+                color=False if getattr(args, "no_color", False) else None,
+            )
+            progress.update(
+                "ESTIMATE",
+                f"Calculating resource requirements for {estimate_name}...",
+            )
+            try:
+                estimate = app.estimate_model_memory(estimate_name, **load_options)
+            finally:
+                progress.finish()
+
+            # Import lazily to avoid the resource module's model-name resolver
+            # creating an import cycle at CLI startup.
+            from vramd.cli.resource import emit_model_resource_estimate
+
+            emit_model_resource_estimate(
                 estimate,
-                title="Model resource estimate",
+                estimate_name,
                 json_output=getattr(args, "json", False),
             )
             return 0
