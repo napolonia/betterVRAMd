@@ -337,3 +337,138 @@ def test_real_api_exposes_mock_models_queue_monitoring_and_resource_budget(tmp_p
     finally:
         api.stop()
         manager.stop()
+
+
+def test_real_manager_only_forwards_reasoning_budget_when_mock_template_supports_it(tmp_path):
+    profiles = [
+        MockModelProfile(
+            name="mock-supported-budget",
+            response="Supported final answer.",
+            supports_reasoning=True,
+            supports_thinking_toggle=True,
+            supports_reasoning_budget=True,
+        ),
+        MockModelProfile(
+            name="mock-no-budget",
+            response="Reasoning without budget support.",
+            supports_reasoning=True,
+            supports_reasoning_budget=False,
+        ),
+        MockModelProfile(
+            name="mock-no-reasoning",
+            response="Final-only fallback answer.",
+            supports_reasoning=False,
+            supports_thinking_toggle=False,
+            supports_reasoning_budget=False,
+        ),
+    ]
+    manager, _factory, model_directory = _make_manager(tmp_path, profiles)
+
+    try:
+        manager.start()
+        for profile in profiles:
+            manager.lifecycle.register_model(
+                str(model_directory / f"{profile.name}.gguf")
+            )
+            (model_directory / f"{profile.name}.gguf").write_bytes(
+                f"placeholder {profile.name}".encode()
+            )
+
+        supported = manager.submit_request(
+            model_name="mock-supported-budget",
+            messages=[{"role": "user", "content": "Use supported reasoning."}],
+            thinking=True,
+            max_tokens=512,
+        )
+        supported_result = manager.execute_next()
+        assert supported_result.request_id == supported.request_id
+        supported_backend = manager.lifecycle.backend
+        assert supported_backend.get_chat_capabilities()["supports_reasoning_budget"] is True
+        assert supported_backend.last_reasoning_channel is True
+        assert supported_backend.last_thinking is True
+        assert supported_backend.last_reasoning_budget_tokens == 256
+
+        no_budget = manager.submit_request(
+            model_name="mock-no-budget",
+            messages=[{"role": "user", "content": "Use reasoning without a budget."}],
+            thinking=True,
+            max_tokens=512,
+        )
+        no_budget_result = manager.execute_next()
+        assert no_budget_result.request_id == no_budget.request_id
+        no_budget_backend = manager.lifecycle.backend
+        assert no_budget_backend.get_chat_capabilities()["supports_reasoning_channel"] is True
+        assert no_budget_backend.get_chat_capabilities()["supports_reasoning_budget"] is False
+        assert no_budget_backend.last_reasoning_channel is True
+        assert no_budget_backend.last_reasoning_budget_tokens is None
+
+        no_reasoning = manager.submit_request(
+            model_name="mock-no-reasoning",
+            messages=[{"role": "user", "content": "Use safe final-only fallback."}],
+            thinking=None,
+            max_tokens=512,
+        )
+        no_reasoning_result = manager.execute_next()
+        assert no_reasoning_result.request_id == no_reasoning.request_id
+        no_reasoning_backend = manager.lifecycle.backend
+        assert no_reasoning_backend.get_chat_capabilities()["supports_reasoning_channel"] is False
+        assert no_reasoning_backend.get_chat_capabilities()["supports_reasoning_budget"] is False
+        assert no_reasoning_backend.last_reasoning_channel is False
+        assert no_reasoning_backend.last_reasoning_budget_tokens is None
+        assert no_reasoning_result.result.text == "Final-only fallback answer."
+    finally:
+        manager.stop()
+
+
+def test_real_manager_and_api_persist_reasoning_only_mock_completion_as_incomplete(tmp_path):
+    profile = MockModelProfile(
+        name="mock-reasoning-only",
+        response="",
+        reasoning="A deterministic reasoning trace with no final answer.",
+        finish_reason="length",
+        supports_reasoning=True,
+        supports_thinking_toggle=True,
+        supports_reasoning_budget=True,
+    )
+    manager, _factory, model_directory = _make_manager(tmp_path, [profile])
+    model_path = model_directory / "mock-reasoning-only.gguf"
+    model_path.write_bytes(b"placeholder reasoning-only model")
+
+    try:
+        manager.start()
+        manager.lifecycle.register_model(str(model_path))
+        conversation = manager.conversation_database.create_conversation()
+        user_message = manager.conversation_database.append_message(
+            conversation["id"],
+            "user",
+            "Produce a thought but no final answer.",
+            client_message_id="mock-reasoning-only-user",
+        )
+        request = manager.submit_request(
+            model_name=profile.name,
+            messages=[{"role": "user", "content": "Produce a thought but no final answer."}],
+            thinking=True,
+            max_tokens=512,
+        )
+        manager.conversation_database.link_message_to_request(
+            conversation["id"], user_message["id"], request.request_id
+        )
+        completed = manager.execute_next()
+        assert completed.request_id == request.request_id
+        assert completed.status.value == "completed"
+        assert completed.result.text == ""
+        assert completed.result.reasoning_text == profile.reasoning
+        assert completed.result.finish_reason == "length"
+
+        api = BetterVRAMDAPI(manager, manager.config, port=0, queue_worker=False)
+        api._persist_conversation_request(manager.get_request(request.request_id))
+
+        saved = manager.conversation_database.get_conversation(conversation["id"])
+        outcome = saved["messages"][-1]["content"]
+        assert outcome["status"] == "incomplete"
+        assert outcome["error"] == "Generation ended before a final answer was produced."
+        assert outcome["partial_text"] == ""
+        assert outcome["reasoning_content"] == profile.reasoning
+        assert saved["messages"][-1]["generation_metadata"] is None
+    finally:
+        manager.stop()
