@@ -56,3 +56,47 @@ def test_resolve_model_missing_name_explains_empty_registry():
 
     with pytest.raises(FileNotFoundError, match="No models are registered"):
         manager._resolve_model("qwen")
+
+
+def test_projector_file_browser_lists_gguf_and_only_directories_under_model_folder(tmp_path):
+    model_path = tmp_path / "model.gguf"
+    model_path.write_bytes(b"model")
+    (tmp_path / "mmproj-model.gguf").write_bytes(b"projector")
+    (tmp_path / "notes.txt").write_text("not a model")
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    outside = tmp_path.parent / (tmp_path.name + "-outside")
+    outside.mkdir()
+    try:
+        (tmp_path / "outside-link").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pass
+
+    manager = VRAMdManager.__new__(VRAMdManager)
+    manager.model_registry = SimpleNamespace(
+        get=lambda name: SimpleNamespace(path=model_path)
+    )
+
+    result = manager.browse_projector_files("demo")
+
+    assert result["current"] == str(tmp_path.resolve())
+    assert result["files"] == [
+        {"name": "mmproj-model.gguf", "path": str((tmp_path / "mmproj-model.gguf"))}
+    ]
+    assert result["directories"] == [
+        {"name": "nested", "path": str(nested)}
+    ]
+
+
+def test_projector_file_browser_rejects_navigation_outside_model_folder(tmp_path):
+    model_path = tmp_path / "model.gguf"
+    model_path.write_bytes(b"model")
+    outside = tmp_path.parent
+
+    manager = VRAMdManager.__new__(VRAMdManager)
+    manager.model_registry = SimpleNamespace(
+        get=lambda name: SimpleNamespace(path=model_path)
+    )
+
+    with pytest.raises(ValueError, match="restricted to the registered model"):
+        manager.browse_projector_files("demo", outside)
