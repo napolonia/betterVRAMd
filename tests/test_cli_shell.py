@@ -470,3 +470,9 @@ def test_shell_normalizes_executable_prefix_and_help_shorthand():
     assert shell._normalize_shell_tokens(["model", "list"]) == [
         "model", "list"
     ]
+
+
+def test_shell_normalizes_config_set_equals_syntax():
+    assert shell._normalize_shell_tokens(
+        ["config", "set", "api.enabled", "=", "false", "--persist"]
+    ) == ["config", "set", "api.enabled", "false", "--persist"]
