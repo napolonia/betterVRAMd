@@ -151,6 +151,9 @@ class FakeManager:
         self.unloaded = name
         return name
 
+    def unload_all_models(self):
+        self.unloaded_all = True
+
     def unregister_model(self, name):
         self.unregistered = name
 
@@ -1038,6 +1041,31 @@ def test_model_unload_without_name_recovers_orphan_worker(api_server):
     assert status == 200
     assert payload == {"unloaded_model": None}
     assert manager.unloaded is None
+
+
+def test_model_unload_all_endpoint_releases_every_retained_worker(api_server):
+    manager, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/unload",
+        method="POST",
+        payload={"all": True},
+    )
+
+    assert status == 200
+    assert payload == {"unloaded_all_models": True}
+    assert manager.unloaded_all is True
+
+
+def test_model_unload_all_endpoint_requires_boolean_flag(api_server):
+    status, payload = request_json(
+        api_server[2] + "/v1/models/unload",
+        method="POST",
+        payload={"all": "yes"},
+    )
+
+    assert status == 400
+    assert "'all' must be a boolean" in payload["error"]["message"]
 
 
 def test_model_unregistration_uses_manager(api_server):
