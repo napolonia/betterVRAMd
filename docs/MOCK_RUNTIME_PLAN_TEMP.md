@@ -413,3 +413,32 @@ Scope boundary:
 - Add launcher/automated coverage for both policy selections and queue-ordering semantics, then manually exercise both policies in separate mock sessions where useful.
 
 These two extensions are part of the detachable mock-runtime priority only.
+
+
+### Projector fixtures and session scheduler policy (implementation added; awaiting user validation)
+
+The manual mock launcher now assigns deterministic projector profiles:
+- mock-model-01: synthetic Qwen3VL metadata with matching projector dimensions, classified as structurally_compatible_unverified.
+- mock-model-02: no projector, retained as the text-only profile.
+- mock-model-03: synthetic Qwen3VL projector dimension mismatch, classified as definite_mismatch.
+- mock-model-04: generic/unknown projector metadata, classified as unverified.
+
+Each projector-capable profile receives a same-directory mmproj-<model-name>.gguf placeholder. The normal registry auto-discovery associates it during registration. The real lifecycle metadata inspection and compatibility preflight are used. The simulated worker records the exact projector path passed by the real lifecycle on load; it does not load projector weights or perform image inference.
+
+Automated coverage now checks:
+- automatic projector association and the three compatibility outcomes;
+- a projector path reaches the correct simulated worker;
+- attach, change and remove operations use the existing lifecycle method;
+- changing a projector is rejected while its model is active;
+- a text-only model can have a placeholder projector attached and later removed.
+
+The mock launcher also accepts a session-only scheduler option:
+
+```bash
+.venv/bin/python -m tools.mock_runtime --models 4 --scheduler-policy drain_active
+.venv/bin/python -m tools.mock_runtime --models 4 --scheduler-policy fair
+```
+
+The option is validated and passed into the isolated session's VRAMDConfig, from which the real InferenceScheduler reads its policy. The production Settings UI/API and default configuration are unchanged. Changing policy requires stopping and relaunching the mock session.
+
+Automated tests cover both launcher policy selections and the real scheduler's cross-model turn ordering for drain_active and fair. This implementation slice is awaiting the user's focused test run and manual comparison of the two launch policies.
