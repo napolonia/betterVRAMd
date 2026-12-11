@@ -265,7 +265,6 @@
   let directoryBrowserReturnFocus = null;
   let directoryBrowserLoading = false;
   let projectorBrowserReturnFocus = null;
-  let projectorBrowserStartingPath = "";
   let projectorBrowserModelPath = "";
   let projectorBrowserSelectedPath = null;
   let projectorBrowserResolve = null;
@@ -2710,7 +2709,7 @@
     resolve?.(selection);
   }
 
-  async function loadProjectorFileBrowser(modelName, directory = "") {
+  async function loadProjectorFileBrowser(modelName) {
     if (projectorBrowserLoading) return;
     projectorBrowserLoading = true;
     const status = byId("projector-file-browser-status");
@@ -2720,12 +2719,10 @@
     list.replaceChildren();
     use.disabled = true;
     try {
-      const suffix = directory ? "?directory=" + encodeURIComponent(directory) : "";
-      const result = await api("/v1/models/" + encodeURIComponent(modelName) + "/projector-files" + suffix);
+      const result = await api("/v1/models/" + encodeURIComponent(modelName) + "/projector-files");
       const data = result.data || {};
       byId("projector-file-browser-current").textContent = String(data.current || "");
-      const files = (Array.isArray(data.files) ? data.files : [])
-        .filter((entry) => entry.path !== projectorBrowserModelPath);
+      const files = Array.isArray(data.files) ? data.files : [];
       for (const entry of files) {
         const button = document.createElement("button");
         button.type = "button";
@@ -2742,12 +2739,12 @@
       use.disabled = !projectorBrowserSelectedPath;
       status.textContent = files.length
         ? files.length + " GGUF file" + (files.length === 1 ? "" : "s") + " in this model directory. Select one to associate it as the projector."
-        : "No other GGUF files were found in this model directory.";
+        : "No projector matching this model was found in its directory.";
       if (!files.length) {
         addText(list, "p", "No projector candidates found beside this model.", "muted compact directory-browser-empty");
       }
     } catch (error) {
-      byId("projector-file-browser-current").textContent = directory || "Model directory";
+      byId("projector-file-browser-current").textContent = "Model directory";
       status.textContent = formatError(error);
       addText(list, "p", "Could not load projector candidates from the model directory.", "muted compact directory-browser-empty");
     } finally {
@@ -2762,17 +2759,10 @@
     projectorBrowserModelPath = String(modelPath || "");
     const modal = byId("projector-file-browser");
     modal.hidden = false;
-    const parentDirectory = (path) => {
-      const value = String(path || "");
-      const separator = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\"));
-      return separator > 0 ? value.slice(0, separator) : (separator === 0 ? "/" : "");
-    };
-    projectorBrowserStartingPath = parentDirectory(modelPath)
-      || latestConfig?.model_directory || "";
     byId("projector-file-browser-status").hidden = false;
     byId("projector-file-browser-list").hidden = false;
     const promise = new Promise((resolve) => { projectorBrowserResolve = resolve; });
-    void loadProjectorFileBrowser(modelName, projectorBrowserStartingPath);
+    void loadProjectorFileBrowser(modelName);
     byId("projector-file-browser-close").focus();
     return promise;
   }
