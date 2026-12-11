@@ -1684,6 +1684,7 @@ class BetterVRAMdAPI:
                     "/assets/vendor/purify.min.js": "vendor/purify.min.js",
                     "/assets/request-history.js": "request-history.js",
                     "/assets/chat-context.js": "chat-context.js",
+                    "/assets/model-selection.js": "model-selection.js",
                     "/assets/streaming.js": "streaming.js",
                     "/assets/style.css": "style.css",
                     "/assets/favicon.svg": "favicon.svg",
