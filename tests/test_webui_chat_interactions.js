@@ -17,6 +17,10 @@ const css = fs.readFileSync(
   path.join(__dirname, "..", "vramd", "web", "style.css"),
   "utf8",
 );
+const manager = fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "core", "manager.py"),
+  "utf8",
+);
 
 test("saved messages restore generation metrics and separately labelled IDs", () => {
   assert.match(app, /generationMetadata: saved\.generation_metadata \|\| null/);
@@ -391,8 +395,12 @@ test("Projector picker selects only GGUF files beside the model and supports cle
   assert.match(app, /function openProjectorFileBrowser\(modelName, modelPath, currentProjectorPath, returnFocus\)/);
   assert.match(app, /finishProjectorFileBrowser\(\{path:null\}\)/);
   assert.match(app, /data-projector-file/);
-  assert.match(app, /loadProjectorFileBrowser\(modelName, projectorBrowserStartingPath\)/);
-  assert.match(app, /Select one to associate it as the projector/);
+  assert.match(app, /loadProjectorFileBrowser\(modelName\)/);
+  assert.match(app, /No projector matching this model was found in its directory/);
+  assert.doesNotMatch(app, /projectorBrowserStartingPath/);
+  assert.doesNotMatch(app, /projector-files" \+ suffix/);
+  assert.match(manager, /_projector_candidates\(model_file\)/);
+  assert.match(manager, /Only projector files whose names match this registered model/);
   assert.doesNotMatch(app, /data-projector-directory/);
   assert.doesNotMatch(app, /projector-file-browser-up/);
   assert.match(app, /projector-file-browser.*addEventListener\("keydown"/s);
