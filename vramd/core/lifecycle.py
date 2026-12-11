@@ -183,12 +183,16 @@ class LifecycleController:
         resolved = Path(path).expanduser().resolve(strict=True)
         stat = resolved.stat()
         key = (str(resolved), stat.st_size, stat.st_mtime_ns)
-        cached = self._metadata_cache.get(key)
+        cache = getattr(self, "_metadata_cache", None)
+        if cache is None:
+            cache = {}
+            self._metadata_cache = cache
+        cached = cache.get(key)
         if cached is not None:
             return dict(cached)
         metadata = self.metadata_inspector.inspect(resolved)
         self._metadata_cache = {
-            cache_key: value for cache_key, value in self._metadata_cache.items()
+            cache_key: value for cache_key, value in cache.items()
             if cache_key[0] != str(resolved)
         }
         self._metadata_cache[key] = dict(metadata)
