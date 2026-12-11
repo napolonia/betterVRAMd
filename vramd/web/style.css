@@ -909,7 +909,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .settings-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
 .settings-modal-header h2 { margin: 0 0 4px; font-size: 20px; }
 .settings-modal-header p { margin: 0; }
-.settings-modal-layout { display: grid; grid-template-columns: 220px minmax(0,1fr); min-height: 0; overflow: hidden; }
+.settings-modal-layout { display: grid; flex: 1 1 auto; grid-template-columns: 220px minmax(0,1fr); min-height: 0; overflow: hidden; }
 .settings-category-nav { display: flex; flex-direction: column; gap: 5px; padding: 18px 12px; border-right: 1px solid var(--line); background: #0c131c; }
 .settings-category-nav button { padding: 10px 11px; border: 1px solid transparent; border-radius: 8px; color: #aebaca; background: transparent; font-size: 11px; font-weight: 650; text-align: left; cursor: pointer; }
 .settings-category-nav button:hover, .settings-category-nav button.is-active { color: var(--text); border-color: #354354; background: #202c3a; }
