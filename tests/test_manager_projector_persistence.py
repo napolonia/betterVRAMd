@@ -126,8 +126,14 @@ def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path)
         item["name"]: item for item in manager.discover_models()
     }
     assert discovered[registered_model.stem]["registered"] is True
+    assert discovered[registered_model.stem]["mmproj_path"] == str(
+        registered_projector.resolve()
+    )
     assert discovered[registered_model.stem]["mmproj_compatibility"] == "compatible"
     assert discovered[discovered_model.stem]["registered"] is False
+    assert discovered[discovered_model.stem]["mmproj_path"] == str(
+        discovered_projector.resolve()
+    )
     assert discovered[discovered_model.stem]["mmproj_compatibility"] == (
         "structurally_compatible_unverified"
     )
