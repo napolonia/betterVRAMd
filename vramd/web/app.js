@@ -251,6 +251,7 @@
 
   let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
+  let refreshPromise = null;
   let topbarRefreshInProgress = false;
   let shutdownInProgress = false;
   let applicationShutdown = false;
@@ -3163,7 +3164,15 @@
     }
   }
 
-  async function refresh(forceConfig = false, announce = false) {
+  function refresh(forceConfig = false, announce = false) {
+    if (refreshPromise) return refreshPromise;
+    refreshPromise = performRefresh(forceConfig, announce).finally(() => {
+      refreshPromise = null;
+    });
+    return refreshPromise;
+  }
+
+  async function performRefresh(forceConfig = false, announce = false) {
     if (applicationShutdown || shutdownInProgress || refreshInProgress || requestPageLoading) return;
     refreshInProgress = true;
     const refreshButton = byId("monitoring-refresh");
@@ -5341,7 +5350,26 @@
     }
   });
 
-  byId("refresh-button").addEventListener("click", () => refresh());
+  byId("refresh-button").addEventListener("click", async () => {
+    const button = byId("refresh-button");
+    if (button.disabled || applicationShutdown || shutdownInProgress) return;
+    button.disabled = true;
+    button.textContent = "Refreshing…";
+    button.setAttribute("aria-busy", "true");
+    try {
+      await refresh();
+      await scanModelDirectory(
+        byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
+      );
+      showModelOperationFeedback("Model registry and application data refreshed.");
+    } catch (error) {
+      showModelOperationFeedback(formatError(error), true);
+    } finally {
+      button.disabled = applicationShutdown || shutdownInProgress;
+      button.textContent = applicationShutdown ? "Application closed" : "Refresh data";
+      button.removeAttribute("aria-busy");
+    }
+  });
   byId("model-operation-feedback-dismiss").addEventListener("click", () => {
     byId("model-operation-feedback").hidden = true;
   });
@@ -5770,6 +5798,11 @@
       button.textContent = originalLabel;
       button.disabled = false;
       await refresh();
+      if (action === "remove") {
+        await scanModelDirectory(
+          byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
+        );
+      }
       if (actionError) {
         showModelOperationFeedback(formatError(actionError), true);
         notice(actionError);
