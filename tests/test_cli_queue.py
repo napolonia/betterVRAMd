@@ -99,7 +99,7 @@ def test_queue_cancel_rejects_non_positive_request_identifiers():
             create_parser().parse_args(["queue", "cancel", request_id])
 
 
-def test_queue_list_renders_vertical_request_panels(monkeypatch, capsys):
+def test_queue_list_renders_compact_request_lines(monkeypatch, capsys):
     from types import SimpleNamespace
     import vramd.cli.queue as cli_queue
 
@@ -128,4 +128,4 @@ def test_queue_list_renders_vertical_request_panels(monkeypatch, capsys):
     assert "#17" in output
     assert "a-very-long-registered-model-name-that-should-remain-readable" in output
     assert "model:" in output
-    assert "Status" in output
+    assert "RUNNING / generating" in output
