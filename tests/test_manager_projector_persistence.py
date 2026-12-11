@@ -87,9 +87,9 @@ def test_manager_projector_association_persists_across_manager_restart(tmp_path)
 def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path):
     model_directory = tmp_path / "models"
     model_directory.mkdir()
-    registered_model = model_directory / "registered-vision-q4.gguf"
+    registered_model = model_directory / "registered-vision-q4_k_m.gguf"
     registered_projector = model_directory / "mmproj-registered-vision-bf16.gguf"
-    discovered_model = model_directory / "discovered-vision-q4.gguf"
+    discovered_model = model_directory / "discovered-vision-q4_k_m.gguf"
     discovered_projector = model_directory / "mmproj-discovered-vision-bf16.gguf"
     for path in (
         registered_model, registered_projector,
