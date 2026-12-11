@@ -1105,12 +1105,14 @@ class VRAMdManager:
                     )
                     self.lifecycle.sleep_active_model_for_switch(request.model_name)
                     budget = self.get_resource_budget()
-                    self.lifecycle.prepare_model_for_inference(
-                        name=request.model_name,
-                        budget=budget,
-                        force=request.force,
-                        progress_callback=report_progress,
-                    )
+                    prepare_options = {
+                        "name": request.model_name,
+                        "budget": budget,
+                        "force": request.force,
+                    }
+                    if on_progress is not None:
+                        prepare_options["progress_callback"] = report_progress
+                    self.lifecycle.prepare_model_for_inference(**prepare_options)
 
                 model_ready = True
                 report_progress("generating", "Model is ready; generating response.")
