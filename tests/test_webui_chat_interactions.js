@@ -17,6 +17,10 @@ const css = fs.readFileSync(
   path.join(__dirname, "..", "vramd", "web", "style.css"),
   "utf8",
 );
+const registry = fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "models", "registry.py"),
+  "utf8",
+);
 const manager = fs.readFileSync(
   path.join(__dirname, "..", "vramd", "core", "manager.py"),
   "utf8",
@@ -400,7 +404,7 @@ test("Projector picker selects only GGUF files beside the model and supports cle
   assert.doesNotMatch(app, /projectorBrowserStartingPath/);
   assert.doesNotMatch(app, /projector-files" \+ suffix/);
   assert.match(manager, /_projector_candidates\(model_file\)/);
-  assert.match(manager, /Return projector files named for this model, ignoring its GGUF quant suffix/);
+  assert.match(registry, /Return projector files named for this model, ignoring its GGUF quant suffix/);
   assert.doesNotMatch(app, /data-projector-directory/);
   assert.doesNotMatch(app, /projector-file-browser-up/);
   assert.match(app, /projector-file-browser.*addEventListener\("keydown"/s);
