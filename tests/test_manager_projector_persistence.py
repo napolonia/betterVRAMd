@@ -112,6 +112,12 @@ def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path)
 
     manager._prepare_startup_model_state()
 
+    def unexpected_reinspection(*args, **kwargs):
+        raise AssertionError("ordinary model-list/discovery reads must use startup cache")
+
+    manager.lifecycle.inspect_model = unexpected_reinspection
+    manager.lifecycle.inspect_projector_paths = unexpected_reinspection
+
     listed = manager.list_models()
     assert listed[0]["mmproj_compatibility"] == "compatible"
     assert listed[0]["mmproj_compatibility_reasons"] == []
