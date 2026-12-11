@@ -32,6 +32,14 @@ def register_commands(subparsers) -> None:
     cancel = commands.add_parser(
         "cancel",
         help="Cancel a queued request or request cooperative cancellation of a running one.",
+        epilog=(
+            "Examples:\\n"
+            "  vramd queue list\\n"
+            "  vramd queue cancel 123\\n"
+            "When REQUEST_ID is omitted, an interactive terminal offers a selection. "
+            "In non-interactive use, run 'vramd queue list' to find an ID."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     cancel.add_argument(
         "request_id",
@@ -137,7 +145,7 @@ def handle_cancel(args: argparse.Namespace, manager=None) -> int:
                 )
             if not getattr(sys.stdin, "isatty", lambda: False)():
                 raise ValueError(
-                    "REQUEST_ID is required when input is not interactive. Run 'queue list' to see request IDs."
+                    "REQUEST_ID is required when input is not interactive. Run 'vramd queue list' to see request IDs."
                 )
             print("Cancellable requests:")
             for index, request in enumerate(requests, start=1):
