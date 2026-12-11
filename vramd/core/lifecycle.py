@@ -1114,7 +1114,11 @@ class LifecycleController:
         """Optionally release resident GPU weights before stopping a worker."""
         if not bool(getattr(self.config, "sleep_before_unload", False)):
             return
-        if not worker.is_running or worker.is_asleep or worker.is_quarantined:
+        if (
+            not worker.is_running
+            or worker.is_asleep
+            or bool(getattr(worker, "is_quarantined", False))
+        ):
             return
         if getattr(self, "_model_gpu_layers", {}).get(name, 0) <= 0:
             return
