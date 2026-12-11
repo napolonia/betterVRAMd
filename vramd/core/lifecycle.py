@@ -226,8 +226,6 @@ class LifecycleController:
                 metadata.update(
                     self.inspect_projector_paths(model.path, model.mmproj_path)
                 )
-            else:
-                metadata.update(self.inspect_projector_paths(model.path, None))
             return metadata
 
     def select_model_configuration(
