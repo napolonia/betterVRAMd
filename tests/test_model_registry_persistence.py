@@ -231,6 +231,23 @@ def test_explicit_projector_registration_rejects_same_file(tmp_path: Path):
     assert registry.models == {}
 
 
+
+def test_explicit_projector_registration_rejects_file_outside_model_directory(tmp_path: Path):
+    model_directory = tmp_path / "models"
+    projector_directory = tmp_path / "projectors"
+    model_directory.mkdir()
+    projector_directory.mkdir()
+    model_path = model_directory / "example.gguf"
+    projector_path = projector_directory / "mmproj-example.gguf"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+    registry = ModelRegistry(model_directory, tmp_path / "models.json")
+
+    with pytest.raises(ValueError, match="must be in the same directory"):
+        registry.register(model_path, mmproj_path=projector_path)
+
+    assert registry.models == {}
+
 def test_explicit_projector_registration_rejects_non_gguf(tmp_path: Path):
     import pytest
 
@@ -296,6 +313,25 @@ def test_projector_association_can_be_updated_and_cleared(tmp_path: Path):
     cleared = registry.set_projector("example", None)
     assert cleared.mmproj_path is None
     assert ModelRegistry(tmp_path, manifest).get("example").mmproj_path is None
+
+
+
+def test_projector_association_rejects_file_outside_model_directory(tmp_path: Path):
+    model_directory = tmp_path / "models"
+    projector_directory = tmp_path / "projectors"
+    model_directory.mkdir()
+    projector_directory.mkdir()
+    model_path = model_directory / "example.gguf"
+    projector_path = projector_directory / "projector.gguf"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+    registry = ModelRegistry(model_directory, tmp_path / "models.json")
+    registry.register(model_path)
+
+    with pytest.raises(ValueError, match="must be in the same directory"):
+        registry.set_projector("example", projector_path)
+
+    assert registry.get("example").mmproj_path is None
 
 
 def test_projector_association_rolls_back_when_manifest_save_fails(
