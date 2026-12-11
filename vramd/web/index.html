@@ -734,16 +734,20 @@
           <button id="projector-file-browser-close" class="button quiet compact-button" type="button" aria-label="Close projector file browser">Close</button>
         </header>
         <div class="settings-modal-content projector-file-browser-content">
-          <div class="directory-browser-location">
+          <div class="projector-file-path-row">
+            <label for="projector-file-path">Projector GGUF path<input id="projector-file-path" type="text" autocomplete="off" placeholder="/path/to/mmproj.gguf"></label>
+            <button id="projector-file-browse" class="button secondary" type="button">Browse…</button>
+          </div>
+          <div id="projector-file-browser-navigation" class="directory-browser-location" hidden>
             <button id="projector-file-browser-up" class="button secondary small" type="button">↑ Up</button>
             <code id="projector-file-browser-current">Loading directory…</code>
           </div>
-          <p id="projector-file-browser-status" class="muted compact" role="status" aria-live="polite">Loading GGUF files…</p>
-          <div id="projector-file-browser-list" class="directory-browser-list" aria-label="Folders and GGUF files"></div>
+          <p id="projector-file-browser-status" class="muted compact" role="status" aria-live="polite" hidden>Loading GGUF files…</p>
+          <div id="projector-file-browser-list" class="directory-browser-list" aria-label="Folders and GGUF files" hidden></div>
           <div class="directory-browser-actions">
             <button id="projector-file-browser-cancel" class="button quiet" type="button">Cancel</button>
             <button id="projector-file-browser-clear" class="button secondary" type="button">Clear association</button>
-            <button id="projector-file-browser-use" class="button primary" type="button" disabled>Use selected file</button>
+            <button id="projector-file-browser-use" class="button primary" type="button" disabled>Save association</button>
           </div>
         </div>
       </section>
