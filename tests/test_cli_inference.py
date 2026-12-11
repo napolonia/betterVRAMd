@@ -183,10 +183,10 @@ def test_run_joins_unquoted_prompt_words_and_reports_lifecycle(monkeypatch, caps
         config = SimpleNamespace(debug=False)
 
         def __init__(self):
-            self.prompt = None
+            self.messages = None
 
-        def run(self, *, prompt, on_progress, on_event, **_kwargs):
-            self.prompt = prompt
+        def run(self, *, messages, on_progress, on_event, **_kwargs):
+            self.messages = messages
             on_progress("waking_model", "Waking retained model.")
             on_progress("starting_worker", "Starting worker.")
             on_progress("generating", "Generating response.")
@@ -205,7 +205,9 @@ def test_run_joins_unquoted_prompt_words_and_reports_lifecycle(monkeypatch, caps
 
     assert cli_inference.handle_run(args, manager) == 0
     captured = capsys.readouterr()
-    assert manager.prompt == "Explain CUDA virtual memory"
+    assert manager.messages == [
+        {"role": "user", "content": "Explain CUDA virtual memory"}
+    ]
     assert "[waking model] Waking retained model." in captured.err
     assert "[starting worker] Starting worker." in captured.err
     assert "[generating] Generating response." in captured.err
@@ -220,3 +222,34 @@ def test_run_help_explains_multiword_prompt(capsys):
     assert exc.value.code == 0
     output = capsys.readouterr().out
     assert "Ordinary words are joined into one prompt" in output
+
+
+def test_run_preserves_multiline_prompt_text_for_chat_template(monkeypatch, capsys):
+    import vramd.cli.inference as cli_inference
+
+    prompt = 'Line one  with  spaces\\n\\t"quoted text"\\nLine three'
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def __init__(self):
+            self.messages = None
+
+        def run(self, *, messages, **_kwargs):
+            self.messages = messages
+            return SimpleNamespace(text="answer", reasoning_text="")
+
+    manager = Manager()
+    monkeypatch.setattr(
+        cli_inference,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    args = SimpleNamespace(
+        model=None, prompt=prompt, predict=32, force=False,
+        debug=False, quiet=True, image=[],
+    )
+
+    assert cli_inference.handle_run(args, manager) == 0
+    capsys.readouterr()
+    assert manager.messages == [{"role": "user", "content": prompt}]
