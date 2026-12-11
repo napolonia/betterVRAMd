@@ -29,7 +29,7 @@ def register_commands(subparsers) -> None:
             "Examples:\n"
             '  vramd run "Explain CUDA virtual memory management"\n'
             '  vramd run -m my-model --image diagram.png "Explain this image"\n'
-            "The prompt is required. In the vramd> shell, all text after the run options is "
+            "PROMPT is positional and required. In the vramd> shell, all text after the run options is "
             "passed literally, including repeated spaces and quotes. For multiline text, use:\n"
             "  vramd> run -n 300 <<END\n"
             "  first line\n"
@@ -56,7 +56,7 @@ def register_commands(subparsers) -> None:
         "prompt",
         nargs="+",
         metavar="PROMPT",
-        help="Required prompt; unquoted words are joined into one prompt.",
+        help="Required positional prompt; in the vramd> shell the prompt is accepted as a literal text block.",
     )
     run.add_argument(
         "--force",
