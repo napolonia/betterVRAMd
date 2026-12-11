@@ -3,7 +3,7 @@ import shutil
 import textwrap
 
 from vramd.cli.execution import run_with_manager
-from vramd.cli.output import add_output_options, emit
+from vramd.cli.output import LifecycleReporter, add_output_options, emit
 from vramd.cli.utils import context_size_int, parse_gpu_policy, positive_int
 from vramd.cli.model import _select_model_match
 
@@ -115,13 +115,21 @@ def handle_estimate(args: argparse.Namespace, manager=None) -> int:
             return 0
 
         selected_name = _select_model_match(args.name, app, args)
-        estimate = app.estimate_model_memory(
-            selected_name,
-            gpu=args.gpu,
-            context_size=args.context_size,
-            parallel_requests=args.parallel_requests,
-            threads=args.threads,
+        reporter = LifecycleReporter()
+        reporter.update(
+            "ESTIMATE",
+            f"Calculating resource requirements for {selected_name}...",
         )
+        try:
+            estimate = app.estimate_model_memory(
+                selected_name,
+                gpu=args.gpu,
+                context_size=args.context_size,
+                parallel_requests=args.parallel_requests,
+                threads=args.threads,
+            )
+        finally:
+            reporter.finish()
         if getattr(args, "json", False):
             emit(estimate, title="Model resource estimate", json_output=True)
             return 0
