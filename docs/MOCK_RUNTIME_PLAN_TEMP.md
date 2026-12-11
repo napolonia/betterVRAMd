@@ -318,3 +318,46 @@ Run the focused mock-runtime suite:
   tests/test_worker_pool.py \
   tests/test_multi_model_lifecycle.py -q
 ```
+
+
+### Manual WebUI launcher slice (ready for user validation)
+
+Added a disposable launcher at `tools/mock_runtime/launcher.py`, invoked with:
+
+```bash
+.venv/bin/python -m tools.mock_runtime --models 3
+```
+
+The launcher:
+- Creates a temporary root and places model placeholders, registry, cache, logs, runtime state, conversation DB, attachments and Library beneath it.
+- Builds the real `VRAMdManager` with only worker, metadata, llama.cpp estimator and telemetry boundaries injected.
+- Registers multiple mock models and selects the first as default.
+- Starts the real `BetterVRAMdAPI`, which also serves the normal WebUI static assets, on loopback only. Port 0 selects an available port.
+- Prints the WebUI URL and blocks until shutdown or Ctrl+C; shutdown stops API and manager before the temporary directory is removed.
+- Never starts llama.cpp, CUDA, NVML or a real worker process.
+
+Initial scenarios:
+- `normal`: healthy simulated resource telemetry and deterministic model responses.
+- `constrained`: low simulated free RAM/VRAM to exercise admission and Monitoring.
+- `failure`: one deterministic inference failure per model, followed by recovery.
+- `recovery`: one-shot worker startup, wake and inference failures.
+
+The existing Chat demo selector remains unchanged and is not required to use this harness. Mock models are ordinary registered models returned by the real API, so the existing WebUI can display and operate them without a mock-specific UI mode.
+
+The worker factory now resolves the profile from the actual fixture filename when a worker starts, so loading models in a different order from registration still selects the correct model profile.
+
+Added launcher tests for path isolation, the real WebUI/API, out-of-order model loading, constrained budgets and scenario setup. This slice is implemented but **not yet user-validated**. Multimodal simulation and additional scripted monitoring states remain later extensions, not part of this initial launcher.
+
+Run:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_mock_runtime.py \
+  tests/test_mock_runtime_failures.py \
+  tests/test_mock_runtime_providers.py \
+  tests/test_mock_runtime_manager.py \
+  tests/test_mock_runtime_launcher.py \
+  tests/test_manager_dependencies.py \
+  tests/test_worker_pool.py \
+  tests/test_multi_model_lifecycle.py -q
+```
