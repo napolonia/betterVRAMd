@@ -217,8 +217,10 @@ def test_dashboard_projector_actions_and_request_pagination_are_guarded():
     assert "model.cached" in app
     assert "model.worker_retained" in app
     assert "state === \"cleanup_required\"" in app
-    assert 'if (nextPath === null) return;' in app
-    assert "const path = nextPath.trim() || null;" in app
+    assert 'if (selection === null) return;' in app
+    assert "projectorPath = selection.path;" in app
+    assert "finishProjectorFileBrowser(null)" in app
+    assert 'finishProjectorFileBrowser({path:null})' in app
     assert 'method: "PATCH"' in app
     assert 'body: JSON.stringify({ path })' in app
     assert "Projector association cleared." in app
@@ -418,10 +420,12 @@ def test_dashboard_settings_explain_vram_policy_and_apply_scope():
     assert "actual runtime buffers still require memory" in html
     assert "renderBudget(latestBudget, latestConfig)" in app
     assert "currently free" in app
-    assert "Applying session-only settings" in app
-    assert "Applied for this session" in app
-    assert "Budgets update immediately" in app
-    assert "Not saved to config/default.toml" in app
+    assert 'setSettingsFeedback("Applying session settings…", "info")' in app
+    assert '"Session settings are active. They have not been saved as persistent defaults."' in app
+    assert 'setSettingsFeedback("Session settings applied.", "success")' in app
+    assert 'byId("config-persist-save").addEventListener("click"' in app
+    assert "runtime headroom" in app
+    assert "currently free" in app
     assert "estimate_safety_multiplier:" in app
 
 
@@ -635,7 +639,7 @@ def test_monitoring_refresh_keeps_successful_sections_when_an_endpoint_fails():
     assert "stale: " in app
     assert 'id="monitoring-refresh-status"' in html
     assert 'id="monitoring-refresh"' in html
-    assert 'addEventListener("click", () => refresh())' in app
+    assert 'byId("monitoring-refresh").addEventListener("click", () => refresh(false, true));' in app
 
 
 
@@ -853,7 +857,10 @@ def test_monitoring_auto_refresh_does_not_reannounce_success_every_poll():
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
 
-    assert "async function refresh(forceConfig = false, announce = false)" in app
+    assert "function refresh(forceConfig = false, announce = false)" in app
+    assert "async function performRefresh(forceConfig = false, announce = false)" in app
+    assert "if (refreshPromise) return refreshPromise;" in app
+    assert "performRefresh(forceConfig, announce).finally(() =>" in app
     assert "if (refreshStatus && announce)" in app
     assert "else if (announce || freshness.classList.contains(\"request-error\"))" in app
     assert 'refreshStatus.textContent = "Refreshing monitoring and operational data…";' in app
