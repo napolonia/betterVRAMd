@@ -184,3 +184,41 @@ def test_measured_estimate_uses_compact_key_value_output(capsys, monkeypatch):
     assert "compute: 456 MiB" in output
     assert "notes: first, second" in output
     assert " | " not in output
+
+
+def test_model_load_estimate_uses_resource_estimate_presentation_and_status(monkeypatch, capsys):
+    manager = EstimateManager()
+    manager.estimate_model_memory = lambda name, **options: {
+        "mode": "hybrid",
+        "gpu_layers": 20,
+        "total_layers": 33,
+        "feasible": True,
+        "estimated_ram_mb": 1800.5,
+        "estimated_vram_mb": 2200.25,
+        "available_ram_mb": 8000,
+        "available_vram_mb": 3500,
+        "context_size": 8192,
+        "effective_context_size": 8192,
+        "parallel_requests": 1,
+        "estimated_kv_ram_mb": 100,
+        "estimated_kv_vram_mb": 150,
+        "kv_cache_estimated": True,
+        "estimated_recurrent_ram_mb": 0,
+        "estimated_recurrent_vram_mb": 0,
+        "recurrent_state_estimated": True,
+        "estimated_auxiliary_ram_mb": 0,
+        "estimated_auxiliary_vram_mb": 0,
+        "warnings": ["Runtime buffers are not included."],
+    }
+    _run_directly(monkeypatch, cli_model)
+    args = create_parser().parse_args(["model", "load", "demo", "--estimate"])
+
+    assert cli_model.handle_load(args, manager) == 0
+    captured = capsys.readouterr()
+    assert "Model resource estimate" in captured.out
+    assert "Estimated RAM (MiB)" in captured.out
+    assert "2200.25" in captured.out
+    assert "KV Cache" in captured.out
+    assert "Runtime buffers are not included." in captured.out
+    assert "Calculating resource requirements for demo..." in captured.err
+    assert manager.load_call is None
