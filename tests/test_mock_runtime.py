@@ -141,3 +141,40 @@ def test_simulated_backend_cancellation_interrupts_chunk_delay():
         raise AssertionError("paced simulated inference ignored cancellation")
 
     assert len(emitted) == 1
+
+
+def test_simulated_backend_reports_supported_and_unsupported_template_capabilities():
+    supported = SimulatedWorker(
+        MockModelProfile(name="mock-supported")
+    ).start("/tmp/mock-supported.gguf", gpu_layers=1)
+    unsupported = SimulatedWorker(
+        MockModelProfile(
+            name="mock-unsupported",
+            supports_reasoning=False,
+            supports_thinking_toggle=False,
+            supports_reasoning_budget=False,
+        )
+    ).start("/tmp/mock-unsupported.gguf", gpu_layers=1)
+    budget_unsupported = SimulatedWorker(
+        MockModelProfile(
+            name="mock-no-budget",
+            supports_reasoning=True,
+            supports_reasoning_budget=False,
+        )
+    ).start("/tmp/mock-no-budget.gguf", gpu_layers=1)
+
+    assert supported.get_chat_capabilities() == {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+        "supports_reasoning_budget": True,
+    }
+    assert unsupported.get_chat_capabilities() == {
+        "supports_reasoning_channel": False,
+        "supports_thinking_toggle": False,
+        "supports_reasoning_budget": False,
+    }
+    assert budget_unsupported.get_chat_capabilities() == {
+        "supports_reasoning_channel": True,
+        "supports_thinking_toggle": True,
+        "supports_reasoning_budget": False,
+    }
