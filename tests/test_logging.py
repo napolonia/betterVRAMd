@@ -19,9 +19,19 @@ def test_configure_logging_respects_debug_and_log_level(
     monkeypatch, debug, log_level, expected_level
 ):
     # Use an isolated logger so this test does not alter the application's
-    # process-wide logger or handlers used by other tests.
+    # process-wide logger or handlers used by other tests. Preserve the normal
+    # root/other logger lookup behavior because pytest calls getLogger() too.
     logger = logging.Logger("test-vramd-logging")
-    monkeypatch.setattr(logging, "getLogger", lambda _name: logger)
+    original_get_logger = logging.getLogger
+
+    def get_logger(name=None):
+        if name == "vramd":
+            return logger
+        if name is None:
+            return original_get_logger()
+        return original_get_logger(name)
+
+    monkeypatch.setattr(logging, "getLogger", get_logger)
     config = VRAMdConfig(
         debug=debug,
         log_level=log_level,
