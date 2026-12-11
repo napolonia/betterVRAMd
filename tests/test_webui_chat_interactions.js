@@ -437,3 +437,24 @@ test("Registry manual-registration Advanced disclosure matches Manage Advanced v
   assert.match(css, /\.manual-registration summary:hover \{ color: var\(--text\); \}/);
   assert.match(css, /\.manual-registration summary:focus-visible \{ outline: 2px solid var\(--accent\);/);
 });
+
+
+test("projector action is enabled for an unloaded model even when another model is active", () => {
+  const start = app.indexOf('const projectorButton = actionButton(');
+  const end = app.indexOf('actions.appendChild(projectorButton);', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const block = app.slice(start, end);
+  assert.match(block, /projectorButton\.disabled = Boolean\([\s\S]*?active[\s\S]*?model\.cached[\s\S]*?model\.worker_retained/);
+  assert.doesNotMatch(block, /status\.active_model|status\.worker_running|status\.worker_tracked/);
+});
+
+test("projector picker uses compact status text and the chat Tools control shares the Plugins icon", () => {
+  assert.match(html, /<summary class="button secondary compact-button composer-attach-button"><svg class="ui-icon"[^>]*><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"\/>/);
+  assert.match(html, /id="projector-file-browser-title">Set projector<\/h2><\/div>/);
+  assert.doesNotMatch(html, /Only projector files named for this model are listed here/);
+  assert.doesNotMatch(html, /Select a GGUF file on the machine running betterVRAMd/);
+  assert.match(app, /"Select a projector file\."/);
+  assert.match(app, /"No matching projector found\."/);
+  assert.doesNotMatch(app, /No projector candidates found beside this model/);
+});
