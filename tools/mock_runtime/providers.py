@@ -43,6 +43,34 @@ class SimulatedMetadataInspector:
                 f"No simulated metadata profile for model: {model_path.stem}"
             ) from exc
 
+        if model_path.stem.startswith("mmproj-"):
+            profile_name = model_path.stem.removeprefix("mmproj-")
+            profile = self.profiles.get(profile_name)
+            projector_metadata = {"general.type": "mmproj"}
+            if profile is not None and profile.projector_status in {"compatible", "mismatch"}:
+                projector_metadata.update({
+                    "clip.projector_type": "qwen3vl_merger",
+                    "clip.vision.projection_dim": (
+                        profile.projector_embedding_length
+                        if profile.projector_status == "compatible"
+                        else profile.projector_embedding_length + 16
+                    ),
+                })
+            elif profile is not None and profile.projector_status == "unverified":
+                projector_metadata["clip.projector_type"] = "unknown"
+            return {
+                "name": model_path.stem,
+                "path": str(model_path),
+                "size_bytes": model_path.stat().st_size,
+                "architecture": None,
+                "context_length": None,
+                "metadata": projector_metadata,
+                "tensor_count": 0,
+                "tensors": [],
+                "tensor_bytes": 0,
+                "parameter_count": 0,
+            }
+
         block_count = max(1, int(profile.block_count))
         tensor_bytes = max(block_count + 2, int(profile.tensor_bytes))
         fixed_bytes = 16 * 1024 * 1024
@@ -63,13 +91,25 @@ class SimulatedMetadataInspector:
             "name": model_path.stem,
             "path": str(model_path),
             "size_bytes": model_path.stat().st_size,
-            "architecture": "llama",
+            "architecture": (
+                "qwen3vl"
+                if profile.projector_status in {"compatible", "mismatch"}
+                else "llama"
+            ),
             "context_length": 4096,
-            "metadata": {
-                "llama.block_count": block_count,
-                "llama.attention.head_count": 4,
-                "llama.embedding_length": 32,
-            },
+            "metadata": (
+                {
+                    "qwen3vl.block_count": block_count,
+                    "qwen3vl.attention.head_count": 4,
+                    "qwen3vl.embedding_length": profile.projector_embedding_length,
+                }
+                if profile.projector_status in {"compatible", "mismatch"}
+                else {
+                    "llama.block_count": block_count,
+                    "llama.attention.head_count": 4,
+                    "llama.embedding_length": 32,
+                }
+            ),
             "tensor_count": len(tensors),
             "tensors": tensors,
             "tensor_bytes": actual_tensor_bytes,
