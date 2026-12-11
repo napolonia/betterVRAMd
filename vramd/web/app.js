@@ -265,7 +265,6 @@
   let directoryBrowserReturnFocus = null;
   let directoryBrowserLoading = false;
   let projectorBrowserReturnFocus = null;
-  let projectorBrowserModelPath = "";
   let projectorBrowserSelectedPath = null;
   let projectorBrowserResolve = null;
   let projectorBrowserLoading = false;
@@ -2756,7 +2755,6 @@
     if (projectorBrowserResolve) return Promise.resolve(null);
     projectorBrowserReturnFocus = returnFocus || document.activeElement;
     projectorBrowserSelectedPath = currentProjectorPath || null;
-    projectorBrowserModelPath = String(modelPath || "");
     const modal = byId("projector-file-browser");
     modal.hidden = false;
     byId("projector-file-browser-status").hidden = false;
