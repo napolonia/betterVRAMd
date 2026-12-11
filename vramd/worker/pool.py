@@ -1,7 +1,7 @@
 """Own a registry of per-model inference workers.
 
 The pool deliberately does not start processes itself: lifecycle code supplies
-fully configured WorkerProcess instances and remains responsible for model
+fully configured worker implementations and remains responsible for model
 loading, cache ownership, and recovery. A pool-wide execution gate provides a
 safe serialized default while multiple workers may be retained.
 """
@@ -10,15 +10,13 @@ from __future__ import annotations
 
 import threading
 from contextlib import contextmanager
-from typing import Callable, Iterator
-
-from vramd.worker.process import WorkerProcess
+from typing import Any, Callable, Iterator
 
 
 class WorkerPool:
     """Track one worker per stable model name and serialize GPU execution."""
 
-    def __init__(self, factory: Callable[[], WorkerProcess]):
+    def __init__(self, factory: Callable[[], Any]):
         if not callable(factory):
             raise TypeError("Worker factory must be callable.")
         self._factory = factory
@@ -26,12 +24,12 @@ class WorkerPool:
         self._execution_lock = threading.Lock()
         self._workers: dict[str, WorkerProcess] = {}
 
-    def get(self, model_name: str) -> WorkerProcess | None:
+    def get(self, model_name: str) -> Any | None:
         """Return a model's worker, if one has been created."""
         with self._lock:
             return self._workers.get(model_name)
 
-    def get_or_create(self, model_name: str) -> WorkerProcess:
+    def get_or_create(self, model_name: str) -> Any:
         """Return the existing worker or create an unstarted worker."""
         if not isinstance(model_name, str) or not model_name.strip():
             raise ValueError("Model name cannot be empty.")
@@ -53,7 +51,7 @@ class WorkerPool:
                 raise ValueError(f"Worker already registered for model: {model_name}")
             self._workers[model_name] = worker
 
-    def remove(self, model_name: str, *, require_stopped: bool = True) -> WorkerProcess:
+    def remove(self, model_name: str, *, require_stopped: bool = True) -> Any:
         """Forget a worker only after its process has safely stopped."""
         with self._lock:
             worker = self._workers[model_name]
@@ -66,7 +64,7 @@ class WorkerPool:
             del self._workers[model_name]
             return worker
 
-    def items(self) -> tuple[tuple[str, WorkerProcess], ...]:
+    def items(self) -> tuple[tuple[str, Any], ...]:
         """Return a stable snapshot of model/worker ownership."""
         with self._lock:
             return tuple(self._workers.items())
