@@ -270,7 +270,6 @@
   let projectorBrowserSelectedPath = null;
   let projectorBrowserResolve = null;
   let projectorBrowserLoading = false;
-  let projectorBrowserModelName = "";
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
@@ -2797,7 +2796,7 @@
   }
 
   async function scanModelDirectory(directory = "") {
-    if (discoveryInProgress) return;
+    if (discoveryInProgress) return false;
     discoveryInProgress = true;
     const button = byId("discover-form").querySelector('button[type="submit"]');
     const summary = byId("discovery-summary");
@@ -2812,9 +2811,11 @@
       summary.textContent = models.length
         ? models.length + " GGUF model" + (models.length === 1 ? "" : "s") + " found · " + available + " available to register."
         : "No model files found. Projector files are excluded from the model list.";
+      return true;
     } catch (error) {
       byId("discovered-models").replaceChildren();
       summary.textContent = formatError(error);
+      return false;
     } finally {
       discoveryInProgress = false;
       button.disabled = false;
@@ -5342,9 +5343,10 @@
     button.setAttribute("aria-busy", "true");
     try {
       await refresh();
-      await scanModelDirectory(
+      const scanned = await scanModelDirectory(
         byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
       );
+      if (!scanned) throw new Error(byId("discovery-summary").textContent || "Model directory scan failed.");
       showModelOperationFeedback("Model registry and application data refreshed.");
     } catch (error) {
       showModelOperationFeedback(formatError(error), true);
