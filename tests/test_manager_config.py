@@ -119,3 +119,18 @@ def test_gpu_budget_overcommit_is_a_session_only_runtime_setting(manager):
         manager.update_config({"allow_gpu_overcommit": "not-a-boolean"})
 
     assert manager.config.allow_gpu_overcommit is True
+
+
+def test_sleep_before_unload_is_runtime_editable_and_propagated(manager):
+    assert manager.config.sleep_before_unload is False
+
+    updated = manager.update_config({"sleep_before_unload": True})
+
+    assert updated["sleep_before_unload"] is True
+    assert manager.config.sleep_before_unload is True
+    assert manager.lifecycle.config.sleep_before_unload is True
+
+    with pytest.raises(ValueError):
+        manager.update_config({"sleep_before_unload": "yes"})
+
+    assert manager.config.sleep_before_unload is True
