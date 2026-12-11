@@ -92,6 +92,62 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
     )
 
 
+def emit_model_resource_estimate(estimate, model_name: str, *, json_output: bool = False) -> None:
+    """Render model estimates consistently for resource estimate and model load --estimate."""
+    if json_output:
+        emit(estimate, title="Model resource estimate", json_output=True)
+        return
+
+    summary = {
+        "Model": model_name,
+        "Placement": estimate.get("mode"),
+        "GPU layers": f"{estimate.get('gpu_layers')} / {estimate.get('total_layers')}",
+        "Feasible": estimate.get("feasible"),
+        "Estimated RAM (MiB)": estimate.get("estimated_ram_mb"),
+        "Estimated VRAM (MiB)": estimate.get("estimated_vram_mb"),
+        "Available RAM (MiB)": estimate.get("available_ram_mb"),
+        "Available VRAM (MiB)": estimate.get("available_vram_mb"),
+        "Context": estimate.get("context_size"),
+        "Effective context": estimate.get("effective_context_size"),
+        "Parallel slots": estimate.get("parallel_requests"),
+    }
+    emit(summary, title="Model resource estimate")
+    details = {
+        "KV cache": {
+            "RAM (MiB)": estimate.get("estimated_kv_ram_mb"),
+            "VRAM (MiB)": estimate.get("estimated_kv_vram_mb"),
+            "Estimated": estimate.get("kv_cache_estimated"),
+        },
+        "Recurrent state": {
+            "RAM (MiB)": estimate.get("estimated_recurrent_ram_mb"),
+            "VRAM (MiB)": estimate.get("estimated_recurrent_vram_mb"),
+            "Estimated": estimate.get("recurrent_state_estimated"),
+        },
+        "Auxiliary weights": {
+            "RAM (MiB)": estimate.get("estimated_auxiliary_ram_mb"),
+            "VRAM (MiB)": estimate.get("estimated_auxiliary_vram_mb"),
+        },
+    }
+    for title, values in details.items():
+        display_title = "KV Cache" if title == "KV cache" else title
+        emit(values, title=display_title)
+    warnings = estimate.get("warnings") or []
+    if warnings:
+        print("Notes:")
+        width = max(40, shutil.get_terminal_size((100, 24)).columns)
+        for warning in warnings:
+            print(textwrap.fill(
+                f"- {warning}",
+                width=width,
+                subsequent_indent="  ",
+                break_long_words=False,
+                break_on_hyphens=False,
+            ))
+    llama_cpp = estimate.get("llama_cpp")
+    if llama_cpp:
+        _emit_measured_estimate(llama_cpp)
+
+
 def handle_estimate(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         if args.list or not args.name:
@@ -130,58 +186,11 @@ def handle_estimate(args: argparse.Namespace, manager=None) -> int:
             )
         finally:
             reporter.finish()
-        if getattr(args, "json", False):
-            emit(estimate, title="Model resource estimate", json_output=True)
-            return 0
-
-        summary = {
-            "Model": selected_name,
-            "Placement": estimate.get("mode"),
-            "GPU layers": f"{estimate.get('gpu_layers')} / {estimate.get('total_layers')}",
-            "Feasible": estimate.get("feasible"),
-            "Estimated RAM (MiB)": estimate.get("estimated_ram_mb"),
-            "Estimated VRAM (MiB)": estimate.get("estimated_vram_mb"),
-            "Available RAM (MiB)": estimate.get("available_ram_mb"),
-            "Available VRAM (MiB)": estimate.get("available_vram_mb"),
-            "Context": estimate.get("context_size"),
-            "Effective context": estimate.get("effective_context_size"),
-            "Parallel slots": estimate.get("parallel_requests"),
-        }
-        emit(summary, title="Model resource estimate")
-        details = {
-            "KV cache": {
-                "RAM (MiB)": estimate.get("estimated_kv_ram_mb"),
-                "VRAM (MiB)": estimate.get("estimated_kv_vram_mb"),
-                "Estimated": estimate.get("kv_cache_estimated"),
-            },
-            "Recurrent state": {
-                "RAM (MiB)": estimate.get("estimated_recurrent_ram_mb"),
-                "VRAM (MiB)": estimate.get("estimated_recurrent_vram_mb"),
-                "Estimated": estimate.get("recurrent_state_estimated"),
-            },
-            "Auxiliary weights": {
-                "RAM (MiB)": estimate.get("estimated_auxiliary_ram_mb"),
-                "VRAM (MiB)": estimate.get("estimated_auxiliary_vram_mb"),
-            },
-        }
-        for title, values in details.items():
-            display_title = "KV Cache" if title == "KV cache" else title
-            emit(values, title=display_title)
-        warnings = estimate.get("warnings") or []
-        if warnings:
-            print("Notes:")
-            width = max(40, shutil.get_terminal_size((100, 24)).columns)
-            for warning in warnings:
-                print(textwrap.fill(
-                    f"- {warning}",
-                    width=width,
-                    subsequent_indent="  ",
-                    break_long_words=False,
-                    break_on_hyphens=False,
-                ))
-        llama_cpp = estimate.get("llama_cpp")
-        if llama_cpp:
-            _emit_measured_estimate(llama_cpp)
+        emit_model_resource_estimate(
+            estimate,
+            selected_name,
+            json_output=getattr(args, "json", False),
+        )
         return 0
 
     return run_with_manager(
