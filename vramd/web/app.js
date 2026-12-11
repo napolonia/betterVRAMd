@@ -2779,8 +2779,7 @@
       const separator = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\\\"));
       return separator > 0 ? value.slice(0, separator) : (separator === 0 ? "/" : "");
     };
-    const startingPath = parentDirectory(currentProjectorPath)
-      || parentDirectory(modelPath)
+    const startingPath = parentDirectory(modelPath)
       || latestConfig?.model_directory || "";
     const promise = new Promise((resolve) => { projectorBrowserResolve = resolve; });
     void loadProjectorFileBrowser(modelName, startingPath);
