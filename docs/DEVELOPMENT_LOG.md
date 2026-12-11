@@ -1,3 +1,11 @@
+## 2026-12-11 — Begin P4 measured-admission source audit
+
+- With Priority 2 closed, the next active roadmap item is P4: multimodal resource accounting and recovery. No GPU configuration or local user settings were changed.
+- Source review confirmed that betterVRAMd's `GPUMonitor` reads memory through NVML (`nvmlDeviceGetMemoryInfo`), while the custom llama.cpp CUDA backend obtains free/total memory through CUDA Runtime `cudaMemGetInfo`. The two reported values therefore come from different APIs and should be compared only with synchronized timestamps and phase markers; the historical discrepancy cannot yet be attributed to an estimator defect alone.
+- The primary metadata estimator applies the configured 1.15 safety multiplier to model weights, KV cache, recurrent state and auxiliary GGUF headroom, but explicitly excludes computation buffers, graph/workspace allocations and other inference runtime overhead.
+- The llama.cpp context source separately allocates/logs output buffers, scheduler compute buffers, and optional layer-input / next-token buffers. These are concrete runtime allocation categories to include in the accounting audit. The no-allocation `llama-fit-params` path itself warns that later execution-path allocations are not included.
+- This is a source-level finding, not proof that these buffers explain the historical ~100 MiB reserve overrun or the larger cross-API telemetry difference. Next: trace which of these buffers are active for the tested Qwen3.5 configuration and quantify them from one synchronized run before choosing any additional headroom. Keep the 512 MiB reserve intact; do not change the user's local config or introduce an arbitrary margin.
+- P4 remains **BLOCKED / NOT ACCEPTED** pending repeatable live measurements. The separate exact-text response mismatch (`.` instead of `OK`) remains a distinct P4 investigation item.
 ## 2026-12-11 — Complete Monitoring operational acceptance
 
 - The user accepted the Monitoring runtime summary and per-worker diagnostics across startup, awake, sleeping, multiple retained workers, and fully unloaded states. Active model, default model, retained/awake/sleeping counts and per-worker states were consistent.
