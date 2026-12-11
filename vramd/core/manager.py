@@ -714,12 +714,15 @@ class VRAMdManager:
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
         """Execute one inference request using the requested model."""
         if on_token is not None and not callable(on_token):
             raise TypeError("on_token must be callable.")
         if on_event is not None and not callable(on_event):
             raise TypeError("on_event must be callable.")
+        if on_progress is not None and not callable(on_progress):
+            raise TypeError("on_progress must be callable.")
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
@@ -766,6 +769,8 @@ class VRAMdManager:
                 execution_options["on_event"] = on_event
             if on_request_started is not None:
                 execution_options["on_request_started"] = on_request_started
+            if on_progress is not None:
+                execution_options["on_progress"] = on_progress
 
         return self._execute_inference(**execution_options)
 
@@ -786,6 +791,7 @@ class VRAMdManager:
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
         """Submit and execute one synchronous inference request."""
         with self._inference_condition:
@@ -840,6 +846,7 @@ class VRAMdManager:
                     request_id=request.request_id,
                     on_token=on_token,
                     on_event=on_event,
+                    on_progress=on_progress,
                 )
             except Exception:
                 self.scheduler.cancel_if_queued(request.request_id)
@@ -903,6 +910,7 @@ class VRAMdManager:
         on_event: Callable[[str, str], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
         prepare_request: Callable[[InferenceRequest], None] | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceRequest | None:
         """Execute one request, sharing one prepared model up to its slot capacity."""
 
@@ -914,6 +922,15 @@ class VRAMdManager:
             raise TypeError("on_request_started must be callable.")
         if prepare_request is not None and not callable(prepare_request):
             raise TypeError("prepare_request must be callable.")
+        if on_progress is not None and not callable(on_progress):
+            raise TypeError("on_progress must be callable.")
+
+        def report_progress(stage: str, message: str) -> None:
+            if on_progress is not None:
+                try:
+                    on_progress(stage, message)
+                except Exception:
+                    logger.exception("Could not report CLI inference progress.")
 
         release_idle_model = False
         with self._inference_condition:
@@ -1082,15 +1099,21 @@ class VRAMdManager:
                     ):
                         self.lifecycle.unload_model(request.model_name)
 
+                    report_progress(
+                        "preparing_gpu",
+                        "Preparing model placement and available memory.",
+                    )
                     self.lifecycle.sleep_active_model_for_switch(request.model_name)
                     budget = self.get_resource_budget()
                     self.lifecycle.prepare_model_for_inference(
                         name=request.model_name,
                         budget=budget,
                         force=request.force,
+                        progress_callback=report_progress,
                     )
 
                 model_ready = True
+                report_progress("generating", "Model is ready; generating response.")
                 logger.info(
                     "Model %s is ready for inference request %s",
                     request.model_name,
