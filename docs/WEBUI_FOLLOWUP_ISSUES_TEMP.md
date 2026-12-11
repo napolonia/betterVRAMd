@@ -936,3 +936,11 @@ The previously reported 31/31 Node pass is from before this filtering change. Th
 - Reduced the picker to a short status line and the file list; removed repeated explanatory/manual text.
 - Added the same plug icon to the chat composer Tools control as the sidebar Tools / Plugins navigation item.
 - Added focused static UI regression checks. Local browser and test validation remain pending.
+
+
+## Quantization-independent projector matching (2026-12-11)
+
+- The exact model-stem filter was too strict: the Qwen3.5 companion projector omits the model's `-Q4_K_M` quantization suffix.
+- Projector discovery now strips a recognized terminal GGUF quantization suffix from the model stem before matching `mmproj-{model}*.gguf`.
+- Focused manager coverage now uses quantized model filenames with companion projectors that omit the quant suffix, including dot- and hyphen-separated model quantization.
+- Local tests and browser confirmation remain pending.
