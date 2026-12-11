@@ -125,6 +125,11 @@ def test_mock_launcher_registers_projectors_and_passes_them_to_workers(tmp_path)
         session.manager.load_model("mock-model-01")
         worker = session.manager.lifecycle.worker_pool.get("mock-model-01")
         assert worker.mmproj_path == models["mock-model-01"].mmproj_path
+        session.manager.load_model("mock-model-02")
+        session.manager.load_model("mock-model-01")
+        retained_worker = session.manager.lifecycle.worker_pool.get("mock-model-01")
+        assert retained_worker is worker
+        assert retained_worker.mmproj_path == models["mock-model-01"].mmproj_path
     finally:
         session.stop()
 
@@ -151,9 +156,21 @@ def test_mock_projector_can_be_attached_changed_and_removed_only_when_unloaded(t
         changed = session.manager.lifecycle.set_model_projector("mock-model-02", str(second))
         assert changed.mmproj_path == second.resolve()
 
-        session.manager.unload_model("mock-model-02")
         removed = session.manager.lifecycle.set_model_projector("mock-model-02", None)
         assert removed.mmproj_path is None
         assert "mmproj_compatibility" not in session.manager.lifecycle.inspect_model("mock-model-02")
+    finally:
+        session.stop()
+
+
+
+def test_mock_incompatible_projector_uses_real_force_preflight_rule(tmp_path):
+    session = start_mock_runtime(tmp_path / "mismatch", model_count=3)
+    try:
+        with pytest.raises(RuntimeError, match="compatibility preflight failed"):
+            session.manager.load_model("mock-model-03")
+        assert session.manager.load_model("mock-model-03", force=True) == "mock-model-03"
+        worker = session.manager.lifecycle.worker_pool.get("mock-model-03")
+        assert worker.mmproj_path.name == "mmproj-mock-model-03.gguf"
     finally:
         session.stop()
