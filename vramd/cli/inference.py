@@ -109,6 +109,9 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             color=False if getattr(args, "no_color", False) else None,
         )
         progress.update("submitting", "Submitting inference request.")
+        def report_progress(stage, message):
+            progress.update(stage.replace("_", " "), message)
+
         def on_event(channel, value):
             progress.finish()
             stream.on_event(channel, value)
@@ -135,7 +138,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
                     max_tokens=args.predict,
                     force=args.force,
                     on_event=on_event,
-                    on_progress=progress.update,
+                    on_progress=report_progress,
                 )
             else:
                 result = app.run(
@@ -144,7 +147,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
                     max_tokens=args.predict,
                     force=args.force,
                     on_event=on_event,
-                    on_progress=progress.update,
+                    on_progress=report_progress,
                 )
         except KeyboardInterrupt:
             progress.finish()
