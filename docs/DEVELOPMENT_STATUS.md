@@ -43,13 +43,15 @@ The reusable multi-model Mock Runtime is implemented and accepted as disposable 
 
 The temporary implementation plan has been reconciled into the canonical roadmap and development log and retired. The latest full-suite baseline is **1,030 Python / 96 Node**; the 66/34 results above are focused validation after the Mock Runtime and projector-visibility changes, not a full-suite result.
 
-## Optional sleep-before-unload safeguard — IMPLEMENTED, VALIDATION PENDING (2026-12-11)
+## Optional sleep-before-unload safeguard — IMPLEMENTED, HARDWARE-ACCEPTED (2026-12-11)
 
 A persistent worker setting, `[worker].sleep_before_unload`, is now available and defaults to `false` to preserve existing behavior. When enabled, explicit unload/unregister and application shutdown first send SLEEP to an awake, healthy worker that has GPU-offloaded layers, then stop the worker process. Already-sleeping workers and CPU-only workers are stopped directly. The setting is exposed through the existing generated Advanced configuration editor and is runtime-editable while the application is fully unloaded and the queue is idle.
 
 Safety behavior: if the pre-unload SLEEP operation fails, teardown is aborted and the worker/mapping remain tracked; the code does not proceed to process shutdown while GPU release is unconfirmed. Quarantined workers cannot be slept and retain the existing direct cleanup path. This is a user-requested hardware workaround based on observed behavior where stopping a VRAM-resident worker can hang the host, while sleeping first releases VRAM successfully.
 
-Focused regression cases were added for ordering, CPU-only/already-sleeping skips, abort-on-sleep-failure, shutdown ordering, and config propagation. These tests have **not yet been run**, and the setting has not yet been browser- or hardware-validated. The default remains off until the user enables it and confirms behavior on their machine.
+Focused regression cases were added for ordering, CPU-only/already-sleeping skips, abort-on-sleep-failure, shutdown ordering, and config propagation. These focused tests have **not yet been run**; do not claim automated test acceptance.
+
+**Live hardware acceptance (user-confirmed 2026-12-11): PASS for both UI unload entry points.** With the setting enabled, the user tested Models → Manage → Unload and the top-bar Unload action. API logs confirmed that each awake GPU worker received SLEEP 2.0, reported the sleeping state, and only then had its process group stopped. Both operations completed, and the user confirmed the PC did not crash or freeze. The setting remains opt-in (default `false`); browser/hardware acceptance of the two unload paths is complete, while the focused automated regression tests remain pending.
 
 ## Finalized WebUI experience
 
