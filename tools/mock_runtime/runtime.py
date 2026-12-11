@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event
+from time import monotonic
 from typing import Any, Callable, Mapping, Sequence
 
 from vramd.inference.base import (
@@ -34,6 +36,7 @@ class MockModelProfile:
     fail_start_attempts: int = 0
     fail_wake_attempts: int = 0
     fail_inference_attempts: int = 0
+    chunk_delay_seconds: float = 0.0
 
 
 class _InProcessProcessSentinel:
@@ -49,17 +52,23 @@ class SimulatedInferenceBackend(InferenceBackend):
         self.profile = profile
         self._ready = True
         self._inference_failures_remaining = max(0, profile.fail_inference_attempts)
-        self._cancel_requested = False
+        self._cancel_event = Event()
 
     def cancel_active(self) -> bool:
         """Accept a cooperative cancellation request for the active generation."""
-        self._cancel_requested = True
+        self._cancel_event.set()
         return True
 
     def _check_cancelled(self) -> None:
-        if self._cancel_requested:
-            self._cancel_requested = False
+        if self._cancel_event.is_set():
+            self._cancel_event.clear()
             raise InferenceCancelledError("Deterministic simulated inference cancellation.")
+
+    def _wait_between_chunks(self) -> None:
+        delay = max(0.0, float(self.profile.chunk_delay_seconds))
+        if delay and self._cancel_event.wait(delay):
+            self._check_cancelled()
+        self._check_cancelled()
 
     def _check_inference(self) -> None:
         if not self._ready:
@@ -82,8 +91,9 @@ class SimulatedInferenceBackend(InferenceBackend):
         timeout: float | None = None,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        self._cancel_requested = False
+        self._cancel_event.clear()
         self._check_inference()
+        started_at = monotonic()
         if not isinstance(prompt, str):
             raise TypeError("prompt must be a string")
         text = self.profile.response
@@ -95,14 +105,16 @@ class SimulatedInferenceBackend(InferenceBackend):
         for chunk in chunks:
             if on_token is not None:
                 on_token(chunk)
-            self._check_cancelled()
+            self._wait_between_chunks()
+        elapsed = max(monotonic() - started_at, 0.000001)
+        completion_tokens = len(text.split())
         return InferenceResult(
             text=text,
             prompt_tokens=max(1, len(prompt.split())),
-            completion_tokens=len(text.split()),
-            total_duration_seconds=0.01,
+            completion_tokens=completion_tokens,
+            total_duration_seconds=elapsed,
             finish_reason="stop",
-            generation_tokens_per_second=100.0,
+            generation_tokens_per_second=completion_tokens / elapsed,
         )
 
     def generate_messages(
@@ -119,8 +131,9 @@ class SimulatedInferenceBackend(InferenceBackend):
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
-        self._cancel_requested = False
+        self._cancel_event.clear()
         self._check_inference()
+        started_at = monotonic()
         if not messages:
             raise ValueError("messages cannot be empty")
         if reasoning_channel and not self.profile.supports_reasoning:
@@ -140,20 +153,22 @@ class SimulatedInferenceBackend(InferenceBackend):
                     on_event(channel, chunk)
                 if channel == "content" and on_token is not None:
                     on_token(chunk)
-                self._check_cancelled()
+                self._wait_between_chunks()
 
         if reasoning:
             emit("reasoning", reasoning)
         emit("content", answer)
         prompt_text = " ".join(str(item.get("content", "")) for item in messages)
+        elapsed = max(monotonic() - started_at, 0.000001)
+        completion_tokens = len(answer.split())
         return InferenceResult(
             text=answer,
             prompt_tokens=max(1, len(prompt_text.split())),
-            completion_tokens=len(answer.split()),
-            total_duration_seconds=0.01,
+            completion_tokens=completion_tokens,
+            total_duration_seconds=elapsed,
             finish_reason="stop",
             reasoning_text=reasoning,
-            generation_tokens_per_second=100.0,
+            generation_tokens_per_second=completion_tokens / elapsed,
         )
 
 
