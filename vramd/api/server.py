@@ -2040,7 +2040,10 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.browse_model_directories(directory=directory),
                     )
                     return {"data": result}
-                if path == "/v1/models/projector-files":
+                if path.startswith("/v1/models/") and path.endswith("/projector-files"):
+                    name = unquote(path[len("/v1/models/"):-len("/projector-files")])
+                    if not name or "/" in name:
+                        raise ApiRequestError(400, "Invalid model name.")
                     values = parse_qs(query, keep_blank_values=True).get("directory", [])
                     if len(values) > 1:
                         raise ApiRequestError(400, "Specify at most one directory.")
@@ -2049,7 +2052,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Directory cannot be empty.")
                     result = self._manager_operation(
                         "projector_file_browse_failed",
-                        lambda: owner.manager.browse_projector_files(directory=directory),
+                        lambda: owner.manager.browse_projector_files(name, directory=directory),
                     )
                     return {"data": result}
                 if path == "/v1/models/discover":
