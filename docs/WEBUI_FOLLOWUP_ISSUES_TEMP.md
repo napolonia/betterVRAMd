@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, favicon, History side preview, sidebar conversation rename, and the conversation-aware chat header are implemented and accepted. Same-model parallel-inference support has also been committed across betterVRAMd and the custom llama.cpp fork; the full Python suite passed at the opening-session checkpoint, while real-runtime concurrency validation remains outstanding. The conversation-aware header's focused validation passed (17/17 Node interaction tests) and all browser checks were confirmed. Per-message generation metadata, durable message IDs, and scheduler request ID tags are implemented, regression-tested, and accepted in-browser. The composer generation/loading indicator regression is also fixed, tested, and browser-confirmed. Selectable active-model scheduling policies are implemented; user-run deterministic validation passed (75/75 focused scheduler/manager tests and valid configuration) on 2026-12-10. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred. The earlier attempt to sleep both retained models crashed the PC and remains an inconclusive environment/runtime stress result, not an app pass or app failure. App-style confirmation dialogs remain deferred.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, favicon, History side preview, sidebar conversation rename, conversation-aware chat header, persisted message metadata, composer generation/loading indicator, selectable active-model scheduling policies, and app-style confirmation/text-entry dialogs are implemented and accepted. User-run validation and browser acceptance are recorded in the sections below. Real-runtime multi-model concurrency validation remains deferred: the earlier attempt to sleep both retained models crashed the PC and is inconclusive, not an app pass or app failure. The current Settings/sidebar visual consistency pass is implemented but awaits user-run automated validation and browser acceptance.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all tracked non-deferred implementation items are complete and validated.
 
@@ -783,3 +783,39 @@ This checkpoint records the validation and implementation information supplied a
 - Same-model parallel inference was initially described as planned, but that status was corrected after reviewing the committed implementation: scheduler concurrency, lifecycle/deferred cleanup, per-request cancellation, correlated Python/C++ IPC, multiple queue consumers and per-model capacity, wakeups, and recovery had been implemented across **56 betterVRAMd commits and 8 custom llama.cpp commits** (implementation checkpoint commit `7f6f042`). The remaining validation was to rebuild the custom llama.cpp fork and exercise simultaneous same-model inference with the real runtime. The 924-test Python result does not substitute for that runtime validation.
 
 **Documentation correction:** The opening-session test results and the distinction between committed same-model concurrency support and still-pending real-runtime validation are now recorded here. Later checkpoints in this file supersede earlier status statements where explicitly noted.
+
+
+## Settings and sidebar visual consistency pass (2026-12-11)
+
+**Status: Implementation committed; automated validation and browser acceptance are pending.** This is a focused visual/interaction polish pass and must preserve the already accepted conversation membership, row actions, collapsible Recent group, and Settings behavior.
+
+### Requested behavior and implementation
+
+- [x] Keep the Settings navigation action anchored at the bottom of the sidebar frame, outside the independently scrollable navigation list. The navigation list scrolls when it grows; Settings remains visible.
+- [x] Make the navigation scrollbar visually quiet by default and reveal a subdued thumb on hover or keyboard focus.
+- [x] Start Recent chats collapsed while retaining its count and normal expand/collapse behavior.
+- [x] Put Manage before Registry in the Models submenu.
+- [x] Give the Settings dialog a stable desktop height so switching categories changes only the inner content, not the outer dialog frame. Mobile retains its full-screen layout.
+- [x] Increase the visual prominence of Advanced configuration group headings.
+- [x] Replace verbose, duplicated save explanations with one concise static explanation and a shared status message that remains visible across Settings categories.
+- [x] Keep success and failure feedback visible after the relevant refresh/re-render. Session Apply and persistent Save remain clearly distinct; persistent saves explain that a restart is required.
+
+### User-facing copy direction
+
+- Static explanation: "Apply changes to this session, or save defaults for future launches."
+- Session success: "Session settings applied."
+- Persistent success: "Saved for future launches. Restart betterVRAMd to apply."
+- Failures include the affected operation and the actual error.
+
+### Validation checklist
+
+- [ ] User-run Node syntax check for `vramd/web/app.js`.
+- [ ] User-run focused `tests/test_webui_chat_interactions.js` suite.
+- [ ] Browser: Settings remains visible while scrolling a long sidebar; scrollbar is subdued until hover/focus.
+- [ ] Browser: Recent chats starts collapsed and expands normally.
+- [ ] Browser: Manage appears before Registry.
+- [ ] Browser: switch through every Settings category and confirm the dialog frame does not resize.
+- [ ] Browser: Apply settings, save persistent defaults, save/reset an Advanced override, and confirm clear feedback remains visible long enough to read and does not disappear after refresh.
+- [ ] Browser: Advanced group headings are clearly more prominent.
+
+**Next checkpoint:** run the focused Node checks and report the results before treating this pass as accepted. Browser acceptance remains separate from automated validation.
