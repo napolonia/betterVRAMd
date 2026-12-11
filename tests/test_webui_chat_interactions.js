@@ -392,7 +392,7 @@ test("Projector picker selects only GGUF files beside the model and supports cle
   assert.match(html, /id="projector-file-browser-clear"/);
   assert.match(html, /id="projector-file-browser-use"/);
   assert.match(app, /\/v1\/models\/" \+ encodeURIComponent\(modelName\) \+ "\/projector-files/);
-  assert.match(app, /function openProjectorFileBrowser\(modelName, modelPath, currentProjectorPath, returnFocus\)/);
+  assert.match(app, /function openProjectorFileBrowser(modelName, currentProjectorPath, returnFocus)/);
   assert.match(app, /finishProjectorFileBrowser\(\{path:null\}\)/);
   assert.match(app, /data-projector-file/);
   assert.match(app, /loadProjectorFileBrowser\(modelName\)/);
