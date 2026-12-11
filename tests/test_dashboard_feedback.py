@@ -222,7 +222,7 @@ def test_dashboard_projector_actions_and_request_pagination_are_guarded():
     assert "finishProjectorFileBrowser(null)" in app
     assert 'finishProjectorFileBrowser({path:null})' in app
     assert 'method: "PATCH"' in app
-    assert 'body: JSON.stringify({ path })' in app
+    assert 'body: JSON.stringify({ path: projectorPath })' in app
     assert "Projector association cleared." in app
 
     # Model actions are serialized, and older request pages advance by rows returned.
