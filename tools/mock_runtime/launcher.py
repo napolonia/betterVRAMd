@@ -80,6 +80,12 @@ def _profiles(model_count: int, scenario: Scenario) -> tuple[MockModelProfile, .
                     + "This reasoning is also streamed gradually. " * 2
                 ),
                 chunk_delay_seconds=0.12,
+                projector_status=(
+                    "compatible" if index == 1
+                    else "mismatch" if index == 3
+                    else "unverified" if index == 4
+                    else "none"
+                ),
                 **failure_options,
             )
         )
@@ -177,6 +183,11 @@ def start_mock_runtime(
             fixture.write_bytes(
                 f"betterVRAMd mock fixture: {profile.name}\n".encode("utf-8")
             )
+            if profile.projector_status != "none":
+                projector_fixture = model_directory / f"mmproj-{profile.name}.gguf"
+                projector_fixture.write_bytes(
+                    f"betterVRAMd placeholder projector fixture: {profile.name}\n".encode("utf-8")
+                )
         manager.start()
         for profile in profiles:
             manager.register_model(str(model_directory / f"{profile.name}.gguf"))
@@ -231,6 +242,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Scenario: {args.scenario}")
             print(f"Queue policy: {args.scheduler_policy}")
             print(f"Mock models: {len(session.profiles)}")
+            print(
+                "Projector fixtures: "
+                f"{sum(profile.projector_status != 'none' for profile in session.profiles)}"
+            )
             print(f"WebUI: {session.url}")
             print("All registry, database, cache, model fixtures and logs are temporary.")
             print("Press Ctrl+C to stop and remove the isolated environment.")
