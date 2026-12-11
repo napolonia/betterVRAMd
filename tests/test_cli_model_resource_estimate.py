@@ -153,7 +153,7 @@ def test_resource_estimate_human_output_summarizes_memory_and_warnings(monkeypat
     assert cli_resource.handle_estimate(args, manager) == 0
     output = capsys.readouterr().out
     assert "Model resource estimate" in output
-    assert "Estimated Ram (MiB)" in output
+    assert "Estimated RAM (MiB)" in output
     assert "2200.25" in output
     assert "KV Cache" in output
     assert "Runtime buffers are not included." in output
