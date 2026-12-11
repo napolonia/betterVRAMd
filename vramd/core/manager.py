@@ -1436,13 +1436,25 @@ class VRAMdManager:
                 })
             return discovered
 
-    def browse_projector_files(self, directory: str | Path | None = None) -> dict:
-        """List GGUF files and child folders for the authenticated projector picker."""
-        selected = directory if directory is not None else self.config.model_directory
+    def browse_projector_files(
+        self, name: str, directory: str | Path | None = None
+    ) -> dict:
+        """List GGUF files beside a registered model, without browsing outside its directory."""
+        model = self.model_registry.get(name)
         try:
-            current = Path(selected).expanduser().resolve(strict=True)
+            root = model.path.expanduser().resolve(strict=True).parent
+            current = (
+                Path(directory).expanduser().resolve(strict=True)
+                if directory is not None else root
+            )
             if not current.is_dir():
                 raise ValueError(f"Not a directory: {current}")
+            try:
+                current.relative_to(root)
+            except ValueError as exc:
+                raise ValueError(
+                    "Projector browsing is restricted to the registered model's directory and its subfolders."
+                ) from exc
             directories = []
             files = []
             with os.scandir(current) as entries:
@@ -1458,7 +1470,7 @@ class VRAMdManager:
             files.sort(key=lambda item: item["name"].casefold())
         except (OSError, RuntimeError) as exc:
             raise ValueError(f"Unable to browse this directory: {exc}") from exc
-        parent = current.parent if current.parent != current else current
+        parent = current.parent if current != root else root
         return {
             "current": str(current),
             "parent": str(parent),
