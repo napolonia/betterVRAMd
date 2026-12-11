@@ -229,9 +229,9 @@ def _parse_value(raw: str):
 
 def _canonical_setting_name(name: str) -> str:
     """Accept both Python field names and the section.key names used in TOML."""
-    from vramd.core.config import TOML_MAPPING, VRAMDConfig
+    from vramd.core.config import TOML_MAPPING, VRAMdConfig
 
-    if name in VRAMDConfig.model_fields:
+    if name in VRAMdConfig.model_fields:
         return name
     if "." in name:
         section, key = name.split(".", 1)
