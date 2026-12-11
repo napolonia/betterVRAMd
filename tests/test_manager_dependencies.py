@@ -95,7 +95,8 @@ def test_lifecycle_default_construction_keeps_legacy_worker_path(monkeypatch):
     )
 
     assert isinstance(lifecycle.worker, DefaultWorker)
-    assert lifecycle.worker_pool.get_or_create("legacy-model") is lifecycle.worker
+    assert lifecycle._worker_for("legacy-model") is lifecycle.worker
+    assert lifecycle.worker_pool.get("legacy-model") is lifecycle.worker
 
 
 def test_manager_dependencies_are_optional_and_defaultable():
