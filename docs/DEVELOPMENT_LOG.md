@@ -1832,3 +1832,13 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Closed P0. The Mock Runtime tests establish orchestration and safe capability handling, not the llama.cpp token sampler or universal behaviour across model templates.
 - Updated ROADMAP.md, DEVELOPMENT_STATUS.md, and CHAT_REASONING_BUDGET.md to record the acceptance evidence and the current full-suite baseline.
 - Next active priority: P2 Monitoring operational browser acceptance. P4 measured-memory admission remains separately blocked; no GPU retest is scheduled.
+
+
+## 2026-12-11 — Monitoring telemetry and real lifecycle acceptance
+
+- The user manually checked the real runtime in the WebUI: initial telemetry arrived after a delay; RAM/VRAM updated at startup and after model load; SLEEP moved the reported allocation from VRAM to RAM; WAKE moved it back; and unload was exercised.
+- The user explicitly classified the host freeze observed during unload as a longstanding Windows/driver/Optimus environment issue, not a betterVRAMd defect. It is not tracked as an application bug and will not be pursued as an app regression.
+- CPU utilization is unavailable by design because the current API does not expose it.
+- The user reported **37/37** focused WebUI JavaScript tests passing. Coverage includes the Monitoring Workers no-awake-model summary, full refresh on Monitoring entry, and refresh behavior independent of request-history pagination.
+- Updated the Priority 2 acceptance boundary: live RAM/VRAM transition behavior is accepted; first-response delay is noted; runtime overview/per-worker diagnostics, manual refresh across sections, request diagnostic-context preservation, and stale/unavailable/error recovery remain for browser acceptance.
+- No source code, model configuration, or GPU behavior was changed during this documentation update.
