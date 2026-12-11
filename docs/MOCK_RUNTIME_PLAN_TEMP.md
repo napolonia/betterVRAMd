@@ -388,3 +388,28 @@ The pacing implementation remains:
 - zero delay by default in automated tests, keeping ordinary tests fast.
 
 No real model inference, CUDA, NVML, or hardware timing is involved. The existing `Demo model (simulated, no loading)` selector remains independent and unchanged.
+
+
+## Newly agreed mock-runtime extensions (next implementation slice)
+
+### Simulated projector / mmproj support
+
+Add first-class projector fixtures to the mock runtime so the real application projector-handling paths can be exercised without actual multimodal weights or CUDA:
+- Give projector-capable mock profiles a matching isolated placeholder `mmproj-*.gguf` fixture and deterministic synthetic projector metadata.
+- Associate the projector through the existing real model registration and metadata/compatibility path; do not add a parallel mock registry or mock-only production endpoint.
+- Exercise compatible, incompatible and unverified metadata outcomes, plus attach/change/remove flows and the existing unloaded-state safety rules for projector changes.
+- Pass the associated projector path through the real lifecycle to the simulated worker on load/wake, and verify it is associated with the correct mock model regardless of model load order.
+- Keep at least one projector-free profile for text-only coverage.
+- Clearly label these as placeholder fixtures. Do not claim real GGUF parsing, projector weight loading, image encoding or multimodal inference is simulated.
+
+### Session-only scheduler policy selection
+
+The manual mock launcher must expose the existing scheduler policy choices, `drain_active` and `fair`, as a launch-time session option. The selected value is applied to the isolated mock session's normal scheduler configuration.
+
+Scope boundary:
+- Do not add a production Settings control, API setting, live-edit path, or persistent configuration change.
+- Choose the policy when launching the mock session; changing policy means stopping and relaunching with the other choice.
+- Preserve the production default and normal application behaviour unchanged.
+- Add launcher/automated coverage for both policy selections and queue-ordering semantics, then manually exercise both policies in separate mock sessions where useful.
+
+These two extensions are part of the detachable mock-runtime priority only.
