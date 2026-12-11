@@ -27,6 +27,20 @@ This document is the current status source. A feature is not considered verified
 - **Partially accepted:** some hardware behavior was observed, but the complete user-visible requirement was not demonstrated.
 - **Unverified / pending:** evidence is missing or the latest changes have not been tested.
 
+## Detachable Mock Runtime — COMPLETE (2026-12-11)
+
+The reusable multi-model Mock Runtime is implemented and accepted as disposable development/test infrastructure. It is not a second production runtime and does not change the active P0–P7 roadmap order.
+
+- **Architecture:** `tools/mock_runtime/` supplies deterministic in-process workers, synthetic model/projector metadata, simulated RAM/VRAM telemetry, failure/recovery controls and paced streaming. It injects only hardware/process boundaries into the real `VRAMDManager`; the real registry, cache, lifecycle orchestration, scheduler, resource-budget calculator, API and WebUI remain in use.
+- **Manual use:** `.venv/bin/python -m tools.mock_runtime --models 4`. Optional scenarios are `normal`, `constrained`, `failure`, and `recovery`; `--scheduler-policy drain_active|fair` selects a session-only scheduler policy. All mutable paths and placeholder fixtures are created under a temporary root. The API binds to loopback, and shutdown stops the API/manager and removes the temporary directory.
+- **Automated acceptance:** the user ran the focused mock-runtime/dependency/lifecycle suite with **66 passed in 9.16s**. The user also ran `node --check vramd/web/app.js` successfully and `node --test tests/test_webui_chat_interactions.js` with **34 passed, 0 failed**.
+- **Manual acceptance:** the user confirmed active-model preservation, visible model/generation transitions, streaming cancellation, multiple queued requests across model switches, and the `fair` scheduling policy. The user also confirmed projector status labels and distinct colours in Registry, Manage and Set Projector. The four UI states are No projector, Compatible (unverified), Incompatible, and Unverified.
+- **Projector semantics:** metadata agreement is not runtime proof. `Compatible (unverified)` remains explicitly unverified until the exact real model/projector pair loads and completes real multimodal inference. Mock projector fixtures do not load weights or perform image inference.
+- **Isolation/detachment audit:** the mock package is outside `vramd/`; normal runtime modules do not import it. Production retains only the generic `ManagerDependencies` injection seam and the generic projector-candidate preview/metadata path used by the regular projector UI. No mock-specific production config, API mode/route, persistent registry record, runtime dependency, or normal WebUI control was added. The existing Chat-only `Demo model (simulated, no loading)` remains unchanged and independent. Generic dependency-injection tests remain useful; the harness and dedicated `test_mock_runtime*` tests are disposable.
+- **Validation boundary:** no real model weights, llama.cpp process, CUDA/NVML, physical VRAM allocation, or hardware timing were used. The mock suite does not replace live hardware acceptance or prove real multimodal compatibility.
+
+The temporary implementation plan has been reconciled into the canonical roadmap and development log and retired. The latest full-suite baseline remains the separately recorded **990 Python / 95 Node** run; the 66/34 results above are the focused validation after the Mock Runtime and projector-visibility changes, not a new full-suite result.
+
 ## Finalized WebUI experience
 
 The temporary design specification has been reconciled into this status document. The implemented and user-reviewed interface follows these settled decisions:
