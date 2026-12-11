@@ -1180,3 +1180,18 @@ The temporary session runbook has been retired. This section retains the durable
 ### Preserved environment
 
 The user's local `config/default.toml` changes were preserved throughout: `max_vram_mb = 4000`, `automatic_budget = false`, `minimum_free_vram_mb = 0`, and `api.enabled = true`. The P4 live run ended with normal unload and process cleanup. No production source changes were made during these acceptance sessions.
+
+
+## Monitoring and live lifecycle acceptance — 2026-12-11
+
+The user completed a real-runtime browser check of the operational telemetry and model lifecycle:
+
+- Initial hardware telemetry eventually updated after a delay; RAM and VRAM readings became live.
+- Loading the real model updated telemetry as expected.
+- SLEEP moved the reported allocation from VRAM to RAM; WAKE moved it back from RAM to VRAM.
+- Explicit unload was exercised. The host froze during teardown, which the user identifies as a longstanding Windows/driver/Optimus issue on this machine. By explicit user decision this is accepted as an environment limitation, not a betterVRAMd application defect, and is not an open app issue.
+- CPU utilization showing unavailable is expected: the current API does not expose CPU utilization.
+
+The user also reported the focused WebUI JavaScript suite passed **37 tests, 0 failures**, including the Monitoring worker summary's shared awake-model source, refresh on Monitoring entry, and refresh behavior independent of request-history pagination. The Workers summary now uses the same no-awake-model state as the global top bar.
+
+**Priority 2 result: PARTIAL.** Live RAM/VRAM telemetry changes and the real load/SLEEP/WAKE lifecycle are accepted. The initial telemetry response latency is observed but not yet characterized. Remaining browser acceptance: runtime overview and per-worker diagnostics; manual refresh behavior across Monitoring sections; preservation of selected request diagnostics during polling/navigation; and stale, unavailable, and failed telemetry presentation/recovery. The unload host freeze is explicitly excluded from the application defect list. No further GPU acceptance is scheduled by this entry.
