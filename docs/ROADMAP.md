@@ -99,7 +99,7 @@ Acceptance: **PASS for the current CLI/TTY and visual presentation scope.** The 
 
 ## Priority 4 — Multimodal resource accounting and recovery
 
-**Lifecycle and deterministic recovery are demonstrated; conservative live measured admission remains BLOCKED.** The estimator/admission regression group passed **19 tests** and Python compileall passed. The estimate-only Qwen3.5 + BF16 mmproj check selected **22/33 GPU layers**, estimating **3302 MiB VRAM** against **3344.75 MiB available**, with the mmproj included in the no-allocation measurement.
+**Lifecycle and deterministic recovery are demonstrated; conservative live measured admission remains BLOCKED.** An optional `[worker].sleep_before_unload` safeguard has been implemented (default off): when enabled, healthy GPU-resident workers are put to SLEEP before explicit teardown and shutdown. A failed SLEEP aborts teardown. Focused tests are added but not yet run; browser/hardware acceptance is pending. The estimator/admission regression group passed **19 tests** and Python compileall passed. The estimate-only Qwen3.5 + BF16 mmproj check selected **22/33 GPU layers**, estimating **3302 MiB VRAM** against **3344.75 MiB available**, with the mmproj included in the no-allocation measurement.
 
 The live Qwen3.5 + BF16 mmproj run reached worker-ready state at 22/33 GPU layers. It passed retained-worker SLEEP/WAKE, MTMD release and reconstruction, multimodal inference after WAKE, explicit unload, and cleanup. The same worker remained alive across SLEEP/WAKE. Deterministic MTMD reconstruction-failure/quarantine/cleanup tests passed **121/121** across the focused lifecycle modules; these are test-double paths, not live GPU failure injection.
 
