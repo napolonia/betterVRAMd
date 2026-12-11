@@ -1194,9 +1194,7 @@
       ? (runningRequestForMonitoring.modelName || status.active_model || status.default_model || "Inference in progress")
       : getAwakeModelName(status);
     if (activeModel) {
-      activeModel.textContent = awakeModelForMonitoring
-        || (Object.values(status.workers || {}).some((worker) => worker.running && worker.sleeping)
-          ? "No model awake" : "None");
+      activeModel.textContent = awakeModelForMonitoring || "No model awake";
     }
     const defaultModel = byId("monitoring-default-model");
     if (defaultModel) defaultModel.textContent = "Default: " + (status.default_model || "Not set");
@@ -2222,7 +2220,8 @@
         : retained ? "Workers retained" : "No active workers";
     byId("drawer-worker-detail").textContent = retained + " retained · " + awake + " awake · " + sleeping + " sleeping"
       + (workers.some((worker) => worker.quarantined) ? " · quarantined worker present" : "");
-    byId("drawer-active-model").textContent = "Active model: " + (status.active_model || "None");
+    const awakeModel = getAwakeModelName(status);
+    byId("drawer-active-model").textContent = "Active model: " + (awakeModel || "No model awake");
     const rows = Array.isArray(requestRows) ? requestRows : [];
     const active = rows.filter((request) => ["queued", "running"].includes(request.status)).length;
     byId("drawer-request-summary").textContent = active
