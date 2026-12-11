@@ -361,3 +361,22 @@ Run:
   tests/test_worker_pool.py \
   tests/test_multi_model_lifecycle.py -q
 ```
+
+
+### Manual WebUI acceptance follow-up (implementation in progress)
+
+The first manual WebUI session passed the remaining multi-model, registry, queue, monitoring and lifecycle checks. Three focused issues were reported:
+
+1. A new chat displayed the resident model, but submission could omit the resolved model name from the API payload when the picker was using its active/default placeholder. The API could therefore fall back to the registry default. Chat submission now resolves the selected/active/default model explicitly, writes that resolved model back to the picker, and includes it in the request payload.
+2. Mock inference completed too quickly for the two-second top-bar refresh to reliably display awake/sleeping/model transitions.
+3. The same fast completion made cancellation difficult to exercise manually.
+
+The mock profile now supports a configurable per-chunk delay. The manual launcher uses a 150 ms delay and longer deterministic reasoning/answer text, yielding a visible multi-second generation. The delay uses an interruptible event wait so cancellation remains responsive rather than waiting for the full delay. Simulated duration and token-rate metadata now reflect elapsed generation time. The default profile delay remains zero, so existing unit/integration tests remain fast unless pacing is explicitly requested.
+
+Regression coverage added:
+- Chat submission explicitly targets and preserves the resolved active model.
+- Mock backend honours configured chunk pacing and reports elapsed generation time.
+- Cancellation interrupts a paced chunk wait immediately.
+- Manual launcher profiles use paced, sufficiently long output.
+
+User validation of these follow-up changes is pending. Re-run the focused mock suite and `node --test tests/test_webui_chat_interactions.js` before another manual browser pass.
