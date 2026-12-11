@@ -192,25 +192,32 @@ class ModelRegistry:
                 except OSError:
                     pass
 
+    def _projector_candidates(self, model_path: Path) -> list[Path]:
+        """Return only projector files named for this exact model."""
+        prefix = f"mmproj-{model_path.stem}"
+        return sorted(
+            (
+                candidate.resolve()
+                for candidate in model_path.parent.glob(f"{prefix}*.gguf")
+                if (
+                    candidate.stem == prefix
+                    or candidate.stem.startswith(f"{prefix}-")
+                    or candidate.stem.startswith(f"{prefix}_")
+                )
+            ),
+            key=lambda candidate: candidate.name.casefold(),
+        )
+
     def _find_projector(self, model_path: Path) -> Path | None:
         """Find a matching multimodal projector, if available."""
-        prefix = f"mmproj-{model_path.stem}"
-        candidates = sorted(
-            candidate
-            for candidate in model_path.parent.glob(f"{prefix}*.gguf")
-            if (
-                candidate.stem == prefix
-                or candidate.stem.startswith(f"{prefix}-")
-                or candidate.stem.startswith(f"{prefix}_")
-            )
-        )
+        candidates = self._projector_candidates(model_path)
         if len(candidates) > 1:
             names = ", ".join(candidate.name for candidate in candidates)
             raise ValueError(
                 "Multiple matching multimodal projectors were found: "
                 f"{names}. Specify one explicitly with --mmproj."
             )
-        return candidates[0].resolve() if candidates else None
+        return candidates[0] if candidates else None
 
     def register(
         self, path: str | Path, *, mmproj_path: str | Path | None = None
