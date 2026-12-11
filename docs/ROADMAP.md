@@ -99,13 +99,19 @@ Acceptance: **PASS for the current CLI/TTY and visual presentation scope.** The 
 
 The live Qwen3.5 + BF16 mmproj run reached worker-ready state at 22/33 GPU layers. It passed retained-worker SLEEP/WAKE, MTMD release and reconstruction, multimodal inference after WAKE, explicit unload, and cleanup. The same worker remained alive across SLEEP/WAKE. Deterministic MTMD reconstruction-failure/quarantine/cleanup tests passed **121/121** across the focused lifecycle modules; these are test-double paths, not live GPU failure injection.
 
-**Measured-admission failure:** llama.cpp device-wide phase telemetry reported 3635.92 MiB used / 459.95 MiB free after initial MTMD initialization, 3633.92 MiB / 461.95 MiB free after WAKE reconstruction, and **3683.92 MiB / 411.95 MiB free** during image inference. The final reading crossed the configured 512 MiB runtime reserve by **100.05 MiB**. The external one-second `nvidia-smi` sampler reported a lower maximum of 3082 MiB used / 926 MiB free. This telemetry discrepancy is unresolved; the earlier 3771.92 MiB used / 323.95 MiB-free peak is also unexplained. Two text smoke requests returned `.` instead of exact `OK`, despite scheduler/backend completion.
+**Measured-admission failure:** llama.cpp device-wide phase telemetry reported 3635.92 MiB used / 459.95 MiB free after initial MTMD initialization, 3633.92 MiB / 461.95 MiB free after WAKE reconstruction, and **3683.92 MiB / 411.95 MiB free** during image inference. The final reading crossed the configured 512 MiB runtime reserve by **100.05 MiB**. The external one-second nvidia-smi sampler reported a lower maximum of 3082 MiB used / 926 MiB free. This telemetry discrepancy remains unresolved; the earlier 3771.92 MiB used / 323.95 MiB-free peak is also unexplained. Two text smoke requests returned `.` instead of exact `OK`, despite scheduler/backend completion.
+
+**Source-audit finding:** the ordinary worker and no-allocation fit helper share llama.cpp defaults of n_batch=2048 and n_ubatch=512. Optional layer-input and next-token device buffers are disabled in the ordinary completion context, and the context output buffer is host-backed rather than ordinary VRAM. The principal active VRAM categories are model-weight VMM mappings, KV/recurrent context state, scheduler compute buffers, and MTMD projector weights/shared compute buffers.
+
+A concrete undercount candidate is the P5 temporary CUDA allocator path: with GGML_CUDA_NO_POOL_VMM enabled, ordinary temporary allocations use ggml_cuda_pool_leg. Fresh allocations request 1.05 times the requested bytes, and freed blocks remain cached for reuse. llama_context memory breakdown reports active scheduler buffer sizes, not this look-ahead or retained pool cache. This is a plausible contributor, **not a proven explanation** for the 100.05 MiB overrun or the larger NVML/CUDA discrepancy.
 
 Next work:
-1. Reconcile llama.cpp device-wide phase readings, external GPU sampling, and betterVRAMd's admission accounting. Identify allocations missing from the estimate and establish a conservative margin without weakening the configured reserve.
-2. Investigate the text-response mismatch separately from scheduler/backend task completion.
-3. Keep the successful retained-worker SLEEP/WAKE and deterministic recovery evidence distinct from live measured-admission acceptance.
-4. Do not mark P4 complete until the reserve is demonstrably respected in a repeatable live test. Do not alter the user's local config to force acceptance.
+1. Add temporary legacy-pool accounting for requested versus actual allocation sizes, fresh allocations, cache hits, cached bytes and pool total.
+2. Capture synchronized NVML and CUDA free/total/used readings after cudaDeviceSynchronize() at model-weight load, context/KV/recurrent creation, scheduler reserve, MTMD initialization, first image encode, and post-SLEEP/WAKE phases.
+3. Reconcile the resulting per-allocation categories with the device-wide readings and admission estimate. Preserve the 512 MiB reserve; do not change local configuration, admission logic, or safety margins until the missing bytes are identified.
+4. Investigate the text-response mismatch separately from scheduler/backend task completion.
+5. Keep the successful retained-worker SLEEP/WAKE and deterministic recovery evidence distinct from live measured-admission acceptance.
+6. Do not mark P4 complete until the reserve is demonstrably respected in a repeatable live test.
 
 ## Priority 5 — CUDA temporary-pool allocator separation
 
