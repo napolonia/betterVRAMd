@@ -132,8 +132,8 @@ def test_mock_launcher_registers_projectors_and_passes_them_to_workers(tmp_path)
 def test_mock_projector_can_be_attached_changed_and_removed_only_when_unloaded(tmp_path):
     session = start_mock_runtime(tmp_path / "projector-edit", model_count=2)
     model_directory = session.manager.config.model_directory
-    first = model_directory / "custom-projector-a.gguf"
-    second = model_directory / "custom-projector-b.gguf"
+    first = model_directory / "mmproj-custom-projector-a.gguf"
+    second = model_directory / "mmproj-custom-projector-b.gguf"
     first.write_bytes(b"placeholder projector A")
     second.write_bytes(b"placeholder projector B")
     try:
