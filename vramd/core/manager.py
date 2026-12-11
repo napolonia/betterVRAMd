@@ -1442,7 +1442,8 @@ class VRAMdManager:
         """List GGUF files beside a registered model, without browsing outside its directory."""
         model = self.model_registry.get(name)
         try:
-            root = model.path.expanduser().resolve(strict=True).parent
+            model_file = model.path.expanduser().resolve(strict=True)
+            root = model_file.parent
             current = (
                 Path(directory).expanduser().resolve(strict=True)
                 if directory is not None else root
@@ -1463,7 +1464,9 @@ class VRAMdManager:
                         if entry.is_dir(follow_symlinks=False):
                             directories.append({"name": entry.name, "path": str(Path(entry.path))})
                         elif entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(".gguf"):
-                            files.append({"name": entry.name, "path": str(Path(entry.path))})
+                            candidate = Path(entry.path).resolve(strict=True)
+                            if candidate != model_file:
+                                files.append({"name": entry.name, "path": str(candidate)})
                     except OSError:
                         continue
             directories.sort(key=lambda item: item["name"].casefold())
