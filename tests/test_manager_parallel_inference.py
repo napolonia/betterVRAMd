@@ -1,6 +1,8 @@
 """Mock-only concurrency tests for manager request/lifecycle coordination."""
 
 import threading
+
+import pytest
 from types import SimpleNamespace
 
 from vramd.core.config import VRAMdConfig
@@ -168,7 +170,7 @@ def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
 
 
 
-@__import__("pytest").mark.parametrize("budget_supported", [True, False])
+@pytest.mark.parametrize("budget_supported", [True, False])
 def test_manager_only_forwards_reasoning_budget_when_template_supports_it(budget_supported):
     manager, _lifecycle, backend = _manager_for_parallel_test()
     manager.model_registry = SimpleNamespace(
