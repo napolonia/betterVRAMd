@@ -38,7 +38,7 @@ def register_commands(subparsers) -> None:
         "name",
         nargs="?",
         metavar="MODEL",
-        help="Registered model name or unique prefix; omit to list registered models.",
+        help="Name of a registered model to estimate (full name or unique prefix); omit to list registered models.",
     )
     estimate.add_argument(
         "--list",
