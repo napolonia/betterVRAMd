@@ -371,7 +371,7 @@ The first manual WebUI session passed the remaining multi-model, registry, queue
 2. Mock inference completed too quickly for the two-second top-bar refresh to reliably display awake/sleeping/model transitions.
 3. The same fast completion made cancellation difficult to exercise manually.
 
-The mock profile now supports a configurable per-chunk delay. The manual launcher uses a 150 ms delay and longer deterministic reasoning/answer text, yielding a visible multi-second generation. The delay uses an interruptible event wait so cancellation remains responsive rather than waiting for the full delay. Simulated duration and token-rate metadata now reflect elapsed generation time. The default profile delay remains zero, so existing unit/integration tests remain fast unless pacing is explicitly requested.
+The mock profile now supports a configurable per-chunk delay. The manual launcher uses a 120 ms delay and longer deterministic reasoning/answer text, yielding a visible multi-second generation. The delay uses an interruptible event wait so cancellation remains responsive rather than waiting for the full delay. Simulated duration and token-rate metadata now reflect elapsed generation time. The default profile delay remains zero, so existing unit/integration tests remain fast unless pacing is explicitly requested.
 
 Regression coverage added:
 - Chat submission explicitly targets and preserves the resolved active model.
