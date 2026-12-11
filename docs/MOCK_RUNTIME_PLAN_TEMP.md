@@ -54,16 +54,22 @@ A mock worker therefore needs a harmless in-process process sentinel while loade
 
 ### First implementation slice
 
-Keep the first code change deliberately narrow:
+**Status: production injection seam implemented; focused user-run pytest validation pending.** No simulated worker/backend or manual launcher has been added yet.
 
-1. Add a generic worker-factory injection to LifecycleController. The default path must continue to construct the existing WorkerProcess exactly as today. When a factory is supplied, do not eagerly construct a real WorkerProcess; use the supplied factory for every per-model worker.
-2. Add a small generic dependency bundle at VRAMdManager construction to pass the worker factory, synthetic metadata inspector, deterministic llama.cpp estimator, and optional monitor implementations through to the existing real components.
-3. Add a dedicated harness module with the in-process worker/backend and deterministic synthetic resource providers. Do not add a CLI command or manual launcher in this slice.
-4. Add focused tests proving: the supplied factory is used for every model; no real WorkerProcess is constructed; the real manager/lifecycle can register, load, sleep, wake, switch and unload multiple simulated models; and normal construction retains the existing WorkerProcess path.
-5. Keep the existing manager scheduler and resource budget calculator real. Use the actual registry and cache with tiny non-empty placeholder GGUF files in an isolated temporary directory. Inject synthetic metadata and disable llama.cpp binary measurement.
-6. Stop and close out this slice before adding API/WebUI launch, scenarios, or broad deferred-test migration.
+Implemented changes:
+1. Added `ManagerDependencies` in `vramd/core/dependencies.py`, an optional generic bundle for worker factory, metadata inspector, llama.cpp estimator, and system/GPU monitor implementations.
+2. Added optional `dependencies=` to `VRAMdManager`. The real manager still constructs its registry, RAM cache, model estimator, layer selector, scheduler and resource budget calculator. Only the listed boundaries can be supplied.
+3. Added optional `worker_factory=` to `LifecycleController`. When supplied, it is the only worker-construction path and no eager `WorkerProcess` is created. Without it, the existing eager/default `WorkerProcess` path remains intact.
+4. Generalized `WorkerPool` annotations to accept structural worker implementations without importing the concrete subprocess worker.
+5. Added `tests/test_manager_dependencies.py` for manager dependency pass-through, multi-worker factory use, fail-closed avoidance of the real worker constructor, and default-path compatibility.
 
-The dependency bundle should be an optional generic construction dependency, not a mock-runtime switch. Do not add mock-named config keys, production routes, normal-UI controls, or persistent mock model records.
+Next in this slice:
+- Add the isolated in-process worker/backend and deterministic resource providers.
+- Exercise real manager/lifecycle registration, load, sleep, wake, switch and unload using tiny placeholder GGUF fixtures under temporary paths.
+- Keep the real scheduler and resource-budget calculator.
+- Do not add a CLI command, API/WebUI launcher, scenarios or broad deferred-test migration until this foundation passes.
+
+The dependency bundle remains an optional generic construction dependency, not a mock-runtime switch. No mock config keys, production routes, normal-UI controls or persistent mock model records are introduced.
 
 ### Model and resource boundaries
 
