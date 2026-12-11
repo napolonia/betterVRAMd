@@ -143,7 +143,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             else:
                 result = app.run(
                     model=args.model,
-                    prompt=prompt,
+                    messages=[{"role": "user", "content": prompt}],
                     max_tokens=args.predict,
                     force=args.force,
                     on_event=on_event,
