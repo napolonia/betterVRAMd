@@ -1,0 +1,237 @@
+"""Deterministic, in-process runtime primitives for disposable development tests.
+
+This module is deliberately outside the production package. It creates no
+subprocesses, opens no model weights, and makes no CUDA or NVML calls.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, Mapping, Sequence
+
+from vramd.inference.base import (
+    BackendUnavailableError,
+    InferenceBackend,
+    InferenceRequestError,
+    InferenceResult,
+)
+
+
+@dataclass(frozen=True)
+class MockModelProfile:
+    """Synthetic identity and resource hints for one simulated model."""
+
+    name: str
+    tensor_bytes: int = 256 * 1024 * 1024
+    block_count: int = 8
+    simulated_vram_mb: float = 384.0
+    simulated_ram_mb: float = 256.0
+    response: str = "This is a deterministic simulated response."
+    reasoning: str = "Mock reasoning trace."
+    supports_reasoning: bool = True
+
+
+class _InProcessProcessSentinel:
+    """Non-OS marker used to represent a retained in-process worker."""
+
+    pid = None
+
+
+class SimulatedInferenceBackend(InferenceBackend):
+    """Small deterministic backend implementing the production interface."""
+
+    def __init__(self, profile: MockModelProfile):
+        self.profile = profile
+        self._ready = True
+
+    def is_ready(self) -> bool:
+        return self._ready
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        max_tokens: int = 512,
+        temperature: float = 0.7,
+        top_p: float = 0.95,
+        stop: Sequence[str] | None = None,
+        timeout: float | None = None,
+        on_token: Callable[[str], None] | None = None,
+    ) -> InferenceResult:
+        if not self._ready:
+            raise BackendUnavailableError("Simulated backend is asleep.")
+        if not isinstance(prompt, str):
+            raise TypeError("prompt must be a string")
+        text = self.profile.response
+        if stop:
+            endings = [text.find(marker) for marker in stop if marker and marker in text]
+            if endings:
+                text = text[: min(endings)]
+        chunks = [text[index:index + 12] for index in range(0, len(text), 12)]
+        for chunk in chunks:
+            if on_token is not None:
+                on_token(chunk)
+        return InferenceResult(
+            text=text,
+            prompt_tokens=max(1, len(prompt.split())),
+            completion_tokens=len(text.split()),
+            total_duration_seconds=0.01,
+            finish_reason="stop",
+            generation_tokens_per_second=100.0,
+        )
+
+    def generate_messages(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        max_tokens: int = 512,
+        temperature: float = 0.7,
+        top_p: float = 0.95,
+        stop: Sequence[str] | None = None,
+        timeout: float | None = None,
+        thinking: bool | None = None,
+        reasoning_channel: bool = False,
+        on_token: Callable[[str], None] | None = None,
+        on_event: Callable[[str, str], None] | None = None,
+    ) -> InferenceResult:
+        if not self._ready:
+            raise BackendUnavailableError("Simulated backend is asleep.")
+        if not messages:
+            raise ValueError("messages cannot be empty")
+        if reasoning_channel and not self.profile.supports_reasoning:
+            raise InferenceRequestError("This mock profile has no reasoning channel.")
+
+        reasoning = self.profile.reasoning if reasoning_channel and thinking is not False else ""
+        answer = self.profile.response
+        if stop:
+            endings = [answer.find(marker) for marker in stop if marker and marker in answer]
+            if endings:
+                answer = answer[: min(endings)]
+
+        def emit(channel: str, value: str) -> None:
+            for index in range(0, len(value), 12):
+                chunk = value[index:index + 12]
+                if on_event is not None:
+                    on_event(channel, chunk)
+                if channel == "content" and on_token is not None:
+                    on_token(chunk)
+
+        if reasoning:
+            emit("reasoning", reasoning)
+        emit("content", answer)
+        prompt_text = " ".join(str(item.get("content", "")) for item in messages)
+        return InferenceResult(
+            text=answer,
+            prompt_tokens=max(1, len(prompt_text.split())),
+            completion_tokens=len(answer.split()),
+            total_duration_seconds=0.01,
+            finish_reason="stop",
+            reasoning_text=reasoning,
+            generation_tokens_per_second=100.0,
+        )
+
+
+class SimulatedWorker:
+    """In-process worker matching the lifecycle worker contract."""
+
+    def __init__(self, profile: MockModelProfile):
+        self.profile = profile
+        self.config = None
+        self._process = None
+        self._backend: SimulatedInferenceBackend | None = None
+        self._model_state = "unloaded"
+        self._quarantined = False
+
+    @property
+    def process(self):
+        return self._process
+
+    @property
+    def backend(self):
+        return self._backend
+
+    @property
+    def model_state(self) -> str:
+        return self._model_state
+
+    @property
+    def is_running(self) -> bool:
+        return self._process is not None and self._model_state in {"awake", "sleeping"}
+
+    @property
+    def is_asleep(self) -> bool:
+        return self._model_state == "sleeping"
+
+    @property
+    def is_quarantined(self) -> bool:
+        return self._quarantined
+
+    def start(
+        self,
+        model_path,
+        gpu_layers: int,
+        mmproj_path=None,
+        progress_callback=None,
+    ) -> SimulatedInferenceBackend:
+        if self.is_running:
+            raise RuntimeError("Simulated worker is already running.")
+        if self._quarantined:
+            raise RuntimeError("A quarantined simulated worker cannot be restarted.")
+        if progress_callback is not None:
+            progress_callback("loading_model", f"Simulating load for {self.profile.name}.")
+        self._process = _InProcessProcessSentinel()
+        self._backend = SimulatedInferenceBackend(self.profile)
+        self._model_state = "awake"
+        return self._backend
+
+    def sleep_model(self) -> None:
+        if not self.is_running or self._model_state != "awake":
+            raise RuntimeError("Only an awake simulated worker can sleep.")
+        self._model_state = "sleeping"
+        self._backend._ready = False
+
+    def wake_model(self) -> None:
+        if not self.is_running or self._model_state != "sleeping":
+            raise RuntimeError("Only a sleeping simulated worker can wake.")
+        self._model_state = "awake"
+        self._backend._ready = True
+
+    def quarantine(self, reason: str) -> None:
+        self._quarantined = True
+        self._model_state = "quarantined"
+        if self._backend is not None:
+            self._backend._ready = False
+
+    def stop(self) -> None:
+        self._backend = None
+        self._process = None
+        self._model_state = "unloaded"
+
+
+class SimulatedWorkerFactory:
+    """Create a distinct deterministic worker for each requested model."""
+
+    def __init__(self, profiles: Sequence[MockModelProfile]):
+        self.profiles = {profile.name: profile for profile in profiles}
+        self.created: list[SimulatedWorker] = []
+        self._next_name = iter(self.profiles)
+
+    def for_model(self, model_name: str) -> Callable[[], SimulatedWorker]:
+        try:
+            profile = self.profiles[model_name]
+        except KeyError as exc:
+            raise KeyError(f"No simulated profile for model: {model_name}") from exc
+
+        def create() -> SimulatedWorker:
+            worker = SimulatedWorker(profile)
+            self.created.append(worker)
+            return worker
+
+        return create
+
+    def __call__(self) -> SimulatedWorker:
+        try:
+            name = next(self._next_name)
+        except StopIteration as exc:
+            raise RuntimeError("No unused simulated model profiles remain.") from exc
+        return self.for_model(name)()
