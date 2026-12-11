@@ -467,3 +467,12 @@ Manual policy comparison:
 ```
 
 For projector UI checks, use mock-model-01 for structurally compatible-but-unverified metadata, mock-model-02 for no projector, mock-model-03 for a definite mismatch (normal load must be blocked unless force is used), and mock-model-04 for unverified metadata. The projector fixtures are placeholders only. Do not attempt image inference with them.
+
+
+### User validation checkpoint: projector and scheduler extension tests PASS
+
+User ran the documented focused suite after pulling the implementation:
+
+- Result: **66 passed in 9.16s**.
+- This accepts the automated coverage for projector fixture registration/association, compatibility preflight outcomes, worker projector-path propagation, attach/change/remove safety, and session-only scheduler policy configuration and queue-order semantics.
+- Remaining acceptance is manual WebUI inspection of projector UI flows and separate `drain_active` / `fair` sessions. No live model or CUDA tests are required or requested.
