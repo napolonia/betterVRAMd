@@ -265,8 +265,8 @@
   let directoryBrowserReturnFocus = null;
   let directoryBrowserLoading = false;
   let projectorBrowserReturnFocus = null;
-  let projectorBrowserCurrentPath = "";
   let projectorBrowserStartingPath = "";
+  let projectorBrowserModelPath = "";
   let projectorBrowserSelectedPath = null;
   let projectorBrowserResolve = null;
   let projectorBrowserLoading = false;
@@ -2724,9 +2724,9 @@
       const suffix = directory ? "?directory=" + encodeURIComponent(directory) : "";
       const result = await api("/v1/models/" + encodeURIComponent(modelName) + "/projector-files" + suffix);
       const data = result.data || {};
-      projectorBrowserCurrentPath = String(data.current || "");
-      byId("projector-file-browser-current").textContent = projectorBrowserCurrentPath;
-      const files = Array.isArray(data.files) ? data.files : [];
+      byId("projector-file-browser-current").textContent = String(data.current || "");
+      const files = (Array.isArray(data.files) ? data.files : [])
+        .filter((entry) => entry.path !== projectorBrowserModelPath);
       for (const entry of files) {
         const button = document.createElement("button");
         button.type = "button";
@@ -2748,7 +2748,6 @@
         addText(list, "p", "No projector candidates found beside this model.", "muted compact directory-browser-empty");
       }
     } catch (error) {
-      projectorBrowserCurrentPath = "";
       byId("projector-file-browser-current").textContent = directory || "Model directory";
       status.textContent = formatError(error);
       addText(list, "p", "Could not load projector candidates from the model directory.", "muted compact directory-browser-empty");
@@ -2761,7 +2760,7 @@
     if (projectorBrowserResolve) return Promise.resolve(null);
     projectorBrowserReturnFocus = returnFocus || document.activeElement;
     projectorBrowserSelectedPath = currentProjectorPath || null;
-    projectorBrowserModelName = modelName;
+    projectorBrowserModelPath = String(modelPath || "");
     const modal = byId("projector-file-browser");
     modal.hidden = false;
     const parentDirectory = (path) => {
