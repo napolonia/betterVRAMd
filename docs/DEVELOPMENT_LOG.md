@@ -1,3 +1,12 @@
+## 2026-12-11 — Complete and retire detachable Mock Runtime plan
+
+- Reconciled the disposable multi-model Mock Runtime into the canonical roadmap and development status. The harness is isolated under `tools/mock_runtime/`; the real manager, lifecycle, scheduler, resource-budget calculation, API and WebUI are exercised with deterministic in-process workers and synthetic metadata/telemetry.
+- Recorded the accepted capabilities: multi-model residency and one-awake enforcement, paced inference/reasoning, queue ordering and cancellation, failure/recovery scenarios, constrained resource telemetry, projector compatibility fixtures, and launch-time `drain_active` / `fair` scheduler policies.
+- The user ran the focused Python suite: **66 passed in 9.16s**. The WebUI JavaScript syntax check passed and the focused interaction suite passed **34/34**. The user manually accepted the projector labels/colours in Registry, Manage and Set Projector, and confirmed the `fair` policy and the previously exercised queue/model-selection/cancellation flows.
+- Audited the production boundary: normal `vramd` runtime modules do not import the mock harness. The generic `ManagerDependencies` injection seam and generic projector-preview/metadata behavior remain production capabilities; no mock-specific config, mock API mode, persistent mock registry entries, runtime dependencies or normal-UI mock controls were added. The pre-existing Chat-only Demo selector remains independent.
+- Retained the limitation that simulated projector metadata cannot establish real compatibility. A projector becomes runtime-verified only after the actual model/projector pair loads and completes real multimodal inference. No real model, CUDA, NVML or GPU allocation was used for this mock acceptance.
+- Deleted `docs/MOCK_RUNTIME_PLAN_TEMP.md` after reconciling its durable decisions, architecture, acceptance evidence and limitations. This closeout does not reorder or close any remaining P0–P7 work.
+
 ## 2026-12-08 — Validate branch idempotency and cover pending-prompt restoration
 
 - The user ran `tests/test_dashboard_feedback.py tests/test_conversation_api.py tests/test_conversation_branching.py -q`: **109 passed in 29.23s**. This includes the schema-v4 migration, same-payload replay, changed-payload HTTP 409, and existing dashboard branch recovery regressions.
