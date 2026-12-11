@@ -182,7 +182,7 @@ test("Recent chats keeps its counted collapsible group and expanded-list target"
   const end = html.indexOf('</section>', start);
   assert.notEqual(start, -1);
   const group = html.slice(start, end);
-  assert.match(group, /<button[^>]*data-nav-group-toggle[^>]*aria-expanded="true"[^>]*aria-controls="sidebar-recent-chats"/);
+  assert.match(group, /<button[^>]*data-nav-group-toggle[^>]*aria-expanded="false"[^>]*aria-controls="sidebar-recent-chats"/);
   assert.match(group, /id="sidebar-recent-count"/);
   assert.match(group, /class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats"/);
   assert.match(app, /document\.querySelectorAll\("\[data-nav-group-toggle\]"\)/);
@@ -333,6 +333,7 @@ test("Settings dialog keeps a stable frame and exposes shared persistent save fe
   assert.match(css, /\.settings-modal-content\s*\{[^}]*min-height: 0;[\s\S]*?overflow: auto/);
   assert.match(html, /id="settings-save-feedback"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(app, /function setSettingsFeedback\(message, state = "success"\)/);
+  assert.match(app, /API access updated for this page/);
   assert.match(app, /setSettingsFeedback\("Session settings applied\."/);
   assert.match(app, /Saved for future launches\. Restart betterVRAMd to apply\./);
 });
