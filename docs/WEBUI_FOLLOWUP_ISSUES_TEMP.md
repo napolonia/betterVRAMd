@@ -2,7 +2,7 @@
 
 **Scope:** betterVRAMd WebUI  
 **Branch:** `vmm-sleep-wake`  
-**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, favicon, History side preview, sidebar conversation rename, conversation-aware chat header, persisted message metadata, composer generation/loading indicator, selectable active-model scheduling policies, and app-style confirmation/text-entry dialogs are implemented and accepted. User-run validation and browser acceptance are recorded in the sections below. Real-runtime multi-model concurrency validation remains deferred: the earlier attempt to sleep both retained models crashed the PC and is inconclusive, not an app pass or app failure. The current Settings/sidebar visual consistency pass is implemented but awaits user-run automated validation and browser acceptance.
+**Status:** Queue-enabled chat, drafts, queue-panel Continue/Retry, general WebUI/resource checks, Sidebar Current/Recent behavior, favicon, History side preview, sidebar conversation rename, conversation-aware chat header, persisted message metadata, composer generation/loading indicator, selectable active-model scheduling policies, and app-style confirmation/text-entry dialogs are implemented and accepted. User-run validation and browser acceptance are recorded in the sections below. Real-runtime multi-model concurrency validation remains deferred: the earlier attempt to sleep both retained models crashed the PC and is inconclusive, not an app pass or app failure. The Settings/sidebar layout pass was accepted in-browser by the user (items 1–6); follow-up corrections for tab-scoped feedback, Registry registration feedback, Advanced disclosure visibility, and a model-directory-confined projector picker are implemented and await focused automated validation and browser acceptance.
 
 This file records the requirements clarified after the WebUI redesign. Keep it as the source of truth while these items are investigated and implemented. Reconcile the permanent documentation and remove this temporary file when all tracked non-deferred implementation items are complete and validated.
 
@@ -787,35 +787,47 @@ This checkpoint records the validation and implementation information supplied a
 
 ## Settings and sidebar visual consistency pass (2026-12-11)
 
-**Status: Implementation committed; automated validation and browser acceptance are pending.** This is a focused visual/interaction polish pass and must preserve the already accepted conversation membership, row actions, collapsible Recent group, and Settings behavior.
+**Status: Initial layout pass accepted in-browser; follow-up corrections implemented and awaiting validation.**
 
-### Requested behavior and implementation
+### Initial layout pass
 
-- [x] Keep the Settings navigation action anchored at the bottom of the sidebar frame, outside the independently scrollable navigation list. The navigation list scrolls when it grows; Settings remains visible.
-- [x] Make the navigation scrollbar visually quiet by default and reveal a subdued thumb on hover or keyboard focus.
-- [x] Start Recent chats collapsed while retaining its count and normal expand/collapse behavior.
-- [x] Put Manage before Registry in the Models submenu.
-- [x] Give the Settings dialog a stable desktop height so switching categories changes only the inner content, not the outer dialog frame. Mobile retains its full-screen layout.
-- [x] Increase the visual prominence of Advanced configuration group headings.
-- [x] Replace verbose, duplicated save explanations with one concise static explanation and a shared status message that remains visible across Settings categories.
-- [x] Keep success and failure feedback visible after the relevant refresh/re-render. Session Apply and persistent Save remain clearly distinct; persistent saves explain that a restart is required.
+The user confirmed all six requested browser checks as OK:
 
-### User-facing copy direction
+- [x] Settings remains anchored at the bottom of the sidebar while the navigation list scrolls.
+- [x] Navigation scrollbar is subdued until hover/focus.
+- [x] Recent chats starts collapsed and expands normally.
+- [x] Manage appears before Registry.
+- [x] Settings dialog frame remains stable while switching categories.
+- [x] Advanced configuration group headings have stronger hierarchy.
 
-- Static explanation: "Apply changes to this session, or save defaults for future launches."
-- Session success: "Session settings applied."
-- Persistent success: "Saved for future launches. Restart betterVRAMd to apply."
-- Failures include the affected operation and the actual error.
+### Follow-up corrections requested (2026-12-11)
 
-### Validation checklist
+- [x] Settings success/information feedback clears when the user changes Settings category. It remains visible while the user stays on the tab where the action occurred.
+- [x] Replace vague status fragments with useful explanations. The worker/queue editability note is restored, session Apply explains that the settings are active but not persistent, and removing an Advanced override explains that the base value takes effect after restart.
+- [x] Registry registration feedback is now shown in the persistent model-operation feedback panel after the data refresh and discovery rescan, rather than in the transient notice that disappears during refresh.
+- [x] Increase the per-model Manage > Advanced disclosure text to 14px, with stronger contrast and weight.
+- [x] Replace the projector path-only prompt with a custom Set projector dialog containing an editable path and a Browse button. Browse lists GGUF files and folders on the machine running betterVRAMd; selecting a file fills the path. Clear association and Cancel remain explicit actions.
+- [x] Projector browsing is scoped server-side to the registered model's directory and subfolders. Directory symlinks are not followed and file symlinks are not listed. The projector update path still validates that the target exists, is a GGUF file, differs from the model file, and can only be changed when lifecycle checks permit it. The user-facing copy accurately distinguishes file validation from later compatibility inspection.
+- [x] Update the stale rename test that still expected native `window.prompt()`; the implementation correctly uses the custom accessible prompt.
 
-- [ ] User-run Node syntax check for `vramd/web/app.js`.
-- [ ] User-run focused `tests/test_webui_chat_interactions.js` suite.
-- [ ] Browser: Settings remains visible while scrolling a long sidebar; scrollbar is subdued until hover/focus.
-- [ ] Browser: Recent chats starts collapsed and expands normally.
-- [ ] Browser: Manage appears before Registry.
-- [ ] Browser: switch through every Settings category and confirm the dialog frame does not resize.
-- [ ] Browser: Apply settings, save persistent defaults, save/reset an Advanced override, and confirm clear feedback remains visible long enough to read and does not disappear after refresh.
-- [ ] Browser: Advanced group headings are clearly more prominent.
+### User-reported validation checkpoint
 
-**Next checkpoint:** run the focused Node checks and report the results before treating this pass as accepted. Browser acceptance remains separate from automated validation.
+- [x] User confirmed the initial layout browser checks 1–6.
+- [x] User ran `node --check vramd/web/app.js` successfully.
+- [ ] User's first focused Node run reported 23 passed / 1 failed. The only failure was the stale rename assertion expecting `window.prompt()`; that assertion has since been updated to expect `window.betterVRAMdConfirmation.prompt()`.
+- [ ] Re-run focused Node tests after the test correction and all follow-up UI changes.
+- [ ] Run focused API and manager tests for the new model-scoped projector file browser.
+- [ ] Browser: verify Registry success feedback remains visible after refresh/rescan.
+- [ ] Browser: verify Settings feedback clears on category change but remains readable on the current category.
+- [ ] Browser: verify Manage > Advanced is now comfortably readable.
+- [ ] Browser: open Set projector, type a path or Browse to a GGUF file, navigate folders without escaping the registered model directory, save, clear, and cancel. Confirm invalid/non-GGUF/missing/same-model paths are rejected by the server.
+
+**Next checkpoint:** run the focused local commands below and report results before marking this follow-up accepted:
+
+```bash
+node --check vramd/web/app.js
+node --test tests/test_webui_chat_interactions.js
+.venv/bin/python -m pytest tests/test_api_server.py tests/test_manager_model_resolution.py -q
+```
+
+Browser acceptance for the new follow-up behavior remains separate from automated validation.
