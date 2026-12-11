@@ -71,8 +71,8 @@ def test_manager_projector_association_persists_across_manager_restart(tmp_path)
     assert updated.mmproj_path == projector_path.resolve()
     listed = first.list_models()[0]
     assert listed["mmproj_path"] == str(projector_path.resolve())
-    assert listed["mmproj_compatibility"] == "unverified"
-    assert listed["mmproj_compatibility_reasons"]
+    assert listed["mmproj_compatibility"] == "not_checked"
+    assert listed["mmproj_compatibility_reasons"] == []
 
     # A fresh manager restores the same registry file. No model is loaded and
     # no worker, cache mapping, GPU monitor, or inference request is started.
@@ -82,3 +82,48 @@ def test_manager_projector_association_persists_across_manager_restart(tmp_path)
         projector_path.resolve()
     )
     assert restored.list_models()[0]["state"] == "registered"
+
+
+def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path):
+    model_directory = tmp_path / "models"
+    model_directory.mkdir()
+    registered_model = model_directory / "registered-vision-q4.gguf"
+    registered_projector = model_directory / "mmproj-registered-vision-bf16.gguf"
+    discovered_model = model_directory / "discovered-vision-q4.gguf"
+    discovered_projector = model_directory / "mmproj-discovered-vision-bf16.gguf"
+    for path in (
+        registered_model, registered_projector,
+        discovered_model, discovered_projector,
+    ):
+        path.write_bytes(b"placeholder GGUF")
+
+    manager = make_manager(tmp_path)
+    manager.register_model(str(registered_model))
+    manager.lifecycle.inspect_model = lambda name: {
+        "mmproj_compatibility": "compatible",
+        "mmproj_compatibility_reasons": [],
+    }
+    manager.lifecycle.inspect_projector_paths = (
+        lambda model, projector: {
+            "mmproj_compatibility": "structurally_compatible_unverified",
+            "mmproj_compatibility_reasons": ["Runtime compatibility is not established."],
+        }
+    )
+
+    manager._prepare_startup_model_state()
+
+    listed = manager.list_models()
+    assert listed[0]["mmproj_compatibility"] == "compatible"
+    assert listed[0]["mmproj_compatibility_reasons"] == []
+
+    discovered = {
+        item["name"]: item for item in manager.discover_models()
+    }
+    assert discovered[registered_model.stem]["registered"] is True
+    assert discovered[registered_model.stem]["mmproj_compatibility"] == "compatible"
+    assert discovered[discovered_model.stem]["registered"] is False
+    assert discovered[discovered_model.stem]["mmproj_compatibility"] == (
+        "structurally_compatible_unverified"
+    )
+    # Discovery prepares candidates without silently registering them.
+    assert set(manager.model_registry.models) == {registered_model.stem}
