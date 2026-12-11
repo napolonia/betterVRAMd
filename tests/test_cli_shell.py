@@ -503,12 +503,12 @@ def test_run_shell_parser_accepts_executable_prefix_and_model_options():
     ]
 
 
-def test_run_shell_parser_collects_multiline_prompt_until_terminator(monkeypatch):
-    lines = iter(["First line  with spaces", "", '\t"quoted line"', "END"])
+def test_run_shell_parser_collects_brace_delimited_multiline_prompt(monkeypatch):
+    lines = iter(["    First line  with spaces", "", '\t"quoted line"', "  }  "])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(lines))
 
-    parsed = shell._parse_run_shell_line("run -n 300 <<END")
+    parsed = shell._parse_run_shell_line("run -n 300 {")
     assert parsed == [
         "run", "-n", "300",
-        'First line  with spaces\n\n\t"quoted line"',
+        '    First line  with spaces\n\n\t"quoted line"',
     ]
