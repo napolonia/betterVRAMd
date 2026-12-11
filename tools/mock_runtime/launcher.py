@@ -23,6 +23,7 @@ from .providers import (
 from .runtime import MockModelProfile, SimulatedWorkerFactory
 
 Scenario = Literal["normal", "constrained", "failure", "recovery"]
+SchedulerPolicy = Literal["drain_active", "fair"]
 
 
 @dataclass
@@ -90,6 +91,7 @@ def start_mock_runtime(
     *,
     model_count: int = 3,
     scenario: Scenario = "normal",
+    scheduler_policy: SchedulerPolicy = "drain_active",
     port: int = 0,
 ) -> MockRuntimeSession:
     """Start the real manager and WebUI API with isolated mock dependencies."""
@@ -97,6 +99,8 @@ def start_mock_runtime(
         raise ValueError("model_count must be between 1 and 8.")
     if scenario not in {"normal", "constrained", "failure", "recovery"}:
         raise ValueError("Unsupported mock scenario.")
+    if scheduler_policy not in {"drain_active", "fair"}:
+        raise ValueError("scheduler_policy must be drain_active or fair.")
     if isinstance(port, bool) or not 0 <= port <= 65535:
         raise ValueError("port must be between 0 and 65535.")
 
@@ -147,6 +151,7 @@ def start_mock_runtime(
         memory_reserve_mb=512,
         runtime_overhead_reserve_mb=256,
         max_retained_sleeping_workers=max(1, model_count - 1),
+        scheduler_model_selection_policy=scheduler_policy,
         api_host="127.0.0.1",
         api_port=8765,
         api_authentication=False,
@@ -199,6 +204,12 @@ def main(argv: list[str] | None = None) -> int:
         default="normal",
     )
     parser.add_argument(
+        "--scheduler-policy",
+        choices=("drain_active", "fair"),
+        default="drain_active",
+        help="Queue model-selection policy for this disposable session only.",
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=0,
@@ -213,10 +224,12 @@ def main(argv: list[str] | None = None) -> int:
                 Path(directory),
                 model_count=args.models,
                 scenario=args.scenario,
+                scheduler_policy=args.scheduler_policy,
                 port=args.port,
             )
             print("betterVRAMd mock runtime is ready.")
             print(f"Scenario: {args.scenario}")
+            print(f"Queue policy: {args.scheduler_policy}")
             print(f"Mock models: {len(session.profiles)}")
             print(f"WebUI: {session.url}")
             print("All registry, database, cache, model fixtures and logs are temporary.")
