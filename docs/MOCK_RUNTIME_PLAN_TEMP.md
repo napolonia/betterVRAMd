@@ -54,7 +54,7 @@ A mock worker therefore needs a harmless in-process process sentinel while loade
 
 ### First implementation slice
 
-**Status: generic production injection seam validated by the user; in-process mock worker/backend primitives added, with focused user-run tests pending.** No manual launcher or API/WebUI mode has been added yet.
+**Status: generic injection seam and in-process mock primitives validated by the user; real-manager multi-model integration also passes.** No manual launcher or API/WebUI mode has been added yet.
 
 Implemented changes:
 1. Added `ManagerDependencies` in `vramd/core/dependencies.py`, an optional generic bundle for worker factory, metadata inspector, llama.cpp estimator, and system/GPU monitor implementations.
@@ -68,12 +68,16 @@ Implemented after the seam validation:
 - Added `tests/test_mock_runtime.py` for worker lifecycle, streamed content/reasoning and independent per-model worker creation.
 - The simulated worker uses an in-process sentinel with `pid=None`; it never creates an OS process, reads model weights, or touches CUDA/NVML.
 
-Still required in this foundation slice:
-- Add deterministic metadata and telemetry providers suitable for the real manager's admission path.
-- Added `tests/test_mock_runtime_manager.py`, which constructs the real `VRAMdManager` with fully isolated temporary paths, tiny placeholder GGUF fixtures, deterministic synthetic GGUF metadata and telemetry, and two independent mock profiles.
-- The manager-level test covers registration, measured-budget calculation, real layer selection/admission, load, active-model switching, retained SLEEP/WAKE, real scheduler execution against the simulated backend, per-model unload and final cleanup.
-- Keep the real scheduler and resource-budget calculator; the llama.cpp measurement boundary is replaced with an explicit unavailable result so no binary is invoked.
-- Do not add a CLI command, API/WebUI launcher, scenarios or broad deferred-test migration until this foundation passes.
+Manager-level integration implemented and user-validated:
+- `tests/test_mock_runtime_manager.py` constructs the real `VRAMDManager` with fully isolated temporary paths, tiny placeholder GGUF fixtures, deterministic synthetic GGUF metadata and telemetry, and two independent mock profiles.
+- The test covers registration, resource-budget calculation, real layer selection/admission, load, active-model switching, retained SLEEP/WAKE, real scheduler execution against the simulated backend, per-model unload and final cleanup.
+- The real scheduler and resource-budget calculator remain active; the llama.cpp measurement boundary returns an explicit unavailable result, so no binary is invoked.
+- User-run focused validation passed: **40 passed** across the mock runtime, manager dependency, worker pool and multi-model lifecycle suites.
+
+Next foundation work:
+- Promote synthetic metadata and system/GPU telemetry providers from test-local helpers into reusable mock-runtime fixtures.
+- Add deterministic simulated resource profiles so different models can exercise constrained admission without real GPU/RAM telemetry.
+- Do not add a CLI command, API/WebUI launcher, scenarios or broad deferred-test migration until this reusable foundation is covered.
 
 The dependency bundle remains an optional generic construction dependency, not a mock-runtime switch. No mock config keys, production routes, normal-UI controls or persistent mock model records are introduced.
 
