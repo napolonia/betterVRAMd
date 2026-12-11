@@ -498,3 +498,8 @@ test("monitoring refresh is not blocked by request-history pagination", () => {
   assert.ok(app.includes("if (applicationShutdown || shutdownInProgress || refreshInProgress) return;"));
   assert.ok(app.includes("if (requests !== null && !requestPageLoading)"));
 });
+
+test("API connection indicator uses the lightweight health endpoint at startup", () => {
+  assert.match(app, /async function checkApiConnection\(\) \{[\s\S]*?await api\("\/health"\)[\s\S]*?setConnection\(true, "API connected"\)/);
+  assert.match(app, /void checkApiConnection\(\);\s*refresh\(\);/);
+});
