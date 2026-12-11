@@ -29,8 +29,8 @@ def register_commands(subparsers) -> None:
             "Examples:\n"
             '  vramd run "Explain CUDA virtual memory management"\n'
             '  vramd run -m my-model --image diagram.png "Explain this image"\n'
-            "The prompt is positional and required. In the executable CLI, quote it when it contains spaces. "
-            "In the interactive vramd> shell, unquoted prompt words are joined automatically."
+            "The prompt is positional and required. Ordinary words are joined into one prompt, "
+            "so quotes are optional; quote text when you need to preserve special shell characters."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -139,7 +139,8 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
                     prompt=prompt,
                     max_tokens=args.predict,
                     force=args.force,
-                    on_event=stream.on_event,
+                    on_event=on_event,
+                    on_progress=progress.update,
                 )
         except KeyboardInterrupt:
             progress.finish()
