@@ -38,7 +38,7 @@ def _humanize_label(value: str) -> str:
         "Gpu": "GPU", "Cpu": "CPU", "Kv": "KV", "Json": "JSON",
         "Id": "ID", "Gguf": "GGUF",
     }
-    pattern = r"\\b(" + "|".join(replacements) + r")\\b"
+    pattern = r"\b(" + "|".join(replacements) + r")\b"
     return re.sub(pattern, lambda match: replacements[match.group(0)], label)
 
 def _display_value(value: Any) -> str:
