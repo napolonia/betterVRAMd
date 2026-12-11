@@ -1,3 +1,20 @@
+## 2026-12-11 — Validate SLEEP-before-unload on both UI paths
+
+- The user enabled `[worker].sleep_before_unload` and tested both Models → Manage → Unload and the top-bar Unload action against real GPU-resident workers.
+- API logs confirmed the required order for both workers: SLEEP 2.0 succeeded, the worker state changed to sleeping, and only then was the worker process group stopped.
+- Both unload actions completed successfully. The user explicitly confirmed that the PC did not crash or freeze during either operation.
+- **Live hardware/browser acceptance: PASS for both unload entry points.** This closes the previously pending user-visible hardware check for the safeguard.
+- The focused automated regression tests for ordering, skip conditions, failure preservation, shutdown ordering and config propagation have been added but have not yet been run. This documentation does not claim those tests passed.
+- The safeguard remains opt-in with default `false`; no default lifecycle behavior or admission policy was changed.
+
+## 2026-12-11 — Reconcile CUDA pool diagnostic runtime attempt
+
+- The matching llama.cpp CUDA `llama-server` target was built successfully with the diagnostic instrumentation.
+- A runtime attempt with `GGML_CUDA_POOL_STATS=1` included real text inference, but no pool-stats lines appeared.
+- Confirmed that the worker inherited the environment variable, the mapped library contains the instrumentation string, and the worker's mapped library inode matches the built library on disk. The absence of logs therefore remains unexplained; it is not evidence by itself that the pool allocator was unused.
+- Next step is source-level tracing of actual allocation call paths and compile-time flags, including whether compute allocations bypass `ggml_cuda_pool_leg` through direct CUDA allocation, graph capture, VMM, or another path. Do not request another GPU inference run until this trace identifies a specific diagnostic need.
+- The 512 MiB reserve, local configuration, and admission logic remain unchanged. P4 measured admission remains blocked.
+
 ## 2026-12-11 — Add optional SLEEP before worker unload
 
 - Added persistent `[worker].sleep_before_unload` configuration, default `false`, exposed through the existing Advanced settings schema/editor and runtime-editable only while workers/cache are unloaded and the queue is idle.
