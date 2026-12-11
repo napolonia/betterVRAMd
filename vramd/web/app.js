@@ -2771,7 +2771,6 @@
     };
     projectorBrowserStartingPath = parentDirectory(modelPath)
       || latestConfig?.model_directory || "";
-    byId("projector-file-browser-navigation").hidden = true;
     byId("projector-file-browser-status").hidden = false;
     byId("projector-file-browser-list").hidden = false;
     const promise = new Promise((resolve) => { projectorBrowserResolve = resolve; });
