@@ -69,3 +69,17 @@ def test_failure_scenario_profiles_have_deterministic_inference_failure(tmp_path
         assert session.profiles[0].fail_inference_attempts == 1
     finally:
         session.stop()
+
+
+
+def test_manual_profiles_use_visible_paced_generation():
+    session = start_mock_runtime(
+        __import__("pathlib").Path("/tmp/mock-runtime-paced-test"),
+        model_count=2,
+    )
+    try:
+        assert all(profile.chunk_delay_seconds == 0.15 for profile in session.profiles)
+        assert all(len(profile.response) >= 250 for profile in session.profiles)
+        assert all(len(profile.reasoning) >= 80 for profile in session.profiles)
+    finally:
+        session.stop()
