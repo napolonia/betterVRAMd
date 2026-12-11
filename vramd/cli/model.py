@@ -40,7 +40,13 @@ def register_commands(subparsers) -> None:
 
     listing = commands.add_parser(
         "list",
-        help="List registered models.",
+        help="List registered models, or show one matching model.",
+    )
+    listing.add_argument(
+        "name",
+        nargs="?",
+        metavar="MODEL",
+        help="Optional registered model name or unique prefix to filter the list.",
     )
     add_output_options(listing, json_output=True)
     listing.set_defaults(handler=handle_list)
@@ -180,6 +186,9 @@ def handle_register(args, manager=None) -> int:
 def handle_list(args, manager=None) -> int:
     def operation(app):
         models = app.list_models()
+        selected_name = _select_model_match(getattr(args, "name", None), app, args)
+        if selected_name:
+            models = [item for item in models if item.get("name") == selected_name]
         if getattr(args, "json", False):
             emit(models, title="betterVRAMd models", json_output=True)
             return 0
@@ -207,7 +216,7 @@ def handle_list(args, manager=None) -> int:
 
 def handle_info(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.get_model_info(args.name), args),
+        lambda app: _print_result(app.get_model_info(_select_model_match(args.name, app, args)), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -215,7 +224,7 @@ def handle_info(args, manager=None) -> int:
 
 def handle_inspect(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.inspect_model(args.name), args),
+        lambda app: _print_result(app.inspect_model(_select_model_match(args.name, app, args)), args),
         manager,
         debug=getattr(args, "debug", None),
     )
@@ -325,7 +334,7 @@ def handle_default(args, manager=None) -> int:
             current = app.get_default_model()
             emit({"default_model": current}, title="Default model", json_output=getattr(args, "json", False))
         else:
-            selected = app.set_default_model(args.name)
+            selected = app.set_default_model(_select_model_match(args.name, app, args))
             emit({"default_model": selected}, title="Default model", json_output=getattr(args, "json", False))
         return 0
 
@@ -345,7 +354,8 @@ def handle_unload(args, manager=None) -> int:
             app.unload_all_models()
             unloaded = None
         else:
-            unloaded = app.unload_model(args.name)
+            selected_name = _select_model_match(args.name, app, args)
+            unloaded = app.unload_model(selected_name)
         if unload_all:
             emit(
                 {"scope": "all", "resources_released": True},
@@ -354,7 +364,7 @@ def handle_unload(args, manager=None) -> int:
             )
         elif unloaded is None:
             if args.name:
-                emit({"model": args.name, "resources_released": False}, title="Model unload", json_output=getattr(args, "json", False))
+                emit({"model": selected_name, "resources_released": False}, title="Model unload", json_output=getattr(args, "json", False))
             else:
                 emit({"active_model": None, "resources_released": False}, title="Model unload", json_output=getattr(args, "json", False))
         else:
@@ -370,7 +380,7 @@ def handle_unload(args, manager=None) -> int:
 
 def handle_unregister(args, manager=None) -> int:
     return run_with_manager(
-        lambda app: _print_result(app.unregister_model(args.name), args),
+        lambda app: _print_result(app.unregister_model(_select_model_match(args.name, app, args)), args),
         manager,
         debug=getattr(args, "debug", None),
     )
