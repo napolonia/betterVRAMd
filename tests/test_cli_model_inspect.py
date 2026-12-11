@@ -43,7 +43,7 @@ def test_model_inspect_human_output_is_a_compact_summary(monkeypatch, capsys):
     assert "Architecture" in output
     assert "qwen3" in output
     assert "4.0" in output
-    assert "Projector compatibility" in output
+    assert "Projector Compatibility" in output
     assert "very" not in output
     assert "huge tensor listing" not in output
 
