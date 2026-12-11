@@ -84,6 +84,10 @@ class VRAMdConfig(BaseModel):
     shutdown_timeout_seconds: int = Field(default=10, ge=1)
     force_termination: bool = True
     restart_on_crash: bool = False
+    sleep_before_unload: bool = Field(
+        default=False,
+        description="Release GPU model weights with SLEEP before stopping an awake worker.",
+    )
 
     # Scheduler
     scheduler_enabled: bool = True
@@ -228,6 +232,7 @@ TOML_MAPPING = {
         "shutdown_timeout_seconds": "shutdown_timeout_seconds",
         "force_termination": "force_termination",
         "restart_on_crash": "restart_on_crash",
+        "sleep_before_unload": "sleep_before_unload",
     },
     "scheduler": {
         "enabled": "scheduler_enabled",
@@ -278,6 +283,7 @@ CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
     "max_retained_sleeping_workers",
     "worker_startup_timeout_seconds",
     "worker_request_timeout_seconds",
+    "sleep_before_unload",
 })
 
 _CONFIG_INTERNAL_FIELDS = frozenset({"app_name", "version", "project_root"})
