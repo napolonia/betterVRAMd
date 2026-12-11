@@ -59,10 +59,10 @@ def register_commands(subparsers) -> None:
         "set",
         help="Change a session setting or persist an override with --persist.",
         epilog=(
-            "Examples:\\n"
-            "  vramd config set context_size 4096\\n"
-            "  vramd config set api.enabled false --persist\\n"
-            "  vramd config set api.enabled = false --persist\\n"
+            "Examples:\n"
+            "  vramd config set context_size 4096\n"
+            "  vramd config set api.enabled false --persist\n"
+            "  vramd config set api.enabled = false --persist\n"
             "Use section.key names from the TOML configuration. Settings that require "
             "a restart must be saved with --persist."
         ),
