@@ -831,3 +831,40 @@ node --test tests/test_webui_chat_interactions.js
 ```
 
 Browser acceptance for the new follow-up behavior remains separate from automated validation.
+
+### Compact dialogs and Registry Advanced disclosure (2026-12-11)
+
+**Status: UI correction implemented; focused automated validation and browser acceptance pending.**
+
+User feedback after the Settings/Registry follow-up validation:
+
+- The user confirmed the model-scoped projector Browse flow works correctly.
+- Registry registration feedback was confirmed correct in-browser.
+- Settings feedback behavior was confirmed correct: the green feedback bar remains visible on its current category and clears when switching to another category.
+- The user reported that the reusable action popups (delete and similar confirmations) and the Set projector dialog had become unnecessarily large.
+- The user also noted that Models → Registry → Advanced (manual registration by full file path) was less visible than Models → Manage → Advanced.
+
+User-run validation immediately before these visual corrections:
+
+- node --test tests/test_webui_chat_interactions.js: **28/28 passed**.
+- .venv/bin/python -m pytest tests/test_api_server.py tests/test_manager_model_resolution.py -q: **174 passed in 86.17s**.
+- Projector Browse, Registry feedback, and Settings feedback/category-switching were visually accepted by the user.
+
+**Corrections committed:**
+
+- Reusable confirmation dialogs now use a compact, content-sized layout (380px maximum width, automatic height, tighter padding/spacing and smaller heading/body text). Mobile action buttons remain compact and side-by-side rather than being forced into a full-width vertical stack.
+- The Set projector dialog now uses a 480px maximum width, automatic height and a bounded 78dvh/640px maximum height. The file list remains within the dialog's scrollable content area; the separate model-directory browser is unchanged.
+- Registry's Advanced: register by full file path disclosure now matches the Manage per-model Advanced summary treatment: 14px text, stronger contrast and 750 weight, plus hover and keyboard-focus visibility.
+- Added focused Node regression assertions for compact confirmation/projector dialog sizing and Registry Advanced disclosure styling.
+
+**Next validation:**
+
+- [ ] node --check vramd/web/app.js
+- [ ] node --test tests/test_webui_chat_interactions.js (now includes two additional visual-regression tests)
+- [ ] Browser: verify delete/other confirmation popups are compact and content-sized.
+- [ ] Browser: verify Set projector opens as a compact dialog, Browse still works, and a long file listing scrolls inside the dialog.
+- [ ] Browser: verify Registry → Advanced has the same readable hierarchy as Manage → Advanced.
+- [ ] Confirm no regression to the accepted Settings feedback or Registry registration feedback behavior.
+
+No backend behavior or projector path-validation/security rules were changed.
+
