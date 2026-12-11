@@ -97,3 +97,35 @@ def test_queue_cancel_rejects_non_positive_request_identifiers():
     for request_id in ("0", "-1"):
         with pytest.raises(SystemExit):
             create_parser().parse_args(["queue", "cancel", request_id])
+
+
+def test_queue_list_renders_vertical_request_panels(monkeypatch, capsys):
+    from types import SimpleNamespace
+    import vramd.cli.queue as cli_queue
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def list_requests(self):
+            return [{
+                "request_id": 17,
+                "model_name": "a-very-long-registered-model-name-that-should-remain-readable",
+                "status": "running",
+                "phase": "generating",
+                "priority": 2,
+                "created_at": 1765108800.0,
+            }]
+
+    monkeypatch.setattr(
+        cli_queue,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    args = create_parser().parse_args(["queue", "list"])
+
+    assert cli_queue.handle_list(args, Manager()) == 0
+    output = capsys.readouterr().out
+    assert "Queue request 17" in output
+    assert "a-very-long-registered-model-name-that-should-remain-readable" in output
+    assert "Model" in output
+    assert "Status" in output
