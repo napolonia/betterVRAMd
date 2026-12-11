@@ -266,6 +266,7 @@
   let directoryBrowserLoading = false;
   let projectorBrowserReturnFocus = null;
   let projectorBrowserSelectedPath = null;
+  let projectorBrowserModelName = null;
   let projectorBrowserResolve = null;
   let projectorBrowserLoading = false;
   let requestRows = [];
@@ -1633,6 +1634,10 @@
       addText(nameCell, "span", name);
       addText(nameCell, "small", model.path || model.filename || "", "muted");
       addText(nameCell, "small", "Projector: " + (model.mmproj_path || "None associated"), "muted");
+      addProjectorCompatibility(
+        nameCell, model.mmproj_compatibility || "none",
+        model.mmproj_compatibility_reasons || [], true
+      );
       if (model.cached) {
         const cacheSize = model.cache_size_bytes == null
           ? "size unavailable" : mb(model.cache_size_bytes) + " mapped";
@@ -2609,6 +2614,42 @@
 
 
 
+  function projectorCompatibilityLabel(status) {
+    return ({
+      none: "No projector",
+      structurally_compatible_unverified: "Compatible (unverified)",
+      definite_mismatch: "Incompatible",
+      unverified: "Unverified",
+    })[status] || "Unverified";
+  }
+
+  function addProjectorCompatibility(parent, status, reasons = [], compact = false) {
+    const normalized = status || "unverified";
+    const colors = {
+      none: "#929aa5",
+      structurally_compatible_unverified: "#42b883",
+      definite_mismatch: "#e05a5a",
+      unverified: "#d5a441",
+    };
+    const badge = addText(
+      parent, "span", projectorCompatibilityLabel(normalized),
+      "projector-compatibility-status" + (compact ? " compact" : "")
+    );
+    badge.style.color = colors[normalized] || colors.unverified;
+    badge.style.borderColor = colors[normalized] || colors.unverified;
+    badge.title = Array.isArray(reasons) && reasons.length
+      ? reasons.join(" ") : projectorCompatibilityLabel(normalized);
+    return badge;
+  }
+
+  async function previewProjectorCompatibility(modelName, path) {
+    const result = await api(
+      "/v1/models/" + encodeURIComponent(modelName) + "/projector-preview?path="
+        + encodeURIComponent(path)
+    );
+    return result.data || {};
+  }
+
   function renderDiscoveredModels(models) {
     const container = byId("discovered-models");
     container.replaceChildren();
@@ -2623,6 +2664,10 @@
       addText(details, "small", model.path);
       addText(details, "small", mb(model.size_bytes / (1024 ** 2)) + (model.mmproj_path
         ? " · Projector found: " + model.mmproj_path : " · No matching projector found"));
+      addProjectorCompatibility(
+        details, model.mmproj_compatibility || "none",
+        model.mmproj_compatibility_reasons || [], true
+      );
       if (model.projector_error) addText(details, "small", model.projector_error + " Use advanced registration to choose a projector.", "request-error");
       const status = addText(row, "span", model.registered ? "Already registered" : model.projector_error ? "Projector choice needed" : "Ready to register", "pill");
       const button = document.createElement("button");
@@ -2710,6 +2755,7 @@
     if (projectorBrowserLoading) return;
     projectorBrowserLoading = true;
     const status = byId("projector-file-browser-status");
+    const preview = byId("projector-file-browser-preview");
     const list = byId("projector-file-browser-list");
     const use = byId("projector-file-browser-use");
     status.textContent = "Loading projector files…";
@@ -2734,8 +2780,26 @@
       }
       use.disabled = !projectorBrowserSelectedPath;
       status.textContent = files.length
-        ? "Select a projector file."
+        ? "Select a projector file. Compatibility is checked from metadata only."
         : "No matching projector found.";
+      preview.replaceChildren();
+      if (projectorBrowserSelectedPath) {
+        try {
+          const compatibility = await previewProjectorCompatibility(
+            modelName, projectorBrowserSelectedPath
+          );
+          addProjectorCompatibility(
+            preview, compatibility.mmproj_compatibility,
+            compatibility.mmproj_compatibility_reasons
+          );
+          for (const reason of compatibility.mmproj_compatibility_reasons || []) {
+            addText(preview, "small", reason, "muted");
+          }
+        } catch (error) {
+          addProjectorCompatibility(preview, "unverified", [formatError(error)]);
+          addText(preview, "small", formatError(error), "request-error");
+        }
+      }
     } catch (error) {
       status.textContent = formatError(error);
       addText(list, "p", "Could not load projector candidates from the model directory.", "muted compact directory-browser-empty");
@@ -2747,7 +2811,9 @@
   function openProjectorFileBrowser(modelName, currentProjectorPath, returnFocus) {
     if (projectorBrowserResolve) return Promise.resolve(null);
     projectorBrowserReturnFocus = returnFocus || document.activeElement;
+    projectorBrowserModelName = modelName;
     projectorBrowserSelectedPath = currentProjectorPath || null;
+    byId("projector-file-browser-preview").replaceChildren();
     const modal = byId("projector-file-browser");
     modal.hidden = false;
     byId("projector-file-browser-status").hidden = false;
@@ -5485,7 +5551,7 @@
     if (!projectorBrowserSelectedPath) return;
     finishProjectorFileBrowser({path: projectorBrowserSelectedPath});
   });
-  byId("projector-file-browser-list").addEventListener("click", (event) => {
+  byId("projector-file-browser-list").addEventListener("click", async (event) => {
     const file = event.target.closest("button[data-projector-file]");
     if (!file || projectorBrowserLoading) return;
     projectorBrowserSelectedPath = file.dataset.projectorFile;
@@ -5493,6 +5559,27 @@
     byId("projector-file-browser-list").querySelectorAll("[data-projector-file]").forEach((item) => {
       item.classList.toggle("is-selected", item === file);
     });
+    const preview = byId("projector-file-browser-preview");
+    preview.replaceChildren();
+    addText(preview, "small", "Checking projector metadata…", "muted");
+    try {
+      const compatibility = await previewProjectorCompatibility(
+        projectorBrowserModelName, projectorBrowserSelectedPath
+      );
+      if (projectorBrowserSelectedPath !== file.dataset.projectorFile) return;
+      preview.replaceChildren();
+      addProjectorCompatibility(
+        preview, compatibility.mmproj_compatibility,
+        compatibility.mmproj_compatibility_reasons
+      );
+      for (const reason of compatibility.mmproj_compatibility_reasons || []) {
+        addText(preview, "small", reason, "muted");
+      }
+    } catch (error) {
+      preview.replaceChildren();
+      addProjectorCompatibility(preview, "unverified", [formatError(error)]);
+      addText(preview, "small", formatError(error), "request-error");
+    }
   });
   byId("projector-file-browser").addEventListener("click", (event) => {
     if (event.target === byId("projector-file-browser")) finishProjectorFileBrowser(null);
