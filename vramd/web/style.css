@@ -926,6 +926,11 @@ footer { max-width: 1160px; margin: 0 auto; }
   font-size: 11px;
   line-height: 1.45;
 }
+.settings-save-feedback[data-state="info"] {
+  border-bottom-color: rgba(130,155,185,.24);
+  color: #c2d0df;
+  background: rgba(22,31,43,.97);
+}
 .settings-save-feedback[data-state="error"] {
   border-bottom-color: rgba(255,130,130,.28);
   color: #ffb4b4;
