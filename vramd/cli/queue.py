@@ -150,7 +150,11 @@ def handle_cancel(args: argparse.Namespace, manager=None) -> int:
                 )
             print("  0. Cancel")
             while True:
-                choice = input(f"Select request [1-{len(requests)}, 0 to cancel]: ").strip()
+                try:
+                    choice = input(f"Select request [1-{len(requests)}, 0 to cancel]: ").strip()
+                except EOFError:
+                    print("Queue cancellation selection cancelled.")
+                    return 0
                 if choice == "0":
                     print("Queue cancellation selection cancelled.")
                     return 0
