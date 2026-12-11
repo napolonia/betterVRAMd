@@ -928,3 +928,11 @@ Browser feedback confirmed the picker was still too broad: it listed every GGUF 
 - [ ] Existing explicit/custom projector association remains visible and can be changed or cleared.
 
 The previously reported 31/31 Node pass is from before this filtering change. The earlier API test failure was a stale static-test slice boundary, now corrected; the suite must be rerun to confirm.
+
+
+## Projector picker follow-up correction (2026-12-11)
+
+- Corrected the Set/Change projector action so it is blocked by the selected model's own residency, not by another model being active or globally tracked.
+- Reduced the picker to a short status line and the file list; removed repeated explanatory/manual text.
+- Added the same plug icon to the chat composer Tools control as the sidebar Tools / Plugins navigation item.
+- Added focused static UI regression checks. Local browser and test validation remain pending.
