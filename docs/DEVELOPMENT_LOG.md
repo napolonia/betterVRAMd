@@ -1,3 +1,14 @@
+## 2026-12-11 — Complete Monitoring operational acceptance
+
+- The user accepted the Monitoring runtime summary and per-worker diagnostics across startup, awake, sleeping, multiple retained workers, and fully unloaded states. Active model, default model, retained/awake/sleeping counts and per-worker states were consistent.
+- The user accepted live RAM/VRAM telemetry transitions after startup, load, SLEEP (VRAM to RAM), WAKE (RAM to VRAM), and unload, as well as manual refresh and per-card update timestamps.
+- The local API stop/restart behavior was accepted: while stopped, last-known readings remain visible and refresh does not report success; after restart, reloading the browser restores the connection. The user clarified that the local app's browser tab is not expected to remain in use after intentional shutdown, so elaborate background reconnection is not required.
+- The startup API indicator now probes the lightweight `/health` endpoint independently of the full monitoring refresh. The user confirmed that it turns green promptly.
+- Fixed static dispatch for `/assets/model-selection.js`. The user confirmed both Chrome console errors (404 and resulting JavaScript MIME refusal) are gone. Regression coverage was added for the health-first connection check and asset response.
+- Focused validation evidence already reported by the user remains: dashboard feedback **60/60** and Monitoring/chat interaction suite **37/37**. New regression assertions were added for the latest health and static-dispatch fixes; those additions have not been separately run by the assistant.
+- Priority 2 is now **COMPLETE**. The host freeze during model unload remains an explicitly accepted Windows/driver environment limitation, not an application defect.
+- Relevant implementation commits: `4f761d6`, `2390ea2`, `aca117a`. Documentation closeout commits: `8d6c79f`, `f94a04c`.
+
 ## 2026-12-11 — Complete and retire detachable Mock Runtime plan
 
 - Reconciled the disposable multi-model Mock Runtime into the canonical roadmap and development status. The harness is isolated under `tools/mock_runtime/`; the real manager, lifecycle, scheduler, resource-budget calculation, API and WebUI are exercised with deterministic in-process workers and synthetic metadata/telemetry.
