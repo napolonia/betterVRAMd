@@ -730,7 +730,7 @@
     <div id="projector-file-browser" class="settings-modal projector-file-browser" hidden>
       <section class="settings-modal-dialog projector-file-browser-dialog" role="dialog" aria-modal="true" aria-labelledby="projector-file-browser-title" tabindex="-1">
         <header class="settings-modal-header">
-          <div><h2 id="projector-file-browser-title">Choose projector file</h2><p class="muted compact">Select a GGUF file on the machine running betterVRAMd.</p></div>
+          <div><h2 id="projector-file-browser-title">Set projector</h2><p class="muted compact">Select a GGUF file on the machine running betterVRAMd.</p></div>
           <button id="projector-file-browser-close" class="button quiet compact-button" type="button" aria-label="Close projector file browser">Close</button>
         </header>
         <div class="settings-modal-content projector-file-browser-content">
@@ -738,7 +738,7 @@
             <label for="projector-file-path">Projector GGUF path<input id="projector-file-path" type="text" autocomplete="off" placeholder="/path/to/mmproj.gguf"></label>
             <button id="projector-file-browse" class="button secondary" type="button">Browse…</button>
           </div>
-          <p class="muted compact">Browsing is limited to this model’s folder and subfolders. The server validates the selected file as an existing, separate GGUF projector before saving.</p>
+          <p class="muted compact">Browsing is limited to this model’s folder and subfolders. The server checks that the path points to an existing, separate GGUF file. Inspect the model afterward to check projector compatibility.</p>
           <div id="projector-file-browser-navigation" class="directory-browser-location" hidden>
             <button id="projector-file-browser-up" class="button secondary small" type="button">↑ Up</button>
             <code id="projector-file-browser-current">Loading directory…</code>
