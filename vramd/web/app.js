@@ -265,6 +265,7 @@
   let directoryBrowserLoading = false;
   let projectorBrowserReturnFocus = null;
   let projectorBrowserCurrentPath = "";
+  let projectorBrowserStartingPath = "";
   let projectorBrowserSelectedPath = null;
   let projectorBrowserResolve = null;
   let projectorBrowserLoading = false;
@@ -2779,11 +2780,16 @@
       const separator = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\\\"));
       return separator > 0 ? value.slice(0, separator) : (separator === 0 ? "/" : "");
     };
-    const startingPath = parentDirectory(modelPath)
+    projectorBrowserStartingPath = parentDirectory(modelPath)
       || latestConfig?.model_directory || "";
+    byId("projector-file-path").value = currentProjectorPath || "";
+    byId("projector-file-browser-navigation").hidden = true;
+    byId("projector-file-browser-status").hidden = true;
+    byId("projector-file-browser-list").hidden = true;
+    byId("projector-file-browse").textContent = "Browse…";
+    byId("projector-file-browser-use").disabled = !currentProjectorPath;
     const promise = new Promise((resolve) => { projectorBrowserResolve = resolve; });
-    void loadProjectorFileBrowser(modelName, startingPath);
-    byId("projector-file-browser-close").focus();
+    byId("projector-file-path").focus();
     return promise;
   }
 
@@ -5471,10 +5477,28 @@
   });
 
   byId("projector-file-browser-close").addEventListener("click", () => finishProjectorFileBrowser(null));
+  byId("projector-file-browse").addEventListener("click", () => {
+    const list = byId("projector-file-browser-list");
+    const opening = list.hidden;
+    list.hidden = !opening;
+    byId("projector-file-browser-navigation").hidden = !opening;
+    byId("projector-file-browser-status").hidden = !opening;
+    byId("projector-file-browse").textContent = opening ? "Hide browser" : "Browse…";
+    if (opening) void loadProjectorFileBrowser(projectorBrowserModelName, projectorBrowserStartingPath);
+  });
+  byId("projector-file-path").addEventListener("input", () => {
+    byId("projector-file-browser-use").disabled = !byId("projector-file-path").value.trim();
+  });
   byId("projector-file-browser-cancel").addEventListener("click", () => finishProjectorFileBrowser(null));
   byId("projector-file-browser-clear").addEventListener("click", () => finishProjectorFileBrowser({path:null}));
   byId("projector-file-browser-use").addEventListener("click", () => {
-    if (projectorBrowserSelectedPath) finishProjectorFileBrowser({path:projectorBrowserSelectedPath});
+    const path = byId("projector-file-path").value.trim();
+    if (!path) {
+      byId("projector-file-browser-status").hidden = false;
+      byId("projector-file-browser-status").textContent = "Choose a GGUF file or enter its full path.";
+      return;
+    }
+    finishProjectorFileBrowser({path});
   });
   byId("projector-file-browser-up").addEventListener("click", () => {
     const parent = byId("projector-file-browser-up").dataset.parentPath;
@@ -5489,10 +5513,11 @@
     const file = event.target.closest("button[data-projector-file]");
     if (!file || projectorBrowserLoading) return;
     projectorBrowserSelectedPath = file.dataset.projectorFile;
+    byId("projector-file-path").value = projectorBrowserSelectedPath;
+    byId("projector-file-browser-use").disabled = false;
     byId("projector-file-browser-list").querySelectorAll("[data-projector-file]").forEach((item) => {
       item.classList.toggle("is-selected", item === file);
     });
-    byId("projector-file-browser-use").disabled = false;
   });
   byId("projector-file-browser").addEventListener("click", (event) => {
     if (event.target === byId("projector-file-browser")) finishProjectorFileBrowser(null);
