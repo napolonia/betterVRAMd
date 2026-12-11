@@ -253,6 +253,8 @@ def _normalize_shell_tokens(tokens: list[str]) -> list[str]:
     normalized = list(tokens)
     if normalized and normalized[0] == "vramd":
         normalized.pop(0)
+    if len(normalized) >= 5 and normalized[:2] == ["config", "set"] and normalized[3] == "=":
+        del normalized[3]
     # At the prompt, -h COMMAND is a convenient spelling for COMMAND --help;
     # argparse would otherwise consume -h as root help before parsing COMMAND.
     if len(normalized) == 2 and normalized[0] in {"-h", "--help"}:
