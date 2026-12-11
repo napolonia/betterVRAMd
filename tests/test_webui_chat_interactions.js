@@ -400,7 +400,7 @@ test("Projector picker selects only GGUF files beside the model and supports cle
   assert.doesNotMatch(app, /projectorBrowserStartingPath/);
   assert.doesNotMatch(app, /projector-files" \+ suffix/);
   assert.match(manager, /_projector_candidates\(model_file\)/);
-  assert.match(manager, /Only projector files whose names match this registered model/);
+  assert.match(manager, /Return projector files named for this model, ignoring its GGUF quant suffix/);
   assert.doesNotMatch(app, /data-projector-directory/);
   assert.doesNotMatch(app, /projector-file-browser-up/);
   assert.match(app, /projector-file-browser.*addEventListener\("keydown"/s);
