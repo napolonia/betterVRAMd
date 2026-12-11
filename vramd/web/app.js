@@ -268,6 +268,7 @@
   let projectorBrowserSelectedPath = null;
   let projectorBrowserResolve = null;
   let projectorBrowserLoading = false;
+  let projectorBrowserModelName = "";
   let requestRows = [];
   let requestOffset = 0;
   let requestTotal = 0;
@@ -2708,7 +2709,7 @@
     resolve?.(selection);
   }
 
-  async function loadProjectorFileBrowser(directory = "") {
+  async function loadProjectorFileBrowser(modelName, directory = "") {
     if (projectorBrowserLoading) return;
     projectorBrowserLoading = true;
     const status = byId("projector-file-browser-status");
@@ -2721,7 +2722,7 @@
     use.disabled = true;
     try {
       const suffix = directory ? "?directory=" + encodeURIComponent(directory) : "";
-      const result = await api("/v1/models/projector-files" + suffix);
+      const result = await api("/v1/models/" + encodeURIComponent(modelName) + "/projector-files" + suffix);
       const data = result.data || {};
       projectorBrowserCurrentPath = String(data.current || "");
       byId("projector-file-browser-current").textContent = projectorBrowserCurrentPath;
@@ -2766,10 +2767,11 @@
     }
   }
 
-  function openProjectorFileBrowser(modelPath, currentProjectorPath, returnFocus) {
+  function openProjectorFileBrowser(modelName, modelPath, currentProjectorPath, returnFocus) {
     if (projectorBrowserResolve) return Promise.resolve(null);
     projectorBrowserReturnFocus = returnFocus || document.activeElement;
     projectorBrowserSelectedPath = currentProjectorPath || null;
+    projectorBrowserModelName = modelName;
     const modal = byId("projector-file-browser");
     modal.hidden = false;
     const parentDirectory = (path) => {
@@ -2781,7 +2783,7 @@
       || parentDirectory(modelPath)
       || latestConfig?.model_directory || "";
     const promise = new Promise((resolve) => { projectorBrowserResolve = resolve; });
-    void loadProjectorFileBrowser(startingPath);
+    void loadProjectorFileBrowser(modelName, startingPath);
     byId("projector-file-browser-close").focus();
     return promise;
   }
@@ -5477,7 +5479,7 @@
   });
   byId("projector-file-browser-up").addEventListener("click", () => {
     const parent = byId("projector-file-browser-up").dataset.parentPath;
-    if (parent && parent !== projectorBrowserCurrentPath) void loadProjectorFileBrowser(parent);
+    if (parent && parent !== projectorBrowserCurrentPath) void loadProjectorFileBrowser(projectorBrowserModelName, parent);
   });
   byId("projector-file-browser-list").addEventListener("click", (event) => {
     const folder = event.target.closest("button[data-projector-directory]");
@@ -5620,6 +5622,7 @@
     let projectorPath = null;
     if (action === "projector") {
       const selection = await openProjectorFileBrowser(
+        name,
         button.dataset.modelPath || "",
         button.dataset.projector || "",
         button
