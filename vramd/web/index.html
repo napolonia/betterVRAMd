@@ -734,17 +734,10 @@
           <button id="projector-file-browser-close" class="button quiet compact-button" type="button" aria-label="Close projector file browser">Close</button>
         </header>
         <div class="settings-modal-content projector-file-browser-content">
-          <div class="projector-file-path-row">
-            <label for="projector-file-path">Projector GGUF path<input id="projector-file-path" type="text" autocomplete="off" placeholder="/path/to/mmproj.gguf"></label>
-            <button id="projector-file-browse" class="button secondary" type="button">Browse…</button>
-          </div>
-          <p class="muted compact">Browsing is limited to this model’s folder and subfolders. The server checks that the path points to an existing, separate GGUF file. Inspect the model afterward to check projector compatibility.</p>
-          <div id="projector-file-browser-navigation" class="directory-browser-location" hidden>
-            <button id="projector-file-browser-up" class="button secondary small" type="button">↑ Up</button>
-            <code id="projector-file-browser-current">Loading directory…</code>
-          </div>
-          <p id="projector-file-browser-status" class="muted compact" role="status" aria-live="polite" hidden>Loading GGUF files…</p>
-          <div id="projector-file-browser-list" class="directory-browser-list" aria-label="Folders and GGUF files" hidden></div>
+          <p class="muted compact">Choose a GGUF file beside the model. Projector files in other folders are not listed. Inspect the model afterward to check compatibility.</p>
+          <code id="projector-file-browser-current" class="projector-file-browser-directory">Loading model directory…</code>
+          <p id="projector-file-browser-status" class="muted compact" role="status" aria-live="polite">Loading projector files…</p>
+          <div id="projector-file-browser-list" class="directory-browser-list" aria-label="Projector files"></div>
           <div class="directory-browser-actions">
             <button id="projector-file-browser-cancel" class="button quiet" type="button">Cancel</button>
             <button id="projector-file-browser-clear" class="button secondary" type="button">Clear association</button>
