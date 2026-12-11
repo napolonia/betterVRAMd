@@ -87,9 +87,6 @@ def test_manual_profiles_use_visible_paced_generation(tmp_path):
         session.stop()
 
 
-import pytest
-
-
 @pytest.mark.parametrize("policy", ["drain_active", "fair"])
 def test_mock_launcher_applies_scheduler_policy_only_to_session(tmp_path, policy):
     session = start_mock_runtime(
