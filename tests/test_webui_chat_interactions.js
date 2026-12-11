@@ -454,6 +454,8 @@ test("projector picker uses compact status text and the chat Tools control share
   assert.match(html, /id="projector-file-browser-title">Set projector<\/h2><\/div>/);
   assert.doesNotMatch(html, /Only projector files named for this model are listed here/);
   assert.doesNotMatch(html, /Select a GGUF file on the machine running betterVRAMd/);
+  assert.doesNotMatch(html, /id="projector-file-browser-current"/);
+  assert.doesNotMatch(app, /projector-file-browser-current/);
   assert.match(app, /"Select a projector file\."/);
   assert.match(app, /"No matching projector found\."/);
   assert.doesNotMatch(app, /No projector candidates found beside this model/);
