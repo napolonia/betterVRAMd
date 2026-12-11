@@ -22,7 +22,7 @@ class WorkerPool:
         self._factory = factory
         self._lock = threading.RLock()
         self._execution_lock = threading.Lock()
-        self._workers: dict[str, WorkerProcess] = {}
+        self._workers: dict[str, Any] = {}
 
     def get(self, model_name: str) -> Any | None:
         """Return a model's worker, if one has been created."""
@@ -40,7 +40,7 @@ class WorkerPool:
                 self._workers[model_name] = worker
             return worker
 
-    def add(self, model_name: str, worker: WorkerProcess) -> None:
+    def add(self, model_name: str, worker: Any) -> None:
         """Register a preconstructed worker without replacing an existing one."""
         if not isinstance(model_name, str) or not model_name.strip():
             raise ValueError("Model name cannot be empty.")
