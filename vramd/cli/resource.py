@@ -1,4 +1,6 @@
 import argparse
+import shutil
+import textwrap
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import add_output_options, emit
@@ -159,8 +161,15 @@ def handle_estimate(args: argparse.Namespace, manager=None) -> int:
         warnings = estimate.get("warnings") or []
         if warnings:
             print("Notes:")
+            width = max(40, shutil.get_terminal_size((100, 24)).columns)
             for warning in warnings:
-                print(f"  - {warning}")
+                print(textwrap.fill(
+                    f"- {warning}",
+                    width=width,
+                    subsequent_indent="  ",
+                    break_long_words=False,
+                    break_on_hyphens=False,
+                ))
         llama_cpp = estimate.get("llama_cpp")
         if llama_cpp:
             emit(llama_cpp, title="llama.cpp measured estimate")
