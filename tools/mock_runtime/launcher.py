@@ -70,9 +70,15 @@ def _profiles(model_count: int, scenario: Scenario) -> tuple[MockModelProfile, .
                 simulated_ram_mb=192.0 + index * 32.0,
                 response=(
                     f"Simulated response from {name}. "
-                    "This output is generated in-process, without a real model."
+                    + "This output is streamed in paced chunks so the WebUI can show "
+                    "model activity, queue progress and cancellation. " * 5
+                    + "Generation is simulated entirely in-process."
                 ),
-                reasoning=f"Deterministic reasoning trace for {name}.",
+                reasoning=(
+                    f"Deterministic reasoning trace for {name}. "
+                    + "This reasoning is also streamed gradually. " * 2
+                ),
+                chunk_delay_seconds=0.15,
                 **failure_options,
             )
         )
