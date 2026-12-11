@@ -240,3 +240,29 @@ The goal is removable runtime tooling, not deletion of useful generic dependency
 - No replacement or repurposing of the existing `Demo model (simulated, no loading)` Chat selector or its `bettervramd-demo` API sentinel.
 - No claim that simulated resource telemetry proves P4's real measured-memory admission.
 - No expansion into self-contained packaging or Windows portability; that remains separate long-term future work.
+
+
+### Queue and cancellation slice (ready for user validation)
+
+The simulated backend now implements the production cooperative-cancellation contract:
+- `cancel_active()` accepts cancellation for the active simulated generation.
+- Generation checks the cancellation flag between deterministic chunks and raises the normal `InferenceCancelledError`.
+- The real manager therefore handles cancellation, preserves partial output and finalizes the scheduler request through its existing path.
+- No sleeps, timing races, subprocesses or external runtime are needed.
+
+Added real-manager integration coverage in `tests/test_mock_runtime_manager.py`:
+1. Cancel a queued request while preserving other queued work, then dispatch a request for a different model through the real manager and worker lifecycle.
+2. Cancel an active chat deterministically from the first content-chunk callback; verify terminal cancelled state and preservation of the emitted partial answer.
+
+This slice is implemented but **not yet user-validated**. The intended focused command is:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_mock_runtime.py \
+  tests/test_mock_runtime_failures.py \
+  tests/test_mock_runtime_providers.py \
+  tests/test_mock_runtime_manager.py \
+  tests/test_manager_dependencies.py \
+  tests/test_worker_pool.py \
+  tests/test_multi_model_lifecycle.py -q
+```
