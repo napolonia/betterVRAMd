@@ -1,5 +1,9 @@
 """Tests for the detachable in-process mock worker foundation."""
 
+from time import monotonic
+
+from vramd.inference.base import InferenceCancelledError
+
 from tools.mock_runtime import (
     MockModelProfile,
     SimulatedWorker,
@@ -90,3 +94,43 @@ def test_simulated_worker_factory_creates_distinct_profiled_workers():
     assert first.profile.name == "mock-alpha"
     assert second.profile.name == "mock-beta"
     assert factory.created == [first, second]
+
+
+
+def test_simulated_backend_honors_chunk_delay_and_reports_elapsed_time():
+    profile = MockModelProfile(
+        name="mock-paced",
+        response="A response long enough to span multiple chunks.",
+        chunk_delay_seconds=0.02,
+    )
+    backend = SimulatedWorker(profile).start("/tmp/mock-paced.gguf", gpu_layers=1)
+    started_at = monotonic()
+
+    result = backend.generate("Test pacing.")
+
+    elapsed = monotonic() - started_at
+    assert elapsed >= 0.06
+    assert result.total_duration_seconds >= 0.06
+    assert result.generation_tokens_per_second > 0
+
+
+def test_simulated_backend_cancellation_interrupts_chunk_delay():
+    profile = MockModelProfile(
+        name="mock-cancellable",
+        response="A long response that would normally take several paced chunks.",
+        chunk_delay_seconds=1.0,
+    )
+    backend = SimulatedWorker(profile).start("/tmp/mock-cancellable.gguf", gpu_layers=1)
+    emitted = []
+
+    try:
+        backend.generate(
+            "Cancel promptly.",
+            on_token=lambda chunk: (emitted.append(chunk), backend.cancel_active()),
+        )
+    except InferenceCancelledError:
+        pass
+    else:
+        raise AssertionError("paced simulated inference ignored cancellation")
+
+    assert len(emitted) == 1
