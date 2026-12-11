@@ -2,6 +2,7 @@
 
 import json
 import urllib.request
+from urllib.parse import quote
 
 import pytest
 
@@ -34,6 +35,31 @@ def test_manual_mock_runtime_is_isolated_and_serves_the_real_webui(tmp_path):
         assert {item["name"] for item in models} == {
             "mock-model-01", "mock-model-02", "mock-model-03"
         }
+        assert {
+            item["name"]: item["mmproj_compatibility"] for item in models
+        } == {
+            "mock-model-01": "structurally_compatible_unverified",
+            "mock-model-02": "none",
+            "mock-model-03": "definite_mismatch",
+        }
+
+        with urllib.request.urlopen(
+            session.url + "/v1/models/discover?directory=" + quote(str(session.manager.config.model_directory)),
+            timeout=5,
+        ) as response:
+            discovered = json.loads(response.read().decode("utf-8"))["data"]
+        assert {
+            item["name"]: item["mmproj_compatibility"] for item in discovered
+        }["mock-model-03"] == "definite_mismatch"
+
+        preview_path = session.manager.model_registry.models["mock-model-03"].mmproj_path
+        with urllib.request.urlopen(
+            session.url + "/v1/models/mock-model-03/projector-preview?path=" + quote(str(preview_path)),
+            timeout=5,
+        ) as response:
+            preview = json.loads(response.read().decode("utf-8"))["data"]
+        assert preview["mmproj_compatibility"] == "definite_mismatch"
+        assert preview["mmproj_compatibility_reasons"]
 
         # Load out of registration order: each worker must still receive the
         # profile belonging to the requested model, not factory creation order.
@@ -176,5 +202,31 @@ def test_mock_incompatible_projector_uses_real_force_preflight_rule(tmp_path):
         assert session.manager.load_model("mock-model-03", force=True) == "mock-model-03"
         worker = session.manager.lifecycle.worker_pool.get("mock-model-03")
         assert worker.mmproj_path.name == "mmproj-mock-model-03.gguf"
+    finally:
+        session.stop()
+
+
+
+def test_projector_compatibility_metadata_is_cached_between_model_list_refreshes(tmp_path):
+    session = start_mock_runtime(tmp_path / "metadata-cache", model_count=4)
+    try:
+        inspector = session.manager.metadata_inspector
+        original_inspect = inspector.inspect
+        calls = []
+
+        def counted_inspect(path):
+            calls.append(str(path))
+            return original_inspect(path)
+
+        inspector.inspect = counted_inspect
+        first = session.manager.list_models()
+        first_call_count = len(calls)
+        second = session.manager.list_models()
+
+        assert first_call_count > 0
+        assert len(calls) == first_call_count
+        assert {
+            item["name"]: item["mmproj_compatibility"] for item in second
+        }["mock-model-04"] == "unverified"
     finally:
         session.stop()
