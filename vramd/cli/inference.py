@@ -3,7 +3,7 @@ import shlex
 import sys
 
 from vramd.cli.execution import report_error, run_with_manager
-from vramd.cli.output import InferenceStream
+from vramd.cli.output import InferenceStream, LifecycleReporter
 from vramd.cli.utils import positive_int
 from vramd.inference.base import InferenceCancelledError
 from vramd.inference.documents import (
@@ -29,7 +29,8 @@ def register_commands(subparsers) -> None:
             "Examples:\n"
             '  vramd run "Explain CUDA virtual memory management"\n'
             '  vramd run -m my-model --image diagram.png "Explain this image"\n'
-            "The prompt is positional and required. Quote it when it contains spaces."
+            "The prompt is positional and required. In the executable CLI, quote it when it contains spaces. "
+            "In the interactive vramd> shell, unquoted prompt words are joined automatically."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -48,8 +49,9 @@ def register_commands(subparsers) -> None:
     )
     run.add_argument(
         "prompt",
+        nargs="+",
         metavar="PROMPT",
-        help="Required input prompt; quote it when it contains spaces.",
+        help="Required prompt; unquoted words are joined into one prompt.",
     )
     run.add_argument(
         "--force",
@@ -102,7 +104,16 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
         image_paths = getattr(args, "image", None) or []
         quiet = getattr(args, "quiet", False)
         stream = InferenceStream(quiet=quiet)
+        progress = LifecycleReporter(
+            enabled=not quiet,
+            color=False if getattr(args, "no_color", False) else None,
+        )
+        progress.update("submitting", "Submitting inference request.")
+        def on_event(channel, value):
+            progress.finish()
+            stream.on_event(channel, value)
         try:
+            prompt = " ".join(args.prompt)
             if image_paths:
                 if len(image_paths) > DEFAULT_MAX_IMAGES:
                     raise ImageInputError(
@@ -111,7 +122,7 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
                 images = []
                 for path in image_paths:
                     images = list(validate_image_inputs([*images, load_image(path)]))
-                content = [{"type": "text", "text": args.prompt}]
+                content = [{"type": "text", "text": prompt}]
                 content.extend(image.to_message_part() for image in images)
                 del images
                 result = app.run(
@@ -119,17 +130,19 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
                     messages=[{"role": "user", "content": content}],
                     max_tokens=args.predict,
                     force=args.force,
-                    on_event=stream.on_event,
+                    on_event=on_event,
+                    on_progress=progress.update,
                 )
             else:
                 result = app.run(
                     model=args.model,
-                    prompt=args.prompt,
+                    prompt=prompt,
                     max_tokens=args.predict,
                     force=args.force,
                     on_event=stream.on_event,
                 )
         except KeyboardInterrupt:
+            progress.finish()
             cancel = getattr(app, "cancel_active_request", None)
             if callable(cancel):
                 try:
@@ -140,12 +153,15 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             print("Inference cancelled.", file=sys.stderr)
             return 130
         except InferenceCancelledError as exc:
+            progress.finish()
             stream.finish()
             print(f"Cancelled: {exc}", file=sys.stderr)
             return 130
         except Exception:
+            progress.finish()
             stream.finish()
             raise
+        progress.finish()
         stream.finish(result)
         return 0
 
