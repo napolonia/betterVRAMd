@@ -81,7 +81,7 @@ def render_panel(title: str, values: Mapping[str, Any]) -> str:
         if rows:
             width = max(len(_humanize_label(key)) for key, _ in rows)
             for key, value in rows:
-                label = key.replace("_", " ").title()
+                label = _humanize_label(key)
                 block.append(f"{label:<{width}} : {_display_value(value)}")
         rendered_sections.append(block)
 
