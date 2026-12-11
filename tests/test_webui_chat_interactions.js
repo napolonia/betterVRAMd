@@ -382,12 +382,16 @@ test("Model registration feedback is displayed after refresh and directory resca
 
 test("Projector picker browses GGUF files through a model-scoped API and supports clear or cancel", () => {
   assert.match(html, /id="projector-file-browser"/);
+  assert.match(html, /id="projector-file-path"/);
+  assert.match(html, /id="projector-file-browse"[^>]*>Browse…/);
   assert.match(html, /id="projector-file-browser-clear"/);
   assert.match(html, /id="projector-file-browser-use"/);
   assert.match(app, /\/v1\/models\/" \+ encodeURIComponent\(modelName\) \+ "\/projector-files/);
   assert.match(app, /function openProjectorFileBrowser\(modelName, modelPath, currentProjectorPath, returnFocus\)/);
   assert.match(app, /finishProjectorFileBrowser\(\{path:null\}\)/);
   assert.match(app, /data-projector-file/);
+  assert.match(app, /loadProjectorFileBrowser\(projectorBrowserModelName, folder\.dataset\.projectorDirectory\)/);
+  assert.match(app, /The server validates the selected file as an existing, separate GGUF projector before saving/);
   assert.match(app, /projector-file-browser.*addEventListener\("keydown"/s);
   assert.doesNotMatch(app, /betterVRAMdConfirmation\.prompt\([\s\S]{0,100}Projector GGUF path/);
   assert.match(css, /\.projector-file-entry\.is-selected/);
