@@ -2665,8 +2665,8 @@
       addText(details, "small", mb(model.size_bytes / (1024 ** 2)) + (model.mmproj_path
         ? " · Projector found: " + model.mmproj_path : " · No matching projector found"));
       addProjectorCompatibility(
-        details, model.mmproj_compatibility || "none",
-        model.mmproj_compatibility_reasons || [], true
+        details, model.projector_error ? "unverified" : (model.mmproj_compatibility || "none"),
+        model.projector_error ? [model.projector_error] : (model.mmproj_compatibility_reasons || []), true
       );
       if (model.projector_error) addText(details, "small", model.projector_error + " Use advanced registration to choose a projector.", "request-error");
       const status = addText(row, "span", model.registered ? "Already registered" : model.projector_error ? "Projector choice needed" : "Ready to register", "pill");
@@ -2775,6 +2775,20 @@
         addText(button, "span", entry.name, "projector-file-entry-name");
         list.appendChild(button);
       }
+      await Promise.all(files.map(async (entry) => {
+        const button = [...list.querySelectorAll("button[data-projector-file]")]
+          .find((item) => item.dataset.projectorFile === entry.path);
+        if (!button) return;
+        try {
+          const compatibility = await previewProjectorCompatibility(modelName, entry.path);
+          addProjectorCompatibility(
+            button, compatibility.mmproj_compatibility,
+            compatibility.mmproj_compatibility_reasons, true
+          );
+        } catch (error) {
+          addProjectorCompatibility(button, "unverified", [formatError(error)], true);
+        }
+      }));
       if (!files.some((entry) => entry.path === projectorBrowserSelectedPath)) {
         projectorBrowserSelectedPath = null;
       }
