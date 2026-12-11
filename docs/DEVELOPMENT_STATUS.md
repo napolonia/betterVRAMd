@@ -20,6 +20,21 @@ The latest full regression evidence is 1,030 Python tests and 96 Node tests, run
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
+## Backend startup preparation — IMPLEMENTED, VALIDATION PENDING (2026-12-11)
+
+The reported multi-minute delay before Monitoring, Settings and Models became usable was traced to model/projector metadata work occurring in ordinary WebUI API requests. The browser requests model listing and model-directory discovery during its initial refresh; those manager operations previously performed GGUF inspections while holding the manager operation lock, delaying unrelated status/resource/config requests.
+
+The implementation now moves that work into VRAMDManager.start() before the HTTP API is exposed:
+
+- Start runtime monitoring services with normal INFO-level startup messages.
+- Report registry size, registered-model metadata inspection progress, model-directory discovery, discovered projector-pair inspection, and final readiness.
+- Prepare and cache compatibility results for registered models and discovered model/projector pairs. Metadata parsing continues to use the lifecycle file-signature cache.
+- Keep discovery separate from registration. Newly discovered GGUF files appear in the prepared Models discovery list but are not silently added to the registry.
+- Serve the configured model-directory discovery list and registered-model compatibility from prepared in-memory state. Ordinary model-list and discovery requests no longer parse GGUF metadata or repeat directory discovery.
+- Explicit scans of a different directory remain on-demand. Explicit model inspection and projector preview remain available.
+
+The backend is intentionally allowed to take longer during startup when there are many/large GGUF files. Progress is reported at normal INFO level; DEBUG access logging is not the user-facing progress mechanism. Startup preparation is implemented and has focused regression coverage added, but the latest code and tests have not yet been run locally. Validate with the focused projector-persistence/startup-preparation tests, then measure cold backend startup and WebUI readiness.
+
 ## Status vocabulary
 
 - **Implemented:** source path exists and has been reviewed.
