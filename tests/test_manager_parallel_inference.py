@@ -45,6 +45,11 @@ class _ParallelBackend:
             with self.lock:
                 self.active -= 1
 
+    def generate_messages(self, messages, **options):
+        self.chat_options = options
+        return InferenceResult(text="chat answer")
+
+
 
 class _ParallelLifecycle:
     def __init__(self, backend):
@@ -161,6 +166,34 @@ def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     assert manager._active_inference_count == 0
     assert manager._active_inference_model is None
 
+
+
+@__import__("pytest").mark.parametrize("budget_supported", [True, False])
+def test_manager_only_forwards_reasoning_budget_when_template_supports_it(budget_supported):
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    manager.model_registry = SimpleNamespace(
+        get=lambda _name: SimpleNamespace(chat_capabilities={
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": True,
+            "supports_reasoning_budget": budget_supported,
+        })
+    )
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Question"}],
+        max_tokens=512,
+        thinking=True,
+    )
+
+    result = manager.execute_next()
+
+    assert result.request_id == request.request_id
+    assert result.result.text == "chat answer"
+    assert backend.chat_options["reasoning_channel"] is True
+    if budget_supported:
+        assert backend.chat_options["reasoning_budget_tokens"] == 256
+    else:
+        assert "reasoning_budget_tokens" not in backend.chat_options
 
 
 def test_synchronous_run_reserves_its_request_from_api_queue_consumers():
