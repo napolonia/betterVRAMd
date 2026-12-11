@@ -887,7 +887,7 @@ User-reported issues:
 - Set projector is now a single same-directory selection list. It loads automatically when opened, lists only GGUF files beside the model, excludes the model file itself, and retains explicit Save association, Clear association, and Cancel actions. Manual path entry, Browse, folder navigation, and subfolder traversal have been removed from this popup. The registry now also enforces the same-directory rule for both explicit registration and later projector changes, so API/CLI callers cannot bypass the UI restriction.
 - API response writing now treats BrokenPipeError, ConnectionResetError, and TimeoutError as a disconnected client, logging at DEBUG rather than reporting an unhandled API request failure. The server still performs the operation; this only handles failed response delivery.
 
-**Files changed:** `vramd/web/app.js`, `vramd/web/index.html`, `tests/test_webui_chat_interactions.js`, and `vramd/api/server.py`.
+**Files changed:** `vramd/web/app.js`, `vramd/web/index.html`, `vramd/web/style.css`, `vramd/api/server.py`, `vramd/models/registry.py`, `tests/test_webui_chat_interactions.js`, and `tests/test_model_registry_persistence.py`.
 
 **Next validation:**
 - [ ] `node --check vramd/web/app.js`
