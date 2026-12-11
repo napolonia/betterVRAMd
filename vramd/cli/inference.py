@@ -113,7 +113,11 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             progress.finish()
             stream.on_event(channel, value)
         try:
-            prompt = " ".join(args.prompt)
+            prompt = (
+                args.prompt
+                if isinstance(args.prompt, str)
+                else " ".join(args.prompt)
+            )
             if image_paths:
                 if len(image_paths) > DEFAULT_MAX_IMAGES:
                     raise ImageInputError(
