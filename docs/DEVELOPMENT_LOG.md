@@ -1940,3 +1940,13 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Investigation scope: distinguish API/server readiness, frontend bootstrap, endpoint latency, sequential versus parallel workspace requests, background polling contention, and expensive backend model/registry/resource enumeration. Capture cold-open and per-endpoint timings through each workspace becoming usable.
 - Acceptance: prompt Chat/navigation responsiveness; Monitoring, Settings, and Models become usable within a measured and agreed short interval; independent workspaces are not blocked by unrelated slow endpoints; background polling does not starve initial loads; loading/error/stale states remain accurate.
 - This is separate from the Manage → Advanced input-focus regression and does not reopen the accepted visual redesign. No source code or runtime behavior changed in this documentation update.
+
+## 2026-12-11 — Move model preparation into backend startup
+
+- Investigated the slow initial WebUI workspace load using the user's DEBUG access-log timestamps and the API/manager/frontend call paths.
+- Identified the lock-contention path: initial model-list and model-discovery calls could perform GGUF/projector inspection and directory discovery while holding the manager operation lock. The threaded HTTP server therefore did not guarantee independent endpoint progress.
+- Moved registered-model metadata preparation and configured-directory discovery into VRAMDManager.start(), before the API listener is exposed. Startup now reports runtime-service startup, registry size, per-model inspection progress, directory discovery, projector checks, and readiness through normal INFO logs.
+- Cached compatibility information and discovered candidate records for lightweight WebUI reads. Discovered files remain candidates only; they are not automatically registered. Explicit inspection/projector preview and scans of alternate directories remain available.
+- Added focused regression coverage for prepared registered/discovered projector metadata and updated the persistence test for the deferred not_checked state before startup preparation.
+- Commits: c331696 (startup preparation), b13b7da (keep cache aligned with registry changes), a779032 (focused tests), 9e160eb and f9513c7 (metadata-free ordinary WebUI reads).
+- Validation status: source changes and tests are committed; local tests and cold-start/browser timing have not yet been run. Do not mark the performance issue accepted until the user runs the focused test and confirms the real startup/WebUI behavior.
