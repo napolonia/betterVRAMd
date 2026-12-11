@@ -610,6 +610,9 @@
       activeViewAnchor = selectedMonitoringView;
       const title = ({ "monitoring-resources": "CPU / GPU", "monitoring-scheduler": "Scheduler", "monitoring-workers": "Workers", "monitoring-requests": "Requests" })[selectedMonitoringView];
       byId("monitoring-page-title").textContent = title;
+      // Entering or switching a monitoring subsection should show a fresh
+      // snapshot immediately rather than waiting for the background poll.
+      void refresh();
     }
     if (selected === "tools") {
       const toolsViews = ["tools-discover", "tools-registry", "tools-manage"];
