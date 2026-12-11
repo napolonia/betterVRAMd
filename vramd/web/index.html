@@ -323,7 +323,7 @@
                 </div>
               </details>
               <details class="composer-tools-menu">
-                <summary class="button secondary compact-button composer-attach-button">Tools</summary>
+                <summary class="button secondary compact-button composer-attach-button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg> Tools</summary>
                 <div class="composer-tools-popover">
                   <strong>Tools</strong>
                   <p>No executable tools are available yet. Plugin catalog entries are descriptive metadata only.</p>
@@ -730,13 +730,11 @@
     <div id="projector-file-browser" class="settings-modal projector-file-browser" hidden>
       <section class="settings-modal-dialog projector-file-browser-dialog" role="dialog" aria-modal="true" aria-labelledby="projector-file-browser-title" tabindex="-1">
         <header class="settings-modal-header">
-          <div><h2 id="projector-file-browser-title">Set projector</h2><p class="muted compact">Select a GGUF file on the machine running betterVRAMd.</p></div>
+          <div><h2 id="projector-file-browser-title">Set projector</h2></div>
           <button id="projector-file-browser-close" class="button quiet compact-button" type="button" aria-label="Close projector file browser">Close</button>
         </header>
         <div class="settings-modal-content projector-file-browser-content">
-          <p class="muted compact">Only projector files named for this model are listed here. Other models and unrelated projectors are excluded.</p>
-          <code id="projector-file-browser-current" class="projector-file-browser-directory">Loading model directory…</code>
-          <p id="projector-file-browser-status" class="muted compact" role="status" aria-live="polite">Loading projector files…</p>
+          <p id="projector-file-browser-status" class="muted compact" role="status" aria-live="polite">Loading…</p>
           <div id="projector-file-browser-list" class="directory-browser-list" aria-label="Projector files"></div>
           <div class="directory-browser-actions">
             <button id="projector-file-browser-cancel" class="button quiet" type="button">Cancel</button>
