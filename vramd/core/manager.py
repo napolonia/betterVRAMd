@@ -842,12 +842,14 @@ class VRAMdManager:
                     )
 
             try:
-                completed = self.execute_next(
-                    request_id=request.request_id,
-                    on_token=on_token,
-                    on_event=on_event,
-                    on_progress=on_progress,
-                )
+                execute_options = {
+                    "request_id": request.request_id,
+                    "on_token": on_token,
+                    "on_event": on_event,
+                }
+                if on_progress is not None:
+                    execute_options["on_progress"] = on_progress
+                completed = self.execute_next(**execute_options)
             except Exception:
                 self.scheduler.cancel_if_queued(request.request_id)
                 raise
