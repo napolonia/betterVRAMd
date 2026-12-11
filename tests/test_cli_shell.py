@@ -546,4 +546,4 @@ def test_brace_prompt_uses_literal_tab_and_restores_completion(
     )
     assert shell._parse_run_shell_line("run {") == []
     assert bindings == ["tab: self-insert", "tab: complete"]
-    assert capsys.readouterr().out == "\\n"
+    assert capsys.readouterr().out == "\n"
