@@ -242,3 +242,32 @@ def test_config_reset_does_not_start_manager(monkeypatch, capsys):
 
     assert cli_main.main(["config", "reset", "threads", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["reset"] == ["threads"]
+
+
+def test_config_set_accepts_toml_style_name_for_persistent_setting(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+
+    saved = {}
+    monkeypatch.setattr(
+        cli_config,
+        "save_user_config_overrides",
+        lambda updates: saved.update(updates) or {
+            "settings": updates,
+            "path": "/tmp/overrides.json",
+        },
+    )
+    args = create_parser().parse_args(
+        ["config", "set", "api.enabled", "false", "--persist", "--json"]
+    )
+
+    assert handle_set(args) == 0
+    assert saved == {"api_enabled": False}
+    assert json.loads(capsys.readouterr().out)["saved"]["api_enabled"] is False
+
+
+def test_config_set_equals_syntax_is_normalized():
+    from vramd.cli.main import _normalize_config_set_equals
+
+    assert _normalize_config_set_equals(
+        ["config", "set", "api.enabled", "=", "false", "--persist"]
+    ) == ["config", "set", "api.enabled", "false", "--persist"]
