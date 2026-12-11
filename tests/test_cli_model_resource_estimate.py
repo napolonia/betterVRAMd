@@ -158,3 +158,27 @@ def test_resource_estimate_human_output_summarizes_memory_and_warnings(monkeypat
     assert "KV Cache" in output
     assert "Runtime buffers are not included." in output
     assert "worker_options" not in output
+
+
+def test_measured_estimate_uses_compact_key_value_output(capsys, monkeypatch):
+    monkeypatch.setattr(
+        cli_resource.shutil,
+        "get_terminal_size",
+        lambda _fallback: SimpleNamespace(columns=54, lines=24),
+    )
+    cli_resource._emit_measured_estimate({
+        "model_size": "1234 MiB",
+        "buffers": {
+            "compute": "456 MiB",
+            "output": "78 MiB",
+        },
+        "notes": ["first", "second"],
+    })
+
+    output = capsys.readouterr().out
+    assert "llama.cpp measured estimate:" in output
+    assert "model_size: 1234 MiB" in output
+    assert "buffers:" in output
+    assert "compute: 456 MiB" in output
+    assert "notes: first, second" in output
+    assert " | " not in output
