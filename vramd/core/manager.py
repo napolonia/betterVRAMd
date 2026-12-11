@@ -1543,7 +1543,6 @@ class VRAMdManager:
                 candidate == model_path
                 or candidate.parent != model_path.parent
                 or candidate.suffix.lower() != ".gguf"
-                or not candidate.name.lower().startswith("mmproj-")
             ):
                 raise ValueError(
                     "Projector candidates must be GGUF mmproj files in the model's directory."
