@@ -254,7 +254,7 @@ def handle_set(args: argparse.Namespace, manager=None) -> int:
         return 0
 
     def operation(app):
-        if args.name not in CONFIG_RUNTIME_EDITABLE_FIELDS:
+        if name not in CONFIG_RUNTIME_EDITABLE_FIELDS:
             raise ValueError(
                 f"'{args.name}' ({name}) is not session-editable. "
                 f"Use 'config set {args.name} VALUE --persist' to save it for the next launch. "
