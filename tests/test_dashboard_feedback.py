@@ -821,10 +821,13 @@ def test_monitoring_refresh_exposes_busy_state_and_prevents_duplicate_manual_ref
 
 
 def test_request_details_expose_reasoning_budget_completion_reason_and_usage():
-    app = (
-        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
-    ).read_text(encoding="utf-8")
+    root = Path(__file__).parents[1] / "vramd" / "web"
+    app = (root / "app.js").read_text(encoding="utf-8")
+    css = (root / "style.css").read_text(encoding="utf-8")
 
+    assert ".request-details summary { color: #c3d0df; font-size: 13px;" in css
+    assert ".request-detail-body { color: #c0cad7; font-size: 13px; line-height: 1.65;" in css
+    assert ".request-details[open] summary { color: var(--accent);" in css
     assert 'request.reasoning_budget_tokens !== null' in app
     assert '"Thinking budget: " + number(request.reasoning_budget_tokens) + " tokens"' in app
     assert 'request.result?.finish_reason' in app
