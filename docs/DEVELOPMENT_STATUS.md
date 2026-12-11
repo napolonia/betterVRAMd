@@ -85,6 +85,14 @@ The CLI's interactive TTY acceptance is also recorded as PASS, including command
 
 The user's latest full regression run on 2026-12-11 passed **1,030 Python tests in 132.56s** and **96 JavaScript tests with zero failures or skips**. This supersedes the earlier 990/95 result as the latest automated baseline. It does not imply live measured-memory admission, all GPU stress scenarios, or deferred Library/PDF browser acceptance have passed.
 
+## Newly reported WebUI interaction regression — Manage → Advanced
+
+On 2026-12-11, the user reported that text inputs in **Models → Manage → Advanced** lose focus whenever the page's automatic refresh runs. This interrupts typing and makes it annoying to enter longer values. Track this as a focused interaction regression despite the broader WebUI redesign and visual acceptance being complete.
+
+**Required behavior:** background refreshes must not replace/re-render the focused Advanced input, reset its caret/selection, or discard its in-progress value. The user must be able to keep typing through an automatic refresh. Refresh must still update model/runtime information normally. Browser acceptance should hold focus in an Advanced text field across at least one automatic refresh, continue typing, verify caret/value preservation, and confirm refreshed information remains current.
+
+This is not a request to reopen visual redesign or change the accepted layout.
+
 ## GPU budget overcommit
 
 The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off by default. When enabled and GPU telemetry is present, model placement may exceed betterVRAMd's effective VRAM budget, including the configured VRAM cap and free-memory reserves. RAM admission and KV/recurrent-state estimation safeguards remain enforced. The reported estimate and effective budget are not falsified; the estimate carries a warning that CUDA allocation may fail if physical free VRAM is insufficient. Source and regression coverage are implemented, but this change has not been tested, browser-accepted or exercised on hardware.
