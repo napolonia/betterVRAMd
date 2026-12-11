@@ -1,3 +1,17 @@
+## 2026-12-11 — Add opt-in CUDA pool and synchronized phase diagnostics
+
+- Added diagnostic-only allocator accounting to the matching llama.cpp fork, branch bettervramd-vmm:
+  - Commit c65489de1b82a4035b04d75f58cbac4c739895e9 adds GGML_CUDA_POOL_STATS=1 logging to ggml_cuda_pool_leg.
+  - Per-device cumulative counters distinguish requested bytes, fresh allocation count/bytes, cache reuse count/bytes, frees, current pool bytes, checked-out bytes, cached bytes, cache-full direct frees, and cache flushes/bytes.
+  - The option is disabled by default. It changes no allocation policy, cache capacity, reserve, or admission behaviour. The pool's existing 5% look-ahead is measured, not altered.
+- Added synchronized, timestamped phase snapshots to llama.cpp server-context:
+  - Commit eb8aa951d36f92e96a35959eb912ff96b0f4d62e synchronizes the active llama_context before device-wide backend memory reads, adds timestamp_us, and records the first successful MTMD batch encode.
+  - Load, wake, and pre/post MTMD-release snapshots now synchronize the live context where one exists. Phases after context destruction remain no-context samples because there is no live context to synchronize.
+  - These backend device-wide readings use the CUDA backend's cudaMemGetInfo path. They are not per-allocation totals.
+- NVML remains the independent betterVRAMd GPUMonitor source. Its existing polling is not triggered synchronously by the llama-server phase markers; timestamped CUDA samples can be correlated with nearby NVML samples, but an exact same-instant NVML/CUDA pair is not yet implemented.
+- No build or runtime GPU validation has been performed for these diagnostic changes. No local config was changed and no admission logic or 512 MiB reserve was modified.
+- Next: build the matching llama.cpp fork, then run one controlled Qwen3.5 + mmproj diagnostic session with GGML_CUDA_POOL_STATS=1 inherited by the worker. Collect allocator counters, timestamped CUDA phase samples, and the closest NVML monitor samples. Only after inspecting that trace decide whether tighter event-triggered NVML sampling is needed.
+
 ## 2026-12-11 — Continue P4 allocation audit: active Qwen paths and CUDA pool
 
 - Reviewed betterVRAMd worker command construction and the matching llama.cpp fork source (napolonia/llama.cpp, branch bettervramd-vmm, HEAD 30d5b68). The worker pins context size, F16 K/V cache, KV offload, non-unified KV, GPU layers, threads and parallel requests, but does not pass batch/ubatch overrides. The fork defaults are n_batch=2048 and n_ubatch=512; the estimate-only helper uses the same common defaults and matching context options.
