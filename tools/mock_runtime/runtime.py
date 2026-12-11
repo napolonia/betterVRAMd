@@ -12,6 +12,7 @@ from typing import Any, Callable, Mapping, Sequence
 from vramd.inference.base import (
     BackendUnavailableError,
     InferenceBackend,
+    InferenceCancelledError,
     InferenceRequestError,
     InferenceResult,
 )
@@ -47,6 +48,17 @@ class SimulatedInferenceBackend(InferenceBackend):
         self.profile = profile
         self._ready = True
         self._inference_failures_remaining = max(0, profile.fail_inference_attempts)
+        self._cancel_requested = False
+
+    def cancel_active(self) -> bool:
+        """Accept a cooperative cancellation request for the active generation."""
+        self._cancel_requested = True
+        return True
+
+    def _check_cancelled(self) -> None:
+        if self._cancel_requested:
+            self._cancel_requested = False
+            raise InferenceCancelledError("Deterministic simulated inference cancellation.")
 
     def _check_inference(self) -> None:
         if not self._ready:
@@ -69,6 +81,7 @@ class SimulatedInferenceBackend(InferenceBackend):
         timeout: float | None = None,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
+        self._cancel_requested = False
         self._check_inference()
         if not isinstance(prompt, str):
             raise TypeError("prompt must be a string")
@@ -81,6 +94,7 @@ class SimulatedInferenceBackend(InferenceBackend):
         for chunk in chunks:
             if on_token is not None:
                 on_token(chunk)
+            self._check_cancelled()
         return InferenceResult(
             text=text,
             prompt_tokens=max(1, len(prompt.split())),
@@ -104,6 +118,7 @@ class SimulatedInferenceBackend(InferenceBackend):
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
+        self._cancel_requested = False
         self._check_inference()
         if not messages:
             raise ValueError("messages cannot be empty")
@@ -124,6 +139,7 @@ class SimulatedInferenceBackend(InferenceBackend):
                     on_event(channel, chunk)
                 if channel == "content" and on_token is not None:
                     on_token(chunk)
+                self._check_cancelled()
 
         if reasoning:
             emit("reasoning", reasoning)
