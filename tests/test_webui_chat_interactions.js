@@ -391,7 +391,7 @@ test("Projector picker browses GGUF files through a model-scoped API and support
   assert.match(app, /finishProjectorFileBrowser\(\{path:null\}\)/);
   assert.match(app, /data-projector-file/);
   assert.match(app, /loadProjectorFileBrowser\(projectorBrowserModelName, folder\.dataset\.projectorDirectory\)/);
-  assert.match(html, /The server validates the selected file as an existing, separate GGUF projector before saving/);
+  assert.match(html, /The server checks that the path points to an existing, separate GGUF file/);
   assert.match(app, /projector-file-browser.*addEventListener\("keydown"/s);
   assert.doesNotMatch(app, /betterVRAMdConfirmation\.prompt\([\s\S]{0,100}Projector GGUF path/);
   assert.match(css, /\.projector-file-entry\.is-selected/);
