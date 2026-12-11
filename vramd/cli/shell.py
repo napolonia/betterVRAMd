@@ -339,16 +339,37 @@ def _parse_run_shell_line(line: str) -> list[str] | None:
     prompt = line[prompt_start:]
     if prompt.strip() == "{":
         lines = []
-        while True:
+        readline_module = None
+        if sys.stdin.isatty():
             try:
-                continuation = input("... " if sys.stdin.isatty() else "")
-            except EOFError as exc:
-                raise ValueError(
-                    "End of input before the closing '}' prompt delimiter."
-                ) from exc
-            if continuation.strip() == "}":
-                break
-            lines.append(continuation)
+                import readline as readline_module
+                # The normal shell binding invokes command completion. Inside a
+                # raw prompt block, Tab must insert a literal tab character.
+                readline_module.parse_and_bind("tab: self-insert")
+            except (ImportError, AttributeError, OSError):
+                readline_module = None
+        try:
+            while True:
+                try:
+                    continuation = input("... " if sys.stdin.isatty() else "")
+                except EOFError as exc:
+                    raise ValueError(
+                        "End of input before the closing '}' prompt delimiter."
+                    ) from exc
+                except KeyboardInterrupt:
+                    print()
+                    # Cancel this prompt only. The surrounding shell remains
+                    # available for the next command.
+                    return []
+                if continuation.strip() == "}":
+                    break
+                lines.append(continuation)
+        finally:
+            if readline_module is not None:
+                try:
+                    readline_module.parse_and_bind("tab: complete")
+                except (AttributeError, OSError):
+                    pass
         prompt = "\n".join(lines)
 
     return _normalize_shell_tokens([*shlex.split(prefix), prompt])
@@ -415,6 +436,8 @@ def handle_shell(args: argparse.Namespace) -> int:
 
             try:
                 tokens = _parse_run_shell_line(line)
+                if tokens == []:
+                    continue
                 if tokens is None:
                     tokens = _normalize_shell_tokens(shlex.split(command_text))
             except ValueError as exc:
