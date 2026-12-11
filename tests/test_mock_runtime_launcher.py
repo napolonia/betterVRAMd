@@ -54,8 +54,8 @@ def test_constrained_mock_scenario_reports_zero_safe_gpu_budget(tmp_path):
     )
     try:
         budget = session.manager.get_resource_budget()
-        assert budget["allocatable_vram_mb"] == 0
-        assert budget["gpu_allowed"] is False
+        assert budget.allocatable_vram_mb == 0
+        assert budget.gpu_allowed is False
         assert session.manager.get_resource_status()["gpu"]["gpu_utilization_percent"] == 96
     finally:
         session.stop()
