@@ -343,3 +343,53 @@ test("Settings dialog keeps a stable frame and exposes shared persistent save fe
 test("Advanced settings group headings have stronger visual hierarchy", () => {
   assert.match(css, /\.config-advanced-group h3\s*\{[\s\S]*?font-size: 15px;[\s\S]*?font-weight: 750;/);
 });
+
+
+test("Rename conversation uses the accessible custom text-entry dialog", () => {
+  const start = app.indexOf("async function renameSavedConversation(");
+  const end = app.indexOf("\n  async function handleSidebarConversationAction", start);
+  const helper = app.slice(start, end);
+  assert.match(helper, /window\.betterVRAMdConfirmation\.prompt\(/);
+  assert.match(helper, /"Conversation title"/);
+  assert.doesNotMatch(helper, /window\.prompt\(/);
+  assert.match(helper, /if \(title === null\) return false/);
+});
+
+test("Settings success feedback clears only when the user changes category", () => {
+  const start = app.indexOf('document.querySelectorAll("[data-settings-anchor]").forEach((button) => {');
+  const end = app.indexOf('document.querySelectorAll("[data-chat-config-tab]")', start);
+  const handler = app.slice(start, end);
+  assert.match(handler, /setSettingsFeedback\("", "success"\)/);
+  assert.match(app, /Session settings are active\. They have not been saved as persistent defaults\./);
+  assert.match(app, /Settings can be edited while the worker is unloaded and the queue is idle\./);
+  assert.doesNotMatch(app, /textContent = "Applied\."/);
+  assert.doesNotMatch(app, /textContent = "Editing available\."/);
+});
+
+test("Model registration feedback is displayed after refresh and directory rescan", () => {
+  const start = app.indexOf('byId("discovered-models").addEventListener("click"');
+  const end = app.indexOf('byId("register-form").addEventListener("submit"', start);
+  const discovered = app.slice(start, end);
+  assert.ok(discovered.indexOf("await refresh()") < discovered.indexOf("showModelOperationFeedback("));
+  assert.ok(discovered.indexOf("await scanModelDirectory") < discovered.indexOf("showModelOperationFeedback("));
+  assert.match(discovered, /Model registered successfully\. It is registered but not loaded\./);
+  const manualStart = end;
+  const manualEnd = app.indexOf('byId("view-models").addEventListener("change"', manualStart);
+  const manual = app.slice(manualStart, manualEnd);
+  assert.ok(manual.indexOf("await refresh()") < manual.indexOf("showModelOperationFeedback("));
+  assert.match(manual, /scrollMessageIntoView\(byId\("model-operation-feedback"\)\)/);
+});
+
+test("Projector picker browses GGUF files through a model-scoped API and supports clear or cancel", () => {
+  assert.match(html, /id="projector-file-browser"/);
+  assert.match(html, /id="projector-file-browser-clear"/);
+  assert.match(html, /id="projector-file-browser-use"/);
+  assert.match(app, /\/v1\/models\/" \+ encodeURIComponent\(modelName\) \+ "\/projector-files/);
+  assert.match(app, /function openProjectorFileBrowser\(modelName, modelPath, currentProjectorPath, returnFocus\)/);
+  assert.match(app, /finishProjectorFileBrowser\(\{path:null\}\)/);
+  assert.match(app, /data-projector-file/);
+  assert.match(app, /projector-file-browser.*addEventListener\("keydown"/s);
+  assert.doesNotMatch(app, /betterVRAMdConfirmation\.prompt\([\s\S]{0,100}Projector GGUF path/);
+  assert.match(css, /\.projector-file-entry\.is-selected/);
+  assert.match(css, /\.model-load-advanced summary \{[^}]*font-size: 14px;[^}]*font-weight: 750;/);
+});
