@@ -5161,7 +5161,9 @@
   byId("auth-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     bearerToken = byId("api-token").value.trim();
+    setSettingsFeedback("Applying API access for this page…", "info");
     await refresh();
+    setSettingsFeedback("API access updated for this page.", "success");
   });
 
   byId("recover-worker").addEventListener("click", async () => {
