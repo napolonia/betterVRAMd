@@ -33,6 +33,9 @@ class MockModelProfile:
     response: str = "This is a deterministic simulated response."
     reasoning: str = "Mock reasoning trace."
     supports_reasoning: bool = True
+    supports_thinking_toggle: bool = True
+    supports_reasoning_budget: bool = True
+    finish_reason: str = "stop"
     fail_start_attempts: int = 0
     fail_wake_attempts: int = 0
     fail_inference_attempts: int = 0
@@ -55,6 +58,22 @@ class SimulatedInferenceBackend(InferenceBackend):
         self._ready = True
         self._inference_failures_remaining = max(0, profile.fail_inference_attempts)
         self._cancel_event = Event()
+        self.last_reasoning_channel = False
+        self.last_thinking: bool | None = None
+        self.last_reasoning_budget_tokens: int | None = None
+
+    def get_chat_capabilities(self) -> dict[str, bool]:
+        """Report deterministic template capabilities for the selected profile."""
+        supports_reasoning = bool(self.profile.supports_reasoning)
+        return {
+            "supports_reasoning_channel": supports_reasoning,
+            "supports_thinking_toggle": (
+                supports_reasoning and bool(self.profile.supports_thinking_toggle)
+            ),
+            "supports_reasoning_budget": (
+                supports_reasoning and bool(self.profile.supports_reasoning_budget)
+            ),
+        }
 
     def cancel_active(self) -> bool:
         """Accept a cooperative cancellation request for the active generation."""
@@ -115,7 +134,7 @@ class SimulatedInferenceBackend(InferenceBackend):
             prompt_tokens=max(1, len(prompt.split())),
             completion_tokens=completion_tokens,
             total_duration_seconds=elapsed,
-            finish_reason="stop",
+            finish_reason=self.profile.finish_reason,
             generation_tokens_per_second=completion_tokens / elapsed,
         )
 
@@ -130,10 +149,14 @@ class SimulatedInferenceBackend(InferenceBackend):
         timeout: float | None = None,
         thinking: bool | None = None,
         reasoning_channel: bool = False,
+        reasoning_budget_tokens: int | None = None,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
         self._cancel_event.clear()
+        self.last_reasoning_channel = bool(reasoning_channel)
+        self.last_thinking = thinking
+        self.last_reasoning_budget_tokens = reasoning_budget_tokens
         self._check_inference()
         started_at = monotonic()
         if not messages:
@@ -168,7 +191,7 @@ class SimulatedInferenceBackend(InferenceBackend):
             prompt_tokens=max(1, len(prompt_text.split())),
             completion_tokens=completion_tokens,
             total_duration_seconds=elapsed,
-            finish_reason="stop",
+            finish_reason=self.profile.finish_reason,
             reasoning_text=reasoning,
             generation_tokens_per_second=completion_tokens / elapsed,
         )
