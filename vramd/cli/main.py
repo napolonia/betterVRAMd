@@ -1,5 +1,6 @@
 
 import argparse
+import sys
 from collections.abc import Sequence
 
 from vramd.cli.commands import register_commands
@@ -79,10 +80,19 @@ def create_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _normalize_config_set_equals(tokens: Sequence[str]) -> list[str]:
+    """Accept both config set KEY VALUE and config set KEY = VALUE."""
+    normalized = list(tokens)
+    if len(normalized) >= 5 and normalized[:2] == ["config", "set"] and normalized[3] == "=":
+        del normalized[3]
+    return normalized
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = create_parser()
     try:
-        args = parser.parse_args(argv)
+        tokens = sys.argv[1:] if argv is None else argv
+        args = parser.parse_args(_normalize_config_set_equals(tokens))
     except SystemExit as exc:
         # Keep main() composable for callers while preserving argparse's exit code.
         return int(exc.code or 0)
