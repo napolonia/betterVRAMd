@@ -20,7 +20,9 @@ The first source implementation slice has been added to betterVRAMd. The latest 
 - Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly. The SQLite-backed `/turns` API now also skips the persisted incomplete pair when reconstructing history, while retaining earlier completed exchanges.
 - Displays the effective reasoning cap for the current `Max tokens` value, the answer reserve, and the transition reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
 
-Prompt-fit failures that remain after older-turn trimming now surface as the distinct `context_overflow` API error in streaming and non-streaming Chat. They remain failed/retryable submissions, separate from a generation that reaches its limit without producing a final answer. These API and conversation regressions are included in the user's latest 870-test Python pass.\n\nP0 acceptance closeout — 2026-12-11:
+Prompt-fit failures that remain after older-turn trimming now surface as the distinct `context_overflow` API error in streaming and non-streaming Chat. They remain failed/retryable submissions, separate from a generation that reaches its limit without producing a final answer. These API and conversation regressions are included in the user's latest 870-test Python pass.
+
+P0 acceptance closeout — 2026-12-11:
 
 1. The user confirms real inference testing has already been performed. Its exact outcome depends on the selected model and chat template; P0 does not impose a universal output expectation across models.
 2. Deterministic manager tests cover a reasoning channel with budget support, a reasoning channel without budget support, and no reasoning channel. The manager forwards the budget only for the supported profile and safely follows a final-only path when reasoning is unavailable.
