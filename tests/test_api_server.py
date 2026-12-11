@@ -56,11 +56,12 @@ class FakeManager:
         self.registered_models = []
         return [{"name": "demo", "filename": "demo.gguf", "path": "/models/demo.gguf", "size_bytes": 1234, "mmproj_path": None, "registered": False}]
 
-    def browse_projector_files(self, directory=None):
+    def browse_projector_files(self, name, directory=None):
+        self.projector_browser_model = name
         self.projector_browser_directory = directory
         return {
             "current": directory or "/models",
-            "parent": "/",
+            "parent": directory or "/models",
             "directories": [{"name": "nested", "path": "/models/nested"}],
             "files": [{"name": "mmproj-demo.gguf", "path": "/models/mmproj-demo.gguf"}],
         }
@@ -2683,7 +2684,7 @@ def test_projector_file_browser_endpoint_lists_gguf_and_folders(api_server):
     manager, _, base = api_server
 
     status, payload = request_json(
-        base + "/v1/models/projector-files?directory=%2Fmodels%2Fprojectors"
+        base + "/v1/models/demo/projector-files?directory=%2Fmodels%2Fprojectors"
     )
 
     assert status == 200
@@ -2693,12 +2694,13 @@ def test_projector_file_browser_endpoint_lists_gguf_and_folders(api_server):
     assert payload["data"]["directories"] == [
         {"name": "nested", "path": "/models/nested"}
     ]
+    assert manager.projector_browser_model == "demo"
     assert manager.projector_browser_directory == "/models/projectors"
 
 
 def test_projector_file_browser_endpoint_rejects_multiple_directory_values(api_server):
     status, payload = request_json(
-        api_server[2] + "/v1/models/projector-files?directory=%2Fone&directory=%2Ftwo"
+        api_server[2] + "/v1/models/demo/projector-files?directory=%2Fone&directory=%2Ftwo"
     )
 
     assert status == 400
