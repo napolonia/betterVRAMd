@@ -716,6 +716,7 @@
           if (active) item.setAttribute("aria-current", "location");
           else item.removeAttribute("aria-current");
         });
+        setSettingsFeedback("", "success");
         selectSettingsCategory(selectedId);
       });
     });
@@ -2506,7 +2507,7 @@
                 body: JSON.stringify({ settings: [field.name] }),
               });
               await refreshAdvancedConfigInventory();
-              byId("config-persist-status").textContent = "Saved override removed.";
+              byId("config-persist-status").textContent = "Saved override removed. The base configuration value will take effect after restarting betterVRAMd.";
               setSettingsFeedback("Reset " + field.label + ". Restart betterVRAMd to apply the base value.", "success");
               notice("");
             } catch (error) {
@@ -2599,7 +2600,7 @@
     for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
     byId("config-lock-note").textContent = locked
       ? "Stop the worker, unload active and retained sleeping workers, release cached mappings, and clear queued/running requests before editing worker settings."
-      : "Editing available.";
+       : "Settings can be edited while the worker is unloaded and the queue is idle.";
   }
 
 
@@ -5315,7 +5316,7 @@
     try {
       await api("/v1/config", { method: "PATCH", body: JSON.stringify(settings) });
       configDirty = false;
-      byId("config-apply-status").textContent = "Applied.";
+      byId("config-apply-status").textContent = "Session settings are active. They have not been saved as persistent defaults.";
       notice("");
       await refresh(true);
       setSettingsFeedback("Session settings applied.", "success");
@@ -5416,11 +5417,13 @@
             ? { mmproj_path: button.dataset.discoveredMmproj } : {}),
         }),
       });
-      notice("Model registered without loading it.");
       await refresh();
       await scanModelDirectory(byId("model-discovery-directory").value.trim());
+      showModelOperationFeedback("Model registered successfully. It is registered but not loaded.");
+      scrollMessageIntoView(byId("model-operation-feedback"));
     } catch (error) {
-      notice(error);
+      showModelOperationFeedback(formatError(error), true);
+      scrollMessageIntoView(byId("model-operation-feedback"));
       button.disabled = false;
     }
   });
@@ -5436,9 +5439,13 @@
       });
       byId("model-path").value = "";
       byId("mmproj-path").value = "";
-      notice("Model registered.");
       await refresh();
-    } catch (error) { notice(error); }
+      showModelOperationFeedback("Model registered successfully. It is registered but not loaded.");
+      scrollMessageIntoView(byId("model-operation-feedback"));
+    } catch (error) {
+      showModelOperationFeedback(formatError(error), true);
+      scrollMessageIntoView(byId("model-operation-feedback"));
+    }
   });
 
   byId("view-models").addEventListener("change", (event) => {
