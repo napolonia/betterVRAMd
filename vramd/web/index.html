@@ -738,6 +738,7 @@
             <label for="projector-file-path">Projector GGUF path<input id="projector-file-path" type="text" autocomplete="off" placeholder="/path/to/mmproj.gguf"></label>
             <button id="projector-file-browse" class="button secondary" type="button">Browse…</button>
           </div>
+          <p class="muted compact">Browsing is limited to this model’s folder and subfolders. The server validates the selected file as an existing, separate GGUF projector before saving.</p>
           <div id="projector-file-browser-navigation" class="directory-browser-location" hidden>
             <button id="projector-file-browser-up" class="button secondary small" type="button">↑ Up</button>
             <code id="projector-file-browser-current">Loading directory…</code>
