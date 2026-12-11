@@ -1188,7 +1188,17 @@ class BetterVRAMdAPI:
                     "base-uri 'none'; frame-ancestors 'none'",
                 )
                 self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                    # The browser may navigate away or cancel a request after
+                    # the operation has completed but before its response is
+                    # delivered. This is a closed client connection, not an
+                    # unhandled API failure.
+                    logger.debug(
+                        "Client disconnected before API response completed (request_id=%s)",
+                        request_id,
+                    )
 
             def _write_stream_frame(self, frame: bytes) -> bool:
                 """Write one HTTP chunk without buffering the SSE stream."""
