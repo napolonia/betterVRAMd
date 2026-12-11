@@ -78,7 +78,7 @@ def test_manual_profiles_use_visible_paced_generation(tmp_path):
         model_count=2,
     )
     try:
-        assert all(profile.chunk_delay_seconds == 0.15 for profile in session.profiles)
+        assert all(profile.chunk_delay_seconds == 0.12 for profile in session.profiles)
         assert all(len(profile.response) >= 250 for profile in session.profiles)
         assert all(len(profile.reasoning) >= 80 for profile in session.profiles)
     finally:
