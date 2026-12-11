@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
 from time import monotonic
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Literal, Mapping, Sequence
 
 from vramd.inference.base import (
     BackendUnavailableError,
@@ -37,6 +37,8 @@ class MockModelProfile:
     fail_wake_attempts: int = 0
     fail_inference_attempts: int = 0
     chunk_delay_seconds: float = 0.0
+    projector_status: Literal["none", "compatible", "mismatch", "unverified"] = "none"
+    projector_embedding_length: int = 32
 
 
 class _InProcessProcessSentinel:
@@ -180,6 +182,7 @@ class SimulatedWorker:
         self._profiles = dict(profiles or {profile.name: profile})
         self.config = None
         self._process = None
+        self.mmproj_path: Path | None = None
         self._backend: SimulatedInferenceBackend | None = None
         self._model_state = "unloaded"
         self._quarantined = False
@@ -231,6 +234,10 @@ class SimulatedWorker:
             raise RuntimeError("Deterministic simulated worker startup failure.")
         if progress_callback is not None:
             progress_callback("loading_model", f"Simulating load for {self.profile.name}.")
+        self.mmproj_path = (
+            Path(mmproj_path).expanduser().resolve()
+            if mmproj_path is not None else None
+        )
         self._process = _InProcessProcessSentinel()
         self._backend = SimulatedInferenceBackend(self.profile)
         self._model_state = "awake"
