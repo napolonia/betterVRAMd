@@ -129,3 +129,84 @@ def test_queue_list_renders_compact_request_lines(monkeypatch, capsys):
     assert "a-very-long-registered-model-name-that-should-remain-readable" in output
     assert "model:" in output
     assert "RUNNING / generating" in output
+
+
+def test_queue_cancel_without_id_offers_interactive_selection(monkeypatch, capsys):
+    import builtins
+    import sys
+    from types import SimpleNamespace
+    import vramd.cli.queue as cli_queue
+
+    class TTYInput:
+        def isatty(self):
+            return True
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def __init__(self):
+            self.cancelled = None
+
+        def list_requests(self):
+            return [
+                {
+                    "request_id": 41,
+                    "model_name": "queued-model",
+                    "status": "queued",
+                    "phase": "queued",
+                },
+                {
+                    "request_id": 42,
+                    "model_name": "running-model",
+                    "status": "running",
+                    "phase": "generating",
+                },
+            ]
+
+        def cancel_request(self, request_id):
+            self.cancelled = request_id
+            return {"request_id": request_id, "cancelled": True}
+
+    manager = Manager()
+    monkeypatch.setattr(sys, "stdin", TTYInput())
+    answers = iter(["2"])
+    monkeypatch.setattr(builtins, "input", lambda _prompt: next(answers))
+    monkeypatch.setattr(
+        cli_queue,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    args = create_parser().parse_args(["queue", "cancel"])
+
+    assert cli_queue.handle_cancel(args, manager) == 0
+    output = capsys.readouterr().out
+    assert "Cancellable requests" in output
+    assert "#41" in output and "#42" in output
+    assert manager.cancelled == 42
+
+
+def test_queue_cancel_without_id_is_noninteractive_error(monkeypatch, capsys):
+    import sys
+    from types import SimpleNamespace
+    import vramd.cli.queue as cli_queue
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def list_requests(self):
+            return [{"request_id": 41, "model_name": "queued", "status": "queued"}]
+
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    monkeypatch.setattr(
+        cli_queue,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    args = create_parser().parse_args(["queue", "cancel"])
+
+    with pytest.raises(ValueError, match="REQUEST_ID is required"):
+        cli_queue.handle_cancel(args, Manager())
