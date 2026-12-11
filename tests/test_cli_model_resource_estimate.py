@@ -90,7 +90,9 @@ def test_resource_estimate_accepts_full_worker_options(monkeypatch, capsys):
             "threads": 8,
         },
     )
-    assert json.loads(capsys.readouterr().out)["worker_options"]["threads"] == 8
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["worker_options"]["threads"] == 8
+    assert "Calculating resource requirements for demo..." in captured.err
 
 
 def test_resource_estimate_without_model_lists_registered_models(monkeypatch, capsys):
