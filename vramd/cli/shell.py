@@ -276,7 +276,7 @@ def _shell_word_spans(line: str) -> list[tuple[str, int, int]]:
         if escaped:
             escaped = False
             continue
-        if char == "\\\\" and quote != "'":
+        if char == "\\" and quote != "'":
             escaped = True
             continue
         if quote is not None:
@@ -351,7 +351,7 @@ def _parse_run_shell_line(line: str) -> list[str] | None:
             if continuation == terminator:
                 break
             lines.append(continuation)
-        prompt = "\\n".join(lines)
+        prompt = "\n".join(lines)
 
     return _normalize_shell_tokens([*shlex.split(prefix), prompt])
 def handle_shell(args: argparse.Namespace) -> int:
