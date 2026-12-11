@@ -131,6 +131,6 @@ def test_sleep_before_unload_is_runtime_editable_and_propagated(manager):
     assert manager.lifecycle.config.sleep_before_unload is True
 
     with pytest.raises(ValueError):
-        manager.update_config({"sleep_before_unload": "yes"})
+        manager.update_config({"sleep_before_unload": "not-a-boolean"})
 
     assert manager.config.sleep_before_unload is True
