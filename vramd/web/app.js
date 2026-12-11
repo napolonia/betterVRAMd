@@ -5483,7 +5483,7 @@
   byId("projector-file-browser-list").addEventListener("click", (event) => {
     const folder = event.target.closest("button[data-projector-directory]");
     if (folder && !projectorBrowserLoading) {
-      void loadProjectorFileBrowser(folder.dataset.projectorDirectory);
+      void loadProjectorFileBrowser(projectorBrowserModelName, folder.dataset.projectorDirectory);
       return;
     }
     const file = event.target.closest("button[data-projector-file]");
