@@ -20,12 +20,16 @@ The first source implementation slice has been added to betterVRAMd. The latest 
 - Keeps incomplete turns visible in the transcript but excludes the unanswered user message and incomplete assistant turn from subsequent model context, allowing a follow-up to start cleanly. The SQLite-backed `/turns` API now also skips the persisted incomplete pair when reconstructing history, while retaining earlier completed exchanges.
 - Displays the effective reasoning cap for the current `Max tokens` value, the answer reserve, and the transition reserve in Chat. It reports whether the active server/template confirms usable reasoning end markers; older servers fail closed.
 
-Prompt-fit failures that remain after older-turn trimming now surface as the distinct `context_overflow` API error in streaming and non-streaming Chat. They remain failed/retryable submissions, separate from a generation that reaches its limit without producing a final answer. These API and conversation regressions are included in the user's latest 870-test Python pass.\n\nStill outstanding:
+Prompt-fit failures that remain after older-turn trimming now surface as the distinct `context_overflow` API error in streaming and non-streaming Chat. They remain failed/retryable submissions, separate from a generation that reaches its limit without producing a final answer. These API and conversation regressions are included in the user's latest 870-test Python pass.\n\nP0 acceptance closeout — 2026-12-11:
 
-1. The local `bettervramd-vmm` checkout is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; the server and template test targets were rebuilt, and the capability regression passes. Query `/props` with the actual supported model to confirm its runtime capability response.
-2. Confirm that each supported model reports the capability accurately and that the forced transition works with its actual template markers. A reasoning channel alone does not prove a forced transition is available.
-3. Browser restoration and in-memory follow-up filtering are implemented. The persistent `/turns` endpoint excludes an incomplete exchange from rebuilt context. API, retry, context-trimming, and request-history regressions pass; full-application browser restore/follow-up acceptance remains outstanding.
-4. The added regression tests and broader non-GPU suite pass. Verify the exact local llama.cpp binary and supported model templates, then perform browser acceptance. Reserve model/GPU validation for an explicitly authorized idle-GPU session.
+1. The user confirms real inference testing has already been performed. Its exact outcome depends on the selected model and chat template; P0 does not impose a universal output expectation across models.
+2. Deterministic manager tests cover a reasoning channel with budget support, a reasoning channel without budget support, and no reasoning channel. The manager forwards the budget only for the supported profile and safely follows a final-only path when reasoning is unavailable.
+3. A reasoning-only completion ending at the generation limit is exercised through the real manager and conversation API. Persistence marks it incomplete, retains reasoning, and does not create a misleading empty final answer.
+4. Existing API and Node regression coverage exercises incomplete/empty/partial terminal outcomes, cancellation/interruption, context overflow, retry, browser restoration, atomic context trimming, attachment retention/exclusion, and persistent follow-up reconstruction.
+5. The user's full regression run on 2026-12-11 passed **1,030 Python tests in 132.56s** and **96/96 Node tests**.
+6. The Mock Runtime is an orchestration/capability test double. It does not emulate llama.cpp's token sampler or certify every model template. No further live model/GPU testing is required for P0 closure.
+
+P0 is complete. Reopen only for a reproducible regression or a newly identified model/template defect.
 
 The initial defaults are policy starting points, not hardware- or model-validated optimums. They can be adjusted in Settings → Configuration → Inference.
 
