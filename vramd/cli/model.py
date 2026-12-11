@@ -223,8 +223,36 @@ def handle_info(args, manager=None) -> int:
 
 
 def handle_inspect(args, manager=None) -> int:
+    def operation(app):
+        name = _select_model_match(args.name, app, args)
+        result = app.inspect_model(name)
+        if getattr(args, "json", False):
+            emit(result, title="Model inspection", json_output=True)
+            return 0
+        summary = {
+            "Model": result.get("name", name),
+            "Architecture": result.get("architecture"),
+            "Context length": result.get("context_length"),
+            "Parameters (B)": result.get("parameter_count_billions"),
+            "Tensor count": result.get("tensor_count"),
+            "Tensor size (MiB)": result.get("tensor_size_mb"),
+            "File size (MiB)": round(result.get("size_bytes", 0) / (1024 ** 2), 2),
+            "Quantization types": ", ".join(
+                f"{key}: {value}"
+                for key, value in (result.get("quantization_types") or {}).items()
+            ) or "Unknown",
+            "Projector compatibility": result.get("mmproj_compatibility", "Not configured"),
+        }
+        emit(summary, title="GGUF model inspection")
+        reasons = result.get("mmproj_compatibility_reasons") or []
+        if reasons:
+            print("Projector compatibility notes:")
+            for reason in reasons:
+                print(f"  - {reason}")
+        return 0
+
     return run_with_manager(
-        lambda app: _print_result(app.inspect_model(_select_model_match(args.name, app, args)), args),
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
