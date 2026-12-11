@@ -1898,3 +1898,11 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Required fix: background refreshes must not replace/re-render the focused input, reset its caret/selection, or discard its in-progress value; normal model/runtime information must continue refreshing.
 - Acceptance: keep an Advanced text field focused across an automatic refresh, continue typing without interruption, verify caret/value preservation, and confirm refreshed model/runtime information remains current.
 - No source code or runtime behavior changed in this documentation update.
+
+## 2026-12-11 — Record WebUI workspace loading performance regression
+
+- The user reported that after opening the site, Monitoring, Settings, and Models can take several minutes to load/become usable, whereas this was faster previously.
+- Added a focused performance investigation to the active roadmap and development status. The cause is not yet known and must be measured rather than guessed.
+- Investigation scope: distinguish API/server readiness, frontend bootstrap, endpoint latency, sequential versus parallel workspace requests, background polling contention, and expensive backend model/registry/resource enumeration. Capture cold-open and per-endpoint timings through each workspace becoming usable.
+- Acceptance: prompt Chat/navigation responsiveness; Monitoring, Settings, and Models become usable within a measured and agreed short interval; independent workspaces are not blocked by unrelated slow endpoints; background polling does not starve initial loads; loading/error/stale states remain accurate.
+- This is separate from the Manage → Advanced input-focus regression and does not reopen the accepted visual redesign. No source code or runtime behavior changed in this documentation update.
