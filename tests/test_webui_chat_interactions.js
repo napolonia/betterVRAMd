@@ -305,3 +305,38 @@ test("composer progress indicator follows the active conversation request lifecy
   assert.doesNotMatch(app, /byId\("chat-status"\)\.hidden = true/);
   assert.match(css, /\.chat-progress::before[^{]*\{[^}]*animation: chat-progress-spin/);
 });
+
+
+test("sidebar Settings stays outside the independently scrollable navigation and Recent starts collapsed", () => {
+  const sidebarStart = html.indexOf('<aside class="sidebar"');
+  const sidebarEnd = html.indexOf('</aside>', sidebarStart);
+  const sidebar = html.slice(sidebarStart, sidebarEnd);
+  const navEnd = sidebar.indexOf('</nav>');
+  const settings = sidebar.indexOf('id="settings-open"');
+  assert.ok(settings > navEnd, "Settings must remain outside the scrollable navigation");
+  assert.match(sidebar, /aria-expanded="false"[^>]*aria-controls="sidebar-recent-chats"/);
+  assert.match(sidebar, /id="sidebar-recent-chats" hidden/);
+  assert.match(css, /\.sidebar-nav\s*\{[\s\S]*?flex: 1 1 auto;[\s\S]*?overflow-y: auto;/);
+  assert.match(css, /\.sidebar-settings-item\s*\{[^}]*flex: 0 0 auto/);
+  assert.match(css, /\.sidebar-nav:hover[\s\S]*?scrollbar-color:/);
+});
+
+test("Models navigation prioritizes Manage before Registry", () => {
+  const modelsStart = html.indexOf('id="models-submenu"');
+  const modelsEnd = html.indexOf('</div>', modelsStart);
+  const submenu = html.slice(modelsStart, modelsEnd);
+  assert.ok(submenu.indexOf('data-view-anchor="model-manage"') < submenu.indexOf('data-view-anchor="model-registry"'));
+});
+
+test("Settings dialog keeps a stable frame and exposes shared persistent save feedback", () => {
+  assert.match(css, /\.settings-modal-dialog\s*\{[^}]*height: min\(88dvh,900px\)/);
+  assert.match(css, /\.settings-modal-content\s*\{[^}]*min-height: 0;[\s\S]*?overflow: auto/);
+  assert.match(html, /id="settings-save-feedback"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(app, /function setSettingsFeedback\(message, state = "success"\)/);
+  assert.match(app, /setSettingsFeedback\("Session settings applied\."/);
+  assert.match(app, /Saved for future launches\. Restart betterVRAMd to apply\./);
+});
+
+test("Advanced settings group headings have stronger visual hierarchy", () => {
+  assert.match(css, /\.config-advanced-group h3\s*\{[\s\S]*?font-size: 15px;[\s\S]*?font-weight: 750;/);
+});
