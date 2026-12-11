@@ -1792,6 +1792,7 @@ class BetterVRAMdAPI:
                         "/assets/confirmation-dialog.js",
                         "/assets/request-history.js",
                         "/assets/chat-context.js",
+                        "/assets/model-selection.js",
                         "/assets/streaming.js",
                         "/assets/style.css",
                         "/assets/favicon.svg",
