@@ -512,3 +512,38 @@ def test_run_shell_parser_collects_brace_delimited_multiline_prompt(monkeypatch)
         "run", "-n", "300",
         '    First line  with spaces\n\n\t"quoted line"',
     ]
+
+
+def test_brace_prompt_uses_literal_tab_and_restores_completion(
+    monkeypatch, capsys
+):
+    import builtins
+    import sys
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    fake_readline = _fake_readline_module()
+    bindings = []
+    fake_readline.parse_and_bind = bindings.append
+    monkeypatch.setattr(shell.sys, "stdin", InteractiveInput())
+    monkeypatch.setitem(sys.modules, "readline", fake_readline)
+    lines = iter(["first\tindented", "}"])
+    monkeypatch.setattr(
+        builtins, "input", lambda _prompt="": next(lines)
+    )
+
+    parsed = shell._parse_run_shell_line("run {")
+    assert parsed == ["run", "first\tindented"]
+    assert bindings == ["tab: self-insert", "tab: complete"]
+
+    bindings.clear()
+    monkeypatch.setattr(
+        builtins,
+        "input",
+        lambda _prompt="": (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+    assert shell._parse_run_shell_line("run {") == []
+    assert bindings == ["tab: self-insert", "tab: complete"]
+    assert capsys.readouterr().out == "\\n"
