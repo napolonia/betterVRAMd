@@ -259,7 +259,7 @@
   let advancedConfigRendered = false;
   let configLocked = false;
   let discoveryDirectoryDirty = false;
-  let discoveryInProgress = false;
+  let discoveryScanPromise = null;
   let discoveryInitialScanDone = false;
   let directoryBrowserCurrentPath = "";
   let directoryBrowserReturnFocus = null;
@@ -2795,9 +2795,17 @@
     else byId("model-directory-browse").focus();
   }
 
-  async function scanModelDirectory(directory = "") {
-    if (discoveryInProgress) return false;
-    discoveryInProgress = true;
+  function scanModelDirectory(directory = "") {
+    if (discoveryScanPromise) {
+      return discoveryScanPromise.then(() => scanModelDirectory(directory));
+    }
+    discoveryScanPromise = performModelDirectoryScan(directory).finally(() => {
+      discoveryScanPromise = null;
+    });
+    return discoveryScanPromise;
+  }
+
+  async function performModelDirectoryScan(directory = "") {
     const button = byId("discover-form").querySelector('button[type="submit"]');
     const summary = byId("discovery-summary");
     button.disabled = true;
@@ -2817,7 +2825,6 @@
       summary.textContent = formatError(error);
       return false;
     } finally {
-      discoveryInProgress = false;
       button.disabled = false;
     }
   }
