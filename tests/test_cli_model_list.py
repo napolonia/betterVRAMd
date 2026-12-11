@@ -61,3 +61,28 @@ def test_model_list_json_keeps_full_registry_metadata(capsys):
     assert data[0]["path"] == "/models/qwen.gguf"
     assert data[0]["worker_pid"] == 1234
     assert data[0]["is_default"] is True
+
+
+def test_model_list_accepts_unique_name_prefix(monkeypatch, capsys):
+    import vramd.cli.model as cli_model
+
+    class Manager(ModelListManager):
+        def list_models(self):
+            return super().list_models() + [{
+                "name": "qwen3.5-4b",
+                "size_mb": 3800,
+                "state": "sleeping",
+                "is_default": False,
+            }]
+
+    monkeypatch.setattr(
+        cli_model,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    from vramd.cli.main import create_parser
+    args = create_parser().parse_args(["model", "list", "qwen3", "--json"])
+
+    assert cli_model.handle_list(args, Manager()) == 0
+    data = __import__("json").loads(capsys.readouterr().out)
+    assert [item["name"] for item in data] == ["qwen3.5-4b"]
