@@ -1189,7 +1189,15 @@
     const managerState = byId("monitoring-manager-state");
     if (managerState) managerState.textContent = status.state || "Unknown";
     const activeModel = byId("monitoring-active-model");
-    if (activeModel) activeModel.textContent = status.active_model || "None";
+    const runningRequestForMonitoring = runningChatRequest();
+    const awakeModelForMonitoring = runningRequestForMonitoring
+      ? (runningRequestForMonitoring.modelName || status.active_model || status.default_model || "Inference in progress")
+      : getAwakeModelName(status);
+    if (activeModel) {
+      activeModel.textContent = awakeModelForMonitoring
+        || (Object.values(status.workers || {}).some((worker) => worker.running && worker.sleeping)
+          ? "No model awake" : "None");
+    }
     const defaultModel = byId("monitoring-default-model");
     if (defaultModel) defaultModel.textContent = "Default: " + (status.default_model || "Not set");
 
@@ -3229,7 +3237,7 @@
   }
 
   async function performRefresh(forceConfig = false, announce = false) {
-    if (applicationShutdown || shutdownInProgress || refreshInProgress || requestPageLoading) return;
+    if (applicationShutdown || shutdownInProgress || refreshInProgress) return;
     refreshInProgress = true;
     const refreshButton = byId("monitoring-refresh");
     const monitoringView = byId("view-monitoring");
@@ -3291,7 +3299,7 @@
         renderBudget(latestBudget, latestConfig);
       }
       if (models !== null) renderModels(models.data || [], latestStatus);
-      if (requests !== null) {
+      if (requests !== null && !requestPageLoading) {
         requestRows = window.mergeRequestHistory(requestRows, requests.data || []);
         requestOffset = requestRows.length;
         requestTotal = requests.pagination?.total ?? requestRows.length;
