@@ -227,10 +227,25 @@ def _parse_value(raw: str):
         return raw
 
 
+def _canonical_setting_name(name: str) -> str:
+    """Accept both Python field names and the section.key names used in TOML."""
+    from vramd.core.config import TOML_MAPPING, VRAMDConfig
+
+    if name in VRAMDConfig.model_fields:
+        return name
+    if "." in name:
+        section, key = name.split(".", 1)
+        mapped = TOML_MAPPING.get(section, {}).get(key)
+        if mapped:
+            return mapped
+    return name
+
+
 def handle_set(args: argparse.Namespace, manager=None) -> int:
+    name = _canonical_setting_name(args.name)
     value = _parse_value(args.value)
     if args.persist:
-        result = save_user_config_overrides({args.name: value})
+        result = save_user_config_overrides({name: value})
         emit(
             {"saved": result["settings"], "path": result["path"], "restart_required": True},
             title="Saved configuration override",
@@ -241,12 +256,13 @@ def handle_set(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         if args.name not in CONFIG_RUNTIME_EDITABLE_FIELDS:
             raise ValueError(
-                f"'{args.name}' is not session-editable. Use 'config set {args.name} VALUE --persist' "
-                "to save it for the next launch."
+                f"'{args.name}' ({name}) is not session-editable. "
+                f"Use 'config set {args.name} VALUE --persist' to save it for the next launch. "
+                "Run 'config list' to see which settings are session-editable or restart-required."
             )
-        app.update_config({args.name: value})
+        app.update_config({name: value})
         emit(
-            {"updated": {args.name: app.get_config()[args.name]}, "scope": "current_session"},
+            {"updated": {name: app.get_config()[name]}, "scope": "current_session"},
             title="Runtime configuration",
             json_output=getattr(args, "json", False),
         )
