@@ -1,0 +1,151 @@
+# Mock Runtime & Simulation Plan (TEMP)
+
+**Status:** Approved as the immediate project priority for planning and implementation.
+**Branch:** `vmm-sleep-wake`
+**Purpose:** A disposable, reusable test environment for exercising betterVRAMd's real manager, lifecycle, scheduler, API and WebUI without loading real models or allocating GPU memory.
+
+This is a working plan, not a permanent product specification. Reconcile accepted outcomes into `ROADMAP.md`, `DEVELOPMENT_STATUS.md` and `DEVELOPMENT_LOG.md`, then delete this file when the temporary plan has served its purpose.
+
+## User decisions
+
+- Build both automated and manual mock modes.
+- Support multiple mock models, not a single mock model.
+- The manual mode should be launchable with one terminal command.
+- Simulate multiple registered and retained-loaded models, with awake/sleeping transitions respecting the application's one-awake-model policy.
+- Simulate model-specific memory estimates/usage, load progress, inference, queue activity, cancellation, failures and recovery.
+- Reuse the environment for suitable deferred software/browser tests, not only model-load demonstrations.
+- The mock facility must be detachable and removable when testing is finished. It must not become a permanent alternate runtime or leave mock-only UI/configuration/routes in the production application.
+- Preserve the existing Chat mock-model-inference selector mentioned by the user. Inspect and understand its current implementation before changing anything. Do not overwrite, duplicate, or silently repurpose it.
+
+## Repository observations at planning time
+
+- `VRAMDManager` owns the model registry, lifecycle controller, scheduler, system monitor and optional GPU monitor.
+- `LifecycleController` currently constructs a `WorkerPool` whose factory creates `WorkerProcess(config)`; it also maintains a compatibility worker pointer. This is a key seam to investigate for substituting simulated workers.
+- The lifecycle and registry paths currently expect real model metadata/files in several operations. Replacing only the inference backend is therefore unlikely to be enough for a useful multi-model simulation.
+- The normal CLI entry point is `vramd/__main__.py` forwarding to `vramd.main.main`; the normal API entry point is `vramd/api/__main__.py`.
+- The current remote branch snapshot of `vramd/web/index.html` and `vramd/web/app.js` did not contain a clearly named mock-model-inference selector. The user may have this in a local/unpushed change or under another label. **Resolve this against the user's current checkout before implementation.** This observation is not permission to remove or replace that control.
+- The existing production model pool supports per-model workers and retained sleeping workers. The simulation should test that existing policy rather than invent simultaneous-awake behavior.
+
+## Intended architecture
+
+### Disposable boundary
+
+Prefer a separate development/test harness package or directory (for example, `tools/mock_runtime/` or an equivalent isolated module) containing:
+- mock worker/backend implementations;
+- deterministic scenario definitions and simulated telemetry;
+- automated test fixtures/helpers;
+- a manual launcher that starts the normal API/WebUI against an injected mock runtime;
+- cleanup of its temporary state and child processes.
+
+Keep production changes limited to generic dependency-injection seams that are independently useful and do not mention mock mode, add mock routes, or expose mock controls in the normal UI. Do not add mock models to a real user's persistent registry or model directory.
+
+The exact package boundary must be confirmed after tracing manager, lifecycle, worker-pool, registry, API startup and monitoring construction. Do not assume that swapping only `InferenceBackend` is sufficient.
+
+### Shared execution paths
+
+Both modes must exercise the real:
+- `VRAMDManager` coordination and admission logic where applicable;
+- `LifecycleController` and per-model worker-pool contract;
+- scheduler, request state transitions and cancellation;
+- API endpoints and SSE streaming;
+- WebUI model list, chat, queue, worker state and Monitoring views.
+
+Only hardware/model-dependent boundaries should be substituted. Do not create a parallel fake manager, fake scheduler, or UI-only model list.
+
+### Multi-model simulation
+
+Provide several clearly identified mock models, configurable by count and scenario. Each mock model should have deterministic metadata/configuration, an independent simulated worker lifecycle and distinct resource profile. Support:
+- registered but unloaded;
+- loaded and sleeping;
+- awake/active;
+- loading/waking/sleeping/unloading transitions and progress;
+- load, wake, inference and unload failures;
+- model-specific simulated VRAM/RAM footprint and admission pressure;
+- deterministic text and reasoning responses, streamed chunks and configurable latency;
+- queued requests for different models, cancellation and terminal outcomes;
+- restart/crash/recovery cases;
+- multimodal/projector compatibility paths where these can be represented safely without pretending to perform real image inference.
+
+Respect the current one-awake-model policy. Multiple models may be retained loaded/sleeping; do not simulate multiple awake workers unless the real product contract changes separately.
+
+### Scenario profiles
+
+Start with a small deterministic set, not an elaborate scenario language:
+- `normal`: healthy operation and ordinary transitions;
+- `constrained`: configurable low simulated RAM/VRAM and admission pressure;
+- `failure`: selected load/wake/inference/worker failures;
+- `recovery`: worker/API interruption, incomplete turns and restart recovery;
+- `multimodal`: simulated projector metadata and compatibility outcomes.
+
+Scenarios must be repeatable and seedable where randomness is later justified. Prefer explicit scripted events over nondeterministic timing.
+
+## Launch and isolation expectations
+
+Provide concise one-line commands once the interface is implemented:
+- automated: one focused pytest invocation for the mock-runtime suite;
+- manual: one command that launches API + WebUI in isolated mock mode, with an optional model-count/scenario argument.
+
+These are design targets, not existing commands. Do not document them as runnable until implemented and tested.
+
+Manual mode must:
+- use isolated temporary config, registry, database, attachment, Library, cache, log and runtime paths;
+- avoid reading or modifying the user's normal model registry/config/data;
+- avoid starting a real llama.cpp worker or touching CUDA;
+- label the environment and mock models unmistakably in the UI;
+- provide a predictable shutdown and cleanup path, including child-process cleanup after Ctrl+C;
+- fail closed if mock injection is incomplete, rather than silently falling back to a real worker.
+
+## Existing Chat inference selector
+
+Before implementation:
+1. Find the exact selector in the user's current working tree and identify its HTML id, event handling, API payload and intended semantics.
+2. Determine whether it selects an inference behavior/mock response, a model, or a request option. Do not infer its meaning from its label alone.
+3. Preserve current behavior and add regression coverage around it.
+4. Keep this selector conceptually separate from mock runtime activation. A request-level selector must never silently activate a simulated application runtime, and manual mock runtime must not require changing ordinary Chat controls unless the user explicitly chooses that design.
+
+## Candidate deferred tests to migrate into simulation
+
+Prioritize only cases that genuinely benefit from deterministic software simulation:
+- multi-model register/load/sleep/wake/unload and one-awake enforcement;
+- queue ordering, cross-model requests, cancellation and worker transitions;
+- resource admission/reserve boundaries using simulated telemetry;
+- Monitoring healthy, constrained, stale and unavailable telemetry;
+- worker startup/wake/inference/unload failure and recovery;
+- streamed inference, reasoning/final separation, partial output and interrupted requests;
+- conversation persistence/restart reconciliation and retry;
+- API/SSE disconnect and recovery;
+- simulated multimodal projector presence/compatibility/error paths.
+
+Do not claim simulation validates actual CUDA allocation, driver behavior, physical VRAM telemetry, real GGUF metadata parsing, model quality, real multimodal inference or hardware timing. Keep those explicitly classified as hardware/runtime validation.
+
+## Detachability and removal acceptance
+
+The mock facility is finished and removable only when:
+- all mock-only implementation, fixtures, scenarios and launcher code are isolated in the agreed disposable boundary;
+- no mock-only config defaults, production API routes, persistent registry entries, normal WebUI controls or runtime dependencies remain;
+- production startup and real model lifecycle work without importing or discovering the mock package;
+- deleting the mock harness and its dedicated tests leaves production imports, normal CLI/API startup and existing real-runtime tests intact;
+- manual mode cleans up its temporary directories and child processes;
+- mock-specific test coverage is either retained as test fixtures or deliberately removed according to the final testing decision, without shipping a runtime simulator.
+
+The goal is removable runtime tooling, not deletion of useful generic dependency-injection seams or unrelated regression tests.
+
+## Implementation sequence
+
+1. **Reconnaissance:** inspect the current checkout, especially the user's existing Chat selector; trace manager/lifecycle/worker-pool/registry/monitor/API construction and existing deferred test gaps.
+2. **Boundary design:** document the minimum generic injection seams and prove the mock harness cannot fall through to real workers/GPU.
+3. **Automated foundation:** implement deterministic multi-mock worker/runtime fixtures and focused tests against real manager/lifecycle/scheduler paths.
+4. **Manual launcher:** add a one-command isolated API/WebUI mode using the same mock runtime.
+5. **Scenario coverage:** add only the deferred software tests that the harness can faithfully exercise.
+6. **User validation cycle:** implement -> user runs focused pytest/JS checks -> fix -> repeat. No live model loading, multi-model GPU loading, GPU stress or hardware tests are requested.
+7. **Closeout:** reconcile durable outcomes and remaining hardware-only limitations into canonical docs, then delete this temporary plan.
+
+## Explicit non-goals
+
+- No actual model weights, llama.cpp server or CUDA allocations in mock mode.
+- No change to the one-awake-model product policy.
+- No permanent mock feature exposed in normal production operation.
+- No wholesale manager/scheduler rewrite to accommodate mocks.
+- No replacement or repurposing of the existing Chat inference selector without inspecting it and agreeing on the behavior.
+- No claim that simulated resource telemetry proves P4's real measured-memory admission.
+- No expansion into self-contained packaging or Windows portability; that remains separate long-term future work.
