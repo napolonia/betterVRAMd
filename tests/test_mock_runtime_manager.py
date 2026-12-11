@@ -367,12 +367,9 @@ def test_real_manager_only_forwards_reasoning_budget_when_mock_template_supports
     try:
         manager.start()
         for profile in profiles:
-            manager.lifecycle.register_model(
-                str(model_directory / f"{profile.name}.gguf")
-            )
-            (model_directory / f"{profile.name}.gguf").write_bytes(
-                f"placeholder {profile.name}".encode()
-            )
+            model_path = model_directory / f"{profile.name}.gguf"
+            model_path.write_bytes(f"placeholder {profile.name}".encode())
+            manager.lifecycle.register_model(str(model_path))
 
         supported = manager.submit_request(
             model_name="mock-supported-budget",
