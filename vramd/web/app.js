@@ -5185,7 +5185,7 @@
 
   async function sha256BinaryDataUrl(value) {
     if (!window.crypto?.subtle) throw new Error("Secure image verification is unavailable in this browser.");
-    const match = /^data:image\\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]*={0,2})$/.exec(value);
+    const match = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]*={0,2})$/.exec(value);
     if (!match) throw new Error("The image data could not be verified.");
     const binary = atob(match[1]);
     const bytes = new Uint8Array(binary.length);
