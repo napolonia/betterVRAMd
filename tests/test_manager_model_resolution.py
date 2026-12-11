@@ -65,8 +65,7 @@ def test_projector_file_browser_lists_gguf_and_only_directories_under_model_fold
     (tmp_path / "notes.txt").write_text("not a model")
     nested = tmp_path / "nested"
     nested.mkdir()
-    outside = tmp_path.parent / (tmp_path.name + "-outside")
-    outside.mkdir()
+    outside = tmp_path.parent
     try:
         (tmp_path / "outside-link").symlink_to(outside, target_is_directory=True)
     except OSError:
