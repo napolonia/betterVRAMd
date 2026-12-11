@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from vramd.core.budget import ResourceBudgetCalculator
 from vramd.core.config import CONFIG_RUNTIME_EDITABLE_FIELDS, VRAMdConfig, load_config
+from vramd.core.dependencies import ManagerDependencies
 from vramd.core.lifecycle import LifecycleController
 from vramd.core.logging import configure_logging
 from vramd.core.reasoning import calculate_reasoning_budget
@@ -62,7 +63,13 @@ class ManagedComponent(Protocol):
 class VRAMdManager:
     """Central coordinator for betterVRAMd."""
 
-    def __init__(self, config: VRAMdConfig | None = None):
+    def __init__(
+        self,
+        config: VRAMdConfig | None = None,
+        *,
+        dependencies: ManagerDependencies | None = None,
+    ):
+        dependencies = dependencies or ManagerDependencies()
         self.config = config or load_config()
         configure_logging(self.config)
         self.state = ManagerState.STOPPED
@@ -99,10 +106,16 @@ class VRAMdManager:
 
         self.ram_cache = RAMCacheManager()
 
-        self.metadata_inspector = ModelMetadataInspector(
-            self.config
+        self.metadata_inspector = (
+            dependencies.metadata_inspector
+            if dependencies.metadata_inspector is not None
+            else ModelMetadataInspector(self.config)
         )
-        self.llama_cpp_estimator = LlamaCppMemoryEstimator(self.config)
+        self.llama_cpp_estimator = (
+            dependencies.llama_cpp_estimator
+            if dependencies.llama_cpp_estimator is not None
+            else LlamaCppMemoryEstimator(self.config)
+        )
 
         # Memory estimation and GPU-layer selection.
         self.memory_estimator = ModelMemoryEstimator(
@@ -123,18 +136,27 @@ class VRAMdManager:
             layer_selector=self.layer_selector,
             config=self.config,
             llama_cpp_estimator=self.llama_cpp_estimator,
+            worker_factory=dependencies.worker_factory,
         )
 
         # Inference scheduling.
         self.scheduler = InferenceScheduler(self.config)
 
         # Resource monitoring.
-        self.system_monitor = SystemMonitor()
+        self.system_monitor = (
+            dependencies.system_monitor
+            if dependencies.system_monitor is not None
+            else SystemMonitor()
+        )
 
         self.gpu_monitor = (
-            GPUMonitor(self.config.device_index)
-            if self.config.gpu_enabled
-            else None
+            dependencies.gpu_monitor
+            if dependencies.gpu_monitor is not None
+            else (
+                GPUMonitor(self.config.device_index)
+                if self.config.gpu_enabled
+                else None
+            )
         )
 
         self.register_component(
