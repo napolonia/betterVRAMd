@@ -27,7 +27,7 @@ from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
-from vramd.models.metadata import ModelMetadataInspector
+from vramd.models.metadata import ModelMetadataError, ModelMetadataInspector
 from vramd.models.llama_estimator import LlamaCppMemoryEstimator
 from vramd.models.registry import ModelRegistry
 from vramd.models.selector import ModelLayerSelector
@@ -1481,7 +1481,7 @@ class VRAMdManager:
                 if projector is not None:
                     try:
                         compatibility = self.lifecycle.inspect_projector_paths(path, projector)
-                    except (OSError, ValueError, RuntimeError) as error:
+                    except (ModelMetadataError, OSError, ValueError, RuntimeError) as error:
                         compatibility = {
                             "mmproj_compatibility": "unverified",
                             "mmproj_compatibility_reasons": [str(error)],
