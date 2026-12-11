@@ -173,3 +173,49 @@ def test_inference_commands_accept_positive_prediction_limits(command, expected)
     from vramd.cli.main import create_parser
 
     assert create_parser().parse_args(command).predict == expected
+
+
+def test_run_joins_unquoted_prompt_words_and_reports_lifecycle(monkeypatch, capsys):
+    import vramd.cli.inference as cli_inference
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def __init__(self):
+            self.prompt = None
+
+        def run(self, *, prompt, on_progress, on_event, **_kwargs):
+            self.prompt = prompt
+            on_progress("waking_model", "Waking retained model.")
+            on_progress("starting_worker", "Starting worker.")
+            on_progress("generating", "Generating response.")
+            on_event("content", "answer")
+            return SimpleNamespace(text="answer", reasoning_text="")
+
+    manager = Manager()
+    monkeypatch.setattr(
+        cli_inference,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    args = create_parser().parse_args([
+        "run", "Explain", "CUDA", "virtual", "memory",
+    ])
+
+    assert cli_inference.handle_run(args, manager) == 0
+    captured = capsys.readouterr()
+    assert manager.prompt == "Explain CUDA virtual memory"
+    assert "[WAKING_MODEL] Waking retained model." in captured.err
+    assert "[STARTING_WORKER] Starting worker." in captured.err
+    assert "[GENERATING] Generating response." in captured.err
+    assert "answer" in captured.out
+
+
+def test_run_help_explains_multiword_prompt(capsys):
+    from vramd.cli.main import create_parser
+
+    with pytest.raises(SystemExit) as exc:
+        create_parser().parse_args(["run", "--help"])
+    assert exc.value.code == 0
+    output = capsys.readouterr().out
+    assert "Ordinary words are joined into one prompt" in output
