@@ -2,7 +2,7 @@ import argparse
 from datetime import datetime
 
 from vramd.cli.execution import run_with_manager
-from vramd.cli.output import add_output_options, emit
+from vramd.cli.output import add_output_options, emit, render_panel
 from vramd.cli.utils import positive_int
 
 def register_commands(subparsers) -> None:
@@ -53,7 +53,16 @@ def handle_list(args: argparse.Namespace, manager=None) -> int:
         requests = app.list_requests()
         if getattr(args, "json", False):
             return _print_result(requests, args)
-        return _print_result([_request_summary(request) for request in requests], args)
+        summaries = [_request_summary(request) for request in requests]
+        if not summaries:
+            print("(no entries)")
+            return 0
+        # A vertical request panel keeps long model names readable on narrow
+        # terminals instead of squeezing every column into a tiny table.
+        for summary in summaries:
+            request_id = summary.get("req_id", "?")
+            print(render_panel(f"Queue request {request_id}", summary))
+        return 0
 
     return run_with_manager(
         _list,
