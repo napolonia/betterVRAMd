@@ -85,10 +85,10 @@
         <section class="sidebar-nav-group sidebar-history-group">
           <button class="sidebar-nav-item" type="button" data-view-target="history"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2"/></svg> History</button>
           <div class="sidebar-recent-group sidebar-nav-group">
-            <button class="sidebar-nav-group-toggle sidebar-recent-heading" type="button" data-nav-group-toggle aria-expanded="true" aria-controls="sidebar-recent-chats">
+            <button class="sidebar-nav-group-toggle sidebar-recent-heading" type="button" data-nav-group-toggle aria-expanded="false" aria-controls="sidebar-recent-chats">
               <span class="sidebar-recent-label">Recent chats</span><span id="sidebar-recent-count" class="sidebar-recent-count">0</span><span class="nav-chevron" aria-hidden="true">⌄</span>
             </button>
-            <div class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats">
+            <div class="sidebar-nav-submenu sidebar-recent-list" id="sidebar-recent-chats" hidden>
               <p class="sidebar-empty">No recent conversations</p>
             </div>
           </div>
@@ -99,8 +99,8 @@
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7 12 3l8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4"/></svg><span>Models</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="sidebar-nav-submenu" id="models-submenu" hidden>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-manage">Manage</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="models" data-view-anchor="model-registry">Registry</button>
           </div>
         </section>
 
@@ -137,8 +137,9 @@
         </section>
 
         <button class="sidebar-nav-item" type="button" data-view-target="library"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM8 8h7M8 12h7M8 16h5M18 7h2v13"/></svg> Library</button>
-        <button id="settings-open" class="sidebar-nav-item" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Settings</button>
+
       </nav>
+      <button id="settings-open" class="sidebar-nav-item sidebar-settings-item" type="button"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Settings</button>
       <p class="sidebar-footer">Local workspace</p>
     </aside>
 
@@ -503,12 +504,13 @@
             <button type="button" data-settings-anchor="settings-api">⌁ API &amp; networking</button>
           </nav>
           <div class="settings-modal-content">
+            <p id="settings-save-feedback" class="settings-save-feedback" role="status" aria-live="polite" hidden></p>
     <section id="config-panel" class="panel config-panel">
       <div class="section-heading">
         <div><p class="eyebrow">RUNTIME SETTINGS</p><h2>Configuration</h2></div>
         <span class="pill">Session only</span>
       </div>
-      <p class="muted compact config-note">These settings are validated and apply to future model loads. They are not written to config/default.toml.</p>
+      <p class="muted compact config-note">Apply changes to this session, or save defaults for future launches.</p>
       <form id="config-form">
         <div class="config-list">
           <div id="settings-resources" class="settings-group settings-anchor" data-settings-panel="settings-resources">
@@ -579,12 +581,12 @@
           </div>
         </div>
         <div class="config-actions">
-          <small id="config-lock-note" class="muted">Settings can be edited while the worker is unloaded and the queue is idle.</small>
-          <small id="config-apply-status" class="muted" role="status" aria-live="polite">No changes applied yet.</small>
+          <small id="config-lock-note" class="muted">Editing available.</small>
+          <small id="config-apply-status" class="muted" role="status" aria-live="polite">No session changes applied.</small>
           <button id="config-save" class="button primary" type="submit">Apply settings</button>
         </div>
         <div class="config-persist-actions">
-          <small id="config-persist-status" class="muted" role="status" aria-live="polite">Save these runtime settings as persistent defaults for future launches. Persistent settings are separate from session Apply and may require an application restart.</small>
+          <small id="config-persist-status" class="muted" role="status" aria-live="polite">Persistent defaults are separate from session settings.</small>
           <button id="config-persist-save" class="button secondary" type="button">Save defaults for future launches</button>
         </div>
       </form>
