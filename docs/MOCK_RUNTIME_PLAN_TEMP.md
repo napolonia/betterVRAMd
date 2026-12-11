@@ -38,6 +38,33 @@ The initial source trace confirms the following concrete contracts and constrain
 - The worker contract consumed by lifecycle code is broader than InferenceBackend: start(), stop(), sleep_model(), wake_model(), quarantine(), plus process, backend, is_running, is_asleep, is_quarantined and model_state properties. The mock worker must implement this contract without creating a subprocess.
 - VRAMdManager owns the actual scheduler and admission coordination. BetterVRAMdAPI already accepts a manager instance, so a harness can start the real manager and real API without changing API routes or adding a mock API mode.
 
+### Worker contract traced in lifecycle
+
+The worker substitution contract is now traced through the actual lifecycle call sites:
+
+- Creation: factory returns one worker for a model; lifecycle assigns its per-model config before startup.
+- Startup: start(model_path, gpu_layers, mmproj_path, progress_callback) returns an InferenceBackend and must leave is_running true.
+- Retention: lifecycle reads backend, model_state, is_asleep, is_quarantined and process.
+- Switching: sleep_model() retains the worker; wake_model() restores its backend.
+- Failure: quarantine(reason) marks a worker unusable; lifecycle then calls stop() and removes it.
+- Cleanup: stop() must clear process tracking; lifecycle refuses to release a cache mapping while process is still tracked.
+- Diagnostics: list/status paths read process.pid when present, as well as running/tracked/sleeping/quarantined flags.
+
+A mock worker therefore needs a harmless in-process process sentinel while loaded, with no subprocess, no PID claim and no OS process handle. Its process property should be None only after stop/unload. A small structural Protocol is preferable to requiring inheritance from WorkerProcess, because the simulator must not import or invoke process-launch behavior.
+
+### First implementation slice
+
+Keep the first code change deliberately narrow:
+
+1. Add a generic worker-factory injection to LifecycleController. The default path must continue to construct the existing WorkerProcess exactly as today. When a factory is supplied, do not eagerly construct a real WorkerProcess; use the supplied factory for every per-model worker.
+2. Add a small generic dependency bundle at VRAMdManager construction to pass the worker factory, synthetic metadata inspector, deterministic llama.cpp estimator, and optional monitor implementations through to the existing real components.
+3. Add a dedicated harness module with the in-process worker/backend and deterministic synthetic resource providers. Do not add a CLI command or manual launcher in this slice.
+4. Add focused tests proving: the supplied factory is used for every model; no real WorkerProcess is constructed; the real manager/lifecycle can register, load, sleep, wake, switch and unload multiple simulated models; and normal construction retains the existing WorkerProcess path.
+5. Keep the existing manager scheduler and resource budget calculator real. Use the actual registry and cache with tiny non-empty placeholder GGUF files in an isolated temporary directory. Inject synthetic metadata and disable llama.cpp binary measurement.
+6. Stop and close out this slice before adding API/WebUI launch, scenarios, or broad deferred-test migration.
+
+The dependency bundle should be an optional generic construction dependency, not a mock-runtime switch. Do not add mock-named config keys, production routes, normal-UI controls, or persistent mock model records.
+
 ### Model and resource boundaries
 
 - ModelRegistry.register() requires a real, non-empty .gguf file and persists registrations. The manual harness can use tiny placeholder .gguf files under its isolated temporary model directory, with a temporary registry manifest. These are test fixtures only, not model weights.
