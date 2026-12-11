@@ -266,3 +266,25 @@ This slice is implemented but **not yet user-validated**. The intended focused c
   tests/test_worker_pool.py \
   tests/test_multi_model_lifecycle.py -q
 ```
+
+
+### Monitoring and resource-budget slice (ready for user validation)
+
+Added a manager-level test using the real `VRAMDManager`, `get_resource_status()` and `ResourceBudgetCalculator` with replaceable deterministic telemetry:
+- Healthy snapshot checks RAM/swap, GPU identity, VRAM, utilization and temperature.
+- The provider snapshot is then changed to a constrained state.
+- The real manager immediately reports the changed values, and the real budget calculator denies safe RAM/VRAM allocation with its normal warnings.
+- No host telemetry, NVML, CUDA or hardware state is queried.
+
+The test is implemented but **not yet user-validated**. Run the same focused mock-runtime suite:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_mock_runtime.py \
+  tests/test_mock_runtime_failures.py \
+  tests/test_mock_runtime_providers.py \
+  tests/test_mock_runtime_manager.py \
+  tests/test_manager_dependencies.py \
+  tests/test_worker_pool.py \
+  tests/test_multi_model_lifecycle.py -q
+```
