@@ -6044,6 +6044,12 @@
       const selectedModel = model || latestStatus.active_model || Array.from(modelCapabilitiesByName.keys()).find((name) =>
         latestStatus.default_model === name
       );
+      // Resolve the active/default placeholder to an explicit model before
+      // submission. Otherwise the UI can display the resident model while the
+      // API silently falls back to the registry default.
+      if (selectedModel && Array.from(byId("chat-model").options).some(
+        (option) => option.value === selectedModel
+      )) byId("chat-model").value = selectedModel;
       const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
       const thinkingEnabled = selectedCapabilities?.supports_reasoning_channel === true
         && selectedCapabilities?.supports_thinking_toggle === true
@@ -6131,7 +6137,7 @@
 
       persistentTurnSubmitted = true;
       const completion = await streamChatCompletion({
-        ...(model ? {model} : {}),
+        ...(selectedModel ? {model: selectedModel} : {}),
         conversation_id: conversationId,
         client_message_id: clientMessageId,
         conversation_content: persistedContent,
