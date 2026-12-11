@@ -952,7 +952,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .settings-modal-content > .panel { max-width: none; margin: 0 0 14px; }
 .settings-modal-content .settings-anchor { scroll-margin-top: 20px; }
 .model-directory-browser-dialog { width: min(660px,100%); }
-.projector-file-browser-dialog { width: min(480px,100%); }
+.projector-file-browser-dialog { width: min(480px,100%); height: auto; min-height: 0; max-height: min(78dvh,640px); }
 .projector-file-browser-content { display: flex; flex-direction: column; gap: 12px; }
 .projector-file-path-row { display: flex; align-items: flex-end; gap: 10px; }
 .projector-file-path-row label { display: grid; flex: 1 1 auto; min-width: 0; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 650; }
