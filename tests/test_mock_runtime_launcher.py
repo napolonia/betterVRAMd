@@ -72,9 +72,9 @@ def test_failure_scenario_profiles_have_deterministic_inference_failure(tmp_path
 
 
 
-def test_manual_profiles_use_visible_paced_generation():
+def test_manual_profiles_use_visible_paced_generation(tmp_path):
     session = start_mock_runtime(
-        __import__("pathlib").Path("/tmp/mock-runtime-paced-test"),
+        tmp_path / "paced",
         model_count=2,
     )
     try:
