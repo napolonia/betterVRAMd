@@ -125,7 +125,7 @@ def test_queue_list_renders_vertical_request_panels(monkeypatch, capsys):
 
     assert cli_queue.handle_list(args, Manager()) == 0
     output = capsys.readouterr().out
-    assert "Queue request 17" in output
+    assert "#17" in output
     assert "a-very-long-registered-model-name-that-should-remain-readable" in output
-    assert "Model" in output
+    assert "model:" in output
     assert "Status" in output
