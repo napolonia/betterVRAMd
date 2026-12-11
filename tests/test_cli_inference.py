@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from vramd.cli import inference
+from vramd.cli.main import create_parser
 
 
 def test_non_tty_chat_omits_banner_and_prompt(monkeypatch, capsys):
