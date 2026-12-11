@@ -442,3 +442,28 @@ The mock launcher also accepts a session-only scheduler option:
 The option is validated and passed into the isolated session's VRAMDConfig, from which the real InferenceScheduler reads its policy. The production Settings UI/API and default configuration are unchanged. Changing policy requires stopping and relaunching the mock session.
 
 Automated tests cover both launcher policy selections and the real scheduler's cross-model turn ordering for drain_active and fair. This implementation slice is awaiting the user's focused test run and manual comparison of the two launch policies.
+
+
+Focused validation for this slice:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_mock_runtime.py \
+  tests/test_mock_runtime_failures.py \
+  tests/test_mock_runtime_providers.py \
+  tests/test_mock_runtime_manager.py \
+  tests/test_mock_runtime_launcher.py \
+  tests/test_mock_runtime_scheduler.py \
+  tests/test_manager_dependencies.py \
+  tests/test_worker_pool.py \
+  tests/test_multi_model_lifecycle.py -q
+```
+
+Manual policy comparison:
+
+```bash
+.venv/bin/python -m tools.mock_runtime --models 4 --scheduler-policy drain_active
+.venv/bin/python -m tools.mock_runtime --models 4 --scheduler-policy fair
+```
+
+For projector UI checks, use mock-model-01 for structurally compatible-but-unverified metadata, mock-model-02 for no projector, mock-model-03 for a definite mismatch (normal load must be blocked unless force is used), and mock-model-04 for unverified metadata. The projector fixtures are placeholders only. Do not attempt image inference with them.
