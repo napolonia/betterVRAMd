@@ -615,7 +615,9 @@ footer { max-width: 1160px; margin: 0 auto; }
 .discovered-model strong { display: block; overflow-wrap: anywhere; color: var(--text); font-size: 11px; }
 .discovered-model small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }
 .manual-registration { margin: 10px 0 18px; }
-.manual-registration summary { color: #9eacbd; font-size: 10px; cursor: pointer; }
+.manual-registration summary { color: #d3deeb; font-size: 14px; line-height: 1.4; font-weight: 750; cursor: pointer; user-select: none; }
+.manual-registration summary:hover { color: var(--text); }
+.manual-registration summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 .manual-registration .register-form { margin-top: 12px; }
 @media (max-width: 760px) {
   .setting-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
@@ -949,7 +951,8 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 .settings-modal-content > .panel { max-width: none; margin: 0 0 14px; }
 .settings-modal-content .settings-anchor { scroll-margin-top: 20px; }
-.model-directory-browser-dialog, .projector-file-browser-dialog { width: min(660px,100%); }
+.model-directory-browser-dialog { width: min(660px,100%); }
+.projector-file-browser-dialog { width: min(480px,100%); }
 .projector-file-browser-content { display: flex; flex-direction: column; gap: 12px; }
 .projector-file-path-row { display: flex; align-items: flex-end; gap: 10px; }
 .projector-file-path-row label { display: grid; flex: 1 1 auto; min-width: 0; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 650; }
@@ -1844,20 +1847,20 @@ footer { max-width: 1160px; margin: 0 auto; }
 
 /* Reusable application confirmation popup. */
 .confirmation-modal { z-index: 90; }
-.confirmation-modal-dialog { width: min(480px, 100%); max-height: min(90dvh, 520px); }
-.confirmation-modal-content { display: grid; gap: 12px; padding: 24px; }
+.confirmation-modal-dialog { width: min(380px, 100%); height: auto; min-height: 0; max-height: min(80dvh, 420px); }
+.confirmation-modal-content { display: grid; gap: 8px; padding: 16px; }
 .confirmation-modal-content .eyebrow { margin: 0; }
-.confirmation-modal-content h2 { margin: 0; font-size: 19px; }
-.confirmation-modal-content > p:not(.eyebrow) { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.confirmation-modal-content h2 { margin: 0; font-size: 16px; }
+.confirmation-modal-content > p:not(.eyebrow) { margin: 0; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .confirmation-modal-input { width: 100%; min-width: 0; }
-.confirmation-modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
-.confirmation-modal-actions button { min-width: 88px; }
+.confirmation-modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; padding-top: 3px; }
+.confirmation-modal-actions button { min-width: 72px; }
 @media (max-width: 520px) {
   .confirmation-modal { padding: 14px; }
-  .confirmation-modal-dialog { width: 100%; max-height: min(90dvh, 520px); height: auto; border-radius: 14px; }
-  .confirmation-modal-content { padding: 20px; }
-  .confirmation-modal-actions { flex-direction: column-reverse; }
-  .confirmation-modal-actions button { width: 100%; }
+  .confirmation-modal-dialog { width: min(380px, 100%); max-height: min(80dvh, 420px); height: auto; border-radius: 14px; }
+  .confirmation-modal-content { padding: 16px; }
+  .confirmation-modal-actions { flex-direction: row; }
+  .confirmation-modal-actions button { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .confirmation-modal-dialog { animation: none !important; transition: none !important; }
