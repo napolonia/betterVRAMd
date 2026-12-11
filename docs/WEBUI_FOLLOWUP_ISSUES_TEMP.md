@@ -884,7 +884,7 @@ User-reported issues:
 - Model removal now refreshes the application/model snapshots and rescans the currently selected Registry directory (falling back to the configured model directory). This updates the discovered row immediately after unregistering.
 - The dashboard refresh now shares an in-flight refresh promise instead of silently dropping a click while the periodic poll is running.
 - Models → Refresh data now shows a busy state, awaits the complete dashboard refresh, rescans the Registry directory, and reports completion or an error in the model-operation feedback area.
-- Set projector is now a single same-directory selection list. It loads automatically when opened, lists only GGUF files beside the model, excludes the model file itself, and retains explicit Save association, Clear association, and Cancel actions. Manual path entry, Browse, folder navigation, and subfolder traversal have been removed from this popup. The server-side validation remains authoritative.
+- Set projector is now a single same-directory selection list. It loads automatically when opened, lists only GGUF files beside the model, excludes the model file itself, and retains explicit Save association, Clear association, and Cancel actions. Manual path entry, Browse, folder navigation, and subfolder traversal have been removed from this popup. The registry now also enforces the same-directory rule for both explicit registration and later projector changes, so API/CLI callers cannot bypass the UI restriction.
 - API response writing now treats BrokenPipeError, ConnectionResetError, and TimeoutError as a disconnected client, logging at DEBUG rather than reporting an unhandled API request failure. The server still performs the operation; this only handles failed response delivery.
 
 **Files changed:** `vramd/web/app.js`, `vramd/web/index.html`, `tests/test_webui_chat_interactions.js`, and `vramd/api/server.py`.
@@ -892,7 +892,7 @@ User-reported issues:
 **Next validation:**
 - [ ] `node --check vramd/web/app.js`
 - [ ] `node --test tests/test_webui_chat_interactions.js`
-- [ ] Focused API tests covering response delivery / server behavior if available.
+- [ ] `.venv/bin/python -m pytest tests/test_model_registry_persistence.py tests/test_api_server.py -q` to validate same-directory projector enforcement and API behavior.
 - [ ] Browser: remove a registered model and confirm its discovered row immediately changes to Register.
 - [ ] Browser: click Refresh data during normal polling and confirm the button visibly refreshes, the discovered list is rescanned, and completion feedback appears.
 - [ ] Browser: Set projector lists only GGUF files in the model's own directory, selects one, saves, and supports Clear association and Cancel. Confirm no Browse control or manual path field remains.
