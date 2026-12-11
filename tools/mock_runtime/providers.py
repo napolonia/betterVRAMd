@@ -36,13 +36,6 @@ class SimulatedMetadataInspector:
 
     def inspect(self, path):
         model_path = Path(path)
-        try:
-            profile = self.profiles[model_path.stem]
-        except KeyError as exc:
-            raise KeyError(
-                f"No simulated metadata profile for model: {model_path.stem}"
-            ) from exc
-
         if model_path.stem.startswith("mmproj-"):
             profile_name = model_path.stem.removeprefix("mmproj-")
             profile = self.profiles.get(profile_name)
@@ -70,6 +63,13 @@ class SimulatedMetadataInspector:
                 "tensor_bytes": 0,
                 "parameter_count": 0,
             }
+
+        try:
+            profile = self.profiles[model_path.stem]
+        except KeyError as exc:
+            raise KeyError(
+                f"No simulated metadata profile for model: {model_path.stem}"
+            ) from exc
 
         block_count = max(1, int(profile.block_count))
         tensor_bytes = max(block_count + 2, int(profile.tensor_bytes))
