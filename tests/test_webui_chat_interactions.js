@@ -380,22 +380,23 @@ test("Model registration feedback is displayed after refresh and directory resca
   assert.match(manual, /scrollMessageIntoView\(byId\("model-operation-feedback"\)\)/);
 });
 
-test("Projector picker browses GGUF files through a model-scoped API and supports clear or cancel", () => {
+test("Projector picker selects only GGUF files beside the model and supports clear or cancel", () => {
   assert.match(html, /id="projector-file-browser"/);
-  assert.match(html, /id="projector-file-path"/);
-  assert.match(html, /id="projector-file-browse"[^>]*>Browse…/);
+  assert.match(html, /id="projector-file-browser-current"/);
+  assert.doesNotMatch(html, /id="projector-file-path"/);
+  assert.doesNotMatch(html, /id="projector-file-browse"/);
   assert.match(html, /id="projector-file-browser-clear"/);
   assert.match(html, /id="projector-file-browser-use"/);
   assert.match(app, /\/v1\/models\/" \+ encodeURIComponent\(modelName\) \+ "\/projector-files/);
   assert.match(app, /function openProjectorFileBrowser\(modelName, modelPath, currentProjectorPath, returnFocus\)/);
   assert.match(app, /finishProjectorFileBrowser\(\{path:null\}\)/);
   assert.match(app, /data-projector-file/);
-  assert.match(app, /loadProjectorFileBrowser\(projectorBrowserModelName, folder\.dataset\.projectorDirectory\)/);
-  assert.match(html, /The server checks that the path points to an existing, separate GGUF file/);
+  assert.match(app, /loadProjectorFileBrowser\(modelName, projectorBrowserStartingPath\)/);
+  assert.match(app, /Select one to associate it as the projector/);
+  assert.doesNotMatch(app, /data-projector-directory/);
+  assert.doesNotMatch(app, /projector-file-browser-up/);
   assert.match(app, /projector-file-browser.*addEventListener\("keydown"/s);
-  assert.doesNotMatch(app, /betterVRAMdConfirmation\.prompt\([\s\S]{0,100}Projector GGUF path/);
   assert.match(css, /\.projector-file-entry\.is-selected/);
-  assert.match(css, /\.model-load-advanced summary \{[^}]*font-size: 14px;[^}]*font-weight: 750;/);
 });
 
 
@@ -405,6 +406,20 @@ test("confirmation dialogs and projector picker use compact content-sized layout
   assert.match(css, /\.confirmation-modal-actions \{[^}]*padding-top: 3px;/);
   assert.match(css, /\.projector-file-browser-dialog \{[^}]*width: min\(480px,100%\);[^}]*height: auto;[^}]*max-height: min\(78dvh,640px\); \}/);
   assert.match(css, /\.projector-file-browser-content \{ display: flex; flex-direction: column; gap: 12px; \}/);
+});
+
+test("Registry remove rescans discovery and Refresh data awaits a complete dashboard refresh", () => {
+  const actionStart = app.indexOf('byId("view-models").addEventListener("click"');
+  const actionEnd = app.indexOf('byId("model-details").addEventListener("click"', actionStart);
+  const actionHandler = app.slice(actionStart, actionEnd);
+  assert.match(actionHandler, /if \(action === "remove"\) \{[\s\S]*?await scanModelDirectory\(/);
+  const refreshStart = app.indexOf('byId("refresh-button").addEventListener("click"');
+  const refreshEnd = app.indexOf('byId("model-operation-feedback-dismiss")', refreshStart);
+  const refreshHandler = app.slice(refreshStart, refreshEnd);
+  assert.ok(refreshHandler.indexOf("await refresh()") < refreshHandler.indexOf("await scanModelDirectory("));
+  assert.match(refreshHandler, /button\.setAttribute\("aria-busy", "true"\)/);
+  assert.match(app, /if \(refreshPromise\) return refreshPromise/);
+  assert.match(app, /refreshPromise = performRefresh\(forceConfig, announce\)\.finally/);
 });
 
 test("Registry manual-registration Advanced disclosure matches Manage Advanced visibility", () => {
