@@ -2813,6 +2813,9 @@
           addProjectorCompatibility(preview, "unverified", [formatError(error)]);
           addText(preview, "small", formatError(error), "request-error");
         }
+      } else {
+        addProjectorCompatibility(preview, "none");
+        addText(preview, "small", "No projector is currently associated with this model.", "muted");
       }
     } catch (error) {
       status.textContent = formatError(error);
