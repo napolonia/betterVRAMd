@@ -150,7 +150,7 @@ def test_cli_parser_accepts_repeated_image_options():
     ])
 
     assert args.image == ["first.png", "second.webp"]
-    assert args.prompt == ["Describe", "these"]
+    assert args.prompt == ["Describe these"]
 
 
 def test_cli_chat_enforces_image_budget_across_history(
