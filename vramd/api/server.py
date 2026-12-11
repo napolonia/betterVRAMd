@@ -2050,6 +2050,18 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.browse_model_directories(directory=directory),
                     )
                     return {"data": result}
+                if path.startswith("/v1/models/") and path.endswith("/projector-preview"):
+                    name = unquote(path[len("/v1/models/"):-len("/projector-preview")])
+                    if not name or "/" in name:
+                        raise ApiRequestError(400, "Invalid model name.")
+                    values = parse_qs(query, keep_blank_values=True).get("path", [])
+                    if len(values) != 1 or not values[0].strip():
+                        raise ApiRequestError(400, "Specify one projector candidate path.")
+                    result = self._manager_operation(
+                        "projector_preview_failed",
+                        lambda: owner.manager.inspect_projector_candidate(name, values[0]),
+                    )
+                    return {"data": result}
                 if path.startswith("/v1/models/") and path.endswith("/projector-files"):
                     name = unquote(path[len("/v1/models/"):-len("/projector-files")])
                     if not name or "/" in name:
