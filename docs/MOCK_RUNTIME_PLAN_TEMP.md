@@ -288,3 +288,33 @@ The test is implemented but **not yet user-validated**. Run the same focused moc
   tests/test_worker_pool.py \
   tests/test_multi_model_lifecycle.py -q
 ```
+
+
+### Real API integration slice (ready for user validation)
+
+Added an integration test in `tests/test_mock_runtime_manager.py` that starts:
+- the real manager with isolated temporary paths and two placeholder model fixtures;
+- the real `BetterVRAMdAPI` on an ephemeral `127.0.0.1` port, including its normal queue-consumer thread;
+- no mock-specific API routes, flags, or production endpoints.
+
+The test reads the same endpoints used by the WebUI:
+- `GET /v1/models` (both mock models visible);
+- `GET /v1/status` (real manager state and registration count);
+- `GET /v1/resources` (simulated telemetry through the normal monitoring API);
+- `GET /v1/resource-budget` (real calculated safe budget);
+- `GET /v1/queue` (real scheduler and API queue-worker status).
+
+The API is bound to loopback and an OS-assigned ephemeral port, then shut down in a `finally` block. This slice is implemented but **not yet user-validated**. Browser/manual WebUI acceptance and the one-command launcher remain outstanding.
+
+Run the focused mock-runtime suite:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_mock_runtime.py \
+  tests/test_mock_runtime_failures.py \
+  tests/test_mock_runtime_providers.py \
+  tests/test_mock_runtime_manager.py \
+  tests/test_manager_dependencies.py \
+  tests/test_worker_pool.py \
+  tests/test_multi_model_lifecycle.py -q
+```
