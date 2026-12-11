@@ -372,19 +372,24 @@ class VRAMdManager:
             len(paths),
         )
         registered_paths = {
-            str(model.path.expanduser().resolve()): name
+            str(model.path.expanduser().resolve()): (name, model)
             for name, model in registered.items()
         }
         for index, path in enumerate(paths, start=1):
-            try:
-                projector = self.model_registry._find_projector(path)
-                projector_error = None
-            except ValueError as error:
-                projector = None
-                projector_error = str(error)
-
             name = path.stem
-            registered_name = registered_paths.get(str(path.resolve()))
+            registered_entry = registered_paths.get(str(path.resolve()))
+            if registered_entry is not None:
+                registered_name, registered_model = registered_entry
+                projector = registered_model.mmproj_path
+                projector_error = None
+            else:
+                registered_name = None
+                try:
+                    projector = self.model_registry._find_projector(path)
+                    projector_error = None
+                except ValueError as error:
+                    projector = None
+                    projector_error = str(error)
             compatibility = (
                 dict(self._startup_model_compatibility.get(registered_name, {}))
                 if registered_name is not None
@@ -1573,6 +1578,9 @@ class VRAMdManager:
                 (
                     item for item in self._startup_discovered_models
                     if item.get("path") == resolved_path
+                    and item.get("mmproj_path") == (
+                        str(model.mmproj_path) if model.mmproj_path is not None else None
+                    )
                 ),
                 None,
             )
@@ -1643,15 +1651,20 @@ class VRAMdManager:
                 and self._startup_prepared
             ):
                 registered_paths = {
-                    str(model.path.expanduser().resolve()): name
+                    str(model.path.expanduser().resolve()): (name, model)
                     for name, model in self.model_registry.models.items()
                 }
                 prepared = []
                 for item in self._startup_discovered_models:
                     candidate = dict(item)
-                    registered_name = registered_paths.get(candidate["path"])
-                    candidate["registered"] = registered_name is not None
-                    if registered_name is not None:
+                    registered_entry = registered_paths.get(candidate["path"])
+                    candidate["registered"] = registered_entry is not None
+                    if registered_entry is not None:
+                        registered_name, registered_model = registered_entry
+                        candidate["mmproj_path"] = (
+                            str(registered_model.mmproj_path)
+                            if registered_model.mmproj_path is not None else None
+                        )
                         compatibility = self._startup_model_compatibility.get(registered_name)
                         if compatibility is not None:
                             candidate.update(compatibility)
