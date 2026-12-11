@@ -54,7 +54,7 @@ A mock worker therefore needs a harmless in-process process sentinel while loade
 
 ### First implementation slice
 
-**Status: production injection seam implemented; focused user-run pytest validation pending.** No simulated worker/backend or manual launcher has been added yet.
+**Status: generic production injection seam validated by the user; in-process mock worker/backend primitives added, with focused user-run tests pending.** No manual launcher or API/WebUI mode has been added yet.
 
 Implemented changes:
 1. Added `ManagerDependencies` in `vramd/core/dependencies.py`, an optional generic bundle for worker factory, metadata inspector, llama.cpp estimator, and system/GPU monitor implementations.
@@ -63,8 +63,13 @@ Implemented changes:
 4. Generalized `WorkerPool` annotations to accept structural worker implementations without importing the concrete subprocess worker.
 5. Added `tests/test_manager_dependencies.py` for manager dependency pass-through, multi-worker factory use, fail-closed avoidance of the real worker constructor, and default-path compatibility.
 
-Next in this slice:
-- Add the isolated in-process worker/backend and deterministic resource providers.
+Implemented after the seam validation:
+- Added `tools/mock_runtime/runtime.py` with deterministic in-process `SimulatedWorker`, `SimulatedInferenceBackend`, model profiles and a multi-profile worker factory.
+- Added `tests/test_mock_runtime.py` for worker lifecycle, streamed content/reasoning and independent per-model worker creation.
+- The simulated worker uses an in-process sentinel with `pid=None`; it never creates an OS process, reads model weights, or touches CUDA/NVML.
+
+Still required in this foundation slice:
+- Add deterministic metadata and telemetry providers suitable for the real manager's admission path.
 - Exercise real manager/lifecycle registration, load, sleep, wake, switch and unload using tiny placeholder GGUF fixtures under temporary paths.
 - Keep the real scheduler and resource-budget calculator.
 - Do not add a CLI command, API/WebUI launcher, scenarios or broad deferred-test migration until this foundation passes.
