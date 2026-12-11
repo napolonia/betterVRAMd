@@ -1672,6 +1672,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'src="/assets/markdown-renderer.js" defer' in html
         assert 'src="/assets/request-history.js" defer' in html
         assert 'src="/assets/chat-context.js" defer' in html
+        assert 'src="/assets/model-selection.js" defer' in html
         assert 'src="/assets/streaming.js" defer' in html
         assert 'src="/assets/composer-editor.bundle.js" defer' in html
         assert 'src="/assets/message-actions.js" defer' in html
@@ -1822,6 +1823,15 @@ def test_request_history_helper_asset_is_served(api_server):
         assert "function mergeRequestHistory" in source
         assert "module.exports = { mergeRequestHistory, buildConversationFromRequest }" in source
         assert "function buildConversationFromRequest" in source
+
+
+def test_model_selection_helper_asset_is_served(api_server):
+    base = api_server[2]
+    with urllib.request.urlopen(base + "/assets/model-selection.js", timeout=3) as response:
+        source = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers["Content-Type"].startswith("application/javascript")
+        assert "preferredNewChatModel" in source
 
 
 def test_chat_context_helper_asset_is_served(api_server):
