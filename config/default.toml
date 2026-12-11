@@ -103,6 +103,8 @@ use_separate_process = true
 shutdown_timeout_seconds = 10
 force_termination = true
 restart_on_crash = false
+# When enabled, release GPU weights with SLEEP before stopping an awake worker.
+sleep_before_unload = false
 
 # ============================================================
 # SCHEDULER
