@@ -30,11 +30,11 @@ def register_commands(subparsers) -> None:
             '  vramd run "Explain CUDA virtual memory management"\n'
             '  vramd run -m my-model --image diagram.png "Explain this image"\n'
             "The prompt is required. In the vramd> shell, all text after the run options is "
-            "passed literally, including repeated spaces and quotes. For multiline text, use:\\n"
-            "  vramd> run -n 300 <<END\\n"
-            "  first line\\n"
-            "  second line\\n"
-            "  END\\n"
+            "passed literally, including repeated spaces and quotes. For multiline text, use:\n"
+            "  vramd> run -n 300 <<END\n"
+            "  first line\n"
+            "  second line\n"
+            "  END\n"
             "For the standalone vramd run command, use your terminal's normal argument quoting."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
