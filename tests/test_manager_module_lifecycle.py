@@ -827,12 +827,24 @@ def test_list_models_marks_the_selected_default(manager):
         {"name": "example", "state": "registered"},
         {"name": "other", "state": "registered"},
     ]
+    manager.lifecycle.inspect_model.return_value = {
+        "mmproj_compatibility": "none",
+        "mmproj_compatibility_reasons": [],
+    }
 
     models = manager.list_models()
 
     assert models == [
-        {"name": "example", "state": "registered", "is_default": True},
-        {"name": "other", "state": "registered", "is_default": False},
+        {
+            "name": "example", "state": "registered", "is_default": True,
+            "mmproj_compatibility": "none",
+            "mmproj_compatibility_reasons": [],
+        },
+        {
+            "name": "other", "state": "registered", "is_default": False,
+            "mmproj_compatibility": "none",
+            "mmproj_compatibility_reasons": [],
+        },
     ]
 
 
