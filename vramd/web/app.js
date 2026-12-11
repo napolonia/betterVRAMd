@@ -2794,7 +2794,7 @@
       }
       use.disabled = !projectorBrowserSelectedPath;
       status.textContent = files.length
-        ? "Select a projector file. Compatibility is checked from metadata only."
+        ? "Select a projector file."
         : "No matching projector found.";
       preview.replaceChildren();
       if (projectorBrowserSelectedPath) {
