@@ -102,6 +102,8 @@ def test_run_help_explains_required_quoted_prompt(capsys):
     assert "PROMPT" in output
     assert "positional and required" in output
     assert "passed literally, including repeated spaces and quotes" in output
+    assert "brace block" in output
+    assert "closing brace must be on its own line" in output
 
 
 def test_model_management_help_identifies_model_arguments_and_unload_scope(capsys):
