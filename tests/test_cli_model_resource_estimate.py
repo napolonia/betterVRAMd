@@ -91,3 +91,33 @@ def test_resource_estimate_accepts_full_worker_options(monkeypatch, capsys):
         },
     )
     assert json.loads(capsys.readouterr().out)["worker_options"]["threads"] == 8
+
+
+def test_resource_estimate_without_model_lists_registered_models(monkeypatch, capsys):
+    manager = EstimateManager()
+    _run_directly(monkeypatch, cli_resource)
+    args = create_parser().parse_args(["resource", "estimate"])
+
+    assert cli_resource.handle_estimate(args, manager) == 0
+    output = capsys.readouterr().out
+    assert "demo" in output
+    assert manager.estimate_call is None
+
+
+def test_resource_estimate_list_flag_lists_models_as_json(monkeypatch, capsys):
+    manager = EstimateManager()
+    _run_directly(monkeypatch, cli_resource)
+    args = create_parser().parse_args(["resource", "estimate", "--list", "--json"])
+
+    assert cli_resource.handle_estimate(args, manager) == 0
+    assert json.loads(capsys.readouterr().out)[0]["name"] == "demo"
+    assert manager.estimate_call is None
+
+
+def test_resource_estimate_accepts_unique_model_prefix(monkeypatch, capsys):
+    manager = EstimateManager()
+    _run_directly(monkeypatch, cli_resource)
+    args = create_parser().parse_args(["resource", "estimate", "de", "--json"])
+
+    assert cli_resource.handle_estimate(args, manager) == 0
+    assert manager.estimate_call[0] == "demo"
