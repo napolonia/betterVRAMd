@@ -483,7 +483,8 @@ test("chat submission explicitly targets and preserves the resolved active model
 test("monitoring worker summary uses the same awake-model source as the top bar", () => {
   assert.ok(app.includes("const awakeModelForMonitoring = runningRequestForMonitoring"));
   assert.ok(app.includes("activeModel.textContent = awakeModelForMonitoring"));
-  assert.ok(app.includes('"No model awake"'));
+  assert.ok(app.includes('activeModel.textContent = awakeModelForMonitoring || "No model awake"'));
+  assert.ok(app.includes('"Active model: " + (awakeModel || "No model awake")'));
   assert.ok(html.includes("RUNTIME SUMMARY"));
 });
 
