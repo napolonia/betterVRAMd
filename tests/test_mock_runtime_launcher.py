@@ -83,3 +83,25 @@ def test_manual_profiles_use_visible_paced_generation(tmp_path):
         assert all(len(profile.reasoning) >= 80 for profile in session.profiles)
     finally:
         session.stop()
+
+
+import pytest
+
+
+@pytest.mark.parametrize("policy", ["drain_active", "fair"])
+def test_mock_launcher_applies_scheduler_policy_only_to_session(tmp_path, policy):
+    session = start_mock_runtime(
+        tmp_path / policy,
+        model_count=2,
+        scheduler_policy=policy,
+    )
+    try:
+        assert session.manager.config.scheduler_model_selection_policy == policy
+        assert session.manager.scheduler.model_selection_policy == policy
+    finally:
+        session.stop()
+
+
+def test_mock_launcher_rejects_unknown_scheduler_policy(tmp_path):
+    with pytest.raises(ValueError, match="scheduler_policy"):
+        start_mock_runtime(tmp_path / "invalid", scheduler_policy="weighted")
