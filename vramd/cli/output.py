@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
@@ -28,6 +29,17 @@ def _to_data(value: Any) -> Any:
         return str(value)
     return value
 
+
+def _humanize_label(value: str) -> str:
+    """Title-case labels while retaining common technical abbreviations."""
+    label = value.replace("_", " ").title()
+    replacements = {
+        "Ram": "RAM", "Vram": "VRAM", "Mib": "MiB", "Gib": "GiB",
+        "Gpu": "GPU", "Cpu": "CPU", "Kv": "KV", "Json": "JSON",
+        "Id": "ID", "Gguf": "GGUF",
+    }
+    pattern = r"\\b(" + "|".join(replacements) + r")\\b"
+    return re.sub(pattern, lambda match: replacements[match.group(0)], label)
 
 def _display_value(value: Any) -> str:
     value = _to_data(value)
@@ -67,7 +79,7 @@ def render_panel(title: str, values: Mapping[str, Any]) -> str:
         if section_name:
             block.append(f"[ {section_name.replace('_', ' ').title()} ]")
         if rows:
-            width = max(len(key.replace("_", " ").title()) for key, _ in rows)
+            width = max(len(_humanize_label(key)) for key, _ in rows)
             for key, value in rows:
                 label = key.replace("_", " ").title()
                 block.append(f"{label:<{width}} : {_display_value(value)}")
@@ -102,7 +114,7 @@ def render_table(
     if not rows:
         return "(no entries)"
     columns = list(dict.fromkeys(str(key) for row in rows for key in row))
-    headers = [column.replace("_", " ").title() for column in columns]
+    headers = [_humanize_label(column) for column in columns]
     values = [[_display_value(row.get(column)) for column in columns] for row in rows]
     widths = [
         max(len(headers[index]), *(len(row[index]) for row in values))
