@@ -45,9 +45,8 @@ class _InProcessProcessSentinel:
 class SimulatedInferenceBackend(InferenceBackend):
     """Small deterministic backend implementing the production interface."""
 
-    def __init__(self, profile: MockModelProfile, profiles: Mapping[str, MockModelProfile] | None = None):
+    def __init__(self, profile: MockModelProfile):
         self.profile = profile
-        self._profiles = dict(profiles or {profile.name: profile})
         self._ready = True
         self._inference_failures_remaining = max(0, profile.fail_inference_attempts)
         self._cancel_requested = False
@@ -161,8 +160,9 @@ class SimulatedInferenceBackend(InferenceBackend):
 class SimulatedWorker:
     """In-process worker matching the lifecycle worker contract."""
 
-    def __init__(self, profile: MockModelProfile):
+    def __init__(self, profile: MockModelProfile, profiles: Mapping[str, MockModelProfile] | None = None):
         self.profile = profile
+        self._profiles = dict(profiles or {profile.name: profile})
         self.config = None
         self._process = None
         self._backend: SimulatedInferenceBackend | None = None
