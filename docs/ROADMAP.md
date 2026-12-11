@@ -50,7 +50,7 @@ Priority 0 diagnostic follow-through: Monitoring request details now label empty
 
 ## Priority 1 — WebUI redesign and follow-up closeout
 
-<badge>Complete</badge> The WebUI redesign and the subsequent follow-up design/interaction work are implemented and accepted by the user. The user-run full regression on 2026-12-11 passed **968 Python tests** and **95 Node tests**. The user also confirmed the relevant browser checks.
+**Status: COMPLETE.** The WebUI redesign and the subsequent follow-up design/interaction work are implemented and accepted by the user. The user-run full regression on 2026-12-11 passed **968 Python tests** and **95 Node tests**. The user also confirmed the relevant browser checks.
 
 The accepted scope includes queue-backed chat, independent per-conversation drafts and request activity, Continue/Retry behavior, Current/Recent sidebar semantics, History side preview, conversation rename/header identity, persisted message metadata, composer generation progress, Settings and Registry feedback/layout refinements, compact dialogs, model-specific projector selection and matching, top-bar worker/queue status, closeable Inspect/Resource Preflight panels, and resident-versus-awake model actions. The consolidated implementation and acceptance record is in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
