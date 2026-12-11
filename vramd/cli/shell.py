@@ -337,18 +337,16 @@ def _parse_run_shell_line(line: str) -> list[str] | None:
 
     prefix = line[:prompt_start]
     prompt = line[prompt_start:]
-    marker = re.fullmatch(r"<<([A-Za-z0-9_.-]+)", prompt.strip())
-    if marker:
-        terminator = marker.group(1)
+    if prompt.strip() == "{":
         lines = []
         while True:
             try:
                 continuation = input("... " if sys.stdin.isatty() else "")
             except EOFError as exc:
                 raise ValueError(
-                    f"End of input before the {terminator} prompt terminator."
+                    "End of input before the closing '}' prompt delimiter."
                 ) from exc
-            if continuation == terminator:
+            if continuation.strip() == "}":
                 break
             lines.append(continuation)
         prompt = "\n".join(lines)
