@@ -74,10 +74,13 @@ Manager-level integration implemented and user-validated:
 - The real scheduler and resource-budget calculator remain active; the llama.cpp measurement boundary returns an explicit unavailable result, so no binary is invoked.
 - User-run focused validation passed: **40 passed** across the mock runtime, manager dependency, worker pool and multi-model lifecycle suites.
 
-Next foundation work:
-- Promote synthetic metadata and system/GPU telemetry providers from test-local helpers into reusable mock-runtime fixtures.
-- Add deterministic simulated resource profiles so different models can exercise constrained admission without real GPU/RAM telemetry.
-- Do not add a CLI command, API/WebUI launcher, scenarios or broad deferred-test migration until this reusable foundation is covered.
+Reusable provider slice implemented; focused user-run validation pending:
+- Added `tools/mock_runtime/providers.py` with reusable synthetic GGUF metadata, deterministic system/GPU telemetry and an explicit no-llama.cpp estimator.
+- Metadata is generated from each `MockModelProfile`; placeholder files are only stat'ed and never parsed as GGUF.
+- Refactored the real-manager integration test to use these shared providers instead of test-local stubs.
+- Added provider tests for model-specific synthetic tensor metadata, constrained RAM/VRAM snapshots and the disabled llama.cpp estimator.
+- `MockResourceTelemetry` can now express low free RAM/VRAM for later admission and Monitoring scenarios.
+- Do not add a CLI command, API/WebUI launcher, scenarios or broad deferred-test migration until this reusable provider slice passes.
 
 The dependency bundle remains an optional generic construction dependency, not a mock-runtime switch. No mock config keys, production routes, normal-UI controls or persistent mock model records are introduced.
 
