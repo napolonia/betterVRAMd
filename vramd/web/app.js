@@ -2752,7 +2752,7 @@
       status.textContent = files.length + " GGUF file" + (files.length === 1 ? "" : "s")
         + " · " + directories.length + " folder" + (directories.length === 1 ? "" : "s")
         + ". Select a GGUF file to use it as the projector.";
-      use.disabled = !files.some((entry) => entry.path === projectorBrowserSelectedPath);
+      use.disabled = !byId("projector-file-path").value.trim();
       up.dataset.parentPath = data.parent || "";
       if (!files.length && !directories.length) {
         addText(list, "p", "No GGUF files or subfolders in this directory.", "muted compact directory-browser-empty");
