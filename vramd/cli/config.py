@@ -58,6 +58,15 @@ def register_commands(subparsers) -> None:
     update = commands.add_parser(
         "set",
         help="Change a session setting or persist an override with --persist.",
+        epilog=(
+            "Examples:\\n"
+            "  vramd config set context_size 4096\\n"
+            "  vramd config set api.enabled false --persist\\n"
+            "  vramd config set api.enabled = false --persist\\n"
+            "Use section.key names from the TOML configuration. Settings that require "
+            "a restart must be saved with --persist."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     update.add_argument("name", metavar="SETTING", help="Configuration field name, e.g. context_size.")
     update.add_argument("value", metavar="VALUE", help="New value; quote strings containing spaces. JSON values such as true, false, numbers, arrays, and objects are parsed.")
