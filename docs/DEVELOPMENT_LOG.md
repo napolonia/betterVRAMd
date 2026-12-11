@@ -1790,3 +1790,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Retired `docs/WEBUI_DESIGN_TEMP.md` after reconciliation. The canonical documentation now owns the settled product behavior, implementation status, validation boundaries, and remaining work.
 - The CLI redesign and full interactive CLI/TTY acceptance remain recorded as complete in the existing status and roadmap entries. The latest consolidated automated baseline remains 889 Python / 43 Node tests; it is not relabeled as a post-WebUI-redesign run.
 - No source code, backend behavior, API contract, user configuration, model, or GPU state was changed in this documentation closeout.
+
+
+## 2026-12-11 — Reconcile and retire WebUI follow-up working notes
+
+- Reconciled `docs/WEBUI_FOLLOWUP_FIXES_TEMP.md` and `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md` into the permanent development status and roadmap.
+- Recorded the completed and user-accepted WebUI follow-up scope: queue-backed chat and Retry/Continue, drafts and Current/Recent sidebar behavior, History preview, rename and chat-header identity, persisted generation metadata, composer activity, Settings/Registry refinements, compact dialogs, model-specific projector selection/matching, top-bar status, Inspect/Resource Preflight close behavior, and resident-versus-awake model actions.
+- Corrected stale pending wording: user-confirmed browser checks are treated as accepted, rather than left unchecked because the checklist had not been updated. The user clarified that the observed two-model-loaded limitation on their computer is not a betterVRAMd application defect; it is excluded from the app issue list.
+- Recorded the user's latest full regression results: `.venv/bin/python -m pytest -q` — **968 passed in 127.78s**; `node --test tests/*.js` — **95 passed, 0 failed** across eight JavaScript test files.
+- Kept genuine deferred scope separate: executable Tools/Plugins and external integrations require future design/security work; Library/PDF browser acceptance remains deferred by user choice; real-runtime hardware/concurrency stress is not implied by browser or automated regression acceptance.
+- Updated `DEVELOPMENT_STATUS.md` and `ROADMAP.md` as the canonical sources, then deleted both temporary WebUI follow-up files. No application source code or runtime behavior changed in this documentation closeout.
+
