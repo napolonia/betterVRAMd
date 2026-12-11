@@ -1283,11 +1283,18 @@
     byId("queue-detail").textContent = number(scheduler.running) + " running · " + number(scheduler.queued) + " queued";
     const unloadButton = byId("topbar-unload");
     const queueBusy = number(scheduler.running) > 0 || number(scheduler.queued) > 0;
-    unloadButton.hidden = !status.active_model;
+    const residentWorkerCount = Math.max(
+      number(status.retained_models ?? retainedWorkers.length),
+      retainedWorkers.length,
+      status.active_model ? 1 : 0
+    );
+    const hasResidentWorkers = residentWorkerCount > 0 || Boolean(status.worker_tracked);
+    unloadButton.hidden = !hasResidentWorkers;
+    unloadButton.textContent = "Unload all";
     unloadButton.disabled = modelActionInProgress || status.state !== "running" || queueBusy;
     unloadButton.title = queueBusy
       ? "Wait for queued and running requests to finish before unloading."
-      : "Unload the active model while preserving its registration.";
+      : "Unload all awake and sleeping workers while preserving model registrations.";
     updateChatRequestActivity();
   }
 
@@ -5379,13 +5386,22 @@
   });
 
   byId("topbar-unload").addEventListener("click", async () => {
-    const name = latestStatus.active_model;
+    const residentWorkers = latestStatus.workers && typeof latestStatus.workers === "object"
+      ? Object.keys(latestStatus.workers).length : number(latestStatus.retained_models);
     if (branchCreationInProgress) {
       notice("Wait for the conversation branch operation to finish before changing model state.");
       return;
     }
-    if (!name || modelActionInProgress) return;
-    if (!await window.betterVRAMdConfirmation.confirm("Unload " + name + "? Its registration will be preserved, but the worker and model resources will be released.", {confirmLabel: "Unload", tone: "danger"})) return;
+    if ((!residentWorkers && !latestStatus.worker_tracked && !latestStatus.active_model)
+      || modelActionInProgress) return;
+    const count = Math.max(residentWorkers, number(latestStatus.retained_models));
+    const description = count
+      ? "Unload all " + count + " retained worker" + (count === 1 ? "" : "s")
+        + ", including sleeping workers? Model registrations will be preserved."
+      : "Release the retained worker process and any remaining model mappings? Registrations will be preserved.";
+    if (!await window.betterVRAMdConfirmation.confirm(description, {
+      title: "Unload all workers", confirmLabel: "Unload all", tone: "danger"
+    })) return;
     modelActionInProgress = true;
     modelStateChangeInProgress = true;
     const button = byId("topbar-unload");
@@ -5395,21 +5411,21 @@
     try {
       await api("/v1/models/unload", {
         method: "POST",
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ all: true }),
       });
     } catch (error) {
       actionError = error;
     } finally {
       modelActionInProgress = false;
       modelStateChangeInProgress = false;
-      button.textContent = "Unload";
+      button.textContent = "Unload all";
       await refresh();
       if (actionError) {
-        renderModelLifecycleError(name, "unload", actionError);
+        renderModelLifecycleError(latestStatus.active_model, "unload", actionError);
         notice(actionError);
       } else {
         byId("model-details").hidden = true;
-        notice("Model " + name + " unloaded. Registration was preserved.");
+        notice("All retained workers unloaded. Model registrations were preserved.");
       }
     }
   });
