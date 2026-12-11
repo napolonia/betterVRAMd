@@ -33,8 +33,14 @@ def register_commands(subparsers) -> None:
     )
     estimate.add_argument(
         "name",
+        nargs="?",
         metavar="MODEL",
-        help="Name of a registered model to estimate.",
+        help="Registered model name or unique prefix; omit to list registered models.",
+    )
+    estimate.add_argument(
+        "--list",
+        action="store_true",
+        help="List registered models instead of estimating one.",
     )
     estimate.add_argument(
         "--gpu",
@@ -84,17 +90,41 @@ def handle_status(args: argparse.Namespace, manager=None) -> int:
 
 
 def handle_estimate(args: argparse.Namespace, manager=None) -> int:
-    return run_with_manager(
-        lambda app: _print_result(
+    def operation(app):
+        if args.list or not args.name:
+            models = app.list_models()
+            if args.name:
+                selected = _select_model_match(args.name, app, args)
+                models = [item for item in models if item.get("name") == selected]
+            if getattr(args, "json", False):
+                emit(models, title="Registered models", json_output=True)
+            else:
+                summary = [
+                    {
+                        "name": item.get("name"),
+                        "size_mb": item.get("size_mb"),
+                        "state": item.get("state"),
+                        "is_default": item.get("is_default", False),
+                    }
+                    for item in models
+                ]
+                emit(summary, title="Registered models")
+            return 0
+
+        selected_name = _select_model_match(args.name, app, args)
+        return _print_result(
             app.estimate_model_memory(
-                _select_model_match(args.name, app, args),
+                selected_name,
                 gpu=args.gpu,
                 context_size=args.context_size,
                 parallel_requests=args.parallel_requests,
                 threads=args.threads,
             ),
             args,
-        ),
+        )
+
+    return run_with_manager(
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
