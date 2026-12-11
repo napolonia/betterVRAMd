@@ -363,20 +363,28 @@ Run:
 ```
 
 
-### Manual WebUI acceptance follow-up (implementation in progress)
+### Manual WebUI acceptance (user-validated)
 
-The first manual WebUI session passed the remaining multi-model, registry, queue, monitoring and lifecycle checks. Three focused issues were reported:
+The follow-up manual WebUI session passed all three previously outstanding checks:
 
-1. A new chat displayed the resident model, but submission could omit the resolved model name from the API payload when the picker was using its active/default placeholder. The API could therefore fall back to the registry default. Chat submission now resolves the selected/active/default model explicitly, writes that resolved model back to the picker, and includes it in the request payload.
-2. Mock inference completed too quickly for the two-second top-bar refresh to reliably display awake/sleeping/model transitions.
-3. The same fast completion made cancellation difficult to exercise manually.
+1. **Active model selection:** starting a new chat retains the currently active/resident model when the first message is submitted; it does not silently fall back to the registry default.
+2. **Visible lifecycle updates:** paced mock inference makes the top bar visibly reflect generation and model switching during the request.
+3. **Cancellation:** a response can be cancelled while it is still streaming.
 
-The mock profile now supports a configurable per-chunk delay. The manual launcher uses a 120 ms delay and longer deterministic reasoning/answer text, yielding a visible multi-second generation. The delay uses an interruptible event wait so cancellation remains responsive rather than waiting for the full delay. Simulated duration and token-rate metadata now reflect elapsed generation time. The default profile delay remains zero, so existing unit/integration tests remain fast unless pacing is explicitly requested.
+The user also exercised additional queue and multi-model sequences:
 
-Regression coverage added:
-- Chat submission explicitly targets and preserves the resolved active model.
-- Mock backend honours configured chunk pacing and reports elapsed generation time.
-- Cancellation interrupts a paced chunk wait immediately.
-- Manual launcher profiles use paced, sufficiently long output.
+- Multiple messages targeting M1 with `threads=1`: one inference runs at a time; queued messages are handled successfully.
+- Multiple M1 messages followed by multiple M3 messages: both groups complete successfully.
+- Multiple M1 messages, then multiple M3 messages, followed by one more request for M1 and one for M3: the queue drains the M1 work, switches to M3, and drains the M3 work. This confirms the observed per-model queue-drain/switching behaviour.
+- The `drain_active` setting could not be changed during the manual mock session. The above checks therefore validate the observed configured behaviour, not live mutation of that setting.
 
-User validation of these follow-up changes is pending. Re-run the focused mock suite and `node --test tests/test_webui_chat_interactions.js` before another manual browser pass.
+The user explicitly confirmed the three follow-up checks and all listed queue sequences as passing. The manual WebUI acceptance follow-up is therefore **user-validated**.
+
+The pacing implementation remains:
+- configurable per-profile `chunk_delay_seconds`;
+- 120 ms per chunk in manual launcher profiles, with longer deterministic reasoning/answer text;
+- interruptible waits, so cancellation does not wait for the full chunk delay;
+- measured elapsed generation duration and token rate;
+- zero delay by default in automated tests, keeping ordinary tests fast.
+
+No real model inference, CUDA, NVML, or hardware timing is involved. The existing `Demo model (simulated, no loading)` selector remains independent and unchanged.
