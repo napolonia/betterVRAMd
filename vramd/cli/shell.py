@@ -1,5 +1,6 @@
 import argparse
 import os
+import re
 import shlex
 import stat
 import sys
@@ -260,6 +261,99 @@ def _normalize_shell_tokens(tokens: list[str]) -> list[str]:
     if len(normalized) == 2 and normalized[0] in {"-h", "--help"}:
         return [normalized[1], "--help"]
     return normalized
+
+def _shell_word_spans(line: str) -> list[tuple[str, int, int]]:
+    """Return shell-decoded words with their original character spans."""
+    spans = []
+    start = None
+    quote = None
+    escaped = False
+    for index, char in enumerate(line):
+        if start is None:
+            if char.isspace():
+                continue
+            start = index
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\\\" and quote != "'":
+            escaped = True
+            continue
+        if quote is not None:
+            if char == quote:
+                quote = None
+            continue
+        if char in {"'", '"'}:
+            quote = char
+        elif char.isspace():
+            raw = line[start:index]
+            try:
+                word = shlex.split(raw)[0]
+            except (ValueError, IndexError):
+                word = raw
+            spans.append((word, start, index))
+            start = None
+    if start is not None:
+        raw = line[start:]
+        try:
+            word = shlex.split(raw)[0]
+        except (ValueError, IndexError):
+            word = raw
+        spans.append((word, start, len(line)))
+    return spans
+
+
+def _parse_run_shell_line(line: str) -> list[str] | None:
+    """Parse run options while preserving the prompt as an untouched text block."""
+    spans = _shell_word_spans(line)
+    words = [word for word, _, _ in spans]
+    command_index = 1 if words[:1] == ["vramd"] else 0
+    if len(words) <= command_index or words[command_index] != "run":
+        return None
+
+    value_options = {"-m", "--model", "-n", "--predict", "--image"}
+    index = command_index + 1
+    prompt_start = None
+    while index < len(spans):
+        word, start, _ = spans[index]
+        if word == "--":
+            if index + 1 < len(spans):
+                prompt_start = spans[index + 1][1]
+            break
+        if word in value_options:
+            index += 2
+            continue
+        if word in {"--force", "--debug", "--no-debug", "--no-color", "--quiet"}:
+            index += 1
+            continue
+        if word.startswith("-"):
+            index += 1
+            continue
+        prompt_start = start
+        break
+
+    if prompt_start is None:
+        return None
+
+    prefix = line[:prompt_start]
+    prompt = line[prompt_start:]
+    marker = re.fullmatch(r"<<([A-Za-z0-9_.-]+)", prompt.strip())
+    if marker:
+        terminator = marker.group(1)
+        lines = []
+        while True:
+            try:
+                continuation = input("... " if sys.stdin.isatty() else "")
+            except EOFError as exc:
+                raise ValueError(
+                    f"End of input before the {terminator} prompt terminator."
+                ) from exc
+            if continuation == terminator:
+                break
+            lines.append(continuation)
+        prompt = "\\n".join(lines)
+
+    return _normalize_shell_tokens([*shlex.split(prefix), prompt])
 def handle_shell(args: argparse.Namespace) -> int:
     config = load_config()
     debug_override = getattr(args, "debug", None)
@@ -321,13 +415,13 @@ def handle_shell(args: argparse.Namespace) -> int:
                 continue
 
             try:
-                tokens = shlex.split(line)
+                tokens = _parse_run_shell_line(line)
+                if tokens is None:
+                    tokens = _normalize_shell_tokens(shlex.split(line))
             except ValueError as exc:
                 print(f"Invalid command syntax: {exc}", file=sys.stderr)
                 exit_code = 1
                 continue
-            
-            tokens = _normalize_shell_tokens(tokens)
             command_debug = debug
 
             try:
