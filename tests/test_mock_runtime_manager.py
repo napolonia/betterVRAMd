@@ -121,3 +121,82 @@ def test_real_manager_loads_and_retains_multiple_simulated_models(tmp_path):
     assert manager.ram_cache.list_cached() == []
     assert alpha_worker.process is None
     assert beta_worker.process is None
+
+
+
+def test_real_manager_queue_cancellation_and_cross_model_dispatch(tmp_path):
+    profiles = [
+        MockModelProfile(name="mock-alpha", response="Alpha completed."),
+        MockModelProfile(name="mock-beta", response="Beta completed."),
+    ]
+    manager, _factory, model_directory = _make_manager(tmp_path, profiles)
+    alpha_path = model_directory / "mock-alpha.gguf"
+    beta_path = model_directory / "mock-beta.gguf"
+    alpha_path.write_bytes(b"placeholder alpha GGUF fixture")
+    beta_path.write_bytes(b"placeholder beta GGUF fixture")
+
+    try:
+        manager.start()
+        manager.lifecycle.register_model(str(alpha_path))
+        manager.lifecycle.register_model(str(beta_path))
+        manager.load_model("mock-alpha", gpu="max")
+
+        alpha_first = manager.submit_request(model_name="mock-alpha", prompt="first")
+        alpha_cancelled = manager.submit_request(model_name="mock-alpha", prompt="cancel me")
+        beta_request = manager.submit_request(model_name="mock-beta", prompt="other model")
+
+        assert manager.cancel_request(alpha_cancelled.request_id) == "cancelled"
+        assert manager.get_request(alpha_cancelled.request_id).status.value == "cancelled"
+        assert manager.get_queue_status()["queued"] == 2
+
+        first_result = manager.execute_next()
+        assert first_result.request_id == alpha_first.request_id
+        assert first_result.status.value == "completed"
+
+        # The real manager switches the active worker before dispatching beta.
+        beta_result = manager.execute_next()
+        assert beta_result.request_id == beta_request.request_id
+        assert beta_result.status.value == "completed"
+        assert beta_result.result.text == "Beta completed."
+        assert manager.get_queue_status()["queued"] == 0
+        assert manager.get_queue_status()["cancelled"] == 1
+        assert manager.get_queue_status()["completed"] == 2
+    finally:
+        manager.stop()
+
+
+def test_real_manager_cooperatively_cancels_mock_generation_and_keeps_partial_output(tmp_path):
+    partial_response = "First chunk then the rest of the response."
+    profiles = [
+        MockModelProfile(name="mock-alpha", response=partial_response),
+    ]
+    manager, _factory, model_directory = _make_manager(tmp_path, profiles)
+    alpha_path = model_directory / "mock-alpha.gguf"
+    alpha_path.write_bytes(b"placeholder alpha GGUF fixture")
+
+    try:
+        manager.start()
+        manager.lifecycle.register_model(str(alpha_path))
+        manager.load_model("mock-alpha", gpu="max")
+        request = manager.submit_request(
+            model_name="mock-alpha",
+            messages=[{"role": "user", "content": "Start a response."}],
+        )
+        cancellation_results = []
+
+        def cancel_after_first_content_chunk(channel, _chunk):
+            if channel == "content" and not cancellation_results:
+                cancellation_results.append(
+                    manager.cancel_request(request.request_id)
+                )
+
+        result = manager.execute_next(on_event=cancel_after_first_content_chunk)
+
+        assert cancellation_results == ["requested"]
+        assert result.request_id == request.request_id
+        assert result.status.value == "cancelled"
+        assert result.result.text == partial_response[:12]
+        assert result.result.text
+        assert manager.get_queue_status()["cancelled"] == 1
+    finally:
+        manager.stop()
