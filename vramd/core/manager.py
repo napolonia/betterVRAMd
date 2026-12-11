@@ -1439,46 +1439,36 @@ class VRAMdManager:
     def browse_projector_files(
         self, name: str, directory: str | Path | None = None
     ) -> dict:
-        """List GGUF files beside a registered model, without browsing outside its directory."""
+        """List only projector files whose names match this registered model."""
         model = self.model_registry.get(name)
         try:
             model_file = model.path.expanduser().resolve(strict=True)
             root = model_file.parent
-            current = (
-                Path(directory).expanduser().resolve(strict=True)
-                if directory is not None else root
+            if directory is not None:
+                requested = Path(directory).expanduser().resolve(strict=True)
+                if requested != root:
+                    raise ValueError(
+                        "Projector selection is limited to the model's own directory."
+                    )
+            candidates = self.model_registry._projector_candidates(model_file)
+            current_projector = (
+                model.mmproj_path.expanduser().resolve()
+                if model.mmproj_path is not None else None
             )
-            if not current.is_dir():
-                raise ValueError(f"Not a directory: {current}")
-            try:
-                current.relative_to(root)
-            except ValueError as exc:
-                raise ValueError(
-                    "Projector browsing is restricted to the registered model's directory and its subfolders."
-                ) from exc
-            directories = []
-            files = []
-            with os.scandir(current) as entries:
-                for entry in entries:
-                    try:
-                        if entry.is_dir(follow_symlinks=False):
-                            directories.append({"name": entry.name, "path": str(Path(entry.path))})
-                        elif entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(".gguf"):
-                            candidate = Path(entry.path).resolve(strict=True)
-                            if candidate != model_file:
-                                files.append({"name": entry.name, "path": str(candidate)})
-                    except OSError:
-                        continue
-            directories.sort(key=lambda item: item["name"].casefold())
-            files.sort(key=lambda item: item["name"].casefold())
+            if current_projector is not None and current_projector.parent == root:
+                if current_projector not in candidates and current_projector.is_file():
+                    candidates.append(current_projector)
+            files = [
+                {"name": candidate.name, "path": str(candidate)}
+                for candidate in sorted(candidates, key=lambda item: item.name.casefold())
+                if candidate != model_file and candidate.is_file()
+            ]
         except (OSError, RuntimeError) as exc:
-            raise ValueError(f"Unable to browse this directory: {exc}") from exc
-        parent = current.parent if current != root else root
+            raise ValueError(f"Unable to list projector candidates: {exc}") from exc
         return {
-            "current": str(current),
-            "parent": str(parent),
-            "directories": directories,
+            "current": str(root),
             "files": files,
+            "selected": str(current_projector) if current_projector else None,
         }
 
     def browse_model_directories(self, directory: str | Path | None = None) -> dict:
