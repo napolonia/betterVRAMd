@@ -1,7 +1,11 @@
 """Manager-level tests for the disposable multi-model mock runtime."""
 
 from pathlib import Path
+import json
+import urllib.request
 
+
+from vramd.api.server import BetterVRAMdAPI
 from vramd.core.config import VRAMdConfig
 from vramd.core.dependencies import ManagerDependencies
 from vramd.core.manager import VRAMdManager
@@ -267,4 +271,69 @@ def test_real_manager_monitoring_and_resource_budget_follow_simulated_telemetry(
         assert "Insufficient available system RAM." in constrained_budget.warnings
         assert "Insufficient safe GPU memory." in constrained_budget.warnings
     finally:
+        manager.stop()
+
+
+
+def test_real_api_exposes_mock_models_queue_monitoring_and_resource_budget(tmp_path):
+    profiles = [
+        MockModelProfile(name="mock-alpha", response="Alpha API response."),
+        MockModelProfile(name="mock-beta", response="Beta API response."),
+    ]
+    telemetry = MockResourceTelemetry(
+        available_ram_mb=10000,
+        total_vram_mb=4096,
+        used_vram_mb=1200,
+        gpu_name="Mock API GPU",
+        gpu_utilization_percent=42,
+        temperature_c=51,
+    )
+    manager, _factory, model_directory = _make_manager(
+        tmp_path, profiles, telemetry=telemetry
+    )
+    for profile in profiles:
+        (model_directory / f"{profile.name}.gguf").write_bytes(
+            f"placeholder {profile.name}".encode()
+        )
+
+    api = BetterVRAMdAPI(manager, host="127.0.0.1", port=0, queue_worker=True)
+    try:
+        manager.start()
+        for profile in profiles:
+            manager.lifecycle.register_model(
+                str(model_directory / f"{profile.name}.gguf")
+            )
+        api.start()
+        host, port = api.address
+        base_url = f"http://{host}:{port}"
+
+        def get_json(path):
+            with urllib.request.urlopen(base_url + path, timeout=5) as response:
+                assert response.status == 200
+                return json.loads(response.read().decode("utf-8"))
+
+        models = get_json("/v1/models")["data"]
+        assert {item["name"] for item in models} == {"mock-alpha", "mock-beta"}
+
+        status = get_json("/v1/status")
+        assert status["state"] == "running"
+        assert status["registered_models"] == 2
+
+        resources = get_json("/v1/resources")
+        assert resources["gpu"]["device_name"] == "Mock API GPU"
+        assert resources["gpu"]["used_vram_mb"] == 1200
+        assert resources["gpu"]["gpu_utilization_percent"] == 42
+        assert resources["system"]["available_ram_mb"] == 10000
+
+        budget = get_json("/v1/resource-budget")
+        assert budget["allocatable_vram_mb"] == 2640
+        assert budget["gpu_allowed"] is True
+
+        queue = get_json("/v1/queue")
+        assert queue["queued"] == 0
+        assert queue["running"] == 0
+        assert queue["worker_enabled"] is True
+        assert queue["worker_running"] is True
+    finally:
+        api.stop()
         manager.stop()
