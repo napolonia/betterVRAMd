@@ -386,7 +386,7 @@ test("Model registration feedback is displayed after refresh and directory resca
 
 test("Projector picker selects only GGUF files beside the model and supports clear or cancel", () => {
   assert.match(html, /id="projector-file-browser"/);
-  assert.match(html, /id="projector-file-browser-current"/);
+  assert.doesNotMatch(html, /id="projector-file-browser-current"/);
   assert.doesNotMatch(html, /id="projector-file-path"/);
   assert.doesNotMatch(html, /id="projector-file-browse"/);
   assert.match(html, /id="projector-file-browser-clear"/);
@@ -396,7 +396,7 @@ test("Projector picker selects only GGUF files beside the model and supports cle
   assert.match(app, /finishProjectorFileBrowser\(\{path:null\}\)/);
   assert.match(app, /data-projector-file/);
   assert.match(app, /loadProjectorFileBrowser\(modelName\)/);
-  assert.match(app, /No projector matching this model was found in its directory/);
+  assert.match(app, /"No matching projector found\."/);
   assert.doesNotMatch(app, /projectorBrowserStartingPath/);
   assert.doesNotMatch(app, /projector-files" \+ suffix/);
   assert.match(manager, /_projector_candidates\(model_file\)/);
