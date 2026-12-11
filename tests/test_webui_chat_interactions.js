@@ -420,6 +420,7 @@ test("Registry remove rescans discovery and Refresh data awaits a complete dashb
   assert.match(refreshHandler, /button\.setAttribute\("aria-busy", "true"\)/);
   assert.match(app, /if \(refreshPromise\) return refreshPromise/);
   assert.match(app, /refreshPromise = performRefresh\(forceConfig, announce\)\.finally/);
+  assert.match(app, /if \(discoveryScanPromise\) \{\s*return discoveryScanPromise\.then\(\(\) => scanModelDirectory\(directory\)\)/);
 });
 
 test("Registry manual-registration Advanced disclosure matches Manage Advanced visibility", () => {
