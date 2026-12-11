@@ -13,3 +13,19 @@ __all__ = [
     "SimulatedWorker",
     "SimulatedWorkerFactory",
 ]
+
+from .providers import (
+    MockResourceTelemetry,
+    SimulatedGPUMonitor,
+    SimulatedMetadataInspector,
+    SimulatedSystemMonitor,
+    UnavailableLlamaCppEstimator,
+)
+
+__all__ += [
+    "MockResourceTelemetry",
+    "SimulatedGPUMonitor",
+    "SimulatedMetadataInspector",
+    "SimulatedSystemMonitor",
+    "UnavailableLlamaCppEstimator",
+]
