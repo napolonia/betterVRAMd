@@ -1,8 +1,10 @@
 import argparse
+import shutil
+import textwrap
 from datetime import datetime
 
 from vramd.cli.execution import run_with_manager
-from vramd.cli.output import add_output_options, emit, render_panel
+from vramd.cli.output import add_output_options, emit
 from vramd.cli.utils import positive_int
 
 def register_commands(subparsers) -> None:
@@ -57,11 +59,25 @@ def handle_list(args: argparse.Namespace, manager=None) -> int:
         if not summaries:
             print("(no entries)")
             return 0
-        # A vertical request panel keeps long model names readable on narrow
-        # terminals instead of squeezing every column into a tiny table.
+        # Keep the queue scannable while allowing long model names to wrap.
+        width = max(40, shutil.get_terminal_size((100, 24)).columns)
+        print("Inference queue")
+        print("=" * 15)
         for summary in summaries:
             request_id = summary.get("req_id", "?")
-            print(render_panel(f"Queue request {request_id}", summary))
+            status = str(summary.get("status", "unknown")).upper()
+            phase = summary.get("phase", "unknown")
+            priority = summary.get("priority", 0)
+            created = summary.get("created", "Unknown")
+            print(f"#{request_id}  {status} / {phase}  priority={priority}  created={created}")
+            model_line = f"  model: {summary.get('model', 'Unknown')}"
+            print(textwrap.fill(
+                model_line,
+                width=width,
+                subsequent_indent="         ",
+                break_long_words=True,
+                break_on_hyphens=False,
+            ))
         return 0
 
     return run_with_manager(
