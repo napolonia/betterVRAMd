@@ -1950,3 +1950,13 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Added focused regression coverage for prepared registered/discovered projector metadata and updated the persistence test for the deferred not_checked state before startup preparation.
 - Commits: c331696 (startup preparation), b13b7da and 91122de (keep cache aligned with registry/projector associations), a779032 and 08f0d34 (focused tests/cache-read assertion), 9e160eb and f9513c7 (metadata-free ordinary WebUI reads).
 - Validation status: source changes and tests are committed; local tests and cold-start/browser timing have not yet been run. Do not mark the performance issue accepted until the user runs the focused test and confirms the real startup/WebUI behavior.
+
+
+## 2026-12-11 — Validate startup preparation; plan persistent registered metadata
+
+- The user ran `.venv/bin/python -m pytest tests/test_manager_projector_persistence.py -q`: **3 passed in 0.48s**. The test fixture was corrected to use a supported quantisation suffix (`q4_k_m`) so automatic projector matching pairs the intended model/projector filenames.
+- The user cold-started the real backend. Startup began at 22:36:52 and reported readiness at 22:37:35 after preparing **4 registered models** and **3 discovered candidates**. Progress was visible through normal INFO logs, without requiring DEBUG.
+- The user confirmed that the previous multi-minute delays when opening/using WebUI workspaces no longer occur. Backend startup preparation is therefore recorded as user-validated; the intentional metadata/discovery cost is paid before the API listener becomes available rather than during WebUI navigation.
+- The user proposed the next optimization: persist metadata for registered models because registration already establishes that information. Planned design: store inspected model metadata and model/projector compatibility with registry state; validate cached records using lightweight fingerprints (resolved path, size, modification time) for both model and projector; reuse unchanged records; re-inspect changed or missing/legacy records; refresh on registration/projector reassociation; and provide explicit forced reinspection. Discovered-but-unregistered candidates remain separate. Cached structural compatibility must not be represented as proof of runtime compatibility.
+- Planned regression coverage: cache hit without full GGUF parse, model-file change, projector-file change, missing/legacy metadata, projector reassociation, and forced refresh. This is a planned improvement only; no persistent-metadata implementation or validation is claimed yet.
+- Updated `ROADMAP.md` and `DEVELOPMENT_STATUS.md` to record the accepted startup work and the next metadata-persistence task.
