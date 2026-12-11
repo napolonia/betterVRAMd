@@ -478,3 +478,15 @@ test("chat submission explicitly targets and preserves the resolved active model
   assert.match(handler, /\.\.\.\(selectedModel \? \{model: selectedModel\} : \{\}\)/);
   assert.doesNotMatch(handler, /\.\.\.\(model \? \{model\} : \{\}\)/);
 });
+
+
+test("monitoring worker summary uses the same awake-model source as the top bar", () => {
+  assert.match(app, /const awakeModelForMonitoring = runningRequestForMonitoring[\\s\\S]*?getAwakeModelName\\(status\\)/);
+  assert.match(app, /activeModel\\.textContent = awakeModelForMonitoring[\\s\\S]*?No model awake/);
+  assert.match(html, /RUNTIME SUMMARY/);
+});
+
+test("monitoring refresh is not blocked by request-history pagination", () => {
+  assert.match(app, /if \\(applicationShutdown \\|\\| shutdownInProgress \\|\\| refreshInProgress\\) return/);
+  assert.match(app, /if \\(requests !== null && !requestPageLoading\\)/);
+});
