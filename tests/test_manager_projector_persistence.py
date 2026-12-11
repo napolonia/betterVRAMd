@@ -18,6 +18,44 @@ def make_manager(tmp_path: Path) -> VRAMdManager:
     return manager
 
 
+
+def test_projector_picker_lists_only_files_named_for_the_selected_model(tmp_path):
+    model_directory = tmp_path / "models"
+    model_directory.mkdir()
+    qwen35 = model_directory / "Qwen3.5-4B-Aggressive-Q4_K_M.gguf"
+    qwen35_projector = model_directory / (
+        "mmproj-Qwen3.5-4B-Aggressive-Q4_K_M-BF16.gguf"
+    )
+    qwen3vl = model_directory / "Qwen3-VL-4B-Instruct.Q4_K_M.gguf"
+    qwen3vl_projector = model_directory / (
+        "mmproj-Qwen3-VL-4B-Instruct.Q4_K_M-BF16.gguf"
+    )
+    coder = model_directory / "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
+    unrelated_projector = model_directory / "mmproj-unrelated-model-BF16.gguf"
+
+    for file_path in (
+        qwen35, qwen35_projector, qwen3vl, qwen3vl_projector,
+        coder, unrelated_projector,
+    ):
+        file_path.write_bytes(b"placeholder GGUF")
+
+    manager = make_manager(tmp_path)
+    for model_path in (qwen35, qwen3vl, coder):
+        manager.register_model(str(model_path))
+
+    qwen35_files = manager.browse_projector_files(qwen35.stem)["files"]
+    qwen3vl_files = manager.browse_projector_files(qwen3vl.stem)["files"]
+    coder_files = manager.browse_projector_files(coder.stem)["files"]
+
+    assert [item["path"] for item in qwen35_files] == [
+        str(qwen35_projector.resolve())
+    ]
+    assert [item["path"] for item in qwen3vl_files] == [
+        str(qwen3vl_projector.resolve())
+    ]
+    assert coder_files == []
+
+
 def test_manager_projector_association_persists_across_manager_restart(tmp_path):
     model_path = tmp_path / "vision-model.gguf"
     projector_path = tmp_path / "custom-mmproj.gguf"
