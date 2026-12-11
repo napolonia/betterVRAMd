@@ -27,7 +27,7 @@ from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
-from vramd.models.metadata import ModelMetadataError, ModelMetadataInspector
+from vramd.models.metadata import ModelMetadataInspector
 from vramd.models.llama_estimator import LlamaCppMemoryEstimator
 from vramd.models.registry import ModelRegistry
 from vramd.models.selector import ModelLayerSelector
@@ -1474,18 +1474,15 @@ class VRAMdManager:
                     projector = self.model_registry._find_projector(path)
                 except ValueError as error:
                     projector_error = str(error)
+                # Discovery is intentionally a filesystem-only operation.
+                # Projector metadata inspection is deferred until the user previews
+                # or explicitly inspects a model/projector pair.
                 compatibility = {
-                    "mmproj_compatibility": "none",
+                    "mmproj_compatibility": (
+                        "not_checked" if projector is not None else "none"
+                    ),
                     "mmproj_compatibility_reasons": [],
                 }
-                if projector is not None:
-                    try:
-                        compatibility = self.lifecycle.inspect_projector_paths(path, projector)
-                    except (ModelMetadataError, OSError, ValueError, RuntimeError) as error:
-                        compatibility = {
-                            "mmproj_compatibility": "unverified",
-                            "mmproj_compatibility_reasons": [str(error)],
-                        }
                 discovered.append({
                     "name": path.stem,
                     "filename": path.name,
@@ -1589,19 +1586,14 @@ class VRAMdManager:
             models = self.lifecycle.list_models()
             for model_info in models:
                 model_info["is_default"] = model_info["name"] == default_model
-                try:
-                    compatibility = self.lifecycle.inspect_model(model_info["name"])
-                    model_info["mmproj_compatibility"] = compatibility.get(
-                        "mmproj_compatibility", "none"
-                    )
-                    model_info["mmproj_compatibility_reasons"] = compatibility.get(
-                        "mmproj_compatibility_reasons", []
-                    )
-                except (ModelMetadataError, OSError, ValueError, RuntimeError) as error:
-                    model_info["mmproj_compatibility"] = (
-                        "unverified" if model_info.get("mmproj_path") else "none"
-                    )
-                    model_info["mmproj_compatibility_reasons"] = [str(error)]
+                # Listing residency must not parse GGUF files. Compatibility
+                # checks remain available through the explicit inspect/preview
+                # operations, so mark associated projectors as not yet checked.
+                has_projector = bool(model_info.get("mmproj_path"))
+                model_info["mmproj_compatibility"] = (
+                    "not_checked" if has_projector else "none"
+                )
+                model_info["mmproj_compatibility_reasons"] = []
             return models
 
     def get_model_info(self, name: str) -> dict:
