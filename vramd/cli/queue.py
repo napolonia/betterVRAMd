@@ -38,7 +38,10 @@ def register_commands(subparsers) -> None:
         nargs="?",
         type=positive_int,
         metavar="REQUEST_ID",
-        help="Request ID; omit in an interactive terminal to choose from cancellable requests.",
+        help=(
+            "Request ID; omit in an interactive terminal to choose from cancellable requests. "
+            "In non-interactive use, run 'vramd queue list' to find an ID."
+        ),
     )
     add_output_options(cancel, json_output=True)
     cancel.set_defaults(handler=handle_cancel)
