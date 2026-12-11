@@ -403,7 +403,7 @@ test("confirmation dialogs and projector picker use compact content-sized layout
   assert.match(css, /\.confirmation-modal-dialog \{[^}]*width: min\(380px, 100%\);[^}]*height: auto;[^}]*min-height: 0;/);
   assert.match(css, /\.confirmation-modal-content \{[^}]*gap: 8px; padding: 16px;/);
   assert.match(css, /\.confirmation-modal-actions \{[^}]*padding-top: 3px;/);
-  assert.match(css, /\.projector-file-browser-dialog \{ width: min\(480px,100%\); \}/);
+  assert.match(css, /\.projector-file-browser-dialog \{[^}]*width: min\(480px,100%\);[^}]*height: auto;[^}]*max-height: min\(78dvh,640px\); \}/);
   assert.match(css, /\.projector-file-browser-content \{ display: flex; flex-direction: column; gap: 12px; \}/);
 });
 
