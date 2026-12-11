@@ -1819,3 +1819,16 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - The user's latest full Python regression run passed **990 tests in 118.60s**. The complete Node suite passed **95 tests, 0 failed, 0 skipped**.
 - This supersedes the earlier 968 Python / 95 Node result as the latest automated baseline. It does not close P4 live measured-memory admission, imply all hardware stress scenarios have passed, or change the user's explicit deferral of Library/PDF browser acceptance.
 - Updated `DEVELOPMENT_STATUS.md` and `ROADMAP.md` as the canonical status and priority sources. No application source code or runtime behavior changed in this documentation update.
+
+
+## 2026-12-11 — P0 chat completion safety and recovery closeout
+
+- The user ran the complete Python suite: .venv/bin/python -m pytest -q — **1,030 passed in 132.56s**.
+- The user ran the complete JavaScript suite: node --test tests/*.js — **96 passed, 0 failed, 0 skipped, 0 cancelled**.
+- The focused projector persistence regression passed **2/2** after the metadata-inspection exception handling fix.
+- Added deterministic Mock Runtime manager/API coverage for three template capability profiles: reasoning plus reasoning-budget support; reasoning without budget support; and no reasoning channel with final-only fallback.
+- Added a real-manager/API persistence regression for a reasoning-only completion ending at the generation limit. It is stored as incomplete, retains reasoning, and does not appear as a successful blank final answer.
+- The user confirmed that real inference testing had already been performed and that exact behaviour depends on the model/template. No additional live inference or GPU test was requested or required for P0 closure.
+- Closed P0. The Mock Runtime tests establish orchestration and safe capability handling, not the llama.cpp token sampler or universal behaviour across model templates.
+- Updated ROADMAP.md, DEVELOPMENT_STATUS.md, and CHAT_REASONING_BUDGET.md to record the acceptance evidence and the current full-suite baseline.
+- Next active priority: P2 Monitoring operational browser acceptance. P4 measured-memory admission remains separately blocked; no GPU retest is scheduled.
