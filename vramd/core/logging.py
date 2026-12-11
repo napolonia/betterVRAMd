@@ -11,7 +11,11 @@ def configure_logging(config: VRAMdConfig) -> logging.Logger:
     logger = logging.getLogger("vramd")
     logger.propagate = False
 
-    level = getattr(logging, str(config.log_level).upper(), logging.INFO)
+    level = (
+        logging.DEBUG
+        if config.debug
+        else getattr(logging, str(config.log_level).upper(), logging.INFO)
+    )
     if not isinstance(level, int):
         level = logging.INFO
     logger.setLevel(level)
