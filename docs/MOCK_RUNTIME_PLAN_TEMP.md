@@ -476,3 +476,32 @@ User ran the documented focused suite after pulling the implementation:
 - Result: **66 passed in 9.16s**.
 - This accepts the automated coverage for projector fixture registration/association, compatibility preflight outcomes, worker projector-path propagation, attach/change/remove safety, and session-only scheduler policy configuration and queue-order semantics.
 - Remaining acceptance is manual WebUI inspection of projector UI flows and separate `drain_active` / `fair` sessions. No live model or CUDA tests are required or requested.
+
+
+### Projector compatibility visibility (implementation added; awaiting user validation)
+
+The projector UI follow-up is now implemented across Registry, Manage and the Set Projector popup.
+
+- Registry discovery results display projector presence and the compatibility result.
+- Manage rows display the associated projector path and the same compatibility status.
+- The Set Projector popup labels every candidate with its own compatibility result. Selecting a candidate also shows the detailed compatibility reasons before saving.
+- The popup displays an explicit **No projector** state when no association is currently set.
+- Status colors are consistent: green for **Compatible (unverified)**, red for **Incompatible**, amber for **Unverified**, and neutral grey for **No projector**.
+- `structurally_compatible_unverified` is deliberately not presented as fully runtime-compatible. Metadata structure matches, but runtime compatibility remains unproven.
+- The real metadata inspection and compatibility assessment are reused. Lifecycle metadata is cached by resolved path, file size and modification timestamp, so the five-second model-list refresh does not repeatedly parse unchanged GGUF files. A changed file signature or projector association causes the appropriate metadata to be inspected.
+- Added a constrained projector-preview API operation. It accepts only candidate files exposed by the existing model-directory browser, in the model's own directory, with GGUF projector naming. It does not load a worker or modify the association.
+- Automated coverage now checks compatibility in `/v1/models` and discovery results, the preview API, and metadata-cache reuse.
+
+Focused validation for this UI/backend slice:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_mock_runtime_launcher.py \
+  tests/test_mock_runtime_manager.py \
+  tests/test_manager_dependencies.py \
+  tests/test_multi_model_lifecycle.py -q
+node --check vramd/web/app.js
+node --test tests/test_webui_chat_interactions.js
+```
+
+This implementation is awaiting the user's focused test run and manual inspection of Registry, Manage and Set Projector. No real model loading or CUDA validation is required.
