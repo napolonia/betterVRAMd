@@ -1,3 +1,11 @@
+## 2026-12-11 — Add optional SLEEP before worker unload
+
+- Added persistent `[worker].sleep_before_unload` configuration, default `false`, exposed through the existing Advanced settings schema/editor and runtime-editable only while workers/cache are unloaded and the queue is idle.
+- When enabled, an awake, healthy worker with GPU-offloaded layers is put to SLEEP before explicit unload/unregister and application shutdown. Already sleeping and CPU-only workers skip the extra SLEEP.
+- A failed SLEEP aborts teardown and preserves the tracked worker/mapping rather than proceeding to potentially problematic VRAM-resident process termination. Quarantined workers skip SLEEP because the worker API rejects it and retain the existing cleanup path.
+- Added focused tests for sleep-before-stop ordering, skip conditions, failure preservation, shutdown ordering and config propagation. Tests have not been run; browser and real-hardware acceptance remain pending.
+- This is an opt-in workaround for the user's host-specific observation that stopping a VRAM-resident worker can block the PC, while SLEEP releases VRAM reliably. No default lifecycle behavior changes until the user enables the setting.
+
 ## 2026-12-11 — First real mmproj image-inference acceptance
 
 - The user completed the first real image-inference test with Qwen3.5 4B and its matching BF16 mmproj. This closes the previously untested real projector/inference path; earlier projector metadata and mock-runtime compatibility states were not treated as runtime proof.
