@@ -656,7 +656,10 @@ def test_dashboard_model_load_unload_and_recovery_failures_keep_actionable_detai
     assert "The registration is preserved. Refresh the Models view to check whether cleanup is still required" in app
     assert 'renderModelLifecycleError(name, action, error);' in app
     assert 'renderModelLifecycleError(latestStatus.active_model, "recover", actionError);' in app
-    assert 'renderModelLifecycleError(name, "unload", actionError);' in app
+    # Load and unload share the model-action handler, which forwards the
+    # selected action to the common lifecycle error renderer.
+    assert 'if (action === "load" || action === "unload") {' in app
+    assert "renderModelLifecycleError(name, action, error);" in app
 
 
 def test_chat_library_picker_supports_explicit_bounded_pdf_text_extraction():
@@ -1150,7 +1153,10 @@ def test_dashboard_shutdown_stops_polling_and_suppresses_late_refresh_errors():
 
     assert "let shutdownInProgress = false;" in app
     assert "let applicationShutdown = false;" in app
-    assert "if (applicationShutdown || shutdownInProgress || refreshInProgress || requestPageLoading) return;" in app
+    assert "if (applicationShutdown || shutdownInProgress || refreshInProgress) return;" in app
+    # Request pagination must not block the independent monitoring refresh;
+    # only merging the refreshed request snapshot is deferred while paging.
+    assert "if (requests !== null && !requestPageLoading)" in app
     assert "if (applicationShutdown) return;" in app
     assert "applicationShutdown = true;" in app
     assert "if (!applicationShutdown && !shutdownInProgress) refresh();" in app
