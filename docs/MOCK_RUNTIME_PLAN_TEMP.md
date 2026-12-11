@@ -15,7 +15,7 @@ This is a working plan, not a permanent product specification. Reconcile accepte
 - Simulate model-specific memory estimates/usage, load progress, inference, queue activity, cancellation, failures and recovery.
 - Reuse the environment for suitable deferred software/browser tests, not only model-load demonstrations.
 - The mock facility must be detachable and removable when testing is finished. It must not become a permanent alternate runtime or leave mock-only UI/configuration/routes in the production application.
-- Preserve the existing Chat selector with the exact visible label **`Demo Model (Simulated not loaded)`**. Inspect and understand its current implementation before changing anything. Do not overwrite, duplicate, or silently repurpose it.
+- Preserve the existing Chat selector. Its committed visible label is **`Demo model (simulated, no loading)`** (the user referred to it as “Demo Model (Simulated not loaded)”), with sentinel value `bettervramd-demo`. Do not overwrite, duplicate, or silently repurpose it.
 
 ## Repository observations at planning time
 
@@ -23,7 +23,7 @@ This is a working plan, not a permanent product specification. Reconcile accepte
 - `LifecycleController` currently constructs a `WorkerPool` whose factory creates `WorkerProcess(config)`; it also maintains a compatibility worker pointer. This is a key seam to investigate for substituting simulated workers.
 - The lifecycle and registry paths currently expect real model metadata/files in several operations. Replacing only the inference backend is therefore unlikely to be enough for a useful multi-model simulation.
 - The normal CLI entry point is `vramd/__main__.py` forwarding to `vramd.main.main`; the normal API entry point is `vramd/api/__main__.py`.
-- The user identified the existing Chat selector's exact visible label as **`Demo Model (Simulated not loaded)`**. A follow-up exact-label search and inspection of the current remote branch snapshot of `vramd/web/index.html` and `vramd/web/app.js` did not find it. It may exist in the user's local/unpushed checkout, in another file, or be generated dynamically. **Resolve this against the user's current checkout before implementation.** This observation is not permission to remove or replace that control.
+- The selector is present in the current `vmm-sleep-wake` branch. It was introduced by commit `d091bedbd0ec377b25412fa64df3ec675e99a559` (`feat: add demo model to chat picker`) in `vramd/web/app.js`. Its committed label is `Demo model (simulated, no loading)` and its value is `bettervramd-demo`. The earlier exact-label code search missed it because that search did not reliably cover this branch; the branch file and commit history confirm it is committed. Do not treat it as a local-only change.
 - The existing production model pool supports per-model workers and retained sleeping workers. The simulation should test that existing policy rather than invent simultaneous-awake behavior.
 
 ## Intended architecture
@@ -95,13 +95,21 @@ Manual mode must:
 - provide a predictable shutdown and cleanup path, including child-process cleanup after Ctrl+C;
 - fail closed if mock injection is incomplete, rather than silently falling back to a real worker.
 
-## Existing Chat inference selector
+## Existing Chat demo selector
 
-Before implementation:
-1. Find the exact selector labelled `Demo Model (Simulated not loaded)` in the user's current working tree and identify its HTML id, event handling, API payload and intended semantics.
-2. Determine whether it selects an inference behavior/mock response, a model, or a request option. Do not infer its meaning from its label alone.
-3. Preserve current behavior and add regression coverage around it.
-4. Keep this selector conceptually separate from mock runtime activation. A request-level selector must never silently activate a simulated application runtime, and manual mock runtime must not require changing ordinary Chat controls unless the user explicitly chooses that design.
+This control has now been traced in the committed branch and must remain independent from the new Mock Runtime:
+
+- HTML control: `#chat-model` in `vramd/web/index.html`.
+- Option label: `Demo model (simulated, no loading)`; sentinel model value: `bettervramd-demo`.
+- UI registration: `vramd/web/app.js` adds the option to the Chat model picker and marks reasoning/thinking capabilities unsupported.
+- API implementation: `vramd/api/server.py` defines `_DEMO_MODEL_NAME` and `_demo_inference_result()`.
+- Semantics: this is a lightweight Chat-only demo response. The API recognizes the sentinel, bypasses the scheduler, emits a deterministic simulated response as streamed chunks, and does not load a GGUF model or run GPU inference. Non-chat completions are rejected. Image attachments are acknowledged but not analysed.
+- It does **not** exercise the real manager, lifecycle, worker pool, scheduler, resource admission or multi-model residency. That is the gap the detachable Mock Runtime is intended to cover.
+
+Preservation requirements:
+1. Keep the existing selector, sentinel, API behaviour and no-load/no-GPU guarantee unchanged.
+2. Add or retain regression coverage around its Chat-only response and streaming behaviour when making adjacent changes.
+3. Keep this selector conceptually separate from Mock Runtime activation. Selecting the demo must never activate the simulated application runtime, and the manual Mock Runtime must not require changing ordinary Chat controls.
 
 ## Candidate deferred tests to migrate into simulation
 
@@ -146,6 +154,6 @@ The goal is removable runtime tooling, not deletion of useful generic dependency
 - No change to the one-awake-model product policy.
 - No permanent mock feature exposed in normal production operation.
 - No wholesale manager/scheduler rewrite to accommodate mocks.
-- No replacement or repurposing of the existing Chat inference selector without inspecting it and agreeing on the behavior.
+- No replacement or repurposing of the existing `Demo model (simulated, no loading)` Chat selector or its `bettervramd-demo` API sentinel.
 - No claim that simulated resource telemetry proves P4's real measured-memory admission.
 - No expansion into self-contained packaging or Windows portability; that remains separate long-term future work.
