@@ -34,6 +34,7 @@ class LifecycleController:
         layer_selector: ModelLayerSelector | None = None,
         config: VRAMdConfig | None = None,
         llama_cpp_estimator: LlamaCppMemoryEstimator | None = None,
+        worker_factory=None,
     ):
         self._lock = threading.RLock() #Lifecycle concurrency protection
 
@@ -46,13 +47,19 @@ class LifecycleController:
             LlamaCppMemoryEstimator(config) if config is not None else None
         )
 
+        factory = worker_factory or (
+            (lambda: WorkerProcess(config)) if config is not None else None
+        )
         self.worker_pool = (
-            WorkerPool(lambda: WorkerProcess(config))
-            if config is not None
+            WorkerPool(factory) if factory is not None else None
+        )
+        # Keep the legacy eager worker on the default path. Injected factories
+        # are the sole worker-construction path when supplied.
+        self.worker = (
+            WorkerProcess(config)
+            if config is not None and worker_factory is None
             else None
         )
-        # Compatibility pointer to the worker selected for the active model.
-        self.worker = WorkerProcess(config) if config is not None else None
         self._model_gpu_layers: dict[str, int] = {}
         self._model_gpu_policy: dict[str, str | float | None] = {}
         self._model_last_used: dict[str, float] = {}
