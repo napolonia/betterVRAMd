@@ -3,6 +3,8 @@
 import json
 import urllib.request
 
+import pytest
+
 from tools.mock_runtime.launcher import start_mock_runtime
 
 
@@ -105,3 +107,56 @@ def test_mock_launcher_applies_scheduler_policy_only_to_session(tmp_path, policy
 def test_mock_launcher_rejects_unknown_scheduler_policy(tmp_path):
     with pytest.raises(ValueError, match="scheduler_policy"):
         start_mock_runtime(tmp_path / "invalid", scheduler_policy="weighted")
+
+
+def test_mock_launcher_registers_projectors_and_passes_them_to_workers(tmp_path):
+    session = start_mock_runtime(tmp_path / "projectors", model_count=4)
+    try:
+        models = session.manager.model_registry.models
+        assert models["mock-model-01"].mmproj_path.name == "mmproj-mock-model-01.gguf"
+        assert models["mock-model-02"].mmproj_path is None
+        assert models["mock-model-03"].mmproj_path.name == "mmproj-mock-model-03.gguf"
+        assert models["mock-model-04"].mmproj_path.name == "mmproj-mock-model-04.gguf"
+
+        compatible = session.manager.lifecycle.inspect_model("mock-model-01")
+        mismatch = session.manager.lifecycle.inspect_model("mock-model-03")
+        unverified = session.manager.lifecycle.inspect_model("mock-model-04")
+        assert compatible["mmproj_compatibility"] == "structurally_compatible_unverified"
+        assert mismatch["mmproj_compatibility"] == "definite_mismatch"
+        assert unverified["mmproj_compatibility"] == "unverified"
+
+        session.manager.load_model("mock-model-01")
+        worker = session.manager.lifecycle.worker_pool.get("mock-model-01")
+        assert worker.mmproj_path == models["mock-model-01"].mmproj_path
+    finally:
+        session.stop()
+
+
+def test_mock_projector_can_be_attached_changed_and_removed_only_when_unloaded(tmp_path):
+    session = start_mock_runtime(tmp_path / "projector-edit", model_count=2)
+    model_directory = session.manager.config.model_directory
+    first = model_directory / "custom-projector-a.gguf"
+    second = model_directory / "custom-projector-b.gguf"
+    first.write_bytes(b"placeholder projector A")
+    second.write_bytes(b"placeholder projector B")
+    try:
+        model = session.manager.lifecycle.set_model_projector("mock-model-02", str(first))
+        assert model.mmproj_path == first.resolve()
+        assert session.manager.lifecycle.inspect_model("mock-model-02")["mmproj_compatibility"] == "unverified"
+
+        session.manager.load_model("mock-model-02")
+        worker = session.manager.lifecycle.worker_pool.get("mock-model-02")
+        assert worker.mmproj_path == first.resolve()
+        with pytest.raises(RuntimeError, match="Unload the active worker"):
+            session.manager.lifecycle.set_model_projector("mock-model-02", str(second))
+
+        session.manager.unload_model("mock-model-02")
+        changed = session.manager.lifecycle.set_model_projector("mock-model-02", str(second))
+        assert changed.mmproj_path == second.resolve()
+
+        session.manager.unload_model("mock-model-02")
+        removed = session.manager.lifecycle.set_model_projector("mock-model-02", None)
+        assert removed.mmproj_path is None
+        assert "mmproj_compatibility" not in session.manager.lifecycle.inspect_model("mock-model-02")
+    finally:
+        session.stop()
