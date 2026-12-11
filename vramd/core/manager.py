@@ -1563,9 +1563,29 @@ class VRAMdManager:
         """Register a model and optional explicit projector without loading weights."""
 
         with self._operation_lock:
-            if mmproj_path is None:
-                return self.lifecycle.register_model(path)
-            return self.lifecycle.register_model(path, mmproj_path=mmproj_path)
+            model = (
+                self.lifecycle.register_model(path)
+                if mmproj_path is None
+                else self.lifecycle.register_model(path, mmproj_path=mmproj_path)
+            )
+            resolved_path = str(model.path.expanduser().resolve())
+            prepared = next(
+                (
+                    item for item in self._startup_discovered_models
+                    if item.get("path") == resolved_path
+                ),
+                None,
+            )
+            if prepared is not None:
+                self._startup_model_compatibility[model.name] = {
+                    "mmproj_compatibility": prepared.get(
+                        "mmproj_compatibility", "not_checked"
+                    ),
+                    "mmproj_compatibility_reasons": list(
+                        prepared.get("mmproj_compatibility_reasons", [])
+                    ),
+                }
+            return model
 
     def set_model_projector(self, name: str, path: str | None):
         """Update a model's projector association through lifecycle safety checks."""
@@ -1574,7 +1594,18 @@ class VRAMdManager:
                 raise RuntimeError(
                     "Changing a projector association requires a running manager."
                 )
-            return self.lifecycle.set_model_projector(name, path)
+            updated = self.lifecycle.set_model_projector(name, path)
+            self._startup_model_compatibility.pop(name, None)
+            for candidate in self._startup_discovered_models:
+                if candidate.get("path") == str(updated.path.expanduser().resolve()):
+                    candidate["mmproj_path"] = (
+                        str(updated.mmproj_path) if updated.mmproj_path is not None else None
+                    )
+                    candidate["mmproj_compatibility"] = (
+                        "not_checked" if updated.mmproj_path is not None else "none"
+                    )
+                    candidate["mmproj_compatibility_reasons"] = []
+            return updated
 
     def get_default_model(self) -> str | None:
         """Return the persisted default model name, if one is selected."""
@@ -1607,10 +1638,25 @@ class VRAMdManager:
                 self.model_registry.model_directory.expanduser().resolve()
             )
             configured_directory = self.model_registry.model_directory.expanduser().resolve()
-            if directory is None and self._startup_prepared:
-                return [dict(item) for item in self._startup_discovered_models]
-            if directory is not None and selected_directory == configured_directory and self._startup_prepared:
-                return [dict(item) for item in self._startup_discovered_models]
+            if (
+                (directory is None or selected_directory == configured_directory)
+                and self._startup_prepared
+            ):
+                registered_paths = {
+                    str(model.path.expanduser().resolve()): name
+                    for name, model in self.model_registry.models.items()
+                }
+                prepared = []
+                for item in self._startup_discovered_models:
+                    candidate = dict(item)
+                    registered_name = registered_paths.get(candidate["path"])
+                    candidate["registered"] = registered_name is not None
+                    if registered_name is not None:
+                        compatibility = self._startup_model_compatibility.get(registered_name)
+                        if compatibility is not None:
+                            candidate.update(compatibility)
+                    prepared.append(candidate)
+                return prepared
 
             paths = self.model_registry.discover(directory=directory)
             discovered = []
@@ -1767,7 +1813,13 @@ class VRAMdManager:
         """Unregister a model and release associated resources safely."""
 
         with self._exclusive_inference_operation():
+            model = self.model_registry.get(name)
+            resolved_path = str(model.path.expanduser().resolve())
             self.lifecycle.unregister_model(name)
+            self._startup_model_compatibility.pop(name, None)
+            for candidate in self._startup_discovered_models:
+                if candidate.get("path") == resolved_path:
+                    candidate["registered"] = False
 
     # Queue operations.
 
