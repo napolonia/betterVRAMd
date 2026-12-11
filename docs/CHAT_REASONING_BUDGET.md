@@ -5,9 +5,9 @@
 **Decision date:** 2026-12-07  
 **Related roadmap:** [ROADMAP.md](ROADMAP.md#priority-0--chat-completion-safety-and-conversation-recovery)
 
-This document records the intended design, fork-specific capabilities, and current implementation state. It is an implementation guide, not evidence of live model acceptance. The non-GPU Python and Node regression suites have passed. The local llama.cpp checkout now matches `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. The actual loaded model's capability response, forced transition, and GPU-backed inference remain unverified.
+This document records the intended design, fork-specific capabilities, and implementation/acceptance evidence. **P0 was closed on 2026-12-11.** The user confirms real inference testing has already been performed; exact behaviour is model/template-dependent. The user-run full regression baseline is **1,030 Python tests in 132.56s** and **96/96 Node tests**. The local llama.cpp checkout and its capability-reporting work are recorded below as implementation provenance. Mock Runtime coverage validates manager/API capability handling and safe fallback, not the actual llama.cpp token sampler or every model template. No additional live model or GPU test is required for P0 closure.
 
-## Current implementation checkpoint — 2026-12-08
+## Historical implementation checkpoint — 2026-12-08
 
 The first source implementation slice has been added to betterVRAMd. The latest user-run collective validation on 2026-12-08 passes **870 Python tests** and **22 Node tests** across request-history, streaming and Markdown rendering. This confirms the current non-GPU regression baseline; it does not replace local llama.cpp model-template, live inference, or full-browser acceptance. The local fork is synchronized to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7`; `llama-server` and `test-chat-template` were rebuilt, and the template capability test passed. No live model or GPU validation has been performed. The current code now:
 
@@ -174,7 +174,7 @@ Review both browser state and API persistence. The browser currently retains a f
 - Reasoning-only, empty-answer, and context-exhausted output is retained as incomplete and the same conversation accepts a subsequent prompt.
 - Reloading the conversation preserves its incomplete/recoverable state.
 - Genuine runtime/worker failures remain distinguishable and do not get mislabeled as budget exhaustion.
-- Regression tests cover the above before live model acceptance.
+- Regression tests cover the above. Live model behaviour is model/template-dependent; the user confirms real inference testing has already been performed, and no additional GPU acceptance is required for P0 closure.
 
 ## 8. Research snapshot
 
