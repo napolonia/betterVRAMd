@@ -1,6 +1,7 @@
 import argparse
 import shutil
 import textwrap
+import sys
 from datetime import datetime
 
 from vramd.cli.execution import run_with_manager
@@ -34,9 +35,10 @@ def register_commands(subparsers) -> None:
     )
     cancel.add_argument(
         "request_id",
+        nargs="?",
         type=positive_int,
         metavar="REQUEST_ID",
-        help="Numeric request ID shown by 'vramd queue list'.",
+        help="Request ID; omit in an interactive terminal to choose from cancellable requests.",
     )
     add_output_options(cancel, json_output=True)
     cancel.set_defaults(handler=handle_cancel)
@@ -115,10 +117,52 @@ def _request_summary(request) -> dict:
 
 
 def handle_cancel(args: argparse.Namespace, manager=None) -> int:
+    def operation(app):
+        request_id = args.request_id
+        if request_id is None:
+            requests = [
+                _request_summary(request)
+                for request in app.list_requests()
+                if str(getattr(
+                    getattr(request, "status", None),
+                    "value",
+                    getattr(request, "status", None),
+                ) or (request.get("status") if isinstance(request, dict) else "")).lower()
+                in {"queued", "running"}
+            ]
+            if not requests:
+                print("There are no queued or running requests to cancel.")
+                return 0
+            if getattr(args, "json", False):
+                raise ValueError(
+                    "Specify REQUEST_ID when using --json; interactive selection is only available in a terminal."
+                )
+            if not getattr(sys.stdin, "isatty", lambda: False)():
+                raise ValueError(
+                    "REQUEST_ID is required when input is not interactive. Run 'queue list' to see request IDs."
+                )
+            print("Cancellable requests:")
+            for index, request in enumerate(requests, start=1):
+                print(
+                    f"  {index}. #{request['req_id']}  "
+                    f"{request['status']} / {request['phase']}  "
+                    f"{request['model']}"
+                )
+            print("  0. Cancel")
+            while True:
+                choice = input(f"Select request [1-{len(requests)}, 0 to cancel]: ").strip()
+                if choice == "0":
+                    print("Queue cancellation selection cancelled.")
+                    return 0
+                if choice.isdigit() and 1 <= int(choice) <= len(requests):
+                    request_id = int(requests[int(choice) - 1]["req_id"])
+                    break
+                print(f"Enter a number from 1 to {len(requests)}, or 0 to cancel.")
+
+        return _print_result(app.cancel_request(request_id), args)
+
     return run_with_manager(
-        lambda app: _print_result(
-            app.cancel_request(args.request_id), args
-        ),
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
