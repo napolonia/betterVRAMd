@@ -97,6 +97,9 @@ class VRAMdManager:
         self._started_components: list[str] = []
 
         self.last_error: str | None = None
+        self._startup_prepared = False
+        self._startup_discovered_models: list[dict[str, Any]] = []
+        self._startup_model_compatibility: dict[str, dict[str, Any]] = {}
 
         # Model management.
         self.model_registry = ModelRegistry(
@@ -274,15 +277,19 @@ class VRAMdManager:
             self.last_error = None
 
             try:
+                logger.info("Startup: initialising runtime services.")
                 for name, component in self.components.items():
                     # Record before starting so a partially initialized
                     # component also receives a cleanup attempt.
                     self._started_components.append(name)
+                    logger.info("Startup: starting %s.", name.replace("_", " "))
                     component.start()
+
+                self._prepare_startup_model_state()
 
                 with self._submission_lock:
                     self.state = ManagerState.RUNNING
-                logger.info("betterVRAMd manager started")
+                logger.info("Startup complete. betterVRAMd is ready.")
  
             except Exception as error:
                 self.last_error = str(error)
@@ -308,6 +315,135 @@ class VRAMdManager:
                 raise RuntimeError(
                     f"betterVRAMd startup failed: {self.last_error}"
                 ) from error
+
+    def _prepare_startup_model_state(self) -> None:
+        """Discover model files and prepare metadata before the API is exposed."""
+        registered = dict(self.model_registry.models)
+        logger.info(
+            "Startup: loaded model registry (%d registered model(s)).",
+            len(registered),
+        )
+
+        self._startup_model_compatibility = {}
+        for index, (name, model) in enumerate(registered.items(), start=1):
+            logger.info(
+                "Startup: inspecting registered model metadata (%d/%d): %s",
+                index, len(registered), name,
+            )
+            try:
+                inspected = self.lifecycle.inspect_model(name)
+                self._startup_model_compatibility[name] = {
+                    "mmproj_compatibility": inspected.get(
+                        "mmproj_compatibility",
+                        "none" if model.mmproj_path is None else "unverified",
+                    ),
+                    "mmproj_compatibility_reasons": list(
+                        inspected.get("mmproj_compatibility_reasons", [])
+                    ),
+                }
+            except Exception as error:
+                logger.warning(
+                    "Startup: metadata inspection failed for %s: %s",
+                    name, error,
+                )
+                self._startup_model_compatibility[name] = {
+                    "mmproj_compatibility": (
+                        "none" if model.mmproj_path is None else "unverified"
+                    ),
+                    "mmproj_compatibility_reasons": (
+                        [] if model.mmproj_path is None
+                        else [f"Startup metadata inspection failed: {error}"]
+                    ),
+                }
+
+        logger.info(
+            "Startup: discovering GGUF models in %s.",
+            self.model_registry.model_directory,
+        )
+        self._startup_discovered_models = []
+        try:
+            paths = self.model_registry.discover()
+        except Exception as error:
+            logger.warning("Startup: model-directory discovery failed: %s", error)
+            paths = []
+
+        logger.info(
+            "Startup: found %d model candidate(s); preparing projector compatibility.",
+            len(paths),
+        )
+        registered_paths = {
+            str(model.path.expanduser().resolve()): name
+            for name, model in registered.items()
+        }
+        for index, path in enumerate(paths, start=1):
+            try:
+                projector = self.model_registry._find_projector(path)
+                projector_error = None
+            except ValueError as error:
+                projector = None
+                projector_error = str(error)
+
+            name = path.stem
+            registered_name = registered_paths.get(str(path.resolve()))
+            compatibility = (
+                dict(self._startup_model_compatibility.get(registered_name, {}))
+                if registered_name is not None
+                else {
+                    "mmproj_compatibility": (
+                        "not_checked" if projector is not None else "none"
+                    ),
+                    "mmproj_compatibility_reasons": [],
+                }
+            )
+            if projector is not None and registered_name is None:
+                logger.info(
+                    "Startup: inspecting discovered model/projector pair (%d/%d): %s",
+                    index, len(paths), name,
+                )
+                try:
+                    compatibility = self.lifecycle.inspect_projector_paths(
+                        path, projector
+                    )
+                except Exception as error:
+                    logger.warning(
+                        "Startup: projector inspection failed for %s: %s",
+                        name, error,
+                    )
+                    compatibility = {
+                        "mmproj_compatibility": "unverified",
+                        "mmproj_compatibility_reasons": [
+                            f"Startup metadata inspection failed: {error}"
+                        ],
+                    }
+
+            try:
+                self._startup_discovered_models.append({
+                    "name": name,
+                    "filename": path.name,
+                    "path": str(path),
+                    "size_bytes": path.stat().st_size,
+                    "mmproj_path": str(projector) if projector is not None else None,
+                    "projector_error": projector_error,
+                    "mmproj_compatibility": compatibility.get(
+                        "mmproj_compatibility",
+                        "not_checked" if projector is not None else "none",
+                    ),
+                    "mmproj_compatibility_reasons": list(
+                        compatibility.get("mmproj_compatibility_reasons", [])
+                    ),
+                    "registered": registered_name is not None,
+                })
+            except OSError as error:
+                logger.warning(
+                    "Startup: skipping model candidate that changed during discovery (%s): %s",
+                    path, error,
+                )
+
+        self._startup_prepared = True
+        logger.info(
+            "Startup: model preparation complete (%d registered, %d discovered).",
+            len(registered), len(self._startup_discovered_models),
+        )
 
     def stop(self) -> None:
         """Stop components and release cached model mappings."""
@@ -1463,8 +1599,19 @@ class VRAMdManager:
             return self.model_registry.set_default(name)
 
     def discover_models(self, directory: str | Path | None = None) -> list[dict]:
-        """List GGUF candidates in one explicitly selected directory without registering or loading them."""
+        """Return startup-prepared candidates or scan an explicitly selected directory."""
         with self._operation_lock:
+            selected_directory = (
+                Path(directory).expanduser().resolve()
+                if directory is not None else
+                self.model_registry.model_directory.expanduser().resolve()
+            )
+            configured_directory = self.model_registry.model_directory.expanduser().resolve()
+            if directory is None and self._startup_prepared:
+                return [dict(item) for item in self._startup_discovered_models]
+            if directory is not None and selected_directory == configured_directory and self._startup_prepared:
+                return [dict(item) for item in self._startup_discovered_models]
+
             paths = self.model_registry.discover(directory=directory)
             discovered = []
             for path in paths:
@@ -1474,9 +1621,6 @@ class VRAMdManager:
                     projector = self.model_registry._find_projector(path)
                 except ValueError as error:
                     projector_error = str(error)
-                # Discovery is intentionally a filesystem-only operation.
-                # Projector metadata inspection is deferred until the user previews
-                # or explicitly inspects a model/projector pair.
                 compatibility = {
                     "mmproj_compatibility": (
                         "not_checked" if projector is not None else "none"
@@ -1586,14 +1730,16 @@ class VRAMdManager:
             models = self.lifecycle.list_models()
             for model_info in models:
                 model_info["is_default"] = model_info["name"] == default_model
-                # Listing residency must not parse GGUF files. Compatibility
-                # checks remain available through the explicit inspect/preview
-                # operations, so mark associated projectors as not yet checked.
-                has_projector = bool(model_info.get("mmproj_path"))
-                model_info["mmproj_compatibility"] = (
-                    "not_checked" if has_projector else "none"
-                )
-                model_info["mmproj_compatibility_reasons"] = []
+                prepared = self._startup_model_compatibility.get(model_info["name"])
+                if prepared is None:
+                    has_projector = bool(model_info.get("mmproj_path"))
+                    prepared = {
+                        "mmproj_compatibility": (
+                            "not_checked" if has_projector else "none"
+                        ),
+                        "mmproj_compatibility_reasons": [],
+                    }
+                model_info.update(prepared)
             return models
 
     def get_model_info(self, name: str) -> dict:
