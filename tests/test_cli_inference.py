@@ -176,7 +176,7 @@ def test_inference_commands_accept_positive_prediction_limits(command, expected)
     assert create_parser().parse_args(command).predict == expected
 
 
-def test_run_joins_unquoted_prompt_words_and_reports_lifecycle(monkeypatch, capsys):
+def test_run_passes_prompt_as_chat_message_and_reports_lifecycle(monkeypatch, capsys):
     import vramd.cli.inference as cli_inference
 
     class Manager:
@@ -221,7 +221,7 @@ def test_run_help_explains_multiword_prompt(capsys):
         create_parser().parse_args(["run", "--help"])
     assert exc.value.code == 0
     output = capsys.readouterr().out
-    assert "Ordinary words are joined into one prompt" in output
+    assert "passed literally, including repeated spaces and quotes" in output
 
 
 def test_run_preserves_multiline_prompt_text_for_chat_template(monkeypatch, capsys):
