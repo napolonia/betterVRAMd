@@ -206,9 +206,9 @@ def test_run_joins_unquoted_prompt_words_and_reports_lifecycle(monkeypatch, caps
     assert cli_inference.handle_run(args, manager) == 0
     captured = capsys.readouterr()
     assert manager.prompt == "Explain CUDA virtual memory"
-    assert "[WAKING_MODEL] Waking retained model." in captured.err
-    assert "[STARTING_WORKER] Starting worker." in captured.err
-    assert "[GENERATING] Generating response." in captured.err
+    assert "[waking model] Waking retained model." in captured.err
+    assert "[starting worker] Starting worker." in captured.err
+    assert "[generating] Generating response." in captured.err
     assert "answer" in captured.out
 
 
