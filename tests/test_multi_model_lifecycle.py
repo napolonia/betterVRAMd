@@ -734,3 +734,79 @@ def test_retained_worker_keeps_its_gpu_policy_when_woken_without_override():
     assert result is worker.backend
     assert worker.wake_calls == 1
     assert controller._active_gpu_policy == "max"
+
+
+def test_sleep_before_unload_releases_gpu_weights_before_worker_stop():
+    controller, _ = make_controller()
+    controller.config.sleep_before_unload = True
+    worker = controller._worker_for("alpha")
+    worker.running = True
+    worker.process = object()
+    worker.backend = object()
+    controller._model_gpu_layers["alpha"] = 12
+    events = []
+    worker.sleep_model = Mock(side_effect=lambda: (events.append("sleep"), setattr(worker, "is_asleep", True)))
+    worker.stop = Mock(side_effect=lambda: (events.append("stop"), setattr(worker, "running", False), setattr(worker, "process", None)))
+
+    controller._unload_model("alpha")
+
+    assert events == ["sleep", "stop"]
+    assert worker.sleep_model.call_count == 1
+    assert worker.stop.call_count == 1
+
+
+def test_sleep_before_unload_is_skipped_for_cpu_only_or_already_sleeping_worker():
+    controller, _ = make_controller()
+    controller.config.sleep_before_unload = True
+    cpu_worker = controller._worker_for("cpu")
+    cpu_worker.running = True
+    cpu_worker.process = object()
+    controller._model_gpu_layers["cpu"] = 0
+    controller._unload_model("cpu")
+    assert cpu_worker.sleep_calls == 0
+
+    sleeping_worker = controller._worker_for("sleeping")
+    sleeping_worker.running = True
+    sleeping_worker.process = object()
+    sleeping_worker.is_asleep = True
+    controller._model_gpu_layers["sleeping"] = 12
+    controller._unload_model("sleeping")
+    assert sleeping_worker.sleep_calls == 0
+
+
+def test_sleep_before_unload_aborts_teardown_if_sleep_fails():
+    controller, _ = make_controller()
+    controller.config.sleep_before_unload = True
+    worker = controller._worker_for("alpha")
+    worker.running = True
+    worker.process = object()
+    controller._model_gpu_layers["alpha"] = 12
+    worker.sleep_model = Mock(side_effect=RuntimeError("sleep failed"))
+
+    with pytest.raises(RuntimeError, match="sleep failed"):
+        controller._unload_model("alpha")
+
+    assert worker.stop_calls == 0
+    assert worker.process is not None
+    assert controller.worker_pool.get("alpha") is worker
+
+
+def test_shutdown_sleeps_awake_gpu_workers_before_stopping_them():
+    controller, _ = make_controller()
+    controller.config.sleep_before_unload = True
+    alpha = controller._worker_for("alpha")
+    beta = controller._worker_for("beta")
+    for worker in (alpha, beta):
+        worker.running = True
+        worker.process = object()
+        worker.backend = object()
+    beta.is_asleep = True
+    controller._model_gpu_layers.update({"alpha": 8, "beta": 8})
+    events = []
+    alpha.sleep_model = Mock(side_effect=lambda: (events.append("sleep-alpha"), setattr(alpha, "is_asleep", True)))
+    alpha.stop = Mock(side_effect=lambda: (events.append("stop-alpha"), setattr(alpha, "running", False), setattr(alpha, "process", None)))
+    beta.stop = Mock(side_effect=lambda: (events.append("stop-beta"), setattr(beta, "running", False), setattr(beta, "process", None)))
+
+    controller.shutdown()
+
+    assert events == ["sleep-alpha", "stop-alpha", "stop-beta"]
