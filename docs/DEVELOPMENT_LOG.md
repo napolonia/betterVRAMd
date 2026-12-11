@@ -1890,3 +1890,11 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - The focused dashboard feedback suite passed **60 tests in 0.91s** after correcting two obsolete source assertions and adding typography regression checks.
 - Priority 2 request-detail visibility and refresh-context acceptance is **PASS**. Remaining browser acceptance is limited to the runtime overview/per-worker diagnostics, manual refresh across Monitoring sections, and stale/unavailable/endpoint-error telemetry recovery.
 - No real model load, inference, or GPU operation was part of this check.
+
+## 2026-12-11 — Record Manage → Advanced input focus regression
+
+- The user reported that text inputs under Models → Manage → Advanced lose focus whenever the page's automatic refresh runs. This interrupts typing and makes longer values frustrating to enter.
+- Added a focused WebUI follow-up to the active roadmap and development status. This is a concrete interaction regression, not a reopening of the accepted visual redesign.
+- Required fix: background refreshes must not replace/re-render the focused input, reset its caret/selection, or discard its in-progress value; normal model/runtime information must continue refreshing.
+- Acceptance: keep an Advanced text field focused across an automatic refresh, continue typing without interruption, verify caret/value preservation, and confirm refreshed model/runtime information remains current.
+- No source code or runtime behavior changed in this documentation update.
