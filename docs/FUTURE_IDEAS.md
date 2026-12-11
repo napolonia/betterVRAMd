@@ -215,3 +215,28 @@ Constraints:
 
 This is a future investigation, not an approved implementation task. Revisit during architecture/priority planning after the current CLI and WebUI redesign closeout; then decide whether to promote it to the active roadmap.
 
+## 11. Self-contained application and portable runtime layout
+
+**Scope:** betterVRAMd  
+**Status:** Idea — future architectural priority; not yet approved for implementation
+
+Move toward distributing betterVRAMd as a self-contained application rather than a project checkout that depends on the user's working directory, globally installed Python packages, or scattered temporary/runtime locations. This should also make a native Windows build and installation substantially easier to deliver and support.
+
+Desired direction:
+- Keep application-owned temporary files, caches, sockets, logs, runtime state, downloads, and other working directories inside a clearly defined betterVRAMd-managed directory tree. Avoid writing transient application data to arbitrary system or project locations.
+- Keep application dependencies and pinned runtime requirements packaged or provisioned through the application's own installation/update mechanism, with a reproducible dependency set.
+- Define a predictable directory layout that separates immutable application files and bundled dependencies from mutable user data, configuration, models, logs, and caches. User data must survive application upgrades and must not be deleted by routine cleanup.
+- Resolve all paths from the application/runtime location or the platform's standard per-user application-data locations, never implicitly from the current working directory.
+- Provide controlled creation, permissions, cleanup, migration, and upgrade behavior for every application-owned directory.
+- Make platform-specific paths and process/service handling explicit so Linux and Windows can share the same application-level contracts.
+- Treat Windows as a first-class packaging and runtime target, not merely as a place to launch a browser against a WSL-hosted service.
+
+Research and design questions:
+- Should distribution use a self-contained executable, an embedded Python runtime, a managed virtual environment, or different packaging strategies per platform?
+- Which dependencies can be bundled, and which remain genuine host prerequisites (for example GPU drivers and platform-specific CUDA support)?
+- Where should models and large user-managed assets live, and how should users choose another storage volume without breaking the managed directory contract?
+- How should logs, temporary files, sockets, databases, caches, and crash leftovers be bounded and cleaned safely?
+- What are the Windows equivalents for process supervision, IPC, memory telemetry, GPU discovery, and lifecycle operations currently implemented for Linux/WSL?
+- How will installation, first-run setup, updates, rollback, uninstall, and user-data preservation work?
+
+This idea does not mean copying GPU drivers or every operating-system component into the application. The goal is to own and reliably provision the application/runtime dependencies and all application-managed working paths, while detecting and documenting unavoidable host prerequisites. Promote this to the active roadmap only after the packaging model, directory contract, and cross-platform runtime boundaries are designed.
