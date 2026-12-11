@@ -488,6 +488,12 @@ test("monitoring worker summary uses the same awake-model source as the top bar"
   assert.ok(html.includes("RUNTIME SUMMARY"));
 });
 
+test("entering monitoring triggers a full data refresh", () => {
+  const activate = app.slice(app.indexOf("function activateView"), app.indexOf("function webNavigationState"));
+  assert.ok(activate.includes("if (selected === \"monitoring\")"));
+  assert.ok(activate.includes("void refresh();"));
+});
+
 test("monitoring refresh is not blocked by request-history pagination", () => {
   assert.ok(app.includes("if (applicationShutdown || shutdownInProgress || refreshInProgress) return;"));
   assert.ok(app.includes("if (requests !== null && !requestPageLoading)"));
