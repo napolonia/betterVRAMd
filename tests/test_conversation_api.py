@@ -816,6 +816,10 @@ def test_conversation_turn_skips_incomplete_exchange_from_prior_context(conversa
         ("interrupted", "", []),
         ("failed", "", []),
         ("cancelled", "", []),
+        ("interrupted", "A useful partial result", [
+            {"role": "user", "content": "The interrupted question"},
+            {"role": "assistant", "content": "A useful partial result"},
+        ]),
         ("failed", "A useful partial result", [
             {"role": "user", "content": "The interrupted question"},
             {"role": "assistant", "content": "A useful partial result"},
