@@ -476,3 +476,29 @@ def test_shell_normalizes_config_set_equals_syntax():
     assert shell._normalize_shell_tokens(
         ["config", "set", "api.enabled", "=", "false", "--persist"]
     ) == ["config", "set", "api.enabled", "false", "--persist"]
+
+
+def test_run_shell_parser_preserves_prompt_spacing_quotes_and_tabs():
+    parsed = shell._parse_run_shell_line('run -n 300 Hello  "quoted"\\tworld')
+    assert parsed == ["run", "-n", "300", 'Hello  "quoted"\\tworld']
+
+
+def test_run_shell_parser_accepts_executable_prefix_and_model_options():
+    parsed = shell._parse_run_shell_line(
+        'vramd run --model "my model" --image picture.png -n 300 Describe it'
+    )
+    assert parsed == [
+        "run", "--model", "my model", "--image", "picture.png",
+        "-n", "300", "Describe it",
+    ]
+
+
+def test_run_shell_parser_collects_multiline_prompt_until_terminator(monkeypatch):
+    lines = iter(["First line  with spaces", "", '\\t"quoted line"', "END"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(lines))
+
+    parsed = shell._parse_run_shell_line("run -n 300 <<END")
+    assert parsed == [
+        "run", "-n", "300",
+        'First line  with spaces\\n\\n\\t"quoted line"',
+    ]
