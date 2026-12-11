@@ -142,8 +142,8 @@ def test_real_manager_loads_and_retains_multiple_simulated_models(tmp_path):
 
     try:
         manager.start()
-        manager.register_model(str(alpha_path))
-        manager.register_model(str(beta_path))
+        manager.lifecycle.register_model(str(alpha_path))
+        manager.lifecycle.register_model(str(beta_path))
 
         assert manager.load_model("mock-alpha", gpu="max") == "mock-alpha"
         alpha_worker = manager.lifecycle.worker_pool.get("mock-alpha")
