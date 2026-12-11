@@ -2751,7 +2751,7 @@
     }
   }
 
-  function openProjectorFileBrowser(modelName, modelPath, currentProjectorPath, returnFocus) {
+  function openProjectorFileBrowser(modelName, currentProjectorPath, returnFocus) {
     if (projectorBrowserResolve) return Promise.resolve(null);
     projectorBrowserReturnFocus = returnFocus || document.activeElement;
     projectorBrowserSelectedPath = currentProjectorPath || null;
@@ -5630,7 +5630,6 @@
     if (action === "projector") {
       const selection = await openProjectorFileBrowser(
         name,
-        button.dataset.modelPath || "",
         button.dataset.projector || "",
         button
       );
