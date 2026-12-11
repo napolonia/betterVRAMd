@@ -464,3 +464,17 @@ test("projector picker uses compact status text and the chat Tools control share
   assert.match(app, /"No matching projector found\."/);
   assert.doesNotMatch(app, /No projector candidates found beside this model/);
 });
+
+
+
+test("chat submission explicitly targets and preserves the resolved active model", () => {
+  const start = app.indexOf('byId("chat-form").addEventListener("submit"');
+  const end = app.indexOf('\n  byId("new-chat").addEventListener', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const handler = app.slice(start, end);
+  assert.match(handler, /const selectedModel = model \|\| latestStatus\.active_model/);
+  assert.match(handler, /if \(selectedModel && Array\.from\(byId\("chat-model"\)\.options\)/);
+  assert.match(handler, /\.\.\.\(selectedModel \? \{model: selectedModel\} : \{\}\)/);
+  assert.doesNotMatch(handler, /\.\.\.\(model \? \{model\} : \{\}\)/);
+});
