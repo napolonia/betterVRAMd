@@ -29,6 +29,9 @@ class MockModelProfile:
     response: str = "This is a deterministic simulated response."
     reasoning: str = "Mock reasoning trace."
     supports_reasoning: bool = True
+    fail_start_attempts: int = 0
+    fail_wake_attempts: int = 0
+    fail_inference_attempts: int = 0
 
 
 class _InProcessProcessSentinel:
@@ -43,6 +46,14 @@ class SimulatedInferenceBackend(InferenceBackend):
     def __init__(self, profile: MockModelProfile):
         self.profile = profile
         self._ready = True
+        self._inference_failures_remaining = max(0, profile.fail_inference_attempts)
+
+    def _check_inference(self) -> None:
+        if not self._ready:
+            raise BackendUnavailableError("Simulated backend is asleep.")
+        if self._inference_failures_remaining:
+            self._inference_failures_remaining -= 1
+            raise BackendUnavailableError("Deterministic simulated inference failure.")
 
     def is_ready(self) -> bool:
         return self._ready
@@ -58,8 +69,7 @@ class SimulatedInferenceBackend(InferenceBackend):
         timeout: float | None = None,
         on_token: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        if not self._ready:
-            raise BackendUnavailableError("Simulated backend is asleep.")
+        self._check_inference()
         if not isinstance(prompt, str):
             raise TypeError("prompt must be a string")
         text = self.profile.response
@@ -94,8 +104,7 @@ class SimulatedInferenceBackend(InferenceBackend):
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
-        if not self._ready:
-            raise BackendUnavailableError("Simulated backend is asleep.")
+        self._check_inference()
         if not messages:
             raise ValueError("messages cannot be empty")
         if reasoning_channel and not self.profile.supports_reasoning:
@@ -141,6 +150,8 @@ class SimulatedWorker:
         self._backend: SimulatedInferenceBackend | None = None
         self._model_state = "unloaded"
         self._quarantined = False
+        self._start_failures_remaining = max(0, profile.fail_start_attempts)
+        self._wake_failures_remaining = max(0, profile.fail_wake_attempts)
 
     @property
     def process(self):
@@ -177,6 +188,9 @@ class SimulatedWorker:
             raise RuntimeError("Simulated worker is already running.")
         if self._quarantined:
             raise RuntimeError("A quarantined simulated worker cannot be restarted.")
+        if self._start_failures_remaining:
+            self._start_failures_remaining -= 1
+            raise RuntimeError("Deterministic simulated worker startup failure.")
         if progress_callback is not None:
             progress_callback("loading_model", f"Simulating load for {self.profile.name}.")
         self._process = _InProcessProcessSentinel()
@@ -193,6 +207,9 @@ class SimulatedWorker:
     def wake_model(self) -> None:
         if not self.is_running or self._model_state != "sleeping":
             raise RuntimeError("Only a sleeping simulated worker can wake.")
+        if self._wake_failures_remaining:
+            self._wake_failures_remaining -= 1
+            raise RuntimeError("Deterministic simulated worker wake failure.")
         self._model_state = "awake"
         self._backend._ready = True
 
