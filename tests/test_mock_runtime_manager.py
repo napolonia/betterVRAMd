@@ -16,7 +16,7 @@ from tools.mock_runtime import (
 )
 
 
-def _make_manager(tmp_path, profiles):
+def _make_manager(tmp_path, profiles, telemetry=None):
     model_directory = tmp_path / "models"
     model_directory.mkdir()
     config = VRAMdConfig(
@@ -46,14 +46,15 @@ def _make_manager(tmp_path, profiles):
         console_logging=False,
     )
     factory = SimulatedWorkerFactory(profiles)
+    telemetry = telemetry or MockResourceTelemetry()
     manager = VRAMdManager(
         config,
         dependencies=ManagerDependencies(
             worker_factory=factory,
             metadata_inspector=SimulatedMetadataInspector(profiles),
             llama_cpp_estimator=UnavailableLlamaCppEstimator(),
-            system_monitor=SimulatedSystemMonitor(MockResourceTelemetry()),
-            gpu_monitor=SimulatedGPUMonitor(MockResourceTelemetry()),
+            system_monitor=SimulatedSystemMonitor(telemetry),
+            gpu_monitor=SimulatedGPUMonitor(telemetry),
         ),
     )
     return manager, factory, model_directory
@@ -198,5 +199,72 @@ def test_real_manager_cooperatively_cancels_mock_generation_and_keeps_partial_ou
         assert result.result.text == partial_response[:12]
         assert result.result.text
         assert manager.get_queue_status()["cancelled"] == 1
+    finally:
+        manager.stop()
+
+
+
+def test_real_manager_monitoring_and_resource_budget_follow_simulated_telemetry(tmp_path):
+    profiles = [MockModelProfile(name="mock-alpha")]
+    healthy = MockResourceTelemetry(
+        total_ram_mb=16384,
+        available_ram_mb=12000,
+        total_swap_mb=4096,
+        available_swap_mb=3500,
+        total_vram_mb=4096,
+        used_vram_mb=1024,
+        gpu_name="Mock GPU Healthy",
+        gpu_utilization_percent=37,
+        temperature_c=48,
+    )
+    manager, _factory, _model_directory = _make_manager(
+        tmp_path, profiles, telemetry=healthy
+    )
+
+    try:
+        manager.start()
+
+        status = manager.get_resource_status()
+        assert status["system"]["available_ram_mb"] == 12000
+        assert status["system"]["used_ram_mb"] == 4384
+        assert status["gpu"]["device_name"] == "Mock GPU Healthy"
+        assert status["gpu"]["used_vram_mb"] == 1024
+        assert status["gpu"]["free_vram_mb"] == 3072
+        assert status["gpu"]["gpu_utilization_percent"] == 37
+        assert status["gpu"]["temperature_c"] == 48
+
+        budget = manager.get_resource_budget()
+        assert budget.available_vram_mb == 3072
+        assert budget.allocatable_vram_mb == 2816
+        assert budget.allocatable_ram_mb == 8192
+        assert budget.gpu_allowed is True
+
+        # Change only the deterministic provider snapshot. The real manager
+        # and budget calculator must immediately report constrained capacity.
+        manager.system_monitor.telemetry = MockResourceTelemetry(
+            total_ram_mb=16384,
+            available_ram_mb=400,
+            total_swap_mb=4096,
+            available_swap_mb=1024,
+            total_vram_mb=4096,
+            used_vram_mb=3900,
+            gpu_name="Mock GPU Constrained",
+            gpu_utilization_percent=96,
+            temperature_c=81,
+        )
+        manager.gpu_monitor.telemetry = manager.system_monitor.telemetry
+
+        constrained_status = manager.get_resource_status()
+        assert constrained_status["system"]["available_ram_mb"] == 400
+        assert constrained_status["gpu"]["free_vram_mb"] == 196
+        assert constrained_status["gpu"]["gpu_utilization_percent"] == 96
+        assert constrained_status["gpu"]["temperature_c"] == 81
+
+        constrained_budget = manager.get_resource_budget()
+        assert constrained_budget.allocatable_ram_mb == 0
+        assert constrained_budget.allocatable_vram_mb == 0
+        assert constrained_budget.gpu_allowed is False
+        assert "Insufficient available system RAM." in constrained_budget.warnings
+        assert "Insufficient safe GPU memory." in constrained_budget.warnings
     finally:
         manager.stop()
