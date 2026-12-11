@@ -1110,6 +1110,22 @@ class LifecycleController:
             self._enforce_retained_worker_limit()
             return True
 
+    def _sleep_worker_before_unload(self, name: str, worker) -> None:
+        """Optionally release resident GPU weights before stopping a worker."""
+        if not bool(getattr(self.config, "sleep_before_unload", False)):
+            return
+        if not worker.is_running or worker.is_asleep or worker.is_quarantined:
+            return
+        if getattr(self, "_model_gpu_layers", {}).get(name, 0) <= 0:
+            return
+        logger.info(
+            "Sleep-before-unload is enabled; releasing GPU weights for %s first",
+            name,
+        )
+        # A failed SLEEP must abort teardown. Do not proceed to process shutdown
+        # while the worker may still own the problematic resident GPU allocations.
+        worker.sleep_model()
+
     def _unload_model(self, name: str) -> None:
         """Stop inference before releasing the temporary model mapping."""
         with self._lock:
@@ -1119,6 +1135,7 @@ class LifecycleController:
             if worker is not None:
                 # Do not release the mapping unless this worker stops.
                 if worker.process is not None or worker.is_running:
+                    self._sleep_worker_before_unload(name, worker)
                     worker.stop()
                 pool = getattr(self, "worker_pool", None)
                 if pool is not None and pool.get(name) is not None:
@@ -1269,12 +1286,18 @@ class LifecycleController:
         with self._lock:
             pool = getattr(self, "worker_pool", None)
             if pool is not None:
+                for model_name, worker in pool.items():
+                    if worker.process is not None or worker.is_running:
+                        self._sleep_worker_before_unload(model_name, worker)
                 pool.shutdown_all()
                 for model_name, _worker in pool.items():
                     pool.remove(model_name)
             elif self.worker is not None and (
                 self.worker.process is not None or self._active_model is not None
             ):
+                active_name = self._active_model
+                if active_name is not None:
+                    self._sleep_worker_before_unload(active_name, self.worker)
                 self.worker.stop()
             elif self._active_model is not None:
                 raise RuntimeError(
