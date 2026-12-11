@@ -56,6 +56,8 @@ The accepted scope includes queue-backed chat, independent per-conversation draf
 
 Do not reopen accepted UI behavior or carry forward stale temporary checklist items as outstanding work. A concrete regression is required before revisiting these items.
 
+**New focused WebUI regression reported (2026-12-11):** In Models → Manage → Advanced, text inputs lose focus when the page's automatic refresh runs. This interrupts typing and can make longer values difficult to enter. Track this as a concrete interaction regression, not a reopening of the accepted visual redesign. Fix the refresh/update path so background refreshes do not replace or re-render the focused input, reset its caret/selection, or discard its in-progress value. Acceptance: keep an Advanced text field focused while at least one automatic refresh occurs; typing continues uninterrupted, caret position remains stable, and the entered value is preserved. Also verify the normal refresh still updates model/runtime information.
+
 The following are separate capability boundaries or deferred acceptance choices, not unfinished redesign work:
 
 1. **Conversation archive:** unavailable because the conversation API has no archive operation.
