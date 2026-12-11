@@ -951,6 +951,11 @@ footer { max-width: 1160px; margin: 0 auto; }
 .settings-modal-content .settings-anchor { scroll-margin-top: 20px; }
 .model-directory-browser-dialog, .projector-file-browser-dialog { width: min(660px,100%); }
 .projector-file-browser-content { display: flex; flex-direction: column; gap: 12px; }
+.projector-file-path-row { display: flex; align-items: flex-end; gap: 10px; }
+.projector-file-path-row label { display: grid; flex: 1 1 auto; min-width: 0; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.projector-file-path-row input { width: 100%; min-width: 0; font-weight: 400; }
+.projector-file-path-row button { flex: 0 0 auto; }
+@media (max-width: 520px) { .projector-file-path-row { align-items: stretch; flex-direction: column; } }
 .projector-file-entry { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid #293645; border-radius: 8px; color: var(--text); background: #111a24; text-align: left; }
 .projector-file-entry:hover, .projector-file-entry:focus-visible,
 .projector-file-entry.is-selected { border-color: var(--accent); background: #192631; }
