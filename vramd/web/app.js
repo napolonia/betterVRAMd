@@ -2647,6 +2647,7 @@
   function projectorCompatibilityLabel(status) {
     return ({
       none: "No projector",
+      not_checked: "Not checked",
       structurally_compatible_unverified: "Compatible (unverified)",
       definite_mismatch: "Incompatible",
       unverified: "Unverified",
@@ -2657,6 +2658,7 @@
     const normalized = status || "unverified";
     const colors = {
       none: "#929aa5",
+      not_checked: "#929aa5",
       structurally_compatible_unverified: "#42b883",
       definite_mismatch: "#e05a5a",
       unverified: "#d5a441",
