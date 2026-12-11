@@ -2777,7 +2777,7 @@
     modal.hidden = false;
     const parentDirectory = (path) => {
       const value = String(path || "");
-      const separator = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\\\"));
+      const separator = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\"));
       return separator > 0 ? value.slice(0, separator) : (separator === 0 ? "/" : "");
     };
     projectorBrowserStartingPath = parentDirectory(modelPath)
