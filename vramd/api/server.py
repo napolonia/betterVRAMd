@@ -2639,9 +2639,9 @@ class BetterVRAMdAPI:
                                     outcome = following_content.get("status")
                                     partial_text = following_content.get("partial_text", "")
                                     unanswered = (
-                                        outcome in {"incomplete", "interrupted"}
+                                        outcome == "incomplete"
                                         or (
-                                            outcome in {"failed", "cancelled"}
+                                            outcome in {"interrupted", "failed", "cancelled"}
                                             and not (
                                                 isinstance(partial_text, str)
                                                 and partial_text.strip()
