@@ -1801,3 +1801,12 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Kept genuine deferred scope separate: executable Tools/Plugins and external integrations require future design/security work; Library/PDF browser acceptance remains deferred by user choice; real-runtime hardware/concurrency stress is not implied by browser or automated regression acceptance.
 - Updated `DEVELOPMENT_STATUS.md` and `ROADMAP.md` as the canonical sources, then deleted both temporary WebUI follow-up files. No application source code or runtime behavior changed in this documentation closeout.
 
+
+
+## 2026-12-11 — CLI and WebUI visual closeout; full regression green
+
+- The user explicitly confirmed that both the CLI and WebUI are now visually clean, consistent, and appealing to the user. Their visual/presentation work is accepted and closed; do not reopen visual polish without a concrete regression or a new request.
+- CLI interactive TTY acceptance remains PASS, including command dispatch, help, Tab completion, Up-arrow history, protected history files/directories, Ctrl-C recovery, and piped/non-TTY output. WebUI redesign and follow-up browser interactions remain accepted, including queue-backed chat, Continue/Retry, transcript refresh, History/sidebar behavior, Registry/projector selection, Settings feedback, and model-operation panels.
+- The user's latest full Python regression run passed **990 tests in 118.60s**. The complete Node suite passed **95 tests, 0 failed, 0 skipped**.
+- This supersedes the earlier 968 Python / 95 Node result as the latest automated baseline. It does not close P4 live measured-memory admission, imply all hardware stress scenarios have passed, or change the user's explicit deferral of Library/PDF browser acceptance.
+- Updated `DEVELOPMENT_STATUS.md` and `ROADMAP.md` as the canonical status and priority sources. No application source code or runtime behavior changed in this documentation update.
