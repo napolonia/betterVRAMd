@@ -1,3 +1,12 @@
+## 2026-12-11 — First real mmproj image-inference acceptance
+
+- The user completed the first real image-inference test with Qwen3.5 4B and its matching BF16 mmproj. This closes the previously untested real projector/inference path; earlier projector metadata and mock-runtime compatibility states were not treated as runtime proof.
+- The user submitted a photograph containing a *Bolacha Belga* cookie box and two matching grid-pattern cookies. The model's description correctly identified the box, the two cookies, and the surrounding scene.
+- The observed lifecycle matched the required manager-controlled behavior: the model started asleep, woke for the request, restored/used the mmproj, completed image inference and returned its answer, then automatically returned to sleep. The user explicitly accepted this as the intended model lifecycle.
+- **Accepted:** real end-to-end image inference with the exact model/projector pair; projector wake/reconstruction; automatic post-inference sleep. This is user-observed live hardware acceptance, not mock evidence.
+- **Separate UI follow-up:** the answer appeared only once generation had finished instead of progressively displaying thinking/output tokens as normal text chat does. Investigate multimodal response streaming/display separately; do not disturb the now-confirmed sleep/wake/projector lifecycle.
+- This result does not close P4 measured-memory admission: the historical 512 MiB reserve overrun and CUDA/NVML telemetry discrepancy remain open. It also does not by itself resolve the separate exact-text smoke-response mismatch recorded in the P4 investigation.
+
 ## 2026-12-11 — Add opt-in CUDA pool and synchronized phase diagnostics
 
 - Added diagnostic-only allocator accounting to the matching llama.cpp fork, branch bettervramd-vmm:
