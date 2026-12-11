@@ -41,6 +41,7 @@ class LifecycleController:
         self.registry = registry
         self.cache = cache
         self.metadata_inspector = metadata_inspector
+        self._metadata_cache: dict[tuple[str, int, int], dict] = {}
         self.layer_selector = layer_selector
         self.config = config
         self.llama_cpp_estimator = llama_cpp_estimator or (
@@ -177,25 +178,56 @@ class LifecycleController:
 
             self.registry.unregister(name)
 
+    def _inspect_metadata_cached(self, path: str | Path) -> dict:
+        """Inspect metadata once per file signature, avoiding repeated GGUF parsing."""
+        resolved = Path(path).expanduser().resolve(strict=True)
+        stat = resolved.stat()
+        key = (str(resolved), stat.st_size, stat.st_mtime_ns)
+        cached = self._metadata_cache.get(key)
+        if cached is not None:
+            return dict(cached)
+        metadata = self.metadata_inspector.inspect(resolved)
+        self._metadata_cache = {
+            cache_key: value for cache_key, value in self._metadata_cache.items()
+            if cache_key[0] != str(resolved)
+        }
+        self._metadata_cache[key] = dict(metadata)
+        return dict(metadata)
+
+    def inspect_projector_paths(
+        self, model_path: str | Path, projector_path: str | Path | None
+    ) -> dict:
+        """Return compatibility for a model/projector pair without loading weights."""
+        with self._lock:
+            metadata = self._inspect_metadata_cached(model_path)
+            if projector_path is None:
+                return {
+                    "mmproj_compatibility": "none",
+                    "mmproj_compatibility_reasons": [],
+                }
+            projector = self._inspect_metadata_cached(projector_path)
+            compatibility = assess_projector_compatibility(metadata, projector)
+            return {
+                "mmproj_compatibility": compatibility.status,
+                "mmproj_compatibility_reasons": list(compatibility.reasons),
+            }
+
     def inspect_model(self, name: str) -> dict:
         """Inspect model and optional projector metadata without loading weights."""
         with self._lock:
             model = self.registry.get(name)
-            metadata = self.metadata_inspector.inspect(model.path)
+            metadata = self._inspect_metadata_cached(model.path)
             if model.mmproj_path is not None:
                 if not model.mmproj_path.is_file():
                     raise FileNotFoundError(
                         f"Configured multimodal projector not found: "
                         f"{model.mmproj_path}"
                     )
-                projector = self.metadata_inspector.inspect(model.mmproj_path)
-                compatibility = assess_projector_compatibility(
-                    metadata, projector
+                metadata.update(
+                    self.inspect_projector_paths(model.path, model.mmproj_path)
                 )
-                metadata["mmproj_compatibility"] = compatibility.status
-                metadata["mmproj_compatibility_reasons"] = list(
-                    compatibility.reasons
-                )
+            else:
+                metadata.update(self.inspect_projector_paths(model.path, None))
             return metadata
 
     def select_model_configuration(
