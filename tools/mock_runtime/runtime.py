@@ -7,6 +7,7 @@ subprocesses, opens no model weights, and makes no CUDA or NVML calls.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from vramd.inference.base import (
@@ -44,8 +45,9 @@ class _InProcessProcessSentinel:
 class SimulatedInferenceBackend(InferenceBackend):
     """Small deterministic backend implementing the production interface."""
 
-    def __init__(self, profile: MockModelProfile):
+    def __init__(self, profile: MockModelProfile, profiles: Mapping[str, MockModelProfile] | None = None):
         self.profile = profile
+        self._profiles = dict(profiles or {profile.name: profile})
         self._ready = True
         self._inference_failures_remaining = max(0, profile.fail_inference_attempts)
         self._cancel_requested = False
@@ -204,6 +206,11 @@ class SimulatedWorker:
             raise RuntimeError("Simulated worker is already running.")
         if self._quarantined:
             raise RuntimeError("A quarantined simulated worker cannot be restarted.")
+        model_name = Path(model_path).stem
+        if model_name in self._profiles:
+            self.profile = self._profiles[model_name]
+            self._start_failures_remaining = max(0, self.profile.fail_start_attempts)
+            self._wake_failures_remaining = max(0, self.profile.fail_wake_attempts)
         if self._start_failures_remaining:
             self._start_failures_remaining -= 1
             raise RuntimeError("Deterministic simulated worker startup failure.")
@@ -256,7 +263,7 @@ class SimulatedWorkerFactory:
             raise KeyError(f"No simulated profile for model: {model_name}") from exc
 
         def create() -> SimulatedWorker:
-            worker = SimulatedWorker(profile)
+            worker = SimulatedWorker(profile, self.profiles)
             self.created.append(worker)
             return worker
 
