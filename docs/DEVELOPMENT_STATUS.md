@@ -93,6 +93,13 @@ On 2026-12-11, the user reported that text inputs in **Models → Manage → Adv
 
 This is not a request to reopen visual redesign or change the accepted layout.
 
+### New WebUI startup/workspace loading performance issue — 2026-12-11
+
+The user reports that after opening the site, Monitoring, Settings, and Models can take several minutes to load/become usable, whereas this was faster previously. Investigate the complete path without assuming the cause: API/server readiness, frontend bootstrap, endpoint latency, sequential versus parallel workspace requests, polling/refresh contention, and expensive backend model/registry/resource enumeration. Capture timestamps and endpoint durations from cold page open until each workspace is usable, then address the measured bottleneck.
+
+**Acceptance:** Chat/navigation become responsive promptly; Monitoring, Settings, and Models load within a measured and agreed short interval; unrelated slow endpoints do not block other workspaces; background polling does not starve initial data; and loading/error/stale states remain truthful. This is a concrete performance regression, separate from the accepted visual redesign and the Manage → Advanced focus regression.
+
+
 ## GPU budget overcommit
 
 The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off by default. When enabled and GPU telemetry is present, model placement may exceed betterVRAMd's effective VRAM budget, including the configured VRAM cap and free-memory reserves. RAM admission and KV/recurrent-state estimation safeguards remain enforced. The reported estimate and effective budget are not falsified; the estimate carries a warning that CUDA allocation may fail if physical free VRAM is insufficient. Source and regression coverage are implemented, but this change has not been tested, browser-accepted or exercised on hardware.
