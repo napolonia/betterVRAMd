@@ -1597,7 +1597,7 @@ class VRAMdManager:
                     model_info["mmproj_compatibility_reasons"] = compatibility.get(
                         "mmproj_compatibility_reasons", []
                     )
-                except (OSError, ValueError, RuntimeError) as error:
+                except (ModelMetadataError, OSError, ValueError, RuntimeError) as error:
                     model_info["mmproj_compatibility"] = (
                         "unverified" if model_info.get("mmproj_path") else "none"
                     )
