@@ -1842,3 +1842,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - The user reported **37/37** focused WebUI JavaScript tests passing. Coverage includes the Monitoring Workers no-awake-model summary, full refresh on Monitoring entry, and refresh behavior independent of request-history pagination.
 - Updated the Priority 2 acceptance boundary: live RAM/VRAM transition behavior is accepted; first-response delay is noted; runtime overview/per-worker diagnostics, manual refresh across sections, request diagnostic-context preservation, and stale/unavailable/error recovery remain for browser acceptance.
 - No source code, model configuration, or GPU behavior was changed during this documentation update.
+
+
+## 2026-12-11 — Request diagnostics browser acceptance
+
+- The user inspected Monitoring → Requests and confirmed that Request details are readable and contain the expected diagnostic information for both completed and failed mock requests.
+- Confirmed fields include request identity/model/status/phase/timestamps/runtime, input, generation options, effective Thinking budget, finish reason, prompt/generated-token usage, reasoning trace, output, and actionable preflight failure text. The failed projector/model compatibility check correctly explains the dimension mismatch and the supported `--force` override while retaining the VRAM/RAM safety checks.
+- The user also confirmed the request details remained available across refreshed request-list entries, including multiple requests belonging to the same conversation turn.
+- Increased Request details typography to 13px with improved contrast, spacing, padding, and expanded-state accent.
+- The focused dashboard feedback suite passed **60 tests in 0.91s** after correcting two obsolete source assertions and adding typography regression checks.
+- Priority 2 request-detail visibility and refresh-context acceptance is **PASS**. Remaining browser acceptance is limited to the runtime overview/per-worker diagnostics, manual refresh across Monitoring sections, and stale/unavailable/endpoint-error telemetry recovery.
+- No real model load, inference, or GPU operation was part of this check.
