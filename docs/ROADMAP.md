@@ -16,13 +16,13 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
-**Latest automated regression baseline (2026-12-09):** full Python suite **889 passed in 111.80s**; Node suite **43/43 passed**; Python compileall, root and all command-group CLI help, configuration validation, and read-only model/resource/queue/cache JSON checks passed. The focused deterministic MTMD recovery/lifecycle groups passed **121/121**. Full interactive CLI/TTY acceptance passed. These automated and CLI results are distinct from live hardware and browser acceptance.
+**Latest automated regression baseline (user-run 2026-12-11):** full Python suite **968 passed in 127.78s**; complete Node suite **95/95 passed** across all eight JavaScript test files. Earlier Python compileall, root and command-group CLI help, configuration validation, read-only model/resource/queue/cache JSON checks, and full interactive CLI/TTY acceptance also passed. These automated results are distinct from live hardware acceptance.
 
 **Live hardware:** the Qwen3.5 4B + matching BF16 mmproj worker loaded at automatic placement (22/33 GPU layers), completed multimodal inference after manager-controlled SLEEP/WAKE and MTMD reconstruction, and unloaded cleanly. However, llama.cpp's device-wide phase telemetry reached **3683.92 MiB used / 411.95 MiB free**, crossing the configured 512 MiB runtime reserve by **100.05 MiB**. The external one-second sampler reported a much lower peak; the discrepancy remains unresolved. Two exact-text requests returned `.` instead of `OK`. Therefore P4 live measured admission is **not accepted** and text-response correctness failed in that run.
 
 **CUDA allocator separation:** P5 is **PASS at compiled source-path and representative runtime level**. The compiled backend uses `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remains enabled; source-path inspection confirms ordinary temporary allocations route through `ggml_cuda_pool_leg`. The same linked server performed representative inference and model-weight SLEEP/WAKE, and the three targeted VMM CTests passed 3/3. No per-allocation runtime trace was available.
 
-The WebUI redesign is implemented and the user reports completing its visual/interaction review and necessary tests in the dedicated 2026-12-09 session. Earlier pre-redesign New Chat/history and refresh-draft failures are historical findings, not current open redesign defects. The current user-reported acceptance is distinct from the 2026-12-09 numeric automated baseline (889 Python / 43 Node), which predates the final redesign. Dedicated Library/PDF browser acceptance remains deferred by user choice; backend/API capability gaps remain deferred rather than represented as working UI actions. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the consolidated design and evidence.
+The WebUI redesign and follow-up design/interaction work are complete and user-accepted. The latest user-run automated regression is 968 Python / 95 Node tests (2026-12-11), and the user has confirmed the outstanding browser checks. Earlier pre-redesign failures are historical, not open redesign defects. Dedicated Library/PDF browser acceptance remains deferred by user choice; backend/API capability gaps remain deferred rather than represented as working UI actions. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the consolidated design and evidence.
 
 Implemented source includes the persistent model registry, default-model selection, per-model workers, retained sleeping workers, manager-controlled SLEEP/WAKE, unload/reload recovery, resource admission with an opt-in GPU budget overcommit policy, queueing and cancellation, text SSE, capability-aware Thinking, multimodal image input, persistent conversations, managed image attachments, the local Library, explicit TXT/Markdown/PDF text Library attachments, persistent configuration overrides, schema-driven Settings, CLI configuration/per-load overrides, ASCII-oriented CLI output, and a permissioned but non-executable Tools/Plugins catalog.
 
@@ -48,31 +48,24 @@ Acceptance: a context/budget-exhausted reasoning turn is reported as incomplete 
 
 Priority 0 diagnostic follow-through: Monitoring request details now label empty-answer results as incomplete whether or not Thinking was emitted; reasoning-only results retain their more specific explanation. Source regression coverage is committed and awaits collective validation.
 
-## Priority 1 — WebUI redesign closeout and remaining acceptance
+## Priority 1 — WebUI redesign and follow-up closeout
 
-**The redesign itself is complete and user-reviewed.** The user reports that the visual/interaction review and necessary tests were completed in the dedicated 2026-12-09 session. Do not reopen the retired temporary design specification or repeat pre-redesign defects as current work. The exact manual test matrix and per-scenario outcomes were not supplied for this documentation pass, so this is recorded as user-reported acceptance rather than an independently reproduced browser-test report.
+<badge>Complete</badge> The WebUI redesign and the subsequent follow-up design/interaction work are implemented and accepted by the user. The user-run full regression on 2026-12-11 passed **968 Python tests** and **95 Node tests**. The user also confirmed the relevant browser checks.
 
-The settled interface is recorded in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md). Its main decisions are:
-- Chat is the fresh-load destination, with a persistent expandable sidebar and separate History/New Chat.
-- Chat Configure is one shared panel with **Chat**, **Model**, **Tools**, and **Advanced** tabs.
-- Settings is a centered modal with configuration-backed categories; the Runtime settings panel is hidden outside relevant categories and persistent runtime-default saving is at the bottom of its form.
-- Monitor opens a contextual right-side drawer; full Monitoring remains a separate operational workspace.
-- Models Registry and Load are distinct destinations; Tools/Plugins has Discover / Add, Registry, and Manage / Activate destinations.
-- Supported images are stored in Library and can be explicitly attached; browser-local draft recovery is implemented.
-- No unsupported backend/API behavior is fabricated.
+The accepted scope includes queue-backed chat, independent per-conversation drafts and request activity, Continue/Retry behavior, Current/Recent sidebar semantics, History side preview, conversation rename/header identity, persisted message metadata, composer generation progress, Settings and Registry feedback/layout refinements, compact dialogs, model-specific projector selection and matching, top-bar worker/queue status, closeable Inspect/Resource Preflight panels, and resident-versus-awake model actions. The consolidated implementation and acceptance record is in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
-The following remain outside the completed visual redesign and should be tracked as capability or separately authorized acceptance work, not as reasons to keep the temporary design file:
+Do not reopen accepted UI behavior or carry forward stale temporary checklist items as outstanding work. A concrete regression is required before revisiting these items.
+
+The following are separate capability boundaries or deferred acceptance choices, not unfinished redesign work:
 
 1. **Conversation archive:** unavailable because the conversation API has no archive operation.
 2. **Chat system instructions, separate context overrides, and custom response formatting:** unavailable because the current Chat API does not expose them.
-3. **Executable Tools / Plugins, external discovery/installation/connections, and model-initiated tool calls:** deferred pending separate product design, security review, and Priority 6 work. The current catalog remains metadata and dormant permission state only.
+3. **Executable Tools / Plugins, external discovery/installation/connections, and model-initiated tool calls:** future work pending separate product design, security review, and Priority 6. The current catalog remains metadata and dormant permission state only.
 4. **Library search/indexing/retrieval:** deferred until search scope and API behavior are designed. Automatic prompt injection remains out of scope.
 5. **Application Restart:** disabled until a supported supervisor/restart operation exists. Exit remains an orderly shutdown.
 6. **Terminal streaming and safe log reading:** unavailable until bounded API endpoints exist; do not expose shell or arbitrary filesystem access.
 7. **Library/PDF browser acceptance:** remains deferred by the user's explicit earlier decision. Do not schedule it without renewed authorization.
-8. **Operational/browser acceptance beyond the redesign review:** any later changes to live model lifecycle, failure recovery, or API behavior must retain their own acceptance evidence and must not be inferred from visual review alone.
-
-The latest consolidated automated baseline remains 889 Python tests and 43 Node tests, with full CLI/TTY acceptance recorded as PASS. Those numeric results predate the final WebUI redesign and must not be relabeled as post-redesign automated results. The user-reported WebUI review is recorded separately.
+8. **Real-runtime concurrency and hardware stress:** keep separate from visual WebUI acceptance. The user clarified that the observed two-model-loaded limitation on their computer is a host/computer-side issue, not a betterVRAMd application defect. Do not track it as an application bug or infer that all hardware stress scenarios have passed.
 
 ## Priority 2 — Monitoring and operational visibility
 
