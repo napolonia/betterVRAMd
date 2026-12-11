@@ -1474,6 +1474,18 @@ class VRAMdManager:
                     projector = self.model_registry._find_projector(path)
                 except ValueError as error:
                     projector_error = str(error)
+                compatibility = {
+                    "mmproj_compatibility": "none",
+                    "mmproj_compatibility_reasons": [],
+                }
+                if projector is not None:
+                    try:
+                        compatibility = self.lifecycle.inspect_projector_paths(path, projector)
+                    except (OSError, ValueError, RuntimeError) as error:
+                        compatibility = {
+                            "mmproj_compatibility": "unverified",
+                            "mmproj_compatibility_reasons": [str(error)],
+                        }
                 discovered.append({
                     "name": path.stem,
                     "filename": path.name,
@@ -1481,6 +1493,7 @@ class VRAMdManager:
                     "size_bytes": path.stat().st_size,
                     "mmproj_path": str(projector) if projector is not None else None,
                     "projector_error": projector_error,
+                    **compatibility,
                     "registered": path.stem in self.model_registry.models,
                 })
             return discovered
@@ -1520,6 +1533,29 @@ class VRAMdManager:
             "selected": str(current_projector) if current_projector else None,
         }
 
+    def inspect_projector_candidate(self, name: str, path: str | Path) -> dict:
+        """Preview a candidate projector after enforcing the model-directory boundary."""
+        with self._operation_lock:
+            model = self.model_registry.get(name)
+            model_path = model.path.expanduser().resolve(strict=True)
+            candidate = Path(path).expanduser().resolve(strict=True)
+            if (
+                candidate == model_path
+                or candidate.parent != model_path.parent
+                or candidate.suffix.lower() != ".gguf"
+                or candidate.name.lower().startswith("mmproj-") is False
+            ):
+                raise ValueError(
+                    "Projector candidates must be GGUF mmproj files in the model's directory."
+                )
+            available = {
+                Path(entry["path"]).resolve()
+                for entry in self.browse_projector_files(name)["files"]
+            }
+            if candidate not in available:
+                raise ValueError("The selected file is not an available projector candidate.")
+            return self.lifecycle.inspect_projector_paths(model_path, candidate)
+
     def browse_model_directories(self, directory: str | Path | None = None) -> dict:
         """List immediate child directories for the WebUI model-folder picker."""
         selected = directory if directory is not None else self.config.model_directory
@@ -1554,6 +1590,19 @@ class VRAMdManager:
             models = self.lifecycle.list_models()
             for model_info in models:
                 model_info["is_default"] = model_info["name"] == default_model
+                try:
+                    compatibility = self.lifecycle.inspect_model(model_info["name"])
+                    model_info["mmproj_compatibility"] = compatibility.get(
+                        "mmproj_compatibility", "none"
+                    )
+                    model_info["mmproj_compatibility_reasons"] = compatibility.get(
+                        "mmproj_compatibility_reasons", []
+                    )
+                except (OSError, ValueError, RuntimeError) as error:
+                    model_info["mmproj_compatibility"] = (
+                        "unverified" if model_info.get("mmproj_path") else "none"
+                    )
+                    model_info["mmproj_compatibility_reasons"] = [str(error)]
             return models
 
     def get_model_info(self, name: str) -> dict:
