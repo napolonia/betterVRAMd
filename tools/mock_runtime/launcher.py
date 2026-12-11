@@ -98,6 +98,7 @@ def start_mock_runtime(
     root.mkdir(parents=True, exist_ok=True)
     model_directory = root / "models"
     model_directory.mkdir(parents=True, exist_ok=True)
+    (root / "state").mkdir(parents=True, exist_ok=True)
     profiles = _profiles(model_count, scenario)
 
     if scenario == "constrained":
