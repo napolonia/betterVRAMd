@@ -899,3 +899,32 @@ User-reported issues:
 - [ ] Confirm API client disconnects no longer emit an unhandled BrokenPipeError traceback.
 
 The previous 30/30 Node result predates these changes and is not validation of this checkpoint.
+
+
+### Model-specific projector candidates (2026-12-11)
+
+**Status: Implemented; local automated and browser validation pending.**
+
+Browser feedback confirmed the picker was still too broad: it listed every GGUF file beside the selected model, including unrelated models and projectors. For models with no projector, the picker could therefore offer unrelated files.
+
+**Correction:**
+- Projector candidates now use the same exact model-stem naming convention as registry auto-detection: `mmproj-{model filename stem}*.gguf`, with the existing separator rules.
+- The picker no longer lists arbitrary GGUF files, unrelated projectors, or neighboring model files.
+- A model with no matching projector now gets an empty list and a clear “No projector matching this model” message.
+- An already-associated projector in the same model directory remains selectable even if it uses a custom filename, so existing associations can still be changed or cleared.
+- Projector selection is no longer a directory browser. The API returns the model-matched list directly.
+- Added manager coverage for three models sharing one directory: Qwen3.5 and Qwen3-VL each see only their own projector; qwen2.5-coder sees none.
+- Corrected a stale static-test boundary: `refresh` is now a non-async wrapper, so the test previously included the rest of the script when checking `refreshTopbar`.
+
+**Files changed:** `vramd/models/registry.py`, `vramd/core/manager.py`, `vramd/web/app.js`, `vramd/web/index.html`, `tests/test_manager_projector_persistence.py`, `tests/test_webui_chat_interactions.js`, and `tests/test_api_server.py`.
+
+**Next validation:**
+- [ ] `node --check vramd/web/app.js`
+- [ ] `node --test tests/test_webui_chat_interactions.js`
+- [ ] `.venv/bin/python -m pytest tests/test_manager_projector_persistence.py tests/test_model_registry_persistence.py tests/test_api_server.py -q`
+- [ ] Browser: Qwen3.5 lists only its matching projector.
+- [ ] Browser: Qwen3-VL lists only its matching projector.
+- [ ] Browser: qwen2.5-coder lists no projector candidates.
+- [ ] Existing explicit/custom projector association remains visible and can be changed or cleared.
+
+The previously reported 31/31 Node pass is from before this filtering change. The earlier API test failure was a stale static-test slice boundary, now corrected; the suite must be rerun to confirm.
