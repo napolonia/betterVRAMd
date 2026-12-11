@@ -70,8 +70,9 @@ Implemented after the seam validation:
 
 Still required in this foundation slice:
 - Add deterministic metadata and telemetry providers suitable for the real manager's admission path.
-- Exercise real manager/lifecycle registration, load, sleep, wake, switch and unload using tiny placeholder GGUF fixtures under temporary paths.
-- Keep the real scheduler and resource-budget calculator.
+- Added `tests/test_mock_runtime_manager.py`, which constructs the real `VRAMdManager` with fully isolated temporary paths, tiny placeholder GGUF fixtures, deterministic synthetic GGUF metadata and telemetry, and two independent mock profiles.
+- The manager-level test covers registration, measured-budget calculation, real layer selection/admission, load, active-model switching, retained SLEEP/WAKE, real scheduler execution against the simulated backend, per-model unload and final cleanup.
+- Keep the real scheduler and resource-budget calculator; the llama.cpp measurement boundary is replaced with an explicit unavailable result so no binary is invoked.
 - Do not add a CLI command, API/WebUI launcher, scenarios or broad deferred-test migration until this foundation passes.
 
 The dependency bundle remains an optional generic construction dependency, not a mock-runtime switch. No mock config keys, production routes, normal-UI controls or persistent mock model records are introduced.
