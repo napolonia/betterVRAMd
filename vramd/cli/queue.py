@@ -120,16 +120,11 @@ def handle_cancel(args: argparse.Namespace, manager=None) -> int:
     def operation(app):
         request_id = args.request_id
         if request_id is None:
-            requests = [
-                _request_summary(request)
-                for request in app.list_requests()
-                if str(getattr(
-                    getattr(request, "status", None),
-                    "value",
-                    getattr(request, "status", None),
-                ) or (request.get("status") if isinstance(request, dict) else "")).lower()
-                in {"queued", "running"}
-            ]
+            requests = []
+            for request in app.list_requests():
+                summary = _request_summary(request)
+                if str(summary["status"]).lower() in {"queued", "running"}:
+                    requests.append(summary)
             if not requests:
                 print("There are no queued or running requests to cancel.")
                 return 0
