@@ -2954,9 +2954,18 @@ class BetterVRAMdAPI:
                     )
                     return {"sleeping_model": name, "retained": retained}
                 if path == "/v1/models/unload":
+                    unload_all = payload.get("all", False)
+                    if not isinstance(unload_all, bool):
+                        raise ApiRequestError(400, "'all' must be a boolean.")
                     name = payload.get("name")
                     if name is not None and not isinstance(name, str):
                         raise ApiRequestError(400, "'name' must be a string.")
+                    if unload_all:
+                        self._manager_operation(
+                            "model_unload_failed",
+                            owner.manager.unload_all_models,
+                        )
+                        return {"unloaded_all_models": True}
                     unloaded_model = self._manager_operation(
                         "model_unload_failed",
                         lambda: owner.manager.unload_model(name),
