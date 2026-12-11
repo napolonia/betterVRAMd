@@ -207,7 +207,7 @@ class SimulatedWorker:
         if self._quarantined:
             raise RuntimeError("A quarantined simulated worker cannot be restarted.")
         model_name = Path(model_path).stem
-        if model_name in self._profiles:
+        if model_name in self._profiles and self.profile.name != model_name:
             self.profile = self._profiles[model_name]
             self._start_failures_remaining = max(0, self.profile.fail_start_attempts)
             self._wake_failures_remaining = max(0, self.profile.fail_wake_attempts)
