@@ -1158,6 +1158,19 @@
     byId("connection-label").textContent = label;
   }
 
+  async function checkApiConnection() {
+    try {
+      await api("/health");
+      if (!applicationShutdown && !shutdownInProgress) {
+        setConnection(true, "API connected");
+      }
+    } catch {
+      if (!applicationShutdown && !shutdownInProgress) {
+        setConnection(false, "API unavailable");
+      }
+    }
+  }
+
   function getAwakeModelName(status = {}) {
     const workers = status.workers && typeof status.workers === "object"
       ? Object.entries(status.workers) : [];
@@ -6630,6 +6643,7 @@
 
   initializeNavigation();
   void restoreChatDraft();
+  void checkApiConnection();
   refresh();
   window.setInterval(() => {
     if (!applicationShutdown && !shutdownInProgress) void refreshTopbar();
