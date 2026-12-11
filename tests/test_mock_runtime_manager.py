@@ -5,8 +5,15 @@ from pathlib import Path
 from vramd.core.config import VRAMdConfig
 from vramd.core.dependencies import ManagerDependencies
 from vramd.core.manager import VRAMdManager
-from tools.mock_runtime import (\n    MockModelProfile,\n    MockResourceTelemetry,\n    SimulatedGPUMonitor,\n    SimulatedMetadataInspector,\n    SimulatedSystemMonitor,\n    SimulatedWorkerFactory,\n    UnavailableLlamaCppEstimator,\n)
-
+from tools.mock_runtime import (
+    MockModelProfile,
+    MockResourceTelemetry,
+    SimulatedGPUMonitor,
+    SimulatedMetadataInspector,
+    SimulatedSystemMonitor,
+    SimulatedWorkerFactory,
+    UnavailableLlamaCppEstimator,
+)
 
 
 def _make_manager(tmp_path, profiles):
