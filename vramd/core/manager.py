@@ -1436,6 +1436,36 @@ class VRAMdManager:
                 })
             return discovered
 
+    def browse_projector_files(self, directory: str | Path | None = None) -> dict:
+        """List GGUF files and child folders for the authenticated projector picker."""
+        selected = directory if directory is not None else self.config.model_directory
+        try:
+            current = Path(selected).expanduser().resolve(strict=True)
+            if not current.is_dir():
+                raise ValueError(f"Not a directory: {current}")
+            directories = []
+            files = []
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            directories.append({"name": entry.name, "path": str(Path(entry.path))})
+                        elif entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(".gguf"):
+                            files.append({"name": entry.name, "path": str(Path(entry.path))})
+                    except OSError:
+                        continue
+            directories.sort(key=lambda item: item["name"].casefold())
+            files.sort(key=lambda item: item["name"].casefold())
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(f"Unable to browse this directory: {exc}") from exc
+        parent = current.parent if current.parent != current else current
+        return {
+            "current": str(current),
+            "parent": str(parent),
+            "directories": directories,
+            "files": files,
+        }
+
     def browse_model_directories(self, directory: str | Path | None = None) -> dict:
         """List immediate child directories for the WebUI model-folder picker."""
         selected = directory if directory is not None else self.config.model_directory
