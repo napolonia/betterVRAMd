@@ -227,7 +227,7 @@ def test_run_help_explains_multiword_prompt(capsys):
 def test_run_preserves_multiline_prompt_text_for_chat_template(monkeypatch, capsys):
     import vramd.cli.inference as cli_inference
 
-    prompt = 'Line one  with  spaces\\n\\t"quoted text"\\nLine three'
+    prompt = 'Line one  with  spaces\n\t"quoted text"\nLine three'
 
     class Manager:
         config = SimpleNamespace(debug=False)
