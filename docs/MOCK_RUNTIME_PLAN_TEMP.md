@@ -489,7 +489,7 @@ The projector UI follow-up is now implemented across Registry, Manage and the Se
 - Status colors are consistent: green for **Compatible (unverified)**, red for **Incompatible**, amber for **Unverified**, and neutral grey for **No projector**.
 - `structurally_compatible_unverified` is deliberately not presented as fully runtime-compatible. Metadata structure matches, but runtime compatibility remains unproven.
 - The real metadata inspection and compatibility assessment are reused. Lifecycle metadata is cached by resolved path, file size and modification timestamp, so the five-second model-list refresh does not repeatedly parse unchanged GGUF files. A changed file signature or projector association causes the appropriate metadata to be inspected.
-- Added a constrained projector-preview API operation. It accepts only candidate files exposed by the existing model-directory browser, in the model's own directory, with GGUF projector naming. It does not load a worker or modify the association.
+- Added a constrained projector-preview API operation. It accepts only candidate files exposed by the existing model-directory browser, in the model's own directory, as listed by the existing model-directory browser. It does not load a worker or modify the association.
 - Automated coverage now checks compatibility in `/v1/models` and discovery results, the preview API, and metadata-cache reuse.
 
 Focused validation for this UI/backend slice:
