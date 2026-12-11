@@ -394,7 +394,7 @@ def handle_shell(args: argparse.Namespace) -> int:
     try:
         while True:
             try:
-                line = input("vramd> " if show_shell_ui else "").strip()
+                line = input("vramd> " if show_shell_ui else "")
             except EOFError:
                 if interactive:
                     print()
@@ -404,20 +404,21 @@ def handle_shell(args: argparse.Namespace) -> int:
                 exit_code = 130
                 break
 
-            if not line:
+            command_text = line.strip()
+            if not command_text:
                 continue
 
-            if line in {"exit", "quit"}:
+            if command_text in {"exit", "quit"}:
                 break
 
-            if line == "help":
+            if command_text == "help":
                 _print_shell_help(parser)
                 continue
 
             try:
                 tokens = _parse_run_shell_line(line)
                 if tokens is None:
-                    tokens = _normalize_shell_tokens(shlex.split(line))
+                    tokens = _normalize_shell_tokens(shlex.split(command_text))
             except ValueError as exc:
                 print(f"Invalid command syntax: {exc}", file=sys.stderr)
                 exit_code = 1
