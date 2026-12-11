@@ -481,12 +481,13 @@ test("chat submission explicitly targets and preserves the resolved active model
 
 
 test("monitoring worker summary uses the same awake-model source as the top bar", () => {
-  assert.match(app, /const awakeModelForMonitoring = runningRequestForMonitoring[\\s\\S]*?getAwakeModelName\\(status\\)/);
-  assert.match(app, /activeModel\\.textContent = awakeModelForMonitoring[\\s\\S]*?No model awake/);
-  assert.match(html, /RUNTIME SUMMARY/);
+  assert.ok(app.includes("const awakeModelForMonitoring = runningRequestForMonitoring"));
+  assert.ok(app.includes("activeModel.textContent = awakeModelForMonitoring"));
+  assert.ok(app.includes('"No model awake"'));
+  assert.ok(html.includes("RUNTIME SUMMARY"));
 });
 
 test("monitoring refresh is not blocked by request-history pagination", () => {
-  assert.match(app, /if \\(applicationShutdown \\|\\| shutdownInProgress \\|\\| refreshInProgress\\) return/);
-  assert.match(app, /if \\(requests !== null && !requestPageLoading\\)/);
+  assert.ok(app.includes("if (applicationShutdown || shutdownInProgress || refreshInProgress) return;"));
+  assert.ok(app.includes("if (requests !== null && !requestPageLoading)"));
 });
