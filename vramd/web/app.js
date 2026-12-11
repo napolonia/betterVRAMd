@@ -1798,9 +1798,7 @@
       projectorButton.dataset.projector = model.mmproj_path || "";
       projectorButton.dataset.modelPath = model.path || "";
       projectorButton.disabled = Boolean(
-        status.active_model
-        || status.worker_running
-        || status.worker_tracked
+        active
         || model.cached
         || model.worker_retained
         || state === "cleanup_required"
@@ -2737,11 +2735,8 @@
       }
       use.disabled = !projectorBrowserSelectedPath;
       status.textContent = files.length
-        ? files.length + " GGUF file" + (files.length === 1 ? "" : "s") + " in this model directory. Select one to associate it as the projector."
-        : "No projector matching this model was found in its directory.";
-      if (!files.length) {
-        addText(list, "p", "No projector candidates found beside this model.", "muted compact directory-browser-empty");
-      }
+        ? "Select a projector file."
+        : "No matching projector found.";
     } catch (error) {
       byId("projector-file-browser-current").textContent = "Model directory";
       status.textContent = formatError(error);
