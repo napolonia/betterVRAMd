@@ -457,7 +457,7 @@ def test_real_manager_and_api_persist_reasoning_only_mock_completion_as_incomple
         assert completed.result.reasoning_text == profile.reasoning
         assert completed.result.finish_reason == "length"
 
-        api = BetterVRAMDAPI(manager, manager.config, port=0, queue_worker=False)
+        api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
         api._persist_conversation_request(manager.get_request(request.request_id))
 
         saved = manager.conversation_database.get_conversation(conversation["id"])
