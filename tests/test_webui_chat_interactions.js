@@ -222,7 +222,9 @@ test("Sidebar and History rename share validation, PATCH, refresh, and cancellat
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const helper = app.slice(start, end);
-  assert.match(helper, /window\.prompt\("Conversation title"/);
+  assert.match(helper, /window\.betterVRAMdConfirmation\.prompt\(/);
+  assert.match(helper, /"Conversation title"/);
+  assert.doesNotMatch(helper, /window\.prompt\(/);
   assert.match(helper, /if \(title === null\) return false/);
   assert.match(helper, /normalizedTitle = title\.trim\(\)/);
   assert.match(helper, /if \(!normalizedTitle\)/);
