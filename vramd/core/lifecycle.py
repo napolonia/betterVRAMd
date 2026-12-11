@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 from dataclasses import replace
+from pathlib import Path
 
 from vramd.core.budget import ResourceBudget
 from vramd.core.config import VRAMdConfig
