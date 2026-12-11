@@ -2718,7 +2718,6 @@
     try {
       const result = await api("/v1/models/" + encodeURIComponent(modelName) + "/projector-files");
       const data = result.data || {};
-      byId("projector-file-browser-current").textContent = String(data.current || "");
       const files = Array.isArray(data.files) ? data.files : [];
       for (const entry of files) {
         const button = document.createElement("button");
@@ -2738,7 +2737,6 @@
         ? "Select a projector file."
         : "No matching projector found.";
     } catch (error) {
-      byId("projector-file-browser-current").textContent = "Model directory";
       status.textContent = formatError(error);
       addText(list, "p", "Could not load projector candidates from the model directory.", "muted compact directory-browser-empty");
     } finally {
