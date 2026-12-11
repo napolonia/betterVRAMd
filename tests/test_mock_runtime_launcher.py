@@ -130,6 +130,10 @@ def test_mock_launcher_registers_projectors_and_passes_them_to_workers(tmp_path)
         retained_worker = session.manager.lifecycle.worker_pool.get("mock-model-01")
         assert retained_worker is worker
         assert retained_worker.mmproj_path == models["mock-model-01"].mmproj_path
+
+        session.manager.load_model("mock-model-04")
+        unverified_worker = session.manager.lifecycle.worker_pool.get("mock-model-04")
+        assert unverified_worker.mmproj_path == models["mock-model-04"].mmproj_path
     finally:
         session.stop()
 
