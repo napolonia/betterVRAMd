@@ -218,7 +218,7 @@ This is a future investigation, not an approved implementation task. Revisit dur
 ## 11. Self-contained application and portable runtime layout
 
 **Scope:** betterVRAMd  
-**Status:** Idea — future architectural priority; not yet approved for implementation
+**Status:** Idea — not approved for implementation; explicitly outside the active P0–P7 roadmap
 
 Move toward distributing betterVRAMd as a self-contained application rather than a project checkout that depends on the user's working directory, globally installed Python packages, or scattered temporary/runtime locations. This should also make a native Windows build and installation substantially easier to deliver and support.
 
@@ -238,5 +238,8 @@ Research and design questions:
 - How should logs, temporary files, sockets, databases, caches, and crash leftovers be bounded and cleaned safely?
 - What are the Windows equivalents for process supervision, IPC, memory telemetry, GPU discovery, and lifecycle operations currently implemented for Linux/WSL?
 - How will installation, first-run setup, updates, rollback, uninstall, and user-data preservation work?
+
+
+**Priority boundary:** This is long-term future work, not a current project priority or a reason to reorder the active roadmap. Continue with the existing P0–P7 priorities first. Revisit this idea during a later architecture-planning cycle; do not begin packaging or Windows-port implementation until it is explicitly promoted.
 
 This idea does not mean copying GPU drivers or every operating-system component into the application. The goal is to own and reliably provision the application/runtime dependencies and all application-managed working paths, while detecting and documenting unavoidable host prerequisites. Promote this to the active roadmap only after the packaging model, directory contract, and cross-platform runtime boundaries are designed.
