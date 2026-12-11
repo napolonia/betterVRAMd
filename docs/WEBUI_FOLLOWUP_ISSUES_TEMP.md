@@ -881,7 +881,7 @@ User-reported issues:
 - An API log showed `BrokenPipeError` while writing a response after the client disconnected.
 
 **Corrections committed:**
-- Model removal now refreshes the application/model snapshots and rescans the currently selected Registry directory (falling back to the configured model directory). This updates the discovered row immediately after unregistering.
+- Model removal now refreshes the application/model snapshots and rescans the currently selected Registry directory (falling back to the configured model directory). This updates the discovered row immediately after unregistering. Registry scans are serialized, so a rescan requested during an existing scan runs afterward instead of being silently dropped.
 - The dashboard refresh now shares an in-flight refresh promise instead of silently dropping a click while the periodic poll is running.
 - Models → Refresh data now shows a busy state, awaits the complete dashboard refresh, rescans the Registry directory, and reports completion or an error in the model-operation feedback area.
 - Set projector is now a single same-directory selection list. It loads automatically when opened, lists only GGUF files beside the model, excludes the model file itself, and retains explicit Save association, Clear association, and Cancel actions. Manual path entry, Browse, folder navigation, and subfolder traversal have been removed from this popup. The registry now also enforces the same-directory rule for both explicit registration and later projector changes, so API/CLI callers cannot bypass the UI restriction.
