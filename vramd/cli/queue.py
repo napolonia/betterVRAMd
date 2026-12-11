@@ -33,9 +33,9 @@ def register_commands(subparsers) -> None:
         "cancel",
         help="Cancel a queued request or request cooperative cancellation of a running one.",
         epilog=(
-            "Examples:\\n"
-            "  vramd queue list\\n"
-            "  vramd queue cancel 123\\n"
+            "Examples:\n"
+            "  vramd queue list\n"
+            "  vramd queue cancel 123\n"
             "When REQUEST_ID is omitted, an interactive terminal offers a selection. "
             "In non-interactive use, run 'vramd queue list' to find an ID."
         ),
