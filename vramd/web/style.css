@@ -239,10 +239,12 @@ footer { display: flex; justify-content: space-between; gap: 10px; color: #65748
 .request-status.completed { border-color: #3c5a40; color: #b6e59b; }
 .request-status.failed { border-color: #65313b; color: #ffc2c2; }
 .request-status.running { border-color: #6a5a35; color: #f0d39a; }
-.request-details { margin-top: 9px; border-top: 1px solid #293645; padding-top: 8px; }
-.request-details summary { color: #9eacbd; font-size: 10px; cursor: pointer; }
-.request-detail-body { color: #aab6c5; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
-.request-detail-body p { margin: 6px 0 0; white-space: pre-wrap; }
+.request-details { margin-top: 12px; border: 1px solid #354354; border-radius: 9px; padding: 10px 12px; background: rgba(10, 15, 22, .34); }
+.request-details summary { color: #c3d0df; font-size: 13px; font-weight: 650; line-height: 1.45; cursor: pointer; }
+.request-details[open] summary { color: var(--accent); margin-bottom: 8px; }
+.request-detail-body { color: #c0cad7; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.request-detail-body p { margin: 9px 0 0; white-space: pre-wrap; }
+.request-detail-body p:first-child { margin-top: 0; }
 .request-error { color: #ffaaaa; }
 @media (max-width: 900px) { .config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .config-grid { grid-template-columns: 1fr; } .config-actions { align-items: stretch; flex-direction: column; } .queue-summary { grid-template-columns: repeat(3, 1fr); } }
