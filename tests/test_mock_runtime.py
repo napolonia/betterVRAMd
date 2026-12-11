@@ -106,7 +106,11 @@ def test_simulated_backend_honors_chunk_delay_and_reports_elapsed_time():
     backend = SimulatedWorker(profile).start("/tmp/mock-paced.gguf", gpu_layers=1)
     started_at = monotonic()
 
-    result = backend.generate("Test pacing.")
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Test pacing."}],
+        reasoning_channel=True,
+        thinking=True,
+    )
 
     elapsed = monotonic() - started_at
     assert elapsed >= 0.06
@@ -124,9 +128,12 @@ def test_simulated_backend_cancellation_interrupts_chunk_delay():
     emitted = []
 
     try:
-        backend.generate(
-            "Cancel promptly.",
-            on_token=lambda chunk: (emitted.append(chunk), backend.cancel_active()),
+        backend.generate_messages(
+            [{"role": "user", "content": "Cancel promptly."}],
+            on_event=lambda channel, chunk: (
+                emitted.append(chunk),
+                backend.cancel_active(),
+            ) if channel == "content" else None,
         )
     except InferenceCancelledError:
         pass
