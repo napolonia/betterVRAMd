@@ -26,6 +26,41 @@ This is a working plan, not a permanent product specification. Reconcile accepte
 - The selector is present in the current `vmm-sleep-wake` branch. It was introduced by commit `d091bedbd0ec377b25412fa64df3ec675e99a559` (`feat: add demo model to chat picker`) in `vramd/web/app.js`. Its committed label is `Demo model (simulated, no loading)` and its value is `bettervramd-demo`. The earlier exact-label code search missed it because that search did not reliably cover this branch; the branch file and commit history confirm it is committed. Do not treat it as a local-only change.
 - The existing production model pool supports per-model workers and retained sleeping workers. The simulation should test that existing policy rather than invent simultaneous-awake behavior.
 
+## Reconnaissance findings (current branch)
+
+The initial source trace confirms the following concrete contracts and constraints:
+
+### Construction and injection points
+
+- VRAMdManager.__init__ currently constructs the persistent ModelRegistry, RAMCacheManager, ModelMetadataInspector, LlamaCppMemoryEstimator, LifecycleController, SystemMonitor and optional NVML GPUMonitor directly.
+- LifecycleController.__init__ directly creates a WorkerPool factory for WorkerProcess and an eagerly-created compatibility WorkerProcess. The pool factory is the narrowest worker substitution point, but it is not currently injectable.
+- WorkerPool is already a useful generic abstraction: it owns one worker per model and serializes execution by default. It does not launch processes.
+- The worker contract consumed by lifecycle code is broader than InferenceBackend: start(), stop(), sleep_model(), wake_model(), quarantine(), plus process, backend, is_running, is_asleep, is_quarantined and model_state properties. The mock worker must implement this contract without creating a subprocess.
+- VRAMdManager owns the actual scheduler and admission coordination. BetterVRAMdAPI already accepts a manager instance, so a harness can start the real manager and real API without changing API routes or adding a mock API mode.
+
+### Model and resource boundaries
+
+- ModelRegistry.register() requires a real, non-empty .gguf file and persists registrations. The manual harness can use tiny placeholder .gguf files under its isolated temporary model directory, with a temporary registry manifest. These are test fixtures only, not model weights.
+- RAMCacheManager memory-maps registered files. For tiny placeholders this remains a real, bounded file-mapping path and does not allocate GPU memory. Its temporary directory and registry must be owned by the harness.
+- ModelMetadataInspector.inspect() parses actual GGUF metadata. The harness must inject deterministic synthetic metadata rather than pass placeholder files to the real parser.
+- ModelLayerSelector and ModelMemoryEstimator can still exercise the real estimate/admission calculations when supplied with controlled synthetic metadata and simulated ResourceBudget snapshots.
+- LlamaCppMemoryEstimator is a hardware/runtime-specific boundary. The harness must replace it with a deterministic no-process estimator response; it must never invoke llama.cpp's measurement binary.
+- ResourceBudgetCalculator is generic and should remain real. A simulated GPU monitor can provide deterministic device-wide telemetry; a simulated system monitor can provide controlled RAM snapshots. This exercises the actual reserve calculations without NVML or host-memory dependence.
+- The registry, conversation database, attachment store, Library, cache, logs and runtime paths all derive from VRAMdConfig. The manual launcher must construct a fully isolated temporary config before creating the manager.
+
+### Recommended minimum production seam
+
+Use a small, generic dependency-injection object accepted by the real manager/application factory. It should permit supplying:
+- a worker factory for LifecycleController;
+- metadata inspector and llama.cpp admission-estimator implementations;
+- system and optional GPU monitor implementations.
+
+Keep the real ModelRegistry, RAMCacheManager, ModelLayerSelector, ResourceBudgetCalculator, InferenceScheduler, manager lifecycle, and API real. The harness supplies temporary paths and placeholder model files, not a parallel registry or scheduler.
+
+The worker factory should be passed through to LifecycleController and used by its WorkerPool; avoid an eagerly-created real WorkerProcess when a factory is supplied. Preserve the existing default construction path exactly for normal users. The dependency object must be generic and must not contain a mock_mode flag, mock-specific config fields, or production UI/API behavior.
+
+This is the preferred design direction, not yet an implementation decision. Before coding, define the dependency object's exact shape and worker protocol against the lifecycle call sites, then add a fail-closed test proving the injected worker factory is the only worker construction path.
+
 ## Intended architecture
 
 ### Disposable boundary
