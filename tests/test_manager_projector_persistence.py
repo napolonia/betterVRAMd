@@ -22,9 +22,11 @@ def make_manager(tmp_path: Path) -> VRAMdManager:
 def test_projector_picker_lists_only_files_named_for_the_selected_model(tmp_path):
     model_directory = tmp_path / "models"
     model_directory.mkdir()
-    qwen35 = model_directory / "Qwen3.5-4B-Aggressive-Q4_K_M.gguf"
+    qwen35 = model_directory / (
+        "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf"
+    )
     qwen35_projector = model_directory / (
-        "mmproj-Qwen3.5-4B-Aggressive-BF16.gguf"
+        "mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf"
     )
     qwen3vl = model_directory / "Qwen3-VL-4B-Instruct.Q4_K_M.gguf"
     qwen3vl_projector = model_directory / (
