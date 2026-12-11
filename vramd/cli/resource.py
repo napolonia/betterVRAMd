@@ -3,6 +3,7 @@ import argparse
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import add_output_options, emit
 from vramd.cli.utils import context_size_int, parse_gpu_policy, positive_int
+from vramd.cli.model import _select_model_match
 
 
 def register_commands(subparsers) -> None:
@@ -86,7 +87,7 @@ def handle_estimate(args: argparse.Namespace, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(
             app.estimate_model_memory(
-                args.name,
+                _select_model_match(args.name, app, args),
                 gpu=args.gpu,
                 context_size=args.context_size,
                 parallel_requests=args.parallel_requests,
