@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 import time
 from dataclasses import asdict, dataclass
@@ -193,8 +194,17 @@ class ModelRegistry:
                     pass
 
     def _projector_candidates(self, model_path: Path) -> list[Path]:
-        """Return only projector files named for this exact model."""
-        prefix = f"mmproj-{model_path.stem}"
+        """Return projector files named for this model, ignoring its GGUF quant suffix."""
+        model_stem = model_path.stem
+        unquantized_stem = re.sub(
+            r"[._-](?:Q[0-9]+(?:_K(?:_[SML])?|_[0-9]+)?|"
+            r"IQ[0-9]+_[A-Z0-9]+|TQ[0-9]+_[0-9]+|"
+            r"F16|BF16|F32|MXFP4)$",
+            "",
+            model_stem,
+            flags=re.IGNORECASE,
+        )
+        prefix = f"mmproj-{unquantized_stem or model_stem}"
         return sorted(
             (
                 candidate.resolve()
