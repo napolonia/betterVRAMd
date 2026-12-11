@@ -949,7 +949,14 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 .settings-modal-content > .panel { max-width: none; margin: 0 0 14px; }
 .settings-modal-content .settings-anchor { scroll-margin-top: 20px; }
-.model-directory-browser-dialog { width: min(660px,100%); }
+.model-directory-browser-dialog, .projector-file-browser-dialog { width: min(660px,100%); }
+.projector-file-browser-content { display: flex; flex-direction: column; gap: 12px; }
+.projector-file-entry { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid #293645; border-radius: 8px; color: var(--text); background: #111a24; text-align: left; }
+.projector-file-entry:hover, .projector-file-entry:focus-visible,
+.projector-file-entry.is-selected { border-color: var(--accent); background: #192631; }
+.projector-file-entry-icon { flex: 0 0 20px; color: var(--accent); text-align: center; }
+.projector-file-entry-name { min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
+
 .model-directory-browser-content { display: flex; flex-direction: column; gap: 12px; }
 .directory-browser-location { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .directory-browser-location code { min-width: 0; overflow-wrap: anywhere; color: #c8d4e2; font-size: 10px; }
