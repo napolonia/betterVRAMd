@@ -1731,13 +1731,12 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert '"/projector"' in script
         assert 'function renderModels(models, status = {})' in script
         assert (
-            "status.active_model\n"
-            "        || status.worker_running\n"
-            "        || status.worker_tracked\n"
+            "active\n"
             "        || model.cached\n"
             "        || model.worker_retained\n"
             "        || state === \"cleanup_required\"" in script
         )
+        assert "projectorButton.disabled = Boolean(" in script
         assert 'Switch to this' in script
         assert "function getAwakeModelName(status = {})" in script
         assert 'awakeModel ? "Switch to this" : "Load model"' in script
