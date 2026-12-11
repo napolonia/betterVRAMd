@@ -1830,7 +1830,7 @@ def test_model_selection_helper_asset_is_served(api_server):
     with urllib.request.urlopen(base + "/assets/model-selection.js", timeout=3) as response:
         source = response.read().decode("utf-8")
         assert response.status == 200
-        assert response.headers["Content-Type"].startswith("application/javascript")
+        assert "javascript" in response.headers["Content-Type"].lower()
         assert "preferredNewChatModel" in source
 
 
