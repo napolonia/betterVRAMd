@@ -172,7 +172,7 @@ def handle_estimate(args: argparse.Namespace, manager=None) -> int:
                 ))
         llama_cpp = estimate.get("llama_cpp")
         if llama_cpp:
-            emit(llama_cpp, title="llama.cpp measured estimate")
+            _emit_measured_estimate(llama_cpp)
         return 0
 
     return run_with_manager(
@@ -197,3 +197,36 @@ def _print_result(result, args) -> int:
         json_output=getattr(args, "json", False),
     )
     return 0
+
+
+def _emit_measured_estimate(value) -> None:
+    """Render measured llama.cpp data compactly without a wide padded table."""
+    width = max(40, shutil.get_terminal_size((100, 24)).columns)
+    print("llama.cpp measured estimate:")
+    if not isinstance(value, dict):
+        print(textwrap.fill(
+            str(value), width=width,
+            initial_indent="  ", subsequent_indent="    ",
+        ))
+        return
+
+    def render(mapping, indent=2):
+        for key, item in mapping.items():
+            prefix = " " * indent
+            if isinstance(item, dict):
+                print(f"{prefix}{key}:")
+                render(item, indent + 2)
+            else:
+                if isinstance(item, (list, tuple)):
+                    rendered = ", ".join(str(part) for part in item) if item else "none"
+                else:
+                    rendered = str(item)
+                print(textwrap.fill(
+                    f"{prefix}{key}: {rendered}",
+                    width=width,
+                    subsequent_indent=" " * (indent + 2),
+                    break_long_words=False,
+                    break_on_hyphens=False,
+                ))
+
+    render(value)
