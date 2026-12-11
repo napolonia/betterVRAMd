@@ -58,33 +58,30 @@ def test_resolve_model_missing_name_explains_empty_registry():
         manager._resolve_model("qwen")
 
 
-def test_projector_file_browser_lists_gguf_and_only_directories_under_model_folder(tmp_path):
+def test_projector_file_browser_lists_only_matching_projectors_in_model_folder(tmp_path):
     model_path = tmp_path / "model.gguf"
+    projector_path = tmp_path / "mmproj-model-BF16.gguf"
+    unrelated_path = tmp_path / "mmproj-another-model-BF16.gguf"
     model_path.write_bytes(b"model")
-    (tmp_path / "mmproj-model.gguf").write_bytes(b"projector")
+    projector_path.write_bytes(b"projector")
+    unrelated_path.write_bytes(b"unrelated")
     (tmp_path / "notes.txt").write_text("not a model")
-    nested = tmp_path / "nested"
-    nested.mkdir()
-    outside = tmp_path.parent
-    try:
-        (tmp_path / "outside-link").symlink_to(outside, target_is_directory=True)
-    except OSError:
-        pass
 
+    model = SimpleNamespace(path=model_path, mmproj_path=None)
     manager = VRAMdManager.__new__(VRAMdManager)
     manager.model_registry = SimpleNamespace(
-        get=lambda name: SimpleNamespace(path=model_path)
+        get=lambda name: model,
+        _projector_candidates=lambda path: [projector_path.resolve()],
     )
 
     result = manager.browse_projector_files("demo")
 
     assert result["current"] == str(tmp_path.resolve())
     assert result["files"] == [
-        {"name": "mmproj-model.gguf", "path": str((tmp_path / "mmproj-model.gguf"))}
+        {"name": projector_path.name, "path": str(projector_path.resolve())}
     ]
-    assert result["directories"] == [
-        {"name": "nested", "path": str(nested)}
-    ]
+    assert result["selected"] is None
+    assert "directories" not in result
 
 
 def test_projector_file_browser_rejects_navigation_outside_model_folder(tmp_path):
@@ -94,8 +91,9 @@ def test_projector_file_browser_rejects_navigation_outside_model_folder(tmp_path
 
     manager = VRAMdManager.__new__(VRAMdManager)
     manager.model_registry = SimpleNamespace(
-        get=lambda name: SimpleNamespace(path=model_path)
+        get=lambda name: SimpleNamespace(path=model_path, mmproj_path=None),
+        _projector_candidates=lambda path: [],
     )
 
-    with pytest.raises(ValueError, match="restricted to the registered model"):
+    with pytest.raises(ValueError, match="limited to the model's own directory"):
         manager.browse_projector_files("demo", outside)
