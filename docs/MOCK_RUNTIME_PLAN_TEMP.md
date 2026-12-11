@@ -15,7 +15,7 @@ This is a working plan, not a permanent product specification. Reconcile accepte
 - Simulate model-specific memory estimates/usage, load progress, inference, queue activity, cancellation, failures and recovery.
 - Reuse the environment for suitable deferred software/browser tests, not only model-load demonstrations.
 - The mock facility must be detachable and removable when testing is finished. It must not become a permanent alternate runtime or leave mock-only UI/configuration/routes in the production application.
-- Preserve the existing Chat mock-model-inference selector mentioned by the user. Inspect and understand its current implementation before changing anything. Do not overwrite, duplicate, or silently repurpose it.
+- Preserve the existing Chat selector with the exact visible label **`Demo Model (Simulated not loaded)`**. Inspect and understand its current implementation before changing anything. Do not overwrite, duplicate, or silently repurpose it.
 
 ## Repository observations at planning time
 
@@ -23,7 +23,7 @@ This is a working plan, not a permanent product specification. Reconcile accepte
 - `LifecycleController` currently constructs a `WorkerPool` whose factory creates `WorkerProcess(config)`; it also maintains a compatibility worker pointer. This is a key seam to investigate for substituting simulated workers.
 - The lifecycle and registry paths currently expect real model metadata/files in several operations. Replacing only the inference backend is therefore unlikely to be enough for a useful multi-model simulation.
 - The normal CLI entry point is `vramd/__main__.py` forwarding to `vramd.main.main`; the normal API entry point is `vramd/api/__main__.py`.
-- The current remote branch snapshot of `vramd/web/index.html` and `vramd/web/app.js` did not contain a clearly named mock-model-inference selector. The user may have this in a local/unpushed change or under another label. **Resolve this against the user's current checkout before implementation.** This observation is not permission to remove or replace that control.
+- The user identified the existing Chat selector's exact visible label as **`Demo Model (Simulated not loaded)`**. A follow-up exact-label search and inspection of the current remote branch snapshot of `vramd/web/index.html` and `vramd/web/app.js` did not find it. It may exist in the user's local/unpushed checkout, in another file, or be generated dynamically. **Resolve this against the user's current checkout before implementation.** This observation is not permission to remove or replace that control.
 - The existing production model pool supports per-model workers and retained sleeping workers. The simulation should test that existing policy rather than invent simultaneous-awake behavior.
 
 ## Intended architecture
@@ -98,7 +98,7 @@ Manual mode must:
 ## Existing Chat inference selector
 
 Before implementation:
-1. Find the exact selector in the user's current working tree and identify its HTML id, event handling, API payload and intended semantics.
+1. Find the exact selector labelled `Demo Model (Simulated not loaded)` in the user's current working tree and identify its HTML id, event handling, API payload and intended semantics.
 2. Determine whether it selects an inference behavior/mock response, a model, or a request option. Do not infer its meaning from its label alone.
 3. Preserve current behavior and add regression coverage around it.
 4. Keep this selector conceptually separate from mock runtime activation. A request-level selector must never silently activate a simulated application runtime, and manual mock runtime must not require changing ordinary Chat controls unless the user explicitly chooses that design.
