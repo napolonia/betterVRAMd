@@ -237,6 +237,10 @@ class ModelRegistry:
                 raise ValueError("Multimodal projector must be a GGUF file.")
             if explicit_mmproj == model_path:
                 raise ValueError("Model and multimodal projector must be different files.")
+            if explicit_mmproj.parent != model_path.parent:
+                raise ValueError(
+                    "Model and multimodal projector must be in the same directory."
+                )
 
         name = model_path.stem
         if name in self.models:
@@ -297,6 +301,10 @@ class ModelRegistry:
             if projector_path == model.path:
                 raise ValueError(
                     "Model and multimodal projector must be different files."
+                )
+            if projector_path.parent != model.path.parent:
+                raise ValueError(
+                    "Model and multimodal projector must be in the same directory."
                 )
 
         previous = model.mmproj_path
