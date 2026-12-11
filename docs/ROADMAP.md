@@ -117,12 +117,12 @@ Diagnostic instrumentation is implemented in the matching llama.cpp fork and the
 - CUDA phase readings use cudaMemGetInfo. NVML remains sampled independently by betterVRAMd's GPUMonitor, so the closest NVML sample must be correlated by timestamp and must not be assumed identical.
 
 Next work:
-1. Build the matching llama.cpp fork with the diagnostic changes. No GPU operation is needed for this compile step.
-2. Run one controlled Qwen3.5 + mmproj diagnostic session with GGML_CUDA_POOL_STATS=1 inherited by the worker. Collect allocator counters, timestamped CUDA phase samples, and the closest NVML samples.
-3. Reconcile the allocator ledger with device-wide CUDA/NVML readings and the admission estimate. If the existing NVML cadence cannot provide a useful phase comparison, add event-triggered sampling as a separate diagnostic improvement.
+1. Trace the actual CUDA allocation call paths and compile-time flags to determine why the pool-stat hook emitted no lines. Check whether active compute buffers bypass ggml_cuda_pool_leg through direct cudaMalloc, graph capture, VMM, or another allocator path. Do not infer that the pool is unused from the missing log alone.
+2. Only after the source trace identifies a credible instrumentation point, decide whether a further controlled runtime diagnostic is necessary. Avoid another inference run until the trace gives a specific reason and a safe, bounded procedure.
+3. Reconcile allocator accounting with device-wide CUDA/NVML readings and the admission estimate. If the existing NVML cadence cannot provide a useful phase comparison, consider event-triggered sampling as a separate diagnostic improvement.
 4. Preserve the 512 MiB reserve. Do not change local configuration, admission logic, or safety margins until the missing bytes are identified.
 5. Investigate the text-response mismatch separately from scheduler/backend task completion.
-6. Keep successful retained-worker SLEEP/WAKE and deterministic recovery evidence distinct from live measured-admission acceptance.
+6. Keep successful retained-worker SLEEP/WAKE, the newly hardware-accepted sleep-before-unload safeguard, and deterministic recovery evidence distinct from live measured-admission acceptance.
 7. Do not mark P4 complete until the reserve is demonstrably respected in a repeatable live test.
 
 ## Priority 5 — CUDA temporary-pool allocator separation
