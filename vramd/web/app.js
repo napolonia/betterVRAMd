@@ -2078,6 +2078,13 @@
 
   let settingsReturnFocus = null;
 
+  function setSettingsFeedback(message, state = "success") {
+    const feedback = byId("settings-save-feedback");
+    feedback.textContent = message || "";
+    feedback.dataset.state = state;
+    feedback.hidden = !message;
+  }
+
   function selectSettingsCategory(selectedId) {
     const selected = ["settings-resources", "settings-inference", "settings-advanced", "settings-api"].includes(selectedId)
       ? selectedId : "settings-resources";
@@ -2423,6 +2430,7 @@
       }
       const section = groups.get(field.group);
       const row = addText(section, "div", "", "config-advanced-row");
+      row.dataset.configField = field.name;
       const copy = addText(row, "div", "", "setting-copy");
       addText(copy, "strong", field.label);
       addText(copy, "small", field.description);
@@ -2460,20 +2468,26 @@
         const status = addText(actions, "small", "", "config-advanced-status");
         saveButton.addEventListener("click", async () => {
           saveButton.disabled = true;
-          status.textContent = "Validating and saving…";
+          status.textContent = "Saving…";
+          setSettingsFeedback("Saving " + field.label + "…", "info");
           try {
             const valueToSave = readAdvancedConfigEditor(field, editor, config);
-            const result = await api("/v1/config/persist", {
+            await api("/v1/config/persist", {
               method: "POST",
               body: JSON.stringify({ settings: { [field.name]: valueToSave } }),
             });
-            byId("config-persist-status").textContent = result.message
-              || field.label + " saved for future launches. Restart betterVRAMd to apply it.";
             await refreshAdvancedConfigInventory();
+            const refreshedRow = [...container.querySelectorAll(".config-advanced-row")]
+              .find((item) => item.dataset.configField === field.name);
+            const refreshedStatus = refreshedRow?.querySelector(".config-advanced-status");
+            if (refreshedStatus) refreshedStatus.textContent = "Saved.";
+            byId("config-persist-status").textContent = "Saved. Restart betterVRAMd to apply.";
+            setSettingsFeedback("Saved " + field.label + ". Restart betterVRAMd to apply.", "success");
             notice("");
           } catch (error) {
-            status.textContent = "Save failed: " + (formatError(error) || String(error));
-            byId("config-persist-status").textContent = field.label + " was not saved.";
+            status.textContent = "Save failed.";
+            byId("config-persist-status").textContent = "Save failed.";
+            setSettingsFeedback("Could not save " + field.label + ": " + (formatError(error) || String(error)), "error");
             notice(error);
           } finally {
             saveButton.disabled = false;
@@ -2487,16 +2501,17 @@
             resetButton.disabled = true;
             status.textContent = "Resetting…";
             try {
-              const result = await api("/v1/config/persist/reset", {
+              await api("/v1/config/persist/reset", {
                 method: "POST",
                 body: JSON.stringify({ settings: [field.name] }),
               });
-              byId("config-persist-status").textContent = result.message;
               await refreshAdvancedConfigInventory();
+              byId("config-persist-status").textContent = "Saved override removed.";
+              setSettingsFeedback("Reset " + field.label + ". Restart betterVRAMd to apply the base value.", "success");
               notice("");
             } catch (error) {
-              status.textContent = "Reset failed: "
-                + (formatError(error) || "The saved override was not changed.");
+              status.textContent = "Reset failed.";
+              setSettingsFeedback("Could not reset " + field.label + ": " + (formatError(error) || "The saved override was not changed."), "error");
               notice(error);
             } finally {
               resetButton.disabled = false;
@@ -2584,7 +2599,7 @@
     for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
     byId("config-lock-note").textContent = locked
       ? "Stop the worker, unload active and retained sleeping workers, release cached mappings, and clear queued/running requests before editing worker settings."
-      : "Ready to edit. Changes are session-only; resource budgets update immediately and worker placement settings apply to future model loads.";
+      : "Editing available.";
   }
 
 
@@ -5260,11 +5275,13 @@
 
   byId("config-form").addEventListener("input", () => {
     configDirty = true;
-    byId("config-apply-status").textContent = "Changes pending. Apply to activate session-only settings; budgets update immediately and worker placement uses the new policy on the next load.";
+    byId("config-apply-status").textContent = "Unsaved session changes.";
+    setSettingsFeedback("Unsaved changes. Apply them to this session or save defaults for future launches.", "info");
   });
   byId("config-form").addEventListener("change", (event) => {
     configDirty = true;
-    byId("config-apply-status").textContent = "Changes pending. Apply to activate session-only settings; budgets update immediately and worker placement uses the new policy on the next load.";
+    byId("config-apply-status").textContent = "Unsaved session changes.";
+    setSettingsFeedback("Unsaved changes. Apply them to this session or save defaults for future launches.", "info");
     if (event.target.id === "config-gpu-offload") {
       byId("config-gpu-ratio-wrap").hidden = event.target.value !== "ratio";
     }
@@ -5291,17 +5308,18 @@
     const originalLabel = button.textContent;
     button.disabled = true;
     button.textContent = "Applying…";
-    byId("config-apply-status").textContent = "Applying session-only settings…";
+    byId("config-apply-status").textContent = "Applying…";
+    setSettingsFeedback("Applying session settings…", "info");
     try {
       await api("/v1/config", { method: "PATCH", body: JSON.stringify(settings) });
       configDirty = false;
-      byId("config-apply-status").textContent =
-        "Applied for this session. Budgets update immediately; worker placement uses the new policy on the next load. Not saved to config/default.toml.";
+      byId("config-apply-status").textContent = "Applied.";
       notice("");
       await refresh(true);
+      setSettingsFeedback("Session settings applied.", "success");
     } catch (error) {
-      byId("config-apply-status").textContent =
-        "Apply failed: " + (formatError(error) || "The settings were not changed.");
+      byId("config-apply-status").textContent = "Apply failed.";
+      setSettingsFeedback("Could not apply session settings: " + (formatError(error) || "The settings were not changed."), "error");
       notice(error);
     } finally {
       button.textContent = originalLabel;
@@ -5331,18 +5349,20 @@
     button.disabled = true;
     const originalLabel = button.textContent;
     button.textContent = "Saving…";
-    status.textContent = "Saving persistent user settings…";
+    status.textContent = "Saving…";
+    setSettingsFeedback("Saving persistent defaults…", "info");
     try {
-      const result = await api("/v1/config/persist", {
+      await api("/v1/config/persist", {
         method: "POST",
         body: JSON.stringify({ settings }),
       });
-      status.textContent = result.message
-        || "Saved for future launches. Restart betterVRAMd to apply these settings.";
       await refreshAdvancedConfigInventory();
+      status.textContent = "Saved.";
+      setSettingsFeedback("Saved for future launches. Restart betterVRAMd to apply.", "success");
       notice("");
     } catch (error) {
-      status.textContent = "Save failed: " + (formatError(error) || "Persistent settings were not changed.");
+      status.textContent = "Save failed.";
+      setSettingsFeedback("Could not save persistent defaults: " + (formatError(error) || "Persistent settings were not changed."), "error");
       notice(error);
     } finally {
       button.textContent = originalLabel;
