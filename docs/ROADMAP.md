@@ -105,13 +105,19 @@ The live Qwen3.5 + BF16 mmproj run reached worker-ready state at 22/33 GPU layer
 
 A concrete undercount candidate is the P5 temporary CUDA allocator path: with GGML_CUDA_NO_POOL_VMM enabled, ordinary temporary allocations use ggml_cuda_pool_leg. Fresh allocations request 1.05 times the requested bytes, and freed blocks remain cached for reuse. llama_context memory breakdown reports active scheduler buffer sizes, not this look-ahead or retained pool cache. This is a plausible contributor, **not a proven explanation** for the 100.05 MiB overrun or the larger NVML/CUDA discrepancy.
 
+Diagnostic instrumentation is implemented in the matching llama.cpp fork but has not yet been built or runtime-validated:
+- c65489de1b82a4035b04d75f58cbac4c739895e9 adds opt-in GGML_CUDA_POOL_STATS=1 counters for the legacy CUDA temporary pool.
+- eb8aa951d36f92e96a35959eb912ff96b0f4d62e synchronizes active llama contexts before timestamped CUDA/backend phase samples and adds a first-successful-MTMD-encode sample.
+- CUDA phase readings use cudaMemGetInfo. NVML remains sampled independently by betterVRAMd's GPUMonitor, so the closest NVML sample must be correlated by timestamp and must not be assumed identical.
+
 Next work:
-1. Add temporary legacy-pool accounting for requested versus actual allocation sizes, fresh allocations, cache hits, cached bytes and pool total.
-2. Capture synchronized NVML and CUDA free/total/used readings after cudaDeviceSynchronize() at model-weight load, context/KV/recurrent creation, scheduler reserve, MTMD initialization, first image encode, and post-SLEEP/WAKE phases.
-3. Reconcile the resulting per-allocation categories with the device-wide readings and admission estimate. Preserve the 512 MiB reserve; do not change local configuration, admission logic, or safety margins until the missing bytes are identified.
-4. Investigate the text-response mismatch separately from scheduler/backend task completion.
-5. Keep the successful retained-worker SLEEP/WAKE and deterministic recovery evidence distinct from live measured-admission acceptance.
-6. Do not mark P4 complete until the reserve is demonstrably respected in a repeatable live test.
+1. Build the matching llama.cpp fork with the diagnostic changes. No GPU operation is needed for this compile step.
+2. Run one controlled Qwen3.5 + mmproj diagnostic session with GGML_CUDA_POOL_STATS=1 inherited by the worker. Collect allocator counters, timestamped CUDA phase samples, and the closest NVML samples.
+3. Reconcile the allocator ledger with device-wide CUDA/NVML readings and the admission estimate. If the existing NVML cadence cannot provide a useful phase comparison, add event-triggered sampling as a separate diagnostic improvement.
+4. Preserve the 512 MiB reserve. Do not change local configuration, admission logic, or safety margins until the missing bytes are identified.
+5. Investigate the text-response mismatch separately from scheduler/backend task completion.
+6. Keep successful retained-worker SLEEP/WAKE and deterministic recovery evidence distinct from live measured-admission acceptance.
+7. Do not mark P4 complete until the reserve is demonstrably respected in a repeatable live test.
 
 ## Priority 5 — CUDA temporary-pool allocator separation
 
