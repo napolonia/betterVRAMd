@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from vramd.cli.execution import run_with_manager
+from vramd.cli.execution import CommandCancelled, run_with_manager
 from vramd.cli.output import LifecycleReporter, add_output_options, emit
 from vramd.cli.utils import context_size_int, parse_gpu_policy, positive_int
 
@@ -286,11 +286,11 @@ def _select_registration_path(path: str | None, app) -> str:
                 f"Select model [1-{len(candidates)}, 0 to cancel]: "
             ).strip()
         except EOFError as exc:
-            raise ValueError(
+            raise CommandCancelled(
                 "Model registration cancelled (no input available)."
             ) from exc
         if choice == "0":
-            raise ValueError("Model registration cancelled.")
+            raise CommandCancelled("Model registration cancelled.")
         if choice.isdigit() and 1 <= int(choice) <= len(candidates):
             return candidates[int(choice) - 1]["path"]
         print(
@@ -407,9 +407,9 @@ def _select_model_match(name: str | None, app, args) -> str | None:
         try:
             choice = input(f"Select model [1-{len(matches)}, 0 to cancel]: ").strip()
         except EOFError:
-            raise ValueError("Model selection cancelled (no input available).")
+            raise CommandCancelled("Model selection cancelled (no input available).")
         if choice == "0":
-            raise ValueError("Model selection cancelled.")
+            raise CommandCancelled("Model selection cancelled.")
         if choice.isdigit() and 1 <= int(choice) <= len(matches):
             return matches[int(choice) - 1]
         print(f"Enter a number from 1 to {len(matches)}, or 0 to cancel.", file=sys.stderr)
@@ -571,11 +571,11 @@ def _select_unregister_model(name: str | None, app, args) -> str:
                 f"Select model to unregister [1-{len(models)}, 0 to cancel]: "
             ).strip()
         except EOFError as exc:
-            raise ValueError(
+            raise CommandCancelled(
                 "Model unregistration cancelled (no input available)."
             ) from exc
         if choice == "0":
-            raise ValueError("Model unregistration cancelled.")
+            raise CommandCancelled("Model unregistration cancelled.")
         if choice.isdigit() and 1 <= int(choice) <= len(models):
             return models[int(choice) - 1]["name"]
         print(
