@@ -2239,3 +2239,23 @@ The reported final output was `[100%] Built target ggml-cuda`.
 - [ ] Hardware/runtime audit of allocator selection, pool lifecycle, and correlated device-wide telemetry remains outstanding.
 
 This confirms compilation only. It does not confirm that the GTX 1050 runtime advertises/selects VMM for temporary pools, that pool growth/allocation/free/destruction works at runtime, or that the 512 MiB reserve is respected under load. No tests were executed, no model was loaded, no inference was run, and no GPU runtime diagnostics were collected in this step.
+
+
+### Isolated temporary-pool VMM focused test-target build completed (2026-12-12)
+
+User ran the compile/link-only command in ~/llama.cpp:
+
+```bash
+cmake --build build-cuda-pool-vmm --target test-cuda-vmm-fault test-model-vmm-transaction -j2
+```
+
+The command returned to the shell and the reported final output was `[100%] Built target test-model-vmm-transaction`.
+
+**Result**
+- [x] The combined CMake build command completed successfully for the requested focused targets; the final reported target was test-model-vmm-transaction.
+- [x] No test executable was run as part of this command.
+- [ ] Verify the two expected test executables exist in the isolated build output directory before considering any execution step.
+- [ ] Execute tests only after a separate runtime/device preflight and explicit approval.
+- [ ] Hardware/runtime audit of allocator selection, pool lifecycle, and correlated device-wide telemetry remains outstanding.
+
+Together with the preceding ggml-cuda target build, this provides compile/link evidence for the temporary-pool VMM configuration. It does not establish runtime allocator selection, successful runtime VMM operations, or compliance with the 512 MiB reserve under load. No model was loaded, no inference was run, and no test was executed in this step.
