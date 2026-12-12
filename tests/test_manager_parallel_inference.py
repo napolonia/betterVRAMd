@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import ManagerState, VRAMdManager
-from vramd.core.scheduler import InferenceScheduler
+from vramd.core.scheduler import InferenceScheduler, RequestStatus
 from vramd.inference.base import InferenceResult
 
 
@@ -226,3 +226,33 @@ def test_synchronous_run_reserves_its_request_from_api_queue_consumers():
     assert results[0].text == "synchronous"
     assert manager._synchronous_execution is False
     assert manager.scheduler.cancel_if_queued(queued.request_id) is True
+
+
+
+def test_manager_rejects_image_without_validated_profile_before_model_prepare():
+    manager, lifecycle, _backend = _manager_for_parallel_test()
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{
+            "role": "user",
+            "content": [{
+                "type": "image_file",
+                "path": "/tmp/unread-image.jpg",
+                "mime_type": "image/jpeg",
+                "size_bytes": 128,
+                "sha256": "a" * 64,
+            }],
+        }],
+    )
+
+    completed = manager.execute_next()
+
+    assert completed.request_id == request.request_id
+    assert completed.status == RequestStatus.FAILED
+    assert completed.failure_phase == "preparing"
+    assert "no validated multimodal VRAM profile" in completed.error
+    assert lifecycle.prepare_calls == 0
+    assert lifecycle.active_model is None
+    assert manager._active_inference_count == 0
+    assert manager._active_inference_model is None
+    assert manager._active_model_abort_reason is None
