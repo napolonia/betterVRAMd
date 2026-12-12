@@ -1140,3 +1140,36 @@ Inspected `napolonia/llama.cpp` branch `bettervramd-vmm`, current files `tools/f
 - The fit helper command is built with `--device CUDA{device_index}`. In llama.cpp, `--device` parses the explicit comma-separated device list used for offloading; the current betterVRAMd path therefore asks the helper to report the selected CUDA device rather than an arbitrary accelerator set.
 - `common_fit_print()` labels rows with backend device names, while betterVRAMd currently classifies every row other than `Host` as VRAM. This is appropriate for the current explicit CUDA-only helper invocation. It would not be generally correct if the helper were later configured to include an iGPU or another host-memory-backed accelerator with a non-`Host` device name.
 - Treat this as a documented constraint on the current invocation, not a present GTX 1050 accounting defect. If multi-device or iGPU estimation is introduced, the output protocol should carry an explicit memory class/device type rather than infer VRAM from the row name.
+
+
+#### Primary safety multiplier versus supplementary fit estimate (2026-12-12)
+
+Inspected the current betterVRAMd source:
+- `vramd/models/estimator.py`: `ModelMemoryEstimator.estimate()`, safety multiplier application.
+- `vramd/models/llama_estimator.py`: fit-row aggregation and result construction.
+- `vramd/core/lifecycle.py`: `select_model_configuration()` and `_apply_llama_cpp_admission()`.
+- `vramd/core/budget.py` and `vramd/core/config.py`: fixed resource reserves and their configuration.
+
+**Primary estimate multiplier**
+- The primary estimator's configurable `safety_margin` (default 1.15; configured through `estimate_safety_multiplier`) is applied to its represented RAM and VRAM totals: model weights, attention KV, supported recurrent state, and auxiliary projector GGUF file-size headroom.
+- The primary estimate explicitly excludes computation buffers, graph/workspace allocations, and other inference runtime overhead.
+- The multiplier is also reflected in the primary estimate's KV, recurrent, and auxiliary component fields. It is not a general multiplier applied later to every admission input.
+
+**Supplementary fit estimate**
+- llama.cpp's main-model fit rows report model, context, and compute-buffer totals. The MTMD row, when present, aggregates projector weights and shared MTMD compute buffers.
+- These fit-helper values are returned as raw integer-MiB totals. The betterVRAMd parser does not apply `estimate_safety_multiplier` to them.
+- Lifecycle combines primary and fit totals independently for RAM and VRAM using `max(primary, fit)`. It does not sum them, which prevents the overlapping model/context/projector accounting from being added twice.
+- Consequence: where the fit estimate is lower than the primary estimate, the primary's 1.15 multiplier remains effective. Where the fit estimate exceeds the primary estimate, the combined admission value becomes the raw fit total. The excess supplied by fit-only categories (notably compute buffers) therefore does not receive an additional 1.15 multiplier.
+
+**Fixed runtime reserve**
+- `ResourceBudgetCalculator` deducts `runtime_overhead_reserve_mb` from the RAM and VRAM allocation budgets after applying the other configured limits/reserves. VRAM also has the separate `minimum_free_vram_mb` deduction.
+- This is a fixed budget exclusion, not a per-category multiplier and not a measurement of compute/workspace/driver allocations. The source does not dynamically size this reserve from the fit estimate or from observed runtime overhead.
+- The reserve provides headroom in the admission budget, but source inspection alone cannot establish that the configured amount covers all omitted runtime allocations or peak transients.
+
+**Audit conclusion**
+- The current design deliberately combines overlapping primary and fit totals with `max()`, rather than adding them. That is structurally sensible for avoiding double-counting, but it means the primary 1.15 multiplier is not guaranteed to protect the supplementary fit-only excess.
+- This is an estimation-policy limitation / open calibration question, not proof of an immediate code defect. The fit helper does not expose a clean split between overlapping categories and fit-only compute overhead in the current parsed aggregate, so blindly multiplying its whole total would also inflate already-covered categories.
+- Do not change the multiplier, fit aggregation, or the configured 512 MiB runtime reserve as part of this source audit. A better future protocol would expose separable categories (at minimum model, context, compute, projector weights, and projector compute) so the overlapping categories can retain the primary safety treatment while runtime-only categories receive an explicit, justified margin.
+- The fixed reserve must remain distinct from the estimator margin. Neither should be described as measured coverage of a specific allocation class.
+
+**Validation boundary:** GitHub source inspection only. No tests, builds, model loads, inference, server launches, local configuration changes, or GPU diagnostics were performed.
