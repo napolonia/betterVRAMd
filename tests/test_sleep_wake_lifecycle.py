@@ -592,7 +592,7 @@ def test_model_configuration_includes_mmproj_file_size_in_estimate(
 
 
 
-def test_model_configuration_uses_llama_cpp_measurement_to_reduce_auto_gpu_layers(
+def test_model_configuration_uses_llama_cpp_fit_estimate_to_reduce_auto_gpu_layers(
     controller, tmp_path
 ):
     from vramd.models.estimator import ModelMemoryEstimate
@@ -699,7 +699,7 @@ def test_model_configuration_uses_llama_cpp_measurement_to_reduce_auto_gpu_layer
     assert any("higher placement" in warning for warning in result.warnings)
 
 
-def test_model_configuration_rejects_explicit_gpu_when_llama_measurement_exceeds_budget(
+def test_model_configuration_rejects_explicit_gpu_when_llama_fit_estimate_exceeds_budget(
     controller, tmp_path
 ):
     from vramd.models.estimator import ModelMemoryEstimate
