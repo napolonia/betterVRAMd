@@ -523,3 +523,32 @@ This is a clean low-occupancy baseline at the time of sampling. The process grep
 No server was launched, no model was loaded, no inference was run, and no admission/reserve settings were changed. Preserve the 512 MiB reserve and all existing admission settings.
 
 **Next step:** confirm that the host GPU is still available for the controlled validation window, then proceed with the minimal runtime diagnostic sequence. Do not launch the server or load a model until the user explicitly confirms the validation window.
+
+
+### Active GPU budget explains the CPU-only `--gpu auto` run (2026-12-12)
+
+The user clarified that the earlier automatic-placement failure was caused by restrictive settings previously recommended during this work. The user had already needed to relax the limits to **Max VRAM = 4000 MiB** and **Minimum Free VRAM = 256 MiB** to load this model. The current active configuration shown after the failed automatic-placement run had reverted/remained at the following restrictive values:
+
+| Setting | Active value at this run |
+|---|---:|
+| GPU Enabled | Yes |
+| Device Index | 0 |
+| Max VRAM Mb | 1800 |
+| Automatic Budget | No |
+| Minimum Free VRAM Mb | 512 |
+| Allow GPU Overcommit | No |
+| Max RAM Mb | 4096 |
+| Memory Reserve Mb | 2048 |
+| Runtime Overhead Reserve Mb | 512 |
+| Estimate Safety Multiplier | 1.0 |
+| Default GPU Layers | 10 |
+| GPU Offload | auto |
+| Context Size | 2048 |
+
+**Interpretation:** this is a policy/budget-constrained placement result, not evidence that CUDA is unavailable or that the model inherently falls back to CPU. In particular, the 1800 MiB Max VRAM cap and 512 MiB minimum-free constraint are materially tighter than the user's previously required 4000 MiB / 256 MiB settings. The `--gpu auto` request is evaluated within these active constraints; it did not override them. The latest load log corroborates this: on physical CUDA device `0000:01:00.0`, usage was 829.92 MiB before main-model/context creation and remained 829.92 MiB after MTMD initialization (3265.95 MiB free at both samples), consistent with no model/projector GPU allocations in that attempt.
+
+This explains the latest CPU-only run. It does **not** justify changing the settings unilaterally. Do not reduce the 512 MiB reserve target, enable overcommit, or alter any budget without explicit agreement. The user's previously stated 4000 MiB maximum and 256 MiB minimum are recorded as the values they found necessary for loading this model; confirm the intended complete configuration before applying any persistent changes. Keep the P4 acceptance requirement distinct: later measured runs must still establish whether the configured 512 MiB runtime free-VRAM reserve is respected, and the historical reserve-breach/NVML discrepancy remains unresolved.
+
+**Latest runtime evidence:** the user ran `model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --gpu auto` with `GGML_CUDA_PHASE_STATS=1 GGML_CUDA_PATH_STATS=1`. The worker reported ready, but the CLI shut the manager/worker down at command completion. No inference was run in this attempt. The worker log grep returned the two latest phase samples above and no CUDA layer/offload lines in the supplied tail. Do not treat the CLI `ready` state as proof of GPU placement.
+
+**Next step:** after the user confirms the complete relaxed settings, apply only those agreed settings, verify the active configuration, then repeat a controlled load-only run with the instrumentation flags and the existing NVML sampler. Do not run inference until separately approved. Preserve the user's explicit constraints and document measured free VRAM rather than assuming that a 256 MiB minimum means the 512 MiB P4 acceptance target has passed.
