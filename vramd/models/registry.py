@@ -39,6 +39,7 @@ class ModelRegistry:
             registry_file.expanduser() if registry_file is not None else None
         )
         self.models: dict[str, ModelInfo] = {}
+        self.inspections: dict[str, dict | None] = {}
         self.default_model: str | None = None
         self._load()
 
@@ -57,6 +58,7 @@ class ModelRegistry:
                 raise ValueError("unsupported registry manifest format")
 
             restored: dict[str, ModelInfo] = {}
+            restored_inspections: dict[str, dict | None] = {}
             for entry in payload["models"]:
                 if not isinstance(entry, dict):
                     raise ValueError("model registry entries must be objects")
@@ -68,6 +70,9 @@ class ModelRegistry:
                 registered_at = entry["registered_at"]
                 mmproj_value = entry.get("mmproj_path")
                 chat_capabilities = entry.get("chat_capabilities")
+                inspection = entry.get("inspection")
+                if inspection is not None and not isinstance(inspection, dict):
+                    raise ValueError("invalid model inspection record")
                 if chat_capabilities is not None:
                     allowed_capabilities = {
                         "supports_reasoning_channel",
@@ -121,6 +126,7 @@ class ModelRegistry:
                     ),
                     chat_capabilities=chat_capabilities,
                 )
+                restored_inspections[name] = inspection
             default_model = payload.get("default_model")
             if "default_model" not in payload and restored:
                 # Backward compatibility: older manifests had no default field.
@@ -130,6 +136,7 @@ class ModelRegistry:
                     f"default model is not registered: {default_model}"
                 )
             self.models = restored
+            self.inspections = restored_inspections
             self.default_model = default_model
         except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
             raise RuntimeError(
@@ -162,6 +169,7 @@ class ModelRegistry:
                         else None
                     ),
                     "chat_capabilities": model.chat_capabilities,
+                    "inspection": self.inspections.get(model.name),
                 }
                 for model in self.models.values()
             ],
@@ -277,12 +285,14 @@ class ModelRegistry:
         )
         previous_default = self.default_model
         self.models[name] = info
+        self.inspections[name] = None
         if self.default_model is None:
             self.default_model = name
         try:
             self._save()
         except Exception:
             del self.models[name]
+            self.inspections.pop(name, None)
             self.default_model = previous_default
             raise
         return info
@@ -291,6 +301,7 @@ class ModelRegistry:
         if name not in self.models:
             raise KeyError(f"Unknown model: {name}")
         removed = self.models.pop(name)
+        removed_inspection = self.inspections.pop(name, None)
         previous_default = self.default_model
         if self.default_model == name:
             self.default_model = None
@@ -298,6 +309,7 @@ class ModelRegistry:
             self._save()
         except Exception:
             self.models[name] = removed
+            self.inspections[name] = removed_inspection
             self.default_model = previous_default
             raise
 
@@ -332,6 +344,25 @@ class ModelRegistry:
             model.mmproj_path = previous
             raise
         return model
+
+    def get_inspection(self, name: str) -> dict | None:
+        """Return the persisted GGUF inspection record, if available."""
+        self.get(name)
+        record = self.inspections.get(name)
+        return dict(record) if record is not None else None
+
+    def set_inspection(self, name: str, record: dict) -> None:
+        """Persist inspected metadata and file identities without exposing it in model listings."""
+        self.get(name)
+        if not isinstance(record, dict):
+            raise ValueError("inspection record must be an object")
+        previous = self.inspections.get(name)
+        self.inspections[name] = record
+        try:
+            self._save()
+        except Exception:
+            self.inspections[name] = previous
+            raise
 
     def set_chat_capabilities(
         self, name: str, capabilities: dict[str, bool]
