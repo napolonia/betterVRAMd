@@ -2357,3 +2357,14 @@ However, the run emitted repeated CUDA error 999 (`unknown error`) across the VM
 **Result classification: test assertions PASS under injected/failing CUDA operations; real CUDA VMM runtime behavior NOT VALIDATED.** The output does not demonstrate a successful VMM create/map/sleep/wake/restore/destroy lifecycle. The repeated error 999 indicates the CUDA runtime/driver path was unhealthy during this run, despite the preceding NVML query reporting the GPU visible with 3975 MiB free. NVML visibility/free memory is not proof that CUDA runtime operations are healthy.
 
 **Stop condition:** Do not repeat this executable, run additional CUDA tests, start llama-server, load a model, or infer temporary-pool runtime selection from this result. Preserve the full terminal output as evidence. Investigate the WSL/NVIDIA CUDA runtime/driver health separately before any further GPU activity. No allocator-policy or reserve changes are justified by this result.
+
+
+### Correction: interpretation of CUDA error 999 lines in fault-injection test
+
+After the runtime attempt, the test source `tests/test-cuda-vmm-fault.cpp` on llama.cpp branch `bettervramd-vmm` was inspected. The preceding entry's inference that repeated error 999 indicated an unhealthy CUDA runtime was too strong and is superseded by this correction.
+
+The test explicitly calls `ggml_cuda_vmm_test_fail_next(...)` before each expected-failure case. The emitted error 999 diagnostics align with those deliberately injected failures: VRAM preflight, each VMM creation stage, host backup allocation/synchronization/copy, sleep unmap, restore mapping/copy/synchronization, and cleanup/context-release paths. The test then asserts that state flags, retryability, original virtual address, contents, and orphan cleanup bookkeeping remain correct.
+
+The executable reaches its final `PASS` only after successful-path operations as well: it creates a real CUDA VMM buffer, initializes it with `cudaMemcpy` and `cudaDeviceSynchronize`, successfully prepares/commits sleep, retries wake after injected failures, verifies restored contents, and performs subsequent cleanup scenarios. Therefore this run demonstrates that the CUDA VMM runtime path was operational for the test's successful cases, while the error 999 messages represent intentionally injected failure cases. The earlier recommendation to treat the run as a generally unhealthy CUDA runtime and stop all GPU validation is withdrawn.
+
+**Correct result classification:** `test-cuda-vmm-fault` PASS. Real CUDA VMM create/map, copy, sleep, wake/retry, content-preservation, and cleanup paths exercised successfully alongside the injected failures. This does not validate the temporary VMM pool allocator selection or its growth/usage/destruction behavior; those remain separate pending runtime validation. No model-load or full llama-server inference validation is implied.
