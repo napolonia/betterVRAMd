@@ -35,6 +35,8 @@ def test_load_image_detects_png_from_content_not_filename(tmp_path):
         "mime_type": "image/png",
         "size_bytes": len(PNG_1X1),
         "sha256": image.sha256,
+        "width": 1,
+        "height": 1,
     }
 
 
@@ -99,6 +101,8 @@ def test_normalize_message_content_preserves_text_and_image_order():
             "mime_type": "image/png",
             "size_bytes": 68,
             "sha256": "0" * 64,
+            "width": 1,
+            "height": 1,
         },
         {"type": "text", "text": "focus on the background"},
     ])
@@ -118,11 +122,11 @@ def test_normalize_message_content_rejects_invalid_image_parts():
 
 def test_load_image_detects_jpeg_and_webp_signatures(tmp_path):
     jpeg = tmp_path / "photo.jpg"
-    jpeg.write_bytes(b"\xff\xd8\xff\xe0" + b"payload" + b"\xff\xd9")
+    jpeg.write_bytes(bytes.fromhex("ffd8 ffc0 000b 08 0001 0001 01 01 11 00 ffd9"))
     webp = tmp_path / "photo.webp"
-    webp.write_bytes(
-        b"RIFF" + (12).to_bytes(4, "little") + b"WEBP" + b"VP8 " + b"\x00\x00\x00\x00"
-    )
+    webp_payload = b"\x2f\x00\x00\x00\x00"  # VP8L 1x1 dimensions
+    webp_chunk = b"VP8L" + len(webp_payload).to_bytes(4, "little") + webp_payload
+    webp.write_bytes(b"RIFF" + len(webp_chunk + b"WEBP").to_bytes(4, "little") + b"WEBP" + webp_chunk)
 
     assert load_image(jpeg).mime_type == "image/jpeg"
     assert load_image(webp).mime_type == "image/webp"
@@ -154,6 +158,8 @@ def test_describe_image_workload_summarizes_normalized_parts_without_payload():
                 "mime_type": "image/jpeg",
                 "size_bytes": 123,
                 "sha256": "a" * 64,
+                "width": 10,
+                "height": 20,
             },
             {
                 "type": "image_file",
@@ -161,6 +167,8 @@ def test_describe_image_workload_summarizes_normalized_parts_without_payload():
                 "mime_type": "image/png",
                 "size_bytes": 456,
                 "sha256": "b" * 64,
+                "width": 30,
+                "height": 40,
             },
         ]},
     ]
@@ -170,6 +178,31 @@ def test_describe_image_workload_summarizes_normalized_parts_without_payload():
     assert descriptor.image_count == 2
     assert descriptor.total_bytes == 579
     assert descriptor.mime_types == frozenset({"image/jpeg", "image/png"})
+    assert descriptor.max_pixels_per_image == 1200
+    assert descriptor.total_pixels == 1400
+
+
+
+def test_image_dimensions_are_extracted_for_png_jpeg_and_webp(tmp_path):
+    png = load_image(write_png(tmp_path / "image.png"))
+    jpeg_path = tmp_path / "image.jpg"
+    jpeg_path.write_bytes(bytes.fromhex("ffd8 ffc0 000b 08 0001 0001 01 01 11 00 ffd9"))
+    webp_path = tmp_path / "image.webp"
+    payload = b"\\x2f\\x00\\x00\\x00\\x00"
+    chunk = b"VP8L" + len(payload).to_bytes(4, "little") + payload
+    webp_path.write_bytes(b"RIFF" + len(b"WEBP" + chunk).to_bytes(4, "little") + b"WEBP" + chunk)
+
+    assert (png.width, png.height) == (1, 1)
+    assert (load_image(jpeg_path).width, load_image(jpeg_path).height) == (1, 1)
+    assert (load_image(webp_path).width, load_image(webp_path).height) == (1, 1)
+
+
+def test_image_metadata_without_dimensions_is_rejected():
+    with pytest.raises(ValueError, match="pixel dimensions"):
+        normalize_message_content([{
+            "type": "image_file", "path": "/tmp/image.jpg",
+            "mime_type": "image/jpeg", "size_bytes": 10, "sha256": "0" * 64,
+        }])
 
 
 def test_describe_image_workload_returns_none_for_text_only_messages():
