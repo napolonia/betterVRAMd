@@ -545,8 +545,10 @@ test("Model Registry lists persistent registrations separately from discovery an
 
 
 test("Model registration progress is backed by shared inspection and hashing stages", () => {
-  assert.match(app, /progress\.status === "running"/);
-  assert.match(app, /hashing_model/);
-  assert.match(app, /inspecting_model/);
-  assert.match(app, /model_registration_in_progress/);
+  assert.match(app, /progress\.status === "completed"/);
+  assert.match(app, /progress\.status === "failed"/);
+  assert.match(lifecycle, /hashing_\{role\}/);
+  assert.match(lifecycle, /inspecting_\{role\}/);
+  assert.match(apiServer, /model_registration_in_progress/);
+  assert.match(apiServer, /_get_model_registration_progress/);
 });
