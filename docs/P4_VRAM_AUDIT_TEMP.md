@@ -197,8 +197,7 @@ Repository links:
   - `vramd/api/server.py::_stream_completion()` forwards content callback strings into the API SSE `delta.content` field without punctuation normalization. Conversation persistence stores `result.text` unchanged. `_is_incomplete_chat_result()` treats only empty/whitespace text as incomplete, so a literal `.` is accepted as a completed answer.
   - No punctuation insertion or substitution was found in the inspected IPC, inference, API streaming, or persistence path. If the symptom reproduces as a streamed chat completion, the period must already be present in a parsed upstream `delta.content` (or arise before that boundary, e.g. model/template/prompt behavior); this remains unproven until the raw event is captured.
   - Separate framing defect/risk: `consume_sse()` processes only events terminated by `\n\n` and does not flush a final non-empty `state["buffer"]` after IPC completion. This can drop a final unterminated SSE event (including terminal metadata), but cannot manufacture the already observed `.`. The same final-buffer pattern exists in the legacy completion parser; focus the symptom investigation on chat.
-  - Next source-only action: inspect existing parser tests and add/adjust a synthetic unit test for final unterminated SSE handling only if a code change is requested. Do not infer the original raw SSE content from the persisted result. A real raw-event capture requires a separately approved inference window.
-  - Keep this correctness thread separate from VRAM accounting.
+  - Next source-only action: inspect existing parser tests and add/adjust a synthetic unit test for final unterminated SSE handling only if a code change is requested. Do not infer the original raw SSE content from the persisted result. A real raw-event capture requires a separately approved inference window.  - Keep this correctness thread separate from VRAM accounting.
 - [x] Present the proposed diagnostic to the user and obtain approval before implementation. User approved source-only implementation; hardware validation remains separately unauthorized.
 
 ### Hardware validation (not authorized yet)
@@ -397,8 +396,7 @@ Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`:
 
 Reviewed the new call against `ggml/include/ggml-backend.h`, `ggml/src/ggml-backend.cpp`, and the CUDA backend implementation:
 - `ggml_backend_dev_props` defines `memory_free`, `memory_total`, `type`, and nullable `device_id`; the documented PCI format is lower-case `domain:bus:device.function` when known.
-- `ggml_backend_dev_get_props()` zero-initializes the complete properties structure before dispatching to the backend's `get_props` callback. This makes the new nullable `device_id` fallback safe.
-- The CUDA `get_props` callback fills `device_id` from its stored PCI bus ID and obtains `memory_free/memory_total` through the same CUDA device-memory function used by the prior `ggml_backend_dev_memory()` call. Therefore the CUDA memory-query semantics are preserved, including virtual-device share handling.
+- `ggml_backend_dev_get_props()` zero-initializes the complete properties structure before dispatching to the backend's `get_props` callback. This makes the new nullable `device_id` fallback safe.- The CUDA `get_props` callback fills `device_id` from its stored PCI bus ID and obtains `memory_free/memory_total` through the same CUDA device-memory function used by the prior `ggml_backend_dev_memory()` call. Therefore the CUDA memory-query semantics are preserved, including virtual-device share handling.
 - The new helper obtains memory and PCI identity in one properties call rather than querying memory and then querying properties separately. No duplicate CUDA memory query is introduced.
 - Source/API review found no issue requiring a follow-up source edit. This is not a compile or runtime verification; hardware/build validation remains pending explicit approval.
 
@@ -552,3 +550,65 @@ This explains the latest CPU-only run. It does **not** justify changing the sett
 **Latest runtime evidence:** the user ran `model load Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --gpu auto` with `GGML_CUDA_PHASE_STATS=1 GGML_CUDA_PATH_STATS=1`. The worker reported ready, but the CLI shut the manager/worker down at command completion. No inference was run in this attempt. The worker log grep returned the two latest phase samples above and no CUDA layer/offload lines in the supplied tail. Do not treat the CLI `ready` state as proof of GPU placement.
 
 **Next step:** after the user confirms the complete relaxed settings, apply only those agreed settings, verify the active configuration, then repeat a controlled load-only run with the instrumentation flags and the existing NVML sampler. Do not run inference until separately approved. Preserve the user's explicit constraints and document measured free VRAM rather than assuming that a 256 MiB minimum means the 512 MiB P4 acceptance target has passed.
+
+### Relaxed-budget controlled GPU load-only run and NVML correlation (2026-12-12)
+
+The user restored the previously agreed active GPU budget values through betterVRAMd's persistent CLI overrides and verified the active configuration:
+
+| Setting | Active value |
+|---|---:|
+| Max VRAM Mb | 4000 |
+| Minimum Free VRAM Mb | 256 |
+| Allow GPU Overcommit | No |
+| Runtime Overhead Reserve Mb | 512 |
+
+Other settings were left unchanged. The 256 MiB admission floor is not the P4 acceptance reserve; retain **512 MiB free VRAM** as the runtime acceptance target.
+
+The user then ran a controlled **load-only** operation with both opt-in diagnostics enabled:
+
+```bash
+GGML_CUDA_PHASE_STATS=1 GGML_CUDA_PATH_STATS=1 \
+  .venv/bin/python -m vramd.cli.main model load \
+  Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M --gpu auto
+```
+
+The worker reached ready state. The CLI then exercised the configured sleep-before-unload path: the worker confirmed SLEEP 2.0, MTMD resources were released, the main context was released, model VMM mappings were unmapped, and the owned worker process exited. **No inference was run.**
+
+**Synchronized CUDA phase samples from this run**
+
+All samples identify logical device CUDA0 and physical PCI device `0000:01:00.0`:
+
+| Phase | Used | Free |
+|---|---:|---:|
+| Main model + context created | 2629.92 MiB | 1465.95 MiB |
+| MTMD initialization completed | 3499.92 MiB | 595.95 MiB |
+| Before MTMD release during sleep | 3499.92 MiB | 595.95 MiB |
+| After MTMD release | 2629.92 MiB | 1465.95 MiB |
+| After main context release | 2459.92 MiB | 1635.95 MiB |
+| After main model VMM unmap | 733.92 MiB | 3361.95 MiB |
+
+The lowest synchronized phase sample was **595.95 MiB free**, which is **83.95 MiB above** the 512 MiB acceptance target. This is a narrow positive margin at the sampled phases, not a broad safety margin. The staged reduction in usage during sleep is consistent with MTMD release, main-context release, and model VMM unmap occurring in sequence.
+
+**Independent physical NVML sampler correlation**
+
+The user sampled physical GPU `00000000:01:00.0` at one-second intervals. During the main-model/context allocation window, NVML recorded **2620 MiB used / 1388 MiB free**. This independently corroborates the CUDA phase sample of **2629.92 MiB used** after main-model/context creation to within approximately 10 MiB on the used-memory figure.
+
+The sampler did **not** capture the MTMD peak. The CUDA phase sample for MTMD initialization corresponds to approximately 13:22:06 UTC; the NVML sample at 13:22:06.796 already showed 1804 MiB used / 2204 MiB free, consistent with the brief MTMD allocation having been released during the immediate sleep path. The one-second sampling interval is too coarse to independently validate that short-lived peak or its reserve margin.
+
+The NVML samples also show the main model allocation rising rapidly from the idle baseline (33 MiB used) to 2620 MiB used, then dropping after the sleep sequence. This is independent evidence that the load was genuinely GPU-backed, not CPU-only.
+
+**Path diagnostic limitation**
+
+The supplied `GGML_CUDA_PATH_STATS` grep returned only CUDA and CUDA_Host compute-buffer size expectation warnings. It did not include pool-selection or matmul-route records. Because this was load-only and no inference was run, no matmul route was exercised/confirmed by this run. Do not infer MMVQ, MMQ, or cuBLAS selection from these warnings.
+
+**Assessment**
+
+- [x] Relaxed active budget verified: max VRAM 4000 MiB, minimum-free admission floor 256 MiB, overcommit disabled, runtime overhead reserve 512 MiB.
+- [x] Main-model GPU placement confirmed by synchronized CUDA telemetry and independently corroborated by physical NVML.
+- [x] Load-only lifecycle reached ready and completed managed sleep/release/unload.
+- [x] Lowest synchronized phase sample during this run remained above the 512 MiB reserve: 595.95 MiB free.
+- [ ] Independent NVML capture of the brief MTMD peak remains outstanding; one-second sampling missed it.
+- [ ] Matmul route and temporary-pool selection remain unconfirmed; no inference was run and no path records appeared in the supplied grep.
+- [ ] P4 is **not closed**. A single load-only run with a narrow sampled margin does not establish repeatable reserve compliance under inference, MTMD encode, allocator retention, and other relevant runtime phases. Historical synchronized phase samples below 512 MiB and the earlier larger CUDA/NVML discrepancy remain part of the unresolved evidence.
+
+**Next boundary:** do not change budgets, reserve, placement policy, or overcommit. Do not run inference without separate approval. The next useful runtime step, if approved, is a controlled inference/MTMD validation with the same instrumentation and a tighter/continuous NVML capture, while preserving the 512 MiB target. No inference is authorized by this load-only result.
