@@ -2782,3 +2782,21 @@ User approved one controlled model-load diagnostic. It was run on the GTX 1050 w
 - NVML sampler was stopped. Logs retained at `/tmp/p4-mtmd-stage-load.log` and `/tmp/p4-mtmd-stage-nvml.csv`.
 
 No production admission policy or 512 MiB reserve was changed. Do not treat this one controlled run as proof that all WSL/NVML versions omit this allocation class; it is a reproducible local finding and a strong root-cause candidate.
+
+
+### Status correction after controlled MTMD load-only capture (2026-12-12)
+
+This entry supersedes earlier statements in sections 1, 2, 6, and 8 that describe the CUDA/NVML discrepancy as wholly unresolved or the controlled allocation-size comparison as still pending. Those entries are retained as historical investigation notes; this is the current status.
+
+**CUDA/NVML discrepancy: closed for the tested environment.** The approved load-only run measured 298 projector tensors totaling 644.25586 MiB and an MTMD CUDA compute buffer of 223.30 MiB. Across MTMD initialization, CUDA used memory increased by 870 MiB while NVML increased by 224 MiB; the 646 MiB delta difference matches the projector tensor payload within 1.75 MiB. Before MTMD, CUDA and NVML agreed within 9.92 MiB after accounting for NVML's one-poll update lag. The evidence strongly supports this allocation/accounting explanation on the tested GTX 1050 / WSL / driver setup. No additional cross-system validation is possible or required for this user's environment. Do not reopen this investigation absent new contradictory evidence.
+
+**P4 acceptance is still open for a different reason: measured reserve compliance.** The earlier successful 22/33-layer multimodal inference reached 411.95 MiB CUDA free, which is 100.05 MiB below the configured 512 MiB runtime reserve. The new controlled load-only run used 20/33 GPU layers and reached 595.95 MiB CUDA free after MTMD initialization, only 83.95 MiB above reserve; it did not send a prompt or measure inference-time minimum. These are different placement/workload runs and must not be conflated. The load-only result does not overturn the earlier inference-time reserve breach. Preserve the 512 MiB reserve and existing admission policy; do not lower the reserve, change config/budgets, or introduce a new margin to make acceptance pass.
+
+**Other outstanding audit item:** the separate exact-text smoke symptom (`.` instead of expected `OK`) remains unclosed. The source trace found no punctuation mutation in IPC, SSE parsing, API streaming, or persistence. Only inspection of the raw upstream llama.cpp SSE event during a reproduction can establish whether the period originates upstream. This requires a separately approved inference window; no inference was performed in the controlled load-only run.
+
+**Current next steps:**
+1. Source-only: inspect existing `consume_sse()` parser tests and document whether final unterminated SSE events are covered. Do not change parser behavior without a requested implementation decision; the known final-buffer issue is separate from the `.` symptom.
+2. Hardware: any further inference/reproduction requires explicit approval for that specific validation window. If approved, capture synchronized CUDA/NVML during the actual output-bearing decode and record the minimum free VRAM against the unchanged 512 MiB reserve. Capture raw upstream SSE event data for the `.` symptom only if that symptom is also being reproduced.
+3. Do not repeat the already completed MTMD projector-size measurement or clean-shutdown test.
+
+**Checklist correction:** mark the section 6 item “Reconcile synchronized CUDA `cudaMemGetInfo` phase samples with timestamp-correlated NVML samples and betterVRAMd admission estimates” complete for the tested environment; append the controlled-run evidence above as its closure. P4 itself remains not accepted until inference-time reserve compliance and the separately tracked exact-text smoke symptom are resolved or explicitly dispositioned.
