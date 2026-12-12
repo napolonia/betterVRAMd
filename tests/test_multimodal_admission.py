@@ -116,6 +116,8 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
         "identity": identity,
         "max_images": 1,
         "max_total_bytes": 512 * 1024,
+        "max_pixels_per_image": 2_000_000,
+        "max_total_pixels": 2_000_000,
         "mime_types": {"image/jpeg"},
         "additional_vram_headroom_mb": 256,
         "gpu_layers": 20,
