@@ -2813,3 +2813,32 @@ Reviewed `vramd/inference/llama_cpp.py` and the existing chat tests `tests/test_
 - No test demonstrates punctuation insertion or mutation. The implementation path continues to support the earlier source-trace conclusion: if a complete upstream event contains `delta.content="."`, the application will preserve that period; if the final event is unterminated, it may be dropped instead.
 
 **Disposition:** document the final-buffer flush as a real parser robustness gap, separate from the reported `.` symptom. No parser code or tests changed because the user has not requested this implementation and the symptom's origin still requires raw upstream SSE capture during a separately approved inference reproduction. No tests were run; this was source and existing-test inspection only.
+
+
+### Manager-controlled multimodal inference and decode-phase reserve capture (2026-12-12)
+
+**Run status: completed successfully.** This was performed through `vramd run`, so betterVRAMd made the admission decision, started its owned worker over private IPC, executed the prompt, requested SLEEP 2.0, and stopped the worker. It was not a standalone llama-server invocation.
+
+Configuration and placement:
+- Registered model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`, matching BF16 mmproj.
+- Context 2048, parallel slots 1, threads 4, automatic GPU placement.
+- `vramd model load ... --estimate --json` selected 20/33 GPU layers and reported 3165 MiB estimated VRAM, feasible=true. Supplementary llama.cpp no-allocation rows: CUDA0 main model 2298 MiB (model 1724, context 69, compute 505); Host main model 1417 MiB; CUDA0 mmproj 867 MiB; Host mmproj 24 MiB. These are estimates, not runtime measurements.
+- Existing local config remained unchanged during the run. The configured 512 MiB `minimum_free_vram_mb` and 512 MiB `runtime_overhead_reserve_mb` were not altered. The working tree already had user-local changes to `debug`, `sleep_before_unload`, and `api.enabled`; this audit did not edit or revert them.
+
+Inference:
+- Two consecutive manager-controlled runs used the prompt `Reply with exactly OK and no punctuation.` and both returned `OK` without a trailing period. The instrumented run exited 0. The previously reported `.` symptom did not reproduce.
+- The first run did not enable decode-phase snapshots. The second run set `GGML_CUDA_PHASE_STATS=1`, which enables the existing optional synchronized decode-batch snapshot. No production source changes were made.
+- Four `inference-after-output-decode-batch` CUDA snapshots were captured during the second run. Each reported 595.95 MiB free / 3499.92 MiB used / 4095.88 MiB total. This is the lowest synchronized CUDA free-memory value captured during the run, leaving **83.95 MiB above** the unchanged 512 MiB reserve.
+- Other CUDA phases: after main model/context creation 1465.95 MiB free; after MTMD initialization 595.95 MiB free; before MTMD release 595.95 MiB free; after MTMD release 1465.95 MiB free; after main context release 1635.95 MiB free; after main-model VMM unmap 3361.95 MiB free.
+
+Synchronized NVML correlation (118 samples, 100 ms polling, PCI `00000000:01:00.0`):
+- Minimum NVML free: 1148 MiB; maximum NVML used: 2860 MiB. Both occurred during the stable post-MTMD / decode plateau.
+- At the MTMD-init CUDA snapshot (21:13:19.480 UTC), the paired NVML sample 34 ms later reported 1148 MiB free / 2860 MiB used. At the decode CUDA snapshot (21:13:20.823 UTC), the paired NVML sample 6 ms later reported the same. The stable used-memory offset is 639.92 MiB; free-memory readings differ by 552.05 MiB because CUDA reports 4095.88 MiB total while NVML reports 4096 MiB total in this capture. This reproduces the already-closed local CUDA/NVML accounting behavior; it is not evidence of an additional runtime allocation.
+- At the post-VMM-unmap CUDA sample (3361.95 MiB free / 733.92 MiB used), the NVML sample 38 ms later was 3914 MiB free / 94 MiB used, retaining the same 639.92 MiB used offset.
+
+Cleanup and retained evidence:
+- Manager confirmed SLEEP 2.0, worker entered sleeping state, then the owned worker process group stopped and manager exited successfully.
+- GPU returned to 50 MiB used / 3958 MiB free / 0% utilization. No llama-server, vramd run, or NVML sampler remained active.
+- Logs: `/tmp/p4-manager-inference.log`, `/tmp/p4-manager-inference-nvml.csv`, `/tmp/p4-manager-inference-phase-stats.log`, `/tmp/p4-manager-inference-phase-stats-nvml.csv`; worker output appended to `~/.local/share/vramd/logs/llama-server.log` under launch header `2026-12-12 21:13:16`.
+
+**Disposition:** the default automatic manager placement passed this specific 20/33-layer, context-2048, one-slot, short multimodal inference: the lowest synchronized decode-phase CUDA free sample was 595.95 MiB, 83.95 MiB above reserve. This does not erase the earlier separate 22/33-layer inference observation of 411.95 MiB free, which breached the reserve by 100.05 MiB. Keep that higher-placement breach in the audit; do not lower the reserve. Current default placement has now been observed to choose 20/33 and pass one short inference. The `.` symptom was not reproduced twice; no raw SSE event was captured because there was no anomalous output to trace. Keep the final-buffer SSE parser gap separate and unchanged. No model, registry, config, production code, build, or admission policy was changed by these runs.
