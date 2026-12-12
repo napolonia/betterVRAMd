@@ -25,6 +25,10 @@ from vramd.worker.pool import WorkerPool
 
 logger = logging.getLogger(__name__)
 
+# Profiles are deliberately empty until a workload envelope has been validated
+# against a specific model, projector and llama-server binary.
+MULTIMODAL_ADMISSION_PROFILES: dict[str, dict] = {}
+
 
 class LifecycleController:
     """Coordinate models, RAM caching and inference processes."""
@@ -66,6 +70,7 @@ class LifecycleController:
         )
         self._model_gpu_layers: dict[str, int] = {}
         self._model_gpu_policy: dict[str, str | float | None] = {}
+        self._model_multimodal_admission: dict[str, dict] = {}
         self._model_last_used: dict[str, float] = {}
 
         self._active_model: str | None = None
@@ -112,6 +117,59 @@ class LifecycleController:
             "size_bytes": stat.st_size,
             "mtime_ns": stat.st_mtime_ns,
         }
+
+    def resolve_multimodal_admission_profile(self, name: str) -> dict | None:
+        """Return a profile only when model, projector and server identities match."""
+        profile = MULTIMODAL_ADMISSION_PROFILES.get(name)
+        if not isinstance(profile, dict):
+            return None
+        try:
+            model = self.registry.get(name)
+            identity = {
+                "model": self._file_fingerprint(model.path),
+                "mmproj": (
+                    self._file_fingerprint(model.mmproj_path)
+                    if model.mmproj_path is not None else None
+                ),
+                "llama_server": self._file_fingerprint(self.config.llama_server),
+            }
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return None
+        if profile.get("identity") != identity:
+            return None
+        required = {
+            "profile_id", "max_images", "max_total_bytes",
+            "mime_types", "additional_vram_headroom_mb",
+        }
+        if not required.issubset(profile):
+            return None
+        if (
+            not isinstance(profile["profile_id"], str)
+            or not profile["profile_id"].strip()
+            or isinstance(profile["max_images"], bool)
+            or not isinstance(profile["max_images"], int)
+            or profile["max_images"] < 1
+            or isinstance(profile["max_total_bytes"], bool)
+            or not isinstance(profile["max_total_bytes"], int)
+            or profile["max_total_bytes"] < 1
+            or not isinstance(profile["mime_types"], (set, frozenset, tuple, list))
+            or not profile["mime_types"]
+            or not all(
+                item in {"image/jpeg", "image/png", "image/webp"}
+                for item in profile["mime_types"]
+            )
+            or isinstance(profile["additional_vram_headroom_mb"], bool)
+            or not isinstance(profile["additional_vram_headroom_mb"], int)
+            or profile["additional_vram_headroom_mb"] <= 0
+        ):
+            return None
+        return dict(profile)
+
+    def get_multimodal_admission_record(self, name: str) -> dict | None:
+        """Return a copy of the admission profile used to start a retained worker."""
+        with self._lock:
+            record = getattr(self, "_model_multimodal_admission", {}).get(name)
+            return dict(record) if isinstance(record, dict) else None
 
     @staticmethod
     def _sha256(
@@ -1100,9 +1158,33 @@ class LifecycleController:
         parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
+        additional_vram_headroom_mb: int = 0,
+        multimodal_admission_profile_id: str | None = None,
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
         with self._lock:
+            if (
+                isinstance(additional_vram_headroom_mb, bool)
+                or not isinstance(additional_vram_headroom_mb, int)
+                or additional_vram_headroom_mb < 0
+            ):
+                raise ValueError("additional_vram_headroom_mb must be a non-negative integer.")
+            if multimodal_admission_profile_id is not None:
+                if (
+                    not isinstance(multimodal_admission_profile_id, str)
+                    or not multimodal_admission_profile_id.strip()
+                    or additional_vram_headroom_mb <= 0
+                ):
+                    raise ValueError("A multimodal profile requires a positive VRAM headroom value.")
+                budget = replace(
+                    budget,
+                    allocatable_vram_mb=max(
+                        0.0,
+                        budget.allocatable_vram_mb - additional_vram_headroom_mb,
+                    ),
+                )
+            elif additional_vram_headroom_mb:
+                raise ValueError("Additional VRAM headroom requires a multimodal profile.")
             if callable(progress_callback):
                 progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
@@ -1114,6 +1196,18 @@ class LifecycleController:
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
+            if multimodal_admission_profile_id is not None and worker is not None and worker.is_running:
+                retained_profile = getattr(self, "_model_multimodal_admission", {}).get(name)
+                if (
+                    not isinstance(retained_profile, dict)
+                    or retained_profile.get("profile_id") != multimodal_admission_profile_id
+                    or retained_profile.get("additional_vram_headroom_mb")
+                    != additional_vram_headroom_mb
+                ):
+                    raise RuntimeError(
+                        f"Model '{name}' is already retained without the requested "
+                        "multimodal admission profile. Unload it before using image input."
+                    )
             retained_policy = getattr(self, "_model_gpu_policy", {}).get(
                 name,
                 self._active_gpu_policy if name == self._active_model else None,
@@ -1339,6 +1433,11 @@ class LifecycleController:
                 backend = self._load_with_recovery(**recovery_options)
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
+                if multimodal_admission_profile_id is not None:
+                    self._model_multimodal_admission[name] = {
+                        "profile_id": multimodal_admission_profile_id,
+                        "additional_vram_headroom_mb": additional_vram_headroom_mb,
+                    }
                 self._touch_model(name)
                 return backend
             except Exception as load_error:
@@ -1460,6 +1559,7 @@ class LifecycleController:
                 self.worker = None
             getattr(self, "_model_gpu_layers", {}).pop(name, None)
             getattr(self, "_model_gpu_policy", {}).pop(name, None)
+            getattr(self, "_model_multimodal_admission", {}).pop(name, None)
             getattr(self, "_model_last_used", {}).pop(name, None)
 
             cached_names = {
@@ -1623,6 +1723,7 @@ class LifecycleController:
             self._active_gpu_policy = None
             getattr(self, "_model_gpu_layers", {}).clear()
             getattr(self, "_model_gpu_policy", {}).clear()
+            getattr(self, "_model_multimodal_admission", {}).clear()
             getattr(self, "_model_last_used", {}).clear()
             self.worker = None
 
