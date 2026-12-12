@@ -1700,3 +1700,32 @@ Follow-up inspection of `common.cuh` confirms the CUDA backend stores pools, str
 - The 4 MiB workspace is an explicit CUDA allocation and is outside temporary-pool allocation counters. VMM pool mapped backing is also outside the legacy-only pool stats. Both categories can contribute to device-wide VRAM usage while being absent from the model/context/compute fit-helper rows.
 
 No change to the 4 MiB workspace size or admission policy proposed. Runtime count and mapped pool-size instrumentation remain validation tasks.
+
+
+### Direct CUDA allocations and pinned host-memory classification (2026-12-12)
+
+Reviewed `ggml_cuda_device_malloc()`, CUDA backend context destruction, CUDA buffer ownership, and CUDA host-buffer allocation in `ggml/src/ggml-cuda/ggml-cuda.cu` plus backend context declarations in `common.cuh`.
+
+**Direct device allocation paths**
+- `ggml_cuda_device_malloc()` selects `cudaMallocManaged()` only when unified memory is explicitly enabled; otherwise it calls `cudaMalloc()`. The HIP-only unsupported-managed fallback is not relevant to the NVIDIA GTX 1050 build.
+- In the inspected CUDA backend source, this helper backs the legacy temporary pool's fresh allocations and debug-pool allocations. The VMM temporary pool instead uses driver VMM `cuMemCreate()` + `cuMemMap()`. Model-weight VMM is a separate allocation/ownership path already audited.
+- cuBLAS workspace allocation is a separate direct `cudaMalloc()` call in lazy `cublas_handle()` initialization. It is not allocated through the temporary pool and therefore is not counted by its pool counters.
+- CUDA backend buffer contexts own either a normal `dev_ptr` (released with `cudaFree()`) or a VMM buffer record (released through VMM destroy). These are persistent backend buffer allocations, not temporary-pool suballocations. Fit-helper model/context/compute categories are intended to describe model/context memory, but source-only review does not prove every backend buffer is represented exactly once in those categories. Avoid adding these again without allocation identity evidence.
+- The backend context destructor releases initialized streams, cuBLAS handles, cuBLAS workspaces, and cuBLASLt handles. The workspace pointer is explicitly freed with `cudaFree()`. This confirms the workspace is context-lifetime device memory, not a permanent driver reservation.
+- Stream/event/handle objects are created lazily. CUDA stream creation, event creation, cuBLAS/cuBLASLt handle creation and CUDA driver bookkeeping may carry implementation-dependent overhead, but this code does not report their VRAM byte cost. Do not assign a speculative fixed VRAM amount to them.
+- No CUDA graph executable memory is expected on GTX 1050 SM 6.1 because the backend disables CUDA graph execution below Volta, as recorded above.
+
+**Pinned host memory (system RAM, not model VRAM)**
+- CUDA host buffer allocation uses `cudaMallocHost()` and frees with `cudaFreeHost()`. On failure, it falls back to an ordinary CPU backend buffer.
+- `ggml_backend_cuda_register_host_buffer()` can pin an existing host allocation using `cudaHostRegister()`; unregister uses `cudaHostUnregister()`. Registration pins existing pages rather than allocating a second copy of the buffer.
+- These paths consume or constrain host physical memory/page-locking resources, not an additional device VRAM allocation. They should be investigated separately if host RAM pressure or paging becomes relevant, but must not be added to the VRAM budget.
+- The CUDA host-buffer type reports a maximum allocation size of 4 GiB, with a source comment noting very large pinned allocations can fail and fall back to pageable CPU memory. This is a maximum accepted buffer size, not evidence that 4 GiB is allocated.
+- VMM sleep's pageable host weight backups are also host RAM, not VRAM; they are already covered in the separate VMM backup lifecycle audit.
+
+**Accounting boundaries**
+- Explicit, source-visible device memory outside the legacy temporary-pool counters includes per-stream cuBLAS workspaces, VMM temporary-pool mapped backing, and normal CUDA backend buffers. The latter may overlap model/context/compute estimates, so do not sum them blindly.
+- CUDA runtime/driver internal allocations and metadata for streams/events/handles are not individually sized by these source paths. Device-wide CUDA/NVML samples include their net effect, but cannot attribute it.
+- Pinned host buffers and pageable VMM sleep backups belong in host-RAM accounting, not VRAM accounting.
+- No additional fixed VRAM reserve is justified from this source inspection. The approved hardware run should correlate path selection, VMM pool mapped/active byte instrumentation, workspace handle count, and device-wide CUDA/NVML samples before deciding whether any new estimator category is needed.
+
+No production code, estimator, or admission-policy change proposed.
