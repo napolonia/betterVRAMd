@@ -25,6 +25,14 @@ const manager = fs.readFileSync(
   path.join(__dirname, "..", "vramd", "core", "manager.py"),
   "utf8",
 );
+const lifecycle = fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "core", "lifecycle.py"),
+  "utf8",
+);
+const apiServer = fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "api", "server.py"),
+  "utf8",
+);
 
 test("saved messages restore generation metrics and separately labelled IDs", () => {
   assert.match(app, /generationMetadata: saved\.generation_metadata \|\| null/);
