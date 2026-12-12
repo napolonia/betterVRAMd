@@ -1218,3 +1218,37 @@ A follow-up inspection of the current betterVRAMd parser, estimate dataclass, an
 **Small test-coverage gap:** `tests/test_llama_estimator.py::test_parse_rows_separates_main_model_and_projector_components` checks row identity and combined totals, but does not assert the three individual main-model category values. A narrow assertion-only test improvement would lock in the existing behavior; it does not require production-code changes. The test suite also does not currently establish serialization of the nested `llama_cpp.devices` rows through `ModelMemoryEstimator.to_dict()`. Add focused coverage only if this representation becomes part of the intended API contract.
 
 **Validation boundary:** GitHub source inspection only. No code or test files changed in this clarification; no tests, builds, model loads, inference, server launches, local configuration changes, or GPU diagnostics were performed.
+
+
+### Runtime memory telemetry sampling audit (2026-12-12)
+
+Source reviewed on llama.cpp branch `bettervramd-vmm`: `tools/server/server-context.cpp`, `common/common.cpp`, `ggml/src/ggml-cuda/ggml-cuda.cu`, `src/llama-context.cpp`, plus betterVRAMd's `vramd/monitor/gpu.py`.
+
+#### Snapshot implementation
+
+- `server_log_device_memory_snapshot()` optionally calls `llama_synchronize(ctx)` before sampling when a context is supplied and the caller has not already synchronized it.
+- It iterates backend devices whose type is GPU or iGPU, calls `ggml_backend_dev_get_props()`, and logs `memory_free`, `memory_total`, and derived `used = total - free`. It explicitly labels this as a synchronized context/device-wide sample, not allocation-level accounting.
+- On CUDA, `ggml_backend_cuda_device_get_props()` calls `ggml_backend_cuda_device_get_memory()`, which calls `cudaMemGetInfo()`. Therefore each snapshot performs a live CUDA memory query.
+- CUDA backend memory reporting divides free and total by the physical device's `physical_share_count` to apportion memory across logical virtual devices. The snapshot logs logical backend device index/name/PCI identity, not a separately queried NVML physical-device record. For a single logical CUDA device this divisor is one; for shared virtual devices the logged values are apportioned and should not be compared directly to whole-physical-device NVML values.
+- On Linux CUDA builds, the backend may replace the free-memory value with system available-memory information for UMA devices or when unified memory is enabled. That path is not the expected discrete GTX 1050 configuration, but means the generic log label is not universally synonymous with NVML free VRAM.
+- betterVRAMd's `GPUMonitor.get_snapshot()` uses NVML `nvmlDeviceGetMemoryInfo()` and reports whole NVML device total/used/free, converted to MiB and rounded to two decimals. It does not divide values by GGML virtual-device share count.
+
+#### Synchronization boundaries in the server lifecycle
+
+- `sleep-before-mtmd-release`: passes `ctx_tgt`, so the helper synchronizes the main llama inference context before querying device-wide memory. It does not explicitly synchronize a separately enumerated list of every process/context on the physical GPU.
+- MTMD teardown calls `mtmd_free(mctx)`; the following `sleep-after-mtmd-release` snapshot still passes and synchronizes `ctx_tgt`. The source inspected here does not establish that the main-context synchronization itself synchronizes every MTMD-owned backend stream. Teardown/destructor internals may perform their own cleanup; treat cross-context synchronization as not proven by this call site.
+- `sleep-after-main-context-release` and `sleep-after-main-model-vmm-unmap` pass no context. The snapshot helper therefore performs no explicit `llama_synchronize()` at those points. `free_context()` measures context/compute memory breakdown, detaches thread pools and destroys the context; VMM prepare/commit functions are then invoked. Their own synchronization guarantees require separate inspection before asserting that all CUDA work is complete at the subsequent sample.
+- The optional `inference-after-output-decode-batch` sample passes `context_already_synchronized=true`; its call site says `llama_process()` was synchronized earlier when output is present, avoiding a second synchronization.
+- The first multimodal-encode sample passes `slot.ctx_tgt`, so it synchronizes that context after the first successful MTMD batch encode. This is a one-time process-wide sample, not a per-request/per-image peak trace.
+
+#### Interpretation and limits
+
+1. A synchronized context/device-wide sample means the supplied inference context has reached its synchronization boundary before the memory query. It does **not** mean all processes or all independent backend contexts using the physical GPU have been globally synchronized.
+2. The sampled used value is derived from backend-reported total minus free. It is not model-owned bytes and cannot identify which allocation changed.
+3. NVML and CUDA backend readings are both device-memory telemetry, but they are not guaranteed to match exactly. The backend may apply logical-device apportionment or UMA free-memory substitution; NVML reports its device view. On the expected single discrete CUDA device, virtual-device apportionment should be one, but runtime/driver accounting can still differ.
+4. A difference between before/after snapshots is useful evidence of net device-wide memory becoming available or occupied at those boundaries. It cannot by itself attribute the delta to MTMD, context/KV/compute, VMM weights, another process, or allocator/driver pools.
+5. The current logging sequence has no explicit per-phase CUDA global synchronization after the context has been destroyed. Do not label the post-context/post-VMM samples “globally synchronized” without verifying the VMM operations and destruction paths.
+
+**Audit status:** the sample helper and CUDA property path are understood. Remaining source check: inspect CUDA VMM prepare/commit and context/backend destruction synchronization, then compare the exact phase sequence against the user's external NVML log. No code change is proposed from this source review alone.
+
+**Validation boundary:** GitHub source inspection only. No local builds, tests, model loads, inference, server launches, GPU diagnostics or configuration changes were performed.
