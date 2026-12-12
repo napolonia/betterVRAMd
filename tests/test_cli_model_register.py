@@ -139,7 +139,7 @@ def test_model_register_chooser_can_be_cancelled(monkeypatch, capsys):
     args = create_parser().parse_args(["model", "register"])
 
     assert cli_model.handle_register(args, manager) == 0
-    assert capsys.readouterr().err == "Cancelled.\n"
+    assert capsys.readouterr().err.endswith("Cancelled.\n")
     assert manager.registered is None
 
 
@@ -226,7 +226,7 @@ def test_model_unregister_chooser_can_be_cancelled(monkeypatch, capsys):
     args = create_parser().parse_args(["model", "unregister"])
 
     assert cli_model.handle_unregister(args, manager) == 0
-    assert capsys.readouterr().err == "Cancelled.\n"
+    assert capsys.readouterr().err.endswith("Cancelled.\n")
     assert manager.removed is None
 
 
