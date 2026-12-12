@@ -159,12 +159,13 @@ class LifecycleController:
                 return None
             required_gpu_identity = {
                 "uuid", "pci_bus_id", "device_name", "total_vram_bytes",
+                "driver_version",
             }
             if not required_gpu_identity.issubset(gpu_identity):
                 return None
             if not all(
                 isinstance(gpu_identity[key], str) and gpu_identity[key].strip()
-                for key in ("uuid", "pci_bus_id", "device_name")
+                for key in ("uuid", "pci_bus_id", "device_name", "driver_version")
             ):
                 return None
             total_vram_bytes = gpu_identity["total_vram_bytes"]
@@ -178,7 +179,8 @@ class LifecycleController:
                 "gpu": {
                     key: gpu_identity[key]
                     for key in (
-                        "uuid", "pci_bus_id", "device_name", "total_vram_bytes"
+                        "uuid", "pci_bus_id", "device_name", "total_vram_bytes",
+                        "driver_version",
                     )
                 },
                 "model": self._file_fingerprint(model.path),
