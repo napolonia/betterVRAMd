@@ -1820,3 +1820,30 @@ Compared the server phase sampler with the CUDA backend pool/context ownership a
 - Start with option 1 plus option 2: allocator-local growth/peak/workspace events and teardown summaries. This is the narrowest patch with the highest diagnostic value and no server/backend API redesign.
 - Add a phase snapshot API only if the approved hardware run shows that growth events, peak-use counters and workspace totals are insufficient to explain the discrepancy.
 - No production code change made; no build or runtime test performed.
+
+
+### Diagnostic build-flag and logging-convention compatibility (2026-12-12)
+
+Inspected CUDA backend environment parsing, existing path/pool diagnostic gates, VMM compile guards, cuBLAS workspace initialization, and CUDA backend CMake definitions.
+
+**Build-time versus runtime gates**
+- Temporary VMM pool implementation is compiled only under `GGML_USE_VMM && !GGML_CUDA_NO_POOL_VMM`; runtime pool selection additionally requires the logical device's VMM capability. Otherwise the legacy pool is selected.
+- `GGML_CUDA_NO_POOL_VMM` is a CMake/build definition (the CUDA CMake file adds the compile definition when the corresponding option is enabled), not a runtime environment switch. `GGML_CUDA_NO_VMM` separately disables model-weight VMM and does not by itself mean temporary pool VMM is disabled.
+- Existing `GGML_CUDA_PATH_STATS` and `GGML_CUDA_POOL_STATS` are runtime environment flags. The CUDA backend has a shared `ggml_cuda_env_flag()` parser. `GGML_CUDA_PATH_STATS` already emits pool selection and first-occurrence matmul route records; `GGML_CUDA_POOL_STATS` gates legacy-pool counters only.
+- Existing server phase snapshots are separately gated by `GGML_CUDA_PHASE_STATS` in server code. These switches are independent; enabling phase snapshots does not currently enable CUDA allocator records.
+- There is no separate CMake option required for opt-in log records. A narrowly scoped allocator diagnostic can remain compiled into the CUDA backend and emit nothing unless its runtime flag is enabled, matching existing project convention.
+
+**Logging conventions and recommended gate**
+- CUDA backend diagnostics use `GGML_LOG_INFO` for opt-in structured records and include the `GGML_CUDA_NAME` prefix. Existing path-stat records use stable key/value fields and identify device/stream/selection.
+- Reuse `GGML_CUDA_PATH_STATS` for VMM pool growth/peak/destroy and cuBLAS workspace records rather than introduce another environment variable. This keeps the hardware-validation launch configuration compact and ensures path selection and actual allocation events are captured together.
+- Add a dedicated helper for allocation records if needed, but be aware that `ggml_cuda_env_flag()` itself simply parses the current environment; call sites such as matmul route logger cache the result in a function-local static, while pool selection reads it when each pool is created. For consistent startup-only behavior, evaluate the diagnostic flag once in a function-local static helper and document that it must be set before CUDA work begins.
+- Logging should be event-based and low volume: VMM pool growth, VMM pool destruction summary, cuBLAS workspace successful initialization, and backend-context workspace summary. Peak-use tracking is a counter update only when the flag is enabled; no per-allocation output.
+- Existing VMM pool constructor currently receives only logical device; adding stream/context identity to its diagnostic metadata requires passing those values from `new_pool_for_device(ctx, device, stream_no)`. Do not rely on a raw object pointer as a stable context ID. If IDs are introduced, assign monotonically using a process-wide atomic counter in backend-context construction.
+- The cuBLAS workspace allocation and successful `cublasSetWorkspace()` are adjacent in `ggml_backend_cuda_context::cublas_handle()`. Emit the success record only after both operations succeed. Workspace pointers are per device/stream; teardown already iterates and frees every non-null pointer, providing a natural place for a single context summary.
+- Avoid emitting an extra CUDA memory query or synchronization for these events. The log describes allocator bookkeeping; the existing server phase sampler remains the separate source of device-wide memory telemetry.
+
+**Caveats**
+- If the VMM pool is compiled out or a device does not support VMM, no VMM growth records should be expected. The existing pool-selection record identifies this.
+- If cuBLAS path is not exercised, no workspace record should be expected. A route diagnostic alone does not prove a cuBLAS handle was initialized; the workspace event is the direct evidence.
+- The CUDA build's architecture flags and VMM compile definitions remain part of the validation record; changing runtime logging must not change allocator selection or memory policy.
+- No production code change, build, or runtime test performed.
