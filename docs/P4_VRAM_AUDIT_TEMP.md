@@ -758,3 +758,15 @@ Although `GGML_CUDA_PHASE_STATS=1` was set for this run, the user's supplied tar
 - [ ] P4 remains open. The historical synchronized reserve breach and unexplained CUDA/NVML discrepancy remain unresolved. No admission budget, reserve, or overcommit setting was changed.
 
 **Next step:** source-audit the current phase-stat emission path and its exact log format on GitHub, then use a read-only targeted log query if that can recover existing records. Do not repeat the successful inference run until a specific reason is identified. Preserve the 512 MiB reserve and Sleep-before-exit policy.
+
+### Correction: phase-snapshot log prefix (2026-12-12)
+
+A follow-up GitHub source check of `napolonia/llama.cpp`, branch `bettervramd-vmm`, found that the synchronized phase-snapshot helper does **not** emit a `CUDA phase-stats` prefix. Its records begin with:
+
+```text
+[betterVRAMd-memory]
+```
+
+The record includes `timestamp_us`, `timestamp_unix_us`, `phase`, device index/name, PCI `device_id`, and synchronized free/used/total memory. The opt-in decode-batch phase is named `inference-after-output-decode-batch`; the first successful MTMD encode has its own phase record.
+
+Therefore, the earlier statement that the supplied log extraction contained no phase-stat records is provisional: the user's grep searched for `CUDA phase-stats`, which does not match the actual emitted prefix. The next step is a read-only grep for `[betterVRAMd-memory]` in the existing worker log. Do not repeat inference unless the existing log genuinely lacks the relevant records.
