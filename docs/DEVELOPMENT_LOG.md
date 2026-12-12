@@ -2025,3 +2025,16 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - On SM 6.1, the few-row MMQ path is unavailable because its NVIDIA implementation requires Ampere MMA. Quantized small-batch decode can select MMVQ, whose implementation allocates Q8_1 scratch through `ggml_cuda_pool_alloc`. Exact dispatch for the previous model run remains unproven without tensor-type and batch-dimension evidence.
 - Updated `docs/P4_VRAM_AUDIT_TEMP.md` with completed checks and the remaining diagnostic design. Updated the P4 roadmap entry with the durable conclusions.
 - Next: if no saved launch evidence identifies `GGML_CUDA_POOL_DEBUG`, propose a narrowly scoped, user-approved runtime diagnostic that reports the selected pool and first-use matmul path/dimensions alongside synchronized CUDA phase readings. No hardware action is requested yet.
+
+
+## 2026-12-12 — P4 source audit: pool selection and dispatch
+
+- Re-read the P4 temporary ledger and rechecked the matching llama.cpp branch. `bettervramd-vmm` points to `eb8aa951d36f92e96a35959eb912ff96b0f4d62e`; source inspection below is against that exact revision.
+- Inspected `ggml/src/ggml-cuda/ggml-cuda.cu`: `ggml_cuda_pool_leg::log_stats()` is called on fresh allocations, reuse, and frees. It does not depend on pool destruction. `GGML_CUDA_POOL_DEBUG` selects `ggml_cuda_pool_debug` before the other pool choices; that debug pool allocates/frees directly with CUDA and emits no pool stats.
+- Inspected `ggml/src/ggml-cuda/CMakeLists.txt`: `GGML_CUDA_NO_POOL_VMM` and `GGML_CUDA_NO_VMM` are independent compile definitions. The recorded build's former flag excludes only the temporary VMM pool branch; it does not disable model-weight VMM.
+- Inspected `ggml_cuda_mul_mat()` dispatch. The early cuBLAS fallback guards precede MMVF/MMF and quantized dispatch. On SM 6.1, MMQ-few is unavailable; eligible quantized small-batch work can select MMVQ, which uses pooled Q8_1 scratch. Exact path in the previous Qwen inference cannot be proven without the actual tensor types/dimensions and route telemetry.
+- Inspected `vramd/worker/process.py`: worker startup copies `os.environ`, so `GGML_CUDA_POOL_DEBUG` set in the API environment would propagate. The value during the earlier run was not saved.
+- Rechecked that the GitHub source revision does not establish the exact loaded binary hash or runtime CMake cache. The previous test only recorded that the mapped worker library matched the built file on disk. A future approved local diagnostic should read the existing CMake cache and mapped library identity without rebuilding.
+- Designed, but did not implement or run, a minimal opt-in diagnostic: report selected pool at `new_pool_for_device()`; report first-use route/type/batch dimensions at central `ggml_cuda_mul_mat()`; retain existing synchronized CUDA phase samples and correlate them with external NVML timestamps. Do not add per-matmul synchronization or alter allocator/admission policy.
+- Updated `docs/P4_VRAM_AUDIT_TEMP.md` and the P4 roadmap entry. No build, model load, inference, or GPU operation was performed.
+- Next: consult any saved prior launch evidence for `GGML_CUDA_POOL_DEBUG`. If unavailable, ask for approval before implementing the diagnostic or scheduling any hardware validation.
