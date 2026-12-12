@@ -3004,3 +3004,18 @@ A follow-up source inspection of `vramd/inference/media.py`, `vramd/core/schedul
 **Preflight implementation caution:** the current `load_image()` reads the full bounded image into host memory. A preflight can reuse this trusted validation path and discard the payload before admission, but that implies reading the file again during backend generation. Alternatively, introduce a bounded metadata-only inspection helper that validates the file and extracts dimensions without retaining the full image payload. Either approach must preserve the backend's final hash/size/MIME revalidation to catch replacement between preflight and generation. Do not put image bytes or base64 data URLs into scheduler history or long-lived worker state.
 
 **Safer first rollout refinement:** because dimensions are not currently exposed and no calibration matrix exists, begin with a fixed, calibrated per-model workload envelope, not dimension-based tiers. The envelope must state its maximum image count and accepted formats/byte bounds; if a request falls outside it, reject before model preparation/inference. Dimension-based tiers can be a later enhancement once safe metadata extraction and model-specific calibration exist. For models with no validated profile, reject image-bearing requests rather than silently treating them as text-only. Text-only requests retain the existing path.
+
+
+### Source-review refinement: parallel same-model requests
+
+The existing manager intentionally allows same-model requests to execute concurrently (covered by `test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last` in `tests/test_manager_parallel_inference.py`). The first request prepares the worker; sibling requests reuse the same ready backend, and a different model remains queued until the active model batch drains.
+
+This has an important consequence for automatic lower-layer re-placement:
+
+- A per-request image policy check can run for every request, including siblings, but it must not unload, sleep, wake or recreate the worker while another request is using that backend.
+- If an image request arrives while a text-only request is already executing on a worker whose admitted envelope is insufficient, the manager cannot safely repair placement in the middle of the active batch.
+- The scheduler/manager needs a clear model-turn transition rule: either image requests are only admitted when the currently active worker already covers their envelope, or an incompatible request waits until the current same-model batch drains, then triggers safe worker recreation before it is dispatched. Do not start a parallel image request on an insufficient worker.
+- A conservative first implementation can reject an incompatible image request with a clear message rather than introduce dynamic placement transitions into the parallel scheduler. Automatic re-placement can follow as a separately tested feature.
+- Add tests for a text request and image request queued for the same model, image arriving during active text generation, two concurrent image requests covered by one profile, and a different-model request waiting behind the active batch. Assert that no worker transition occurs while an inference is active.
+
+This makes the earlier “automatically recreate at safer GPU placement” recommendation conditional: **not during an active same-model inference batch**. It must wait for a safe model-turn boundary or reject the request.
