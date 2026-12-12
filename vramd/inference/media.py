@@ -230,6 +230,65 @@ def normalize_message_content(content: object) -> str | tuple[dict[str, object],
     return tuple(normalized)
 
 
+@dataclass(frozen=True, slots=True)
+class ImageWorkloadDescriptor:
+    """Small, payload-free summary of normalized image parts in one request."""
+
+    image_count: int
+    total_bytes: int
+    mime_types: frozenset[str]
+
+
+def describe_image_workload(
+    messages: Sequence[Mapping[str, object]],
+) -> ImageWorkloadDescriptor | None:
+    """Summarize normalized image metadata without opening or decoding files."""
+    if isinstance(messages, (str, bytes)) or not isinstance(messages, Sequence):
+        raise TypeError("messages must be a sequence of message mappings.")
+
+    image_parts: list[Mapping[str, object]] = []
+    for message in messages:
+        if not isinstance(message, Mapping):
+            raise TypeError("Every message must be a mapping.")
+        content = message.get("content")
+        if isinstance(content, str):
+            continue
+        if isinstance(content, (str, bytes)) or not isinstance(content, Sequence):
+            continue
+        for part in content:
+            if not isinstance(part, Mapping) or part.get("type") != "image_file":
+                continue
+            size_bytes = part.get("size_bytes")
+            mime_type = part.get("mime_type")
+            if (
+                isinstance(size_bytes, bool)
+                or not isinstance(size_bytes, int)
+                or not 1 <= size_bytes <= DEFAULT_MAX_IMAGE_BYTES
+                or mime_type not in {"image/jpeg", "image/png", "image/webp"}
+            ):
+                raise ImageInputError(
+                    "Image request metadata is invalid; resubmit the image."
+                )
+            image_parts.append(part)
+
+    if not image_parts:
+        return None
+    if len(image_parts) > DEFAULT_MAX_IMAGES:
+        raise ImageInputError(
+            f"At most {DEFAULT_MAX_IMAGES} images are allowed per request."
+        )
+    total_bytes = sum(int(part["size_bytes"]) for part in image_parts)
+    if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
+        raise ImageInputError(
+            "Combined image size exceeds the request limit."
+        )
+    return ImageWorkloadDescriptor(
+        image_count=len(image_parts),
+        total_bytes=total_bytes,
+        mime_types=frozenset(str(part["mime_type"]) for part in image_parts),
+    )
+
+
 def message_contains_images(content: str | Sequence[Mapping[str, object]]) -> bool:
     """Return whether normalized message content contains local image parts."""
     return (
