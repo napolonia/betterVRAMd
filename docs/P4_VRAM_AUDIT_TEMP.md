@@ -2313,3 +2313,26 @@ PASS: multi-buffer VMM model transaction scenarios
 - [ ] Hardware audit of temporary pool allocator selection, growth/peak/destroy events, correlated device-wide telemetry, and 512 MiB reserve remains outstanding.
 
 This test validates the host-side transaction logic using fake buffers and callbacks. It does not validate CUDA driver/runtime behavior, temporary VMM pool selection or lifecycle, actual GPU memory use, or reserve compliance. No CUDA runtime was initialized by this test source path; no model was loaded and no inference was run.
+
+
+### Read-only GPU runtime preflight (2026-12-12)
+
+User ran:
+
+```bash
+nvidia-smi --query-gpu=name,memory.total,memory.used,memory.free,temperature.gpu --format=csv
+```
+
+Reported output:
+
+```text
+NVIDIA GeForce GTX 1050, 4096 MiB, 33 MiB, 3975 MiB, 71
+```
+
+**Interpretation**
+- The NVIDIA management query currently sees the GTX 1050 and reports 4096 MiB total, 33 MiB used, and 3975 MiB free.
+- Reported GPU temperature is 71 C. This is a snapshot from the query, not a temperature trend or evidence of thermal throttling. Avoid a prolonged stress/load test; the next CUDA fault test uses a small 64 KiB VMM buffer but exercises real CUDA context, mapping, copies, synchronization, injected failures, and cleanup.
+- This NVML query does not prove that the CUDA runtime/driver API calls required by the fault test will succeed, nor does it establish temporary-pool allocator selection.
+
+**Next controlled step**
+If proceeding, run only the focused test-cuda-vmm-fault executable in the isolated build. It may return 77 with a SKIP message if device 0 does not support VMM. Stop and capture the full output on any failure; do not retry repeatedly or launch a model/server. No CUDA fault test, model load, or inference has been run at this checkpoint.
