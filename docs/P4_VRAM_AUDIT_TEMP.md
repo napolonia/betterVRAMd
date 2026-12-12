@@ -7,7 +7,8 @@
 ### State at handover
 
 - betterVRAMd branch: `vmm-sleep-wake`
-- Current betterVRAMd HEAD: `aa25c4c720b256ae0fe749ad54e4219dbdc4a40f`
+- Source implementation HEAD before doc-only reconciliation: `aa25c4c720b256ae0fe749ad54e4219dbdc4a40f`
+- Final handover HEAD (documentation-only commits included): `cde2de84b2978ccc989a8ec2f8246842890c69be`
 - Matching llama.cpp source branch last reviewed: `bettervramd-vmm`, HEAD `8b9a6b72fff7423fefe560546509c08be8a82f83`
 - P4 source implementation and the historical hardware investigation are complete. **P4 is not closed** because no calibrated multimodal admission profile is enabled.
 - The multimodal profile registry remains empty. Image-bearing requests fail closed. Text-only admission remains unchanged.
