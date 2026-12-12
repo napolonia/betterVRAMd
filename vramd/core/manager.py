@@ -25,6 +25,7 @@ from vramd.core.scheduler import (
 )
 from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.inference.media import describe_image_workload
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
@@ -1248,6 +1249,38 @@ class VRAMdManager:
             if prepare_request is not None:
                 prepare_request(request)
 
+            image_workload = (
+                describe_image_workload(request.messages)
+                if request.messages is not None else None
+            )
+            multimodal_profile = None
+            if image_workload is not None:
+                profile_resolver = getattr(
+                    self.lifecycle, "resolve_multimodal_admission_profile", None
+                )
+                multimodal_profile = (
+                    profile_resolver(request.model_name)
+                    if callable(profile_resolver) else None
+                )
+                if multimodal_profile is None:
+                    raise RuntimeError(
+                        "Image input is not admitted for this model because no "
+                        "validated multimodal VRAM profile matches its model, "
+                        "projector and llama.cpp server build. Text-only requests "
+                        "remain available."
+                    )
+                if (
+                    image_workload.image_count > multimodal_profile["max_images"]
+                    or image_workload.total_bytes > multimodal_profile["max_total_bytes"]
+                    or not image_workload.mime_types.issubset(
+                        frozenset(multimodal_profile["mime_types"])
+                    )
+                ):
+                    raise RuntimeError(
+                        "This image request exceeds the validated multimodal "
+                        "admission profile for the selected model."
+                    )
+
             # Model selection, loading and switching are exclusive. Once the
             # first request has prepared the active model, sibling requests
             # reuse its ready backend and proceed directly to generation.
@@ -1275,6 +1308,26 @@ class VRAMdManager:
                     and backend.is_ready()
                     and model_state == "running"
                 )
+                if image_workload is not None and backend_ready:
+                    record_getter = getattr(
+                        self.lifecycle, "get_multimodal_admission_record", None
+                    )
+                    worker_profile = (
+                        record_getter(request.model_name)
+                        if callable(record_getter) else None
+                    )
+                    if (
+                        not isinstance(worker_profile, dict)
+                        or worker_profile.get("profile_id")
+                        != multimodal_profile["profile_id"]
+                        or worker_profile.get("additional_vram_headroom_mb")
+                        != multimodal_profile["additional_vram_headroom_mb"]
+                    ):
+                        raise RuntimeError(
+                            "The running worker was not admitted with the current "
+                            "multimodal profile. Unload and reload the model before "
+                            "using image input."
+                        )
                 if (
                     self.lifecycle.active_model != request.model_name
                     or not backend_ready
@@ -1296,6 +1349,13 @@ class VRAMdManager:
                         "budget": budget,
                         "force": request.force,
                     }
+                    if multimodal_profile is not None:
+                        prepare_options["multimodal_admission_profile_id"] = (
+                            multimodal_profile["profile_id"]
+                        )
+                        prepare_options["additional_vram_headroom_mb"] = (
+                            multimodal_profile["additional_vram_headroom_mb"]
+                        )
                     if on_progress is not None:
                         prepare_options["progress_callback"] = report_progress
                     self.lifecycle.prepare_model_for_inference(**prepare_options)
