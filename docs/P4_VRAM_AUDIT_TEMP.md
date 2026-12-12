@@ -235,3 +235,53 @@ Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`, head `8b9a6b72ff
 6. After unload and worker shutdown.
 
 At each comparable phase record monotonic and wall-clock timestamps, CUDA device identity/PCI bus identity, NVML device/process usage, CUDA total/free memory, and relevant betterVRAMd admission estimates. Capture the existing CMake cache and mapped worker-library path/hash before interpreting compile-time switches. Keep the 512 MiB reserve unchanged. A one-second NVML sampler may miss short peaks, so retain phase-aligned samples and use the external sampler as supplementary evidence rather than the sole comparator.
+
+## 9. Local build/process preflight (2026-12-12)
+
+User ran the requested read-only checks in WSL. This is recorded to prevent asking for the same baseline again.
+
+### Existing `~/llama.cpp/build-cuda` state
+
+- Local branch: `bettervramd-vmm`.
+- Local HEAD: `eb8aa951d36f92e96a35959eb912ff96b0f4d62e` (`Synchronize CUDA phase memory snapshots`).
+- Recent local history also includes:
+  - `c65489de1` — `Correct CUDA pool stats formatting and cache count`
+  - `0ef71a6b9` — `Add opt-in CUDA temporary pool accounting`
+  - `30d5b6897` — cancellation test change
+- CMake cache values:
+  - `GGML_CUDA=ON`
+  - `CMAKE_CUDA_ARCHITECTURES=61`
+  - `GGML_CUDA_NO_POOL_VMM=ON`
+  - `GGML_CUDA_NO_VMM=OFF`
+  - `GGML_CUDA_FORCE_CUBLAS=OFF`
+  - `GGML_CUDA_FORCE_MMQ=OFF`
+  - `CMAKE_CXX_FLAGS=` (empty)
+  - `CMAKE_CUDA_FLAGS=` (empty)
+- Thus this local build enables CUDA for SM 6.1, disables the temporary CUDA pool VMM path, but leaves model-weight VMM enabled. Neither cuBLAS nor MMQ is globally forced.
+- The build directory contains two library generations:
+  - Active symlink targets, dated Dec 11: `libllama.so.1.1.0`, `libggml-cuda.so.1.1.1`, `libggml-base.so.1.1.1`.
+  - Older unreferenced files, dated Nov 25: `libllama.so.1.0.0`, `libggml-cuda.so.1.0.0`, `libggml-base.so.1.0.0`.
+- Active symlinks are `libllama.so -> libllama.so.1 -> libllama.so.1.1.0`, and correspondingly for ggml-cuda and ggml-base. Therefore the Dec 11 generation is the current default library set in this build directory.
+- SHA-256 hashes recorded for reproducibility:
+  - `libllama.so.1.0.0`: `f23d4c5c3207dede44e2c55613bc7891684280e8678a32931f160d3e419d2aad`
+  - `libggml-cuda.so.1.0.0`: `6063cf9aa3f3ec67cf49f5a8897b73da159e66eb584a5080a62db7cb2e7f2218`
+  - `libggml-base.so.1.0.0`: `e1bafb338936a77b1b2b16048af08882b809acab6e0251151beb3ff2a69ed050`
+  - `libggml-cuda.so.1.1.1`: `cdf908502678e4118a5e832ecde8749f05f1f1e391fb02262651e7a914734052`
+  - `libllama.so.1.1.0`: `ae81d4be284cf7ed0b52815fd012b63556e14e31ab7fb190829100b3c167edc8`
+  - `libggml-base.so.1.1.1`: `2547196bdab8a7ab0fe9cf9f60d90312e0501754163ac2719b4626c4d816c596`
+
+### Instrumentation and process state
+
+- Source grep in the local checkout found `DEBUG_CUDA_MALLOC` and its guarded blocks in `ggml/src/ggml-cuda/ggml-cuda.cu` (around lines 529-884).
+- The same grep did **not** find `GGML_CUDA_PATH_STATS`, pool-selection logging, or matmul-route logging. This is consistent with the local checkout being at `eb8aa951`, older than the later source-audited diagnostic head `8b9a6b72`. Do not assume the newer path diagnostics are present in this local checkout.
+- No `vramd.api`, worker, `llama-server`, or `llama-cli` process was running during the check.
+- The interactive shell had none of the checked variables set: `GGML_CUDA_POOL_DEBUG`, `GGML_CUDA_POOL_STATS`, `GGML_CUDA_PATH_STATS`, `GGML_BACKEND_LOG_LEVEL`, or `LLAMA_ARG_LOG_VERBOSITY`.
+- Because no API/worker was running, the effective environment of the prior test was not inspected. An empty interactive-shell environment does not establish what the API or worker inherited at test time.
+- No worker-mapped library path was available to inspect. The symlink listing establishes the build directory's current default targets, but does not retroactively prove which exact library file the earlier worker mapped.
+- No build, model load, inference, or GPU diagnostics were performed during this preflight.
+
+### Avoid repeating this preflight
+
+The local branch/HEAD, CMake cache switches, library generations/symlink targets, all six library hashes, source instrumentation grep, running-process check, and current-shell environment check have now been collected. Do not ask the user to repeat these same commands unless the build/source state changes or a new runtime process needs its mapped-library identity/environment inspected.
+
+**Remaining distinction:** the source-audited diagnostic implementation at `8b9a6b72` is not present in the user's currently reported local checkout at `eb8aa951`. Before any approved hardware validation, decide whether to update the local fork to the diagnostic source and build it in the approved window. Do not rebuild or run anything as part of this source-only preflight.
