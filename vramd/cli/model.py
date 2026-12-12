@@ -1,5 +1,6 @@
 import argparse
 import sys
+from pathlib import Path
 
 from vramd.cli.execution import run_with_manager
 from vramd.cli.output import LifecycleReporter, add_output_options, emit
@@ -169,8 +170,9 @@ def register_commands(subparsers) -> None:
     )
     unregister.add_argument(
         "name",
+        nargs="?",
         metavar="MODEL",
-        help="Registered model name to remove from the registry.",
+        help="Registered model name to remove; omit to choose from the registry.",
     )
     add_output_options(unregister, json_output=True)
     unregister.set_defaults(handler=handle_unregister)
@@ -213,16 +215,37 @@ def handle_register(args, manager=None) -> int:
 
 
 def _select_registration_path(path: str | None, app) -> str:
-    """Use an explicit path or interactively choose a discovered GGUF model."""
-    if path:
+    """Use an explicit file or choose an unregistered GGUF model."""
+    if path and Path(path).expanduser().is_file():
         return path
 
-    candidates = [
-        item for item in app.discover_models()
-        if isinstance(item, dict)
-        and not item.get("registered", False)
-        and isinstance(item.get("path"), str)
-    ]
+    if path and Path(path).expanduser().is_dir():
+        directory = Path(path).expanduser().resolve()
+        registered_paths = {
+            str(Path(item.get("path", "")).expanduser().resolve())
+            for item in app.list_models()
+            if isinstance(item, dict) and item.get("path")
+        }
+        candidates = [
+            {
+                "name": file.stem,
+                "filename": file.name,
+                "path": str(file.resolve()),
+                "registered": False,
+            }
+            for file in directory.rglob("*.gguf")
+            if "mmproj" not in file.name.casefold()
+            and str(file.resolve()) not in registered_paths
+        ]
+    elif path:
+        raise ValueError(f"GGUF path does not exist: {path}")
+    else:
+        candidates = [
+            item for item in app.discover_models()
+            if isinstance(item, dict)
+            and not item.get("registered", False)
+            and isinstance(item.get("path"), str)
+        ]
     candidates.sort(
         key=lambda item: (
             str(item.get("name") or item.get("filename") or "").casefold(),
@@ -510,9 +533,62 @@ def handle_unload(args, manager=None) -> int:
     )
 
 
+def _select_unregister_model(name: str | None, app, args) -> str:
+    """Choose a registered model when unregister is invoked without a name."""
+    if name:
+        return _select_model_match(name, app, args)
+
+    models = sorted(
+        (
+            item for item in app.list_models()
+            if isinstance(item, dict) and isinstance(item.get("name"), str)
+        ),
+        key=lambda item: item["name"].casefold(),
+    )
+    if not models:
+        raise ValueError("No registered models are available to unregister.")
+
+    print("Registered models:", file=sys.stderr)
+    for index, item in enumerate(models, start=1):
+        print(f"  {index}. {item['name']}", file=sys.stderr)
+        if item.get("path"):
+            print(f"     {item['path']}", file=sys.stderr)
+
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        raise ValueError(
+            "No MODEL was supplied. Choose a model from the list above "
+            "or provide its name explicitly."
+        )
+
+    print("  0. Cancel", file=sys.stderr)
+    while True:
+        try:
+            choice = input(
+                f"Select model to unregister [1-{len(models)}, 0 to cancel]: "
+            ).strip()
+        except EOFError as exc:
+            raise ValueError(
+                "Model unregistration cancelled (no input available)."
+            ) from exc
+        if choice == "0":
+            raise ValueError("Model unregistration cancelled.")
+        if choice.isdigit() and 1 <= int(choice) <= len(models):
+            return models[int(choice) - 1]["name"]
+        print(
+            f"Enter a number from 1 to {len(models)}, or 0 to cancel.",
+            file=sys.stderr,
+        )
+
+
 def handle_unregister(args, manager=None) -> int:
+    def operation(app):
+        name = _select_unregister_model(
+            getattr(args, "name", None), app, args
+        )
+        return _print_result(app.unregister_model(name), args)
+
     return run_with_manager(
-        lambda app: _print_result(app.unregister_model(_select_model_match(args.name, app, args)), args),
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
