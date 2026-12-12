@@ -1107,9 +1107,16 @@
     panel.hidden = !text.textContent;
   }
 
+  function showModelRegistrationProgress(message) {
+    const status = byId("model-registration-progress");
+    status.textContent = String(message || "");
+    status.hidden = !status.textContent;
+  }
+
   async function registerModelWithProgress(payload) {
     if (modelRegistrationInProgress) return false;
     modelRegistrationInProgress = true;
+    showModelRegistrationProgress("Starting model registration…");
     const manualSubmit = byId("register-form").querySelector('button[type="submit"]');
     const scanSubmit = byId("discover-form").querySelector('button[type="submit"]');
     const registerButtons = Array.from(
@@ -1135,7 +1142,7 @@
           lastSignature = signature;
           const percentage = Number.isFinite(progress.progress)
             ? " " + progress.progress + "%" : "";
-          showModelOperationFeedback(
+          showModelRegistrationProgress(
             "Registering " + (progress.model || "model") + ": "
               + (progress.message || "Working…") + percentage
           );
@@ -1146,6 +1153,7 @@
         }
         await delay(300);
       }
+      showModelRegistrationProgress("");
       await refresh();
       await scanModelDirectory(
         byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
@@ -1157,10 +1165,12 @@
       scrollMessageIntoView(byId("model-operation-feedback"));
       return true;
     } catch (error) {
+      showModelRegistrationProgress("");
       showModelOperationFeedback(formatError(error), true);
       scrollMessageIntoView(byId("model-operation-feedback"));
       return false;
     } finally {
+      showModelRegistrationProgress("");
       modelRegistrationInProgress = false;
       manualSubmit.disabled = false;
       scanSubmit.disabled = false;
