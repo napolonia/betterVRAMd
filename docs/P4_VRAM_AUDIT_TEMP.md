@@ -1757,3 +1757,30 @@ Inspected the full memory-breakdown data path in llama.cpp `src/llama-model.cpp`
 - Do not assume fit totals include temporary VMM pool backing or lazy cuBLAS workspace. These are separate runtime allocations and should be observed independently.
 - For a complete future diagnostic, retain both the compact fit estimate and a richer breakdown of all buffer types, plus runtime telemetry for temporary pool backing/usage and cuBLAS workspace handles. Do not silently fold unmatched buffer rows into VRAM until their backend memory class/device mapping is explicit.
 - No production code, estimator formula, or admission-policy change proposed.
+
+
+### Diagnostic instrumentation placement and semantics (2026-12-12)
+
+Inspected the exact temporary-pool and cuBLAS lazy-allocation methods in `ggml-cuda.cu` and the backend context arrays in `common.cuh`.
+
+**Temporary VMM pool**
+- Best minimal instrumentation point for physical backing growth is immediately after successful `pool_size += reserve_size` in `ggml_cuda_pool_vmm::alloc()`. At this point `cuMemCreate`, map, release of allocation handle, access setup and pool bookkeeping have all succeeded. Emit one structured event per growth with logical device, physical device, stream index, growth bytes, new mapped `pool_size`, current `pool_used`, granularity and maximum reserved virtual range.
+- Best current-use instrumentation point is after `pool_used += size` in `alloc()` and after `pool_used -= size` in `free()`. Per-allocation events could be extremely noisy; prefer counters/high-water marks plus phase-boundary snapshots. Maintain `peak_pool_used` per pool instance if workload peak is required. `pool_size` is retained mapped physical backing, while `pool_used` is live stack-like suballocation bytes; the difference is retained but currently unused backing, not released VRAM.
+- Emit a final pool-destroy event before unmap/free, with last `pool_size` and `pool_used`. This makes retention duration and release boundary observable. Do not claim physical memory is released until unmap completes successfully.
+- Pool object is stored in `ggml_backend_cuda_context::pools[device][curr_stream_no]`, created lazily by `pool(device)`. Therefore each record needs logical device, physical device, stream index and backend-context instance identity. Device+stream alone may collide if multiple CUDA backend contexts exist in one process. A monotonically assigned context ID is safer than logging a raw pointer as a durable identity.
+- Existing `GGML_CUDA_PATH_STATS` pool-selection record is emitted at pool creation and already reports device, physical device, stream and selected allocator. Extend that event or pair it with the pool growth/snapshot records; don't mistake selection for allocation evidence.
+
+**cuBLAS workspace**
+- Best instrumentation point is directly after successful `cudaMalloc(&cublas_workspaces[device][curr_stream_no], cublas_workspace_sizes[device])` and successful `cublasSetWorkspace()` in `ggml_backend_cuda_context::cublas_handle()`. Emit one event per newly initialized handle/workspace, including logical device, stream index, workspace bytes, backend-context ID and CUDA/cuBLAS version/build capability context if useful.
+- Count actual non-null workspace pointers, and sum their configured sizes, rather than multiplying a theoretical stream maximum. The workspace size is indexed by device but each stream slot has its own pointer. On GTX 1050 supported CUDA/cuBLAS path uses 4 MiB per initialized stream handle.
+- If `cublasSetWorkspace()` fails after allocation, the event should not report successful usable workspace; error path/cleanup should be considered if instrumentation is changed. Existing destructor frees every non-null workspace pointer. Emit a summary before destruction if a per-context total is desired; don't add both per-allocation and summary totals together.
+- cuBLASLt handle creation has no explicit workspace allocation in the inspected method; don't attribute a 4 MiB workspace to cuBLASLt without separate source evidence.
+
+**Low-noise reporting recommendation**
+- Keep existing per-pool allocator selection and per-route first-occurrence diagnostics.
+- Add VMM pool growth events (rare, directly useful), plus one snapshot per CUDA phase boundary containing each live pool's `pool_size`, `pool_used`, and peak use. Snapshot must iterate the actual per-device/per-stream pool slots and include context ID; dynamic-cast or explicit virtual stats interface should avoid assuming every pool is VMM.
+- Add one cuBLAS workspace allocation event per successful workspace creation and a per-context count/byte summary at teardown. No need for per-kernel or per-GEMM workspace logging.
+- Use the existing phase-stat enable switch or a dedicated opt-in switch consistently, with environment read before CUDA work begins. Keep instrumentation observational and avoid CUDA synchronization solely to log counters.
+- Pool counters are host-side bookkeeping and can be sampled without device synchronization, but label them as allocator state at the sample boundary. They are not guaranteed to be an atomic snapshot relative to concurrent stream allocations unless access is protected or sampling occurs at a known idle/phase boundary. Existing lifecycle phase samples occur after specific synchronization/idle boundaries; still distinguish host counter snapshot from device-wide CUDA memory telemetry.
+- A phase record should include both allocator state and CUDA device-wide free/total sample with the same monotonic/Unix timestamp convention, but retain separate fields and semantics. CUDA memory sample is not attributable to the pool; pool counters identify known suballocation backing only.
+- No production code change made. This is a proposed minimal instrumentation design for a future approved diagnostic patch, not a request to change admission policy.
