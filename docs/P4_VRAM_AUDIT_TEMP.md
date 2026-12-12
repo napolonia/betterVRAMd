@@ -612,3 +612,61 @@ The supplied `GGML_CUDA_PATH_STATS` grep returned only CUDA and CUDA_Host comput
 - [ ] P4 is **not closed**. A single load-only run with a narrow sampled margin does not establish repeatable reserve compliance under inference, MTMD encode, allocator retention, and other relevant runtime phases. Historical synchronized phase samples below 512 MiB and the earlier larger CUDA/NVML discrepancy remain part of the unresolved evidence.
 
 **Next boundary:** do not change budgets, reserve, placement policy, or overcommit. Do not run inference without separate approval. The next useful runtime step, if approved, is a controlled inference/MTMD validation with the same instrumentation and a tighter/continuous NVML capture, while preserving the 512 MiB target. No inference is authorized by this load-only result.
+
+
+### Controlled text-only and multimodal inference with NVML sampling (2026-12-12)
+
+The user approved two separate one-shot inference runs using the existing betterVRAMd CLI and the same model:
+
+- Model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`
+- Matching projector: `mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf`
+- Active settings remained unchanged: max VRAM 4000 MiB, minimum-free admission floor 256 MiB, overcommit disabled, runtime overhead reserve 512 MiB.
+- Both runs used `GGML_CUDA_PHASE_STATS=1 GGML_CUDA_PATH_STATS=1`.
+- Both used the managed `vramd run` path, not a direct llama.cpp worker invocation.
+
+#### Text-only inference
+
+Prompt requested a concise explanation of GPU virtual memory, with a 64-token output limit.
+
+Observed:
+- Inference completed and returned a response.
+- Manager requested SLEEP 2.0 after completion; worker confirmed sleeping and the owned process group stopped cleanly.
+- One-second NVML sampling recorded a minimum of **1148 MiB free** (peak sampled use **2860 MiB**).
+- Relative to the 512 MiB acceptance reserve, the minimum sampled free-memory margin was **636 MiB**.
+- This is sampled physical-GPU telemetry; a one-second interval can miss brief peaks.
+
+#### Multimodal image inference
+
+The user supplied `~/temp-image/29052010.jpg`. The command used the same model, matching BF16 projector, 64-token output limit, and a one-sentence image-description prompt.
+
+Observed:
+- Worker PID 7584 started with both model and projector, reached ready state, and returned an image-specific description.
+- Manager requested SLEEP 2.0; the worker confirmed sleeping, then the owned worker process group stopped cleanly and the manager stopped.
+- The user independently checked `ps aux`; no llama.cpp worker remained. The NVML sampler was still running at that point and was stopped separately.
+- CSV was parsed using Python's standard CSV parser because `nvidia-smi` formats thousands separators inside memory fields.
+- Corrected one-second NVML results: **3028 MiB peak sampled use**, **980 MiB minimum sampled free**, **325 samples**.
+- Relative to the 512 MiB acceptance reserve, the minimum sampled free-memory margin was **468 MiB**.
+- The one-second sampling interval may miss short-lived peaks. These results do not replace synchronized CUDA phase telemetry.
+
+The lifecycle warning reported model/projector compatibility as `structurally_compatible_unverified`: metadata does not establish runtime compatibility. The successful image-specific response is positive runtime evidence for this tested model/projector/image combination, but does not establish general compatibility.
+
+#### Combined inference assessment
+
+| Run | Peak sampled use | Minimum sampled free | Margin above 512 MiB |
+|---|---:|---:|---:|
+| Text-only | 2860 MiB | 1148 MiB | 636 MiB |
+| Image / MTMD | 3028 MiB | 980 MiB | 468 MiB |
+
+- [x] Managed text-only inference completed.
+- [x] Managed image inference completed using the matching projector.
+- [x] Both runs completed the managed sleep and worker cleanup path.
+- [x] Both one-second NVML samples remained above 512 MiB free.
+- [ ] The actual CUDA matmul route and temporary-pool selection remain unverified. The supplied path-log tail contained no MMVQ/MMQ/matmul/pool-selection records; repeated sleep/VMM-unmap records were not evidence of a matmul route.
+- [ ] Synchronized CUDA phase samples for the inference and MTMD encode peaks have not yet been correlated with these NVML runs. Do not treat the sampled NVML minimum as proof that no sub-second reserve breach occurred.
+- [ ] P4 remains open. Earlier synchronized CUDA phase telemetry recorded a reserve breach, and the CUDA/NVML peak discrepancy remains unresolved. The new sampled inference runs are positive evidence, not sufficient to close the audit.
+
+#### Separate WebUI follow-up observation
+
+During the image run, the CLI provided no visible incremental progress while the non-streaming multimodal request was being processed. The user had to infer whether work was continuing. This is a user-facing observability issue, separate from VRAM accounting; the existing WebUI follow-up tracking should cover multimodal request progress / image-bearing SSE streaming. Do not create a duplicate P4 issue or treat this as a VRAM test failure. The runtime request itself completed successfully.
+
+**Next P4 work:** correlate synchronized CUDA phase records for inference/MTMD with NVML, and obtain runtime pool-selection/matmul-route diagnostics from the rebuilt llama.cpp instrumentation. Preserve the existing reserve and admission settings. Do not repeat the successful inference runs without a specific diagnostic reason.
