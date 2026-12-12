@@ -3155,3 +3155,39 @@ Latest source/test commits after the initial implementation include `9b39f25` (e
 
 Profile validation was tightened once more: the identity also includes the configured fit-helper binary (when present) and estimator safety multiplier. The lifecycle independently revalidates the profile at its preparation boundary, and the manager revalidates it again immediately before reusing an already-ready worker. This closes the gap between the initial request check and the actual worker operation.
 
+## Follow-up: post-validation checkpoint and admission source review (2026-12-12)
+
+### Validation checkpoint
+
+- User pulled betterVRAMd commit `bc731c3ed7f4d0b3ec8b54df112bdd67b103038a`.
+- Focused validation completed after that pull:
+  `tests/test_media.py`,
+  `tests/test_multimodal_admission.py`,
+  `tests/test_manager_parallel_inference.py`,
+  `tests/test_sleep_wake_lifecycle.py`: **69 passed in 0.59s**.
+- The commit also corrects fit-helper warning propagation: successful estimates now retain fit-helper diagnostics without duplicating warnings from the unavailable-estimate path.
+- This supersedes the earlier implementation notes above that say the focused tests were authored but not executed. No broad suite, build, Commander call, GPU run or inference run was part of this checkpoint.
+
+### Source-level admission review
+
+Reviewed current `vmm-sleep-wake` source for `vramd/inference/media.py`, `vramd/core/manager.py`, `vramd/core/lifecycle.py`, and the focused multimodal-admission tests.
+
+- `VRAMDManager.execute_next()`: image descriptor/profile checks occur inside the claimed request's protected execution block, before acquiring the model-operation lock for model preparation or reaching backend generation. Missing/stale profiles and workloads outside the profile envelope fail as preparation errors. The existing `finally` path releases request cancellation state and decrements active inference accounting. These pre-generation failures do not set the model abort reason; worker abort/quarantine is reserved for failures after generation has begun or unsafe cleanup.
+- Ready-worker reuse is guarded separately: the manager re-resolves the profile and compares its ID, headroom and GPU-layer target, then checks the lifecycle's recorded worker profile. A worker started without the matching profile is rejected for image use.
+- `LifecycleController.prepare_model_for_inference()`: validates the profile again at the lifecycle boundary, applies headroom to a copied `ResourceBudget`, and checks the exact GPU-layer target. The adjusted budget is used for retained-worker WAKE feasibility and fresh/recovery placement. The original budget, RAM allowance, available-VRAM telemetry, configured minimum-free floor and configured runtime reserve are not modified.
+- Successful worker start records the profile; SLEEP/WAKE retains it; confirmed unload and successful shutdown clear it. A failed stop does not clear the record before worker teardown is confirmed.
+- `vramd/inference/llama_cpp.py`: image payload loading rechecks size, MIME type and SHA-256 against normalized scheduler metadata before passing the image onward.
+- Focused tests cover copied-budget behavior, profile identity invalidation, retained-WAKE headroom, worker/profile lifecycle and request rejection/accounting. The 69-test checkpoint above passed.
+
+### Identity-fingerprint qualification
+
+`LifecycleController._file_fingerprint()` currently identifies files by resolved path, size and `mtime_ns`. This is an efficient stat-based change detector, not a cryptographic content identity: a same-size replacement with preserved modification time could evade it. This is a qualification to the strength of the profile identity guarantee, not an observed admission bypass in the reviewed workflow. Do not add full multi-gigabyte model hashing to every request. If stronger identity is required, use a cached verified digest or an immutable/versioned artifact identity and define its invalidation lifecycle.
+
+### Disposition and remaining work
+
+- No functional admission-ordering, worker-reuse, request-accounting or SLEEP/WAKE lifecycle defect was identified in this source review.
+- The multimodal profile registry remains empty by design. All image-bearing inference remains fail-closed until a supported workload envelope and headroom are calibrated and explicitly approved.
+- Keep the configured 512 MiB runtime reserve and all admission policy unchanged.
+- Hardware validation and CUDA/NVML reconciliation remain complete for the tested GTX 1050 / WSL / driver setup; do not repeat those measurements absent new contradictory evidence.
+- The exact-text `.` symptom remains not reproduced in the two later exact-output runs and has no captured anomalous raw SSE payload. Keep it separate from VRAM admission; disposition it explicitly rather than claiming a root cause.
+- Next substantive work: decide whether the stat-based profile fingerprint is acceptable for the initial fail-closed calibration workflow; then define a calibration matrix for the supported image envelope. No profile should be enabled from the single 1280x960 JPEG observation.
