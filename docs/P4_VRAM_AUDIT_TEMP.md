@@ -2199,3 +2199,23 @@ User supplied the remaining read-only build-cuda/CMakeCache.txt options.
 Do not reconfigure or reuse build-cuda. The next validation, if approved by the user, will use a new build-cuda-pool-vmm directory. It will mirror the existing Release/CUDA 12.6/GCC 13/SM 6.1 and relevant GGML/llama.cpp switches, changing only GGML_CUDA_NO_POOL_VMM=OFF so the temporary VMM pool implementation is compiled. Keep GGML_CUDA=ON and GGML_CUDA_NO_VMM=OFF; do not enable debug-pool mode or alter admission/reserve policy.
 
 This is a compile-time check only. It does not establish that the GTX 1050 runtime supports/selects the temporary VMM allocator, and it does not exercise allocator lifecycle diagnostics. No configure/build command has been run for the isolated directory at this checkpoint. No tests, model loads, inference, or GPU runtime diagnostics were performed.
+
+
+### Isolated temporary-pool VMM configuration verified (2026-12-12)
+
+User supplied the read-only grep output from build-cuda-pool-vmm/CMakeCache.txt after configuring the separate build directory.
+
+**Verified cache values**
+- CMAKE_BUILD_TYPE=Release
+- CMAKE_CXX_COMPILER=/usr/bin/g++-13
+- CMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc
+- CMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-13
+- CMAKE_CUDA_ARCHITECTURES=61
+- GGML_CUDA=ON
+- GGML_CUDA_NO_POOL_VMM=OFF (temporary VMM pool implementation is no longer compiled out by this option)
+- GGML_CUDA_NO_VMM=OFF (model-weight VMM remains enabled)
+- GGML_CUDA_FA=ON, GGML_CUDA_GRAPHS=ON, GGML_CUDA_NCCL=ON
+- GGML_NATIVE=ON, GGML_OPENMP=ON, LLAMA_BUILD_TESTS=ON
+
+**Assessment and next action**
+The isolated build cache has the intended key settings and is separate from the previously validated build-cuda directory. Proceed with compile-only validation of the ggml-cuda target in build-cuda-pool-vmm. Do not run tests, model loads, inference, or GPU runtime diagnostics at this stage. A successful compile will establish compilation of the temporary-pool code path, not runtime allocator selection or successful VMM operation on the GTX 1050.
