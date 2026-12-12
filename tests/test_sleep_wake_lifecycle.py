@@ -1509,6 +1509,11 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
             "gpu_layers": 4,
         }
     }
+    controller.resolve_multimodal_admission_profile = Mock(return_value={
+        "profile_id": "vision-v1",
+        "additional_vram_headroom_mb": 128,
+        "gpu_layers": 4,
+    })
     controller.select_model_configuration = Mock(return_value=SimpleNamespace(
         feasible=True,
         gpu_layers=4,
