@@ -114,6 +114,9 @@ class GPUMonitor:
         uuid = self._decode_nvml_text(
             pynvml.nvmlDeviceGetUUID(self.handle)
         )
+        driver_version = self._decode_nvml_text(
+            pynvml.nvmlSystemGetDriverVersion()
+        )
         pci = pynvml.nvmlDeviceGetPciInfo(self.handle)
         pci_bus_id = self._decode_nvml_text(
             getattr(pci, "busId", None)
@@ -133,6 +136,7 @@ class GPUMonitor:
 
         return {
             "uuid": uuid,
+            "driver_version": driver_version,
             "pci_bus_id": pci_bus_id,
             "device_name": name,
             "total_vram_bytes": total_vram_bytes,
