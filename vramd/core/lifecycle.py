@@ -1234,6 +1234,19 @@ class LifecycleController:
             registered_model = self.registry.get(name)
             if not isinstance(force, bool):
                 raise TypeError("force must be a boolean.")
+            if multimodal_admission_profile_id is not None:
+                current_profile = self.resolve_multimodal_admission_profile(name)
+                if (
+                    current_profile is None
+                    or current_profile["profile_id"] != multimodal_admission_profile_id
+                    or current_profile["additional_vram_headroom_mb"]
+                    != additional_vram_headroom_mb
+                    or current_profile["gpu_layers"] != multimodal_admission_gpu_layers
+                ):
+                    raise RuntimeError(
+                        "The multimodal admission profile changed or no longer "
+                        "matches the registered model and runtime."
+                    )
 
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
