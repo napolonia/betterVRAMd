@@ -153,11 +153,11 @@ Repository links:
 - [x] Confirm quantized MMVQ/MMQ code contains explicit temporary-pool allocations.
 
 ### Next source-only tasks
-- [ ] Inspect `ggml_cuda_pool_leg::log_stats()` and its call sites to determine exact emission timing and whether pool destruction is required.
-- [ ] Inspect `GGML_CUDA_POOL_DEBUG` handling and determine whether it was set in the prior worker launch environment (do not guess; consult existing launch/config/log evidence if available).
+- [x] Inspect `ggml_cuda_pool_leg::log_stats()` and its call sites. Stats are emitted on fresh allocation, reuse, and free events; pool destruction is not required.
+- [x] Inspect `GGML_CUDA_POOL_DEBUG` handling. A nonzero value selects the direct-allocation debug pool, which emits no pool stats. Whether it was set in the prior worker remains unknown.
 - [ ] Inspect exact loaded binary/build metadata and compile definitions; avoid rebuilding merely to inspect.
-- [ ] Trace actual MMVQ/MMQ/MMQ-few/cuBLAS dispatch conditions for the tested Qwen3.5 4B Q4_K_M workload and its batch dimensions. Identify the runtime evidence needed to prove the selected path.
-- [ ] Decide whether one minimal diagnostic can report: selected pool type, pool stats emission point, matmul dispatch, direct allocation totals, and synchronized CUDA free/used readings.
+- [x] Trace source dispatch conditions for SM 6.1. MMQ-few is unavailable; quantized small-batch decode can select MMVQ and its pooled Q8_1 scratch. Exact per-tensor dispatch for the prior run remains unproven without runtime dimensions/type evidence.
+- [ ] Design a minimal approved diagnostic: report selected pool type (debug/legacy), first-use matmul path/type/batch dimensions (MMVQ/MMQ/cuBLAS), and synchronized CUDA free/used readings. Legacy pool event stats should then appear naturally if that pool is selected and exercised.
 - [ ] Reconcile CUDA `cudaMemGetInfo` phase samples with timestamp-correlated NVML samples and betterVRAMd admission estimates.
 - [ ] Separately investigate why the exact-text smoke requests returned `.` rather than `OK`; do not mix this with memory accounting.
 - [ ] Only after source audit is complete, present the proposed minimal runtime diagnostic to the user for approval.
