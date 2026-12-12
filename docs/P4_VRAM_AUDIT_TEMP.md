@@ -2433,3 +2433,16 @@ This confirms the isolated CUDA library includes the pool-selection, matmul-rout
 - Captured server output still contains no `path-stats` records. The visible log has only a small subset of expected backend/startup diagnostics, despite successful CUDA memory sampling and inference.
 - The source confirms pool selection is logged via `GGML_LOG_INFO` when `GGML_CUDA_PATH_STATS` is enabled and a CUDA pool is constructed. Missing output is therefore unresolved; do not conclude that the temporary VMM pool was or was not selected.
 - Next diagnostic candidate: repeat only the same bounded text-only test with llama-server verbosity explicitly raised using `-lv 5`, keeping `GGML_CUDA_PATH_STATS=1`, `GGML_CUDA_POOL_DEBUG` unset, one GPU layer, context 512, small batch sizes, and one short request. Capture the full startup, inference, and shutdown output. This is a diagnostic rerun, not a change to reserve/admission policy. No rerun has started yet.
+
+
+### Bounded text-only runtime validation: temporary VMM selected and exercised (2026-12-12)
+
+- Second run used the same isolated `build-cuda-pool-vmm/bin/llama-server`, Qwen2.5 0.5B Q4_K_M, `-ngl 1`, context 512, batch 128, ubatch 64, one request limited to 8 generated tokens, and `GGML_CUDA_PATH_STATS=1`; `GGML_CUDA_POOL_DEBUG` was unset. Server verbosity was raised to `-lv 5`.
+- Path-stat records now appeared. Pool record: `device=0 physical_device=0 stream=0 selected=temporary-vmm cc=610 build_vmm=1 no_pool_vmm=0 no_model_vmm=0 force_cublas=0 force_mmq=0 pool_debug=0 pool_stats=0`.
+- A real temporary VMM pool growth record appeared: `growth_bytes=2097152`, `pool_size_bytes=2097152`, `pool_used_bytes=0` at the instant of growth, `granularity_bytes=2097152`, `max_virtual_bytes=34359738368`.
+- Matmul route diagnostics observed: `mmvq` with `src0=q8_0[896,151936,1,1]`, `src1=f32[896,1,1,1]`, and `mmq` with `src0=q5_0[896,896,1,1]`, `src1=f32[896,35,1,1]`. Thus the CUDA inference exercised both logged routes on SM 6.1.
+- Model log reports offloaded 1/25 layers; CUDA0 VMM model buffer 137.95 MiB, CUDA0 compute buffer 6.11 MiB, CUDA-host output buffer 2.32 MiB. Synchronized device-wide sample after model/context creation: 881.92 MiB used, 3213.95 MiB free, 4095.88 MiB total.
+- User's prior request succeeded (35 prompt tokens, 8 generated tokens). The supplied filtered log showed no CUDA errors.
+- **Confirmed:** runtime selected `temporary-vmm`, created/growed its mapped pool by 2 MiB, and exercised `mmvq` and `mmq` routes during successful text inference.
+- **Not yet confirmed:** pool allocation high-water usage and successful pool destruction. The supplied path-stat list contains no `destroy_begin` or `destroy_complete` record. `pool_used_bytes=0` in the growth record is only the value at growth time, not evidence that the pool remained unused. `pool_stats=0`, so no separate per-pool stats were enabled. The pasted shutdown tail ends at task completion and does not itself demonstrate process exit or pool destructor completion.
+- Next, verify whether the server process has exited and inspect the complete log specifically for `vmm-pool event=destroy_begin` and `event=destroy_complete`. Do not repeat the GPU run yet.
