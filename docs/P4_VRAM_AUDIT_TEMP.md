@@ -1,6 +1,70 @@
 # P4 VRAM audit — working investigation notes
 
-> Temporary handoff / investigation ledger. This file exists to prevent repeated source audits across P4 sessions. It is not a permanent architecture or status document. Promote durable conclusions into `ROADMAP.md` and `DEVELOPMENT_STATUS.md`, then delete this file when P4 is closed.
+> Temporary handoff / investigation ledger. This file preserves detailed historical evidence and source investigation; it is not the canonical project status. The **Current handover snapshot** below is authoritative and supersedes older chronological notes where their status differs. Durable status is mirrored in `DEVELOPMENT_STATUS.md` and `ROADMAP.md`. Retire this file only when P4 is closed.
+
+## Current handover snapshot — 2026-12-12
+
+### State at handover
+
+- betterVRAMd branch: `vmm-sleep-wake`
+- Current betterVRAMd HEAD: `aa25c4c720b256ae0fe749ad54e4219dbdc4a40f`
+- Matching llama.cpp source branch last reviewed: `bettervramd-vmm`, HEAD `8b9a6b72fff7423fefe560546509c08be8a82f83`
+- P4 source implementation and the historical hardware investigation are complete. **P4 is not closed** because no calibrated multimodal admission profile is enabled.
+- The multimodal profile registry remains empty. Image-bearing requests fail closed. Text-only admission remains unchanged.
+- The configured **512 MiB CUDA free-VRAM reserve** and all admission policy/configuration remain unchanged.
+
+### Implemented source and identity boundary
+
+- Image workload descriptors include count, encoded bytes, MIME types, per-image dimensions, maximum pixels per image, and aggregate pixels. PNG/JPEG/WebP headers are parsed without pixel decoding; animated PNG/WebP are rejected.
+- Manager admission checks image-bearing requests before model preparation/backend generation and rechecks at worker reuse/lifecycle boundaries. Missing, stale, mismatched, or out-of-envelope profiles fail closed.
+- Profile headroom is applied to a copied resource budget. It does not alter the original budget, RAM, minimum-free floor, or configured reserve.
+- Worker start records the selected profile; SLEEP/WAKE retains it; confirmed unload/shutdown clears it.
+- Profile identity includes model/projector and llama-server/optional fit-helper stat fingerprints; effective runtime/admission settings; exact GPU-layer target; logical device index; physical NVML GPU UUID, PCI bus ID, device name and VRAM capacity; and exact NVIDIA driver version. Physical identity and driver version are mandatory. No fallback to logical device index is permitted.
+- Runtime file identity remains stat-based (resolved path, size, `mtime_ns`). Model/projector SHA-256 values are available from persisted registration inspection metadata. A same-size replacement preserving `mtime_ns` is a documented limitation; do not hash multi-gigabyte artifacts on every request.
+
+### Validation checkpoint
+
+- User-reported full suites after pixel-aware admission and compatibility cleanup: **1,082 Python + 104 JavaScript passed** (1,186 total).
+- User-reported focused physical-GPU/profile tests: **7 passed**.
+- After strict driver-version identity was added, the user reran the focused NVML/profile tests: **8 passed in 0.49s**.
+- The full Python/JavaScript suites have **not** been rerun after the final physical-GPU/driver identity commits. The latest 8-test focused run validates the driver identity slice.
+- No local build, model load, inference, GPU query, or Desktop Commander action was performed for the physical-GPU/driver identity source changes.
+
+### Hardware evidence: do not repeat
+
+- The CUDA/NVML accounting offset for this GTX 1050 / WSL / driver setup was reconciled to ordinary CUDA MTMD projector tensor allocations. The stable used-memory offset was approximately **639.92 MiB**; paired free-memory values differed by **552.05 MiB**. These telemetry sources are not interchangeable.
+- Controlled 20/33-layer text-only inference reached **595.95 MiB CUDA free**, 83.95 MiB above reserve. Two exact-output prompts returned OK.
+- Controlled 20/33-layer image inference with the matching BF16 mmproj reached **427.95 MiB CUDA free**, breaching reserve by **84.05 MiB**. This was independently reproduced. An earlier 22/33 image run reached **411.95 MiB free**, 100.05 MiB below reserve.
+- Managed inference, MTMD reconstruction, SLEEP/WAKE and clean worker shutdown were demonstrated. These lifecycle successes do not establish reserve compliance.
+- The separate historical exact-text period symptom did not reproduce in the later two exact-output text runs. No raw anomalous SSE payload was captured; root cause remains unknown and separate from VRAM accounting.
+- Do not repeat projector-size measurement, CUDA/NVML reconciliation, clean-shutdown checks, or the completed text/image runs absent a specific contradictory observation.
+
+### Next session: calibration-evidence record
+
+The user explicitly deferred this work until tomorrow. Implement the evidence record and verification path only; do not start a GPU validation window.
+
+Required exact build-artifact evidence:
+1. Resolved `llama-server` executable path, SHA-256, file size and `mtime_ns`.
+2. The executable's own version/build output.
+3. llama.cpp commit and local source/build provenance.
+4. CUDA toolkit/build version, runtime and linked CUDA library identity where available.
+5. CUDA architecture targets, compiler/toolchain, and effective CUDA compile definitions, including the relevant VMM/pool switches.
+6. Driver version and physical GPU identity (already available through the mandatory NVML profile identity).
+7. Model/projector verified SHA-256 and file fingerprints from persisted registration inspection records.
+8. Effective runtime/profile inputs and exact GPU-layer target.
+
+The executable SHA-256 is authoritative artifact evidence; branch name or version string alone is insufficient. Verify the digest during calibration preparation/approval, not on every request. The runtime resolver remains stat-based, so the record must bind the verified digest to a controlled, unchanged executable. Do not silently claim the current resolver enforces the SHA-256.
+
+### Guardrails and acceptance
+
+- Preserve the 512 MiB reserve, existing admission policy, local config, model files and llama.cpp build.
+- Do not build, load a model, run inference, query GPU state, or use Desktop Commander unless separately and explicitly authorized.
+- Do not enable a profile until a deliberately bounded image workload envelope has repeatable measurements retaining at least 512 MiB CUDA free at every observed peak.
+- Keep the existing calibration matrix and repeatability criteria below as the planning basis. Do not infer a generic image cost from the historical 168 MiB plateau difference.
+- Tomorrow's work starts with the evidence-record implementation, not by repeating completed hardware investigation.
+
+---
+
 
 **Repositories / refs**
 - betterVRAMd: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`
@@ -3361,7 +3425,7 @@ Also record the NVIDIA driver version and the CUDA/llama.cpp build identity in t
 
 - `tests/test_gpu_monitor.py`: NVML identity fields are normalized and returned; unavailable UUID raises instead of returning a partial identity.
 - `tests/test_multimodal_admission.py`: matching physical identity resolves; a different UUID/PCI/device/capacity does not; a missing provider fails closed.
-- Tests have **not yet been run**. This implementation was made through GitHub source updates only. No local test run, GPU query, model load, inference, build, or Desktop Commander call was performed.
+- User-reported focused physical-GPU/profile validation: **7 passed**. The later driver-version addition has its own 8-test checkpoint below. The source changes themselves were made through GitHub updates; no local GPU query, model load, inference, build, or Desktop Commander call was performed.
 
 ### Remaining identity qualification
 
@@ -3381,7 +3445,7 @@ The NVIDIA driver version is now a **strict profile identity input**, not merely
 - `GPUMonitor.get_device_identity()` now also reads `nvmlSystemGetDriverVersion()` and returns the normalized driver version.
 - Driver version is mandatory alongside GPU UUID, PCI bus ID, device name, and total VRAM. NVML failure or an empty driver string raises, so profile resolution fails closed.
 - Lifecycle profile identity now includes the exact driver version. A different driver version invalidates the profile even when the physical GPU is unchanged.
-- Focused tests cover driver version extraction and rejection of a profile under a different driver; an unavailable driver-version query is also required to raise.
+- Focused tests cover driver version extraction, rejection of a profile under a different driver, and fail-closed behavior when the driver-version query is unavailable.
 - Driver version is obtained from the same initialized NVML context as physical GPU identity. No shell command, GPU load, or inference is needed.
 
 ### llama.cpp/CUDA build identity decision
@@ -3396,7 +3460,7 @@ The exact inference executable build must also be treated as a strict calibratio
 
 ### Current state
 
-- Focused driver/profile tests have been added but **have not yet been run**.
+- User-reported focused NVML/profile validation after this change: **8 passed in 0.49s**.
 - NVIDIA driver version is now a strict profile identity input.
 - llama.cpp/CUDA build provenance and executable SHA-256 are mandatory calibration evidence; current runtime resolver still uses the documented stat-based executable fingerprint, so the profile must not be activated unless the calibration artifact has been independently verified and the binary remains unchanged.
 - No CUDA build identity has been queried and no executable was run.
