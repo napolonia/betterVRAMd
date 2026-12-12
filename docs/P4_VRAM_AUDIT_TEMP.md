@@ -2446,3 +2446,14 @@ This confirms the isolated CUDA library includes the pool-selection, matmul-rout
 - **Confirmed:** runtime selected `temporary-vmm`, created/growed its mapped pool by 2 MiB, and exercised `mmvq` and `mmq` routes during successful text inference.
 - **Not yet confirmed:** pool allocation high-water usage and successful pool destruction. The supplied path-stat list contains no `destroy_begin` or `destroy_complete` record. `pool_used_bytes=0` in the growth record is only the value at growth time, not evidence that the pool remained unused. `pool_stats=0`, so no separate per-pool stats were enabled. The pasted shutdown tail ends at task completion and does not itself demonstrate process exit or pool destructor completion.
 - Next, verify whether the server process has exited and inspect the complete log specifically for `vmm-pool event=destroy_begin` and `event=destroy_complete`. Do not repeat the GPU run yet.
+
+
+### Follow-up: server exit without temporary-pool destructor diagnostics (2026-12-12)
+
+- User confirmed `pgrep -af 'llama-server'` returned no process after the run.
+- Full `vmm-pool event=` grep still contains only the 2 MiB `growth` event; no `destroy_begin` or `destroy_complete` records.
+- Source review at llama.cpp `bettervramd-vmm`: `ggml_cuda_pool_vmm::~ggml_cuda_pool_vmm()` emits both destroy records inside `if (pool_addr != 0)`, around the `cuMemUnmap(pool_addr, pool_size)` and `cuMemAddressFree(pool_addr, max_size)` calls. Since growth occurred, `pool_addr` should have been reserved and mapped; normal destructor execution with `path_stats=true` should therefore log both events.
+- Pool ownership is a `std::unique_ptr<ggml_cuda_pool>` in `ggml_backend_cuda_context::pools[device][stream]` (declared in `ggml/src/ggml-cuda/common.cuh`). The backend context owns the pool. Its destructor body logs `cublas-workspace event=context_destroy` before C++ member destruction subsequently destroys the pool unique_ptr.
+- The observed pool was created with diagnostic context ID 2. The previously noted cuBLAS `context_destroy context=1` is for a different backend context and does not establish teardown of context 2. The supplied output has no corresponding `context_destroy context=2` record.
+- **Conclusion:** the server process exited, but the available log does not show normal C++ destruction of the backend context that owns this pool. This is not proof of a persistent GPU leak: process termination causes the OS/driver to reclaim process resources, and no post-exit device-wide memory sample was supplied. It does mean graceful backend-context/pool destructor cleanup is not yet demonstrated. Do not claim `destroy_complete` or clean pool teardown.
+- Next useful investigation is the server shutdown/worker lifecycle and backend-context ownership for diagnostic context 2, using source/log review before another GPU run. No further GPU inference is requested at this point.
