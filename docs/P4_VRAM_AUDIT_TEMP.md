@@ -2177,3 +2177,25 @@ User supplied read-only local output from `~/llama.cpp`.
 
 **Decision**
 The source and cache agree with the documented checkpoint. The existing `build-cuda` directory must remain unchanged because it is the already validated model-weight-VMM / no-temporary-pool build. If compile validation of the temporary VMM pool is pursued, it should use a separate build directory with `GGML_CUDA_NO_POOL_VMM=OFF`, retaining `GGML_CUDA=ON`, `GGML_CUDA_NO_VMM=OFF`, architecture 61, and the same CUDA compiler. Before configuring that directory, inspect the existing cache's remaining CUDA/llama build options so the separate build does not accidentally omit relevant configuration. No new build directory has been configured yet.
+
+
+### Full existing build-option preflight and isolated pool-build plan (2026-12-12)
+
+User supplied the remaining read-only build-cuda/CMakeCache.txt options.
+
+**Compiler/build configuration confirmed**
+- CMAKE_BUILD_TYPE=Release
+- CMAKE_CXX_COMPILER=/usr/bin/g++-13
+- CMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-13
+- CMAKE_CUDA_FLAGS is empty.
+- CUDA compiler remains /usr/local/cuda-12.6/bin/nvcc; architecture is 61.
+- GGML_NATIVE=ON, GGML_OPENMP=ON, GGML_VULKAN=OFF.
+- CUDA options: GGML_CUDA_FA=ON, GGML_CUDA_GRAPHS=ON, GGML_CUDA_NCCL=ON, GGML_CUDA_FORCE_CUBLAS=OFF, GGML_CUDA_FORCE_MMQ=OFF, GGML_CUDA_NO_PEER_COPY=OFF, GGML_CUDA_COMPRESSION_MODE=size.
+- GGML_CUDA_NO_POOL_VMM=ON and GGML_CUDA_NO_VMM=OFF remain the important distinction for the existing build.
+- llama.cpp build options include LLAMA_BUILD_APP=ON, LLAMA_BUILD_COMMON=ON, LLAMA_BUILD_EXAMPLES=ON, LLAMA_BUILD_IS_DEV=ON, LLAMA_BUILD_SERVER=ON, LLAMA_BUILD_TESTS=ON, LLAMA_BUILD_TOOLS=ON; UI is disabled. LLAMA_OPENSSL=ON, sanitizers are disabled, and LLAMA_USE_SYSTEM_GGML=OFF.
+- CUDA host compiler and C++ compiler both use GCC 13.4.0 as reported by the prior successful configure output. CMAKE_CUDA_FLAGS is empty.
+
+**Isolated compile-only validation plan**
+Do not reconfigure or reuse build-cuda. The next validation, if approved by the user, will use a new build-cuda-pool-vmm directory. It will mirror the existing Release/CUDA 12.6/GCC 13/SM 6.1 and relevant GGML/llama.cpp switches, changing only GGML_CUDA_NO_POOL_VMM=OFF so the temporary VMM pool implementation is compiled. Keep GGML_CUDA=ON and GGML_CUDA_NO_VMM=OFF; do not enable debug-pool mode or alter admission/reserve policy.
+
+This is a compile-time check only. It does not establish that the GTX 1050 runtime supports/selects the temporary VMM allocator, and it does not exercise allocator lifecycle diagnostics. No configure/build command has been run for the isolated directory at this checkpoint. No tests, model loads, inference, or GPU runtime diagnostics were performed.
