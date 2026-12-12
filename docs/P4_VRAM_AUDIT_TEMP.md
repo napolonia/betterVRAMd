@@ -1669,3 +1669,20 @@ Reviewed the CUDA backend allocation and graph paths in `ggml/src/ggml-cuda/ggml
 - Other direct CUDA allocations remain outside temporary-pool stats, including ordinary backend buffers allocated through `ggml_cuda_device_malloc()`. This source review does not provide a complete inventory of all CUDA runtime/driver internal allocations.
 
 No code change proposed. No build, test, model load, inference, or GPU diagnostic performed.
+
+
+### CUDA temporary allocator: missing pool-stat explanation (2026-12-12)
+
+Inspected the complete `new_pool_for_device()` selection logic and both CUDA temporary pool implementations in llama.cpp `ggml/src/ggml-cuda/ggml-cuda.cu`.
+
+- With a VMM-enabled build, unless `GGML_CUDA_NO_POOL_VMM` is defined, and when the logical CUDA device reports VMM support, the default temporary allocator is `temporary-vmm`. The debug allocator overrides this; otherwise the legacy allocator is selected.
+- `GGML_CUDA_PATH_STATS=1` emits a pool-selection record with `selected=temporary-vmm|legacy|debug` and compile/runtime flags. This is the definitive source-level diagnostic for which temporary pool was selected for each device/stream.
+- The detailed `GGML_CUDA_POOL_STATS` counters (`allocs`, `fresh`, `reuse`, `pool_bytes`, `checked_out_bytes`, `cached_bytes`, flush counts, etc.) are implemented only in `ggml_cuda_pool_leg`. The `ggml_cuda_pool_vmm` implementation has no corresponding stats or allocation event logging.
+- Therefore, if the prior run selected `temporary-vmm`, absence of `pool-stats` records is expected and does **not** show that no temporary allocations occurred. It is not evidence of a failed environment flag. The historical allocator choice still needs confirmation from the captured `path-stats pool` records or build flags.
+- The VMM temporary pool reserves a large virtual address range (up to 32 GiB, shrinking only if VA reservation fails); this is address-space reservation, not 32 GiB of physical VRAM. Physical device memory is committed incrementally in allocation-granularity chunks through `cuMemCreate()` + `cuMemMap()`. `pool_size` tracks mapped physical bytes, while `pool_used` tracks the active stack-like suballocations.
+- A VMM-pool free only reduces `pool_used`; it does not unmap/release the physical chunks. The pool retains its mapped physical backing until pool destruction. Thus a low current `pool_used` value would not imply low VRAM occupancy, and there is no existing runtime log exposing `pool_size` or `pool_used` for this pool.
+- The legacy pool has a related retention behaviour: freed allocations are cached and remain in `pool_size` until cache flush or pool destruction. Its counters distinguish checked-out from cached bytes, but those counters are absent from the VMM pool.
+- This is a material observability gap for the likely VMM-pool path. The current path-selection log can identify the allocator, but cannot quantify mapped physical pool backing or current suballocation use. A narrowly scoped follow-up instrumentation change could log VMM pool growth, active bytes, and retained mapped bytes at allocation/free boundaries; do not infer those values from legacy counters.
+- Separate model-weight VMM allocations remain a different mechanism from this temporary CUDA pool. Do not combine their sizes or label the temporary pool as model weights.
+
+**P4 implication:** on the next approved hardware run, first establish the actual selected pool using `GGML_CUDA_PATH_STATS`. If it is `temporary-vmm`, the existing legacy pool counters cannot answer the missing-allocation question. The next diagnostic should expose `pool_size` and `pool_used` for that implementation, ideally alongside timestamped CUDA/NVML samples. No production code change made in this source-only step.
