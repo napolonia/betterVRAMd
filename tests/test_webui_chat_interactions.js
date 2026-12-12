@@ -397,9 +397,13 @@ test("Model registration uses shared asynchronous progress before reporting succ
   assert.match(operation, /progress\.status === "failed"/);
   assert.match(operation, /modelRegistrationInProgress = true/);
   assert.match(operation, /showModelRegistrationProgress\(/);
+  assert.match(operation, /progress\.progress/);
   assert.doesNotMatch(operation, /showModelOperationFeedback\([\s\S]*?progress\.message/);
   assert.match(operation, /manualSubmit\.disabled = true/);
   assert.match(html, /id="model-registration-progress"/);
+  assert.match(html, /id="model-registration-progress-bar"/);
+  assert.match(css, /\.model-registration-progress \{/);
+  assert.match(css, /\.model-registration-progress progress \{/);
 
   const discoveredStart = app.indexOf('byId("discovered-models").addEventListener("click"');
   const manualStart = app.indexOf('byId("register-form").addEventListener("submit"', discoveredStart);
