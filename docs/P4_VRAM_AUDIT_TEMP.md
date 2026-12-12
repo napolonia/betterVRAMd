@@ -441,3 +441,18 @@ The user updated the existing WSL checkout manually. This supersedes the earlier
 - The latest check adds compiler paths, Ninja generator, exact existing server ELF Build ID, and resolved dynamic dependency paths.
 - The source checkout is now current at `940bebbef`, but the existing executable and libraries have not been rebuilt from it. The next step, after confirming the existing build configuration is sufficient, is an incremental build of the existing `build-cuda` directory. Do not configure a new build directory or change compile options without need.
 - Hardware validation remains subject to the user's explicit approval and an idle GPU window. Preserve the 512 MiB reserve and all admission settings.
+
+
+### Incremental server rebuild after source update (2026-12-12)
+
+User ran `cmake --build build-cuda --target llama-server -j2` in `~/llama.cpp`.
+
+Observed result:
+- Build triggered CMake regeneration (`[0/1] Re-running CMake`) and completed successfully through `[24/25] Linking CXX executable bin/llama-server`; command returned to the shell without an error.
+- Regenerated configuration reports llama.cpp `1.1.0-dev`, ggml `1.1.1`, source commit `940bebbef`, Release, CUDA enabled, CUDA architecture `61` / `61-real`, CUDA host compiler GNU 13.4.0, CUDA toolkit found, and build directory `/home/hramos/llama.cpp/build-cuda`.
+- NCCL was not found. The build emitted the standard warning that multi-CUDA-GPU performance may be suboptimal; this is not relevant to the single-GTX-1050 validation.
+- ccache was not found; this is a build-speed advisory only.
+- UI assets were unchanged and their embedding was skipped.
+- No model was loaded, no server was launched, no inference was run, and no GPU diagnostics were performed.
+
+**Status:** source revision `940bebbef` has now been incrementally built into the existing `build-cuda` tree for the `llama-server` target. The output executable/library identities have not yet been rechecked after linking. Next perform read-only post-build verification (binary Build ID/hash and required instrumentation strings/symbols, plus linked project library paths) before any server launch or GPU validation.
