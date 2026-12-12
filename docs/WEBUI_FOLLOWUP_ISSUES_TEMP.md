@@ -57,3 +57,12 @@ Validation notes (2026-12-12):
 - [ ] Acceptance: locally verify by typing in the composer, Alt+Tabbing to another app, returning, and typing immediately.
 
 Implementation commit: `261fa37`; regression test: `5fdd397`. Local browser validation remains pending.
+
+
+## 5. Green selection highlight in Chat
+
+- [x] Mouse-selected transcript text uses the shared green accent.
+- [x] The transcript border and each message touched by the selection receive a green highlight while text is selected.
+- [x] Selection styling clears automatically when the selection is collapsed or moved outside the transcript.
+- [x] Add focused regression coverage for selection behavior and styling.
+- [ ] Acceptance: locally drag-select text across user and assistant messages and confirm the green text and border highlights feel clear without obscuring readability.
