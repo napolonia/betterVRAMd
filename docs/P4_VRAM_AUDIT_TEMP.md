@@ -1847,3 +1847,62 @@ Inspected CUDA backend environment parsing, existing path/pool diagnostic gates,
 - If cuBLAS path is not exercised, no workspace record should be expected. A route diagnostic alone does not prove a cuBLAS handle was initialized; the workspace event is the direct evidence.
 - The CUDA build's architecture flags and VMM compile definitions remain part of the validation record; changing runtime logging must not change allocator selection or memory policy.
 - No production code change, build, or runtime test performed.
+
+
+### Minimal allocator-diagnostic implementation checklist (2026-12-12)
+
+This is the proposed first implementation scope for the llama.cpp `bettervramd-vmm` fork. It is architecture-neutral and capability-gated; Pascal is the current validation target, not a design constraint.
+
+**Required records and counters**
+
+1. **VMM pool identity**
+   - Pass `stream_no` from `ggml_backend_cuda_context::new_pool_for_device()` into the VMM pool constructor.
+   - Retain logical device, physical device, stream index, and a monotonically assigned backend-context ID.
+   - Keep existing pool-selection record unchanged in meaning. It proves which allocator was selected, not that it allocated physical backing.
+2. **VMM backing growth**
+   - At the successful end of the VMM growth block, immediately after `pool_size += reserve_size`, emit one event with context ID, logical/physical device, stream, `growth_bytes`, new `pool_size`, `pool_used`, granularity and maximum VA reservation.
+   - Emit only after mapping, handle release and access setup have all succeeded and bookkeeping has been updated.
+3. **VMM peak live use**
+   - Add `peak_pool_used`, update it after `pool_used += size`, and only when diagnostics are enabled.
+   - Do not emit per-allocation/free log lines. The high-water mark is sufficient for the first hardware comparison.
+   - Report current `pool_used` and `peak_pool_used` in the pool teardown summary. Current use may be zero while backing remains mapped.
+4. **VMM teardown**
+   - Emit a `destroy_begin` record before unmapping, containing last `pool_size`, current `pool_used`, peak use and identity. Label this as backing about to be released, not as already freed.
+   - Emit `destroy_complete` only after unmap and virtual-address release have both succeeded. If cleanup fails, do not report successful release.
+   - Preserve existing cleanup/error behaviour; diagnostics must not hide or alter CUDA cleanup failures.
+5. **cuBLAS workspace**
+   - In `ggml_backend_cuda_context::cublas_handle()`, emit a workspace allocation record only after both `cudaMalloc()` and `cublasSetWorkspace()` succeed.
+   - Include context ID, logical device, stream index and actual workspace bytes. Do not infer allocation count from maximum streams.
+   - At context destruction, count non-null workspace pointers and sum their configured sizes; emit one summary before freeing them. This is a count/byte total, not a separate allocation to add again to event totals.
+
+**Gate and compatibility**
+- Gate all new records and peak-counter work with the existing `GGML_CUDA_PATH_STATS` startup diagnostic flag.
+- Use the existing structured `GGML_LOG_INFO` style and stable key/value fields. No new CMake option or environment variable is required.
+- The VMM-specific code remains inside its existing `GGML_USE_VMM && !GGML_CUDA_NO_POOL_VMM` compile guard. If the device selects the legacy pool, no VMM growth/peak events are expected.
+- Workspace records are emitted only on CUDA/cuBLAS builds and only when a workspace is actually allocated. Build/library capability can mean no workspace record on some configurations.
+- Record device and stream identities; do not hardcode SM version, workspace size, stream count, VMM support, or CUDA graph support.
+
+**Explicitly defer**
+- No periodic per-phase traversal of pool arrays. It introduces a synchronization/locking and ownership contract not needed for the first diagnostic.
+- No new generic backend memory-statistics API and no direct server-layer access to CUDA-private structures.
+- No per-allocation event stream, allocation IDs, per-kernel correlation or per-route counters.
+- No legacy-pool counter redesign. Existing legacy statistics remain useful when legacy allocator is selected; they do not describe VMM pool backing.
+- No attempt to combine pool bytes or cuBLAS workspaces into fit-helper totals or the fixed runtime reserve. First collect evidence and avoid double-counting.
+- No allocator selection, pool retention, workspace size, model admission, reserve, or sleep/wake policy changes.
+
+**Implementation review checklist**
+- [ ] Context IDs are unique for the process lifetime and assigned without relying on pointer values.
+- [ ] VMM pool identity includes stream index passed at construction.
+- [ ] Growth event occurs only after successful mapping/access setup and `pool_size` update.
+- [ ] Peak counter is monotonic for one pool lifetime and does not add hot-path logging.
+- [ ] Teardown distinguishes begin from successful completion; failure never looks like a release.
+- [ ] Workspace event follows successful `cublasSetWorkspace()`.
+- [ ] Workspace summary counts actual non-null pointers and sums their actual configured sizes.
+- [ ] All new diagnostics are silent when `GGML_CUDA_PATH_STATS` is disabled.
+- [ ] Legacy pool, debug pool, non-VMM builds and non-CUDA builds retain existing behaviour.
+- [ ] No extra CUDA synchronization, memory query, allocator lock or admission-policy change is introduced.
+
+**Validation boundary**
+- First validation can be source/build-only with diagnostics disabled and enabled; do not launch a model until the user explicitly approves a hardware window.
+- Hardware acceptance later must verify both VMM and legacy selection cases where available, multiple stream instances if the workload creates them, workspace event count, retained backing versus peak use, and correlation with CUDA/NVML samples.
+- This checklist is a proposed patch specification, not a claim that the diagnostics have been implemented or tested.
