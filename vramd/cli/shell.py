@@ -177,21 +177,28 @@ def _configure_readline(parser: argparse.ArgumentParser):
 
     def completer(text, state):
         buffer = readline.get_line_buffer()
-        before_cursor = buffer[:readline.get_endidx()]
+        # Readline exposes the current word's beginning and end separately.
+        # Parse only what precedes that word, so a partial path is never
+        # mistaken for a command token.
         try:
-            tokens = shlex.split(before_cursor)
+            before_word = buffer[:readline.get_begidx()]
+        except AttributeError:
+            before_word = buffer[:readline.get_endidx()]
+            if not before_word.endswith((" ", "\\t")):
+                before_word = before_word.rsplit(None, 1)[0] if before_word.split() else ""
+        try:
+            completed_tokens = shlex.split(before_word)
         except ValueError:
-            tokens = before_cursor.split()
-        if before_cursor.endswith((" ", "\t")):
-            completed_tokens = tokens
-        else:
-            completed_tokens = tokens[:-1]
+            completed_tokens = before_word.split()
+        completed_tokens = _normalize_shell_tokens(completed_tokens)
         candidates = _completion_candidates(parser, completed_tokens, text)
         matches = sorted({item for item in candidates if item.startswith(text)})
         return matches[state] if state < len(matches) else None
 
     readline.set_completer(completer)
     try:
+        # Keep slashes within the current word for ~/ and nested paths.
+        readline.set_completer_delims(" \\t\\n")
         readline.parse_and_bind("tab: complete")
     except (AttributeError, OSError):
         pass
