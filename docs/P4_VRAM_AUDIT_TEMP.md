@@ -2747,3 +2747,38 @@ A final source comparison makes the allocation-path distinction concrete:
 This means the two large model components use different physical allocation APIs: main text-model weights are backed by explicit CUDA VMM (`cuMemCreate`/`cuMemMap`), while MTMD projector weights and its reserved compute buffers use ordinary CUDA backend buffers (`cudaMalloc`). In the two matched sessions, NVML and CUDA agree before the projector is loaded, then diverge by approximately 640 MiB after MTMD initialization. The on-disk BF16 mmproj size is 644.27 MiB, and the difference between the two APIs' measured MTMD-init increases is 646 MiB. The combination of timing, magnitude and distinct allocation paths makes the ordinary MTMD CUDA buffer allocation the leading hypothesis for the NVML undercount on this WSL driver.
 
 This is not yet a proven NVML defect: the exact MTMD projector tensor-buffer allocation size and scheduler compute-buffer size were not logged, and no controlled allocation-type experiment has been run. The next diagnostic should measure these two MTMD buffer sizes separately and sample both APIs around each allocation. The no-inference 13:14 run remains a separate unexplained case because its CUDA reading is unchanged by MTMD init and the historical GPU-layer placement is not logged. Do not generalize the 640 MiB discrepancy to every worker state.
+
+
+### Controlled MTMD allocation measurement: Qwen3.5-4B load only (2026-12-12)
+
+User approved one controlled model-load diagnostic. It was run on the GTX 1050 with the existing isolated `build-cuda-pool-vmm/bin/llama-server`; no production code, build, model, or config was changed.
+
+**Run configuration and safety:**
+- Initial GPU state: 33 MiB used / 3975 MiB free, 0% utilization; no existing llama-server; port 8081 unused.
+- Model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` with matching `mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf`.
+- 20/33 GPU layers, context 2048, 4 threads, one parallel slot, mmproj GPU offload enabled.
+- `GGML_CUDA_PATH_STATS=1`, `-lv 5`, direct log redirection (no tee), NVML sampled every 100 ms using `nvidia-smi`.
+- Server reached healthy `/health` state. No user prompt or inference request was sent. The normal startup empty-run warmup occurred, as llama.cpp enables it by default; MTMD also performed its normal 1472x1472 image warmup to reserve its graph.
+
+**Actual allocation sizes from this run:**
+- MTMD loader logged all 298 projector tensors. Summing the `tensor_size` values in the loader log gives 675,551,232 bytes = **644.25586 MiB** of tensor payload.
+- The mmproj file is 675,568,768 bytes = 644.27258 MiB. Tensor payload is within 17,536 bytes of the entire file size.
+- MTMD explicitly logged `CUDA0 compute buffer size = 223.30 MiB` and `CPU compute buffer size = 24.93 MiB`.
+- CUDA path stats recorded a 2 MiB temporary VMM pool reservation; it is not the source of the ~644 MiB difference.
+- Main model logs show `CUDA0_VMM model buffer size = 1724.04 MiB`, CUDA KV buffer 40.00 MiB, recurrent-state buffer 29.31 MiB, and main scheduler CUDA compute buffer 96.67 MiB.
+
+**Paired memory samples:**
+- Before MTMD, CUDA `load-after-main-model-and-context-create` at 21:01:42.366895 UTC: 2629.92 MiB used / 1465.95 MiB free. NVML's first sample after the allocation update, 21:01:42.463 UTC (+96.1 ms), reads 2620 MiB used / 1388 MiB free. The sample immediately before it is stale (1974 MiB), showing the NVML poll can lag a memory change by one 100 ms interval. Use the post-update sample for comparison: CUDA minus NVML = +9.92 MiB.
+- After MTMD, CUDA `load-after-mtmd-initialization` at 21:01:51.269570 UTC: 3499.92 MiB used / 595.95 MiB free. NVML's first sample after the allocation update, 21:01:51.345 UTC (+75.4 ms), reads 2844 MiB used / 1164 MiB free. The sample 25.6 ms before is stale (2620 MiB). Use the post-update sample: CUDA minus NVML = +655.92 MiB.
+- Across MTMD initialization, CUDA used increases by **870.00 MiB**; NVML used increases by **224 MiB**. Difference between the increases = **646.00 MiB**.
+- The observed 646.00 MiB delta difference is within 1.75 MiB of the exact 644.25586 MiB projector tensor payload. CUDA's 870 MiB increase is within 2.45 MiB of projector tensor payload + MTMD CUDA compute buffer (644.25586 + 223.30 = 867.55586 MiB). NVML's 224 MiB increase is within 0.70 MiB of the MTMD compute buffer alone (223.30 MiB).
+
+**Interpretation:** this is the strongest evidence so far for the missing ~640 MiB being the projector tensor payload. The time-aligned memory deltas decompose almost exactly as follows: CUDA sees projector weights (~644.26 MiB) plus MTMD compute buffer (~223.30 MiB); NVML sees approximately the compute buffer (~224 MiB) but not the projector tensor payload. The main model's VMM-backed weights were already visible to NVML before MTMD initialization. This is a highly specific empirical correlation, supported by exact tensor-size accounting and the MTMD source path using ordinary CUDA backend buffers for projector weights. It still does not prove a general NVML bug or explain the 13:14 worker's different allocation behavior; it demonstrates this behavior for the controlled 20-layer Qwen3.5 load on the current WSL/driver setup.
+
+**Shutdown and cleanup:**
+- Sent SIGINT directly to the llama-server PID after confirming health and collecting stable idle samples; no prompt was sent.
+- Server exited cleanly. Log shows cleanup, context destruction, VMM pool destroy_begin and destroy_complete. Temporary pool peak use was 165,120 bytes; 2 MiB reservation was released.
+- NVML returned to 33 MiB used / 3975 MiB free after shutdown. No persistent VRAM allocation was observed.
+- NVML sampler was stopped. Logs retained at `/tmp/p4-mtmd-stage-load.log` and `/tmp/p4-mtmd-stage-nvml.csv`.
+
+No production admission policy or 512 MiB reserve was changed. Do not treat this one controlled run as proof that all WSL/NVML versions omit this allocation class; it is a reproducible local finding and a strong root-cause candidate.
