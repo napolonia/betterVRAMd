@@ -142,3 +142,118 @@ def test_model_register_chooser_can_be_cancelled(monkeypatch):
         _run_register(monkeypatch, args, manager)
 
     assert manager.registered is None
+
+
+
+def test_model_register_directory_discovers_nested_unregistered_models(
+    monkeypatch, tmp_path
+):
+    nested = tmp_path / "publisher" / "model"
+    nested.mkdir(parents=True)
+    model_file = nested / "nested-model.gguf"
+    model_file.write_bytes(b"GGUF")
+    projector = nested / "mmproj-nested-model.gguf"
+    projector.write_bytes(b"GGUF")
+    registered_file = tmp_path / "already" / "registered.gguf"
+    registered_file.parent.mkdir()
+    registered_file.write_bytes(b"GGUF")
+
+    class DirectoryManager(RegistrationManager):
+        def list_models(self):
+            return [{"name": "registered", "path": str(registered_file)}]
+
+    manager = DirectoryManager([])
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(cli_model.sys, "stdin", InteractiveInput())
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "1")
+    args = create_parser().parse_args(["model", "register", str(tmp_path)])
+
+    assert _run_register(monkeypatch, args, manager) == 0
+    assert manager.registered[0] == str(model_file.resolve())
+
+
+class UnregisterManager:
+    config = SimpleNamespace(debug=False)
+
+    def __init__(self):
+        self.removed = None
+
+    def list_models(self):
+        return [
+            {"name": "zeta-model", "path": "/models/zeta.gguf"},
+            {"name": "alpha-model", "path": "/models/alpha.gguf"},
+        ]
+
+    def unregister_model(self, name):
+        self.removed = name
+        return {"unregistered": name}
+
+
+def test_model_unregister_without_name_offers_sorted_choices(
+    monkeypatch, capsys
+):
+    manager = UnregisterManager()
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(cli_model.sys, "stdin", InteractiveInput())
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "1")
+    monkeypatch.setattr(
+        cli_model,
+        "run_with_manager",
+        lambda operation, manager=None, **_kwargs: operation(manager),
+    )
+    args = create_parser().parse_args(["model", "unregister"])
+
+    assert cli_model.handle_unregister(args, manager) == 0
+    assert manager.removed == "alpha-model"
+    assert "alpha-model" in capsys.readouterr().err
+
+
+def test_model_unregister_chooser_can_be_cancelled(monkeypatch):
+    manager = UnregisterManager()
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(cli_model.sys, "stdin", InteractiveInput())
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
+    monkeypatch.setattr(
+        cli_model,
+        "run_with_manager",
+        lambda operation, manager=None, **_kwargs: operation(manager),
+    )
+    args = create_parser().parse_args(["model", "unregister"])
+
+    with pytest.raises(ValueError, match="unregistration cancelled"):
+        cli_model.handle_unregister(args, manager)
+
+    assert manager.removed is None
+
+
+def test_model_unregister_without_name_non_tty_lists_models(monkeypatch, capsys):
+    manager = UnregisterManager()
+
+    class NonInteractiveInput:
+        def isatty(self):
+            return False
+
+    monkeypatch.setattr(cli_model.sys, "stdin", NonInteractiveInput())
+    monkeypatch.setattr(
+        cli_model,
+        "run_with_manager",
+        lambda operation, manager=None, **_kwargs: operation(manager),
+    )
+    args = create_parser().parse_args(["model", "unregister"])
+
+    with pytest.raises(ValueError, match="No MODEL was supplied"):
+        cli_model.handle_unregister(args, manager)
+
+    assert manager.removed is None
+    assert "alpha-model" in capsys.readouterr().err
