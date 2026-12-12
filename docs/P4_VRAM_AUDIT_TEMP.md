@@ -314,3 +314,22 @@ User ran the requested read-only checks in WSL. This is recorded to prevent aski
 The local branch/HEAD, CMake cache switches, library generations/symlink targets, all six library hashes, source instrumentation grep, running-process check, and current-shell environment check have now been collected. Do not ask the user to repeat these same commands unless the build/source state changes or a new runtime process needs its mapped-library identity/environment inspected.
 
 **Remaining distinction:** the source-audited diagnostic implementation at `8b9a6b72` is not present in the user's currently reported local checkout at `eb8aa951`. Before any approved hardware validation, decide whether to update the local fork to the diagnostic source and build it in the approved window. Do not rebuild or run anything as part of this source-only preflight.
+
+### Text-inference snapshot placement audit (2026-12-12)
+
+Inspected `tools/server/server-context.cpp` in `napolonia/llama.cpp`, branch `bettervramd-vmm`, current source revision used for this audit:
+- `server_context_impl::decode()` computes `has_output` for the current batch, calls `llama_process(...DECODE...)`, and, on successful decode when `has_output` is true, calls `llama_synchronize(ctx_tgt)` before returning. This is the clearest already-synchronized observation point for ordinary text-generation decode work.
+- The following `post_decode()` samples tokens and performs completion/stop processing. The sampling path also synchronizes the context. There is no phase snapshot in either path today.
+- A diagnostic snapshot immediately after the existing successful-output synchronization in `decode()` could record one sample per output-bearing decode batch without introducing a new synchronization. It would be a batch-level sample, not a per-request final sample; concurrent slots may contribute to the same batch, and it may record intermediate generation rather than only completed responses. It should therefore be explicitly labelled (for example, `inference-after-output-decode-batch`) and gated/rate-limited if log volume is a concern.
+- Calling the existing `server_log_device_memory_snapshot(phase, ctx_tgt)` at that point would perform a second `llama_synchronize()`. A no-extra-sync variant or an explicit already-synchronized parameter would avoid redundant synchronization. Do not add a snapshot call blindly without accounting for this.
+- `send_final_response()` is not a clean universal insertion point: its four current call sites include ordinary completion stop paths, audio end-of-stream, and an empty-prompt response. It can also be reached from different lifecycle paths. Any completion-only final sample would need a type/validity guard and a guarantee that the context is synchronized, rather than assuming every call represents completed text inference.
+- The initial-load sample is emitted only after `common_init_from_params(params_base)` has created the model and context. There is no existing pre-model-load sample. A proposed pre-load sample must be reviewed carefully because querying CUDA backend memory may itself initialize or touch the CUDA runtime/context; it should not be described as a passive pre-existing-context baseline unless that behaviour is verified. External NVML inventory before worker/CUDA initialization remains the clean physical-device baseline.
+- Existing synchronized MTMD encode sampling remains valid: the projector encode path completes its scheduler graph and synchronizes backend work before the phase sample, which additionally synchronizes the main llama context.
+- No source change, build, model load, inference, or GPU diagnostic was performed. This is a placement/design audit only.
+
+**Recommended diagnostic design for review (not implemented):**
+1. Keep the existing synchronized MTMD sample.
+2. Add an opt-in, clearly labelled output-decode-batch sample after the synchronization already performed in `decode()`; do not add another sync.
+3. If a distinct final-request sample is needed, instrument the completion lifecycle with an explicit completion-type and synchronized-state contract rather than placing an unconditional snapshot in `send_final_response()`.
+4. Add both wall-clock and monotonic timestamps, and expose CUDA PCI identity in the diagnostic record so external NVML samples can be correlated. Keep the existing 512 MiB reserve and all admission decisions unchanged.
+5. Treat the first-load baseline as an external NVML-before-start measurement unless a non-perturbing CUDA-context baseline can be demonstrated.
