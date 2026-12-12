@@ -1573,26 +1573,16 @@ class VRAMdManager:
                 if mmproj_path is None
                 else self.lifecycle.register_model(path, mmproj_path=mmproj_path)
             )
-            resolved_path = str(model.path.expanduser().resolve())
-            prepared = next(
-                (
-                    item for item in self._startup_discovered_models
-                    if item.get("path") == resolved_path
-                    and item.get("mmproj_path") == (
-                        str(model.mmproj_path) if model.mmproj_path is not None else None
-                    )
+            inspected = self.lifecycle.inspect_model(model.name)
+            self._startup_model_compatibility[model.name] = {
+                "mmproj_compatibility": inspected.get(
+                    "mmproj_compatibility",
+                    "none" if model.mmproj_path is None else "unverified",
                 ),
-                None,
-            )
-            if prepared is not None:
-                self._startup_model_compatibility[model.name] = {
-                    "mmproj_compatibility": prepared.get(
-                        "mmproj_compatibility", "not_checked"
-                    ),
-                    "mmproj_compatibility_reasons": list(
-                        prepared.get("mmproj_compatibility_reasons", [])
-                    ),
-                }
+                "mmproj_compatibility_reasons": list(
+                    inspected.get("mmproj_compatibility_reasons", [])
+                ),
+            }
             return model
 
     def set_model_projector(self, name: str, path: str | None):
@@ -1603,16 +1593,30 @@ class VRAMdManager:
                     "Changing a projector association requires a running manager."
                 )
             updated = self.lifecycle.set_model_projector(name, path)
-            self._startup_model_compatibility.pop(name, None)
+            inspected = self.lifecycle.inspect_model(name)
+            self._startup_model_compatibility[name] = {
+                "mmproj_compatibility": inspected.get(
+                    "mmproj_compatibility",
+                    "none" if updated.mmproj_path is None else "unverified",
+                ),
+                "mmproj_compatibility_reasons": list(
+                    inspected.get("mmproj_compatibility_reasons", [])
+                ),
+            }
             for candidate in self._startup_discovered_models:
                 if candidate.get("path") == str(updated.path.expanduser().resolve()):
+                    candidate["registered"] = True
                     candidate["mmproj_path"] = (
                         str(updated.mmproj_path) if updated.mmproj_path is not None else None
                     )
-                    candidate["mmproj_compatibility"] = (
-                        "not_checked" if updated.mmproj_path is not None else "none"
+                    candidate["mmproj_compatibility"] = self._startup_model_compatibility[
+                        name
+                    ]["mmproj_compatibility"]
+                    candidate["mmproj_compatibility_reasons"] = list(
+                        self._startup_model_compatibility[name][
+                            "mmproj_compatibility_reasons"
+                        ]
                     )
-                    candidate["mmproj_compatibility_reasons"] = []
             return updated
 
     def get_default_model(self) -> str | None:
