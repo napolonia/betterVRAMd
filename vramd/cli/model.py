@@ -174,10 +174,32 @@ def register_commands(subparsers) -> None:
 
 
 def handle_register(args, manager=None) -> int:
+    last_stage = None
+
+    def report_progress(event):
+        nonlocal last_stage
+        stage = event.get("stage")
+        message = event.get("message") or str(stage or "Working")
+        if stage != last_stage:
+            if last_stage is not None:
+                print(file=sys.stderr)
+            print("Registration: " + message, end="", file=sys.stderr, flush=True)
+            last_stage = stage
+        elif event.get("progress") is not None:
+            print("\\rRegistration: " + message, end="", file=sys.stderr, flush=True)
+        if stage == "completed":
+            print(file=sys.stderr)
+
+    def operation(app):
+        model = app.register_model(
+            args.path,
+            mmproj_path=args.mmproj_path,
+            progress_callback=report_progress,
+        )
+        return _print_result(model, args)
+
     return run_with_manager(
-        lambda app: _print_result(
-            app.register_model(args.path, mmproj_path=args.mmproj_path), args
-        ),
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
