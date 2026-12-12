@@ -5,6 +5,7 @@ import pytest
 from vramd.inference.media import (
     ImageInputError,
     image_to_data_url,
+    describe_image_workload,
     load_image,
     normalize_message_content,
     validate_image_inputs,
@@ -140,3 +141,51 @@ def test_normalize_message_content_requires_image_fingerprint():
 def test_normalize_message_content_rejects_text_only_typed_parts():
     with pytest.raises(ValueError, match="must include a supported local image"):
         normalize_message_content([{"type": "text", "text": "plain text"}])
+
+
+
+def test_describe_image_workload_summarizes_normalized_parts_without_payload():
+    messages = [
+        {"role": "user", "content": [
+            {"type": "text", "text": "describe these"},
+            {
+                "type": "image_file",
+                "path": "/tmp/a.jpg",
+                "mime_type": "image/jpeg",
+                "size_bytes": 123,
+                "sha256": "a" * 64,
+            },
+            {
+                "type": "image_file",
+                "path": "/tmp/b.png",
+                "mime_type": "image/png",
+                "size_bytes": 456,
+                "sha256": "b" * 64,
+            },
+        ]},
+    ]
+
+    descriptor = describe_image_workload(messages)
+
+    assert descriptor.image_count == 2
+    assert descriptor.total_bytes == 579
+    assert descriptor.mime_types == frozenset({"image/jpeg", "image/png"})
+
+
+def test_describe_image_workload_returns_none_for_text_only_messages():
+    assert describe_image_workload([
+        {"role": "user", "content": "plain text"},
+        {"role": "assistant", "content": [{"type": "text", "text": "reply"}]},
+    ]) is None
+
+
+def test_describe_image_workload_rejects_invalid_image_metadata():
+    with pytest.raises(ImageInputError, match="metadata is invalid"):
+        describe_image_workload([{
+            "role": "user",
+            "content": [{
+                "type": "image_file",
+                "mime_type": "image/jpeg",
+                "size_bytes": 0,
+            }],
+        }])
