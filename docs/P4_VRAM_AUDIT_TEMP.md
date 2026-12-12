@@ -2661,3 +2661,26 @@ All three CSVs use the same nvidia-smi-style columns: timestamp, PCI bus ID, int
 **`p4-nvml.csv` contains at least two Qwen3.5 worker launches:** 13:14:21 and 13:21:23. The 13:14:21 worker's CUDA samples are 829.92 MiB used both after main model/context creation and after MTMD initialization; the CSV shows NVML around 50–190 MiB during that launch. This run therefore does not show the same MTMD CUDA allocation pattern and should not be pooled with the later successful GPU-resident MTMD runs without recovering its launch configuration and worker outcome. The 13:21:23 worker reports CUDA 2629.92 MiB used after main model/context creation and 3499.92 MiB after MTMD initialization, but it enters sleep almost immediately after MTMD initialization. NVML has a 2620 MiB sample at 13:21:57.780 before the MTMD completion sample, then samples 1804 MiB at 13:22:06.796 and 33 MiB at 13:22:09.800 during/after teardown. The one-second sampling cadence misses the exact pre-release NVML plateau, so this run is insufficient to calculate a reliable paired peak offset.
 
 **Updated confidence:** the 639.92 MiB offset is independently reproduced in two separate, timestamp-correlated Qwen3.5 multimodal worker sessions: the 13:27:13 text-prompt run and the 13:33:16 multimodal run. The earlier 13:21:23 launch is inconclusive due to its short lifetime and sparse sampling around MTMD initialization/teardown; the 13:14:21 launch has a materially different CUDA allocation profile and needs configuration/worker-outcome context before interpretation. Do not treat all three CSVs as one continuous run or assume every launch had the same GPU placement. No files were modified, no GPU workload was run, and no production code or configuration changed during this inventory/correlation.
+
+
+### Follow-up: resolve the early 13:14 and 13:21 worker profiles (2026-12-12)
+
+The earlier description of the 13:14 launch as a materially different CUDA allocation profile is now grounded with its lifecycle outcome. It is not a completed inference run:
+
+- betterVRAMd log: worker PID 6929 launched at 13:14:21 and became ready at 13:15:04. The manager stopped the worker at 13:15:07. There is no inference request, no SLEEP command, and no generated response in this session.
+- llama-server log: `load-after-main-model-and-context-create` and `load-after-mtmd-initialization` both report exactly 829.92 MiB CUDA-used / 3265.95 MiB free. MTMD initialization takes 8862.53 ms, but the CUDA-visible value does not change.
+- NVML capture during the worker's lifetime reports 90 MiB used from 13:14:18.932 through 13:14:54.003, then 190 MiB from 13:14:56.006 through 13:15:07.026. After the worker stops, it returns to 50 MiB at 13:15:08.028.
+- This session therefore represents worker startup/readiness without inference. It is not comparable to the post-MTMD inference plateaus in the two runs that reproduce the 639.92 MiB offset. It also demonstrates that CUDA/NVML differences are not a universal fixed offset across every lifecycle state: during this no-inference startup, CUDA reports substantially more use than NVML.
+
+The 13:21:23 session is also a no-inference lifecycle run, but with a different allocation outcome:
+
+- Worker PID 7092 becomes ready at 13:22:06. The manager immediately requests SLEEP-before-unload; the server's own log shows the sleep transition beginning directly after readiness, without an inference request.
+- CUDA reports 2629.92 MiB used after main model/context creation, then 3499.92 MiB after MTMD initialization. During sleep it reports the expected MTMD release to 2629.92 MiB, main-context release to 2459.92 MiB, and VMM unmap to 733.92 MiB.
+- NVML's one-second samples show 2620 MiB at 13:21:57.780, 1804 MiB at 13:22:06.796 and 33 MiB at 13:22:09.800. The first is before the post-MTMD CUDA sample; the next straddles the release transition; the last is after worker shutdown. Sampling does not isolate a paired NVML post-MTMD plateau, so this run cannot establish the 639.92 MiB offset.
+
+**Revised interpretation of all three captures:**
+- 13:14:21: worker ready, no inference, MTMD init produces no CUDA-visible increase; NVML stays low. Not evidence of an MTMD allocation leak or a counterexample to the active-inference offset.
+- 13:21:23: worker ready then immediate sleep, no inference; MTMD does produce an 870 MiB CUDA-visible increase, but NVML sampling misses the matching plateau.
+- 13:27:13 and 13:33:16: separate successful inference sessions; both show the same 639.92 MiB CUDA-minus-NVML used-memory difference at closely paired post-MTMD/inference samples.
+
+This makes the discrepancy state-dependent rather than a universal constant. The remaining question is what allocation/driver accounting state differs between worker startup, MTMD initialization, and active inference. No new GPU workload or production change was made.
