@@ -100,4 +100,4 @@ Implementation: `a17e383` and `f2fc8ce`; regression tests: `b59eed4`. Local vali
 - [x] Add focused regression tests for shared cancellation handling, real errors, and queue chooser state preservation.
 - [ ] Run focused CLI tests locally, including model chooser and queue cancellation paths.
 
-Implementation commits: `ebd5ff3` (shared handling), `59c2b72` (model choosers), `2fbca7f` (queue chooser), with regression tests in `12b21dc` and `8e0fb30`.
+Implementation commits: `ebd5ff3` (shared handling), `59c2b72` (model choosers), `2fbca7f` (queue chooser). Regression coverage is in `tests/test_cli_execution.py`, `tests/test_cli_model_register.py`, and `tests/test_cli_queue.py`.
