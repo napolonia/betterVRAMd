@@ -2545,3 +2545,16 @@ Post-exit GPU sample: GTX 1050, 4096 MiB total, 34 MiB used, 3974 MiB free, 0% u
 **Conclusion:** Normal SIGINT shutdown does execute server cleanup, destroy backend context 2, and run the temporary VMM pool destructor through `destroy_begin` and `destroy_complete`. The pool's observed peak usage was 213,504 bytes (about 208.5 KiB); its 2 MiB reservation was destroyed. The earlier v5 log's missing cleanup/destructor records are consistent with the earlier pipeline shutdown/capture path, but this rerun does not prove that `tee`/SIGPIPE was the cause. It does establish a clean direct-SIGINT shutdown path and removes the need to infer a persistent pool leak from the earlier incomplete log.
 
 No admission policy, reserve, or CUDA implementation was changed.
+
+
+### Admission policy decision: supplementary fit-helper failure remains warning-only (2026-12-12)
+
+User explicitly confirmed the intended policy: an unavailable llama.cpp no-allocation fit helper must **not block model use**. The goal is to help users understand resource requirements and use available hardware, not make the supplementary helper a mandatory gate.
+
+- Keep primary estimator admission authoritative when the supplementary fit helper is unavailable.
+- Preserve the primary estimate's existing safety margin and budget checks.
+- Retain the helper's unavailable status and warning details in the estimate/result so the limitation is visible.
+- Do not fail closed solely because the helper timed out, failed, or returned unavailable.
+- Do not weaken the existing effective VRAM reserve or other primary admission checks.
+
+This confirms the existing `test_model_configuration_keeps_primary_admission_when_fit_estimate_unavailable` expectation. No implementation change is required for this decision; future changes should preserve the warning-only fallback.
