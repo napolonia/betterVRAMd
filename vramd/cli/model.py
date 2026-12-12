@@ -19,15 +19,18 @@ def register_commands(subparsers) -> None:
         epilog=(
             "Example:\n"
             "  vramd model register ~/models/my-model.gguf\n"
+            "  vramd model register\n"
             "  vramd model register ~/models/my-model.gguf --mmproj ~/models/mmproj.gguf\n"
+            "Omit GGUF_PATH to choose from unregistered models in the configured model directory.\n"
             "Registration records model metadata; use 'vramd model load' before inference."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     register.add_argument(
         "path",
+        nargs="?",
         metavar="GGUF_PATH",
-        help="Path to the local GGUF model file; registration does not load model weights.",
+        help="Path to a local GGUF model file; omit to choose from discovered unregistered models.",
     )
     register.add_argument(
         "--mmproj",
@@ -191,8 +194,11 @@ def handle_register(args, manager=None) -> int:
             print(file=sys.stderr)
 
     def operation(app):
+        model_path = _select_registration_path(
+            getattr(args, "path", None), app
+        )
         model = app.register_model(
-            args.path,
+            model_path,
             mmproj_path=args.mmproj_path,
             progress_callback=report_progress,
         )
@@ -204,6 +210,66 @@ def handle_register(args, manager=None) -> int:
         debug=getattr(args, "debug", None),
     )
 
+
+
+def _select_registration_path(path: str | None, app) -> str:
+    """Use an explicit path or interactively choose a discovered GGUF model."""
+    if path:
+        return path
+
+    candidates = [
+        item for item in app.discover_models()
+        if isinstance(item, dict)
+        and not item.get("registered", False)
+        and isinstance(item.get("path"), str)
+    ]
+    candidates.sort(
+        key=lambda item: (
+            str(item.get("name") or item.get("filename") or "").casefold(),
+            item["path"].casefold(),
+        )
+    )
+    if not candidates:
+        directory = getattr(
+            getattr(app, "config", None), "model_directory", None
+        )
+        location = f" in {directory}" if directory else ""
+        raise ValueError(
+            "No unregistered GGUF models were found"
+            f"{location}. Supply an explicit GGUF_PATH to register a file "
+            "from another directory."
+        )
+
+    print("Available unregistered GGUF models:", file=sys.stderr)
+    for index, candidate in enumerate(candidates, start=1):
+        label = candidate.get("name") or candidate.get("filename") or candidate["path"]
+        print(f"  {index}. {label}", file=sys.stderr)
+        print(f"     {candidate['path']}", file=sys.stderr)
+
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        raise ValueError(
+            "No GGUF_PATH was supplied. Choose a file from the list above "
+            "or provide its path explicitly."
+        )
+
+    print("  0. Cancel", file=sys.stderr)
+    while True:
+        try:
+            choice = input(
+                f"Select model [1-{len(candidates)}, 0 to cancel]: "
+            ).strip()
+        except EOFError as exc:
+            raise ValueError(
+                "Model registration cancelled (no input available)."
+            ) from exc
+        if choice == "0":
+            raise ValueError("Model registration cancelled.")
+        if choice.isdigit() and 1 <= int(choice) <= len(candidates):
+            return candidates[int(choice) - 1]["path"]
+        print(
+            f"Enter a number from 1 to {len(candidates)}, or 0 to cancel.",
+            file=sys.stderr,
+        )
 
 def handle_list(args, manager=None) -> int:
     def operation(app):
