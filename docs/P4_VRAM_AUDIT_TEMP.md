@@ -1252,3 +1252,51 @@ Source reviewed on llama.cpp branch `bettervramd-vmm`: `tools/server/server-cont
 **Audit status:** the sample helper and CUDA property path are understood. Remaining source check: inspect CUDA VMM prepare/commit and context/backend destruction synchronization, then compare the exact phase sequence against the user's external NVML log. No code change is proposed from this source review alone.
 
 **Validation boundary:** GitHub source inspection only. No local builds, tests, model loads, inference, server launches, GPU diagnostics or configuration changes were performed.
+
+
+### CUDA VMM prepare/commit synchronization audit (2026-12-12)
+
+Source reviewed on llama.cpp branch `bettervramd-vmm`: `ggml/src/ggml-cuda/ggml-cuda-vmm.cu`, `src/llama-model.cpp`, `src/llama-model-vmm.h`, `common/common.cpp`, and the server sleep sequence in `tools/server/server-context.cpp`.
+
+#### VMM prepare phase
+
+- `common_init_result::prepare_model_sleep()` delegates to `llama_model_prepare_sleep()`, which delegates to `llama_model::prepare_sleep()`.
+- Model prepare collects all VMM-backed model weight buffers, checks total backup bytes and retained host model memory, and preflights host-memory headroom before starting backups.
+- For each buffer, `ggml_cuda_vmm_buffer_prepare_sleep()` selects the physical CUDA device and calls `cudaDeviceSynchronize()` before allocating the pageable host backup and copying device weights to host.
+- It uses synchronous `cudaMemcpy(..., cudaMemcpyDeviceToHost)` and, on successful copy, calls `cudaDeviceSynchronize()` again before marking the buffer prepared.
+- Therefore each successful VMM buffer prepare has an explicit device-wide CUDA synchronization before the copy and another after it. Since the model prepare loop prepares every buffer before returning success, successful completion establishes that the VMM weight backup work has completed.
+- The prepare operation is transactional across buffers: if a buffer prepare fails, `prepare_all()` attempts rollback across the buffer list. A failed prepare does not proceed to commit in the server lifecycle.
+
+#### VMM commit phase
+
+- `llama_model::commit_sleep()` calls `commit_all()`, which invokes `ggml_cuda_vmm_buffer_commit_sleep()` for each buffer and rolls back if any commit fails.
+- Per-buffer commit selects the CUDA device and calls driver API `cuMemUnmap()`; on success it marks the buffer unmapped/sleeping. There is no explicit `cudaDeviceSynchronize()` or `cudaStreamSynchronize()` in the commit function itself.
+- Commit follows successful prepare, whose device synchronization and synchronous backup copy already completed. This makes the post-unmap snapshot substantially better bounded than the absence of a sync call inside commit alone might suggest.
+- Do not claim that `cuMemUnmap()` itself is a device synchronization primitive based on this source. The relevant guarantee comes from the earlier successful prepare phase and the fact that the lifecycle performs no new model inference between prepare and commit.
+- If commit fails, `commit_all()` attempts rollback and the server quarantines the lifecycle rather than reporting successful sleep.
+
+#### Context release and phase ordering
+
+The observed sleep order is:
+
+1. Synchronize main llama context and log `sleep-before-mtmd-release`.
+2. Destroy MTMD context; synchronize main llama context again and log `sleep-after-mtmd-release`.
+3. Capture context/compute memory breakdown, detach thread pool, destroy main context; log `sleep-after-main-context-release` with no context supplied to the snapshot helper.
+4. Run VMM prepare, which explicitly synchronizes the CUDA device before/after each weight backup copy.
+5. Run VMM commit/unmap; log `sleep-after-main-model-vmm-unmap`.
+
+Implications:
+- The `sleep-after-main-context-release` snapshot is taken before the explicit VMM prepare device synchronization. The preceding `sleep-after-mtmd-release` snapshot synchronizes the main llama context, but source inspection has not proven that this synchronizes every MTMD-owned backend stream. Therefore the context-release snapshot is not established as a device-global quiescent sample.
+- The successful VMM prepare phase does provide a device-wide synchronization boundary before the commit/unmap phase. The post-unmap sample therefore follows a completed backup phase, not merely an unsynchronized context destructor.
+- No explicit synchronization occurs inside `cuMemUnmap()` itself. Treat post-unmap sample confidence as based on prepare's device synchronization plus the no-inference-between-phases lifecycle ordering, not on an assumed property of the driver unmap call.
+- CUDA device synchronization is device-wide for the selected physical CUDA device, unlike the snapshot helper's context-only synchronization. This closes the earlier uncertainty about whether independent streams on that same CUDA device are waited on before successful VMM backup/commit. It does not synchronize other physical GPUs.
+
+#### Updated conclusion
+
+- `sleep-after-main-context-release`: device-global synchronization is **not proven at the exact sample point**.
+- `sleep-after-main-model-vmm-unmap`: successful VMM preparation has already executed device-wide synchronization and completed synchronous backups; this is a **strongly bounded post-work sample**, though the unmap API itself is not a synchronization call.
+- MTMD stream completion at the earlier context-release sample remains not independently established by the inspected call sites. Successful VMM prepare later synchronizes the CUDA device before commit, so any still-pending work on that physical device should be complete by the time VMM prepare succeeds.
+
+**Remaining source check:** inspect MTMD destruction and backend/context destruction paths for their own synchronization and resource release semantics. Then compare exact phase deltas with the user's NVML log. No production change is proposed from this source review alone.
+
+**Validation boundary:** GitHub source inspection only. No local builds, tests, model loads, inference, server launches, GPU diagnostics or configuration changes were performed.
