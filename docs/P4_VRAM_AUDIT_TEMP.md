@@ -8,6 +8,8 @@
 - Hardware under test: NVIDIA GTX 1050, 4 GiB, Pascal / SM 6.1, under WSL.
 - Current date of this ledger: 2026-12-12.
 
+**Matching llama.cpp source revision rechecked:** branch `bettervramd-vmm` points to `eb8aa951d36f92e96a35959eb912ff96b0f4d62e`. Findings below are against that exact revision.
+
 ## 1. P4 objective and acceptance boundary
 
 P4 is to make measured VRAM admission and runtime accounting credible for text and multimodal workloads, including the matching MTMD projector. It is **not accepted** yet.
@@ -106,15 +108,31 @@ The following was inspected in `napolonia/llama.cpp` branch `bettervramd-vmm`:
 - `ggml_cuda_should_use_mmvq()` allows small batches up to `MMVQ_MAX_BATCH_SIZE` (8), subject to type/architecture-specific thresholds.
 - Therefore the direct-allocation findings explain why pool statistics cannot account for total device usage, but do **not** explain why no pool-stat lines appeared during the earlier quantized-model inference.
 
-### 4.4 New unresolved possibilities
+### 4.4 Continued source findings (2026-12-12)
 
-Investigate these in order, without repeating the already-completed generic allocator audit:
-1. Was `GGML_CUDA_POOL_DEBUG` set in the actual worker environment? If so, the debug pool may be selected instead of the instrumented legacy pool.
-2. Confirm which pool selector and compile-time definitions are present in the exact loaded backend binary used by the worker. The recorded build configuration is known, but verify the runtime's actual library identity/configuration before attributing behavior.
-3. Establish the actual matmul dispatch for the exact tested model/run: MMVQ, MMQ, MMQ-few, or cuBLAS fallback. The existence of MMVQ/MMQ code is not proof that the tested operation selected it.
-4. Check whether stats emission is tied to a pool destructor/shutdown path that was not reached, or whether the worker's lifecycle leaves the pool alive when the observation was made. Inspect the actual instrumentation implementation before deciding.
-5. Only after these checks, decide whether to add narrowly scoped instrumentation at the selected allocator/dispatch boundary.
+- Rechecked the fork branch: `bettervramd-vmm` points to `eb8aa951d36f92e96a35959eb912ff96b0f4d62e`, the recorded phase-synchronization instrumentation commit. The inspected files and conclusions below are against this exact SHA.
+- `ggml_cuda_pool_leg::log_stats()` is called synchronously on fresh allocations, reuse, and frees. It is not dependent on pool destruction. The only destructor-adjacent event is `cache-flush`, and that is emitted only if cached bytes are actually flushed. Therefore a missing shutdown event cannot explain the absence of all earlier pool-stat lines if this legacy pool was used.
+- `GGML_CUDA_POOL_STATS` is read into a function-local static the first time `log_stats()` is called. It must be set before the first logged pool event. The previous run recorded that it was inherited by the worker; no evidence indicates it was changed late.
+- `GGML_CUDA_POOL_DEBUG` is also read once. If true, `new_pool_for_device()` selects `ggml_cuda_pool_debug` before considering the temporary VMM pool or legacy pool. The debug pool calls direct `cudaMalloc`/`cudaFree` and has no pool stats.
+- betterVRAMd's `vramd/worker/process.py` constructs the worker environment using `os.environ.copy()` and then adds worker-specific `VRAMD_*` values. Thus `GGML_CUDA_POOL_DEBUG` propagates from the API process if it was set there. The previous API/worker value is not recorded.
+- The recorded build configuration `GGML_CUDA_NO_POOL_VMM=ON` excludes the temporary VMM pool branch; it does not disable model-weight VMM. Consequently, for that build, the temporary pool selector distinction is debug pool versus legacy pool.
+- On SM 6.1, the NVIDIA MMQ-few route is unavailable because its implementation requires Ampere MMA. For supported quantized small-batch matmuls, `ggml_cuda_mul_mat()` checks MMVQ after early cuBLAS fallback guards and MMVQ can allocate Q8_1 scratch through `ggml_cuda_pool_alloc`. The dispatcher can still select cuBLAS for unsupported src1/dst types, unsafe padding/view cases, or when MMVQ/MMQ predicates do not match. Exact route in the prior Qwen run is not recoverable from static source alone.
+- The current source's pool stats provide pool-local event/capacity totals only. They do not account for direct backend allocations, model-weight VMM mappings, cuBLAS workspaces, or driver/library allocations.
 
+### 4.5 Exact loaded build metadata: limitation
+
+The GitHub branch confirms source revision, not the exact runtime binary or its CMake cache. The previous test recorded that the mapped worker library matched the built file on disk, but the ledger does not preserve the binary hash/path or the effective compile definitions from that run. We cannot retroactively establish those facts from repository source. At the next approved local diagnostic, inspect the existing build's `CMakeCache.txt` and the mapped worker library identity without rebuilding or loading a model. In particular record `GGML_CUDA_NO_POOL_VMM`, `GGML_CUDA_NO_VMM`, `GGML_CUDA_FORCE_CUBLAS`, `GGML_CUDA_FORCE_MMQ`, CUDA architecture, library path, and SHA-256.
+
+### 4.6 Minimal diagnostic design (proposal only; not implemented or run)
+
+If existing launch logs do not establish `GGML_CUDA_POOL_DEBUG`, add a narrowly scoped, opt-in diagnostic in the llama.cpp fork, gated by a new environment flag such as `GGML_CUDA_PATH_STATS=1`:
+
+1. **Pool selection:** at `ggml_backend_cuda_context::new_pool_for_device()`, log device, stream, selected implementation (`debug`, `temporary-vmm`, or `legacy`), and the relevant effective compile-time/runtime switches. Emit once per pool construction.
+2. **Matmul route:** at the central `ggml_cuda_mul_mat()` dispatch, log the first occurrence of each selected route per device and tuple of source/destination types and batch dimensions. Include the early cuBLAS fallback, MMVF/MMF, MMVQ, MMQ-few, MMQ, FP8, and final cuBLAS branches so the diagnostic does not mislabel fallback work. Include `ne11`, relevant tensor dimensions, and compute capability.
+3. **Memory sample:** retain the existing synchronized CUDA phase snapshots. Do not add a new per-op `cudaMemGetInfo` synchronization that would perturb every matmul. Correlate existing phase timestamps with external NVML samples during the approved test.
+4. **No allocator redesign:** do not change pool sizing, reserve policy, model placement, or admission behavior. The diagnostic should only report selected paths and existing measurements.
+
+This diagnostic can explain why pool stats were absent and which compute route ran. It will not, by itself, reconcile all direct allocation categories or prove reserve compliance; that still requires synchronized CUDA/NVML comparison and separate attribution of direct allocations.
 ## 5. Source map: already inspected
 
 llama.cpp branch: `bettervramd-vmm`.
@@ -155,9 +173,9 @@ Repository links:
 ### Next source-only tasks
 - [x] Inspect `ggml_cuda_pool_leg::log_stats()` and its call sites. Stats are emitted on fresh allocation, reuse, and free events; pool destruction is not required.
 - [x] Inspect `GGML_CUDA_POOL_DEBUG` handling and worker environment construction. A nonzero value selects the direct-allocation debug pool, which emits no pool stats; the worker inherits the API environment. Whether it was set in the prior API/worker remains unknown.
-- [ ] Inspect exact loaded binary/build metadata and compile definitions; avoid rebuilding merely to inspect.
+- [x] Recheck the llama.cpp branch/source SHA. Exact runtime binary metadata cannot be established from GitHub; record it during the next approved local diagnostic without rebuilding.
 - [x] Trace source dispatch conditions for SM 6.1. MMQ-few is unavailable; quantized small-batch decode can select MMVQ and its pooled Q8_1 scratch. Exact per-tensor dispatch for the prior run remains unproven without runtime dimensions/type evidence.
-- [ ] Design a minimal approved diagnostic: report selected pool type (debug/legacy), first-use matmul path/type/batch dimensions (MMVQ/MMQ/cuBLAS), and synchronized CUDA free/used readings. Legacy pool event stats should then appear naturally if that pool is selected and exercised.
+- [x] Design a source-only diagnostic proposal: opt-in pool-selector and central matmul-route logging, retaining existing synchronized CUDA phase samples; no implementation or runtime action yet.
 - [ ] Reconcile CUDA `cudaMemGetInfo` phase samples with timestamp-correlated NVML samples and betterVRAMd admission estimates.
 - [ ] Separately investigate why the exact-text smoke requests returned `.` rather than `OK`; do not mix this with memory accounting.
 - [ ] Only after source audit is complete, present the proposed minimal runtime diagnostic to the user for approval.
