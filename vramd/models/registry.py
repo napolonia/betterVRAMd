@@ -238,7 +238,11 @@ class ModelRegistry:
         return candidates[0] if candidates else None
 
     def register(
-        self, path: str | Path, *, mmproj_path: str | Path | None = None
+        self,
+        path: str | Path,
+        *,
+        mmproj_path: str | Path | None = None,
+        inspection: dict | None = None,
     ) -> ModelInfo:
         model_path = Path(path).expanduser().resolve()
         if not model_path.is_file():
@@ -285,7 +289,9 @@ class ModelRegistry:
         )
         previous_default = self.default_model
         self.models[name] = info
-        self.inspections[name] = None
+        if inspection is not None and not isinstance(inspection, dict):
+            raise ValueError("inspection record must be an object")
+        self.inspections[name] = inspection
         if self.default_model is None:
             self.default_model = name
         try:
