@@ -1492,6 +1492,13 @@ class LifecycleController:
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
                 if multimodal_admission_profile_id is not None:
+                    actual_layers = getattr(self, "_model_gpu_layers", {}).get(name)
+                    if actual_layers != multimodal_admission_gpu_layers:
+                        self._unload_model(name)
+                        raise RuntimeError(
+                            "The loaded worker placement does not match the "
+                            "validated multimodal admission profile."
+                        )
                     self._model_multimodal_admission[name] = {
                         "profile_id": multimodal_admission_profile_id,
                         "additional_vram_headroom_mb": additional_vram_headroom_mb,
