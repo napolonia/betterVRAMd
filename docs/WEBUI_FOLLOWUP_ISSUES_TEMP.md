@@ -7,12 +7,14 @@ These are functional follow-ups following the accepted WebUI redesign. They do n
 
 ## 1. Registry must show every registered model
 
-- [ ] Models → Registry must show every registered model, including GGUF files outside the configured discovery directory.
-- [ ] Registry membership must come from the persistent model registry, not the current discovery scan.
-- [ ] Keep directory discovery separate: scanning a directory populates unregistered candidates only.
-- [ ] Registry owns registration and unregistration. Add/retain unregister here, with existing confirmation and safety behavior.
-- [ ] Do not add registration or unregistration controls to Manage; Manage remains runtime controls only (load, sleep, wake, unload, inspect, estimate, projector controls, etc.).
-- [ ] Acceptance: register a model from a different directory without scanning that directory; confirm it appears in Registry and Manage, then unregister it from Registry. Confirm Manage has no registration controls and retains its runtime-only controls.
+- [x] Models → Registry shows every registered model, including GGUF files outside the configured discovery directory, using the registered-model API list.
+- [x] Registry membership comes from the persistent model registry, not the current discovery scan.
+- [x] Directory discovery remains separate and shows unregistered candidates only.
+- [x] Registry owns registration and unregistration, with confirmation and without deleting model/projector files.
+- [x] Manage was not changed; it remains runtime controls only (load, sleep, wake, unload, inspect, estimate, projector controls, etc.).
+- [ ] Acceptance: locally verify registration from a different directory appears in Registry without scanning that directory, then unregister it from Registry. Confirm Manage remains unchanged and runtime-only.
+
+Implementation commits for Registry separation: `0b8e98c` (view), `5168541` (UI behavior), `d61ed02` (exact-path discovery membership), `738e6ae` and `c4ab55e` (focused regressions). Local browser/API validation remains pending.
 
 ## 2. Registration must report progress in both interfaces
 
