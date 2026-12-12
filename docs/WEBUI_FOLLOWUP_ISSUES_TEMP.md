@@ -54,18 +54,19 @@ Validation notes (2026-12-12):
 - [x] If the chat composer had focus when the browser window lost focus, restore it when the window becomes active again.
 - [x] Only restore focus while the Chat view is visible and the composer is editable; do not steal focus if the user had another control selected.
 - [x] Add a focused regression check for the blur/focus behavior.
-- [ ] Acceptance: locally verify by typing in the composer, Alt+Tabbing to another app, returning, and typing immediately.
+- [x] Browser acceptance: Alt+Tab away from the focused composer and return; typing resumes immediately.
 
-Implementation commit: `261fa37`; regression test: `5fdd397`. Local browser validation remains pending.
-
+Implementation commit: `261fa37`; regression test: `5fdd397`.
 
 ## 5. Green selection highlight in Chat
 
-- [x] Mouse-selected transcript text uses the shared green accent.
-- [x] The transcript border and each message touched by the selection receive a green highlight while text is selected.
-- [x] Selection styling clears automatically when the selection is collapsed or moved outside the transcript.
-- [x] Add focused regression coverage for selection behavior and styling.
-- [ ] Acceptance: locally drag-select text across user and assistant messages and confirm the green text and border highlights feel clear without obscuring readability.
+- [x] Selected transcript text and selected prompt text use the shared green accent.
+- [x] Focusing the prompt highlights the surrounding composer border, not transcript or message borders.
+- [x] Selection styling does not add borders to output messages or the transcript container.
+- [x] Add focused regression coverage for selection styling.
+- [x] Browser acceptance confirmed.
+
+Implementation and regression coverage are recorded in the branch history; the feature is complete.
 
 ## 6. Make CLI model registration easier to discover
 
