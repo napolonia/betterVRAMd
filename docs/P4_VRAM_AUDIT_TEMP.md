@@ -1300,3 +1300,22 @@ Implications:
 **Remaining source check:** inspect MTMD destruction and backend/context destruction paths for their own synchronization and resource release semantics. Then compare exact phase deltas with the user's NVML log. No production change is proposed from this source review alone.
 
 **Validation boundary:** GitHub source inspection only. No local builds, tests, model loads, inference, server launches, GPU diagnostics or configuration changes were performed.
+
+
+### MTMD teardown and scheduler synchronization follow-up (2026-12-12)
+
+Additional source reviewed on llama.cpp branch `bettervramd-vmm`: `tools/mtmd/mtmd.cpp`, `tools/mtmd/mtmd-subcontext.cpp`, `tools/mtmd/mtmd-subcontext.h`, and `ggml/src/ggml-backend.cpp`.
+
+- `mtmd_free(ctx)` is a direct `delete ctx`. The MTMD context has no explicit custom destructor in the inspected definition; its owned subcontexts, models, backend scheduler and backend objects are released through C++ member destruction.
+- `mtmd_backends::~mtmd_backends()` destroys the scheduler first (`sched.reset()`), then frees the GPU backend and CPU backend. It does not explicitly call `ggml_backend_sched_synchronize()`.
+- `ggml_backend_sched_free()` frees events, allocator, graph/context bookkeeping and scheduler storage; it does not explicitly synchronize backends.
+- However, MTMD's actual compute path uses `ggml_backend_sched_graph_compute()`, and the generic implementation of that function calls `ggml_backend_sched_graph_compute_async()` followed by `ggml_backend_sched_synchronize()`. The scheduler synchronization iterates every backend in the scheduler and calls `ggml_backend_synchronize()`.
+- The vision/audio subcontext graph execution paths inspected call `ggml_backend_sched_graph_compute()` before returning successful encode/compute results. Thus completed MTMD graph calls have a scheduler-wide backend synchronization boundary.
+- The server's sleep request is run through its idle queue, and the server clears slots before releasing MTMD. This supports the expectation that no active request is still executing an MTMD graph when teardown begins. The scheduler destructor itself is not a synchronization mechanism; the synchronization guarantee comes from completed graph execution plus the idle lifecycle boundary.
+- There are MTMD-owned auxiliary llama models/contexts in some model families. The inspected MTMD context definition includes such optional members (e.g. auxiliary generation models); the exact synchronization/destruction behavior for every specialized model path has not been exhaustively audited. The standard vision/audio scheduler path is synchronized as above.
+
+**Refined interpretation:** the earlier uncertainty about the standard MTMD encoder scheduler streams is substantially reduced. Normal MTMD graph execution is synchronous at the public graph-compute boundary and waits for all backends in its scheduler. The main llama context is separately synchronized by the server snapshot helper. Given idle-queue sleep and slot clearing, the standard path should have completed before MTMD destruction. The generic `mtmd_free` / scheduler destructor alone does not prove that; correctness depends on the request/idle boundary and the synchronous graph-compute path.
+
+**Remaining caveat:** specialized MTMD paths using separately owned llama contexts/models should be checked if the user's model exercises them. For the Qwen vision/audio projector path under audit, the shared MTMD backend scheduler path is the relevant one; still distinguish source-based expectation from runtime proof.
+
+**Validation boundary:** GitHub source inspection only. No local builds, tests, model loads, inference, server launches, GPU diagnostics or configuration changes were performed.
