@@ -210,3 +210,45 @@ def test_queue_cancel_without_id_is_noninteractive_error(monkeypatch, capsys):
 
     with pytest.raises(ValueError, match="REQUEST_ID is required"):
         cli_queue.handle_cancel(args, Manager())
+
+
+
+def test_queue_cancel_selection_returns_success_without_cancelling_request(
+    monkeypatch, capsys
+):
+    import builtins
+    import sys
+    from types import SimpleNamespace
+    import vramd.cli.queue as cli_queue
+
+    class TTYInput:
+        def isatty(self):
+            return True
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def __init__(self):
+            self.cancelled = None
+
+        def list_requests(self):
+            return [{
+                "request_id": 41,
+                "model_name": "queued-model",
+                "status": "queued",
+                "phase": "queued",
+            }]
+
+        def cancel_request(self, request_id):
+            self.cancelled = request_id
+            return {"request_id": request_id, "cancelled": True}
+
+    manager = Manager()
+    monkeypatch.setattr(sys, "stdin", TTYInput())
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": "0")
+    args = create_parser().parse_args(["queue", "cancel"])
+
+    assert cli_queue.handle_cancel(args, manager) == 0
+    captured = capsys.readouterr()
+    assert captured.err == "Cancelled.\\n"
+    assert manager.cancelled is None
