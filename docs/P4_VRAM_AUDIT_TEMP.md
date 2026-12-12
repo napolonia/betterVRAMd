@@ -2382,3 +2382,15 @@ Source `ggml/src/ggml-cuda/ggml-cuda.cu` at `fa48a8086` was checked directly and
 - Temporary VMM pool `growth`, `destroy_begin`, and `destroy_complete` records, plus peak usage tracking.
 
 Thus the source revision used for the isolated build does contain the diagnostic implementation. The successful `ggml-cuda` build at this same HEAD, together with the configured `GGML_CUDA_NO_POOL_VMM=OFF`, supports that the instrumented temporary-pool code was compiled. The existing binary's embedded diagnostic strings have not yet been verified directly; perform a read-only `strings` check against the recorded library before any runtime workload. No rebuild is currently indicated by the Git/source evidence. No model or GPU workload was run during this check.
+
+
+### Isolated temporary-VMM binary diagnostic strings confirmed (2026-12-12)
+
+User ran `strings build-cuda-pool-vmm/bin/libggml-cuda.so | grep -E 'path-stats (pool|matmul|vmm-pool)'`. The binary contains all five expected format strings:
+- `CUDA path-stats pool ... selected=...`
+- `CUDA path-stats matmul ... route=...`
+- `CUDA path-stats vmm-pool event=growth ...`
+- `CUDA path-stats vmm-pool event=destroy_begin ...`
+- `CUDA path-stats vmm-pool event=destroy_complete ...`
+
+This confirms the isolated CUDA library includes the pool-selection, matmul-route, VMM growth, and VMM destruction diagnostic strings. Combined with the recorded clean source HEAD `fa48a8086`, successful `ggml-cuda` target build, and `GGML_CUDA_NO_POOL_VMM=OFF` / `GGML_CUDA_NO_VMM=OFF`, the isolated build is ready for a carefully controlled runtime validation. This is a binary-string check only: it does not prove the allocator is selected at runtime, that pool allocations occur, or that destruction completes. No GPU workload was run during this check.
