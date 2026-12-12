@@ -2918,3 +2918,72 @@ The user supplied the exact image used in their earlier test: `~/temp-image/2905
 - Logs: `/tmp/p4-manager-image-inference.log`, `/tmp/p4-manager-image-inference-nvml.csv`; worker log segment begins at `~/.local/share/vramd/logs/llama-server.log` header `2026-12-12 21:21:48`.
 
 **Conclusion:** the historical 20/33-layer image-bearing reserve breach has now been independently reproduced using the user's exact original JPEG and the current manager-controlled path. The synchronized CUDA minimum is again 427.95 MiB, exactly matching the earlier 13:33 image run's reported phase values. This closes uncertainty about whether the earlier image fixture or workload can be recovered: it can, and the same reserve breach occurs. It does not by itself identify the precise allocation responsible for the additional image-path peak. Preserve the 512 MiB reserve; request-aware multimodal admission remains the open design issue. The separate CUDA/NVML accounting offset remains concluded for this local environment.
+
+
+## Proposed design: request-aware multimodal admission (review only, 2026-12-12)
+
+**Status: proposal only. No production behavior, estimator, reserve, configuration, or tests changed.** This proposal follows the repeated image-bearing reserve breach using `~/temp-image/29052010.jpg`. The current manager prepares/adopts the model before passing `request.messages` to `backend.generate_messages()`; the lifecycle admission interface has no image-workload input. The backend then loads and validates image data in `_generate_multimodal_messages()`, after the worker is ready. Therefore the current admission decision cannot distinguish text-only from image-bearing requests.
+
+### Goals and invariants
+
+1. Preserve the effective **512 MiB runtime overhead reserve** unchanged. Image execution headroom must be budgeted in addition to that reserve, never carved out of it.
+2. Keep the primary betterVRAMd estimator and its existing safety margin authoritative. Keep `llama-fit-params` supplementary and warning-only when unavailable, per the existing policy.
+3. Do not treat the measured 168 MiB increase from projector-initialized plateau (595.95 MiB free) to image decode plateau (427.95 MiB free) as a universal image cost. It is an observed peak for this Qwen3.5 model, this single 1280x960 JPEG, this one-slot/context-2048 configuration and this runtime.
+4. Preserve current text-only admission behavior unless there is separate evidence that it needs changing.
+5. A request that cannot be admitted safely must fail before model loading or inference, with a clear explanation. Never silently run an image request after admitting only the text workload.
+6. No reserve reduction, automatic overcommit change, fixed GPU-layer reduction, or forced bypass.
+
+### Recommended flow
+
+**A. Request preflight, before model switching/loading**
+
+- Inspect the structured request messages before `sleep_active_model_for_switch()` and before `prepare_model_for_inference()`.
+- Reuse the existing image-input validation and canonical image-loading logic rather than create a second parser with different acceptance rules. Validate paths, content identity/hash, MIME type, dimensions, image count, combined byte limit and supported formats. Keep the existing backend revalidation to catch a file changed after preflight.
+- Produce a small immutable workload descriptor, not image bytes or data URLs: `has_images`, image count, per-image width/height, aggregate pixel count, aggregate encoded bytes, and any model-specific preprocessing/crop/patch metadata that can be derived reliably.
+- Invalid images fail at this stage without sleeping the current model or allocating a worker. Do not log image contents or data URLs.
+
+**B. Workload-aware admission**
+
+- Thread the descriptor through the manager into `prepare_model_for_inference()` and the lifecycle's admission calculation.
+- For text-only requests, use the existing budget and selection path unchanged.
+- For image requests, calculate a separate multimodal execution-headroom requirement from a model-specific policy/calibration. Apply it as an additional deduction from allocatable VRAM (or an explicitly named equivalent budget field) before primary-estimator placement and supplementary fit checks. This keeps the 512 MiB runtime reserve distinct and visible.
+- Automatic GPU placement should select fewer GPU layers when the image headroom is required, using the existing placement-selection machinery. The existing primary estimate and llama.cpp fit estimate continue to be combined using the current max-not-sum rule.
+- The headroom must be tied to the model/projector/runtime configuration and the supported workload envelope. Do not derive a universal bytes-per-pixel formula from this one observation. Image count, dimensions, aspect ratio, crop/patch behavior, projector architecture, context, parallel slots and backend version may affect peaks.
+- If the model has no validated image-workload policy, the safe initial behavior should be explicit and conservative: either reject image-bearing admission with a clear “no validated multimodal VRAM profile” error, or use a deliberately conservative configured ceiling that has been validated against the maximum supported input envelope. Do not silently fall back to text-only admission.
+
+**C. Retained-worker capability**
+
+- Record the workload envelope for which each worker's GPU-layer placement was admitted (at minimum text-only vs multimodal, plus the calibrated image envelope/policy version).
+- Before using an already-running or sleeping retained worker for an image request, compare the new request descriptor with that worker's admitted envelope.
+- If it exceeds the admitted envelope, do not use that worker as-is. Re-admit by unloading/recreating it with a lower GPU-layer placement, or reject with an actionable explanation if safe re-placement is unavailable. Sleeping/waking a worker does not itself change its GPU-layer placement.
+- A text-only worker should not automatically be assumed safe for an image request merely because its model and projector are already loaded.
+
+**D. Observability**
+
+- Log the workload class, image count/dimensions, selected policy identifier/version, reserved multimodal headroom, original allocatable VRAM, adjusted allocatable VRAM, selected GPU layers and final admission result.
+- Keep image paths and payload contents out of normal logs. Use a request ID to correlate preflight, admission, encode/decode phase telemetry and cleanup.
+- At runtime, retain existing synchronized CUDA phase samples and NVML correlation. If observed image peak exceeds the admitted headroom, emit a specific admission-calibration warning and mark the profile as insufficient; do not silently adjust the global reserve.
+
+### Calibration required before enabling a policy
+
+The current repeatable fixture provides a baseline, not a complete calibration matrix. Before enabling automatic image-aware placement for a model, collect controlled measurements for the supported image envelope: at least single-image low/medium/high resolutions, multiple images up to the accepted request limit, differing aspect ratios, and relevant context/parallel configurations. Record CUDA synchronized peaks, NVML samples, model/projector hashes, llama.cpp build identity, selected GPU layers, image dimensions, and actual MTMD preprocessing behavior. Repeat boundary cases to establish a defensible upper bound plus a margin.
+
+The current fixture's image path reached 427.95 MiB CUDA free at 20/33 layers, 84.05 MiB below the 512 MiB reserve. A headroom policy must therefore cause placement/admission to leave at least the measured additional image peak plus a separately justified margin **above** the reserve. The 168 MiB observed increment is a lower bound for this tested case, not a recommended universal setting.
+
+### Rollout options
+
+| Option | Behavior | Assessment |
+|---|---|---|
+| 1. Reject unprofiled image requests | Only allow image inference after a model/runtime profile has been calibrated. | Safest initial guard; reduces multimodal availability until calibration is complete. |
+| 2. Conservative fixed per-model multimodal headroom | Apply a validated headroom for every image request on that model, regardless of image dimensions. | Simpler first implementation, but must be validated against the maximum accepted image envelope. |
+| 3. Descriptor-based headroom tiers | Select calibrated headroom by image count, resolution/pixel bands, aspect ratio or model-specific patch count. | Better utilization, but requires a larger calibration matrix and more policy complexity. |
+
+**Recommendation for review:** implement the plumbing in two stages. First, add side-effect-free request preflight and an explicit per-model multimodal admission profile. Initially keep image inference disabled for models without a validated profile (Option 1). Then calibrate the maximum supported envelope for this Qwen3.5 model and enable a conservative per-model headroom (Option 2). Only move to descriptor-based tiers if measurements show meaningful VRAM savings. This avoids inventing a formula from one JPEG while establishing the correct admission boundary.
+
+### Decisions required before implementation
+
+- Confirm whether the initial safe behavior may reject image requests for any model without a validated profile, rather than allowing text-only admission.
+- Confirm whether first rollout should use a conservative fixed per-model headroom after calibration, leaving dimension-based tiers for later.
+- Confirm whether retained workers may be unloaded/recreated automatically at lower GPU-layer placement when an image request exceeds their previously admitted workload envelope, or whether the request should be rejected and require an explicit reload.
+
+Until these choices are approved and the calibration envelope is measured, **P4 remains open and no admission code should change**.
