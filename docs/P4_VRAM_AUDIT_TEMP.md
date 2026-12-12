@@ -3142,3 +3142,12 @@ The implementation now binds each future profile to more than the model files:
 A retained-WAKE test was added to verify that the copied budget is reduced before feasibility selection and that the original budget and worker profile record remain unchanged.
 
 Latest implementation commits include `5ea9314` (runtime/layer binding), `c024da2` and `e473571` (recovery/load placement verification), `d6f5cf6` (ready-worker profile check), `9a02152` (profile identity tests), and `fe15452` (retained-WAKE headroom test). These are source/test changes only; none have been run locally in this session.
+
+
+### Final profile-scope hardening
+
+Profile identity also includes the effective resource policy: maximum VRAM, minimum-free floor, runtime-overhead reserve, automatic-budget/overcommit flags, GPU enablement, device index, GPU-offload policy, context size, parallel slots and threads. The profile must declare an exact GPU-layer target; both fresh/recovered placement and retained WAKE are checked against it. This prevents a calibrated image envelope from silently carrying across a materially different memory policy or placement.
+
+The manager's image error now identifies the llama-server binary identity rather than implying that only the server executable captures every linked runtime dependency. The registry remains empty, so this is validation infrastructure only, not a newly enabled image profile.
+
+Latest source/test commits after the initial implementation include `9b39f25` (effective VRAM policy identity), `97e4012` (identity test coverage), and the previous exact-layer / retained-WAKE commits. Tests remain authored but unexecuted; no local machine calls were made.
