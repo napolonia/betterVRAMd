@@ -99,7 +99,7 @@ class GPUMonitor:
             value = value.decode("utf-8", errors="strict")
         if not isinstance(value, str) or not value.strip():
             raise RuntimeError("NVML returned an empty GPU identity field.")
-        return value.strip()
+        return value.strip().rstrip("\\x00")
 
     def get_device_identity(self) -> dict:
         """Return stable physical-device identity for calibration binding.
