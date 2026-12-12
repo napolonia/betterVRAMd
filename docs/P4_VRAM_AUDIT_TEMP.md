@@ -2336,3 +2336,24 @@ NVIDIA GeForce GTX 1050, 4096 MiB, 33 MiB, 3975 MiB, 71
 
 **Next controlled step**
 If proceeding, run only the focused test-cuda-vmm-fault executable in the isolated build. It may return 77 with a SKIP message if device 0 does not support VMM. Stop and capture the full output on any failure; do not retry repeatedly or launch a model/server. No CUDA fault test, model load, or inference has been run at this checkpoint.
+
+
+### CUDA VMM fault-injection runtime attempt (2026-12-12)
+
+User ran the isolated executable:
+
+```bash
+./build-cuda-pool-vmm/bin/test-cuda-vmm-fault
+```
+
+The executable ended with:
+
+```text
+PASS: CUDA VMM injected failures preserve state and cleanup bookkeeping
+```
+
+However, the run emitted repeated CUDA error 999 (`unknown error`) across the VMM wake preflight (`cudaMemGetInfo`), VMM allocation/mapping/access (`cuMemCreate`, `cuMemMap`, `cuMemSetAccess`), synchronization and backup copies, sleep unmap, restore, primary-context release, and destruction cleanup. Some cleanup paths explicitly reported that the CUDA device could not be activated and that a primary-context reference was retained.
+
+**Result classification: test assertions PASS under injected/failing CUDA operations; real CUDA VMM runtime behavior NOT VALIDATED.** The output does not demonstrate a successful VMM create/map/sleep/wake/restore/destroy lifecycle. The repeated error 999 indicates the CUDA runtime/driver path was unhealthy during this run, despite the preceding NVML query reporting the GPU visible with 3975 MiB free. NVML visibility/free memory is not proof that CUDA runtime operations are healthy.
+
+**Stop condition:** Do not repeat this executable, run additional CUDA tests, start llama-server, load a model, or infer temporary-pool runtime selection from this result. Preserve the full terminal output as evidence. Investigate the WSL/NVIDIA CUDA runtime/driver health separately before any further GPU activity. No allocator-policy or reserve changes are justified by this result.
