@@ -1029,3 +1029,38 @@ Additional useful lifecycle tests would cover:
 No tests were executed. This was GitHub source/test inspection only. No code or policy changes were made.
 
 **Next source-only action:** inspect the exact lifecycle test fixture and add focused tests only after the user agrees on the intended unavailable-fit policy. Do not silently convert warning-only fallback to fail-closed, and do not apply a second 1.15 multiplier to the fit rows without evidence. Hardware validation remains separate and is not required for this source/test audit.
+
+
+#### Lifecycle admission orchestration: exact control flow (2026-12-12, source-only)
+
+Re-read `vramd/core/lifecycle.py` around `select_model_configuration()` and `_apply_llama_cpp_admission()` (current branch source; no runtime execution).
+
+**Call sequence**
+1. `select_model_configuration()` verifies the registered model/projector metadata and adds the configured projector GGUF file size as `auxiliary_weight_bytes` before primary layer selection.
+2. It temporarily adjusts the primary estimator for the requested context/parallelism, calls `selector.select(...)`, then passes that primary estimate to `_apply_llama_cpp_admission()`. A `finally` block restores the selector's original estimator even if admission raises.
+3. If there is no supplementary estimator or no model path, the primary estimate is returned without supplementary admission.
+4. Otherwise, the helper is invoked using the currently selected GPU-layer count and the requested context, parallelism, thread count, and optional projector path.
+
+**Unavailable helper path**
+- The lifecycle stores the unavailable result in `current.llama_cpp`, appends a warning, and immediately returns the current primary estimate.
+- It does not mark the primary estimate infeasible, reduce GPU layers, retry the helper, or reject an otherwise feasible primary estimate.
+- This confirms warning-only fallback as the exact current policy. It remains a policy decision requiring user agreement before changing; the source audit does not establish whether fail-closed is preferable.
+
+**Available helper path**
+- RAM and VRAM requirements are independently combined using `max(primary, fit)`, then compared with the allocatable budget.
+- If both fit, the estimate is marked feasible and the combined values are stored. A warning is added only when the supplementary estimate exceeds the corresponding primary estimate.
+- If the requirements do not fit and the requested GPU mode is explicit (anything other than `"auto"`) or the selected placement has zero GPU layers, lifecycle raises immediately.
+- For automatic GPU placement, it derives only the positive excess of fit over primary, subtracts that excess from a copied budget, and asks the selector for a lower placement. If the selector does not reduce GPU layers, lifecycle raises rather than looping on the same placement.
+- The loop permits at most four helper/placement evaluations. This means the initial placement plus up to three subsequent placements can be checked; after the fourth failed evaluation, the method raises.
+- When GPU overcommit is enabled, a VRAM over-budget result may still be accepted if RAM fits and GPU layers are in use. This is an explicit exception in the current condition, not an accidental bypass. Preserve it unless the user changes the overcommit policy.
+
+**Terminology issue in lifecycle source**
+The method docstring and warning strings call these values a `measurement` (and one error mentions runtime overhead), despite the helper constructing no-allocation estimates. The audit's corrected term remains **llama.cpp no-allocation fit estimate**. A later source cleanup should rename the user-facing warning/error wording and docstring without changing behavior; keep that separate from the admission-policy decision.
+
+**Test-file verification boundary**
+- `tests/test_llama_estimator.py` directly covers helper parsing and unavailable-result conditions.
+- `tests/test_model_selector.py` covers selector placement behaviour, but it does not exercise the lifecycle's supplementary-fit orchestration.
+- `tests/test_sleep_wake_lifecycle.py` is a mock-only retained-worker sleep/wake suite; it is not the appropriate home for fit-admission tests.
+- The earlier orchestration-coverage gap therefore remains. Before adding tests, locate the lifecycle admission test module/fixture and use a focused fake estimator plus a concrete `ModelMemoryEstimate` and `ResourceBudget`. Do not add these tests to the sleep/wake-only suite just because its name contains lifecycle.
+
+No tests were executed. No source code or admission policy was changed. The user's current inability to load models remains the operating boundary: continue with GitHub source/test review and documentation only.
