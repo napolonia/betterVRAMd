@@ -1463,3 +1463,48 @@ Source reviewed on llama.cpp branch `bettervramd-vmm`:
 - Partial rollback failure, mixed wake state, context recreation failure and later reconstruction failure all remain blocked behind the lifecycle queue barrier.
 - No automatic fallback reload is attempted for the explicit retained-model wake path. This avoids hiding a failed VMM restore behind a potentially different model allocation state.
 - No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
+
+
+## Final unload and VMM resource ownership audit
+
+Source reviewed on llama.cpp branch `bettervramd-vmm`:
+- `tools/server/server-context.cpp`
+- `common/common.h`
+- `common/common.cpp`
+- `src/llama-model.cpp`
+- `src/llama-model.h`
+- `ggml/src/ggml-cuda/ggml-cuda.cu`
+- `ggml/src/ggml-cuda/ggml-cuda-vmm.cu`
+
+### Ownership chain
+
+- Server `destroy()` resets `llama_init` after clearing server slots, MTMD and speculative state.
+- `llama_init` is a `unique_ptr<common_init_result>`. Its destructor is defaulted; its implementation owns `llama_model_ptr model` and `llama_context_ptr context`.
+- `common_init_result::impl` member declaration order is intentional: context is destroyed before model, and model before threadpool owner. The comment explicitly notes bottom-to-top member destruction order.
+- `llama_model::impl` owns model tensor contexts and their backend buffers in `ctxs_bufs`, as `ggml_backend_buffer_ptr` entries.
+- Destroying those backend buffers calls `ggml_backend_cuda_buffer_free_buffer()`, which deletes `ggml_backend_cuda_buffer_context`.
+- A VMM-backed CUDA buffer context destructor calls `ggml_cuda_vmm_buffer_destroy(vmm)`. Thus model destruction reaches the VMM cleanup implementation through normal RAII ownership; there is no separate server-side VMM free call required.
+
+### Cleanup result and orphan handling
+
+- VMM destroy attempts to activate the device primary context, unmap any live mapping, release the allocation handle only after unmap, and free the reserved virtual address only after mapping and handle are gone.
+- If any required cleanup step fails, the VMM bookkeeping object is retained on the process-global orphan list. The CUDA backend buffer wrapper logs that resources could not be fully released, but its wrapper/context object is still destroyed; the orphan list retains the lower-level VMM resource record.
+- Orphan retry is triggered when a later VMM buffer is created. If cleanup remains incomplete, the new VMM allocation is refused. This is a runtime retry policy, not a shutdown-time cleanup loop.
+- The process-global orphan list has no inspected explicit shutdown/finalizer that retries every orphan at process exit. Therefore source review establishes safe bookkeeping retention during process lifetime, but does not establish a successful explicit CUDA unmap/release for every orphan during worker shutdown.
+- Once the worker process exits, CUDA driver/runtime process teardown is the final resource-lifetime boundary. This audit does not claim the application explicitly cleans each orphan before exit, nor that it can recover the retained model after process termination.
+- The pageable host weight backup is freed during VMM buffer destruction even when CUDA resource cleanup fails. This is appropriate for final model unload: the backup is no longer a wake image. The orphan record retains CUDA resource identifiers/state, not the model contents.
+
+### Context and model destruction ordering
+
+- `common_init_result::impl` declares model before context; reverse member destruction therefore destroys context before model.
+- Server sleep explicitly releases MTMD before main context, and VMM model weights are retained in the initializer while sleeping.
+- Server destroy releases MTMD, speculative state, nulls borrowed context/model pointers, then resets the initializer. The initializer owns the actual model/context lifetimes.
+- `llama_model::~llama_model()` deletes LoRA objects; its `pimpl` subsequently destroys `ctxs_bufs`, which frees backend buffers and invokes VMM cleanup.
+- No `cudaDeviceReset()` is called as part of this ownership chain. Cleanup is scoped to the VMM allocation/context resources and normal CUDA backend objects; it does not reset the entire CUDA device.
+
+### Assessment
+
+- Normal unload reliably reaches the VMM buffer destructor through RAII ownership.
+- Cleanup failures do not silently discard the low-level VMM bookkeeping record while the process remains alive; records are retained for later allocation-triggered retry.
+- There is no explicit process-shutdown orphan-drain pass in the inspected code. A worker process exit is therefore the final containment boundary for unrecoverable orphan cleanup, not a verified application-level cleanup success.
+- No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
