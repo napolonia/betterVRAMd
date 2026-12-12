@@ -2607,3 +2607,38 @@ Read-only source inspection on the local checkouts traced both telemetry paths.
 This discrepancy is directly relevant to admission: the current budget calculator consumes NVML free memory. For the multimodal peak, that path saw 980 MiB free, whereas CUDA's synchronized device-wide query saw 427.95 MiB free. Against the configured 512 MiB floor, NVML suggests 468 MiB of headroom above the floor, while CUDA is 84.05 MiB below it. Therefore P4 cannot claim that the existing reserve is reliably enforced against actual CUDA-visible free memory on this WSL/driver setup. Do not silently change the reserve or substitute CUDA diagnostics into admission based on this one run; the discrepancy needs a deliberate design decision and preferably a controlled paired measurement on another supported driver/environment.
 
 No production code, admission logic, reserve, or configuration was changed. This is a source and historical-telemetry audit only.
+
+
+### MTMD CUDA context, scheduler and release lifecycle audit (2026-12-12)
+
+Read-only source trace followed the Qwen3.5 multimodal context from construction through sleep teardown. This identifies the main owners and allocation lifecycle, but does not yet explain the CUDA/NVML accounting offset.
+
+**Construction and ownership (`tools/mtmd/mtmd.cpp`):**
+- `mtmd_init_from_file()` constructs one `mtmd_context` around the mmproj file and the already-loaded text model.
+- The context owns the loaded projector model(s), an `mtmd_backends` instance, vision/audio subcontexts, preprocessors and any model-specific auxiliary model instances.
+- For the normal GPU path, `mtmd_select_device()` selects a GPU backend device. `mtmd_backends` initializes a CUDA backend via `ggml_backend_dev_init(device, nullptr)`, also initializes CPU, and creates a shared `ggml_backend_sched` using those backends.
+- The scheduler is shared by the MTMD subcontexts. This is a separate backend context from the main llama inference context, even though both target CUDA0.
+- Qwen3.5 vision follows the ordinary vision subcontext path. The extra llama contexts for Yue2, VoxCPM2 and Tiny-Voca are conditional on those projector types and are not the Qwen3.5 vision path.
+
+**Persistent compute allocation (`tools/mtmd/mtmd-subcontext.cpp`):**
+- Each subcontext builds a dummy warmup batch. Vision uses the model's configured warmup image size; the December 12 server log identifies the actual warmup image as 1472 x 1472.
+- With warmup enabled, `mtmd_subcontext::warmup()` calls `reserve_compute_meta()`. That builds the graph and calls `ggml_backend_sched_reserve()`.
+- Scheduler reserve synchronizes its backends and asks the graph allocator to reserve the graph's backend buffers. This is a real reservation/allocation, not merely a calculated estimate. The MTMD context logs the resulting scheduler compute-buffer sizes.
+- Actual MTMD graph execution uses `ggml_backend_sched_graph_compute()`, which runs the graph and then synchronizes the scheduler's backends before returning.
+- Therefore MTMD has persistent GPU projector weights plus a reserved GPU compute buffer, in addition to temporary graph execution and preprocessing allocations. The fit helper's aggregate MTMD row is not a full accounting of every runtime allocation class.
+
+**Release ordering:**
+- betterVRAMd's server sleep path first checks that slots/sessions are idle, clears slot-dependent state and then calls `release_multimodal_context()` before freeing the main text context.
+- `release_multimodal_context()` calls `mtmd_free()`, which deletes the owning `mtmd_context`.
+- C++ member destruction releases the MTMD subcontexts and their preprocessors, then the shared `mtmd_backends`, then the projector models. The `mtmd_backends` destructor explicitly destroys the scheduler before freeing the CUDA backend and CPU backend. Scheduler free releases its graph allocator and scheduler-owned graph/context bookkeeping.
+- The CUDA backend free callback deletes its `ggml_backend_cuda_context`. That destructor waits for any in-progress CUDA graph capture lock users, destroys its event and streams, destroys cuBLAS handles, and releases its backend-owned resources. The MTMD scheduler's normal graph compute path already synchronizes all participating backends before returning; the server also only begins sleep after its slots are idle.
+- The server's `sleep-after-mtmd-release` snapshot is taken after `mtmd_free()` returns. The next step frees the main llama context; only after that does the VMM model-weight backup/unmap sequence run.
+
+**What the December 12 run establishes:**
+- The exact worker session's CUDA samples move from 2629.92 MiB used after main model/context creation to 3499.92 MiB after MTMD initialization, an 870 MiB increase visible to CUDA.
+- During sleep, CUDA usage falls from 3667.92 MiB before MTMD release to 2661.92 MiB after MTMD release: a 1006 MiB drop. The next main-context release drops another 202 MiB, and the later VMM unmap drops another 1726 MiB.
+- MTMD release therefore demonstrably releases a substantial amount of CUDA-visible memory in the correct lifecycle stage. The source also confirms that its warmup graph reserves real backend compute buffers.
+- The exact worker log does not include an MTMD compute-buffer-size line at its normal verbosity, so the 1006 MiB release cannot be decomposed from this log into projector weights, reserved compute buffers, CUDA backend resources, and other MTMD-owned allocations.
+- The 639.92 MiB CUDA/NVML used-memory offset is already present before sleep and remains after MTMD, main-context and VMM teardown. MTMD ownership explains a large, expected part of the worker's CUDA allocations and their release, but it does not by itself explain the persistent offset. It would be incorrect to label the offset as an MTMD leak or as the size of the MTMD compute buffer.
+
+**Audit status:** MTMD lifecycle ownership and release ordering are source-traced. The specific 639.92 MiB CUDA/NVML offset remains unexplained. No source changes, configuration changes, builds, or GPU workloads were performed for this trace.
