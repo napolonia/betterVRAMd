@@ -163,6 +163,14 @@ class VRAMdManager:
             )
         )
 
+        # The lifecycle binds image profiles to the same physical NVML
+        # device used for memory budgeting. Missing support stays fail-closed.
+        self.lifecycle.gpu_identity_provider = (
+            getattr(self.gpu_monitor, "get_device_identity", None)
+            if self.gpu_monitor is not None
+            else None
+        )
+
         self.register_component(
             "system_monitor",
             self.system_monitor,
