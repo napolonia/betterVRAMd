@@ -604,6 +604,32 @@
     ) composer.focus({preventScroll: true});
   });
 
+  // Give mouse-selected transcript text the same green accent as the rest of
+  // the interface, and outline each message touched by the selection.
+  function updateChatTextSelectionHighlight() {
+    const area = byId("chat-messages");
+    if (!area) return;
+    const selection = window.getSelection();
+    const hasText = Boolean(selection && !selection.isCollapsed && selection.toString().trim());
+    const selectedMessages = new Set();
+    if (hasText && selection.rangeCount) {
+      const range = selection.getRangeAt(0);
+      for (const message of area.querySelectorAll(".chat-message")) {
+        try {
+          if (range.intersectsNode(message)) selectedMessages.add(message);
+        } catch {
+          // A message may be replaced while the browser is updating selection.
+        }
+      }
+    }
+    area.classList.toggle("has-text-selection", selectedMessages.size > 0);
+    for (const message of area.querySelectorAll(".chat-message")) {
+      message.classList.toggle("is-text-selected", selectedMessages.has(message));
+    }
+  }
+
+  document.addEventListener("selectionchange", updateChatTextSelectionHighlight);
+
   function activateView(viewName, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
     const selectedAnchor = selected === "models"
