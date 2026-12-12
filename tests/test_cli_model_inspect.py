@@ -62,3 +62,44 @@ def test_model_inspect_json_keeps_full_metadata(monkeypatch, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["metadata"]["very"] == "large raw metadata"
     assert data["tensors"][0]["name"] == "huge tensor listing"
+
+
+def test_model_register_reports_progress_to_stderr_without_polluting_json(monkeypatch, capsys):
+    import json
+
+    class RegisterManager:
+        config = SimpleNamespace(debug=False)
+
+        def register_model(self, path, *, mmproj_path=None, progress_callback=None):
+            assert path == "/models/test.gguf"
+            assert callable(progress_callback)
+            progress_callback({
+                "stage": "inspecting_model",
+                "message": "Reading model GGUF metadata.",
+            })
+            progress_callback({
+                "stage": "hashing_model",
+                "progress": 100,
+                "message": "Verifying model file integrity (100%).",
+            })
+            progress_callback({
+                "stage": "completed",
+                "progress": 100,
+                "message": "Model test registered successfully.",
+            })
+            return {"name": "test"}
+
+    monkeypatch.setattr(
+        cli_model,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    args = create_parser().parse_args([
+        "model", "register", "/models/test.gguf", "--json"
+    ])
+
+    assert cli_model.handle_register(args, RegisterManager()) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["name"] == "test"
+    assert "Reading model GGUF metadata." in captured.err
+    assert "Verifying model file integrity (100%)." in captured.err
