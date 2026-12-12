@@ -24,13 +24,14 @@ These are newly reported functional issues following the accepted WebUI redesign
 - [ ] Use the existing operation/progress feedback patterns where possible; avoid adding noisy explanatory copy.
 - [ ] Acceptance: register a sufficiently large model and verify that both WebUI and CLI show that work is happening, then report success or a useful failure. The UI remains responsive and does not imply registration completed before persistence succeeds.
 
-## 3. Startup metadata-cache diagnostics and live invalidation check
+## 3. Make cached metadata visible in startup logs
 
-- [ ] Startup currently logs `inspecting registered model metadata` even on very fast subsequent starts. Distinguish cache hits from actual GGUF inspection.
-- [ ] Emit useful per-model outcomes such as cache hit, cache miss/legacy migration, fingerprint changed with SHA match, content changed/reinspection, and inspection failure.
+- [ ] When a registered model's persisted metadata is reused, log `Startup: using cached metadata (X/Y): model-name`.
+- [ ] Keep `Startup: inspecting registered model metadata (X/Y): model-name` for actual inspection (legacy/missing metadata or invalidated records).
+- [ ] Use the same clear distinction consistently for every registered model; do not build a separate diagnostics framework.
 - [ ] Preserve the existing readiness boundary: API readiness must follow all required preparation.
-- [ ] Perform a deliberate real-file fingerprint/content-change validation and confirm only the affected model/projector metadata is refreshed.
-- [ ] Acceptance: unchanged model and projector files report cache hits without expensive parsing; a changed file causes the expected SHA verification and selective reinspection; unrelated registrations remain cache hits.
+- [ ] Separately retain the real-file fingerprint/content-change validation: confirm a changed file triggers the expected SHA verification and selective reinspection, while unchanged registrations remain cache hits.
+- [ ] Acceptance: unchanged model/projector records visibly report cache reuse; only actual inspections use the inspection message.
 
 ## Validation notes
 
@@ -38,5 +39,5 @@ These are newly reported functional issues following the accepted WebUI redesign
 - 2026-12-12: Second startup with the same 4 registrations completed in approximately 1s.
 - 2026-12-12: Third startup after registering a fifth model completed in approximately 1s.
 - API readiness was logged after preparation in all three runs. WebUI opening was reported fast.
-- The second and third runs still printed the word `inspecting` for every registered model, so log wording does not yet prove which entries were cache hits.
+- The second and third runs still printed the word `inspecting` for every registered model despite completing in approximately one second. Add the simple `using cached metadata` message for cache hits; retain `inspecting registered model metadata` only for actual inspections.
 - User-reported focused regression suite: 115 passed.
