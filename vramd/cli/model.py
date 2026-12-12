@@ -23,7 +23,7 @@ def register_commands(subparsers) -> None:
             "  vramd model register\n"
             "  vramd model register ~/models/my-model.gguf --mmproj ~/models/mmproj.gguf\n"
             "Omit GGUF_PATH to choose from unregistered models in the configured model directory.\n"
-            "Registration records model metadata; use 'vramd model load' before inference."
+            "Registration does not load model weights. It records model metadata; use 'vramd model load' before inference."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -172,7 +172,7 @@ def register_commands(subparsers) -> None:
         "name",
         nargs="?",
         metavar="MODEL",
-        help="Registered model name to remove; omit to choose from the registry.",
+        help="Registered model name to remove from the registry; omit to choose from the registry.",
     )
     add_output_options(unregister, json_output=True)
     unregister.set_defaults(handler=handle_unregister)
