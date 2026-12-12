@@ -287,10 +287,10 @@ class ModelRegistry:
                 else self._find_projector(model_path)
             ),
         )
-        previous_default = self.default_model
-        self.models[name] = info
         if inspection is not None and not isinstance(inspection, dict):
             raise ValueError("inspection record must be an object")
+        previous_default = self.default_model
+        self.models[name] = info
         self.inspections[name] = inspection
         if self.default_model is None:
             self.default_model = name
