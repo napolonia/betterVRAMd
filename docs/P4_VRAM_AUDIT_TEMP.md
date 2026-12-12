@@ -2597,7 +2597,7 @@ Read-only source inspection on the local checkouts traced both telemetry paths.
 
 **Same-run deltas sharpen the diagnosis:**
 - Before MTMD initialization, CUDA reports 2629.92 MiB used and NVML 2636 MiB, effectively aligned (6.08 MiB difference).
-- After MTMD initialization, CUDA reports 3499.92 MiB used. The closest NVML readings are 2860 MiB at 13:34:00.844 and 3028 MiB by 13:34:07.861. The telemetry offset appears during/after MTMD setup, not at initial main-model/context creation.
+- After MTMD initialization, CUDA reports 3499.92 MiB used. The NVML series rises from 2636 MiB at 13:33:58.840 to 2860 MiB at 13:33:59.842, then 2996 MiB at 13:34:00.844 and 3028 MiB by 13:34:07.861. The telemetry offset appears during/after MTMD setup, not at initial main-model/context creation.
 - At the decode plateau, CUDA reports 3667.92 MiB used; NVML reports 3028 MiB. Difference: 639.92 MiB.
 - After sleep/VMM unmap, CUDA reports 733.92 MiB used; NVML reports 94 MiB. Difference remains exactly 639.92 MiB. Both series show the same 2934 MiB reduction from their respective pre-sleep plateaus (CUDA 3667.92 to 733.92; NVML 3028 to 94), which is strong evidence of a stable additive accounting offset during the worker lifetime, not a 640 MiB transient that remained allocated after the sleep transition.
 - NVML samples at 13:34:15.876 and 13:34:16.878 are 1820 MiB used / 2188 MiB free, not 3028/980. This is the intermediate sleep-release step; the sample at 13:34:17.879 then falls to 94/3914. The earlier paragraph in this audit that said these two intermediate samples remained at 3028/980 was incorrect and is superseded by this correction.
