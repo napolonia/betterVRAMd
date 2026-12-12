@@ -2684,3 +2684,25 @@ The 13:21:23 session is also a no-inference lifecycle run, but with a different 
 - 13:27:13 and 13:33:16: separate successful inference sessions; both show the same 639.92 MiB CUDA-minus-NVML used-memory difference at closely paired post-MTMD/inference samples.
 
 This makes the discrepancy state-dependent rather than a universal constant. The remaining question is what allocation/driver accounting state differs between worker startup, MTMD initialization, and active inference. No new GPU workload or production change was made.
+
+
+### Correction: exact timestamp alignment changes the 13:14 / 13:21 interpretation (2026-12-12)
+
+The immediately preceding follow-up incorrectly described the 13:14 run as showing CUDA use substantially above NVML without accounting for sample alignment, and treated the 13:21 run's NVML samples as if they were sufficient to compare the MTMD peak. Exact pairing against the original CSV timestamps gives a more precise result:
+
+| Worker phase | CUDA sample (UTC) | CUDA used | Nearest NVML sample (UTC) | NVML used | CUDA minus NVML |
+|---|---|---:|---|---:|---:|
+| 13:14 main model/context | 13:14:55.611 | 829.92 MiB | 13:14:56.006 (+395 ms) | 190 MiB | +639.92 MiB |
+| 13:14 after MTMD init | 13:15:04.474 | 829.92 MiB | 13:15:04.020 (-454 ms) | 190 MiB | +639.92 MiB |
+| 13:21 main model/context | 13:21:57.600 | 2629.92 MiB | 13:21:57.780 (+180 ms) | 2620 MiB | +9.92 MiB |
+| 13:21 after MTMD init | 13:22:06.152 | 3499.92 MiB | 13:22:05.794 (-358 ms) | 2620 MiB | +879.92 MiB |
+
+The 13:14 launch therefore also has the numerical 639.92 MiB offset at both CUDA sample phases, even though its CUDA reading does not increase during MTMD initialization. It is a no-inference worker that becomes ready and is then stopped. This is not a third reproduction of an MTMD-induced offset: the offset is already present before MTMD initialization in that run, and the CUDA value is unchanged by MTMD init. The run's selected GPU placement / allocation behavior is not established by the available logs.
+
+The 13:21 post-MTMD comparison is not a valid paired peak measurement. NVML's last sample before the CUDA post-MTMD snapshot is 358 ms earlier and still reads 2620 MiB; the next sample is 644 ms after the CUDA snapshot, by which time the server has already begun releasing MTMD and NVML reads 1804 MiB. The apparent +879.92 MiB is a missed NVML sampling window, not a measured steady-state discrepancy. This session also had no inference and entered sleep immediately after worker readiness.
+
+**The two cleanest matched inference sessions localize the offset to MTMD initialization:**
+- 13:27 run: before MTMD, CUDA reports 2629.92 MiB used at 13:27:48.081 and NVML reports 2636 MiB at 13:27:48.619 (+538 ms), a -6.08 MiB difference. After MTMD, CUDA reports 3499.92 MiB at 13:27:56.586 and NVML reports 2860 MiB at 13:27:56.632 (+46 ms), a +639.92 MiB difference. CUDA's MTMD-init increase is 870 MiB; NVML's increase between the nearest pre/post plateaus is 224 MiB.
+- 13:33 run: before MTMD, CUDA reports 2629.92 MiB at 13:33:50.600 and NVML reports 2636 MiB at 13:33:50.824 (+224 ms), a -6.08 MiB difference. After MTMD, CUDA reports 3499.92 MiB at 13:33:59.020 and NVML reports 2860 MiB at 13:33:59.842 (+822 ms), a +639.92 MiB difference. NVML subsequently rises to 2996 MiB during the following seconds and 3028 MiB during MTMD encode/inference, while CUDA reaches 3635.92 then 3667.92 MiB. The offset remains approximately 640 MiB.
+
+**Revised conclusion:** the strongest evidence is not simply that CUDA and NVML disagree during inference. In two separate runs, they agree closely before MTMD initialization, then diverge by approximately 640 MiB immediately after MTMD initialization. CUDA reports an 870 MiB MTMD-init increase while NVML initially reports only 224 MiB in the same interval. The 13:14 no-inference launch shows the same numeric offset under a different, currently unexplained GPU-placement/allocation state; the 13:21 run is inconclusive at the MTMD peak due to sampling cadence. This focuses the next source investigation on MTMD's CUDA allocation types and how the WSL/NVML layer accounts for them, while keeping the 13:14 configuration difference open. Do not characterize this as a proven leak or as an inference-only phenomenon.
