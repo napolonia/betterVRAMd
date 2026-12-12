@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from vramd.core.config import VRAMdConfig
-from vramd.core.manager import ManagerState, VRAMDManager
+from vramd.core.manager import ManagerState, VRAMdManager
 from vramd.models.metadata import ModelMetadataError
 
 
@@ -16,7 +16,7 @@ def make_manager(tmp_path: Path):
         cache_directory=tmp_path / "cache",
         log_directory=tmp_path / "logs",
     )
-    manager = VRAMDManager(config)
+    manager = VRAMdManager(config)
     inspected = []
 
     def inspect_fixture(path):
@@ -67,7 +67,7 @@ def test_registration_persists_inspection_and_content_identity(tmp_path):
     assert record["compatibility"]["status"] == "none"
     assert inspected == [str(model_path.resolve())]
 
-    restored = VRAMDManager(manager.config)
+    restored = VRAMdManager(manager.config)
     assert restored.model_registry.get_inspection("model") == record
 
 
