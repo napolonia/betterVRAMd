@@ -126,7 +126,8 @@ def test_load_image_detects_jpeg_and_webp_signatures(tmp_path):
     webp = tmp_path / "photo.webp"
     webp_payload = b"\x2f\x00\x00\x00\x00"  # VP8L 1x1 dimensions
     webp_chunk = b"VP8L" + len(webp_payload).to_bytes(4, "little") + webp_payload
-    webp.write_bytes(b"RIFF" + len(webp_chunk + b"WEBP").to_bytes(4, "little") + b"WEBP" + webp_chunk)
+    webp_body = b"WEBP" + webp_chunk + b"\\x00"
+    webp.write_bytes(b"RIFF" + len(webp_body).to_bytes(4, "little") + webp_body)
 
     assert load_image(jpeg).mime_type == "image/jpeg"
     assert load_image(webp).mime_type == "image/webp"
@@ -192,7 +193,8 @@ def test_image_dimensions_are_extracted_for_png_jpeg_and_webp(tmp_path):
     webp_path = tmp_path / "image.webp"
     payload = b"\x2f\x00\x00\x00\x00"
     chunk = b"VP8L" + len(payload).to_bytes(4, "little") + payload
-    webp_path.write_bytes(b"RIFF" + len(b"WEBP" + chunk).to_bytes(4, "little") + b"WEBP" + chunk)
+    webp_body = b"WEBP" + chunk + b"\\x00"
+    webp_path.write_bytes(b"RIFF" + len(webp_body).to_bytes(4, "little") + webp_body)
 
     assert (png.width, png.height) == (1, 1)
     assert (load_image(jpeg_path).width, load_image(jpeg_path).height) == (1, 1)
