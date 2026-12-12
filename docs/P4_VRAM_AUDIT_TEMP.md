@@ -3263,3 +3263,76 @@ The dimension metadata reader also detects APNG animation-control chunks and the
 - The CLI wording and manager optional-argument forwarding were implementation changes. The remaining changes above update test fixtures or expectations to the current metadata/startup contracts.
 - These corrections have **not yet been validated by a rerun**. Await the user's next full Python suite result.
 - No GPU, inference, build, Commander, config, model profile, VRAM reserve, or admission-policy changes were made. The multimodal profile registry remains empty.
+
+
+## Follow-up: full-suite green and initial calibration design (2026-12-12)
+
+### Validation checkpoint
+
+User pulled betterVRAMd through `ab77d191f6604dc0ada1ef02dfb96c992d6fc8c4` and reported the complete suites:
+
+- Python: **1,082 passed in 134.56s**.
+- JavaScript: **104 passed, 0 failed** in 1.35s.
+- Combined: **1,186 passed, 0 failed**.
+
+This validates the pixel-aware metadata implementation and the compatibility/test corrections in the pulled tree. It does not validate a hardware reserve margin or calibrate an image profile. No GPU, build, model-load, inference, or Desktop Commander activity was part of this checkpoint.
+
+### Profile fingerprint disposition
+
+Reviewed `LifecycleController.resolve_multimodal_admission_profile()` alongside the persisted registration inspection flow:
+
+- Runtime profile resolution currently compares resolved path, file size, and `mtime_ns` for the model, projector, llama-server, and optional fit-helper. This is a fast stat-based change detector, not cryptographic content identity.
+- Model registration already computes and persists SHA-256 values for the model and projector. The verified-inspection flow reuses persisted records when their stat signature remains unchanged, and hashes again when the stat signature changes.
+- A same-size replacement with a preserved modification time could evade both stat comparisons. This is a narrow filesystem-integrity limitation, not an observed admission bypass.
+- Do not hash multi-gigabyte model files on every inference request. For the initial local calibration workflow, retain the stat-based runtime fingerprint and record the verified model/projector SHA-256 values, paths, sizes, and modification times in the calibration evidence. Verify those hashes when preparing/approving the calibration record, not on every request.
+- This is an operational qualification, not a claim that the current runtime resolver enforces the hashes. If profiles later need to be portable across less-trusted or mutable storage, add an explicit cached/immutable artifact identity and invalidation lifecycle before relying on content identity as a security boundary.
+
+### Proposed calibration matrix
+
+The current profile registry remains empty. Calibration must be scoped to a deliberately narrow envelope and the exact runtime identity; it must not be extrapolated from the single existing JPEG observation.
+
+**Identity held constant for one calibration series**
+
+- Exact model GGUF and matching mmproj GGUF, including verified SHA-256 and file fingerprints.
+- Exact llama-server and optional fit-helper binaries.
+- Effective context size, parallel slots, threads, GPU-offload policy, device index, GPU enablement, estimator safety multiplier, and all effective VRAM policy values.
+- Exact GPU-layer target. A change to any identity input invalidates the profile.
+- Record the actual build/library identity and compile-time CUDA switches from the approved validation environment. Do not infer the runtime binary from the Git branch alone.
+
+**Workload dimensions to cover**
+
+| Dimension | Required boundary coverage |
+|---|---|
+| Format | Static JPEG, PNG, and WebP separately; animated PNG/WebP remain rejected |
+| Pixel dimensions | One image at the proposed per-image pixel ceiling |
+| Aggregate pixels | Multiple images whose combined pixels reach the proposed total-pixel ceiling |
+| Count | One image and the proposed maximum image count |
+| Encoded bytes | A representative high-byte case and the proposed aggregate byte ceiling |
+| Mixed workload | Mixed supported formats and dimensions in one request |
+| Repetition | Repeated requests at the same envelope, including the manager-controlled SLEEP/WAKE path |
+
+The existing API limits (4 images, 8 MiB per image, 16 MiB combined) are input limits, not automatically supported calibration limits. The profile may declare smaller count, byte, or pixel ceilings. Pixel count and compressed byte size must be treated as independent dimensions; do not substitute a generic bytes-per-pixel formula.
+
+**Measurement and acceptance for each boundary case**
+
+1. Use the same model/runtime identity and exact GPU-layer target throughout the series.
+2. Capture synchronized CUDA phase samples, including MTMD encode and output-bearing decode batches, with timestamped NVML device/process samples and PCI identity for correlation.
+3. Record the admission estimate, actual GPU-layer placement, image descriptor, minimum observed CUDA free memory, corresponding NVML readings, and any warnings/errors.
+4. Require every successful run to retain at least the configured **512 MiB CUDA free-VRAM reserve** at the observed peak. A run that falls below the reserve fails that candidate profile, even if NVML's separate device-wide reading appears to retain more free memory.
+5. Repeat boundary cases sufficiently to establish a stable peak; use at least three successful repetitions as the initial repeatability check. If peaks vary materially, expand the sample rather than averaging away the maximum.
+6. Confirm the manager-controlled SLEEP/WAKE path still works and that request admission/accounting returns to idle after each case.
+
+**Profile derivation**
+
+- First choose a GPU-layer target that can satisfy the reserve for the proposed worst-case image envelope. The already measured 20/33 image run reached 427.95 MiB CUDA free, so 20/33 is not an acceptable image-profile target under the unchanged 512 MiB reserve.
+- Derive the profile's additional admission headroom from the worst observed gap between the existing admission estimate and the synchronized measured peak across the complete supported envelope, then add a separately justified repeatability margin. Do not use the 168 MiB difference between the observed text and image plateaus as a universal image cost.
+- Set `max_images`, `max_total_bytes`, `max_pixels_per_image`, `max_total_pixels`, and `mime_types` no wider than the cases actually validated.
+- Keep the profile disabled if any supported boundary case breaches the reserve, if the peak is not repeatable, or if the exact runtime identity cannot be established.
+
+### Current disposition
+
+- Full Python and JavaScript suites are green.
+- Stat-based identity is acceptable as a documented operational fingerprint for the initial local, fail-closed calibration workflow; it is not cryptographic identity enforcement.
+- Calibration matrix is defined as a proposal. No new calibration run has been performed or authorized by this documentation.
+- The multimodal profile registry remains empty; image-bearing inference remains fail-closed.
+- The 512 MiB reserve, existing admission policy, local configuration, model files, and llama.cpp build remain unchanged.
