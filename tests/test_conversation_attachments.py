@@ -18,7 +18,10 @@ from vramd.inference.media import ImageInput
 def _png_bytes() -> bytes:
     data = bytearray(45)
     data[:8] = b"\x89PNG\r\n\x1a\n"
+    data[8:12] = (13).to_bytes(4, "big")
     data[12:16] = b"IHDR"
+    data[16:20] = (1).to_bytes(4, "big")
+    data[20:24] = (1).to_bytes(4, "big")
     data[-8:-4] = b"IEND"
     return bytes(data)
 
