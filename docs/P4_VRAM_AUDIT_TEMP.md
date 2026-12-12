@@ -907,3 +907,65 @@ All samples are synchronized context/device-wide snapshots, not allocation-level
 
 **Next lowest-risk step:** source-audit measured-admission accounting against the confirmed multimodal peak and its separately released MTMD/context allocations. Any new GPU validation requires a separately approved window; first use existing logs/source evidence where possible.
 
+
+
+
+### betterVRAMd measured-admission source audit (2026-12-12, source-only)
+
+User cannot currently load models because of the present host/GPU situation. Continue P4 through GitHub source inspection, static reasoning, and documentation only. Do not request or initiate model loads, inference, server launches, builds, or GPU diagnostics while this restriction remains.
+
+Reviewed current `vmm-sleep-wake` source:
+- `vramd/core/budget.py`
+- `vramd/models/estimator.py`
+- `vramd/models/llama_estimator.py`
+- `vramd/core/lifecycle.py`
+- `vramd/core/manager.py`
+
+#### Admission sequence confirmed
+
+1. `ModelManager.load_model()` first sleeps the previous active model (when switching), then obtains a fresh resource budget, then calls the lifecycle load path.
+2. `ResourceBudgetCalculator.calculate()` computes allocatable VRAM as:
+   `max(0, min(max_vram_mb, free_vram_mb - minimum_free_vram_mb) - runtime_overhead_reserve_mb)`.
+   The minimum-free floor and runtime-overhead reserve are cumulative, distinct deductions. This is intentional in current source; do not treat them as duplicate settings without reviewing their separate policy meanings.
+3. `LifecycleController.select_model_configuration()` inspects/reuses model metadata and, when an mmproj is configured, sets `auxiliary_weight_bytes` to the projector GGUF file size.
+4. `ModelMemoryEstimator` estimates GPU weights, attention KV, supported recurrent state, and auxiliary GGUF file-size headroom. It applies `safety_margin` (default 1.15) to those represented categories. It explicitly warns that computation buffers, graph/workspace allocations, and other inference runtime overhead are not included.
+5. `LlamaCppMemoryEstimator` invokes `llama-fit-params` in no-allocation mode. It parses per-device model rows (model + context + compute) and optional aggregate MTMD projector rows. It does not allocate model/projector tensor weights. Its own warning explicitly says later execution-path allocations are not included.
+6. `LifecycleController._apply_llama_cpp_admission()` takes the maximum of the primary estimate and the no-allocation fit estimate per RAM/VRAM, not their sum. This avoids double-counting overlapping weights/context categories. For automatic GPU placement, an over-budget fit result can cause progressively lower GPU-layer selection, with up to four attempts.
+
+#### Confirmed limitations / potential admission gaps
+
+**A. Supplementary fit estimate unavailable is not fail-closed.**
+If the fit helper is missing, times out, exits unsuccessfully, or returns unparsable output, `_apply_llama_cpp_admission()` appends a warning and returns the original primary estimate unchanged. If that primary estimate is feasible, the load may proceed. This is a real policy choice in current code, not just a theoretical concern. It leaves the primary estimate plus configured reserve as the only protection when the supplementary estimate cannot run.
+
+**B. The 1.15 safety multiplier is not applied to the supplementary fit result.**
+The primary estimate applies its configured multiplier to weights/KV/recurrent/projector-file allowance. The parsed `llama-fit-params` values are consumed as returned, without another multiplier. This may be correct if the fit output is already a sufficiently conservative upper estimate for the categories it reports; source alone does not establish that. Do not automatically multiply it again, because that could double-pad the same represented categories. First determine the fit helper's rounding/estimation semantics and compare its output with runtime phase evidence.
+
+**C. Projector accounting has a deliberate fallback, but needs careful interpretation.**
+The primary estimator counts the full mmproj GGUF file size as auxiliary headroom, applies the primary safety multiplier, and places it on GPU when GPU layers are requested. The fit helper separately parses aggregate `MMProj <device> <total>` rows. If no projector row is returned, the fit result remains marked available but warns that the primary file-size allowance is retained. The lifecycle then compares the aggregate fit estimate with the primary estimate using `max()`. This avoids silently dropping the projector entirely, but a file-size allowance is not a measurement of MTMD's actual runtime projector and shared compute allocations.
+
+**D. Fit-estimator output is not a complete runtime footprint.**
+The helper's model rows include model/context/compute fields and MTMD may report projector plus its compute buffers as aggregate per-device totals. Its own warning says later execution-path allocations are excluded. The earlier llama.cpp audit separately identified scheduler/graph execution, temporary allocator behaviour, direct backend allocations, cuBLAS workspaces, and driver/library overhead as categories not fully represented by a no-allocation fit. Do not describe this helper as a runtime measurement or treat its output as a complete allocation ledger.
+
+**E. Reserve semantics remain independent of model estimates.**
+The 512 MiB runtime free-VRAM reserve remains outside the estimated workload budget through `runtime_overhead_reserve_mb`; the minimum-free admission floor is another separate deduction. No source change or setting change is justified merely by the December 12 runtime breach. The breach demonstrates that the current combination did not guarantee the target for that run; it does not by itself identify which estimate category was missing.
+
+#### Corrected terminology
+
+The class name `LlamaCppMemoryEstimator` and the current source comments use “no-allocation measurement”, but its returned values are still estimates from a fit helper, not observed runtime allocation measurements. In P4 notes and user-facing status, call this the **llama.cpp no-allocation fit estimate** or **supplementary fit estimate**. Reserve “measured runtime usage” for CUDA/NVML telemetry.
+
+#### Audit status
+
+- [x] Read the P4 ledger before continuing; use this ledger as the source of truth for previous runtime evidence and completed investigations.
+- [x] Trace budget arithmetic and confirm the two reserve deductions are cumulative.
+- [x] Trace the primary estimator categories and the 1.15 multiplier.
+- [x] Trace the supplementary fit helper's command, row parsing, projector handling, and no-allocation limitations.
+- [x] Trace how the lifecycle combines the estimates and reduces automatic GPU placement.
+- [x] Record that supplementary-fit unavailability currently falls back to the primary estimate rather than rejecting admission.
+- [x] Record that the fit estimate is not multiplied by 1.15 in the lifecycle.
+- [ ] Inspect and document exact fit-helper source semantics for model/context/compute row values and MTMD projector aggregate rows in the matching llama.cpp fork; avoid re-auditing already completed context/scheduler paths unless needed for this specific comparison.
+- [ ] Inspect existing betterVRAMd tests for unavailable fit-helper behaviour, missing projector rows, fit estimate greater than primary, and automatic GPU-layer reduction. Identify coverage gaps before proposing code changes.
+- [ ] Decide whether unavailable supplementary fit should be warning-only or fail-closed, with explicit trade-offs and tests. Do not change policy without user agreement.
+- [ ] Compare fit-helper categories against the historical 1,006 MiB MTMD release and synchronized phase telemetry. Source-only comparison cannot prove runtime peak coverage.
+- [ ] Keep P4 open pending source decisions and later authorized runtime validation.
+
+**Current operating boundary:** source and test inspection through GitHub is permitted. The user currently cannot load models; no model/GPU action is requested or required. Preserve the 512 MiB reserve, existing admission settings, and Sleep-before-exit behaviour. Do not ask the user to repeat previously recorded local preflight or telemetry collection.
