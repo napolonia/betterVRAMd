@@ -104,8 +104,8 @@ class GPUMonitor:
     def get_device_identity(self) -> dict:
         """Return stable physical-device identity for calibration binding.
 
-        Unlike optional utilization telemetry, UUID, PCI bus ID, name and
-        memory capacity are mandatory here. Callers must fail closed when
+        Unlike optional utilization telemetry, UUID, PCI bus ID, driver
+        version, name and memory capacity are mandatory here. Callers must fail closed when
         NVML cannot establish the complete identity.
         """
         if not self.initialized or self.handle is None:
