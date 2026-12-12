@@ -3128,3 +3128,17 @@ This closes the source-level question about fresh placement versus retained wake
 - `tests/test_multimodal_admission.py`: copied VRAM-budget adjustment preserves all other budget fields, clamps at zero, rejects invalid headroom, and rejects a profile when the server binary identity changes.
 
 No Desktop Commander, local runtime, GPU test, or local build was used. Tests have been authored but not executed in this session. A focused validation run is still required before treating the implementation as verified. The image profile registry remains empty until a separately approved calibration establishes a defensible workload envelope and headroom.
+
+
+### Profile identity hardening
+
+The implementation now binds each future profile to more than the model files:
+
+- Model file, non-null mmproj file and llama-server binary fingerprints.
+- Runtime context size, parallel slot count, thread count, GPU-offload policy and device index.
+- An exact expected GPU-layer count. The lifecycle rejects a fresh/recovered placement that differs from the profile and only wakes a retained worker when the existing layer count still matches.
+- Worker records retain profile ID, additional headroom and the exact GPU-layer count. The manager checks all three before ready-worker reuse.
+
+A retained-WAKE test was added to verify that the copied budget is reduced before feasibility selection and that the original budget and worker profile record remain unchanged.
+
+Latest implementation commits include `5ea9314` (runtime/layer binding), `c024da2` and `e473571` (recovery/load placement verification), `d6f5cf6` (ready-worker profile check), `9a02152` (profile identity tests), and `fe15452` (retained-WAKE headroom test). These are source/test changes only; none have been run locally in this session.
