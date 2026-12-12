@@ -2268,3 +2268,26 @@ User ran a read-only file check and confirmed both expected executable files exi
 - build-cuda-pool-vmm/bin/test-model-vmm-transaction (22 KiB)
 
 This confirms the expected binaries are present after the successful combined target build. It does not confirm test behavior because neither executable has been run. Before execution, inspect the test source and runtime requirements separately: the CUDA fault test may require CUDA device/runtime activity, while the model VMM transaction test's actual device requirements must be established from its implementation. No test execution, model load, inference, or GPU diagnostics occurred in this checkpoint.
+
+
+### Focused VMM test source review and execution classification (2026-12-12)
+
+Reviewed the test implementations on napolonia/llama.cpp branch bettervramd-vmm at the current audited source checkpoint.
+
+**test-model-vmm-transaction** (tests/test-model-vmm-transaction.cpp)
+- Uses an in-memory fake_buffer structure and callback functions to simulate mapped/sleeping/prepared/failed states.
+- Exercises multi-buffer prepare/commit rollback, wake failure and re-sleep behavior, backup preflight, re-backup failure reconciliation, rollback failure, backup-size overflow, and retryability classification.
+- The reviewed test main does not initialize CUDA, select a device, allocate device memory, or call CUDA APIs. It is suitable to execute as a host-side logic test without intentionally touching the GPU.
+
+**test-cuda-vmm-fault** (tests/test-cuda-vmm-fault.cpp)
+- Includes CUDA runtime headers and calls ggml_cuda_vmm_is_supported(0), cudaSetDevice(0), cudaMemcpy, cudaDeviceSynchronize, and actual VMM buffer create/sleep/wake/destroy paths.
+- Exercises injected failures around CUDA driver/runtime operations and resource cleanup. It requires a working CUDA device/runtime and intentionally performs GPU memory/context operations. It is not a host-only test and must remain unexecuted until a separate GPU/runtime preflight and explicit approval.
+
+**Next safe validation step**
+Run only the host-side transaction test executable first:
+
+```bash
+./build-cuda-pool-vmm/bin/test-model-vmm-transaction
+```
+
+Do not run test-cuda-vmm-fault yet. No test executable was run during this source review; no CUDA runtime or GPU activity was initiated. The hardware/runtime audit and unchanged 512 MiB reserve validation remain outstanding.
