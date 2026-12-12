@@ -186,7 +186,7 @@ def handle_register(args, manager=None) -> int:
             print("Registration: " + message, end="", file=sys.stderr, flush=True)
             last_stage = stage
         elif event.get("progress") is not None:
-            print("\\rRegistration: " + message, end="", file=sys.stderr, flush=True)
+            print("\rRegistration: " + message, end="", file=sys.stderr, flush=True)
         if stage == "completed":
             print(file=sys.stderr)
 
