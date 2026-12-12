@@ -119,3 +119,26 @@ def test_model_register_explicit_path_skips_discovery(monkeypatch):
 
     assert _run_register(monkeypatch, args, manager) == 0
     assert manager.registered[0] == "/outside/models/custom.gguf"
+
+
+def test_model_register_chooser_can_be_cancelled(monkeypatch):
+    manager = RegistrationManager([
+        {
+            "name": "qwen-test",
+            "path": "/models/qwen-test.gguf",
+            "registered": False,
+        }
+    ])
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(cli_model.sys, "stdin", InteractiveInput())
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
+    args = create_parser().parse_args(["model", "register"])
+
+    with pytest.raises(ValueError, match="registration cancelled"):
+        _run_register(monkeypatch, args, manager)
+
+    assert manager.registered is None
