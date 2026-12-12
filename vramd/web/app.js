@@ -585,6 +585,24 @@
 
   const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library", "terminal", "logs"]);
   let activeViewAnchor = null;
+  let chatComposerFocusedBeforeWindowBlur = false;
+
+  // If the user was composing when they switched apps/tabs, restore that
+  // focus when the browser window becomes active again. Do not steal focus
+  // after they had moved to another control or another application view.
+  window.addEventListener("blur", () => {
+    chatComposerFocusedBeforeWindowBlur = document.activeElement === byId("chat-input");
+  });
+  window.addEventListener("focus", () => {
+    if (!chatComposerFocusedBeforeWindowBlur) return;
+    chatComposerFocusedBeforeWindowBlur = false;
+    const composer = byId("chat-input");
+    const chatPanel = document.querySelector('[data-view-panel="chat"]');
+    if (
+      chatPanel && !chatPanel.hidden
+      && composer && !composer.disabled && !composer.readOnly
+    ) composer.focus({preventScroll: true});
+  });
 
   function activateView(viewName, anchor = null) {
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
