@@ -56,7 +56,7 @@ class LlamaCppMemoryEstimator:
     def _unavailable(reason: str, *, projector_included: bool) -> dict[str, Any]:
         return {
             "available": False,
-            "source": "llama.cpp no-allocation measurement",
+            "source": "llama.cpp no-allocation fit estimate",
             "estimated_ram_mb": None,
             "estimated_vram_mb": None,
             "devices": [],
@@ -156,7 +156,7 @@ class LlamaCppMemoryEstimator:
         parallel_requests: int = 1,
         threads: int | None = None,
     ) -> dict[str, Any]:
-        """Measure main-model and optional MTMD projector memory without weights allocation.
+        """Estimate main-model and optional MTMD projector memory without weights allocation.
 
         The helper initializes llama.cpp's backend and reads model metadata,
         but uses llama.cpp's no-allocation model path. It does not start the
@@ -293,7 +293,7 @@ class LlamaCppMemoryEstimator:
 
         return {
             "available": True,
-            "source": "llama.cpp no-allocation measurement",
+            "source": "llama.cpp no-allocation fit estimate",
             "estimated_ram_mb": host_mb,
             "estimated_vram_mb": device_mb,
             "devices": rows,
