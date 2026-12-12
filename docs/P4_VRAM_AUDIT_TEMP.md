@@ -1113,4 +1113,4 @@ Applied wording-only cleanup across `vramd/core/lifecycle.py`, `vramd/models/lla
 
 **Commits:** `a1b67e5` (lifecycle wording), `72ab460` (test names), `0522770` (estimator wording).
 
-**Verification:** Re-fetched the three changed files from GitHub and searched for remaining `measurement` / `measured` / `runtime overhead` terminology in those files. No such occurrences remain in the reviewed files. No tests were run. No model loads, builds, server launches, inference, or GPU diagnostics were performed.
+**Verification:** Re-fetched the three changed files from GitHub and searched for remaining `measurement` / `measured` / `runtime overhead` terminology. No misleading measurement terminology remains in lifecycle control flow, result labels, or test names. The estimator intentionally retains the accurate disclaimer `This is a no-allocation estimate, not measured runtime usage.` No tests were run. No model loads, builds, server launches, inference, or GPU diagnostics were performed.
