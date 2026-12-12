@@ -77,7 +77,10 @@ Implementation and regression coverage are recorded in the branch history; the f
 - [x] Accept a directory argument and recursively discover unregistered GGUF models in nested folders, including LM Studio workspace layouts.
 - [x] Exclude projector GGUF files from directory model candidates and skip paths already registered.
 - [x] Keep shell Tab completion for model paths and projector paths in the interactive `vramd shell`.
+- [x] Parse readline completion relative to the current word, normalize an optional `vramd` prefix, and keep `/` inside path tokens so `~/` and nested paths complete in the correct command context.
 - [ ] Run focused CLI registration, unregister, and shell-completion tests locally; manually verify chooser, cancellation, recursive discovery, and path completion.
+
+Shell completion correction: `816d22b` and `0dde317`; readline regression coverage: `2567194` and `d1ce57f`. Local and interactive validation remains pending.
 
 ## 7. Make CLI model unregistration easier to discover
 
