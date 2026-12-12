@@ -390,8 +390,10 @@ test("Model registration uses shared asynchronous progress before reporting succ
   assert.match(operation, /method: "POST"/);
   assert.match(operation, /\/v1\/models\/register\/status/);
   assert.match(operation, /while \(true\)/);
-  assert.ok(operation.indexOf("await refresh()") < operation.indexOf("Model "));
-  assert.ok(operation.indexOf("await scanModelDirectory") < operation.indexOf("Model "));
+  const successMessage = operation.indexOf(" registered successfully.");
+  assert.notEqual(successMessage, -1);
+  assert.ok(operation.indexOf("await refresh()") < successMessage);
+  assert.ok(operation.indexOf("await scanModelDirectory") < successMessage);
   assert.match(operation, /progress\.status === "failed"/);
   assert.match(operation, /modelRegistrationInProgress = true/);
   assert.match(operation, /manualSubmit\.disabled = true/);
