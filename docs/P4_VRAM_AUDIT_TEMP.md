@@ -8,7 +8,7 @@
 - Hardware under test: NVIDIA GTX 1050, 4 GiB, Pascal / SM 6.1, under WSL.
 - Current date of this ledger: 2026-12-12.
 
-**Matching llama.cpp source revision rechecked:** branch `bettervramd-vmm` points to `eb8aa951d36f92e96a35959eb912ff96b0f4d62e`. Findings below are against that exact revision.
+**Matching llama.cpp source revision rechecked:** branch `bettervramd-vmm` points to `8b9a6b72fff7423fefe560546509c08be8a82f83`. Earlier findings remain tied to their noted revisions; the new diagnostic/logging findings below were checked against this current head.
 
 ## 1. P4 objective and acceptance boundary
 
@@ -110,7 +110,7 @@ The following was inspected in `napolonia/llama.cpp` branch `bettervramd-vmm`:
 
 ### 4.4 Continued source findings (2026-12-12)
 
-- Rechecked the fork branch: `bettervramd-vmm` points to `eb8aa951d36f92e96a35959eb912ff96b0f4d62e`, the recorded phase-synchronization instrumentation commit. The inspected files and conclusions below are against this exact SHA.
+- Rechecked the fork branch: `bettervramd-vmm` now points to `8b9a6b72fff7423fefe560546509c08be8a82f83`. Earlier pool and dispatch conclusions were established at `eb8aa951d36f92e`; the new diagnostic/logging audit below is against the current head.
 - `ggml_cuda_pool_leg::log_stats()` is called synchronously on fresh allocations, reuse, and frees. It is not dependent on pool destruction. The only destructor-adjacent event is `cache-flush`, and that is emitted only if cached bytes are actually flushed. Therefore a missing shutdown event cannot explain the absence of all earlier pool-stat lines if this legacy pool was used.
 - `GGML_CUDA_POOL_STATS` is read into a function-local static the first time `log_stats()` is called. It must be set before the first logged pool event. The previous run recorded that it was inherited by the worker; no evidence indicates it was changed late.
 - `GGML_CUDA_POOL_DEBUG` is also read once. If true, `new_pool_for_device()` selects `ggml_cuda_pool_debug` before considering the temporary VMM pool or legacy pool. The debug pool calls direct `cudaMalloc`/`cudaFree` and has no pool stats.
@@ -123,16 +123,25 @@ The following was inspected in `napolonia/llama.cpp` branch `bettervramd-vmm`:
 
 The GitHub branch confirms source revision, not the exact runtime binary or its CMake cache. The previous test recorded that the mapped worker library matched the built file on disk, but the ledger does not preserve the binary hash/path or the effective compile definitions from that run. We cannot retroactively establish those facts from repository source. At the next approved local diagnostic, inspect the existing build's `CMakeCache.txt` and the mapped worker library identity without rebuilding or loading a model. In particular record `GGML_CUDA_NO_POOL_VMM`, `GGML_CUDA_NO_VMM`, `GGML_CUDA_FORCE_CUBLAS`, `GGML_CUDA_FORCE_MMQ`, CUDA architecture, library path, and SHA-256.
 
-### 4.6 Minimal diagnostic design (proposal only; not implemented or run)
+### 4.6 Opt-in pool and matmul path diagnostics
 
-If existing launch logs do not establish `GGML_CUDA_POOL_DEBUG`, add a narrowly scoped, opt-in diagnostic in the llama.cpp fork, gated by a new environment flag such as `GGML_CUDA_PATH_STATS=1`:
+Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`, head `8b9a6b72fff7423fefe560546509c08be8a82f83`:
+- `GGML_CUDA_PATH_STATS=1` logs selected pool implementation at `ggml_backend_cuda_context::new_pool_for_device()` and first-use records for each central `ggml_cuda_mul_mat()` route per logical CUDA device.
+- Pool records include logical/physical device, stream, selected implementation, compute capability, and relevant build/runtime switches. Matmul records include route, tensor types/dimensions, and early cuBLAS fallback reason.
+- The flag is disabled by default, cached on first use, and does not change allocation, VMM, admission, reserve, or synchronization behaviour.
+- Source-only review; not built or run. Compilation/runtime verification still needs separate approval.
 
-1. **Pool selection:** at `ggml_backend_cuda_context::new_pool_for_device()`, log device, stream, selected implementation (`debug`, `temporary-vmm`, or `legacy`), and the relevant effective compile-time/runtime switches. Emit once per pool construction.
-2. **Matmul route:** at the central `ggml_cuda_mul_mat()` dispatch, log the first occurrence of each selected route per device and tuple of source/destination types and batch dimensions. Include the early cuBLAS fallback, MMVF/MMF, MMVQ, MMQ-few, MMQ, FP8, and final cuBLAS branches so the diagnostic does not mislabel fallback work. Include `ne11`, relevant tensor dimensions, and compute capability.
-3. **Memory sample:** retain the existing synchronized CUDA phase snapshots. Do not add a new per-op `cudaMemGetInfo` synchronization that would perturb every matmul. Correlate existing phase timestamps with external NVML samples during the approved test.
-4. **No allocator redesign:** do not change pool sizing, reserve policy, model placement, or admission behavior. The diagnostic should only report selected paths and existing measurements.
+### 4.7 Google-suggested allocator and logging checks
 
-This diagnostic can explain why pool stats were absent and which compute route ran. It will not, by itself, reconcile all direct allocation categories or prove reserve compliance; that still requires synchronized CUDA/NVML comparison and separate attribution of direct allocations.
+Inspected the current fork at `8b9a6b72fff7423fefe560546509c08be8a82f83`:
+- `DEBUG_CUDA_MALLOC` exists in `ggml/src/ggml-cuda/ggml-cuda.cu` around the legacy `ggml_cuda_pool_leg::alloc()` implementation. The nearby `// #define DEBUG_CUDA_MALLOC` is commented out; the blocks are compile-time guarded.
+- In the legacy pool, the guarded log runs only after a fresh allocation. `nnz` counts currently cached/free pool entries, `max_size` is the largest cached/free block, `pool_size` is the pool's currently retained allocation capacity, and `requested` is the current request. It is not a high-water mark, does not report every allocation/reuse/free, and does not provide total device VRAM attribution.
+- The VMM-pool implementation has separate `printf` allocation/free messages under the same macro, but the recorded `GGML_CUDA_NO_POOL_VMM=ON` build excludes that temporary VMM pool. Model-weight VMM remains a separate path.
+- `DEBUG_CUDA_MALLOC` is compiled into a `.cu` translation unit. The reliable way to enable it is a CUDA-target compile definition (for example `add_compile_definitions(DEBUG_CUDA_MALLOC)` in `ggml/src/ggml-cuda/CMakeLists.txt`) or a CUDA compiler definition. Do not assume putting it only in `CMAKE_CXX_FLAGS` enables the CUDA preprocessor guard. No build was performed to test this.
+- `GGML_BACKEND_LOG_LEVEL` does not appear in the inspected fork sources. The common llama.cpp logger instead exposes `-lv` / `--log-verbosity` (also `LLAMA_ARG_LOG_VERBOSITY`) with debug level 5. Backend `GGML_LOG_DEBUG` messages flow through the configured GGML logger callback and may be filtered by the common logger threshold.
+- Verbose backend logging can expose selected diagnostics, scheduler graph/node details, and some pool allocation-failure/cache-flush messages. It is not a complete allocation ledger, does not report all CUDA allocator requests, and does not establish a device-wide peak. Treat it as supplementary, not a substitute for `GGML_CUDA_PATH_STATS` or synchronized CUDA/NVML samples.
+- Source locations checked: `ggml/src/ggml-cuda/ggml-cuda.cu` (around lines 529-720 and VMM pool blocks), `ggml/src/ggml-cuda/common.cuh`, `ggml/src/ggml-cuda/CMakeLists.txt` (CUDA compile definitions/options), `ggml/src/ggml-backend.cpp` (scheduler graph debug output), `common/log.cpp`, `common/log.h`, `common/arg.cpp` (verbosity option/env), and `common/common.cpp` (logger initialization/verbosity reporting).
+- No build, model load, inference, or GPU diagnostics were performed.
 ## 5. Source map: already inspected
 
 llama.cpp branch: `bettervramd-vmm`.
@@ -176,6 +185,8 @@ Repository links:
 - [x] Recheck the llama.cpp branch/source SHA. Exact runtime binary metadata cannot be established from GitHub; record it during the next approved local diagnostic without rebuilding.
 - [x] Trace source dispatch conditions for SM 6.1. MMQ-few is unavailable; quantized small-batch decode can select MMVQ and its pooled Q8_1 scratch. Exact per-tensor dispatch for the prior run remains unproven without runtime dimensions/type evidence.
 - [x] Implement opt-in pool-selector and central matmul-route diagnostics in `ggml/src/ggml-cuda/ggml-cuda.cu`; current llama.cpp fork head: `8b9a6b72fff7423fefe560546509c08be8a82f83`. `GGML_CUDA_PATH_STATS=1` enables one pool-selection record per pool construction and first-use records for each matmul route per logical CUDA device. Records include physical/logical device, stream, selected pool, relevant compile-time switches, compute capability, route, tensor types and dimensions. Disabled by default. Source-only review; not built or run.
+- [x] Inspect `DEBUG_CUDA_MALLOC` and its compile guards. Confirmed it provides limited legacy-pool cache/request diagnostics, not a peak or complete allocation trace; a CUDA-target compile definition is the reliable enablement route.
+- [x] Inspect backend logging controls. `GGML_BACKEND_LOG_LEVEL` is absent from the inspected source set; common llama.cpp verbosity is controlled through `-lv` / `--log-verbosity` or `LLAMA_ARG_LOG_VERBOSITY`, with debug level 5. Backend debug logs are supplementary, not a VRAM ledger.
 - [ ] Reconcile synchronized CUDA `cudaMemGetInfo` phase samples with timestamp-correlated NVML samples and betterVRAMd admission estimates. Compare idle baseline, post-CUDA-context initialization, post-model/projector load, post-inference, post-sleep, and post-unload. Record device identity, timestamps, total/free/used memory, and process-level usage where available. Do not assume CUDA context overhead alone explains the prior direction of discrepancy: CUDA showed about 514 MiB less free memory than the one-second NVML sample.
 
 - [ ] Continue the separate exact-text smoke investigation through the worker IPC/API delivery path. Source inspection so far: `vramd/inference/llama_cpp.py::_generate_chat_completion()` appends each non-empty string `delta.content` verbatim to `state["text"]` and emits the same value; the non-streaming path returns `message.content` without trimming or rewriting. `vramd/api/server.py::_stream_completion()` forwards content deltas as SSE `delta.content` without rewriting, and `_is_incomplete_chat_result()` considers only empty/whitespace text incomplete, so `.` is treated as a completed answer. This points away from API-side punctuation substitution. Check whether the prior raw llama.cpp SSE event already contained `.`, and whether the model/template/prompt produced it. The SSE parser's final unterminated-buffer handling remains a separate framing check. Do not mix this with memory accounting.
