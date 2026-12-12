@@ -241,6 +241,8 @@ def test_manager_rejects_image_without_validated_profile_before_model_prepare():
                 "mime_type": "image/jpeg",
                 "size_bytes": 128,
                 "sha256": "a" * 64,
+                "width": 1,
+                "height": 1,
             }],
         }],
     )
