@@ -1100,3 +1100,17 @@ Rechecked current `vramd/core/lifecycle.py` and `tests/test_sleep_wake_lifecycle
 - GitHub-only source and test edits. No tests were run, no local files/configuration were touched, and no server, build, model load, inference, or GPU diagnostics were performed.
 - Current test commit: `e00c61847ec347152c8369fd6d7d591065e81cb3`.
 - P4 remains open. The 512 MiB reserve and all admission policy remain unchanged.
+
+#### No-allocation fit-estimate terminology cleanup (2026-12-12)
+
+Applied wording-only cleanup across `vramd/core/lifecycle.py`, `vramd/models/llama_estimator.py`, and `tests/test_sleep_wake_lifecycle.py`.
+
+- Lifecycle docstrings, local variable names, warnings, and rejection messages now call the supplementary result a **llama.cpp no-allocation fit estimate**, not a measurement.
+- The estimator's result `source` label and method docstring use the same terminology.
+- Two lifecycle test names were updated to refer to a fit estimate rather than a measurement.
+- Replaced the misleading phrase `runtime overhead` in the automatic-placement error with `additional estimated footprint`.
+- No calculations, helper arguments, fallback behaviour, GPU placement rules, or reserve values changed. In particular, warning-only fallback when the fit helper is unavailable remains unchanged.
+
+**Commits:** `a1b67e5` (lifecycle wording), `72ab460` (test names), `0522770` (estimator wording).
+
+**Verification:** Re-fetched the three changed files from GitHub and searched for remaining `measurement` / `measured` / `runtime overhead` terminology in those files. No such occurrences remain in the reviewed files. No tests were run. No model loads, builds, server launches, inference, or GPU diagnostics were performed.
