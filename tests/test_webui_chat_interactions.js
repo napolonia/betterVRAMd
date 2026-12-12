@@ -553,3 +553,8 @@ test("Model registration progress is backed by shared inspection and hashing sta
   assert.match(apiServer, /model_registration_in_progress/);
   assert.match(apiServer, /_get_model_registration_progress/);
 });
+
+test("chat composer regains focus after returning to the browser window", () => {
+  assert.match(app, /chatComposerFocusedBeforeWindowBlur = document\.activeElement === byId\("chat-input"\)/);
+  assert.match(app, /window\.addEventListener\("focus", \(\) => \{[\s\S]*?if \(!chatComposerFocusedBeforeWindowBlur\) return;[\s\S]*?chatPanel && !chatPanel\.hidden[\s\S]*?composer && !composer\.disabled && !composer\.readOnly[\s\S]*?composer\.focus\(\{preventScroll: true\}\)/);
+});
