@@ -93,6 +93,51 @@ class GPUMonitor:
             power_state=power_state,
         )
 
+    @staticmethod
+    def _decode_nvml_text(value) -> str:
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", errors="strict")
+        if not isinstance(value, str) or not value.strip():
+            raise RuntimeError("NVML returned an empty GPU identity field.")
+        return value.strip()
+
+    def get_device_identity(self) -> dict:
+        """Return stable physical-device identity for calibration binding.
+
+        Unlike optional utilization telemetry, UUID, PCI bus ID, name and
+        memory capacity are mandatory here. Callers must fail closed when
+        NVML cannot establish the complete identity.
+        """
+        if not self.initialized or self.handle is None:
+            raise RuntimeError("GPU monitor is not initialized.")
+
+        uuid = self._decode_nvml_text(
+            pynvml.nvmlDeviceGetUUID(self.handle)
+        )
+        pci = pynvml.nvmlDeviceGetPciInfo(self.handle)
+        pci_bus_id = self._decode_nvml_text(
+            getattr(pci, "busId", None)
+            or getattr(pci, "busIdLegacy", None)
+        )
+        name = self._decode_nvml_text(
+            pynvml.nvmlDeviceGetName(self.handle)
+        )
+        memory = pynvml.nvmlDeviceGetMemoryInfo(self.handle)
+        total_vram_bytes = memory.total
+        if (
+            isinstance(total_vram_bytes, bool)
+            or not isinstance(total_vram_bytes, int)
+            or total_vram_bytes <= 0
+        ):
+            raise RuntimeError("NVML returned an invalid GPU memory capacity.")
+
+        return {
+            "uuid": uuid,
+            "pci_bus_id": pci_bus_id,
+            "device_name": name,
+            "total_vram_bytes": total_vram_bytes,
+        }
+
     def get_status(self) -> dict:
         return asdict(self.get_snapshot())
 
