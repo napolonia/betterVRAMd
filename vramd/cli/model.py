@@ -31,7 +31,7 @@ def register_commands(subparsers) -> None:
         "path",
         nargs="?",
         metavar="GGUF_PATH",
-        help="Path to a local GGUF model file; omit to choose from discovered unregistered models.",
+        help="Path to a GGUF file, or a directory to scan recursively; omit to choose from discovered unregistered models.",
     )
     register.add_argument(
         "--mmproj",
@@ -233,8 +233,10 @@ def _select_registration_path(path: str | None, app) -> str:
                 "path": str(file.resolve()),
                 "registered": False,
             }
-            for file in directory.rglob("*.gguf")
-            if "mmproj" not in file.name.casefold()
+            for file in directory.rglob("*")
+            if file.is_file()
+            and file.suffix.casefold() == ".gguf"
+            and "mmproj" not in file.name.casefold()
             and str(file.resolve()) not in registered_paths
         ]
     elif path:
