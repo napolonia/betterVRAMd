@@ -3247,3 +3247,19 @@ The dimension metadata reader also detects APNG animation-control chunks and the
 - Corrected the stale test description and both expected call-site counts from 11 to 12. This changes only the source-audit expectation; no WebUI behavior changed.
 - The JavaScript suite has **not yet been rerun** after this correction. Await the user's next `node --test tests/*.js` result.
 - No GPU, inference, build, Commander, config, profile registry, reserve, or admission-policy changes were made. The multimodal profile registry remains empty; no calibrated image headroom is enabled.
+
+
+## Follow-up: full Python suite compatibility cleanup (2026-12-12)
+
+- User-reported full Python suite before cleanup: **1,067 passed, 15 failed in 135.89s**.
+- Failure classification:
+  - Two CLI help assertions expected more explicit wording. Updated registration help to state that registration does not load model weights, and clarified the unregister positional argument.
+  - Six attachment tests used a synthetic PNG fixture with no IHDR chunk length or dimensions. Repaired the fixture to encode a valid 1×1 IHDR for the new dimension parser.
+  - Two manager delegation tests exposed an avoidable API-call compatibility regression: `VRAMDManager.register_model()` always forwarded optional `mmproj_path=None` and `progress_callback=None`. It now forwards only options explicitly supplied, preserving the previous lifecycle call signature when defaults are used.
+  - One startup metadata test patched `inspect_model`, while startup now deliberately calls `inspect_model_with_status` to distinguish persisted metadata reuse. Updated the test to patch the active startup hook.
+  - Two mock-runtime projector tests assumed the pre-startup-inspection behavior. Updated the removal expectation to the explicit `none` compatibility state, and changed the cache test to assert that list refreshes perform no new inspection after startup preparation.
+  - One projector lifecycle unit fixture supplied `object()` instead of a metadata inspector, although projector reassociation now verifies model metadata. Supplied a minimal inspector stub.
+  - One scheduler snapshot fixture omitted the now-required image width and height. Added valid 1×1 dimensions.
+- The CLI wording and manager optional-argument forwarding were implementation changes. The remaining changes above update test fixtures or expectations to the current metadata/startup contracts.
+- These corrections have **not yet been validated by a rerun**. Await the user's next full Python suite result.
+- No GPU, inference, build, Commander, config, model profile, VRAM reserve, or admission-policy changes were made. The multimodal profile registry remains empty.
