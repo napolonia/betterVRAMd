@@ -2468,3 +2468,12 @@ This confirms the isolated CUDA library includes the pool-selection, matmul-rout
 - `server_models::on_child_exit()` updates a model instance to `UNLOADED` after the monitored child exits. This confirms process-level child exit/status handling, but does not independently prove that the child's CUDA backend destructor ran before exit; the exit code and shutdown logs matter.
 - **Working hypothesis only:** context 2 is the model-inference backend context and its absence of destructor records may mean the worker process exited without normal backend teardown, or the relevant log segment is incomplete/records were not captured. The available evidence does not distinguish these. Do not label it a CUDA leak.
 - Next log-only check: inspect the complete v5 log for `cleaning up before exit`, `stopping model instance`, `UNLOADED`, `context_destroy`, `destroy_begin`, `destroy_complete`, and process exit/termination messages. Also check the model worker's recorded exit code if present. No GPU rerun is needed for this check.
+
+
+### Existing v5 log review: no shutdown tail captured (2026-12-12)
+
+- User searched the full captured v5 log for cleanup, child exit, unload, context destruction, VMM destruction, signal, and termination markers. Only one match was present: `CUDA path-stats cublas-workspace event=context_destroy context=1`.
+- The final 100 lines end immediately after the successful 8-token completion, slot release, and `srv stop: all tasks already finished, no need to cancel`. No server cleanup, model unload, worker exit, signal, or backend destruction messages are present.
+- `pgrep` had already confirmed no `llama-server` process remained. The user had stopped the server with Ctrl+C, but the log does not capture how shutdown propagated to the model worker or whether worker-side buffered logs were flushed.
+- **Conclusion:** v5 log is truncated at the application/request lifecycle boundary for purposes of teardown analysis. It cannot establish graceful worker exit or abnormal termination. Context 2's destructor status remains unknown. No leak conclusion is justified.
+- Avoid another inference run solely to reproduce this. If further teardown evidence is needed, use a future explicitly approved controlled run with separate parent-server and worker logs and graceful shutdown captured before process exit; inspect child exit code and post-exit device memory only if safe. No change to admission/reserve policy.
