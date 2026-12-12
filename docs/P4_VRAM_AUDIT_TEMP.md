@@ -2106,3 +2106,50 @@ The current build therefore exercises the CUDA backend with model-weight VMM ena
 - [ ] Approved hardware run with correlated CUDA/NVML telemetry, allocator events, and the unchanged 512 MiB reserve.
 
 No tests were executed, no model was loaded, no inference was run, no GPU diagnostics were collected, and no admission/reserve policy was changed in this checkpoint.
+
+
+### Temporary CUDA VMM pool instrumentation: source review (2026-12-12)
+
+Reviewed the allocator implementation on `napolonia/llama.cpp`, branch `bettervramd-vmm`, at the current source containing the successful `fa48a8086` CUDA backend build.
+
+**Implementation locations**
+- `ggml/src/ggml-cuda/ggml-cuda.cu`: `ggml_cuda_pool_vmm`, pool lifecycle diagnostics, and `ggml_backend_cuda_context::new_pool_for_device()`.
+- `ggml/src/ggml-cuda/CMakeLists.txt`: compile-definition wiring for `GGML_CUDA_NO_POOL_VMM` and `GGML_CUDA_NO_VMM`.
+
+**Observed allocator-selection behavior**
+1. `new_pool_for_device()` checks `ggml_cuda_pool_debug_enabled()` first. If enabled, it selects the debug allocator and does not select temporary VMM for that pool.
+2. Otherwise, temporary VMM selection is compiled only under `#if defined(GGML_USE_VMM) && !defined(GGML_CUDA_NO_POOL_VMM)`.
+3. Within that guard, a device with `ggml_cuda_info().devices[device].vmm` selects `temporary-vmm`; otherwise the legacy pool is selected.
+4. With the current build's `GGML_CUDA_NO_POOL_VMM=ON`, the temporary pool implementation and its selection branch are compiled out. `GGML_CUDA_NO_VMM=OFF` leaves model-weight VMM enabled; it does not re-enable the temporary pool.
+5. When `GGML_CUDA_PATH_STATS=1`, the pool-selection record reports selected allocator, device and physical device, compute capability, `build_vmm`, `no_pool_vmm`, `no_model_vmm`, debug-pool state and pool-stats state.
+
+**Observed lifecycle and accounting behavior**
+- Temporary VMM pool growth rounds the required additional mapping to the device VMM granularity, creates/maps physical backing, configures access, increments `pool_size`, then emits a `vmm-pool event=growth` record.
+- The growth record includes growth bytes, mapped pool size, current pool usage, granularity and maximum virtual reservation.
+- Each successful pool allocation increments `pool_used`; when path statistics are enabled, `peak_pool_used` is updated after that increment.
+- Free decrements `pool_used` and asserts LIFO deallocation by checking that the freed pointer is the current pool tail.
+- If the pool has a nonzero mapped address at destruction, `destroy_begin` is logged before unmapping and address release; `destroy_complete` is logged after those operations return successfully.
+- Peak usage is diagnostic state only and does not participate in allocation sizing or admission.
+
+**Review caveats**
+- `peak_pool_used` is updated only when `GGML_CUDA_PATH_STATS` is enabled. This is consistent with the diagnostic-only design.
+- The destroy events are absent when no VMM pool address was reserved/mapped; absence of a destroy event alone is not proof of a leak.
+- A `growth` event is emitted only after the mapping and access setup succeeds. A failure earlier in that sequence will not produce a successful-growth event.
+- Pool debug mode takes precedence over temporary VMM pool selection and must be recorded when interpreting a run.
+- These source findings do not establish which pool the user's current runtime actually selects.
+
+**Current build interpretation**
+The just-validated build has `GGML_CUDA_NO_POOL_VMM=ON`. Therefore the successful `ggml-cuda` and test-target builds did not compile the temporary VMM pool implementation reviewed above. They validate the backend and focused test targets under the current no-temporary-pool configuration only.
+
+**Next step: read-only local state confirmation**
+Before creating or configuring any separate build, capture the actual local fork state and existing build switches. From `~/llama.cpp`, run:
+
+```bash
+git status --short --branch
+git log -5 --oneline
+grep -E '^(CMAKE_CUDA_COMPILER:|CMAKE_CUDA_COMPILER_VERSION:|CMAKE_CUDA_ARCHITECTURES:|GGML_CUDA:|GGML_CUDA_NO_POOL_VMM:|GGML_CUDA_NO_VMM:|LLAMA_BUILD_TESTS:)' build-cuda/CMakeCache.txt
+```
+
+This is read-only. Do not change the existing `build-cuda` configuration, do not start a worker, and do not run inference or GPU diagnostics as part of this step. Use the output to decide whether a separate build directory with temporary pool VMM enabled is justified for compile-only validation. The 512 MiB reserve and admission policy remain unchanged.
+
+No local runtime selection, allocator activity, GPU telemetry, model load, inference, or test execution was performed during this source review.
