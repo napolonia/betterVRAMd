@@ -386,7 +386,7 @@ test("Model registration uses shared asynchronous progress before reporting succ
   const start = app.indexOf("async function registerModelWithProgress(payload)");
   const end = app.indexOf("async function api(path, options = {})", start);
   const operation = app.slice(start, end);
-  assert.match(operation, /POST.*\/v1\/models\/register/s);
+  assert.match(operation, /api\("\/v1\/models\/register"/);\n  assert.match(operation, /method: "POST"/);
   assert.match(operation, /\/v1\/models\/register\/status/);
   assert.match(operation, /while \(true\)/);
   assert.ok(operation.indexOf("await refresh()") < operation.indexOf("Model "));
