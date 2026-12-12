@@ -23,7 +23,7 @@ These are functional follow-ups following the accepted WebUI redesign. They do n
 
 ## 3. Persist and reuse registered-model inspection metadata
 
-<badge>Complete</badge>
+**Complete**
 
 - [x] Persist inspected model/projector metadata and file identity in the registry.
 - [x] On ordinary startup, reuse metadata when path, size, and nanosecond mtime match; avoid repeated hashing/parsing.
