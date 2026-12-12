@@ -1508,3 +1508,12 @@ Source reviewed on llama.cpp branch `bettervramd-vmm`:
 - Cleanup failures do not silently discard the low-level VMM bookkeeping record while the process remains alive; records are retained for later allocation-triggered retry.
 - There is no explicit process-shutdown orphan-drain pass in the inspected code. A worker process exit is therefore the final containment boundary for unrecoverable orphan cleanup, not a verified application-level cleanup success.
 - No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
+
+
+### Server object shutdown hook
+
+- `server_context_impl::~server_context_impl()` calls `destroy()` whenever the server is not in the separate native `sleeping` state.
+- The destructor comment says native sleep already called `destroy()`, so it avoids a second destruction pass.
+- The custom retained-model sleep state (`model_asleep`) is distinct from native server `sleeping`; the destructor's `!sleeping` condition therefore still calls `destroy()` for a worker shutting down while its model is custom-asleep or quarantined.
+- This closes the ownership chain for normal server object teardown: the server destructor reaches `destroy()`, which resets `llama_init`, which destroys the model and its backend buffers, which invokes VMM buffer cleanup.
+- If VMM cleanup still fails, the orphan record remains in the process-global list until a later VMM allocation retry or process termination. No explicit orphan-drain hook was found in the server destructor.
