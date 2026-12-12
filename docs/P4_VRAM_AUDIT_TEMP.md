@@ -860,3 +860,50 @@ Therefore:
 No further local sampler/log files have yet been established as capable of resolving the missing worker-session boundary. Treat the historical correlation as unrecoverable from the evidence currently collected unless another independently timestamped worker log is found.
 
 **P4 decision remains unchanged:** latest synchronized text decode sample was 661.95 MiB free (149.95 MiB above the 512 MiB reserve), while the historical 411.95 MiB sample remains a recorded reserve breach of unknown run identity. P4 stays open; no reserve, admission, overcommit, or cleanup policy changes are justified by this correlation investigation.
+
+### December 12 multimodal worker: exact synchronized SLEEP 2.0 release sequence (2026-12-12)
+
+The user supplied the surrounding raw worker-log excerpt for the December 12 multimodal worker. This resolves the phase sequence for the CUDA sample at cumulative log line 6686 and confirms that it belongs to the December 12 session, rather than the older December 4 worker record previously discussed.
+
+**Worker/session identity**
+- Manager log: Qwen3.5-4B + matching BF16 mmproj worker started at 13:33:16 UTC, became ready at 13:33:59, and entered managed sleep after inference at 13:34:15.
+- Worker-log elapsed time at the pre-MTMD sample: approximately 58.124 seconds.
+- Physical GPU: PCI ID `0000:01:00.0`, CUDA0, total **4095.88 MiB**.
+- This is distinct from the older cumulative-log record at line 3656 (**411.95 MiB free**) whose launch/session identity was not established.
+
+**Exact CUDA phase sequence**
+
+| Phase | UTC timestamp | Used | Free |
+|---|---|---:|---:|
+| `sleep-before-mtmd-release` | 13:34:15.211045 | 3667.92 MiB | **427.95 MiB** |
+| `sleep-after-mtmd-release` | 13:34:15.234893 | 2661.92 MiB | 1433.95 MiB |
+| `sleep-after-main-context-release` | 13:34:15.253085 | 2459.92 MiB | 1635.95 MiB |
+| `sleep-after-main-model-vmm-unmap` | 13:34:17.803880 | 733.92 MiB | 3361.95 MiB |
+
+All samples are synchronized context/device-wide snapshots, not allocation-level accounting.
+
+**Measured release deltas**
+- Before MTMD release to after MTMD release: **+1006.00 MiB free**.
+- After MTMD release to after main-context release: **+202.00 MiB free**.
+- After main-context release to after main-model VMM unmap: **+1726.00 MiB free**.
+- Overall pre-release to fully asleep: **+2934.00 MiB free**.
+- The worker log reports MTMD release completed in **19.08 ms**. The wall-clock sample timestamps are 23.848 ms apart; preserve the logger's duration as reported and do not equate it with the entire sample-to-sample interval.
+
+**Reserve finding**
+- The pre-MTMD sample had **427.95 MiB free**, which is **84.05 MiB below** the configured 512 MiB reserve.
+- This is a confirmed reserve breach in the December 12 multimodal inference run. It is not the older 411.95 MiB sample.
+- The CUDA snapshot immediately before MTMD release is timestamped 13:34:15.211045. The external one-second NVML CSV's adjacent samples were 13:34:14.874 (980 MiB free) and 13:34:15.876 (2188 MiB free). The latter occurs about 642 ms after the CUDA after-main-context snapshot at 13:34:15.253085, so it is not phase-aligned.
+- The NVML rise from 980 to 2188 MiB free is consistent in time with the SLEEP transition and resource release, but the one-second sampler does not locate the exact MTMD/context release boundaries. Do not compare its samples as if simultaneous with the CUDA snapshots or use them to calculate a same-instant discrepancy.
+- The CUDA sequence independently establishes staged release: MTMD release first, main inference-context release second, and model-weight VMM unmap last.
+
+**Updated assessment**
+- [x] Attribute the 427.95 MiB free pre-MTMD CUDA sample to the December 12 multimodal worker.
+- [x] Confirm a December 12 P4 reserve breach of **84.05 MiB**.
+- [x] Recover all four synchronized sleep-phase snapshots and quantify the staged release.
+- [x] Correlate the NVML sampler's post-sleep rise at coarse one-second resolution without claiming phase alignment.
+- [ ] The reason for the pre-MTMD reserve breach remains to be determined. Do not assume the release sequence itself explains the allocation peak.
+- [ ] The old 411.95 MiB free sample remains a separate historical record with unknown session identity; do not merge it with this December 12 event.
+- [ ] P4 remains open. Preserve the 512 MiB reserve, current admission policy, and Sleep-before-exit cleanup. Do not repeat inference merely to recreate this already captured sequence.
+
+**Next lowest-risk step:** source-audit measured-admission accounting against the confirmed multimodal peak and its separately released MTMD/context allocations. Any new GPU validation requires a separately approved window; first use existing logs/source evidence where possible.
+
