@@ -1,6 +1,7 @@
 
 """Coordinate model registration, caching and inference lifecycle."""
 
+import hashlib
 import logging
 import threading
 import time
@@ -101,19 +102,184 @@ class LifecycleController:
         with self._lock:
             return self.worker.backend if self.worker else None
 
+    @staticmethod
+    def _file_fingerprint(path: str | Path) -> dict:
+        resolved = Path(path).expanduser().resolve(strict=True)
+        stat = resolved.stat()
+        return {
+            "path": str(resolved),
+            "size_bytes": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+        }
+
+    @staticmethod
+    def _sha256(path: str | Path) -> str:
+        digest = hashlib.sha256()
+        with Path(path).open("rb") as file:
+            for chunk in iter(lambda: file.read(8 * 1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    def _inspect_file_record(self, path: str | Path) -> dict:
+        fingerprint = self._file_fingerprint(path)
+        metadata = self.metadata_inspector.inspect(fingerprint["path"])
+        return {
+            **fingerprint,
+            "sha256": self._sha256(fingerprint["path"]),
+            "metadata": metadata,
+        }
+
+    def _build_inspection_record(
+        self,
+        model_path: str | Path,
+        projector_path: str | Path | None,
+    ) -> dict:
+        model_record = self._inspect_file_record(model_path)
+        projector_record = (
+            self._inspect_file_record(projector_path)
+            if projector_path is not None
+            else None
+        )
+        if projector_record is None:
+            compatibility = {
+                "status": "none",
+                "reasons": [],
+            }
+        else:
+            result = assess_projector_compatibility(
+                model_record["metadata"],
+                projector_record["metadata"],
+            )
+            compatibility = {
+                "status": result.status,
+                "reasons": list(result.reasons),
+            }
+        return {
+            "version": 1,
+            "model": model_record,
+            "projector": projector_record,
+            "compatibility": compatibility,
+        }
+
+    def _record_file_is_current(
+        self, path: str | Path | None, record: dict | None
+    ) -> bool:
+        if path is None:
+            return record is None
+        if not isinstance(record, dict):
+            return False
+        try:
+            fingerprint = self._file_fingerprint(path)
+        except (OSError, RuntimeError):
+            return False
+        return all(
+            record.get(key) == fingerprint.get(key)
+            for key in ("path", "size_bytes", "mtime_ns")
+        ) and isinstance(record.get("sha256"), str) and isinstance(
+            record.get("metadata"), dict
+        )
+
+    def _verified_inspection_record(
+        self, name: str, *, force: bool = False
+    ) -> dict:
+        model = self.registry.get(name)
+        previous = self.registry.get_inspection(name)
+        projector_path = model.mmproj_path
+        previous_model = previous.get("model") if isinstance(previous, dict) else None
+        previous_projector = previous.get("projector") if isinstance(previous, dict) else None
+
+        def prepare_file(path, cached):
+            if path is None:
+                return None
+            fingerprint = self._file_fingerprint(path)
+            if not force and self._record_file_is_current(path, cached):
+                return cached
+            current_hash = self._sha256(fingerprint["path"])
+            if (
+                not force
+                and isinstance(cached, dict)
+                and cached.get("sha256") == current_hash
+                and isinstance(cached.get("metadata"), dict)
+            ):
+                return {
+                    **fingerprint,
+                    "sha256": current_hash,
+                    "metadata": cached["metadata"],
+                }
+            metadata = self.metadata_inspector.inspect(fingerprint["path"])
+            return {
+                **fingerprint,
+                "sha256": current_hash,
+                "metadata": metadata,
+            }
+
+        model_record = prepare_file(model.path, previous_model)
+        projector_record = prepare_file(projector_path, previous_projector)
+        if projector_record is None:
+            compatibility = {"status": "none", "reasons": []}
+        else:
+            result = assess_projector_compatibility(
+                model_record["metadata"], projector_record["metadata"]
+            )
+            compatibility = {
+                "status": result.status,
+                "reasons": list(result.reasons),
+            }
+        record = {
+            "version": 1,
+            "model": model_record,
+            "projector": projector_record,
+            "compatibility": compatibility,
+        }
+        if record != previous:
+            self.registry.set_inspection(name, record)
+        for file_record in (model_record, projector_record):
+            if file_record is not None:
+                key = (
+                    file_record["path"],
+                    file_record["size_bytes"],
+                    file_record["mtime_ns"],
+                )
+                self._metadata_cache[key] = dict(file_record["metadata"])
+        return record
+
     def register_model(
         self, path: str, *, mmproj_path: str | None = None
     ) -> ModelInfo:
-        """Register a model and optional explicit projector without loading weights."""
+        """Inspect and identify GGUF files before persisting a registration."""
         with self._lock:
-            if mmproj_path is None:
-                return self.registry.register(path)
-            return self.registry.register(path, mmproj_path=mmproj_path)
+            model_path = Path(path).expanduser().resolve(strict=True)
+            projector_path = (
+                Path(mmproj_path).expanduser().resolve(strict=True)
+                if mmproj_path is not None
+                else self.registry._find_projector(model_path)
+            )
+            # Registration is deliberately strict: invalid GGUFs never enter
+            # the registry, and their full metadata/content identity is saved.
+            record = self._build_inspection_record(model_path, projector_path)
+            model = self.registry.register(
+                model_path,
+                **({"mmproj_path": projector_path} if mmproj_path is not None else {}),
+            )
+            try:
+                self.registry.set_inspection(model.name, record)
+            except Exception:
+                self.registry.unregister(model.name)
+                raise
+            for file_record in (record["model"], record["projector"]):
+                if file_record is not None:
+                    key = (
+                        file_record["path"],
+                        file_record["size_bytes"],
+                        file_record["mtime_ns"],
+                    )
+                    self._metadata_cache[key] = dict(file_record["metadata"])
+            return model
 
     def set_model_projector(
         self, name: str, path: str | None
     ) -> ModelInfo:
-        """Change projector metadata only when the model runtime is fully unloaded."""
+        """Change projector association and refresh its persisted inspection."""
         with self._lock:
             self.registry.get(name)
             cached_names = {
@@ -130,7 +296,18 @@ class LifecycleController:
                     "Unload the active worker and release model mappings "
                     "before changing a projector association."
                 )
-            return self.registry.set_projector(name, path)
+            model = self.registry.get(name)
+            previous_path = model.mmproj_path
+            updated = self.registry.set_projector(name, path)
+            try:
+                record = self._build_inspection_record(
+                    updated.path, updated.mmproj_path
+                )
+                self.registry.set_inspection(name, record)
+            except Exception:
+                self.registry.set_projector(name, previous_path)
+                raise
+            return updated
 
     def unload_model(
         self, name: str | None = None, *, all_models: bool = False
@@ -217,20 +394,17 @@ class LifecycleController:
                 "mmproj_compatibility_reasons": list(compatibility.reasons),
             }
 
-    def inspect_model(self, name: str) -> dict:
-        """Inspect model and optional projector metadata without loading weights."""
+    def inspect_model(self, name: str, *, force: bool = False) -> dict:
+        """Return persisted inspection metadata; force re-hashes and re-inspects files."""
         with self._lock:
-            model = self.registry.get(name)
-            metadata = self._inspect_metadata_cached(model.path)
-            if model.mmproj_path is not None:
-                if not model.mmproj_path.is_file():
-                    raise FileNotFoundError(
-                        f"Configured multimodal projector not found: "
-                        f"{model.mmproj_path}"
-                    )
-                metadata.update(
-                    self.inspect_projector_paths(model.path, model.mmproj_path)
-                )
+            record = self._verified_inspection_record(name, force=force)
+            metadata = dict(record["model"]["metadata"])
+            metadata.update({
+                "mmproj_compatibility": record["compatibility"]["status"],
+                "mmproj_compatibility_reasons": list(
+                    record["compatibility"]["reasons"]
+                ),
+            })
             return metadata
 
     def select_model_configuration(
