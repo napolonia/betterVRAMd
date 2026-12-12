@@ -2248,10 +2248,27 @@ class BetterVRAMdAPI:
                             ),
                         )
                     if suffix == "inspect":
+                        force_values = parse_qs(
+                            query, keep_blank_values=True
+                        ).get("force", [])
+                        if len(force_values) > 1:
+                            raise ApiRequestError(
+                                400, "'force' must be specified at most once."
+                            )
+                        force = False
+                        if force_values:
+                            force_text = force_values[0].strip().lower()
+                            if force_text not in {"true", "false", "1", "0"}:
+                                raise ApiRequestError(
+                                    400, "'force' must be true or false."
+                                )
+                            force = force_text in {"true", "1"}
                         return self._manager_operation(
-                        "model_inspection_failed",
-                        lambda: owner.manager.inspect_model(name),
-                    )
+                            "model_inspection_failed",
+                            lambda: owner.manager.inspect_model(
+                                name, force=force
+                            ),
+                        )
                     return self._manager_operation(
                         "model_lookup_failed",
                         lambda: owner.manager.get_model_info(name),
