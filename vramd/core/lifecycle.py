@@ -296,14 +296,42 @@ class LifecycleController:
                     "Unload the active worker and release model mappings "
                     "before changing a projector association."
                 )
+            # Ensure the main model metadata is already verified, then reuse it.
+            existing = self._verified_inspection_record(name)
             model = self.registry.get(name)
             previous_path = model.mmproj_path
             updated = self.registry.set_projector(name, path)
             try:
-                record = self._build_inspection_record(
-                    updated.path, updated.mmproj_path
+                projector_record = (
+                    self._inspect_file_record(updated.mmproj_path)
+                    if updated.mmproj_path is not None
+                    else None
                 )
+                if projector_record is None:
+                    compatibility = {"status": "none", "reasons": []}
+                else:
+                    result = assess_projector_compatibility(
+                        existing["model"]["metadata"],
+                        projector_record["metadata"],
+                    )
+                    compatibility = {
+                        "status": result.status,
+                        "reasons": list(result.reasons),
+                    }
+                record = {
+                    "version": 1,
+                    "model": existing["model"],
+                    "projector": projector_record,
+                    "compatibility": compatibility,
+                }
                 self.registry.set_inspection(name, record)
+                if projector_record is not None:
+                    key = (
+                        projector_record["path"],
+                        projector_record["size_bytes"],
+                        projector_record["mtime_ns"],
+                    )
+                    self._metadata_cache[key] = dict(projector_record["metadata"])
             except Exception:
                 self.registry.set_projector(name, previous_path)
                 raise
