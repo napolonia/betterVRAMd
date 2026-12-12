@@ -363,7 +363,13 @@
         <div class="section-heading">
           <div><h3>Registered models</h3><p class="muted compact">All saved registrations, including models outside the discovery directory.</p></div>
         </div>
-        <p id="model-registration-progress" class="muted compact" role="status" aria-live="polite" hidden></p>
+        <div id="model-registration-progress" class="model-registration-progress" role="status" aria-live="polite" hidden>
+          <div class="model-registration-progress-heading">
+            <span id="model-registration-progress-text"></span>
+            <strong id="model-registration-progress-value"></strong>
+          </div>
+          <progress id="model-registration-progress-bar" max="100" aria-label="Model registration progress"></progress>
+        </div>
         <div id="registered-models" class="discovered-models" aria-live="polite"><p class="muted compact">Loading registered models…</p></div>
       </section>
       <section id="model-load-workflow" class="model-discovery panel-subsection">
