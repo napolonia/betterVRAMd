@@ -3019,3 +3019,38 @@ This has an important consequence for automatic lower-layer re-placement:
 - Add tests for a text request and image request queued for the same model, image arriving during active text generation, two concurrent image requests covered by one profile, and a different-model request waiting behind the active batch. Assert that no worker transition occurs while an inference is active.
 
 This makes the earlier “automatically recreate at safer GPU placement” recommendation conditional: **not during an active same-model inference batch**. It must wait for a safe model-turn boundary or reject the request.
+
+
+## Minimal implementation map (source-only review, no code changes)
+
+The smallest defensible first implementation can avoid a new image decoder, image-dimension parser, or payload read during preflight. Existing scheduler-normalized image parts already provide enough metadata for a **fixed, calibrated envelope**: local path, validated MIME value, byte size and SHA-256. The backend still performs the authoritative file read and fingerprint check immediately before data-URL conversion.
+
+### Proposed change surface
+
+| File | Minimal responsibility | Avoid in first pass |
+|---|---|---|
+| `vramd/inference/media.py` | Add a pure helper that scans already-normalized message content and returns an immutable workload descriptor: image count, aggregate/per-image byte sizes, MIME set, and text-only/image-bearing classification. It must not read files or retain payload bytes. | Dimension extraction, image decoding, new dependency, data URLs in scheduler state. |
+| `vramd/core/manager.py` | In `execute_next()`, derive the descriptor from the claimed request before model switch/load or backend generation. Apply a per-request policy check on **every** request, including requests reusing an already-ready backend. | Putting the only guard inside lifecycle preparation, which is skipped for a ready active model. |
+| `vramd/core/lifecycle.py` | Add an optional additional multimodal headroom input to `prepare_model_for_inference()`. Apply it to a copied `ResourceBudget.allocatable_vram_mb` before every retained-wake feasibility check and new-placement selection, so both primary and supplementary fit admission see the same reduced budget. Do not alter the configured runtime reserve. | Mutating the manager's shared budget object, changing global reserve config, changing the fit-helper warning-only fallback. |
+| `tests/test_media.py` | Unit-test descriptor extraction, text-only no-op, mixed part ordering, MIME/count/byte aggregation and malformed normalized input handling. | GPU/runtime assertions. |
+| `tests/test_manager_parallel_inference.py` | Test that every image request is checked, a ready text-only worker is not reused for an image, compatible parallel image requests can share one worker, and an incompatible request never triggers worker transition while another inference is active. | Automatic in-flight worker replacement. |
+| `tests/test_sleep_wake_lifecycle.py` / lifecycle admission tests | Verify additional headroom is applied both to retained wake feasibility and fresh layer selection, while the 512 MiB reserve remains separate and unchanged. | Hardware-dependent memory assumptions. |
+
+### First-pass policy and state model
+
+- A small model-keyed profile registry supplies a validated fixed headroom and workload ceiling (maximum image count, aggregate bytes and allowed MIME types) for each model/runtime identity. Until a profile exists, image requests fail closed with an actionable “multimodal VRAM profile not validated” message. Text-only requests are unchanged.
+- The manager computes the descriptor from normalized scheduler content. This is cheap and does not touch the filesystem. The backend's existing `load_image()` and MIME/size/SHA comparison remains the final integrity check, so a file changed after submission is still rejected.
+- When no worker exists, pass the profile's headroom into lifecycle preparation. A copied budget with `allocatable_vram_mb = max(0, original_allocatable_vram_mb - multimodal_headroom_mb)` is used for both retained-wake feasibility and fresh placement. The configured 512 MiB reserve has already been deducted by `ResourceBudgetCalculator`; this extra deduction is additive and does not rewrite that setting.
+- When a worker already exists, compare its recorded admission profile/envelope against this request before generation. If it is insufficient, reject the request in the first implementation. Do not call `prepare_model_for_inference()` to replace it while the active batch may contain other parallel requests. Even a sleeping retained worker should be treated as having its original GPU-layer placement and admission envelope until it is explicitly unloaded/re-admitted.
+- Record the profile identity/version and envelope alongside the worker's selected GPU-layer placement when it is created. Clear/update that record only after confirmed worker unload/replacement, not on SLEEP/WAKE.
+- The first implementation should not auto-reconfigure an existing incompatible worker. A later feature can add a safe model-turn barrier that drains all same-model inferences, transitions the worker, and then dispatches the waiting image request. That scheduler change is not required to close the immediate unsafe path if incompatible requests are rejected.
+
+### Important concurrency detail
+
+`execute_next()` claims the request and increments `_active_inference_count` before entering its main `try` block. The descriptor/policy check belongs inside that protected execution/failure-cleanup path, before acquiring the lifecycle operation lock for model preparation and before `generate_messages()`. A rejection must follow the normal scheduler failure/finally accounting so the active count, active model marker, and queue state are released correctly. Do not add a new early return after claim that bypasses the existing cleanup path.
+
+### Remaining design choice
+
+The policy profile can initially be a small internal model-keyed table (not user-editable config) to avoid expanding public configuration before calibration. It should key at least on model and projector file identity plus llama.cpp build/runtime identity; a profile must not silently carry over to a changed model, projector, or backend build. Whether the profile table should later become user-editable configuration is a separate product decision.
+
+**Conclusion:** the smallest safe first implementation is a pure descriptor helper, a manager-level per-request guard, and an additive lifecycle budget adjustment for new worker preparation. Existing-worker incompatibility is rejected, not dynamically repaired. This closes the unsafe ready-worker reuse gap without changing scheduler concurrency semantics or touching the GPU reserve. No production code or tests have been changed.
