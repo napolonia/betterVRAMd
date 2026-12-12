@@ -3232,3 +3232,8 @@ The shared image representation now extracts encoded pixel dimensions at ingesti
 - Tests have **not** been run in this session. No local environment, build, Commander, GPU, or inference activity was used. The user should run the focused media/admission/manager/lifecycle tests after pulling.
 - The format readers inspect bounded headers only. They do not decode images. JPEG dimensions are the encoded frame dimensions; orientation metadata does not change pixel count. WebP extended/lossless/lossy headers are handled.
 - This is not a calibration result and does not establish a safe pixel ceiling or VRAM headroom. The profile registry remains empty; image inference remains fail-closed. No 512 MiB reserve or other admission policy was changed.
+
+
+### Additional conservative format boundary
+
+The dimension metadata reader also detects APNG animation-control chunks and the WebP extended-header animation flag. Animated PNG and WebP inputs are rejected at ingestion rather than being represented by a single canvas dimension that could understate frame-related work. Static PNG, JPEG, and static WebP remain eligible for a future explicitly calibrated profile. This is a conservative input-validation restriction, not evidence that animated formats caused the earlier VRAM peak.
