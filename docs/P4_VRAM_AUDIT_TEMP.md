@@ -1114,3 +1114,24 @@ Applied wording-only cleanup across `vramd/core/lifecycle.py`, `vramd/models/lla
 **Commits:** `a1b67e5` (lifecycle wording), `72ab460` (test names), `0522770` (estimator wording).
 
 **Verification:** Re-fetched the three changed files from GitHub and searched for remaining `measurement` / `measured` / `runtime overhead` terminology. No misleading measurement terminology remains in lifecycle control flow, result labels, or test names. The estimator intentionally retains the accurate disclaimer `This is a no-allocation estimate, not measured runtime usage.` No tests were run. No model loads, builds, server launches, inference, or GPU diagnostics were performed.
+
+#### Fit-helper row aggregation and MiB truncation audit (2026-12-12)
+
+Inspected `napolonia/llama.cpp` branch `bettervramd-vmm`, current files `tools/fit-params/fit-params.cpp` and `common/fit.cpp`, plus betterVRAMd's `LlamaCppMemoryEstimator._parse_rows()` and `estimate()`.
+
+**Main-model output**
+- `common_fit_print()` emits one row per model device plus one `Host` row. Each row contains three independent integer-MiB fields: model, context, and compute.
+- Each byte category is converted using integer division by `1024 * 1024` before printing. The betterVRAMd parser then adds those already-truncated integer fields to form each row's total and sums rows by host versus non-host device.
+- Aggregation is structurally correct: categories are not double-counted, host is separated from device memory, and multiple non-host device rows are summed. However, flooring occurs three times per row before the sum.
+- Therefore the fit output can understate the raw main-model breakdown by strictly less than 3 MiB per row (one loss below 1 MiB for each of model/context/compute). For a single GPU, that is less than 3 MiB of VRAM and less than 3 MiB of host RAM. With multiple devices, the device-side bound is less than 3 MiB per emitted device row; the Host row has its own less-than-3-MiB bound.
+
+**Projector output**
+- `print_mmproj_memory()` first aggregates MTMD byte counts by normalized device name, then emits one integer-MiB total per device using floor division.
+- The estimator sums those projector rows by host/non-host category. Thus projector truncation is less than 1 MiB per emitted projector device row, rather than one loss for each of several subcategories.
+- Host-backed CPU/iGPU/accelerator projector allocations are normalized to `Host`; non-host backend devices retain their device name.
+
+**Implication**
+- This is a small, known downward rounding bias in the supplementary fit estimate, not a row-aggregation bug and not evidence explaining the much larger runtime telemetry discrepancy.
+- Do not add a compensating arbitrary MiB margin or alter the admission policy based on this finding. If exactness becomes important, a future protocol change could emit bytes (or fractional MiB) and update the parser/tests together. That is a separate change and should be weighed against compatibility.
+
+**Validation boundary:** GitHub source inspection only. No code changed in the llama.cpp fork or betterVRAMd for this finding; no tests, builds, model loads, inference, or GPU diagnostics were performed. The source revision checked is the `bettervramd-vmm` branch as fetched during this audit.
