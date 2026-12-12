@@ -254,18 +254,31 @@ class LifecycleController:
                 if mmproj_path is not None
                 else self.registry._find_projector(model_path)
             )
+            if model_path.suffix.lower() != ".gguf":
+                raise ValueError("Only GGUF models are supported.")
+            if model_path.name.lower().startswith("mmproj-"):
+                raise ValueError(
+                    "Multimodal projectors cannot be registered as independent models."
+                )
+            if projector_path is not None:
+                if projector_path.suffix.lower() != ".gguf":
+                    raise ValueError("Multimodal projector must be a GGUF file.")
+                if projector_path == model_path:
+                    raise ValueError(
+                        "Model and multimodal projector must be different files."
+                    )
+                if projector_path.parent != model_path.parent:
+                    raise ValueError(
+                        "Model and multimodal projector must be in the same directory."
+                    )
             # Registration is deliberately strict: invalid GGUFs never enter
             # the registry, and their full metadata/content identity is saved.
             record = self._build_inspection_record(model_path, projector_path)
-            model = self.registry.register(
+            return self.registry.register(
                 model_path,
                 **({"mmproj_path": projector_path} if mmproj_path is not None else {}),
+                inspection=record,
             )
-            try:
-                self.registry.set_inspection(model.name, record)
-            except Exception:
-                self.registry.unregister(model.name)
-                raise
             for file_record in (record["model"], record["projector"]):
                 if file_record is not None:
                     key = (
