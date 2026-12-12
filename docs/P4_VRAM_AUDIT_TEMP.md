@@ -1623,3 +1623,21 @@ Source reviewed on betterVRAMd branch `vmm-sleep-wake`:
 - A successful betterVRAMd worker stop additionally waits for the worker process group to disappear and reaps the direct child before clearing ownership. This makes normal worker exit a strong boundary for process-owned CUDA resources.
 - The process-group check cannot detect descendants that intentionally escape into another session/process group. No such model-serving subprocess was identified in the inspected normal IPC worker code. This remains a containment caveat rather than a demonstrated leak.
 - No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
+
+
+## P4 source-audit checkpoint (2026-12-12)
+
+The additional lifecycle audit has now covered the worker's process-group stop, llama.cpp's queue thread, IPC reader/control threads, detached IPC request dispatchers, and the standalone HTTP thread pool.
+
+**Source-level result:** no unjoined model-serving background thread or ordinary in-group child process was identified in the betterVRAMd IPC worker path. The detached IPC dispatchers are explicitly counted and drained before the IPC reader exits; the queue worker is joined; betterVRAMd does not clear worker ownership until the process group is gone and the direct child is reaped. The remaining process-containment caveat is a descendant that deliberately escapes into a different session/process group. No such process was found in the inspected normal worker path.
+
+**This does not close P4.** The acceptance blocker remains the memory-accounting evidence:
+- The earlier live multimodal run crossed the preserved 512 MiB free-VRAM reserve by about 100 MiB according to synchronized CUDA phase telemetry.
+- The one-second NVML sampler reported materially more free memory at the apparent peak; the discrepancy remains unexplained.
+- Existing pool counters did not emit records in the prior run, and source review shows they are not a complete device-wide allocation ledger.
+- The opt-in pool/matmul-path and correlated phase diagnostics have been implemented in the llama.cpp fork but have not been built or exercised in the current validation window.
+- The separate exact-text period symptom remains a correctness investigation and must not be used as evidence for or against VRAM accounting.
+
+**Remaining P4 acceptance work requires an explicitly approved hardware window.** Keep the 512 MiB reserve and current admission policy unchanged; capture timestamp-correlated CUDA/NVML samples, actual pool/matmul path diagnostics, and repeatable load/inference/sleep/unload measurements. Do not rebuild, launch a model, infer, or run GPU diagnostics before approval.
+
+No production code or admission-policy change is justified by this source-only lifecycle review.
