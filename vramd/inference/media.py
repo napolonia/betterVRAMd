@@ -248,9 +248,16 @@ def describe_image_workload(
 
     image_parts: list[Mapping[str, object]] = []
     for message in messages:
-        if not isinstance(message, Mapping):
-            raise TypeError("Every message must be a mapping.")
-        content = message.get("content")
+        if isinstance(message, Mapping):
+            content = message.get("content")
+        elif (
+            isinstance(message, (tuple, list))
+            and len(message) == 2
+            and isinstance(message[0], str)
+        ):
+            content = message[1]
+        else:
+            raise TypeError("Every message must be a mapping or (role, content) pair.")
         if isinstance(content, str):
             continue
         if isinstance(content, (str, bytes)) or not isinstance(content, Sequence):
