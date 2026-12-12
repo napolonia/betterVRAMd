@@ -1419,3 +1419,78 @@ def test_model_configuration_uses_max_not_sum_when_fit_estimate_is_lower(
     assert result.llama_cpp["estimated_ram_mb"] == 400
     assert result.llama_cpp["estimated_vram_mb"] == 900
     assert result.warnings == []
+
+
+def test_model_configuration_retains_primary_projector_allowance_when_fit_row_missing(
+    controller, tmp_path
+):
+    from vramd.models.estimator import ModelMemoryEstimate
+    from vramd.core.budget import ResourceBudget
+
+    model_path = tmp_path / "model.gguf"
+    projector_path = tmp_path / "mmproj-vision.gguf"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector-bytes")
+    controller.registry.get.return_value = SimpleNamespace(
+        path=model_path, mmproj_path=projector_path
+    )
+    controller.inspect_model.return_value = {
+        "architecture": "test",
+        "tensor_bytes": 100,
+        "metadata": {},
+        "tensors": [],
+    }
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048, parallel_requests=1, safety_margin=1.0
+    )
+    primary = ModelMemoryEstimate(
+        mode="gpu", gpu_layers=4, total_layers=4,
+        context_size=2048, effective_context_size=2048, parallel_requests=1,
+        estimated_ram_mb=500, estimated_vram_mb=1200,
+        estimated_kv_ram_mb=0, estimated_kv_vram_mb=100,
+        estimated_auxiliary_ram_mb=0, estimated_auxiliary_vram_mb=250,
+        estimated_recurrent_ram_mb=0, estimated_recurrent_vram_mb=0,
+        kv_cache_estimated=True, recurrent_state_estimated=True,
+        available_ram_mb=3000, available_vram_mb=2000,
+        feasible=True, warnings=[],
+    )
+    controller.layer_selector.select.return_value = primary
+    controller.config = SimpleNamespace(
+        gpu_offload="auto", allow_gpu_overcommit=False,
+        gpu_enabled=True, threads=4,
+    )
+
+    class FitWithoutProjectorRow:
+        def estimate(self, *args, **kwargs):
+            assert kwargs["mmproj_path"] == projector_path
+            return {
+                "available": True,
+                "estimated_ram_mb": 400,
+                "estimated_vram_mb": 900,
+                "projector_included": False,
+                "projector_estimated_ram_mb": None,
+                "projector_estimated_vram_mb": None,
+                "warnings": [
+                    "fit helper omitted MMProj row; primary projector file-size allowance retained"
+                ],
+            }
+
+    controller.llama_cpp_estimator = FitWithoutProjectorRow()
+    budget = ResourceBudget(
+        total_vram_mb=4096, used_vram_mb=100, available_vram_mb=3996,
+        allocatable_vram_mb=2000, total_ram_mb=8192, available_ram_mb=4096,
+        allocatable_ram_mb=3000, gpu_allowed=True, warnings=[],
+    )
+
+    result = controller.select_model_configuration(
+        "vision-model", budget, gpu="auto"
+    )
+
+    assert result is primary
+    assert result.feasible is True
+    assert result.estimated_ram_mb == 500
+    assert result.estimated_vram_mb == 1200
+    assert result.estimated_auxiliary_vram_mb == 250
+    assert result.llama_cpp["projector_included"] is False
+    assert any("primary projector file-size allowance retained" in warning
+               for warning in result.warnings)
