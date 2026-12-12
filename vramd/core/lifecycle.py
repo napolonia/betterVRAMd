@@ -162,6 +162,12 @@ class LifecycleController:
                     "threads": self.config.threads,
                     "gpu_offload": self.config.gpu_offload,
                     "device_index": self.config.device_index,
+                    "max_vram_mb": self.config.max_vram_mb,
+                    "minimum_free_vram_mb": self.config.minimum_free_vram_mb,
+                    "runtime_overhead_reserve_mb": self.config.runtime_overhead_reserve_mb,
+                    "automatic_budget": self.config.automatic_budget,
+                    "allow_gpu_overcommit": self.config.allow_gpu_overcommit,
+                    "gpu_enabled": self.config.gpu_enabled,
                 },
             }
         except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
@@ -186,7 +192,8 @@ class LifecycleController:
             or not isinstance(profile["mime_types"], (set, frozenset, tuple, list))
             or not profile["mime_types"]
             or not all(
-                item in {"image/jpeg", "image/png", "image/webp"}
+                isinstance(item, str)
+                and item in {"image/jpeg", "image/png", "image/webp"}
                 for item in profile["mime_types"]
             )
             or isinstance(profile["additional_vram_headroom_mb"], bool)
