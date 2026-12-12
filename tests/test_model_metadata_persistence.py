@@ -222,3 +222,24 @@ def test_changed_projector_content_is_reinspected_and_persisted(tmp_path):
     assert record["projector"]["metadata"]["metadata"]["fixture.content"] == (
         "updated projector fixture"
     )
+
+
+def test_inspection_status_distinguishes_cached_metadata_from_reinspection(tmp_path):
+    model_path = tmp_path / "model.gguf"
+    model_path.write_bytes(b"valid model fixture")
+    manager, inspected = make_manager(tmp_path)
+    manager.register_model(str(model_path))
+    inspected.clear()
+
+    metadata, cached = manager.lifecycle.inspect_model_with_status("model")
+
+    assert cached is True
+    assert metadata["metadata"]["fixture.content"] == "valid model fixture"
+    assert inspected == []
+
+    model_path.write_bytes(b"updated model fixture")
+    metadata, cached = manager.lifecycle.inspect_model_with_status("model")
+
+    assert cached is False
+    assert metadata["metadata"]["fixture.content"] == "updated model fixture"
+    assert inspected == [str(model_path.resolve())]
