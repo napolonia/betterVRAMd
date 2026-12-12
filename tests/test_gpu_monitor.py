@@ -88,6 +88,9 @@ def test_physical_gpu_identity_requires_uuid_pci_name_and_memory(monkeypatch):
         gpu.pynvml, "nvmlDeviceGetUUID", lambda handle: b"GPU-test-uuid"
     )
     monkeypatch.setattr(
+        gpu.pynvml, "nvmlSystemGetDriverVersion", lambda: b"550.65"
+    )
+    monkeypatch.setattr(
         gpu.pynvml, "nvmlDeviceGetPciInfo", lambda handle: pci
     )
     monkeypatch.setattr(
@@ -99,6 +102,7 @@ def test_physical_gpu_identity_requires_uuid_pci_name_and_memory(monkeypatch):
 
     assert monitor.get_device_identity() == {
         "uuid": "GPU-test-uuid",
+        "driver_version": "550.65",
         "pci_bus_id": "00000000:01:00.0",
         "device_name": "NVIDIA GeForce GTX 1050",
         "total_vram_bytes": 4096 * MIB,
