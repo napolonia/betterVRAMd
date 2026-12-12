@@ -2057,3 +2057,52 @@ User pulled llama.cpp fork through `b57a5290f` and ran the planned build-only se
 **Next action**
 - Pull the two correction commits, then rerun only `cmake --build build-cuda --target ggml-cuda -j2` first. Do not start the test-target build until the backend target compiles successfully.
 - No model load, inference, CUDA test execution or GPU diagnostics were performed.
+
+
+### CUDA backend and focused VMM test-target build checkpoint (2026-12-12)
+
+After pulling the correction commits `f221dec` and `fa48a80`, the user reran the CUDA backend build:
+
+```text
+cmake --build build-cuda --target ggml-cuda -j2
+...
+-- Using CMAKE_CUDA_ARCHITECTURES=61 CMAKE_CUDA_ARCHITECTURES_NATIVE=61-real
+-- CUDA host compiler is GNU 13.4.0
+-- Including CUDA backend
+-- ggml version: 1.1.1
+-- ggml commit: fa48a8086
+-- Could NOT find NCCL (missing: NCCL_LIBRARY NCCL_INCLUDE_DIR)
+...
+Build files have been written to: /home/hramos/llama.cpp/build-cuda
+
+Build complete.
+```
+
+**Result:** `ggml-cuda` compiled successfully after CMake reconfiguration. NCCL absence remains an optional multi-GPU performance warning and did not prevent the build.
+
+The user then ran the focused test-target build:
+
+```text
+cmake --build build-cuda --target test-cuda-vmm-fault test-model-vmm-transaction -j2
+[14/14] Linking CXX executable bin/test-cuda-vmm-fault
+```
+
+**Result:** the combined build command returned successfully. The visible final Ninja action linked `bin/test-cuda-vmm-fault`; the command also requested `test-model-vmm-transaction`. No test executable was run. Record this as successful build-target validation, not test execution or runtime validation.
+
+**Configuration boundary retained from the preceding checkpoint**
+- `GGML_CUDA_NO_POOL_VMM=ON`
+- `GGML_CUDA_NO_VMM=OFF`
+- CUDA architecture 61
+- CUDA 12.6 toolchain / GNU 13.4.0
+- `LLAMA_BUILD_TESTS=ON`
+
+The current build therefore exercises the CUDA backend with model-weight VMM enabled, but compiles out the temporary VMM pool implementation. It does not validate the new temporary-VMM-pool growth/peak/destroy diagnostics. Do not interpret these successful builds as evidence that the temporary VMM pool instrumentation has compiled or run.
+
+**Validation status**
+- [x] CUDA backend target `ggml-cuda` builds after the header/constructor correction.
+- [x] Focused targets `test-cuda-vmm-fault` and `test-model-vmm-transaction` build successfully.
+- [ ] Execute focused tests (requires a separately approved test-execution step; CUDA fault test may require a suitable runtime/device).
+- [ ] Deliberately configure a separate build with temporary pool VMM enabled, then compile and review its allocator diagnostics.
+- [ ] Approved hardware run with correlated CUDA/NVML telemetry, allocator events, and the unchanged 512 MiB reserve.
+
+No tests were executed, no model was loaded, no inference was run, no GPU diagnostics were collected, and no admission/reserve policy was changed in this checkpoint.
