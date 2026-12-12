@@ -809,3 +809,30 @@ MTMD release completed in **15.80 ms**. The ordered samples directly demonstrate
 - [ ] P4 remains open pending reconciliation of historical evidence and a deliberate decision on whether the present run's 149.95 MiB measured margin is adequate for acceptance. No configuration or reserve setting was changed.
 
 The text-only inference and cleanup sequence is complete. Do not repeat it solely to obtain more samples: the existing run has now supplied the missing phase records.
+
+### Reconciliation boundary: historical CUDA/NVML discrepancy versus latest inference (2026-12-12)
+
+The recovered `661.95 MiB free` decode-phase samples belong to the later TRACE-verbosity diagnostic text-inference run that also emitted pool-selection, MMVQ/MMQ, and pool-stat records. **No concurrent external NVML sampler output was supplied for that run.**
+
+Do not compare its `3433.92 MiB used` value directly with the earlier text-only NVML peak of `2860 MiB used`: those measurements came from separate runs. The difference between them is not a measured CUDA/NVML discrepancy.
+
+The original historical discrepancy remains a separate event:
+- Synchronized CUDA/backend sample: **3683.92 MiB used / 411.95 MiB free**.
+- External one-second NVML sample: approximately **3082 MiB used / 926 MiB free**.
+- Difference in reported free memory: approximately **514.05 MiB**.
+- The historical phase helper revision did not yet record both a wall-clock timestamp and PCI device identity in the sample. The external sampler's exact phase-aligned timestamp and process inventory are not present in the current audit evidence.
+
+The later instrumentation now records Unix and monotonic timestamps plus PCI identity, but it was not paired with NVML during the latest diagnostic inference. It therefore improves the next comparison but cannot retroactively reconcile the earlier one.
+
+**What is reconciled now**
+- The latest diagnostic inference's synchronized decode plateau is **661.95 MiB free**, 149.95 MiB above the 512 MiB reserve.
+- Its ordered sleep samples show MTMD, context, and model VMM release.
+- The same run confirms legacy temporary-pool selection, MMVQ and MMQ execution, and a final pool-cache flush.
+- These results do not invalidate the historical 411.95 MiB free sample. Both observations remain valid for their respective runs.
+
+**What remains unresolved**
+- Whether the historical 3683.92 MiB CUDA sample and 3082 MiB NVML peak were truly phase-aligned on the same physical device and under the same concurrent-process conditions.
+- Whether the historical 411.95 MiB free sample represents a genuine reserve breach for that workload/run. Until contradicted by valid evidence from that same event, retain it as a recorded breach.
+- Whether current decode-phase reserve margin is repeatable across relevant workloads. One run at 661.95 MiB free does not establish a stable 149.95 MiB safety margin.
+
+**Next lowest-risk action:** if the original NVML CSV/log from the historical breach still exists, inspect its timestamps and process/device fields against the original CUDA log before any further GPU activity. If it does not exist or lacks phase-aligned metadata, mark the old discrepancy as irrecoverable from existing evidence and plan any new paired CUDA/NVML collection only for a separately approved, controlled validation window. Do not repeat inference merely to recreate the old event. Keep the 512 MiB reserve, admission settings, and Sleep-before-exit policy unchanged.
