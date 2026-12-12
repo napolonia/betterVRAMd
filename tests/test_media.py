@@ -135,6 +135,18 @@ def test_load_image_detects_jpeg_and_webp_signatures(tmp_path):
     assert (load_image(webp).width, load_image(webp).height) == (1, 1)
 
 
+
+def test_animated_webp_is_rejected_before_admission(tmp_path):
+    payload = b"\x02" + b"\x00" * 9
+    chunk = b"VP8X" + len(payload).to_bytes(4, "little") + payload
+    body = b"WEBP" + chunk
+    path = tmp_path / "animated.webp"
+    path.write_bytes(b"RIFF" + len(body).to_bytes(4, "little") + body)
+
+    with pytest.raises(ImageInputError, match="Animated"):
+        load_image(path)
+
+
 def test_normalize_message_content_requires_image_fingerprint():
     with pytest.raises(ValueError, match="SHA-256"):
         normalize_message_content([{
