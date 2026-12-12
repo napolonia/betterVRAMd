@@ -190,7 +190,7 @@ def test_image_dimensions_are_extracted_for_png_jpeg_and_webp(tmp_path):
     jpeg_path = tmp_path / "image.jpg"
     jpeg_path.write_bytes(bytes.fromhex("ffd8 ffc0 000b 08 0001 0001 01 01 11 00 ffd9"))
     webp_path = tmp_path / "image.webp"
-    payload = b"\\x2f\\x00\\x00\\x00\\x00"
+    payload = b"\x2f\x00\x00\x00\x00"
     chunk = b"VP8L" + len(payload).to_bytes(4, "little") + payload
     webp_path.write_bytes(b"RIFF" + len(b"WEBP" + chunk).to_bytes(4, "little") + b"WEBP" + chunk)
 
