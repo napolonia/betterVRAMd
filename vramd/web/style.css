@@ -94,6 +94,20 @@ td .muted { display: block; font-weight: 400; font-size: 10px; margin-top: 3px; 
 .chat-message.user { margin-left: auto; background: #24352a; border: 1px solid #3c5a40; }
 .chat-message.assistant { background: #192330; border: 1px solid #2e3b4c; }
 .chat-message.system, .chat-message.developer { background: #20202b; border: 1px solid #39394a; }
+.chat-messages ::selection {
+  color: #14200c;
+  background: var(--accent);
+  text-shadow: none;
+}
+.chat-messages.has-text-selection {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(167, 243, 107, .22), 0 0 18px rgba(167, 243, 107, .09);
+}
+.chat-message.is-text-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(167, 243, 107, .2);
+}
+
 .chat-thinking { margin: 0 0 8px; padding: 7px 9px; border: 1px solid #354354; border-radius: 8px; background: rgba(10,15,22,.55); }
 .chat-thinking summary { color: #aab8c8; font-size: 10px; font-weight: 650; cursor: pointer; }
 .chat-thinking-content { margin-top: 7px; color: #aab8c8; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
