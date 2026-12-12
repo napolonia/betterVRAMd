@@ -3237,3 +3237,13 @@ The shared image representation now extracts encoded pixel dimensions at ingesti
 ### Additional conservative format boundary
 
 The dimension metadata reader also detects APNG animation-control chunks and the WebP extended-header animation flag. Animated PNG and WebP inputs are rejected at ingestion rather than being represented by a single canvas dimension that could understate frame-related work. Static PNG, JPEG, and static WebP remain eligible for a future explicitly calibrated profile. This is a conservative input-validation restriction, not evidence that animated formats caused the earlier VRAM peak.
+
+
+## Follow-up: pixel-aware admission validation and WebUI test count correction (2026-12-12)
+
+- User-reported focused Python validation: **294 passed in 113.57s** across media, multimodal admission, manager parallel inference, sleep/wake lifecycle, API server, and conversation API tests.
+- User-reported full JavaScript run: **103 passed, 1 failed, 104 total**. The sole failure was `tests/test_confirmation_dialog.js`: the reusable-dialog source audit expected 11 call sites but found 12.
+- Source inspection confirmed 12 actual `betterVRAMdConfirmation.confirm()` call sites in `vramd/web/app.js` (Library deletion, plugin removal, conversation branching, two conversation deletion handlers, worker recovery, unload-all, application close, model unregister, model switch, model unload, and model removal). No native `window.confirm()` call was found by the test.
+- Corrected the stale test description and both expected call-site counts from 11 to 12. This changes only the source-audit expectation; no WebUI behavior changed.
+- The JavaScript suite has **not yet been rerun** after this correction. Await the user's next `node --test tests/*.js` result.
+- No GPU, inference, build, Commander, config, profile registry, reserve, or admission-policy changes were made. The multimodal profile registry remains empty; no calibrated image headroom is enabled.
