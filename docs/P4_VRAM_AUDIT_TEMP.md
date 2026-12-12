@@ -1173,3 +1173,32 @@ Inspected the current betterVRAMd source:
 - The fixed reserve must remain distinct from the estimator margin. Neither should be described as measured coverage of a specific allocation class.
 
 **Validation boundary:** GitHub source inspection only. No tests, builds, model loads, inference, server launches, local configuration changes, or GPU diagnostics were performed.
+
+
+#### llama.cpp fit-output category coverage (2026-12-12)
+
+Inspected the matching llama.cpp fork, branch `bettervramd-vmm`:
+- `common/fit.cpp`: `common_get_device_memory_data_impl()`, `common_memory_breakdown_rows()`, and `common_fit_print()`.
+- `common/fit.h`: `common_memory_breakdown_row` documents DEVICE, HOST, and BUFFER_TYPE rows, each with model/context/compute byte categories.
+- `tools/fit-params/fit-params.cpp`: main-model and MTMD print paths.
+- `tools/mtmd/mtmd.cpp`: `mtmd_get_memory_usage()`.
+
+**Main-model category reporting**
+- `common_get_device_memory_data_impl()` obtains `llama_get_memory_breakdown(ctx)`, then aggregates model/context/compute into Host when `ggml_backend_buft_is_host()`, or into a model device when the buffer's device pointer matches one of `llama_model_get_device()`.
+- `common_fit_print()` emits exactly three integer-MiB columns per model device and one Host row: model, context, compute. This is the protocol consumed by betterVRAMd's `_MEMORY_ROW` parser.
+- The separate `common_memory_breakdown_rows()` path explicitly retains otherwise-unmatched buffer types as `BUFFER_TYPE` rows. The no-allocation fit print path does not emit those rows: its aggregation loop only accounts for Host and matched model devices. Thus the current fit-print protocol does not expose every possible buffer-type entry in the lower-level breakdown.
+- Whether any material allocation on this particular CUDA/GTX 1050 build lands in such an unmatched buffer type is not established by source inspection. Treat this as a coverage limitation to validate with a future detailed memory-breakdown capture, not as evidence of a current missing allocation.
+
+**MTMD projector reporting**
+- `tools/fit-params/fit-params.cpp::print_mmproj_memory()` calls `mtmd_get_memory_usage()`, combines values by normalized device name, and emits one `MMProj <device> <MiB>` row per device.
+- `mtmd_get_memory_usage()` adds `ctx->backends->get_mem_compute()` (shared MTMD compute buffers) to the per-model `mem_weights` totals. It therefore intentionally emits an aggregate rather than separate projector-weight and projector-compute columns.
+- The MTMD path normalizes CPU, iGPU, and accelerator host-backed devices to the Host row; GPU-like devices retain their device name. The betterVRAMd parser then sums all non-Host rows as VRAM, consistent with the currently configured CUDA-only main-model fit invocation, but not a general memory-class protocol for future mixed-device configurations.
+- The MTMD no-allocation path initializes the MTMD context with `no_alloc=true`; this provides model-weight metadata and shared compute-buffer sizing. It does not execute actual media encoding. Per-image/per-audio preprocessing and transient execution peaks are therefore not established by this estimate.
+
+**Implication for betterVRAMd's next design step**
+- The main-model fit output already exposes separable model/context/compute values, but betterVRAMd currently parses and stores only their sum per row. Extending the parser/result schema to retain those columns is a relatively narrow change.
+- However, the current primary estimator's categories do not map one-to-one onto fit's model/context/compute categories: primary model weights overlap fit model; primary KV/recurrent state overlap fit context; fit compute is largely supplementary; projector output is aggregated across weights and shared compute.
+- A future combination should therefore not simply apply 1.15 to the full fit total. At minimum, preserve raw per-category values and device/memory class first; then define explicit overlap and safety treatment. MTMD would need a separate schema change if projector weights and projector compute are to be independently margined.
+- No parser, protocol, estimate policy, or code was changed during this audit.
+
+**Validation boundary:** source inspection on GitHub only. No tests, builds, model loads, inference, server launches, local configuration changes, or GPU diagnostics were performed.
