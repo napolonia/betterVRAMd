@@ -155,7 +155,7 @@ class LifecycleController:
                 ),
                 "llama_server": self._file_fingerprint(self.config.llama_server),
             }
-        except (OSError, RuntimeError, TypeError, ValueError):
+        except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
             return None
         if profile.get("identity") != identity:
             return None
@@ -1197,8 +1197,6 @@ class LifecycleController:
                 )
             elif additional_vram_headroom_mb:
                 raise ValueError("Additional VRAM headroom requires a multimodal profile.")
-            else:
-                self._budget_with_multimodal_headroom(budget, additional_vram_headroom_mb)
             if callable(progress_callback):
                 progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
