@@ -1931,3 +1931,33 @@ Implemented source changes in `napolonia/llama.cpp`, branch `bettervramd-vmm`:
 - The patch still needs a full diff review, especially header include/type portability and HIP/MUSA conditional compilation paths, followed by build-only validation when appropriate.
 - No allocator selection, allocation strategy, admission estimate, reserve, or sleep/wake policy was changed.
 - Hardware validation remains explicitly deferred until the user approves a hardware window.
+
+
+### First allocator-diagnostic source review (2026-12-12)
+
+Reviewed the changed CUDA backend and shared CUDA context header after the initial instrumentation commits.
+
+**Portability and type checks**
+- `ggml-cuda.cu` already includes `<atomic>`; the new process-wide `std::atomic<uint64_t>` context ID counter has the required standard header.
+- `common.cuh` already includes `<cstdint>`; the new `uint64_t` field needs no additional include.
+- The backend context field declaration order matches constructor initialization order: device, diagnostic ID, cached path-stats flag, name, then stream context.
+- VMM pool instrumentation remains entirely inside the existing `GGML_USE_VMM && !GGML_CUDA_NO_POOL_VMM` block. HIP's existing per-mapping unmap path is retained; the new logs do not alter it.
+- cuBLAS workspace allocation logging is placed inside the same existing compile-time block as workspace allocation. HIP uses its existing workspace-size branch; NVIDIA uses runtime compute capability; MUSA's existing code does not create these cuBLAS workspaces.
+- Context teardown summary iterates the existing workspace pointer arrays and sums the corresponding configured per-device sizes. It reports actual non-null workspace pointers, not maximum stream capacity.
+- No new CUDA API calls, synchronization, allocation, locks, or allocator policy changes were introduced by the instrumentation.
+
+**Event ordering and failure semantics**
+- VMM growth event follows successful physical allocation, mapping, handle release, access setup and `pool_size` increment.
+- Peak usage is updated after `pool_used` increment and is monotonic for the pool lifetime. No per-allocation log line is emitted.
+- VMM destroy-begin is emitted before unmapping. Destroy-complete follows the existing `CU_CHECK` unmap and virtual-address-free operations. Those checks abort on failure, so the success event is not emitted after a failed cleanup operation.
+- Workspace allocation event follows both successful `cudaMalloc()` and successful `cublasSetWorkspace()`.
+- Context teardown summary is emitted before existing handle/workspace destruction, after the existing CUDA graph capture lock wait.
+
+**Gate nuance**
+- New VMM pool and workspace events use the backend context's startup-cached `GGML_CUDA_PATH_STATS` flag, passed into each VMM pool.
+- The pre-existing pool-selection record in `new_pool_for_device()` still evaluates the environment flag when a pool is created. This preserves its prior behaviour. In normal worker operation the environment is established before CUDA work begins, so both gates agree. Do not toggle this environment variable after backend contexts or pools have been created.
+
+**Review outcome**
+- No source-level portability or event-ordering defect identified in the inspected changes.
+- This is not compiler validation. CUDA, HIP and MUSA builds have not been compiled; no unit tests or hardware runs have been executed.
+- Remaining validation is a build-only matrix appropriate to available toolchains, followed by focused source/test review of any compiler-specific failures. Hardware/model validation remains deferred until explicit approval.
