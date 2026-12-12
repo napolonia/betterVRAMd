@@ -76,6 +76,7 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
     ))
     controller.gpu_identity_provider = lambda: {
         "uuid": "GPU-fixture-uuid",
+        "driver_version": "550.65",
         "pci_bus_id": "00000000:01:00.0",
         "device_name": "NVIDIA GeForce GTX 1050",
         "total_vram_bytes": 4096 * 1024 * 1024,
@@ -100,6 +101,7 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
     identity = {
         "gpu": {
             "uuid": "GPU-fixture-uuid",
+            "driver_version": "550.65",
             "pci_bus_id": "00000000:01:00.0",
             "device_name": "NVIDIA GeForce GTX 1050",
             "total_vram_bytes": 4096 * 1024 * 1024,
@@ -162,12 +164,18 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
 
     controller.gpu_identity_provider = lambda: {
         "uuid": "GPU-another-device",
+        "driver_version": "550.65",
         "pci_bus_id": "00000000:02:00.0",
         "device_name": "Another NVIDIA GPU",
         "total_vram_bytes": 8192 * 1024 * 1024,
     }
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
     controller.gpu_identity_provider = None
+    assert controller.resolve_multimodal_admission_profile("fixture-model") is None
+    controller.gpu_identity_provider = lambda: {
+        **identity["gpu"],
+        "driver_version": "different-driver",
+    }
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
     controller.gpu_identity_provider = lambda: identity["gpu"]
 
