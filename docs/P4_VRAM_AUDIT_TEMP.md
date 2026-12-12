@@ -2153,3 +2153,27 @@ grep -E '^(CMAKE_CUDA_COMPILER:|CMAKE_CUDA_COMPILER_VERSION:|CMAKE_CUDA_ARCHITEC
 This is read-only. Do not change the existing `build-cuda` configuration, do not start a worker, and do not run inference or GPU diagnostics as part of this step. Use the output to decide whether a separate build directory with temporary pool VMM enabled is justified for compile-only validation. The 512 MiB reserve and admission policy remain unchanged.
 
 No local runtime selection, allocator activity, GPU telemetry, model load, inference, or test execution was performed during this source review.
+
+
+### Local llama.cpp preflight confirmation (2026-12-12)
+
+User supplied read-only local output from `~/llama.cpp`.
+
+**Git state**
+- Branch: `bettervramd-vmm`
+- Tracking: `fork/bettervramd-vmm`; status output showed no modified/untracked files.
+- HEAD: `fa48a8086` (`ggml-cuda: initialize physical device for diagnostics`)
+- Previous commits: `f221deca6`, `b57a5290f`, `cd191cab6`, `e9b0740b1`.
+- This matches the source checkpoint used for the preceding review; the working tree is clean.
+
+**Existing `build-cuda` cache**
+- `CMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc`
+- `CMAKE_CUDA_ARCHITECTURES=61`
+- `GGML_CUDA=ON`
+- `GGML_CUDA_NO_POOL_VMM=ON`
+- `GGML_CUDA_NO_VMM=OFF`
+- `LLAMA_BUILD_TESTS=ON`
+- The requested `CMAKE_CUDA_COMPILER_VERSION` cache key was not present in the grep output; compiler version remains the previously observed configure output (CUDA 12.6), not a newly confirmed cache entry.
+
+**Decision**
+The source and cache agree with the documented checkpoint. The existing `build-cuda` directory must remain unchanged because it is the already validated model-weight-VMM / no-temporary-pool build. If compile validation of the temporary VMM pool is pursued, it should use a separate build directory with `GGML_CUDA_NO_POOL_VMM=OFF`, retaining `GGML_CUDA=ON`, `GGML_CUDA_NO_VMM=OFF`, architecture 61, and the same CUDA compiler. Before configuring that directory, inspect the existing cache's remaining CUDA/llama build options so the separate build does not accidentally omit relevant configuration. No new build directory has been configured yet.
