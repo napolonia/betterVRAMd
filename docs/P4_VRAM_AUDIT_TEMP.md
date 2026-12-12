@@ -2002,3 +2002,23 @@ Record exact compiler/toolkit versions, architecture, build options, target name
 - No model load, inference, multimodal request, sleep/wake, GPU memory query, or CUDA test execution.
 - No edits to build cache, CUDA architecture, VMM flags, allocator behaviour, fit estimate, reserve, or admission policy without a separately justified change.
 - Hardware acceptance remains pending until the user explicitly approves it.
+
+
+**Concrete read-only preflight and targeted build commands (for the later build window)**
+
+From `~/llama.cpp`:
+
+```bash
+git status --short --branch
+git log -5 --oneline
+grep -E '^(CMAKE_CUDA_COMPILER:|CMAKE_CUDA_COMPILER_VERSION:|CMAKE_CUDA_ARCHITECTURES:|GGML_CUDA:|GGML_CUDA_NO_POOL_VMM:|GGML_CUDA_NO_VMM:|LLAMA_BUILD_TESTS:)' build-cuda/CMakeCache.txt
+```
+
+If the cache confirms the expected CUDA configuration and the diagnostic commits are present, the compile-only sequence is:
+
+```bash
+cmake --build build-cuda --target ggml-cuda -j2
+cmake --build build-cuda --target test-cuda-vmm-fault test-model-vmm-transaction -j2
+```
+
+The second command is conditional on both test targets existing in the configured build. If either target is absent, do not reconfigure automatically; record the missing target and decide whether a separate test-enabled build directory is warranted. These commands compile only. Do not run the resulting executables in this validation phase.
