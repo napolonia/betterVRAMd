@@ -13,6 +13,28 @@ def make_manager(tmp_path: Path) -> VRAMdManager:
         log_directory=tmp_path / "logs",
     )
     manager = VRAMdManager(config)
+
+    def inspect_fixture(path):
+        resolved = Path(path).expanduser().resolve()
+        is_projector = resolved.name.lower().startswith("mmproj-")
+        return {
+            "name": resolved.stem,
+            "path": str(resolved),
+            "size_bytes": resolved.stat().st_size,
+            "architecture": "qwen35",
+            "context_length": 4096,
+            "metadata": {"general.type": "mmproj" if is_projector else "model"},
+            "tensor_count": 0,
+            "tensors": [],
+            "parameter_count": 0,
+            "parameter_count_billions": 0.0,
+            "quantization_types": {},
+            "tensor_bytes": 0,
+            "tensor_size_mb": 0.0,
+        }
+
+    # Placeholder bytes are used here, not real GGUF fixtures.
+    manager.metadata_inspector.inspect = inspect_fixture
     # Exercise the public manager API without starting monitors or workers.
     manager.state = ManagerState.RUNNING
     return manager
