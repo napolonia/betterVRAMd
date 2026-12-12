@@ -1680,11 +1680,12 @@ class VRAMdManager:
         """Register a model and optional explicit projector without loading weights."""
 
         with self._operation_lock:
-            model = self.lifecycle.register_model(
-                path,
-                mmproj_path=mmproj_path,
-                progress_callback=progress_callback,
-            )
+            registration_options = {}
+            if mmproj_path is not None:
+                registration_options["mmproj_path"] = mmproj_path
+            if progress_callback is not None:
+                registration_options["progress_callback"] = progress_callback
+            model = self.lifecycle.register_model(path, **registration_options)
             model_name = getattr(model, "name", None)
             if isinstance(model_name, str):
                 record = self.model_registry.get_inspection(model_name)
