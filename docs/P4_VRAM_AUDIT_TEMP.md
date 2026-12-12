@@ -2987,3 +2987,20 @@ The current fixture's image path reached 427.95 MiB CUDA free at 20/33 layers, 8
 - Confirm whether retained workers may be unloaded/recreated automatically at lower GPU-layer placement when an image request exceeds their previously admitted workload envelope, or whether the request should be rejected and require an explicit reload.
 
 Until these choices are approved and the calibration envelope is measured, **P4 remains open and no admission code should change**.
+
+
+### Source-review refinement: actual image representation and already-running workers
+
+A follow-up source inspection of `vramd/inference/media.py`, `vramd/core/scheduler.py` and the manager execution path refines the preflight design above:
+
+- Scheduler normalization uses `normalize_message_content()`. Image parts are the private `image_file` representation containing a local path, MIME type, byte size and SHA-256. Scheduler history stores this path-only representation, not the image byte payload.
+- The current media helper accepts JPEG, PNG and WebP, validates file signatures, requires regular local files, and enforces an 8 MiB per-image limit, four images per request and 16 MiB combined. `load_image()` reads the bounded file bytes and `ImageInput` retains those bytes; `image_to_data_url()` then creates a base64 representation.
+- `ImageInput` currently exposes byte size and SHA-256 but no decoded width/height or pixel count. No existing dimensions-based workload descriptor can be populated from the current media abstraction without adding a safe metadata inspection capability or decoder dependency. Do not assume dimensions are already available.
+- The backend currently calls `load_image()`, verifies MIME/size/SHA against the scheduler metadata, converts the bytes to a data URL, and only then submits the multimodal request. This revalidation must remain even if an earlier preflight is added.
+- The manager only calls `prepare_model_for_inference()` when the requested model differs from the active model or its backend is not ready. When the same model is already running, the request reuses the backend and proceeds directly to generation. Consequently, a check performed only inside model preparation would leave the exact unsafe reuse path open.
+
+**Required design correction:** put a per-request multimodal capability/admission check in the manager's common request execution path, after the queued request is claimed but before any model switch/load and before the backend can receive image-bearing messages. It must run whether the backend is already ready or needs preparation. Model preparation must also receive the same workload descriptor when a worker must be loaded or recreated, so layer placement is chosen against the image workload. A ready worker whose recorded admission envelope does not cover the request must not be used as-is.
+
+**Preflight implementation caution:** the current `load_image()` reads the full bounded image into host memory. A preflight can reuse this trusted validation path and discard the payload before admission, but that implies reading the file again during backend generation. Alternatively, introduce a bounded metadata-only inspection helper that validates the file and extracts dimensions without retaining the full image payload. Either approach must preserve the backend's final hash/size/MIME revalidation to catch replacement between preflight and generation. Do not put image bytes or base64 data URLs into scheduler history or long-lived worker state.
+
+**Safer first rollout refinement:** because dimensions are not currently exposed and no calibration matrix exists, begin with a fixed, calibrated per-model workload envelope, not dimension-based tiers. The envelope must state its maximum image count and accepted formats/byte bounds; if a request falls outside it, reject before model preparation/inference. Dimension-based tiers can be a later enhancement once safe metadata extraction and model-specific calibration exist. For models with no validated profile, reject image-bearing requests rather than silently treating them as text-only. Text-only requests retain the existing path.
