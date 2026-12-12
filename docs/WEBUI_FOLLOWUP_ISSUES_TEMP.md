@@ -10,8 +10,9 @@ These are functional follow-ups following the accepted WebUI redesign. They do n
 - [ ] Models → Registry must show every registered model, including GGUF files outside the configured discovery directory.
 - [ ] Registry membership must come from the persistent model registry, not the current discovery scan.
 - [ ] Keep directory discovery separate: scanning a directory populates unregistered candidates only.
-- [ ] Add an unregister action to Manage, with the existing confirmation and safety behavior.
-- [ ] Acceptance: register a model from a different directory without scanning that directory; confirm it appears in Registry and Manage, then unregister it from Manage.
+- [ ] Registry owns registration and unregistration. Add/retain unregister here, with existing confirmation and safety behavior.
+- [ ] Do not add registration or unregistration controls to Manage; Manage remains runtime controls only (load, sleep, wake, unload, inspect, estimate, projector controls, etc.).
+- [ ] Acceptance: register a model from a different directory without scanning that directory; confirm it appears in Registry and Manage, then unregister it from Registry. Confirm Manage has no registration controls and retains its runtime-only controls.
 
 ## 2. Registration must report progress in both interfaces
 
