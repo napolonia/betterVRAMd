@@ -138,9 +138,8 @@ def test_model_register_chooser_can_be_cancelled(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
     args = create_parser().parse_args(["model", "register"])
 
-    with pytest.raises(ValueError, match="registration cancelled"):
-        _run_register(monkeypatch, args, manager)
-
+    assert cli_model.handle_register(args, manager) == 0
+    assert capsys.readouterr().err == "Cancelled.\\n"
     assert manager.registered is None
 
 
@@ -215,7 +214,7 @@ def test_model_unregister_without_name_offers_sorted_choices(
     assert "alpha-model" in capsys.readouterr().err
 
 
-def test_model_unregister_chooser_can_be_cancelled(monkeypatch):
+def test_model_unregister_chooser_can_be_cancelled(monkeypatch, capsys):
     manager = UnregisterManager()
 
     class InteractiveInput:
@@ -224,16 +223,10 @@ def test_model_unregister_chooser_can_be_cancelled(monkeypatch):
 
     monkeypatch.setattr(cli_model.sys, "stdin", InteractiveInput())
     monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
-    monkeypatch.setattr(
-        cli_model,
-        "run_with_manager",
-        lambda operation, manager=None, **_kwargs: operation(manager),
-    )
     args = create_parser().parse_args(["model", "unregister"])
 
-    with pytest.raises(ValueError, match="unregistration cancelled"):
-        cli_model.handle_unregister(args, manager)
-
+    assert cli_model.handle_unregister(args, manager) == 0
+    assert capsys.readouterr().err == "Cancelled.\\n"
     assert manager.removed is None
 
 
