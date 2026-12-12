@@ -154,7 +154,7 @@ Repository links:
 
 ### Next source-only tasks
 - [x] Inspect `ggml_cuda_pool_leg::log_stats()` and its call sites. Stats are emitted on fresh allocation, reuse, and free events; pool destruction is not required.
-- [x] Inspect `GGML_CUDA_POOL_DEBUG` handling. A nonzero value selects the direct-allocation debug pool, which emits no pool stats. Whether it was set in the prior worker remains unknown.
+- [x] Inspect `GGML_CUDA_POOL_DEBUG` handling and worker environment construction. A nonzero value selects the direct-allocation debug pool, which emits no pool stats; the worker inherits the API environment. Whether it was set in the prior API/worker remains unknown.
 - [ ] Inspect exact loaded binary/build metadata and compile definitions; avoid rebuilding merely to inspect.
 - [x] Trace source dispatch conditions for SM 6.1. MMQ-few is unavailable; quantized small-batch decode can select MMVQ and its pooled Q8_1 scratch. Exact per-tensor dispatch for the prior run remains unproven without runtime dimensions/type evidence.
 - [ ] Design a minimal approved diagnostic: report selected pool type (debug/legacy), first-use matmul path/type/batch dimensions (MMVQ/MMQ/cuBLAS), and synchronized CUDA free/used readings. Legacy pool event stats should then appear naturally if that pool is selected and exercised.
