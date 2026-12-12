@@ -560,3 +560,35 @@ def test_discover_does_not_follow_symlinked_files_outside_selected_root(tmp_path
     registry = ModelRegistry(tmp_path / "default", tmp_path / "registry.json")
 
     assert registry.discover(directory=root) == [inside.resolve()]
+
+
+def test_manager_discovery_marks_registered_models_by_resolved_path_not_stem(tmp_path):
+    from threading import RLock
+
+    from vramd.core.manager import VRAMdManager
+    from vramd.models.registry import ModelRegistry
+
+    configured = tmp_path / "configured"
+    registered_dir = tmp_path / "registered-elsewhere"
+    collision_dir = tmp_path / "different-model"
+    configured.mkdir()
+    registered_dir.mkdir()
+    collision_dir.mkdir()
+    registered_path = registered_dir / "shared-name.gguf"
+    collision_path = collision_dir / "shared-name.gguf"
+    registered_path.write_bytes(b"registered")
+    collision_path.write_bytes(b"not registered")
+
+    registry = ModelRegistry(configured, tmp_path / "registry.json")
+    registry.register(registered_path)
+
+    manager = VRAMdManager.__new__(VRAMdManager)
+    manager._operation_lock = RLock()
+    manager.model_registry = registry
+    manager._startup_prepared = False
+
+    registered_result = manager.discover_models(directory=registered_dir)
+    collision_result = manager.discover_models(directory=collision_dir)
+
+    assert registered_result[0]["registered"] is True
+    assert collision_result[0]["registered"] is False
