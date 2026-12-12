@@ -26,10 +26,10 @@ These are newly reported functional issues following the accepted WebUI redesign
 
 ## 3. Make cached metadata visible in startup logs
 
-- [ ] When a registered model's persisted metadata is reused, log `Startup: using cached metadata (X/Y): model-name`.
-- [ ] Keep `Startup: inspecting registered model metadata (X/Y): model-name` for actual inspection (legacy/missing metadata or invalidated records).
-- [ ] Use the same clear distinction consistently for every registered model; do not build a separate diagnostics framework.
-- [ ] Preserve the existing readiness boundary: API readiness must follow all required preparation.
+- [x] When a registered model's persisted metadata is reused, log `Startup: using cached metadata (X/Y): model-name`.
+- [x] Keep `Startup: inspecting registered model metadata (X/Y): model-name` for actual inspection (legacy/missing metadata or invalidated records).
+- [x] Use the same clear distinction consistently for every registered model; do not build a separate diagnostics framework.
+- [x] Preserve the existing readiness boundary: API readiness must follow all required preparation.
 - [ ] Separately retain the real-file fingerprint/content-change validation: confirm a changed file triggers the expected SHA verification and selective reinspection, while unchanged registrations remain cache hits.
 - [ ] Acceptance: unchanged model/projector records visibly report cache reuse; only actual inspections use the inspection message.
 
@@ -41,3 +41,5 @@ These are newly reported functional issues following the accepted WebUI redesign
 - API readiness was logged after preparation in all three runs. WebUI opening was reported fast.
 - The second and third runs still printed the word `inspecting` for every registered model despite completing in approximately one second. Add the simple `using cached metadata` message for cache hits; retain `inspecting registered model metadata` only for actual inspections.
 - User-reported focused regression suite: 115 passed.
+
+- 2026-12-12: Added a lifecycle status result so startup can distinguish true metadata reuse from any actual GGUF parse; startup now emits the cache-hit or inspection message accordingly. Added focused regression coverage. Live startup and real-file invalidation validation remain pending.
