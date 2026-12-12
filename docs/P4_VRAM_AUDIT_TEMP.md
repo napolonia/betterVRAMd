@@ -2800,3 +2800,16 @@ This entry supersedes earlier statements in sections 1, 2, 6, and 8 that describ
 3. Do not repeat the already completed MTMD projector-size measurement or clean-shutdown test.
 
 **Checklist correction:** mark the section 6 item “Reconcile synchronized CUDA `cudaMemGetInfo` phase samples with timestamp-correlated NVML samples and betterVRAMd admission estimates” complete for the tested environment; append the controlled-run evidence above as its closure. P4 itself remains not accepted until inference-time reserve compliance and the separately tracked exact-text smoke symptom are resolved or explicitly dispositioned.
+
+
+### Source-only review: SSE parser test coverage (2026-12-12)
+
+Reviewed `vramd/inference/llama_cpp.py` and the existing chat tests `tests/test_llama_cpp_chat.py` on `vmm-sleep-wake`.
+
+- Native chat streaming parser: `LlamaCppBackend.generate_messages()` defines `consume_sse()` around lines 569-650. It appends each IPC chunk to `state["buffer"]`, normalizes CRLF, and processes events only while `\n\n` is present. Each parsed `choices[0].delta.content` string is appended verbatim to `state["text"]` and emitted verbatim through the content callback.
+- The streaming `_request()` returns before `generate_messages()` reads `state["text"]`; there is no final parser flush after `_request()` returns. Any trailing event bytes without the terminating blank line remain unprocessed. This can drop a final unterminated SSE event, but cannot create or transform a period that was already parsed from a complete event.
+- The legacy completion parser at lines 947-971 has the same delimiter-only loop and no final-buffer flush. This is a separate framing edge case shared by both streaming paths.
+- Existing chat tests cover multiple complete SSE events, split JSON across IPC chunks, reasoning/content separation, usage/timing events, malformed complete events, and exact verbatim answer strings. They do not cover a final event whose JSON is complete but whose trailing `\n\n` delimiter is absent when `_request()` returns. The test file contains no direct `consume_sse` helper tests because the parser is nested in `generate_messages()`; tests exercise it through a mocked `_request()` callback.
+- No test demonstrates punctuation insertion or mutation. The implementation path continues to support the earlier source-trace conclusion: if a complete upstream event contains `delta.content="."`, the application will preserve that period; if the final event is unterminated, it may be dropped instead.
+
+**Disposition:** document the final-buffer flush as a real parser robustness gap, separate from the reported `.` symptom. No parser code or tests changed because the user has not requested this implementation and the symptom's origin still requires raw upstream SSE capture during a separately approved inference reproduction. No tests were run; this was source and existing-test inspection only.
