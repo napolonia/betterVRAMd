@@ -1196,6 +1196,11 @@ class BetterVRAMdAPI:
                 "The previous API queue workers are still stopping; "
                 "wait for them to exit before restarting the API."
             )
+        registration_thread = self._model_registration_thread
+        if registration_thread is not None and registration_thread.is_alive():
+            raise RuntimeError(
+                "A model registration is still running; wait for it to finish before restarting the API."
+            )
         self._worker_threads = []
         self._worker_thread = None
         self._reconcile_conversation_turns()
@@ -4062,6 +4067,11 @@ class BetterVRAMdAPI:
             self._worker_threads[0] if self._worker_threads else None
         )
 
+        registration_thread = self._model_registration_thread
+        if registration_thread is not None and registration_thread.is_alive():
+            registration_thread.join(timeout=5)
+        if registration_thread is not None and not registration_thread.is_alive():
+            self._model_registration_thread = None
         if thread is not None:
             thread.join(timeout=5)
         self._server = None
