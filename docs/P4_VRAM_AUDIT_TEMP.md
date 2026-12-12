@@ -2823,7 +2823,7 @@ Configuration and placement:
 - Registered model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`, matching BF16 mmproj.
 - Context 2048, parallel slots 1, threads 4, automatic GPU placement.
 - `vramd model load ... --estimate --json` selected 20/33 GPU layers and reported 3165 MiB estimated VRAM, feasible=true. Supplementary llama.cpp no-allocation rows: CUDA0 main model 2298 MiB (model 1724, context 69, compute 505); Host main model 1417 MiB; CUDA0 mmproj 867 MiB; Host mmproj 24 MiB. These are estimates, not runtime measurements.
-- Existing local config remained unchanged during the run. The configured 512 MiB `minimum_free_vram_mb` and 512 MiB `runtime_overhead_reserve_mb` were not altered. The working tree already had user-local changes to `debug`, `sleep_before_unload`, and `api.enabled`; this audit did not edit or revert them.
+- Config files and persistent overrides remained unchanged during the run. Effective values returned by `load_config()` were `max_vram_mb=4000`, `minimum_free_vram_mb=256`, `runtime_overhead_reserve_mb=512`, `automatic_budget=false`, and `allow_gpu_overcommit=false`. The 512 MiB runtime-overhead reserve remained active; the separate minimum-free floor was 256 MiB. The local TOML values (`max_vram_mb=1800`, `minimum_free_vram_mb=512`, `automatic_budget=true`) are superseded by `~/.config/bettervramd/config-overrides.json`. That override file's mtime was 2026-12-12 13:20:29 UTC, before both the 13:33 historical image run and the 21:13 controlled text run. The working tree also had pre-existing local TOML changes to `debug`, `sleep_before_unload`, and `api.enabled`; this audit did not edit or revert them.
 
 Inference:
 - Two consecutive manager-controlled runs used the prompt `Reply with exactly OK and no punctuation.` and both returned `OK` without a trailing period. The instrumented run exited 0. The previously reported `.` symptom did not reproduce.
@@ -2877,3 +2877,19 @@ The 20/33-layer image-run reserve breach is consistent with the current request/
 | P4 acceptance | **Open.** Image-bearing inference has breached the unchanged 512 MiB reserve at the current automatic 20-layer placement. No policy adjustment is authorized. |
 
 Older chronological checklist entries above are retained as investigation history. This current status table and the subsequent source trace supersede stale statements that the CUDA/NVML discrepancy, matmul route, or phase correlation remain uninvestigated. The old 411.95 MiB sample's worker identity is now recovered: launch header `2026-12-09 09:40:12`, with `n_gpu_layers=22`; it is not the December 12 13:33 image run's 427.95 MiB sample.
+
+
+### Effective configuration precedence correction (2026-12-12)
+
+A runtime configuration check exposed a significant distinction between the local TOML file and the settings actually used by the manager. `vramd/core/config.py::load_config()` loads `config/default.toml`, then applies `~/.config/bettervramd/config-overrides.json`, then applies `VRAMD_*` environment variables. There were no relevant `VRAMD_*` environment overrides in the shell.
+
+The persistent override file was last modified at **2026-12-12 13:20:29 UTC**, before the December 12 13:33 image-bearing run and the 21:13 text-only runs. It sets:
+- `max_vram_mb = 4000`
+- `minimum_free_vram_mb = 256`
+- `runtime_overhead_reserve_mb = 512`
+- `automatic_budget = false`
+- `allow_gpu_overcommit = false`
+
+This explains the 21:13 estimate's `available_vram_mb=3189.98`: the budget formula applies `min(4000, free_vram - 256) - 512`, using the live NVML free sample. The 512 MiB reserve is the runtime-overhead reserve; it must not be conflated with the separate 256 MiB minimum-free floor. The TOML file's local values of 1800 / 512 / true were not the effective runtime settings. No override or TOML setting was changed during this audit.
+
+This correction also applies to the December 12 13:33 image run because the persistent override file predates it. Therefore the confirmed 20/33-layer image-run reserve breach occurred with the same effective 512 MiB runtime reserve and 256 MiB minimum-free floor as the 21:13 manager runs. The difference between the two workload outcomes is the request path: image-bearing MTMD encode/decode versus short text-only inference, not a change to the reserve settings.
