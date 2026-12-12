@@ -552,3 +552,70 @@ def test_brace_prompt_uses_literal_tab_and_restores_completion(
     assert shell._parse_run_shell_line("run {") == []
     assert bindings == ["tab: self-insert", "tab: complete"]
     assert capsys.readouterr().out == "\n"
+
+
+
+def test_readline_completion_uses_command_context_for_home_and_nested_paths(
+    monkeypatch, tmp_path
+):
+    import sys
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "models").mkdir()
+    (home / "top-level.gguf").write_text("", encoding="utf-8")
+    nested_model = home / "models" / "nested.gguf"
+    nested_model.write_text("", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    class CompletionReadline(_fake_readline_module().__class__):
+        def __init__(self):
+            super().__init__()
+            self.buffer = ""
+            self.begin = 0
+            self.delimiters = None
+
+        def get_line_buffer(self):
+            return self.buffer
+
+        def get_begidx(self):
+            return self.begin
+
+        def get_endidx(self):
+            return len(self.buffer)
+
+        def set_completer_delims(self, delimiters):
+            self.delimiters = delimiters
+
+    fake_readline = CompletionReadline()
+    monkeypatch.setattr(shell.sys, "stdin", InteractiveInput())
+    monkeypatch.setitem(sys.modules, "readline", fake_readline)
+
+    state = shell._configure_readline(create_parser())
+    assert state is not None
+    assert fake_readline.delimiters == " \\t\\n"
+
+    # The executable prefix is accepted by the shell parser and must not
+    # prevent the completer from reaching model register's path argument.
+    fake_readline.buffer = "vramd model register ~/"
+    fake_readline.begin = len("vramd model register ")
+    completions = []
+    index = 0
+    while (item := fake_readline.completer("~/", index)) is not None:
+        completions.append(item)
+        index += 1
+
+    assert "~/models/" in completions
+    assert "~/top-level.gguf" in completions
+    assert "model" not in completions
+    assert "--debug" not in completions
+
+    # Nested directories and the projector value use the same path handling.
+    fake_readline.buffer = "model register main.gguf --mmproj ~/models/ne"
+    fake_readline.begin = len("model register main.gguf --mmproj ")
+    assert fake_readline.completer("~/models/ne", 0) == "~/models/nested.gguf"
