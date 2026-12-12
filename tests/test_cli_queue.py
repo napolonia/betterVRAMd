@@ -250,5 +250,5 @@ def test_queue_cancel_selection_returns_success_without_cancelling_request(
 
     assert cli_queue.handle_cancel(args, manager) == 0
     captured = capsys.readouterr()
-    assert captured.err == "Cancelled.\\n"
+    assert captured.err == "Cancelled.\n"
     assert manager.cancelled is None
