@@ -3345,3 +3345,26 @@ A further identity check found that the current multimodal profile binds `device
 Before enabling any profile, extend the profile identity and its tests to include a stable physical-device identity obtained from NVML, preferably UUID plus PCI bus ID, with device name and total VRAM as corroborating fields. Keep the configured logical device index as a separate field. Where the CUDA backend exposes a virtual-device suffix, preserve the logical CUDA identity separately and correlate its physical PCI identity to NVML. A missing or unavailable identity must make the profile unresolved (fail-closed), not fall back to device index alone.
 
 Also record the NVIDIA driver version and the CUDA/llama.cpp build identity in the calibration evidence. Decide whether driver version is a strict profile identity input or a documented compatibility boundary before profile activation. No hardware query or source change was performed for this finding.
+
+
+## Follow-up: physical GPU identity binding for multimodal profiles (2026-12-12)
+
+### Implementation
+
+- `GPUMonitor.get_device_identity()` now obtains the physical GPU UUID, PCI bus ID, device name, and total VRAM bytes from the already-initialized NVML handle. UUID and PCI bus ID are mandatory; missing or malformed identity raises rather than silently degrading to a device index.
+- NVML byte strings are decoded and trailing NUL terminators removed. Device name and total memory are included as corroborating identity fields.
+- `VRAMDManager` supplies the same GPU monitor identity provider to its `LifecycleController` after monitor construction. This binds profile resolution to the physical device used for memory budgeting, not to an independently selected NVML handle.
+- `LifecycleController.resolve_multimodal_admission_profile()` now requires a callable provider and a complete identity containing UUID, PCI bus ID, device name, and positive total VRAM bytes. The exact physical identity is part of the profile identity alongside the existing logical `device_index` runtime setting.
+- Missing provider, unavailable NVML identity, invalid fields, or a different physical GPU causes profile resolution to return `None`. There is no fallback to device index alone. This affects image-profile eligibility only; text-only admission is unchanged.
+
+### Focused test coverage added
+
+- `tests/test_gpu_monitor.py`: NVML identity fields are normalized and returned; unavailable UUID raises instead of returning a partial identity.
+- `tests/test_multimodal_admission.py`: matching physical identity resolves; a different UUID/PCI/device/capacity does not; a missing provider fails closed.
+- Tests have **not yet been run**. This implementation was made through GitHub source updates only. No local test run, GPU query, model load, inference, build, or Desktop Commander call was performed.
+
+### Remaining identity qualification
+
+- Logical device index and physical UUID/PCI bus ID are now both represented. Device name and total VRAM are corroborating fields, not substitutes for UUID/PCI.
+- NVIDIA driver version and exact CUDA/llama.cpp build/library identity remain calibration-evidence requirements. Driver-version strictness has not yet been decided; no profile is enabled.
+- The multimodal profile registry remains empty, image-bearing inference remains fail-closed, and the configured 512 MiB reserve and all admission policy remain unchanged.
