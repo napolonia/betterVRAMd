@@ -571,7 +571,7 @@ test("chat composer regains focus after returning to the browser window", () => 
 
 test("green text selection applies to transcript and prompt, while the composer border highlights on focus", () => {
   assert.doesNotMatch(app, /updateChatTextSelectionHighlight|has-text-selection|is-text-selected/);
-  assert.match(css, /\\.chat-messages ::selection,[\\s\\S]*?\\.chat-form textarea::selection\\s*\\{[^}]*background: var\\(--accent\\)/);
-  assert.match(css, /\\.chat-form:focus-within\\s*\\{[^}]*border-color: var\\(--accent\\)/);
-  assert.doesNotMatch(css, /\\.chat-messages\\.has-text-selection|\\.chat-message\\.is-text-selected/);
+  assert.match(css, /\.chat-messages ::selection,[\\s\\S]*?\.chat-form textarea::selection\\s*\\{[^}]*background: var\\(--accent\\)/);
+  assert.match(css, /\.chat-form:focus-within\\s*\\{[^}]*border-color: var\\(--accent\\)/);
+  assert.doesNotMatch(css, /\.chat-messages\.has-text-selection|\.chat-message\.is-text-selected/);
 });
