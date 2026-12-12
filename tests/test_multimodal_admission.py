@@ -74,12 +74,26 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
         path=model_path,
         mmproj_path=projector_path,
     ))
-    controller.config = SimpleNamespace(llama_server=server_path)
+    controller.config = SimpleNamespace(
+        llama_server=server_path,
+        context_size=2048,
+        worker_max_parallel_requests=1,
+        threads=4,
+        gpu_offload="auto",
+        device_index=0,
+    )
 
     identity = {
         "model": controller._file_fingerprint(model_path),
         "mmproj": controller._file_fingerprint(projector_path),
         "llama_server": controller._file_fingerprint(server_path),
+        "runtime": {
+            "context_size": 2048,
+            "parallel_requests": 1,
+            "threads": 4,
+            "gpu_offload": "auto",
+            "device_index": 0,
+        },
     }
     profile = {
         "profile_id": "test-profile-v1",
@@ -88,6 +102,7 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
         "max_total_bytes": 512 * 1024,
         "mime_types": {"image/jpeg"},
         "additional_vram_headroom_mb": 256,
+        "gpu_layers": 20,
     }
     monkeypatch.setattr(
         lifecycle_module,
@@ -96,6 +111,10 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
     )
 
     assert controller.resolve_multimodal_admission_profile("fixture-model") == profile
+
+    controller.config.threads = 8
+    assert controller.resolve_multimodal_admission_profile("fixture-model") is None
+    controller.config.threads = 4
 
     server_path.write_bytes(b"server binary changed")
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
