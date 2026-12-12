@@ -233,6 +233,14 @@ Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`, head `8b9a6b72ff
 - No per-operation synchronization, allocation policy, model placement, VMM behavior, or 512 MiB reserve changes were made.
 - Source-only implementation and inspection only. The path-stats enable flag is cached on first use to avoid repeated environment lookups in the matmul hot path. GitHub compare against the pre-diagnostic source shows four commits changing only `ggml/src/ggml-cuda/ggml-cuda.cu` (103 additions, 9 deletions). No build, model load, inference, or GPU diagnostics performed. Compilation/runtime verification remains pending explicit validation approval.
 
+### Current betterVRAMd NVML monitor limitations (source review, 2026-12-12)
+
+Inspected `vramd/monitor/gpu.py` on `vmm-sleep-wake`: 
+- `GPUMonitor.get_snapshot()` calls `nvmlDeviceGetMemoryInfo()` for device-wide total/used/free memory, plus optional utilization, temperature, and power state.
+- `GPUMemorySnapshot` contains no wall-clock or monotonic timestamp, PCI bus/device identity, per-process memory usage, or sampling sequence number. It records the device name and configured NVML device index only.
+- The in-app snapshot therefore cannot by itself support the required phase-aligned CUDA/NVML reconciliation or attribute memory to the worker process. Any previous one-second external NVML sampler is supplementary evidence unless its timestamp, PCI identity, and process inventory were independently captured.
+- Do not change runtime admission based on this monitor output. For the next approved validation, add an external timestamped NVML collector or extend diagnostics in a separately reviewed change; collect process usage where NVML/WSL exposes it, and correlate using PCI identity plus wall/monotonic timestamps.
+
 ### Controlled comparison sequence for the next approved hardware window
 
 1. Before worker start: timestamped NVML device and process inventory; CUDA reading is not available until a CUDA context exists.
