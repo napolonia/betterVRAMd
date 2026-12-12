@@ -1686,3 +1686,17 @@ Inspected the complete `new_pool_for_device()` selection logic and both CUDA tem
 - Separate model-weight VMM allocations remain a different mechanism from this temporary CUDA pool. Do not combine their sizes or label the temporary pool as model weights.
 
 **P4 implication:** on the next approved hardware run, first establish the actual selected pool using `GGML_CUDA_PATH_STATS`. If it is `temporary-vmm`, the existing legacy pool counters cannot answer the missing-allocation question. The next diagnostic should expose `pool_size` and `pool_used` for that implementation, ideally alongside timestamped CUDA/NVML samples. No production code change made in this source-only step.
+
+
+### Per-stream CUDA pool and cuBLAS workspace multiplicity (2026-12-12)
+
+Follow-up inspection of `common.cuh` confirms the CUDA backend stores pools, streams, cuBLAS handles, and cuBLAS workspace pointers in arrays indexed by device and stream.
+
+- `GGML_CUDA_MAX_STREAMS` is 8. This is a capacity, not proof that all eight streams/handles/pools are initialized for the GTX 1050 workload.
+- CUDA streams are created lazily by `stream(device, stream)`; cuBLAS handles and their workspace allocations are also created lazily by `cublas_handle()`.
+- For the current Pascal GPU, each initialized cuBLAS handle on the supported CUDA/cuBLAS version path allocates a 4 MiB workspace. The structural upper bound is therefore 8 × 4 MiB = 32 MiB per CUDA backend context/device if all eight stream handles are initialized. Actual count must be established from runtime instrumentation; do not assume the maximum.
+- Temporary CUDA pools are likewise held in a per-device/per-stream array and created lazily. Consequently, multiple stream slots can own separate temporary pools. For the VMM pool, each such instance can retain its own mapped physical backing until backend-context destruction. The prior pool-selection log identifies device and stream, so repeated records with different stream indices indicate distinct pool instances.
+- This makes per-stream multiplicity important when reconciling memory: count each distinct pool instance and cuBLAS workspace once, but do not multiply by eight unless all slots are shown active.
+- The 4 MiB workspace is an explicit CUDA allocation and is outside temporary-pool allocation counters. VMM pool mapped backing is also outside the legacy-only pool stats. Both categories can contribute to device-wide VRAM usage while being absent from the model/context/compute fit-helper rows.
+
+No change to the 4 MiB workspace size or admission policy proposed. Runtime count and mapped pool-size instrumentation remain validation tasks.
