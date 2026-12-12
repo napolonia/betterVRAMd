@@ -2706,3 +2706,30 @@ The 13:21 post-MTMD comparison is not a valid paired peak measurement. NVML's la
 - 13:33 run: before MTMD, CUDA reports 2629.92 MiB at 13:33:50.600 and NVML reports 2636 MiB at 13:33:50.824 (+224 ms), a -6.08 MiB difference. After MTMD, CUDA reports 3499.92 MiB at 13:33:59.020 and NVML reports 2860 MiB at 13:33:59.842 (+822 ms), a +639.92 MiB difference. NVML subsequently rises to 2996 MiB during the following seconds and 3028 MiB during MTMD encode/inference, while CUDA reaches 3635.92 then 3667.92 MiB. The offset remains approximately 640 MiB.
 
 **Revised conclusion:** the strongest evidence is not simply that CUDA and NVML disagree during inference. In two separate runs, they agree closely before MTMD initialization, then diverge by approximately 640 MiB immediately after MTMD initialization. CUDA reports an 870 MiB MTMD-init increase while NVML initially reports only 224 MiB in the same interval. The 13:14 no-inference launch shows the same numeric offset under a different, currently unexplained GPU-placement/allocation state; the 13:21 run is inconclusive at the MTMD peak due to sampling cadence. This focuses the next source investigation on MTMD's CUDA allocation types and how the WSL/NVML layer accounts for them, while keeping the 13:14 configuration difference open. Do not characterize this as a proven leak or as an inference-only phenomenon.
+
+
+### MTMD allocation-path comparison and mmproj-size correlation (2026-12-12)
+
+Further read-only source inspection now identifies a concrete allocation class whose size closely matches the ~640 MiB CUDA/NVML divergence.
+
+**The mmproj file itself is 675,568,768 bytes = 644.27 MiB.** The stable post-MTMD CUDA-minus-NVML used-memory gap is 639.92 MiB, only 4.35 MiB smaller than the on-disk mmproj file. This is a strong size correlation, not yet proof that the entire file is resident or that NVML omits that allocation.
+
+**MTMD projector model allocation path (`tools/mtmd/mtmd.cpp`):**
+- `mtmd_context` selects a GPU device with `mtmd_select_device()` when GPU use is enabled.
+- It obtains the projector model buffer type with `ggml_backend_dev_buffer_type(device)` and passes it to `mtmd_model_load()`.
+- The CUDA device's `get_buffer_type` implementation returns `ggml_backend_cuda_buffer_type(device)`, the ordinary CUDA buffer type, not the explicit `_VMM` buffer type.
+- In this source revision, ordinary CUDA buffer-type context has `use_vmm = false`. Its `alloc_buffer` path therefore calls `ggml_cuda_device_malloc()`, which calls `cudaMalloc()` (unless unified memory is explicitly enabled). Its buffer destructor later calls `cudaFree()`.
+- The MTMD shared scheduler also uses the CUDA backend's default buffer type (`ggml_backend_get_default_buffer_type(backend)`). `reserve_compute_meta()` calls `ggml_backend_sched_reserve()`, which reserves actual compute graph buffers using that scheduler buffer type.
+
+Thus MTMD projector weights and its reserved compute buffers use the ordinary CUDA backend allocation path in this source, while the main text model's separately audited weight path uses the project's model VMM mechanisms. The CUDA memory sampler's `cudaMemGetInfo()` sees the aggregate device free-memory reduction, but NVML's `nvmlDeviceGetMemoryInfo()` reports a smaller reduction in the two matched runs. The source path alone does not establish why NVML reports less for this allocation class.
+
+**The two matched inference runs provide a useful decomposition:**
+- Before MTMD init, CUDA/NVML used values agree within about 6 MiB.
+- MTMD init changes CUDA used by +870 MiB.
+- At the first stable post-init NVML sample, NVML used has changed by +224 MiB.
+- The remaining difference is about 646 MiB in the deltas; the resulting absolute used-memory offset is 639.92 MiB because the capacity totals reported by CUDA and NVML differ by 87.88 MiB.
+- The 644.27 MiB mmproj file size is close to this missing-accounting magnitude. The remaining ~224 MiB of the MTMD-init increase is close to the NVML-visible increase, which may include scheduler compute buffers and/or other initialization allocations. No log records the exact MTMD buffer sizes for these sessions, so that component assignment remains a hypothesis.
+
+**13:14 no-inference launch caveat:** its CUDA/NVML used gap is also 639.92 MiB at both matched phases, but CUDA used does not increase at all during MTMD init. The launch's actual GPU layer placement and allocation path are not recoverable from the current INFO-level logs. This shows that the numerical gap can exist in another worker state, but it does not confirm that the mmproj weights caused it in that run.
+
+**Next discriminating check:** obtain one high-verbosity, non-production diagnostic run (only with explicit user approval) that records the MTMD projector model's CUDA buffer allocation size and `mtmd_backends::get_mem_compute()` / scheduler compute-buffer sizes, while sampling CUDA and NVML immediately before and after each allocation stage. Until then, treat the mmproj-size match as a strong lead, not a proven root cause. No build, source change, configuration change, or GPU workload was performed for this source trace.
