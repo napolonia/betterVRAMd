@@ -1202,3 +1202,19 @@ Inspected the matching llama.cpp fork, branch `bettervramd-vmm`:
 - No parser, protocol, estimate policy, or code was changed during this audit.
 
 **Validation boundary:** source inspection on GitHub only. No tests, builds, model loads, inference, server launches, local configuration changes, or GPU diagnostics were performed.
+
+
+#### Clarification: parsed fit categories are already retained (2026-12-12)
+
+A follow-up inspection of the current betterVRAMd parser, estimate dataclass, and serializer refines the preceding “next design step” note.
+
+- `LlamaCppMemoryEstimator._parse_rows()` already stores `model_mb`, `context_mb`, and `compute_mb` separately for every main-model device row, alongside `device`, `component="model"`, and `total_mb`.
+- MTMD rows retain `device`, `component="mmproj"`, and `total_mb`. The source protocol itself does not provide a separate projector-weight versus projector-compute split, so that limitation remains.
+- `ModelMemoryEstimate.llama_cpp` stores the complete estimator result dictionary. `ModelMemoryEstimator.to_dict()` uses `dataclasses.asdict()`, so the nested `llama_cpp.devices` rows, including their separate main-model category fields, are preserved in the serialized estimate rather than being reduced to only the combined totals.
+- Lifecycle admission currently consumes only `estimated_ram_mb` and `estimated_vram_mb` for the max(primary, fit) decision. It does not mutate or rebuild the nested device rows.
+
+**Corrected conclusion:** the proposed parser/schema enhancement to preserve main-model categories and device identity is not needed; that information already survives end-to-end in the estimate object and its normal dataclass serialization. What remains absent is a convenient top-level aggregate by category/memory class, but no current admission decision consumes such an aggregate. Do not add a redundant schema layer without a concrete consumer.
+
+**Small test-coverage gap:** `tests/test_llama_estimator.py::test_parse_rows_separates_main_model_and_projector_components` checks row identity and combined totals, but does not assert the three individual main-model category values. A narrow assertion-only test improvement would lock in the existing behavior; it does not require production-code changes. The test suite also does not currently establish serialization of the nested `llama_cpp.devices` rows through `ModelMemoryEstimator.to_dict()`. Add focused coverage only if this representation becomes part of the intended API contract.
+
+**Validation boundary:** GitHub source inspection only. No code or test files changed in this clarification; no tests, builds, model loads, inference, server launches, local configuration changes, or GPU diagnostics were performed.
