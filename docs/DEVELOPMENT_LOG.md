@@ -2038,3 +2038,10 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Designed, but did not implement or run, a minimal opt-in diagnostic: report selected pool at `new_pool_for_device()`; report first-use route/type/batch dimensions at central `ggml_cuda_mul_mat()`; retain existing synchronized CUDA phase samples and correlate them with external NVML timestamps. Do not add per-matmul synchronization or alter allocator/admission policy.
 - Updated `docs/P4_VRAM_AUDIT_TEMP.md` and the P4 roadmap entry. No build, model load, inference, or GPU operation was performed.
 - Next: consult any saved prior launch evidence for `GGML_CUDA_POOL_DEBUG`. If unavailable, ask for approval before implementing the diagnostic or scheduling any hardware validation.
+
+
+## 2026-12-12 — P4 separate exact-text response source trace
+
+- Inspected `vramd/inference/llama_cpp.py::_generate_chat_completion()`. In streaming mode, each non-empty string `delta.content` is appended verbatim to the accumulated response and emitted verbatim. In non-streaming mode, `message.content` is returned without trimming or rewriting. This layer does not explain a lone `.` response by itself.
+- The streaming parser consumes complete SSE events separated by blank lines. It does not process a final unterminated event remaining in its buffer after the request returns. Whether this matters depends on the exact response framing; no prior raw SSE trace was preserved, so it is only a check, not a diagnosed cause.
+- Updated the P4 temporary ledger to keep this symptom separate from VRAM accounting. Next source-only step is to trace worker IPC and API delivery to determine whether the period was already present in llama.cpp's content delta or introduced later. No runtime request was made.
