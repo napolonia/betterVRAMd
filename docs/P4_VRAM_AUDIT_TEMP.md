@@ -1135,3 +1135,8 @@ Inspected `napolonia/llama.cpp` branch `bettervramd-vmm`, current files `tools/f
 - Do not add a compensating arbitrary MiB margin or alter the admission policy based on this finding. If exactness becomes important, a future protocol change could emit bytes (or fractional MiB) and update the parser/tests together. That is a separate change and should be weighed against compatibility.
 
 **Validation boundary:** GitHub source inspection only. No code changed in the llama.cpp fork or betterVRAMd for this finding; no tests, builds, model loads, inference, or GPU diagnostics were performed. The source revision checked is the `bettervramd-vmm` branch as fetched during this audit.
+
+**Device-class assumption checked alongside the row audit**
+- The fit helper command is built with `--device CUDA{device_index}`. In llama.cpp, `--device` parses the explicit comma-separated device list used for offloading; the current betterVRAMd path therefore asks the helper to report the selected CUDA device rather than an arbitrary accelerator set.
+- `common_fit_print()` labels rows with backend device names, while betterVRAMd currently classifies every row other than `Host` as VRAM. This is appropriate for the current explicit CUDA-only helper invocation. It would not be generally correct if the helper were later configured to include an iGPU or another host-memory-backed accelerator with a non-`Host` device name.
+- Treat this as a documented constraint on the current invocation, not a present GTX 1050 accounting defect. If multi-device or iGPU estimation is introduced, the output protocol should carry an explicit memory class/device type rather than infer VRAM from the row name.
