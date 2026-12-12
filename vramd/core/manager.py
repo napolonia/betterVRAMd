@@ -1816,11 +1816,11 @@ class VRAMdManager:
             )
             return info
 
-    def inspect_model(self, name: str) -> dict:
-        """Inspect model metadata without loading its weights."""
+    def inspect_model(self, name: str, *, force: bool = False) -> dict:
+        """Inspect cached metadata, or force full file verification and reinspection."""
 
         with self._operation_lock:
-            return self.lifecycle.inspect_model(name)
+            return self.lifecycle.inspect_model(name, force=force)
 
     def unregister_model(self, name: str) -> None:
         """Unregister a model and release associated resources safely."""
