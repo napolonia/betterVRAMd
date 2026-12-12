@@ -1572,3 +1572,54 @@ Source reviewed on betterVRAMd branch `vmm-sleep-wake`:
 - Failed stop remains visible and prevents worker removal/cache clearing; failed lifecycle shutdown prevents manager from reporting STOPPED.
 - API shutdown endpoint's response says shutdown is requested; actual cleanup is asynchronous through the standalone entrypoint's wait/finally sequence. It should not be interpreted as proof cleanup has already completed when the HTTP response is returned.
 - No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
+
+
+## Worker background threads, queued work, and process-group exit audit
+
+Source reviewed on betterVRAMd branch `vmm-sleep-wake`:
+- `vramd/worker/process.py`
+- `vramd/worker/pool.py`
+- llama.cpp `tools/server/server.cpp`
+- `tools/server/server-http.cpp`
+- `tools/server/server-context.cpp`
+- `tools/server/server-queue.cpp`
+- `tools/server/server-ipc.cpp`
+
+### betterVRAMd process containment
+
+- Worker launch uses `subprocess.Popen(..., start_new_session=True)`, placing the llama.cpp worker in a new POSIX session/process group. The worker's inherited control/cancellation descriptors are explicitly passed; parent-side child descriptor copies are closed immediately after launch.
+- Stop sends graceful shutdown over IPC when ready, closes the IPC backend, then polls both the direct child and process-group existence. It escalates to SIGTERM and optionally SIGKILL, each followed by a process-group exit wait.
+- A successful stop reaps the direct child and only then clears worker process/backend state. If any process-group member remains after configured timeouts, stop raises and leaves the worker tracked.
+- This protects against ordinary forked descendants that remain in the worker's process group, not only the direct llama-server child.
+- Process-group containment has a boundary: a descendant that deliberately creates a new session/process group (for example via `setsid()`) would no longer be found by `killpg(worker_pid, 0)` or signalled by `killpg(worker_pid, signal)`. The inspected normal llama.cpp server/IPC path did not reveal a model-serving subprocess that daemonizes this way, but the process-group strategy is not a universal descendant-tree/container boundary. Treat this as a general containment limitation, not evidence of an observed escaped process.
+
+### llama.cpp queue and inference thread
+
+- The main server task loop runs on the thread calling `server_context::start_loop()`. It processes tasks, slot updates, and lifecycle operations.
+- The queue also owns a dedicated worker thread for `yield_to_queue()`. On loop termination, `worker_stop()` sets its stop flag, notifies it, and joins it. The loop does not return while that worker thread remains joinable/running.
+- Lifecycle operations execute only after `n_inflight == 0` and the normal, deferred, and unhandled task queues are empty. Request admission tracks in-flight work and blocks new requests during lifecycle transitions/asleep quarantine.
+- Queue termination sets `running=false` and `terminated=true`, wakes waiters, and fails any lifecycle operation that had not started. The main loop then exits and joins its queue worker thread.
+- Pending queue entries are not individually drained as completed inference during termination; termination stops task processing. This is safe for process teardown because response readers are separately terminated/woken and the process is exiting, but it is not a promise that every queued request receives a normal completion response.
+
+### IPC dispatcher threads (important)
+
+- The betterVRAMd IPC server owns a reader thread and a cancellation-control thread; `server_ipc_context::join()` joins both and closes inherited descriptors.
+- Ordinary IPC requests are dispatched using detached per-request threads. They increment `active_requests` before launch and decrement it on completion, including thread-creation failure handling.
+- On IPC shutdown, the reader handles the shutdown request inline, exits its read loop, sets stopping, and calls `ctx_server.terminate()` when readiness was announced.
+- Crucially, before the IPC reader returns, it waits on `active_condition` until `active_requests == 0`. The source comment explicitly says this keeps the IPC context alive until detached dispatchers release their route/queue references. Queue/result termination wakes response readers, allowing pending dispatchers to finish or unwind.
+- Application cleanup calls IPC stop, terminates the server queue, then joins IPC threads. The IPC context destructor also calls stop and join as a fallback. Thus detached dispatchers are not simply abandoned when the reader thread exits; the reader has an explicit completion barrier.
+- The normal inference dispatch path can wait on queue results, so the important dependency is queue termination waking those readers before IPC join waits for the detached dispatchers. The inspected cleanup order does this.
+
+### HTTP and other server-owned threads
+
+- In non-IPC mode, HTTP listener threads are stopped and joined. The shared cpp-httplib thread pool is shut down and destroyed only after listener threads have joined; source comment notes queued requests still refer to their servers until workers finish.
+- In the betterVRAMd worker's IPC mode, the HTTP server is not started. The relevant background threads are therefore the IPC reader/control threads, detached IPC dispatchers, and server queue worker.
+- The managed/router monitor thread, when present in the separate managed-server mode, is joined after cleanup. The IPC worker mode audited here does not create that monitor thread.
+- The server's session-GC manager is stopped first during cleanup; SSE clients are marked stopping; MCP manager is shut down; the queue and IPC paths are then terminated/joined before normal process return. No detached model-serving thread was identified outside the explicitly counted IPC dispatcher threads in the reviewed worker mode.
+
+### Assessment
+
+- For the betterVRAMd IPC worker path, source shows explicit shutdown barriers for all identified server-owned background work: queue worker join, IPC reader/control thread joins, and an active-dispatcher count reaching zero. HTTP thread-pool shutdown/join is present for standalone HTTP mode but is not part of the managed IPC worker path.
+- A successful betterVRAMd worker stop additionally waits for the worker process group to disappear and reaps the direct child before clearing ownership. This makes normal worker exit a strong boundary for process-owned CUDA resources.
+- The process-group check cannot detect descendants that intentionally escape into another session/process group. No such model-serving subprocess was identified in the inspected normal IPC worker code. This remains a containment caveat rather than a demonstrated leak.
+- No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
