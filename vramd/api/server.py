@@ -759,6 +759,17 @@ class BetterVRAMdAPI:
             "error": None,
             "updated_at": time.time(),
         }
+        self._model_registration_progress_lock = threading.Lock()
+        self._model_registration_progress = {
+            "status": "idle",
+            "stage": "idle",
+            "model": None,
+            "message": "No model registration is in progress.",
+            "progress": None,
+            "error": None,
+            "updated_at": time.time(),
+        }
+        self._model_registration_thread: threading.Thread | None = None
         self.host = host or self.config.api_host
         self.port = self.config.api_port if port is None else port
         self._server: BetterVRAMdHTTPServer | None = None
@@ -1093,6 +1104,75 @@ class BetterVRAMdAPI:
     def _get_model_load_progress(self) -> dict[str, Any]:
         with self._model_load_progress_lock:
             return dict(self._model_load_progress)
+
+    def _begin_model_registration(
+        self, path: str, mmproj_path: str | None = None
+    ) -> bool:
+        """Start one pollable model registration operation."""
+        with self._model_registration_progress_lock:
+            if self._model_registration_progress["status"] == "running":
+                return False
+            self._model_registration_progress = {
+                "status": "running",
+                "stage": "queued",
+                "model": Path(path).name,
+                "message": "Preparing model registration.",
+                "progress": None,
+                "error": None,
+                "updated_at": time.time(),
+            }
+            thread = threading.Thread(
+                target=self._run_model_registration,
+                args=(path, mmproj_path),
+                name="bettervramd-model-registration",
+                daemon=True,
+            )
+            self._model_registration_thread = thread
+            thread.start()
+            return True
+
+    def _update_model_registration_progress(self, event: dict[str, Any]) -> None:
+        with self._model_registration_progress_lock:
+            if self._model_registration_progress["status"] != "running":
+                return
+            self._model_registration_progress.update({
+                "stage": str(event.get("stage") or "working"),
+                "message": str(event.get("message") or "Registering model."),
+                "progress": event.get("progress"),
+                "updated_at": time.time(),
+            })
+
+    def _finish_model_registration(
+        self, *, model_name: str | None = None, error: str | None = None
+    ) -> None:
+        with self._model_registration_progress_lock:
+            self._model_registration_progress.update({
+                "status": "failed" if error else "completed",
+                "stage": "failed" if error else "completed",
+                "model": model_name or self._model_registration_progress.get("model"),
+                "message": error or f"Model {model_name} registered successfully.",
+                "progress": None if error else 100,
+                "error": error,
+                "updated_at": time.time(),
+            })
+
+    def _run_model_registration(
+        self, path: str, mmproj_path: str | None
+    ) -> None:
+        try:
+            model = self.manager.register_model(
+                path,
+                mmproj_path=mmproj_path,
+                progress_callback=self._update_model_registration_progress,
+            )
+            self._finish_model_registration(model_name=model.name)
+        except Exception as exc:
+            logger.exception("Model registration failed for %s", path)
+            self._finish_model_registration(error=str(exc))
+
+    def _get_model_registration_progress(self) -> dict[str, Any]:
+        with self._model_registration_progress_lock:
+            return dict(self._model_registration_progress)
 
     @property
     def address(self) -> tuple[str, int] | None:
@@ -2034,6 +2114,8 @@ class BetterVRAMdAPI:
                     )
                 if path == "/v1/models/load/status":
                     return {"data": owner._get_model_load_progress()}
+                if path == "/v1/models/register/status":
+                    return {"data": owner._get_model_registration_progress()}
                 if path == "/v1/models":
                     models = self._manager_operation(
                         "model_listing_failed", owner.manager.list_models,
@@ -2873,6 +2955,22 @@ class BetterVRAMdAPI:
                     )
                     owner._wake_queue_workers()
                     return {"data": request}
+                if path == "/v1/models/register":
+                    model_path = payload.get("path")
+                    mmproj_path = payload.get("mmproj_path")
+                    if not isinstance(model_path, str) or not model_path.strip():
+                        raise ApiRequestError(400, "'path' must be a non-empty string.")
+                    if mmproj_path is not None and (
+                        not isinstance(mmproj_path, str) or not mmproj_path.strip()
+                    ):
+                        raise ApiRequestError(400, "'mmproj_path' must be a non-empty string.")
+                    if not owner._begin_model_registration(model_path, mmproj_path):
+                        raise ApiRequestError(
+                            409,
+                            "Another model registration is already in progress.",
+                            "model_registration_in_progress",
+                        )
+                    return {"data": owner._get_model_registration_progress()}
                 if path == "/v1/models":
                     model_path = payload.get("path")
                     if not isinstance(model_path, str) or not model_path.strip():
