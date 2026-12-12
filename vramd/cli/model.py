@@ -216,7 +216,7 @@ def handle_register(args, manager=None) -> int:
 
 def _select_registration_path(path: str | None, app) -> str:
     """Use an explicit file or choose an unregistered GGUF model."""
-    if path and Path(path).expanduser().is_file():
+    if path and not Path(path).expanduser().is_dir():
         return path
 
     if path and Path(path).expanduser().is_dir():
