@@ -456,3 +456,40 @@ Observed result:
 - No model was loaded, no server was launched, no inference was run, and no GPU diagnostics were performed.
 
 **Status:** source revision `940bebbef` has now been incrementally built into the existing `build-cuda` tree for the `llama-server` target. The output executable/library identities have not yet been rechecked after linking. Next perform read-only post-build verification (binary Build ID/hash and required instrumentation strings/symbols, plus linked project library paths) before any server launch or GPU validation.
+
+
+### Post-build binary and dependency verification (2026-12-12)
+
+After the successful incremental rebuild, the user ran read-only verification in `~/llama.cpp`.
+
+**Rebuilt executable identity**
+- ELF Build ID: `11e399e1fae06ca356026257a394cc726f5a349f`.
+- SHA-256: `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`.
+- This is the post-rebuild identity; it supersedes the earlier pre-build Build ID `c311a6abe31dfda9e62a73a9dcb7a76117807db9`.
+
+**Instrumentation present in inspected source**
+- `tools/server/server-context.cpp` contains the wall-clock timestamp field (`timestamp_unix_us`), opt-in `GGML_CUDA_PHASE_STATS` environment check, and `inference-after-output-decode-batch` snapshot call (reported source lines 65, 92, 111, and 5051).
+- `ggml/src/ggml-cuda/ggml-cuda.cu` contains `GGML_CUDA_PATH_STATS` checks (reported source lines 931 and 2580).
+- These grep results confirm the expected instrumentation source is present in the checkout. The rebuilt Build ID/hash confirms a new executable was linked after the successful build.
+
+**Resolved runtime dependencies**
+All listed project libraries resolve from `/home/hramos/llama.cpp/build-cuda/bin/`:
+- `libllama-server-impl.so`
+- `libllama-common.so.1`
+- `libmtmd.so.1`
+- `libllama.so.1`
+- `libggml.so.1`
+- `libggml-base.so.1`
+- `libggml-cuda.so.1`
+- `libggml-cpu.so.1`
+
+CUDA dependencies resolve to the expected WSL installation:
+- `libcudart.so.12`, `libcublas.so.12`, and `libcublasLt.so.12` from `/usr/local/cuda/targets/x86_64-linux/lib/`.
+- `libcuda.so.1` from `/usr/lib/wsl/lib/libcuda.so.1`.
+
+**Assessment and boundary**
+- Post-build binary identity, expected instrumentation presence, and dynamic dependency resolution are verified.
+- No missing project-library resolution or unexpected CUDA library location appeared in the supplied `ldd` output.
+- This remains a read-only binary/dependency verification, not runtime proof that either opt-in diagnostic emits records or that the measured reserve is respected.
+- No server launch, model load, inference, or GPU diagnostics were performed in this step.
+- Next step remains a separately controlled runtime validation window. Before launching anything, check only the current relevant process state and coordinate an idle GPU window. Keep `GGML_CUDA_PHASE_STATS=1` and `GGML_CUDA_PATH_STATS=1` opt-in for the diagnostic run; do not change the 512 MiB reserve, admission settings, or model placement policy.
