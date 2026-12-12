@@ -2265,8 +2265,10 @@ class BetterVRAMdAPI:
                             force = force_text in {"true", "1"}
                         return self._manager_operation(
                             "model_inspection_failed",
-                            lambda: owner.manager.inspect_model(
-                                name, force=force
+                            lambda: (
+                                owner.manager.inspect_model(name, force=True)
+                                if force
+                                else owner.manager.inspect_model(name)
                             ),
                         )
                     return self._manager_operation(
