@@ -1820,7 +1820,9 @@ class VRAMdManager:
         """Inspect cached metadata, or force full file verification and reinspection."""
 
         with self._operation_lock:
-            return self.lifecycle.inspect_model(name, force=force)
+            if force:
+                return self.lifecycle.inspect_model(name, force=True)
+            return self.lifecycle.inspect_model(name)
 
     def unregister_model(self, name: str) -> None:
         """Unregister a model and release associated resources safely."""
