@@ -25,7 +25,8 @@ def make_controller(tmp_path: Path):
     registry = ModelRegistry(tmp_path, tmp_path / "models.json")
     registry.register(model_path)
     cache = EmptyCache()
-    controller = LifecycleController(registry, cache, object())
+    inspector = SimpleNamespace(inspect=lambda path: {"metadata": {}})
+    controller = LifecycleController(registry, cache, inspector)
     return controller, cache, projector_path
 
 
