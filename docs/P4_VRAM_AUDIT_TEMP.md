@@ -3151,3 +3151,7 @@ Profile identity also includes the effective resource policy: maximum VRAM, mini
 The manager's image error now identifies the llama-server binary identity rather than implying that only the server executable captures every linked runtime dependency. The registry remains empty, so this is validation infrastructure only, not a newly enabled image profile.
 
 Latest source/test commits after the initial implementation include `9b39f25` (effective VRAM policy identity), `97e4012` (identity test coverage), and the previous exact-layer / retained-WAKE commits. Tests remain authored but unexecuted; no local machine calls were made.
+
+
+Profile validation was tightened once more: the identity also includes the configured fit-helper binary (when present) and estimator safety multiplier. The lifecycle independently revalidates the profile at its preparation boundary, and the manager revalidates it again immediately before reusing an already-ready worker. This closes the gap between the initial request check and the actual worker operation.
+
