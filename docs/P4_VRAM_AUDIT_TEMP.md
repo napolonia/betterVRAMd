@@ -1655,3 +1655,17 @@ Rechecked the current llama.cpp fork source for `GGML_CUDA_PATH_STATS` and `GGML
 - The CUDA memory sample still uses backend `cudaMemGetInfo()` semantics and may represent a logical-device share when virtual devices share one physical GPU. Correlation must use PCI identity and account for any share divisor before comparing against physical NVML totals.
 
 **Implication for the next approved validation:** collect all path-stat records from worker startup through inference, but interpret them as a set of routes/pool choices observed, not route counts. Pair every phase record with external timestamped NVML device/process samples. If a later question requires route prevalence or per-route memory peaks, that needs a separately designed counter/timestamp instrumentation change; it is not supplied by the current opt-in diagnostics. No code change made from this review.
+
+
+### CUDA graph and cuBLAS workspace allocation follow-up (2026-12-12)
+
+Reviewed the CUDA backend allocation and graph paths in `ggml/src/ggml-cuda/ggml-cuda.cu` and `ggml/src/ggml-cuda/common.cuh`.
+
+- CUDA graph executable instances are created with `cudaGraphInstantiate()` when graph capture is enabled and compatible. The backend explicitly disables CUDA graphs when compute capability is below Volta (`GGML_CUDA_CC_VOLTA`, SM 7.0).
+- The GTX 1050 is Pascal / SM 6.1, so this backend path disables CUDA graph execution for the target GPU. Driver-managed CUDA graph executable memory is therefore not a plausible explanation for the observed GTX 1050 VRAM discrepancy on this build. This conclusion is specific to the CUDA graph path and target architecture; it does not exclude other CUDA driver/runtime overhead.
+- cuBLAS handles allocate a separate workspace with direct `cudaMalloc()` when the supported cuBLAS version path initializes a handle. Workspace size is 4 MiB for non-Hopper CUDA devices and 32 MiB for Hopper-or-newer devices. The allocation is associated with each initialized device/stream handle and released in `ggml_backend_cuda_context` destruction.
+- Therefore 4 MiB is a per-initialized-handle amount, not necessarily a single fixed 4 MiB per physical GPU. The actual count depends on which stream handles are initialized. Source alone does not establish how many were initialized in the historical Qwen run.
+- These cuBLAS workspace allocations bypass the legacy temporary-pool counters and are not represented as a named model/context category in the fit-helper output. They should be treated as known direct CUDA backend overhead, while avoiding an assumed aggregate until runtime handle count is captured.
+- Other direct CUDA allocations remain outside temporary-pool stats, including ordinary backend buffers allocated through `ggml_cuda_device_malloc()`. This source review does not provide a complete inventory of all CUDA runtime/driver internal allocations.
+
+No code change proposed. No build, test, model load, inference, or GPU diagnostic performed.
