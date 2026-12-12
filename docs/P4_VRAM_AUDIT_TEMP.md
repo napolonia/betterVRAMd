@@ -2870,7 +2870,7 @@ The 20/33-layer image-run reserve breach is consistent with the current request/
 | Local CUDA/NVML accounting discrepancy | Closed for this GTX 1050 / WSL / driver setup; controlled projector-size measurement strongly supports the ordinary-CUDA MTMD allocation explanation. |
 | Allocator and matmul route | Runtime legacy temporary pool, main-model VMM, MMVQ and MMQ paths previously confirmed. |
 | Default 20/33-layer short text request | Two manager-controlled runs returned exact `OK`; lowest synchronized decode free was 595.95 MiB. |
-| 20/33-layer image-bearing request | Historical manager-controlled run reached 427.95 MiB free; reserve breach 84.05 MiB. |
+| 20/33-layer image-bearing request | Reproduced on 2026-12-12 with the user's exact `~/temp-image/29052010.jpg`: 427.95 MiB synchronized CUDA free; reserve breach 84.05 MiB. |
 | 22/33-layer historical run | December 9 worker launch explicitly selected 22 layers and reached 411.95 MiB free; reserve breach 100.05 MiB. |
 | Exact-text `.` symptom | Not reproduced in the two new text prompts; raw SSE payload not captured; retain as not reproduced, not root-caused. |
 | SSE final-buffer flush | Separate parser robustness gap documented; no implementation requested or made. |
@@ -2893,3 +2893,28 @@ The persistent override file was last modified at **2026-12-12 13:20:29 UTC**, b
 This explains the 21:13 estimate's `available_vram_mb=3189.98`: the budget formula applies `min(4000, free_vram - 256) - 512`, using the live NVML free sample. The 512 MiB reserve is the runtime-overhead reserve; it must not be conflated with the separate 256 MiB minimum-free floor. The TOML file's local values of 1800 / 512 / true were not the effective runtime settings. No override or TOML setting was changed during this audit.
 
 This correction also applies to the December 12 13:33 image run because the persistent override file predates it. Therefore the confirmed 20/33-layer image-run reserve breach occurred with the same effective 512 MiB runtime reserve and 256 MiB minimum-free floor as the 21:13 manager runs. The difference between the two workload outcomes is the request path: image-bearing MTMD encode/decode versus short text-only inference, not a change to the reserve settings.
+
+
+### Repeat image inference with the user's original fixture (2026-12-12 21:21 UTC)
+
+The user supplied the exact image used in their earlier test: `~/temp-image/29052010.jpg` (JPEG, 1280x960, 462 KiB). Repeated the workload through `vramd run` with `--image`, preserving the same registered Qwen3.5-4B model, matching BF16 mmproj, context 2048, 1 parallel slot, 4 threads, automatic 20/33 GPU-layer placement, and effective runtime settings (`minimum_free_vram_mb=256`, `runtime_overhead_reserve_mb=512`). `GGML_CUDA_PHASE_STATS=1` enabled synchronized CUDA phase samples; NVML was sampled every 100 ms. No config, registry, model, build, source, or admission policy was changed.
+
+**Inference and output:**
+- Manager request began 21:21:40 UTC. Owned worker PID 22758 became ready at 21:22:35 UTC. Image-bearing prompt was `Describe the image in one short sentence.` with an 8-token generation limit.
+- The backend processed 1,216 prompt tokens (1,220 prompt-eval tokens in timing output) and generated 8 tokens. The captured CLI response begins `A box of Belga Bol`; it was cut by the deliberately small 8-token limit, so do not treat it as a complete description or assess answer quality from this run.
+- MTMD image encode phase was explicitly logged, confirming that the JPEG was actually passed through the image path. This was not another text-only request.
+
+**CUDA/NVML measurements:**
+- After main model/context creation, CUDA reported 2629.92 MiB used / 1465.95 MiB free at 21:22:26.581 UTC. NVML's first updated sample 55 ms later reported 2636 MiB used / 1372 MiB free; used values agree within 6.08 MiB.
+- After MTMD initialization, CUDA reported 3499.92 MiB used / 595.95 MiB free at 21:22:35.767. NVML remained at 2636 MiB through 21:22:35.750, then reported 2860 MiB / 1148 MiB free at 21:22:35.851. This is the familiar stable 639.92 MiB used-memory offset after the NVML update.
+- After the first MTMD image batch encode, CUDA reported 3635.92 MiB used / 459.95 MiB free at 21:22:43.009. NVML was 2996 MiB used / 1012 MiB free at 21:22:42.972; it then rose during image processing and reached 3028 MiB used / 980 MiB free. This confirms image processing increased device-wide memory use beyond the projector-loaded plateau.
+- During output decode, CUDA repeatedly reported **3667.92 MiB used / 427.95 MiB free**. Nine decode snapshots were captured. Paired NVML samples within 38 ms consistently reported 3028 MiB used / 980 MiB free. The used-memory offset was 639.92 MiB. The synchronized CUDA sample was **84.05 MiB below** the unchanged 512 MiB runtime reserve.
+- `sleep-before-mtmd-release` retained the 427.95 MiB CUDA free reading. After MTMD release, CUDA free rose to 1433.95 MiB; after main context release, 1635.95 MiB; after main-model VMM unmap, 3361.95 MiB. NVML returned to 94 MiB used / 3914 MiB free after unmap, then 49 MiB used / 3959 MiB free.
+
+**Lifecycle and cleanup:**
+- Manager confirmed SLEEP 2.0, worker entered sleeping state, then the owned worker process group stopped. The manager exited successfully.
+- NVML capture contained 755 samples. Peak NVML used was 3028 MiB / minimum free 980 MiB during the image/decode plateau.
+- Post-run GPU state: 49 MiB used / 3959 MiB free / 0% utilization. No vramd run, llama-server, or NVML sampler remained active.
+- Logs: `/tmp/p4-manager-image-inference.log`, `/tmp/p4-manager-image-inference-nvml.csv`; worker log segment begins at `~/.local/share/vramd/logs/llama-server.log` header `2026-12-12 21:21:48`.
+
+**Conclusion:** the historical 20/33-layer image-bearing reserve breach has now been independently reproduced using the user's exact original JPEG and the current manager-controlled path. The synchronized CUDA minimum is again 427.95 MiB, exactly matching the earlier 13:33 image run's reported phase values. This closes uncertainty about whether the earlier image fixture or workload can be recovered: it can, and the same reserve breach occurs. It does not by itself identify the precise allocation responsible for the additional image-path peak. Preserve the 512 MiB reserve; request-aware multimodal admission remains the open design issue. The separate CUDA/NVML accounting offset remains concluded for this local environment.
