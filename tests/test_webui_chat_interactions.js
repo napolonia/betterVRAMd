@@ -503,3 +503,25 @@ test("API connection indicator uses the lightweight health endpoint at startup",
   assert.match(app, /async function checkApiConnection\(\) \{[\s\S]*?await api\("\/health"\)[\s\S]*?setConnection\(true, "API connected"\)/);
   assert.match(app, /void checkApiConnection\(\);\s*refresh\(\);/);
 });
+
+
+test("Model Registry lists persistent registrations separately from discovery and owns unregister", () => {
+  assert.match(html, /id="registered-models"/);
+  assert.match(app, /function renderRegisteredModels\(models\)/);
+  assert.match(app, /renderRegisteredModels\(models\.data \|\| \[\]\)/);
+  const registryHandlerStart = app.indexOf('byId("registered-models").addEventListener("click"');
+  const registryHandlerEnd = app.indexOf('byId("register-form").addEventListener("submit"', registryHandlerStart);
+  const registryHandler = app.slice(registryHandlerStart, registryHandlerEnd);
+  assert.match(registryHandler, /data-action='unregister'/);
+  assert.match(registryHandler, /\/v1\/models\/" \+ encodeURIComponent\(name\)/);
+  assert.match(registryHandler, /method: "DELETE"/);
+  const discoveryStart = app.indexOf("function renderDiscoveredModels(models)");
+  const discoveryEnd = app.indexOf("async function loadModelDirectoryBrowser", discoveryStart);
+  const discoveryRenderer = app.slice(discoveryStart, discoveryEnd);
+  assert.match(discoveryRenderer, /models\.filter\(\(model\) => !model\.registered\)/);
+  assert.doesNotMatch(discoveryRenderer, /Unregister|data-action = "remove"/);
+  const manageStart = app.indexOf("function renderModels(models, status = {})");
+  const manageEnd = app.indexOf("function renderRegisteredModels(models)", manageStart);
+  const manageRenderer = app.slice(manageStart, manageEnd);
+  assert.doesNotMatch(manageRenderer, /Unregister|data-action = "remove"/);
+});
