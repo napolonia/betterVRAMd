@@ -123,10 +123,13 @@ def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path)
 
     manager = make_manager(tmp_path)
     manager.register_model(str(registered_model))
-    manager.lifecycle.inspect_model = lambda name: {
-        "mmproj_compatibility": "compatible",
-        "mmproj_compatibility_reasons": [],
-    }
+    manager.lifecycle.inspect_model_with_status = lambda name: (
+        {
+            "mmproj_compatibility": "compatible",
+            "mmproj_compatibility_reasons": [],
+        },
+        False,
+    )
     manager.lifecycle.inspect_projector_paths = (
         lambda model, projector: {
             "mmproj_compatibility": "structurally_compatible_unverified",
@@ -139,7 +142,7 @@ def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path)
     def unexpected_reinspection(*args, **kwargs):
         raise AssertionError("ordinary model-list/discovery reads must use startup cache")
 
-    manager.lifecycle.inspect_model = unexpected_reinspection
+    manager.lifecycle.inspect_model_with_status = unexpected_reinspection
     manager.lifecycle.inspect_projector_paths = unexpected_reinspection
 
     listed = manager.list_models()
