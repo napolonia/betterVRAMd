@@ -374,18 +374,27 @@ test("Settings success feedback clears only when the user changes category", () 
   assert.doesNotMatch(app, /textContent = "Editing available\."/);
 });
 
-test("Model registration feedback is displayed after refresh and directory rescan", () => {
-  const start = app.indexOf('byId("discovered-models").addEventListener("click"');
-  const end = app.indexOf('byId("register-form").addEventListener("submit"', start);
-  const discovered = app.slice(start, end);
-  assert.ok(discovered.indexOf("await refresh()") < discovered.indexOf("showModelOperationFeedback("));
-  assert.ok(discovered.indexOf("await scanModelDirectory") < discovered.indexOf("showModelOperationFeedback("));
-  assert.match(discovered, /Model registered successfully\. It is registered but not loaded\./);
-  const manualStart = end;
+test("Model registration uses shared asynchronous progress before reporting success", () => {
+  const start = app.indexOf("async function registerModelWithProgress(payload)");
+  const end = app.indexOf("async function api(path, options = {})", start);
+  const operation = app.slice(start, end);
+  assert.match(operation, /POST.*\/v1\/models\/register/s);
+  assert.match(operation, /\/v1\/models\/register\/status/);
+  assert.match(operation, /while \(true\)/);
+  assert.ok(operation.indexOf("await refresh()") < operation.indexOf("Model "));
+  assert.ok(operation.indexOf("await scanModelDirectory") < operation.indexOf("Model "));
+  assert.match(operation, /progress\.status === "failed"/);
+  assert.match(operation, /modelRegistrationInProgress = true/);
+  assert.match(operation, /manualSubmit\.disabled = true/);
+
+  const discoveredStart = app.indexOf('byId("discovered-models").addEventListener("click"');
+  const manualStart = app.indexOf('byId("register-form").addEventListener("submit"', discoveredStart);
+  const discovered = app.slice(discoveredStart, manualStart);
+  assert.match(discovered, /registerModelWithProgress\(/);
   const manualEnd = app.indexOf('byId("view-models").addEventListener("change"', manualStart);
   const manual = app.slice(manualStart, manualEnd);
-  assert.ok(manual.indexOf("await refresh()") < manual.indexOf("showModelOperationFeedback("));
-  assert.match(manual, /scrollMessageIntoView\(byId\("model-operation-feedback"\)\)/);
+  assert.match(manual, /registerModelWithProgress\(/);
+  assert.match(manual, /if \(succeeded\)/);
 });
 
 test("Projector picker selects only GGUF files beside the model and supports clear or cancel", () => {
@@ -524,4 +533,12 @@ test("Model Registry lists persistent registrations separately from discovery an
   const manageEnd = app.indexOf("function renderRegisteredModels(models)", manageStart);
   const manageRenderer = app.slice(manageStart, manageEnd);
   assert.doesNotMatch(manageRenderer, /Unregister|data-action = "remove"/);
+});
+
+
+test("Model registration progress is backed by shared inspection and hashing stages", () => {
+  assert.match(app, /progress\.status === "running"/);
+  assert.match(app, /hashing_model/);
+  assert.match(app, /inspecting_model/);
+  assert.match(app, /model_registration_in_progress/);
 });
