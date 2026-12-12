@@ -31,6 +31,8 @@ class ImageInput:
     path: Path
     mime_type: str
     data: bytes = field(repr=False)
+    width: int = field(init=False)
+    height: int = field(init=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.path, Path):
@@ -42,6 +44,9 @@ class ImageInput:
         detected = _detect_image_mime(self.data)
         if self.mime_type != detected:
             raise ImageInputError("ImageInput MIME type does not match its image data.")
+        width, height = _image_dimensions(self.data, detected)
+        object.__setattr__(self, "width", width)
+        object.__setattr__(self, "height", height)
 
     @property
     def size_bytes(self) -> int:
@@ -59,6 +64,8 @@ class ImageInput:
             "mime_type": self.mime_type,
             "size_bytes": self.size_bytes,
             "sha256": self.sha256,
+            "width": self.width,
+            "height": self.height,
         }
 
 
@@ -83,6 +90,102 @@ def _detect_image_mime(data: bytes) -> str:
         return "image/webp"
 
     raise ImageInputError("Unsupported image format; supported formats are JPEG, PNG and WebP.")
+
+
+def _image_dimensions(data: bytes, mime_type: str) -> tuple[int, int]:
+    """Read encoded pixel dimensions without decoding image pixels."""
+    if mime_type == "image/png":
+        if len(data) < 24 or int.from_bytes(data[8:12], "big") != 13:
+            raise ImageInputError("PNG image has an invalid IHDR chunk.")
+        width = int.from_bytes(data[16:20], "big")
+        height = int.from_bytes(data[20:24], "big")
+    elif mime_type == "image/jpeg":
+        position = 2
+        width = height = 0
+        start_of_frame = {
+            0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+            0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
+        }
+        while position < len(data):
+            if data[position] != 0xFF:
+                raise ImageInputError("JPEG image has an invalid marker sequence.")
+            while position < len(data) and data[position] == 0xFF:
+                position += 1
+            if position >= len(data):
+                break
+            marker = data[position]
+            position += 1
+            if marker in {0xD9, 0xDA}:
+                break
+            if marker == 0x01 or 0xD0 <= marker <= 0xD8:
+                continue
+            if position + 2 > len(data):
+                raise ImageInputError("JPEG image has a truncated segment header.")
+            segment_length = int.from_bytes(data[position:position + 2], "big")
+            if segment_length < 2 or position + segment_length > len(data):
+                raise ImageInputError("JPEG image has an invalid segment length.")
+            if marker in start_of_frame:
+                segment = data[position + 2:position + segment_length]
+                if len(segment) < 6:
+                    raise ImageInputError("JPEG image has a truncated frame header.")
+                height = int.from_bytes(segment[1:3], "big")
+                width = int.from_bytes(segment[3:5], "big")
+                components = segment[5]
+                if components < 1 or len(segment) < 6 + 3 * components:
+                    raise ImageInputError("JPEG image has an invalid frame component table.")
+                break
+            position += segment_length
+        if not width or not height:
+            raise ImageInputError("JPEG image has no supported frame-dimension header.")
+    elif mime_type == "image/webp":
+        if len(data) < 20 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+            raise ImageInputError("WebP image has an invalid RIFF header.")
+        riff_end = int.from_bytes(data[4:8], "little") + 8
+        position = 12
+        width = height = 0
+        while position + 8 <= min(riff_end, len(data)):
+            chunk_type = data[position:position + 4]
+            chunk_size = int.from_bytes(data[position + 4:position + 8], "little")
+            chunk_start = position + 8
+            chunk_end = chunk_start + chunk_size
+            if chunk_end > riff_end or chunk_end > len(data):
+                raise ImageInputError("WebP image contains a truncated chunk.")
+            chunk = data[chunk_start:chunk_end]
+            if chunk_type == b"VP8X":
+                if len(chunk) < 10:
+                    raise ImageInputError("WebP extended header is truncated.")
+                width = 1 + int.from_bytes(chunk[4:7], "little")
+                height = 1 + int.from_bytes(chunk[7:10], "little")
+                break
+            if chunk_type == b"VP8L":
+                if len(chunk) < 5 or chunk[0] != 0x2F:
+                    raise ImageInputError("WebP lossless header is invalid.")
+                bits = int.from_bytes(chunk[1:5], "little")
+                width = 1 + (bits & 0x3FFF)
+                height = 1 + ((bits >> 14) & 0x3FFF)
+                break
+            if chunk_type == b"VP8 ":
+                if (
+                    len(chunk) < 10
+                    or chunk[3:6] != b"\x9d\x01\x2a"
+                ):
+                    raise ImageInputError("WebP lossy frame header is invalid.")
+                width = int.from_bytes(chunk[6:8], "little") & 0x3FFF
+                height = int.from_bytes(chunk[8:10], "little") & 0x3FFF
+                break
+            position = chunk_end + (chunk_size & 1)
+        if not width or not height:
+            raise ImageInputError("WebP image has no supported frame-dimension header.")
+    else:
+        raise ImageInputError("Unsupported image format for dimension extraction.")
+
+    if (
+        isinstance(width, bool) or isinstance(height, bool)
+        or not 1 <= width <= 0xFFFFFFFF
+        or not 1 <= height <= 0xFFFFFFFF
+    ):
+        raise ImageInputError("Image dimensions are invalid.")
+    return width, height
 
 
 def load_image(
@@ -200,6 +303,8 @@ def normalize_message_content(content: object) -> str | tuple[dict[str, object],
             mime_type = part.get("mime_type")
             size_bytes = part.get("size_bytes")
             sha256 = part.get("sha256")
+            width = part.get("width")
+            height = part.get("height")
             if not isinstance(path, str) or not path.strip():
                 raise ValueError("Image content parts require a non-empty local path.")
             if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
@@ -216,12 +321,21 @@ def normalize_message_content(content: object) -> str | tuple[dict[str, object],
                 or any(char not in "0123456789abcdef" for char in sha256)
             ):
                 raise ValueError("Image content part has an invalid SHA-256 digest.")
+            if (
+                isinstance(width, bool) or not isinstance(width, int)
+                or isinstance(height, bool) or not isinstance(height, int)
+                or not 1 <= width <= 0xFFFFFFFF
+                or not 1 <= height <= 0xFFFFFFFF
+            ):
+                raise ValueError("Image content part has invalid pixel dimensions.")
             normalized.append({
                 "type": "image_file",
                 "path": path,
                 "mime_type": mime_type,
                 "size_bytes": size_bytes,
                 "sha256": sha256,
+                "width": width,
+                "height": height,
             })
         else:
             raise ValueError(f"Unsupported message content part type: {part_type!r}.")
@@ -237,6 +351,8 @@ class ImageWorkloadDescriptor:
     image_count: int
     total_bytes: int
     mime_types: frozenset[str]
+    max_pixels_per_image: int
+    total_pixels: int
 
 
 def describe_image_workload(
@@ -267,11 +383,17 @@ def describe_image_workload(
                 continue
             size_bytes = part.get("size_bytes")
             mime_type = part.get("mime_type")
+            width = part.get("width")
+            height = part.get("height")
             if (
                 isinstance(size_bytes, bool)
                 or not isinstance(size_bytes, int)
                 or not 1 <= size_bytes <= DEFAULT_MAX_IMAGE_BYTES
                 or mime_type not in {"image/jpeg", "image/png", "image/webp"}
+                or isinstance(width, bool) or not isinstance(width, int)
+                or isinstance(height, bool) or not isinstance(height, int)
+                or not 1 <= width <= 0xFFFFFFFF
+                or not 1 <= height <= 0xFFFFFFFF
             ):
                 raise ImageInputError(
                     "Image request metadata is invalid; resubmit the image."
@@ -285,6 +407,7 @@ def describe_image_workload(
             f"At most {DEFAULT_MAX_IMAGES} images are allowed per request."
         )
     total_bytes = sum(int(part["size_bytes"]) for part in image_parts)
+    pixel_counts = [int(part["width"]) * int(part["height"]) for part in image_parts]
     if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
         raise ImageInputError(
             "Combined image size exceeds the request limit."
@@ -293,6 +416,8 @@ def describe_image_workload(
         image_count=len(image_parts),
         total_bytes=total_bytes,
         mime_types=frozenset(str(part["mime_type"]) for part in image_parts),
+        max_pixels_per_image=max(pixel_counts),
+        total_pixels=sum(pixel_counts),
     )
 
 
