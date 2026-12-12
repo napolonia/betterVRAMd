@@ -1961,3 +1961,44 @@ Reviewed the changed CUDA backend and shared CUDA context header after the initi
 - No source-level portability or event-ordering defect identified in the inspected changes.
 - This is not compiler validation. CUDA, HIP and MUSA builds have not been compiled; no unit tests or hardware runs have been executed.
 - Remaining validation is a build-only matrix appropriate to available toolchains, followed by focused source/test review of any compiler-specific failures. Hardware/model validation remains deferred until explicit approval.
+
+
+### Focused build-only validation plan for allocator diagnostics (2026-12-12)
+
+No build or runtime command has been executed. This section defines the narrow validation sequence while preserving the existing `~/llama.cpp/build-cuda` configuration.
+
+**1. Read-only build-cache preflight**
+- Inspect the existing build cache before changing anything:
+  - `CMAKE_CUDA_COMPILER`, `CMAKE_CUDA_COMPILER_VERSION`, `CMAKE_CXX_COMPILER`
+  - `CMAKE_CUDA_ARCHITECTURES` (expected target includes `61` for the GTX 1050 build)
+  - `GGML_CUDA`, `GGML_CUDA_NO_POOL_VMM`, `GGML_CUDA_NO_VMM`
+  - `LLAMA_BUILD_TESTS`
+- Confirm source checkout is on `bettervramd-vmm` and contains the allocator diagnostic commits.
+- Do not reconfigure the existing build directory or overwrite its cache as part of preflight.
+
+**2. Primary compile target**
+- Build only `ggml-cuda` first. This compiles the changed CUDA backend and catches C++/CUDA type, include, conditional-compilation and logging-format errors without launching a model or running inference.
+- Use the existing configured build directory and its existing CUDA toolkit/compiler. Do not change architecture or compiler flags merely to make the first result pass; record the actual cache values.
+
+**3. Focused test-target compilation**
+- If `LLAMA_BUILD_TESTS=ON` and the target exists, compile `test-cuda-vmm-fault` but do not execute it. Its isolated source build verifies the existing VMM fault-test compilation path; it does not directly test the new log records.
+- Compile `test-model-vmm-transaction` if it is available. It is a host-side orchestration test and does not require model loading or a functioning GPU.
+- Do not run `test-cuda-vmm`, `test-cuda-vmm-fault`, backend tests, or any inference executable in this phase.
+
+**4. Diagnostic-disabled/enabled compile check**
+- The instrumentation is runtime-gated, not conditionally compiled by `GGML_CUDA_PATH_STATS`; one successful compile covers both runtime settings.
+- Verify by source inspection that the gate is cached at backend-context creation and no CUDA allocator selection changes when it is disabled.
+- Runtime verification of silent/active logs belongs to a later explicitly approved hardware window.
+
+**5. Cross-backend portability**
+- CUDA SM 6.1 build is the immediate required compile target for the user's current GTX 1050 configuration.
+- HIP and MUSA builds are separate optional compile checks only if their respective toolchains are installed. They must not be simulated by toggling preprocessor flags on the CUDA build.
+- The VMM pool instrumentation is within the existing VMM compile guard; workspace records are within the existing cuBLAS workspace guard. A real backend build is still needed to validate those conditional paths.
+
+**6. Acceptance record**
+Record exact compiler/toolkit versions, architecture, build options, target names, exit status and any warnings. A successful `ggml-cuda` compile is source/build validation only; it does not establish runtime VMM capability, selected allocator, pool growth, workspace count, or correctness of memory telemetry.
+
+**Explicit exclusions**
+- No model load, inference, multimodal request, sleep/wake, GPU memory query, or CUDA test execution.
+- No edits to build cache, CUDA architecture, VMM flags, allocator behaviour, fit estimate, reserve, or admission policy without a separately justified change.
+- Hardware acceptance remains pending until the user explicitly approves it.
