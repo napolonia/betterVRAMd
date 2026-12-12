@@ -969,3 +969,63 @@ The class name `LlamaCppMemoryEstimator` and the current source comments use “
 - [ ] Keep P4 open pending source decisions and later authorized runtime validation.
 
 **Current operating boundary:** source and test inspection through GitHub is permitted. The user currently cannot load models; no model/GPU action is requested or required. Preserve the 512 MiB reserve, existing admission settings, and Sleep-before-exit behaviour. Do not ask the user to repeat previously recorded local preflight or telemetry collection.
+
+
+
+#### Matching llama.cpp fit-helper source audit (2026-12-12, source-only)
+
+Inspected the matching fork branch `napolonia/llama.cpp:bettervramd-vmm`:
+- `common/fit.cpp`: `common_get_device_memory_data_impl()` and `common_fit_print()`.
+- `tools/fit-params/fit-params.cpp`: estimate-only entry point and projector reporting.
+- `tools/mtmd/mtmd.cpp`: `mtmd_get_memory_usage()`.
+
+**Main-model rows**
+- `common_get_device_memory_data_impl()` copies the model parameters, sets `no_alloc=true` and `load_mode=LLAMA_LOAD_MODE_NONE`, then creates a no-allocation model and a llama context.
+- It obtains `llama_get_memory_breakdown(ctx)` and aggregates backend-buffer categories into per-device `model`, `context`, and `compute` byte totals, with host-backed buffers combined into the Host row.
+- `common_fit_print()` prints those three categories per backend device and Host. Each category is converted to integer MiB using integer division by 1024 twice. The betterVRAMd parser therefore receives truncated whole-MiB values, not byte-precise values; small per-category rounding losses are possible.
+- This is a no-allocation model/context construction and buffer-size estimate. It is not a sample of actual runtime allocations or peak device usage.
+
+**MTMD projector rows**
+- `tools/fit-params/fit-params.cpp::print_mmproj_memory()` creates default MTMD context parameters and copies the requested projector placement/device, thread count, flash-attention type, warmup setting, image token limits, and MTMD batch-token limit.
+- It calls `mtmd_get_memory_usage()`. That function constructs an MTMD context in estimate-only mode, obtains shared backend compute-buffer totals via `ctx->backends->get_mem_compute()`, then adds the weights for the vision/audio/generation-audio models. The result is aggregated per backend device.
+- The helper emits one `MMProj <device> <total_mb>` row per device. It does not split projector weights from MTMD compute buffers. Host-backed CPU/iGPU/accelerator allocations are normalized to `Host`.
+- If MTMD cannot produce any backend memory rows, the helper logs a warning and omits projector rows. betterVRAMd detects this and preserves the primary projector file-size allowance, but still considers the main fit result available.
+- The source confirms this estimate includes MTMD projector model weights plus shared MTMD compute buffers. It does not establish that it includes transient per-image encode allocations or the complete runtime peak. The function is an estimate-only context construction, not image encoding or runtime measurement.
+
+**Important distinction**
+The main fit rows and MTMD projector rows are complementary categories. betterVRAMd's parser sums model/context/compute rows across devices, then adds the separate MMProj totals across devices. The MTMD aggregate is not double-counted inside the main-model rows because the helper constructs/reports it separately. The lifecycle then compares this fit aggregate with the primary estimate using `max()`, not addition.
+
+#### Existing test coverage review
+
+Reviewed:
+- `tests/test_llama_estimator.py`
+- `tests/test_sleep_wake_lifecycle.py`
+- `tests/test_llama_memory_estimator.py`
+- `tests/test_model_memory_estimator.py`
+- `tests/test_resource_budget.py`
+- `tests/test_model_selector.py`
+
+Coverage already present:
+- [x] Main-model rows and separate MMProj row parsing.
+- [x] Summing model/context/compute fields and projector totals.
+- [x] Correct command arguments for context, GPU layers, parallel slots, threads, F16 KV cache, device, and estimate-only output.
+- [x] Missing projector file, missing projector rows, projector-only rows, and CPU-only projector placement.
+- [x] Missing helper executable, missing model, timeout, process-start error, and nonzero helper exit all return an unavailable result at the estimator unit-test layer.
+- [x] Automatic GPU placement reduces GPU layers when the fit estimate exceeds the higher placement budget.
+- [x] Explicit GPU placement is rejected when an available fit estimate exceeds budget.
+- [x] Primary estimator applies its configurable safety multiplier to represented categories and fails closed for unsupported/unmodelled KV or recurrent layouts.
+- [x] Budget tests cover cumulative minimum-free and runtime-overhead reserve deductions.
+
+**Orchestration coverage gap identified**
+The reviewed estimator tests prove that helper failures become `available=False`, but the lifecycle orchestration path has no corresponding test proving what happens when `_apply_llama_cpp_admission()` receives that unavailable result. The current source returns the primary estimate unchanged with a warning. Thus there is no direct test documenting that a feasible primary estimate can still pass admission when the supplementary fit helper is unavailable.
+
+Additional useful lifecycle tests would cover:
+- [ ] Fit helper unavailable + primary estimate feasible: assert current warning-only fallback behaviour (or the agreed replacement policy).
+- [ ] Fit helper available but projector row omitted: assert the primary projector file-size allowance remains effective.
+- [ ] Fit helper available and estimate <= primary: assert no accidental summation/double-counting.
+- [ ] Fit helper available and estimate > primary: assert max() accounting and automatic layer reduction.
+- [ ] Whole-MiB truncation / row aggregation: document or bound expected rounding loss.
+
+No tests were executed. This was GitHub source/test inspection only. No code or policy changes were made.
+
+**Next source-only action:** inspect the exact lifecycle test fixture and add focused tests only after the user agrees on the intended unavailable-fit policy. Do not silently convert warning-only fallback to fail-closed, and do not apply a second 1.15 multiplier to the fit rows without evidence. Hardware validation remains separate and is not required for this source/test audit.
