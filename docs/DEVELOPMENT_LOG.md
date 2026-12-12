@@ -2013,3 +2013,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Confirmed the quantized MMVQ and MMQ paths explicitly allocate temporary activation/quantization scratch through `ggml_cuda_pool_alloc`. In particular, MMVQ is eligible for small batches (up to 8 columns) and includes a pooled Q8_1 scratch allocation. Therefore, the lack of all pool-stat lines from the prior quantized-model inference is not yet explained by the existence of direct allocations alone.
 - Current conclusion: pool stats cannot reconcile total CUDA/NVML usage by themselves; direct backend buffers, separate VMM mappings, cuBLAS workspaces, and CUDA/library internal allocations must be accounted for separately. The specific absence of temporary-pool events remains unresolved.
 - Next source-only checks: establish the actual pool selected in the worker (including whether `GGML_CUDA_POOL_DEBUG` is set), confirm the loaded backend's compile path, and trace the tested model's actual MMVQ/MMQ/cuBLAS dispatch. Only then decide whether a narrow runtime diagnostic is needed. No build, inference, model load, or GPU operation was performed.
+
+
+## 2026-12-12 — Continue P4 pool-stat source audit
+
+- Continued the matching llama.cpp `bettervramd-vmm` source audit; no build, model load, inference, or GPU operation was performed.
+- Confirmed `ggml_cuda_pool_leg::log_stats()` is called on fresh allocations, reused allocations, and frees. A pool destructor/shutdown event is not required for stats to appear, so this does not explain the earlier absence of all lines.
+- Confirmed `GGML_CUDA_POOL_DEBUG` is read once and, when nonzero, selects `ggml_cuda_pool_debug` before the legacy pool. The debug pool uses direct `cudaMalloc`/`cudaFree` and emits no pool stats. The prior worker's effective value was not recorded; this is the leading explanation to verify, not a proven cause.
+- With the recorded `GGML_CUDA_NO_POOL_VMM` build, the temporary VMM pool selector is excluded. The relevant pool-selection distinction is therefore debug pool versus legacy pool.
+- On SM 6.1, the few-row MMQ path is unavailable because its NVIDIA implementation requires Ampere MMA. Quantized small-batch decode can select MMVQ, whose implementation allocates Q8_1 scratch through `ggml_cuda_pool_alloc`. Exact dispatch for the previous model run remains unproven without tensor-type and batch-dimension evidence.
+- Updated `docs/P4_VRAM_AUDIT_TEMP.md` with completed checks and the remaining diagnostic design. Updated the P4 roadmap entry with the durable conclusions.
+- Next: if no saved launch evidence identifies `GGML_CUDA_POOL_DEBUG`, propose a narrowly scoped, user-approved runtime diagnostic that reports the selected pool and first-use matmul path/dimensions alongside synchronized CUDA phase readings. No hardware action is requested yet.
