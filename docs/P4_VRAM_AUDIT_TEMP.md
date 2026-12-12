@@ -1319,3 +1319,27 @@ Additional source reviewed on llama.cpp branch `bettervramd-vmm`: `tools/mtmd/mt
 **Remaining caveat:** specialized MTMD paths using separately owned llama contexts/models should be checked if the user's model exercises them. For the Qwen vision/audio projector path under audit, the shared MTMD backend scheduler path is the relevant one; still distinguish source-based expectation from runtime proof.
 
 **Validation boundary:** GitHub source inspection only. No local builds, tests, model loads, inference, server launches, GPU diagnostics or configuration changes were performed.
+
+
+### MTMD CUDA backend synchronization scope refinement (2026-12-12)
+
+Inspected `ggml/src/ggml-cuda/ggml-cuda.cu` implementation of `ggml_backend_cuda_synchronize()`.
+
+- The CUDA backend's synchronize callback calls `cudaStreamSynchronize(cuda_ctx->stream())` for that backend's own stream. It is not a `cudaDeviceSynchronize()`.
+- `ggml_backend_sched_synchronize()` iterates the scheduler's backend list and calls each backend's synchronize callback. For MTMD's standard shared scheduler, this waits for the CUDA backend stream and CPU backend, but it does not by itself establish synchronization of every CUDA stream on the physical device.
+- Thus the earlier statement “scheduler-wide backend synchronization” means all scheduler backend objects are synchronized; for CUDA, the primitive is stream-scoped. It should not be described as device-global.
+- The server's idle-queue boundary and completed synchronous MTMD graph calls still provide a strong basis for expecting the standard encoder work to have finished before teardown. But the scheduler sync callback alone does not prove unrelated CUDA streams or separate llama contexts have completed.
+- The VMM prepare phase remains the first explicit `cudaDeviceSynchronize()` in the later sleep sequence, and provides the device-wide boundary before successful backup/commit.
+
+#### Relevance to the Qwen vision path under audit
+
+- The Qwen3 vision MTMD implementation uses the normal MTMD vision subcontext/shared backend scheduler path. It does not create one of the special auxiliary llama contexts shown in `mtmd_context` for Yue2, VoxCPM2, or Tiny-Voca generation.
+- Those auxiliary contexts/models are conditional specialized audio-generation paths, not part of the ordinary Qwen vision encoder path.
+- Therefore the relevant MTMD guarantee for the Qwen vision path is: completed graph calls synchronize the MTMD CUDA backend stream, and the server idle/slot-clear sequence precedes teardown. Device-wide completion is later guaranteed by VMM prepare, not by the MTMD scheduler callback itself.
+
+**Corrected confidence labels:**
+- `sleep-after-mtmd-release`: main llama context synchronized by the snapshot helper; standard MTMD scheduler CUDA stream synchronized at completed graph execution; no device-global sync established at this exact snapshot point.
+- `sleep-after-main-context-release`: still no explicit context/device synchronization in the snapshot helper at this point.
+- `sleep-after-main-model-vmm-unmap`: successful VMM prepare has executed device-wide synchronization and completed synchronous backups before commit/unmap.
+
+No code or policy change indicated. Source-only review; no local validation or GPU activity.
