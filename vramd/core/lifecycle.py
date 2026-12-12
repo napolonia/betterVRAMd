@@ -156,6 +156,13 @@ class LifecycleController:
                     if model.mmproj_path is not None else None
                 ),
                 "llama_server": self._file_fingerprint(self.config.llama_server),
+                "runtime": {
+                    "context_size": self.config.context_size,
+                    "parallel_requests": self.config.worker_max_parallel_requests,
+                    "threads": self.config.threads,
+                    "gpu_offload": self.config.gpu_offload,
+                    "device_index": self.config.device_index,
+                },
             }
         except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
             return None
@@ -163,7 +170,7 @@ class LifecycleController:
             return None
         required = {
             "profile_id", "max_images", "max_total_bytes",
-            "mime_types", "additional_vram_headroom_mb",
+            "mime_types", "additional_vram_headroom_mb", "gpu_layers",
         }
         if not required.issubset(profile):
             return None
@@ -185,6 +192,9 @@ class LifecycleController:
             or isinstance(profile["additional_vram_headroom_mb"], bool)
             or not isinstance(profile["additional_vram_headroom_mb"], int)
             or profile["additional_vram_headroom_mb"] <= 0
+            or isinstance(profile["gpu_layers"], bool)
+            or not isinstance(profile["gpu_layers"], int)
+            or profile["gpu_layers"] <= 0
         ):
             return None
         return dict(profile)
@@ -1184,6 +1194,7 @@ class LifecycleController:
         progress_callback=None,
         additional_vram_headroom_mb: int = 0,
         multimodal_admission_profile_id: str | None = None,
+        multimodal_admission_gpu_layers: int | None = None,
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
         with self._lock:
@@ -1192,13 +1203,18 @@ class LifecycleController:
                     not isinstance(multimodal_admission_profile_id, str)
                     or not multimodal_admission_profile_id.strip()
                     or additional_vram_headroom_mb <= 0
+                    or isinstance(multimodal_admission_gpu_layers, bool)
+                    or not isinstance(multimodal_admission_gpu_layers, int)
+                    or multimodal_admission_gpu_layers <= 0
                 ):
-                    raise ValueError("A multimodal profile requires a positive VRAM headroom value.")
+                    raise ValueError(
+                        "A multimodal profile requires positive headroom and an exact GPU-layer target."
+                    )
                 budget = self._budget_with_multimodal_headroom(
                     budget, additional_vram_headroom_mb
                 )
-            elif additional_vram_headroom_mb:
-                raise ValueError("Additional VRAM headroom requires a multimodal profile.")
+            elif additional_vram_headroom_mb or multimodal_admission_gpu_layers is not None:
+                raise ValueError("Multimodal admission settings require a profile ID.")
             if callable(progress_callback):
                 progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
@@ -1217,6 +1233,8 @@ class LifecycleController:
                     or retained_profile.get("profile_id") != multimodal_admission_profile_id
                     or retained_profile.get("additional_vram_headroom_mb")
                     != additional_vram_headroom_mb
+                    or retained_profile.get("gpu_layers")
+                    != multimodal_admission_gpu_layers
                 ):
                     raise RuntimeError(
                         f"Model '{name}' is already retained without the requested "
@@ -1369,6 +1387,10 @@ class LifecycleController:
                     if (
                         current_estimate.feasible
                         and current_estimate.gpu_layers == retained_layers
+                        and (
+                            multimodal_admission_gpu_layers is None
+                            or retained_layers == multimodal_admission_gpu_layers
+                        )
                     ):
                         try:
                             logger.info("Requesting WAKE for retained model %s", name)
@@ -1418,6 +1440,14 @@ class LifecycleController:
                     "Selected model configuration is not feasible "
                     "under the current resource budget."
                 )
+            if (
+                multimodal_admission_gpu_layers is not None
+                and estimate.gpu_layers != multimodal_admission_gpu_layers
+            ):
+                raise RuntimeError(
+                    "The selected GPU-layer placement does not match the "
+                    "validated multimodal admission profile."
+                )
 
             # Only discard a retained process after the replacement placement
             # has passed resource admission. A failed WAKE leaves the worker
@@ -1451,6 +1481,7 @@ class LifecycleController:
                     self._model_multimodal_admission[name] = {
                         "profile_id": multimodal_admission_profile_id,
                         "additional_vram_headroom_mb": additional_vram_headroom_mb,
+                        "gpu_layers": multimodal_admission_gpu_layers,
                     }
                 self._touch_model(name)
                 return backend
