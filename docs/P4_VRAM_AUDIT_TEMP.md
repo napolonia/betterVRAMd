@@ -333,3 +333,13 @@ Inspected `tools/server/server-context.cpp` in `napolonia/llama.cpp`, branch `be
 3. If a distinct final-request sample is needed, instrument the completion lifecycle with an explicit completion-type and synchronized-state contract rather than placing an unconditional snapshot in `send_final_response()`.
 4. Add both wall-clock and monotonic timestamps, and expose CUDA PCI identity in the diagnostic record so external NVML samples can be correlated. Keep the existing 512 MiB reserve and all admission decisions unchanged.
 5. Treat the first-load baseline as an external NVML-before-start measurement unless a non-perturbing CUDA-context baseline can be demonstrated.
+
+### CUDA PCI identity exposure audit (2026-12-12)
+
+Follow-up source inspection found that PCI identity is already exposed through the generic ggml backend device-properties API; a CUDA-specific accessor should not be necessary:
+- `ggml_backend_dev_props` in `ggml/include/ggml-backend.h` includes `device_id`, and `ggml_backend_dev_get_props()` fills the structure.
+- The CUDA backend stores `pci_bus_id` in `ggml_backend_cuda_device_context`, populates it with `cudaDeviceGetPCIBusId()`, and assigns it to `props->device_id` in `ggml_backend_cuda_device_get_props()`.
+- The server snapshot can therefore obtain the PCI identity through the generic device-properties API and log `props.device_id` alongside the backend device name, without reaching into CUDA-private structures.
+- Important side effect: the CUDA implementation of `ggml_backend_dev_get_props()` also calls `ggml_backend_cuda_device_get_memory()`, which selects the CUDA device and calls `cudaMemGetInfo()` (then applies virtual-device share division). Fetching properties is therefore not a metadata-only/passive operation; it performs the same memory query and CUDA runtime touch already used by the current snapshot.
+- The PCI identifier may include a `-vN` suffix for virtual devices sharing one physical GPU. Preserve the full logical identifier in logs, and retain the physical PCI portion separately if matching NVML physical handles. Record logical device index/share count as well; do not compare a divided logical-device memory figure directly to raw physical NVML memory without accounting for the share.
+- No source change or build was made.
