@@ -1266,7 +1266,7 @@ class VRAMdManager:
                     raise RuntimeError(
                         "Image input is not admitted for this model because no "
                         "validated multimodal VRAM profile matches its model, "
-                        "projector and llama.cpp server build. Text-only requests "
+                        "projector and llama.cpp server binary identity. Text-only requests "
                         "remain available."
                     )
                 if (
@@ -1322,6 +1322,8 @@ class VRAMdManager:
                         != multimodal_profile["profile_id"]
                         or worker_profile.get("additional_vram_headroom_mb")
                         != multimodal_profile["additional_vram_headroom_mb"]
+                        or worker_profile.get("gpu_layers")
+                        != multimodal_profile["gpu_layers"]
                     ):
                         raise RuntimeError(
                             "The running worker was not admitted with the current "
@@ -1355,6 +1357,9 @@ class VRAMdManager:
                         )
                         prepare_options["additional_vram_headroom_mb"] = (
                             multimodal_profile["additional_vram_headroom_mb"]
+                        )
+                        prepare_options["multimodal_admission_gpu_layers"] = (
+                            multimodal_profile["gpu_layers"]
                         )
                     if on_progress is not None:
                         prepare_options["progress_callback"] = report_progress
