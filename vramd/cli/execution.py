@@ -7,6 +7,10 @@ from vramd.core.manager import VRAMdManager
 from vramd.main import create_application
 
 
+class CommandCancelled(ValueError):
+    """Raised when a user intentionally declines an interactive CLI choice."""
+
+
 def report_error(exc: Exception, debug: bool = False) -> None:
     """Display an exception, with a traceback when debug mode is enabled."""
 
@@ -46,6 +50,9 @@ def run_with_manager(
         except KeyboardInterrupt:
             print("Interrupted.", file=sys.stderr)
             return 130
+        except CommandCancelled:
+            print("Cancelled.", file=sys.stderr)
+            return 0
         except Exception as exc:
             report_error(exc, effective_debug)
             return 1
@@ -80,6 +87,9 @@ def run_with_manager(
     except KeyboardInterrupt:
         print("Interrupted.", file=sys.stderr)
         result = 130
+    except CommandCancelled:
+        print("Cancelled.", file=sys.stderr)
+        result = 0
     except Exception as exc:
         report_error(exc, effective_debug)
         result = 1
