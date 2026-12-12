@@ -567,3 +567,14 @@ test("chat composer regains focus after returning to the browser window", () => 
   assert.match(app, /chatComposerFocusedBeforeWindowBlur = document\.activeElement === byId\("chat-input"\)/);
   assert.match(app, /window\.addEventListener\("focus", \(\) => \{[\s\S]*?if \(!chatComposerFocusedBeforeWindowBlur\) return;[\s\S]*?chatPanel && !chatPanel\.hidden[\s\S]*?composer && !composer\.disabled && !composer\.readOnly[\s\S]*?composer\.focus\(\{preventScroll: true\}\)/);
 });
+
+
+test("mouse text selection highlights chat text and outlines the transcript and selected messages in green", () => {
+  assert.match(app, /document\.addEventListener\("selectionchange", updateChatTextSelectionHighlight\)/);
+  assert.match(app, /range\.intersectsNode\(message\)/);
+  assert.match(app, /area\.classList\.toggle\("has-text-selection"/);
+  assert.match(app, /message\.classList\.toggle\("is-text-selected"/);
+  assert.match(css, /\.chat-messages ::selection\s*\{[^}]*background: var\(--accent\)/);
+  assert.match(css, /\.chat-messages\.has-text-selection\s*\{[^}]*border-color: var\(--accent\)/);
+  assert.match(css, /\.chat-message\.is-text-selected\s*\{[^}]*border-color: var\(--accent\)/);
+});
