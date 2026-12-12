@@ -75,14 +75,10 @@ def conversation_api(tmp_path):
 
 
 def _png_data_url():
-    # Minimal bounded PNG fixture with a valid 1x1 IHDR for pixel admission.
-    data = bytearray(45)
-    data[:8] = bytes([137, 80, 78, 71, 13, 10, 26, 10])
-    data[8:12] = (13).to_bytes(4, "big")
-    data[12:16] = b"IHDR"
-    data[16:20] = (1).to_bytes(4, "big")
-    data[20:24] = (1).to_bytes(4, "big")
-    data[-8:-4] = b"IEND"
+    # Valid 1x1 PNG fixture for image pixel-admission metadata.
+    data = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    )
     return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
 
 
@@ -718,7 +714,7 @@ def test_conversation_turn_submits_managed_image_attachment(conversation_api):
     image_part = submitted_content[1]
     assert image_part["type"] == "image_file"
     assert image_part["mime_type"] == "image/png"
-    assert image_part["size_bytes"] == 45
+    assert image_part["size_bytes"] == len(base64.b64decode(_png_data_url().split(",", 1)[1]))
     with open(image_part["path"], "rb") as image_file:
         assert image_file.read() == base64.b64decode(_png_data_url().split(",", 1)[1])
     persisted = manager.conversation_database.get_conversation(conversation_id)
@@ -1324,7 +1320,7 @@ def test_attachment_http_upload_read_reference_and_delete(conversation_api):
     reference = uploaded["data"]
     assert reference["type"] == "image_attachment"
     assert reference["mime_type"] == "image/png"
-    assert reference["size_bytes"] == 45
+    assert reference["size_bytes"] == len(base64.b64decode(_png_data_url().split(",", 1)[1]))
 
     status, message = call(
         base,
