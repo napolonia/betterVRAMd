@@ -2642,3 +2642,22 @@ Read-only source trace followed the Qwen3.5 multimodal context from construction
 - The 639.92 MiB CUDA/NVML used-memory offset is already present before sleep and remains after MTMD, main-context and VMM teardown. MTMD ownership explains a large, expected part of the worker's CUDA allocations and their release, but it does not by itself explain the persistent offset. It would be incorrect to label the offset as an MTMD leak or as the size of the MTMD compute buffer.
 
 **Audit status:** MTMD lifecycle ownership and release ordering are source-traced. The specific 639.92 MiB CUDA/NVML offset remains unexplained. No source changes, configuration changes, builds, or GPU workloads were performed for this trace.
+
+
+### Inventory and cross-correlation of all `/tmp/p4-*.csv` captures (2026-12-12)
+
+A fresh read-only inventory of `/tmp` found three telemetry captures, all for PCI bus `00000000:01:00.0`:
+
+| File | Samples | Capture window (UTC) | Used range |
+|---|---:|---|---:|
+| `p4-nvml.csv` | 874 | 13:11:01.550–13:25:36.140 | 0–2620 MiB |
+| `p4-nvml-text-inference.csv` | 118 | 13:26:47.463–13:28:44.713 | 0–2860 MiB |
+| `p4-nvml-multimodal.csv` | 325 | 13:32:45.632–13:38:10.836 | 0–3028 MiB |
+
+All three CSVs use the same nvidia-smi-style columns: timestamp, PCI bus ID, integer-MiB memory used/free, GPU temperature and utilization. The files are now all identified; previously only the multimodal capture had been fully correlated with the December 12 worker log.
+
+**`p4-nvml-text-inference.csv` is not a text-only-model capture.** Its corresponding llama-server launch is 13:27:13 and loads Qwen3.5-4B plus the matching BF16 mmproj. It is a text-prompt inference run using the multimodal model. At CUDA's `load-after-mtmd-initialization` sample (13:27:56.586), CUDA reports 3499.92 MiB used / 595.95 MiB free. The nearest NVML sample is 13:27:56.632, only 45.5 ms later, and reports 2860 MiB used / 1148 MiB free. This independently reproduces the 639.92 MiB used-memory difference at the post-MTMD plateau. The CUDA log then remains at 3499.92 MiB through text inference. NVML reports 1820 MiB used / 2188 MiB free at 13:28:05.646 during the sleep transition, and 49 MiB used / 3959 MiB free at 13:28:07.649, after the CUDA log's VMM-unmap completion at 13:28:07.214. Because those latter NVML samples straddle multiple teardown steps, they do not isolate the MTMD or main-context release deltas as cleanly as the 13:33 capture.
+
+**`p4-nvml.csv` contains at least two Qwen3.5 worker launches:** 13:14:21 and 13:21:23. The 13:14:21 worker's CUDA samples are 829.92 MiB used both after main model/context creation and after MTMD initialization; the CSV shows NVML around 50–190 MiB during that launch. This run therefore does not show the same MTMD CUDA allocation pattern and should not be pooled with the later successful GPU-resident MTMD runs without recovering its launch configuration and worker outcome. The 13:21:23 worker reports CUDA 2629.92 MiB used after main model/context creation and 3499.92 MiB after MTMD initialization, but it enters sleep almost immediately after MTMD initialization. NVML has a 2620 MiB sample at 13:21:57.780 before the MTMD completion sample, then samples 1804 MiB at 13:22:06.796 and 33 MiB at 13:22:09.800 during/after teardown. The one-second sampling cadence misses the exact pre-release NVML plateau, so this run is insufficient to calculate a reliable paired peak offset.
+
+**Updated confidence:** the 639.92 MiB offset is independently reproduced in two separate, timestamp-correlated Qwen3.5 multimodal worker sessions: the 13:27:13 text-prompt run and the 13:33:16 multimodal run. The earlier 13:21:23 launch is inconclusive due to its short lifetime and sparse sampling around MTMD initialization/teardown; the 13:14:21 launch has a materially different CUDA allocation profile and needs configuration/worker-outcome context before interpretation. Do not treat all three CSVs as one continuous run or assume every launch had the same GPU placement. No files were modified, no GPU workload was run, and no production code or configuration changed during this inventory/correlation.
