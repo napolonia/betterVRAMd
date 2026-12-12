@@ -2368,3 +2368,17 @@ The test explicitly calls `ggml_cuda_vmm_test_fail_next(...)` before each expect
 The executable reaches its final `PASS` only after successful-path operations as well: it creates a real CUDA VMM buffer, initializes it with `cudaMemcpy` and `cudaDeviceSynchronize`, successfully prepares/commits sleep, retries wake after injected failures, verifies restored contents, and performs subsequent cleanup scenarios. Therefore this run demonstrates that the CUDA VMM runtime path was operational for the test's successful cases, while the error 999 messages represent intentionally injected failure cases. The earlier recommendation to treat the run as a generally unhealthy CUDA runtime and stop all GPU validation is withdrawn.
 
 **Correct result classification:** `test-cuda-vmm-fault` PASS. Real CUDA VMM create/map, copy, sleep, wake/retry, content-preservation, and cleanup paths exercised successfully alongside the injected failures. This does not validate the temporary VMM pool allocator selection or its growth/usage/destruction behavior; those remain separate pending runtime validation. No model-load or full llama-server inference validation is implied.
+
+
+### Correction: isolated build source checkpoint includes path diagnostics (2026-12-12)
+
+The local read-only check reported llama.cpp HEAD `fa48a8086`, clean working tree, and `build-cuda-pool-vmm` configured with `GGML_CUDA=ON`, `GGML_CUDA_NO_POOL_VMM=OFF`, and `GGML_CUDA_NO_VMM=OFF`. The built CUDA library SHA-256 was `3a988c7a8edce5cd83f72dc5c241c84d9e93e96320c3a8c8446cb3bce06d61af`.
+
+A GitHub compare check established that `8b9a6b72fff7423fefe560546509c08be8a82f83` is an ancestor of `fa48a8086`, not a later commit. The previous assistant conclusion that the local `fa48a8086` checkout predates the path diagnostics was incorrect.
+
+Source `ggml/src/ggml-cuda/ggml-cuda.cu` at `fa48a8086` was checked directly and contains all relevant `GGML_CUDA_PATH_STATS` diagnostic strings and code paths:
+- Pool selection record with `selected=temporary-vmm|legacy|debug` and compile/runtime flags.
+- Central matmul route record with tensor types and dimensions.
+- Temporary VMM pool `growth`, `destroy_begin`, and `destroy_complete` records, plus peak usage tracking.
+
+Thus the source revision used for the isolated build does contain the diagnostic implementation. The successful `ggml-cuda` build at this same HEAD, together with the configured `GGML_CUDA_NO_POOL_VMM=OFF`, supports that the instrumented temporary-pool code was compiled. The existing binary's embedded diagnostic strings have not yet been verified directly; perform a read-only `strings` check against the recorded library before any runtime workload. No rebuild is currently indicated by the Git/source evidence. No model or GPU workload was run during this check.
