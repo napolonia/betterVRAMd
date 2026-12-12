@@ -770,3 +770,42 @@ A follow-up GitHub source check of `napolonia/llama.cpp`, branch `bettervramd-vm
 The record includes `timestamp_us`, `timestamp_unix_us`, `phase`, device index/name, PCI `device_id`, and synchronized free/used/total memory. The opt-in decode-batch phase is named `inference-after-output-decode-batch`; the first successful MTMD encode has its own phase record.
 
 Therefore, the earlier statement that the supplied log extraction contained no phase-stat records is provisional: the user's grep searched for `CUDA phase-stats`, which does not match the actual emitted prefix. The next step is a read-only grep for `[betterVRAMd-memory]` in the existing worker log. Do not repeat inference unless the existing log genuinely lacks the relevant records.
+
+### Recovered synchronized text-inference phase samples (2026-12-12)
+
+The user queried the existing worker log using the actual phase-snapshot prefix, `[betterVRAMd-memory]`. This recovered synchronized CUDA/backend samples from the same controlled text-only inference that confirmed the legacy pool and MMVQ/MMQ routes. **No additional inference run was needed.**
+
+All records identify CUDA0 / physical device `0000:01:00.0`, total **4095.88 MiB**.
+
+**Inference decode phase**
+
+The supplied tail contained 20 consecutive `inference-after-output-decode-batch` records at approximately 111 ms intervals. Every one reported:
+
+- Used: **3433.92 MiB**
+- Free: **661.95 MiB**
+- Margin above the 512 MiB P4 reserve: **149.95 MiB**
+
+The same values were reported immediately at `sleep-before-mtmd-release`. This indicates a sustained sampled decode-phase plateau in this run, rather than a single isolated low-free sample. The samples are synchronized context/device-wide snapshots at the decode synchronization boundary, not allocation-level accounting or a guarantee that no shorter unsampled peak occurred.
+
+**Sleep-before-exit release sequence**
+
+| Phase | Used | Free | Free-memory increase |
+|---|---:|---:|---:|
+| Sleep before MTMD release | 3433.92 MiB | 661.95 MiB | — |
+| After MTMD release | 2563.92 MiB | 1531.95 MiB | +870.00 MiB |
+| After main context release | 2395.92 MiB | 1699.95 MiB | +168.00 MiB |
+| After main model VMM unmap | 733.92 MiB | 3361.95 MiB | +1662.00 MiB |
+
+MTMD release completed in **15.80 ms**. The ordered samples directly demonstrate the staged release behavior and the effectiveness of the existing Sleep-before-exit lifecycle for this run.
+
+**Updated assessment**
+
+- [x] Synchronized decode-phase VRAM samples recovered from the existing log.
+- [x] Lowest supplied synchronized sample during decode: **661.95 MiB free**, **149.95 MiB above** the 512 MiB reserve.
+- [x] Sleep sequence recorded MTMD, context, and model VMM release as separate measurable stages.
+- [x] This same run confirms legacy temporary pool selection, MMVQ and MMQ dispatch, and pool cache flush.
+- [ ] The margin above reserve during decode is relatively narrow; this single run does not establish repeatability across workloads or host conditions.
+- [ ] Earlier historical synchronized phase telemetry below the 512 MiB target and the earlier CUDA/NVML discrepancy remain unresolved. The current synchronized values should not be retroactively substituted for samples from other runs.
+- [ ] P4 remains open pending reconciliation of historical evidence and a deliberate decision on whether the present run's 149.95 MiB measured margin is adequate for acceptance. No configuration or reserve setting was changed.
+
+The text-only inference and cleanup sequence is complete. Do not repeat it solely to obtain more samples: the existing run has now supplied the missing phase records.
