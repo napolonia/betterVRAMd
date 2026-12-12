@@ -248,9 +248,11 @@ class LifecycleController:
     ) -> ModelInfo:
         """Inspect and identify GGUF files before persisting a registration."""
         with self._lock:
-            model_path = Path(path).expanduser().resolve(strict=True)
+            model_path = Path(path).expanduser().resolve()
+            if not model_path.is_file():
+                raise FileNotFoundError(f"Model file not found: {model_path}")
             projector_path = (
-                Path(mmproj_path).expanduser().resolve(strict=True)
+                Path(mmproj_path).expanduser().resolve()
                 if mmproj_path is not None
                 else self.registry._find_projector(model_path)
             )
@@ -261,6 +263,10 @@ class LifecycleController:
                     "Multimodal projectors cannot be registered as independent models."
                 )
             if projector_path is not None:
+                if not projector_path.is_file():
+                    raise FileNotFoundError(
+                        f"Multimodal projector file not found: {projector_path}"
+                    )
                 if projector_path.suffix.lower() != ".gguf":
                     raise ValueError("Multimodal projector must be a GGUF file.")
                 if projector_path == model_path:
