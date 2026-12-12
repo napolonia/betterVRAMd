@@ -156,6 +156,10 @@ class LifecycleController:
                     if model.mmproj_path is not None else None
                 ),
                 "llama_server": self._file_fingerprint(self.config.llama_server),
+                "llama_fit_params": (
+                    self._file_fingerprint(self.config.llama_fit_params)
+                    if self.config.llama_fit_params is not None else None
+                ),
                 "runtime": {
                     "context_size": self.config.context_size,
                     "parallel_requests": self.config.worker_max_parallel_requests,
@@ -168,6 +172,7 @@ class LifecycleController:
                     "automatic_budget": self.config.automatic_budget,
                     "allow_gpu_overcommit": self.config.allow_gpu_overcommit,
                     "gpu_enabled": self.config.gpu_enabled,
+                    "estimate_safety_multiplier": self.config.estimate_safety_multiplier,
                 },
             }
         except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
