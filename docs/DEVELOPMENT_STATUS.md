@@ -89,7 +89,7 @@ The following are capability boundaries, not unfinished visual controls: convers
 
 ## New WebUI follow-ups — 2026-12-12
 
-Two concrete Registry/registration workflow issues were reported after the redesign closeout. They are tracked in [WEBUI_FOLLOWUP_ISSUES_TEMP.md](WEBUI_FOLLOWUP_ISSUES_TEMP.md): the Registry must show all registered models regardless of the configured discovery directory, and registration progress must be visible in both WebUI and CLI. The Manage view currently shows all registrations but lacks an unregister action. These are new functional follow-ups, not a reopening of the accepted visual redesign.
+The Registry and registration workflow follow-ups are now closed: Registry lists all registered models independently of the configured discovery directory, registration progress is visible in both WebUI and CLI, and unregister remains a Registry operation rather than a Manage runtime control. The temporary tracker has been deleted after reconciliation. The shell's filesystem Tab completion now also works for absolute paths, home-directory paths, nested directories, and projector paths; live WSL acceptance passed. These are functional closeouts, not a reopening of the accepted visual redesign.
 
 ## WebUI follow-up closeout — 2026-12-11
 
