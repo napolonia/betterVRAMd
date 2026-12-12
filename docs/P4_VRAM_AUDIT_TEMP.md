@@ -3054,3 +3054,37 @@ The smallest defensible first implementation can avoid a new image decoder, imag
 The policy profile can initially be a small internal model-keyed table (not user-editable config) to avoid expanding public configuration before calibration. It should key at least on model and projector file identity plus llama.cpp build/runtime identity; a profile must not silently carry over to a changed model, projector, or backend build. Whether the profile table should later become user-editable configuration is a separate product decision.
 
 **Conclusion:** the smallest safe first implementation is a pure descriptor helper, a manager-level per-request guard, and an additive lifecycle budget adjustment for new worker preparation. Existing-worker incompatibility is rejected, not dynamically repaired. This closes the unsafe ready-worker reuse gap without changing scheduler concurrency semantics or touching the GPU reserve. No production code or tests have been changed.
+
+
+### Final worker-state integration check
+
+Source review confirms the existing lifecycle already tracks per-model placement in `_model_gpu_layers` and `_model_gpu_policy`, and clears both in `_unload_model()`. A multimodal admission profile can follow this established lifecycle pattern:
+
+- Add a per-model `_model_multimodal_admission` record beside the existing GPU-layer/policy maps. Store the profile identity/version, calibrated headroom and supported workload ceiling that were actually used for that worker's successful load.
+- Populate the record only after `worker.start()` succeeds and the worker is confirmed running, in the same success block that records selected GPU layers and policy. Do not mark an admission profile before a successful worker start.
+- Preserve the record across SLEEP/WAKE. SLEEP releases resident weights but does not change the process's configured GPU-layer placement or its admission assumptions.
+- Clear the record in `_unload_model()` alongside `_model_gpu_layers` and `_model_gpu_policy`. A failed stop must not clear it prematurely, because the process may still own the old model mapping.
+- Expose a read-only lifecycle accessor for the manager to compare the active worker's recorded profile with each request descriptor. Avoid having the manager inspect private lifecycle dictionaries directly.
+- On a ready active worker, the manager guard must compare against the recorded worker profile. On a sleeping retained worker, lifecycle wake feasibility must use the same additional headroom as the original profile; if the currently configured profile identity no longer matches, do not wake it as-is.
+
+### Request-claim and cleanup placement
+
+`execute_next()` increments `_active_inference_count` as soon as the scheduler returns a request, before the main `try/finally`. The per-request policy check should therefore occur inside the existing protected execution block, after request-start notification and before any model switch, lifecycle preparation, or backend generation. A policy rejection should be raised as a normal preparation-phase request error so the existing cleanup path decrements the active count, preserves queue bookkeeping, and does not mark a worker as failed or abort the model.
+
+A policy rejection is not an inference failure. In particular, do not set `_active_model_abort_reason`, quarantine the worker, or trigger `abort_model()` merely because the request exceeds the worker's admitted multimodal envelope. The guard must distinguish its own pre-generation rejection from a genuine backend/generation failure.
+
+### Locking and model-turn boundary
+
+The manager's `_exclusive_inference_operation()` already waits for all active requests to drain before exclusive lifecycle operations, and the final-request cleanup establishes `_inference_transition` before sleeping/releasing the model. The first rollout does not need to use this transition to re-place workers: reject an incompatible request and leave the current batch untouched. A future automatic-replacement feature can use the existing exclusive transition mechanism, but must be designed around queued-request fairness and rechecking the descriptor after the drain.
+
+### Implementation scope estimate
+
+The proposed first pass remains limited to three production modules, but the lifecycle part is slightly more specific than the earlier map:
+
+1. Media descriptor helper (pure, no file reads).
+2. Manager per-request guard plus read-only lifecycle profile query.
+3. Lifecycle profile persistence across successful start/SLEEP/WAKE, clearing on confirmed unload, and additive headroom passed through both fresh placement and retained-WAKE feasibility.
+
+Focused tests should cover worker profile lifecycle (start success, failed start, SLEEP/WAKE retention, unload clearing), request rejection without model abort, and parallel active-request count cleanup. No broad test suite or runtime test is required to review this design.
+
+**No code changed.** The current repository behavior and all P4 findings remain unchanged; image-aware admission is still a proposal awaiting explicit approval.
