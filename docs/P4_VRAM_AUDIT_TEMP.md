@@ -2259,3 +2259,12 @@ The command returned to the shell and the reported final output was `[100%] Buil
 - [ ] Hardware/runtime audit of allocator selection, pool lifecycle, and correlated device-wide telemetry remains outstanding.
 
 Together with the preceding ggml-cuda target build, this provides compile/link evidence for the temporary-pool VMM configuration. It does not establish runtime allocator selection, successful runtime VMM operations, or compliance with the 512 MiB reserve under load. No model was loaded, no inference was run, and no test was executed in this step.
+
+
+### Focused VMM test executables verified in isolated build (2026-12-12)
+
+User ran a read-only file check and confirmed both expected executable files exist:
+- build-cuda-pool-vmm/bin/test-cuda-vmm-fault (127 KiB)
+- build-cuda-pool-vmm/bin/test-model-vmm-transaction (22 KiB)
+
+This confirms the expected binaries are present after the successful combined target build. It does not confirm test behavior because neither executable has been run. Before execution, inspect the test source and runtime requirements separately: the CUDA fault test may require CUDA device/runtime activity, while the model VMM transaction test's actual device requirements must be established from its implementation. No test execution, model load, inference, or GPU diagnostics occurred in this checkpoint.
