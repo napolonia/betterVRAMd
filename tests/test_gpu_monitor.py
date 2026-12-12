@@ -119,3 +119,18 @@ def test_physical_gpu_identity_fails_when_stable_identity_is_unavailable(monkeyp
 
     with pytest.raises(gpu.pynvml.NVMLError):
         monitor.get_device_identity()
+
+
+def test_physical_gpu_identity_fails_when_driver_version_is_unavailable(monkeypatch):
+    monitor = make_monitor()
+    monkeypatch.setattr(
+        gpu.pynvml, "nvmlDeviceGetUUID", lambda handle: b"GPU-test-uuid"
+    )
+    monkeypatch.setattr(
+        gpu.pynvml,
+        "nvmlSystemGetDriverVersion",
+        lambda: (_ for _ in ()).throw(gpu.pynvml.NVMLError_Unknown()),
+    )
+
+    with pytest.raises(gpu.pynvml.NVMLError):
+        monitor.get_device_identity()
