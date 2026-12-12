@@ -1423,7 +1423,21 @@ class LifecycleController:
                     recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
-                return self._load_with_recovery(**recovery_options)
+                backend = self._load_with_recovery(**recovery_options)
+                if multimodal_admission_profile_id is not None:
+                    actual_layers = getattr(self, "_model_gpu_layers", {}).get(name)
+                    if actual_layers != multimodal_admission_gpu_layers:
+                        self._unload_model(name)
+                        raise RuntimeError(
+                            "The recovered worker placement does not match the "
+                            "validated multimodal admission profile."
+                        )
+                    self._model_multimodal_admission[name] = {
+                        "profile_id": multimodal_admission_profile_id,
+                        "additional_vram_headroom_mb": additional_vram_headroom_mb,
+                        "gpu_layers": multimodal_admission_gpu_layers,
+                    }
+                return backend
 
             estimate_options = {"name": name, "budget": budget, "gpu": gpu}
             if effective_context_size is not None:
