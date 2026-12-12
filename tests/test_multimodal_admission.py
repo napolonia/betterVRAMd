@@ -1,0 +1,101 @@
+from pathlib import Path
+from threading import RLock
+from types import SimpleNamespace
+
+from vramd.core.budget import ResourceBudget
+from vramd.core.lifecycle import LifecycleController
+import vramd.core.lifecycle as lifecycle_module
+
+
+def _budget():
+    return ResourceBudget(
+        total_vram_mb=4096,
+        used_vram_mb=1000,
+        available_vram_mb=3096,
+        allocatable_vram_mb=1500,
+        total_ram_mb=16384,
+        available_ram_mb=8192,
+        allocatable_ram_mb=4096,
+        gpu_allowed=True,
+        warnings=["existing warning"],
+    )
+
+
+def test_multimodal_headroom_reduces_only_copied_vram_admission_ceiling():
+    original = _budget()
+
+    adjusted = LifecycleController._budget_with_multimodal_headroom(
+        original, 256
+    )
+
+    assert adjusted is not original
+    assert adjusted.allocatable_vram_mb == 1244
+    assert adjusted.available_vram_mb == original.available_vram_mb
+    assert adjusted.total_vram_mb == original.total_vram_mb
+    assert adjusted.allocatable_ram_mb == original.allocatable_ram_mb
+    assert adjusted.warnings == original.warnings
+    assert original.allocatable_vram_mb == 1500
+
+
+def test_multimodal_headroom_clamps_at_zero_and_rejects_invalid_values():
+    original = _budget()
+
+    adjusted = LifecycleController._budget_with_multimodal_headroom(
+        original, 2000
+    )
+
+    assert adjusted.allocatable_vram_mb == 0
+    assert original.allocatable_vram_mb == 1500
+
+    for invalid in (True, -1, 1.5, "128"):
+        try:
+            LifecycleController._budget_with_multimodal_headroom(
+                original, invalid
+            )
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Expected invalid headroom to fail: {invalid!r}")
+
+
+def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
+    tmp_path: Path, monkeypatch
+):
+    model_path = tmp_path / "model.gguf"
+    projector_path = tmp_path / "mmproj.gguf"
+    server_path = tmp_path / "llama-server"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+    server_path.write_bytes(b"server")
+
+    controller = LifecycleController.__new__(LifecycleController)
+    controller._lock = RLock()
+    controller.registry = SimpleNamespace(get=lambda _name: SimpleNamespace(
+        path=model_path,
+        mmproj_path=projector_path,
+    ))
+    controller.config = SimpleNamespace(llama_server=server_path)
+
+    identity = {
+        "model": controller._file_fingerprint(model_path),
+        "mmproj": controller._file_fingerprint(projector_path),
+        "llama_server": controller._file_fingerprint(server_path),
+    }
+    profile = {
+        "profile_id": "test-profile-v1",
+        "identity": identity,
+        "max_images": 1,
+        "max_total_bytes": 512 * 1024,
+        "mime_types": {"image/jpeg"},
+        "additional_vram_headroom_mb": 256,
+    }
+    monkeypatch.setattr(
+        lifecycle_module,
+        "MULTIMODAL_ADMISSION_PROFILES",
+        {"fixture-model": profile},
+    )
+
+    assert controller.resolve_multimodal_admission_profile("fixture-model") == profile
+
+    server_path.write_bytes(b"server binary changed")
+    assert controller.resolve_multimodal_admission_profile("fixture-model") is None
