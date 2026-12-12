@@ -130,6 +130,8 @@ def test_load_image_detects_jpeg_and_webp_signatures(tmp_path):
 
     assert load_image(jpeg).mime_type == "image/jpeg"
     assert load_image(webp).mime_type == "image/webp"
+    assert (load_image(jpeg).width, load_image(jpeg).height) == (1, 1)
+    assert (load_image(webp).width, load_image(webp).height) == (1, 1)
 
 
 def test_normalize_message_content_requires_image_fingerprint():
