@@ -73,9 +73,19 @@ Implementation and regression coverage are recorded in the branch history; the f
 - [x] Allow `vramd model register` without a path to show unregistered GGUF files discovered in the configured model directory.
 - [x] In an interactive terminal, let the user choose a model by number; allow cancellation.
 - [x] In non-interactive use, print available filenames and paths, then explain that an explicit path is required.
-- [x] Preserve explicit paths, including models outside the configured discovery directory, and preserve the optional `--mmproj` argument.
+- [x] Preserve explicit file paths, including models outside the configured discovery directory, and preserve the optional `--mmproj` argument.
+- [x] Accept a directory argument and recursively discover unregistered GGUF models in nested folders, including LM Studio workspace layouts.
+- [x] Exclude projector GGUF files from directory model candidates and skip paths already registered.
 - [x] Keep shell Tab completion for model paths and projector paths in the interactive `vramd shell`.
-- [ ] Run focused CLI registration and shell-completion tests locally; manually verify chooser, cancellation, and path completion.
+- [ ] Run focused CLI registration, unregister, and shell-completion tests locally; manually verify chooser, cancellation, recursive discovery, and path completion.
 
-Implementation: `2fc6994`; focused chooser tests: `e0e2c7a`. Local validation remains pending.
+## 7. Make CLI model unregistration easier to discover
+
+- [x] Allow `vramd model unregister` without a name to show registered models.
+- [x] In an interactive terminal, choose a registered model by number; allow cancellation.
+- [x] In non-interactive use, print available models and explain that an explicit name is required.
+- [x] Preserve explicit model-name unregistration.
+- [ ] Run focused CLI tests locally and manually verify chooser and cancellation.
+
+Implementation: `a17e383` and `f2fc8ce`; regression tests: `b59eed4`. Local validation remains pending.
 
