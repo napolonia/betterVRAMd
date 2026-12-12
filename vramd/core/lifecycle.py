@@ -200,7 +200,7 @@ class LifecycleController:
             or profile["max_pixels_per_image"] < 1
             or isinstance(profile["max_total_pixels"], bool)
             or not isinstance(profile["max_total_pixels"], int)
-            or profile["max_total_pixels"] < 1
+            or profile["max_total_pixels"] < profile["max_pixels_per_image"]
             or not isinstance(profile["mime_types"], (set, frozenset, tuple, list))
             or not profile["mime_types"]
             or not all(
