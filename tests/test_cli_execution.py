@@ -116,7 +116,7 @@ def test_run_with_manager_treats_user_cancellation_as_success(capsys):
 
     assert run_with_manager(cancelled, manager=manager) == 0
     captured = capsys.readouterr()
-    assert captured.err == "Cancelled.\\n"
+    assert captured.err == "Cancelled.\n"
     assert captured.out == ""
 
 
