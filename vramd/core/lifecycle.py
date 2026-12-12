@@ -180,7 +180,8 @@ class LifecycleController:
         )
 
     def _verified_inspection_record(
-        self, name: str, *, force: bool = False
+        self, name: str, *, force: bool = False,
+        inspection_events: list[str] | None = None,
     ) -> dict:
         model = self.registry.get(name)
         previous = self.registry.get_inspection(name)
@@ -207,6 +208,8 @@ class LifecycleController:
                     "metadata": cached["metadata"],
                 }
             metadata = self.metadata_inspector.inspect(fingerprint["path"])
+            if inspection_events is not None:
+                inspection_events.append(fingerprint["path"])
             return {
                 **fingerprint,
                 "sha256": current_hash,
@@ -440,6 +443,22 @@ class LifecycleController:
                 "mmproj_compatibility": compatibility.status,
                 "mmproj_compatibility_reasons": list(compatibility.reasons),
             }
+
+    def inspect_model_with_status(self, name: str) -> tuple[dict, bool]:
+        """Return inspected metadata and whether persisted metadata was reused."""
+        inspection_events: list[str] = []
+        with self._lock:
+            record = self._verified_inspection_record(
+                name, inspection_events=inspection_events
+            )
+            metadata = dict(record["model"]["metadata"])
+            metadata.update({
+                "mmproj_compatibility": record["compatibility"]["status"],
+                "mmproj_compatibility_reasons": list(
+                    record["compatibility"]["reasons"]
+                ),
+            })
+            return metadata, not inspection_events
 
     def inspect_model(self, name: str, *, force: bool = False) -> dict:
         """Return persisted inspection metadata; force re-hashes and re-inspects files."""
