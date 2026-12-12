@@ -103,3 +103,28 @@ def test_run_with_manager_preserves_interrupt_status_when_shutdown_fails(
     captured = capsys.readouterr()
     assert "Interrupted." in captured.err
     assert "shutdown failed" in captured.err
+
+
+
+def test_run_with_manager_treats_user_cancellation_as_success(capsys):
+    from vramd.cli.execution import CommandCancelled
+
+    manager = SimpleNamespace(config=SimpleNamespace(debug=False))
+
+    def cancelled(_manager):
+        raise CommandCancelled("selection declined")
+
+    assert run_with_manager(cancelled, manager=manager) == 0
+    captured = capsys.readouterr()
+    assert captured.err == "Cancelled.\\n"
+    assert captured.out == ""
+
+
+def test_run_with_manager_keeps_real_errors_as_failures(capsys):
+    manager = SimpleNamespace(config=SimpleNamespace(debug=False))
+
+    def failed(_manager):
+        raise ValueError("invalid selection")
+
+    assert run_with_manager(failed, manager=manager) == 1
+    assert "Error: invalid selection" in capsys.readouterr().err
