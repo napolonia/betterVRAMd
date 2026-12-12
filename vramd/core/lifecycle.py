@@ -71,6 +71,8 @@ class LifecycleController:
         self._model_gpu_layers: dict[str, int] = {}
         self._model_gpu_policy: dict[str, str | float | None] = {}
         self._model_multimodal_admission: dict[str, dict] = {}
+        # Supplied by the manager after its NVML monitor is constructed.
+        self.gpu_identity_provider = None
         self._model_last_used: dict[str, float] = {}
 
         self._active_model: str | None = None
@@ -149,7 +151,36 @@ class LifecycleController:
             model = self.registry.get(name)
             if model.mmproj_path is None:
                 return None
+            identity_provider = getattr(self, "gpu_identity_provider", None)
+            if not callable(identity_provider):
+                return None
+            gpu_identity = identity_provider()
+            if not isinstance(gpu_identity, dict):
+                return None
+            required_gpu_identity = {
+                "uuid", "pci_bus_id", "device_name", "total_vram_bytes",
+            }
+            if not required_gpu_identity.issubset(gpu_identity):
+                return None
+            if not all(
+                isinstance(gpu_identity[key], str) and gpu_identity[key].strip()
+                for key in ("uuid", "pci_bus_id", "device_name")
+            ):
+                return None
+            total_vram_bytes = gpu_identity["total_vram_bytes"]
+            if (
+                isinstance(total_vram_bytes, bool)
+                or not isinstance(total_vram_bytes, int)
+                or total_vram_bytes <= 0
+            ):
+                return None
             identity = {
+                "gpu": {
+                    key: gpu_identity[key]
+                    for key in (
+                        "uuid", "pci_bus_id", "device_name", "total_vram_bytes"
+                    )
+                },
                 "model": self._file_fingerprint(model.path),
                 "mmproj": (
                     self._file_fingerprint(model.mmproj_path)
@@ -175,7 +206,9 @@ class LifecycleController:
                     "estimate_safety_multiplier": self.config.estimate_safety_multiplier,
                 },
             }
-        except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
+        except Exception:
+            # Missing or unavailable physical identity must never fall back
+            # to the logical NVML/CUDA device index for profile reuse.
             return None
         if profile.get("identity") != identity:
             return None
