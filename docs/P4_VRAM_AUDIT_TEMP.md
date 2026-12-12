@@ -1387,3 +1387,20 @@ Source reviewed on llama.cpp branch `bettervramd-vmm`:
 - A failed cleanup can retain an orphaned CUDA allocation/address record for a later retry. This is intentional resource bookkeeping, not proof that every failure is automatically recoverable.
 - No source evidence found here of a backup being freed after a successful sleeping-state commit or before a successful restore. The backup remains available throughout sleep and is released only after successful restore, explicit rollback of an uncommitted prepare, or buffer destruction.
 - No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
+
+
+### Existing llama.cpp VMM fault-injection and transaction test coverage
+
+Inspected test sources on `napolonia/llama.cpp`, branch `bettervramd-vmm`:
+- `tests/test-cuda-vmm-fault.cpp`
+- `tests/test-model-vmm-transaction.cpp`
+- `tests/test-cuda-vmm.cpp`
+
+Coverage found by source inspection:
+
+- CUDA VMM fault-injection test covers capability/VRAM preflight, staged creation failures, backup allocation, pre-copy synchronization and device-to-host copy failures, commit unmap failure, restore mapping/copy/synchronization failures, handle-release failure, compensating-unmap failure, primary-context retain/push/pop/release failures, VA-free failure, orphan bookkeeping and retry before a later allocation.
+- The fault test checks buffer state flags, retryability, retained backup, original buffer contents, and whether failed destruction leaves a reachable orphan record.
+- Model transaction test covers prepare failure with rollback of all buffers, commit failure with reconciliation of committed and prepared buffers, a later wake failure that re-sleeps earlier restored buffers, backup-preflight failure, re-backup prepare/commit failures, rollback failure reporting, backup-size overflow and reconciliation failure disabling retry.
+- The basic CUDA VMM test checks contents/address preservation through prepared rollback, committed rollback and wake, plus destruction of prepared and sleeping buffers.
+- These tests materially cover the failure-state claims above. This audit inspected test source only; none of these tests were executed in this session. The user currently cannot load models, so no GPU test/build/run was attempted.
+- No obvious missing major transaction scenario was identified from the reviewed test cases. Test source presence is not a pass result; runtime validation remains pending.
