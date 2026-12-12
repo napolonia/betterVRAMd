@@ -75,9 +75,13 @@ def conversation_api(tmp_path):
 
 
 def _png_data_url():
+    # Minimal bounded PNG fixture with a valid 1x1 IHDR for pixel admission.
     data = bytearray(45)
     data[:8] = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+    data[8:12] = (13).to_bytes(4, "big")
     data[12:16] = b"IHDR"
+    data[16:20] = (1).to_bytes(4, "big")
+    data[20:24] = (1).to_bytes(4, "big")
     data[-8:-4] = b"IEND"
     return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
 
