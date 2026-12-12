@@ -19,6 +19,7 @@ Implementation commits for Registry separation: `0b8e98c` (view), `5168541` (UI 
 ## 2. Registration must report progress in both interfaces
 
 - [x] WebUI visibly communicates registration stages and hash progress while the asynchronous operation runs.
+- [x] Keep in-progress registration feedback inline in Registry rather than the top notification bar; show the hash percentage only once.
 - [x] CLI reports the same lifecycle stages and hash progress on stderr, preserving JSON stdout.
 - [x] Provide clear completion and failure feedback; reject duplicate submissions while a registration is active.
 - [x] Reuse lifecycle progress events across the CLI and API; keep the UI concise and responsive.
