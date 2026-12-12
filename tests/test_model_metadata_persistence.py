@@ -185,3 +185,40 @@ def test_projector_association_inspects_and_persists_projector(tmp_path):
     assert record["projector"]["path"] == str(projector_path.resolve())
     assert len(record["projector"]["sha256"]) == 64
     assert record["compatibility"]["status"] == "unverified"
+
+def test_missing_legacy_inspection_record_is_upgraded(tmp_path):
+    model_path = tmp_path / "legacy.gguf"
+    model_path.write_bytes(b"valid legacy fixture")
+    manager, inspected = make_manager(tmp_path)
+    manager.register_model(str(model_path))
+    manager.model_registry.inspections["legacy"] = None
+    manager.model_registry._save()
+    inspected.clear()
+
+    manager.inspect_model("legacy")
+
+    assert inspected == [str(model_path.resolve())]
+    assert manager.model_registry.get_inspection("legacy")["model"]["sha256"]
+
+
+def test_changed_projector_content_is_reinspected_and_persisted(tmp_path):
+    model_path = tmp_path / "vision-model.gguf"
+    projector_path = tmp_path / "custom-projector.gguf"
+    model_path.write_bytes(b"valid model fixture")
+    projector_path.write_bytes(b"valid projector fixture")
+    manager, inspected = make_manager(tmp_path)
+    manager.register_model(str(model_path), mmproj_path=str(projector_path))
+    old_hash = manager.model_registry.get_inspection(
+        "vision-model"
+    )["projector"]["sha256"]
+    inspected.clear()
+
+    projector_path.write_bytes(b"updated projector fixture")
+    manager.inspect_model("vision-model")
+    record = manager.model_registry.get_inspection("vision-model")
+
+    assert inspected == [str(projector_path.resolve())]
+    assert record["projector"]["sha256"] != old_hash
+    assert record["projector"]["metadata"]["metadata"]["fixture.content"] == (
+        "updated projector fixture"
+    )
