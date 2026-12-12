@@ -1641,3 +1641,17 @@ The additional lifecycle audit has now covered the worker's process-group stop, 
 **Remaining P4 acceptance work requires an explicitly approved hardware window.** Keep the 512 MiB reserve and current admission policy unchanged; capture timestamp-correlated CUDA/NVML samples, actual pool/matmul path diagnostics, and repeatable load/inference/sleep/unload measurements. Do not rebuild, launch a model, infer, or run GPU diagnostics before approval.
 
 No production code or admission-policy change is justified by this source-only lifecycle review.
+
+
+### Diagnostic instrumentation semantics refinement (2026-12-12)
+
+Rechecked the current llama.cpp fork source for `GGML_CUDA_PATH_STATS` and `GGML_CUDA_PHASE_STATS`:
+
+- Pool-selection records are emitted when `new_pool_for_device()` constructs a temporary CUDA pool. They identify the selected implementation and stream/device/build flags; they are not one record per allocation and do not quantify pool bytes or allocation frequency.
+- Matmul-route records are deliberately **first occurrence per route per logical CUDA device**. They prove that a route was exercised and preserve the first tensor shape/type seen for that route, but do not report invocation counts, relative frequency, later shapes, or which route dominated total inference work. Treat them as route-presence evidence, not a workload profile.
+- The route logger caches the `GGML_CUDA_PATH_STATS` enable flag on its first call. Pool-selection logging reads the flag at pool construction. In normal worker operation the environment is established before process startup, so both see the configured value; do not toggle the variable after CUDA work has begun and expect consistent coverage.
+- The decode-batch memory snapshot is emitted only after a successful output-bearing decode batch and only when `GGML_CUDA_PHASE_STATS=1`. It is a synchronized device-wide sample at that boundary, not a continuous peak sampler, not per-request attribution, and not a substitute for MTMD phase samples or an external NVML trace.
+- Each phase record takes its monotonic and Unix timestamps immediately before iterating backend GPU devices and querying their properties/memory. The timestamp identifies the beginning of the sampling pass; multi-device samples are sequential rather than simultaneous. For the single logical CUDA device currently under test, this is a small but explicit timing detail.
+- The CUDA memory sample still uses backend `cudaMemGetInfo()` semantics and may represent a logical-device share when virtual devices share one physical GPU. Correlation must use PCI identity and account for any share divisor before comparing against physical NVML totals.
+
+**Implication for the next approved validation:** collect all path-stat records from worker startup through inference, but interpret them as a set of routes/pool choices observed, not route counts. Pair every phase record with external timestamped NVML device/process samples. If a later question requires route prevalence or per-route memory peaks, that needs a separately designed counter/timestamp instrumentation change; it is not supplied by the current opt-in diagnostics. No code change made from this review.
