@@ -2414,3 +2414,14 @@ This confirms the isolated CUDA library includes the pool-selection, matmul-rout
 - ELF `RUNPATH` is `/home/hramos/llama.cpp/build-cuda-pool-vmm/bin:`.
 - **Conclusion:** the isolated server executable is linked to the isolated instrumented CUDA library, not the original `build-cuda` library.
 - This was a build/linkage check only. No model was loaded and no GPU runtime workload was started. Controlled text-only runtime validation remains pending explicit user approval.
+
+
+### Bounded text-only runtime attempt: inference succeeded, path diagnostics absent (2026-12-12)
+
+- Started the isolated `build-cuda-pool-vmm/bin/llama-server` with `GGML_CUDA_PATH_STATS=1`, `GGML_CUDA_POOL_DEBUG` unset, Qwen2.5 0.5B Q4_K_M, `-ngl 1`, `-c 512`, `-b 128`, `-ub 64`, `-n 8`, bound to `127.0.0.1:8081`.
+- Server loaded the model and reported `model loaded`, then listened on `127.0.0.1:8081`.
+- Synchronized CUDA device-wide sample after main model/context creation: 881.92 MiB used, 3213.95 MiB free, 4095.88 MiB total.
+- One chat completion succeeded: 35 prompt tokens, 8 generated tokens, 681.03 ms total reported inference time (524.78 ms prompt evaluation + 156.25 ms generation). The output was a short greeting.
+- The user cleanly interrupted the server with Ctrl+C. A subsequent grep of the captured log for `path-stats`, `CUDA.*error`, and `error.*CUDA` returned no matches.
+- **Conclusion:** text-only model load and inference succeeded with the isolated server and low GPU offload. No CUDA error was visible in the supplied log. However, the expected path-stat records were absent, so this run does not establish runtime temporary-VMM allocator selection, pool growth/usage, matmul route, or pool destruction. Do not mark temporary-pool runtime validation complete.
+- Source at llama.cpp `fa48a8086` confirms the pool-selection record is emitted with `GGML_LOG_INFO` when `GGML_CUDA_PATH_STATS` is enabled and a CUDA pool is constructed. The missing records require diagnosis before repeating the workload; do not assume verbosity alone is the cause. No second GPU run has been started.
