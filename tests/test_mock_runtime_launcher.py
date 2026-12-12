@@ -188,7 +188,7 @@ def test_mock_projector_can_be_attached_changed_and_removed_only_when_unloaded(t
 
         removed = session.manager.lifecycle.set_model_projector("mock-model-02", None)
         assert removed.mmproj_path is None
-        assert "mmproj_compatibility" not in session.manager.lifecycle.inspect_model("mock-model-02")
+        assert session.manager.lifecycle.inspect_model("mock-model-02")["mmproj_compatibility"] == "none"
     finally:
         session.stop()
 
@@ -223,7 +223,9 @@ def test_projector_compatibility_metadata_is_cached_between_model_list_refreshes
         first_call_count = len(calls)
         second = session.manager.list_models()
 
-        assert first_call_count > 0
+        # Startup now prepares and persists metadata before the mock server
+        # becomes available, so ordinary list refreshes perform no inspection.
+        assert first_call_count == 0
         assert len(calls) == first_call_count
         assert {
             item["name"]: item["mmproj_compatibility"] for item in second
