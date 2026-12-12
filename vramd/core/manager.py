@@ -1272,6 +1272,8 @@ class VRAMdManager:
                 if (
                     image_workload.image_count > multimodal_profile["max_images"]
                     or image_workload.total_bytes > multimodal_profile["max_total_bytes"]
+                    or image_workload.max_pixels_per_image > multimodal_profile["max_pixels_per_image"]
+                    or image_workload.total_pixels > multimodal_profile["max_total_pixels"]
                     or not image_workload.mime_types.issubset(
                         frozenset(multimodal_profile["mime_types"])
                     )
