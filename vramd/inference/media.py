@@ -240,7 +240,7 @@ class ImageWorkloadDescriptor:
 
 
 def describe_image_workload(
-    messages: Sequence[Mapping[str, object]],
+    messages: Sequence[Mapping[str, object] | tuple[str, object]],
 ) -> ImageWorkloadDescriptor | None:
     """Summarize normalized image metadata without opening or decoding files."""
     if isinstance(messages, (str, bytes)) or not isinstance(messages, Sequence):
