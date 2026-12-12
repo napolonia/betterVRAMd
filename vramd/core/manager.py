@@ -318,6 +318,14 @@ class VRAMdManager:
 
     def _prepare_startup_model_state(self) -> None:
         """Discover model files and prepare metadata before the API is exposed."""
+        # Some lightweight manager integrations construct the coordinator
+        # without the model subsystem. Startup must remain valid for them.
+        if not hasattr(self, "model_registry"):
+            self._startup_model_compatibility = {}
+            self._startup_discovered_models = []
+            self._startup_prepared = True
+            return
+
         registered = dict(self.model_registry.models)
         logger.info(
             "Startup: loaded model registry (%d registered model(s)).",
@@ -1805,7 +1813,9 @@ class VRAMdManager:
             models = self.lifecycle.list_models()
             for model_info in models:
                 model_info["is_default"] = model_info["name"] == default_model
-                prepared = self._startup_model_compatibility.get(model_info["name"])
+                prepared = getattr(
+                    self, "_startup_model_compatibility", {}
+                ).get(model_info["name"])
                 if prepared is None:
                     has_projector = bool(model_info.get("mmproj_path"))
                     prepared = {
@@ -1847,8 +1857,8 @@ class VRAMdManager:
             model = self.model_registry.get(name)
             resolved_path = str(model.path.expanduser().resolve())
             self.lifecycle.unregister_model(name)
-            self._startup_model_compatibility.pop(name, None)
-            for candidate in self._startup_discovered_models:
+            getattr(self, "_startup_model_compatibility", {}).pop(name, None)
+            for candidate in getattr(self, "_startup_discovered_models", []):
                 if candidate.get("path") == resolved_path:
                     candidate["registered"] = False
 
