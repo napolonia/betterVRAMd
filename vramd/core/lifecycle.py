@@ -7,6 +7,7 @@ import threading
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import Callable
 
 from vramd.core.budget import ResourceBudget
 from vramd.core.config import VRAMdConfig
@@ -113,19 +114,54 @@ class LifecycleController:
         }
 
     @staticmethod
-    def _sha256(path: str | Path) -> str:
+    def _sha256(
+        path: str | Path,
+        progress_callback: Callable[[dict], None] | None = None,
+        *,
+        role: str = "model",
+    ) -> str:
         digest = hashlib.sha256()
-        with Path(path).open("rb") as file:
+        file_path = Path(path)
+        total = max(1, file_path.stat().st_size)
+        processed = 0
+        with file_path.open("rb") as file:
             for chunk in iter(lambda: file.read(8 * 1024 * 1024), b""):
                 digest.update(chunk)
+                processed += len(chunk)
+                if progress_callback is not None:
+                    progress_callback({
+                        "stage": f"hashing_{role}",
+                        "progress": min(100, int(processed * 100 / total)),
+                        "message": f"Verifying {role} file integrity ({min(100, int(processed * 100 / total))}%).",
+                    })
         return digest.hexdigest()
 
-    def _inspect_file_record(self, path: str | Path) -> dict:
+    def _inspect_file_record(
+        self,
+        path: str | Path,
+        *,
+        role: str = "model",
+        progress_callback: Callable[[dict], None] | None = None,
+    ) -> dict:
         fingerprint = self._file_fingerprint(path)
+        if progress_callback is not None:
+            progress_callback({
+                "stage": f"inspecting_{role}",
+                "progress": None,
+                "message": f"Reading {role} GGUF metadata.",
+            })
         metadata = self.metadata_inspector.inspect(fingerprint["path"])
+        if progress_callback is not None:
+            progress_callback({
+                "stage": f"hashing_{role}",
+                "progress": 0,
+                "message": f"Verifying {role} file integrity.",
+            })
         return {
             **fingerprint,
-            "sha256": self._sha256(fingerprint["path"]),
+            "sha256": self._sha256(
+                fingerprint["path"], progress_callback, role=role
+            ),
             "metadata": metadata,
         }
 
@@ -133,10 +169,16 @@ class LifecycleController:
         self,
         model_path: str | Path,
         projector_path: str | Path | None,
+        *,
+        progress_callback: Callable[[dict], None] | None = None,
     ) -> dict:
-        model_record = self._inspect_file_record(model_path)
+        model_record = self._inspect_file_record(
+            model_path, role="model", progress_callback=progress_callback
+        )
         projector_record = (
-            self._inspect_file_record(projector_path)
+            self._inspect_file_record(
+                projector_path, role="projector", progress_callback=progress_callback
+            )
             if projector_path is not None
             else None
         )
@@ -247,7 +289,11 @@ class LifecycleController:
         return record
 
     def register_model(
-        self, path: str, *, mmproj_path: str | None = None
+        self,
+        path: str,
+        *,
+        mmproj_path: str | None = None,
+        progress_callback: Callable[[dict], None] | None = None,
     ) -> ModelInfo:
         """Inspect and identify GGUF files before persisting a registration."""
         with self._lock:
@@ -282,12 +328,35 @@ class LifecycleController:
                     )
             # Registration is deliberately strict: invalid GGUFs never enter
             # the registry, and their full metadata/content identity is saved.
-            record = self._build_inspection_record(model_path, projector_path)
-            return self.registry.register(
+            record = self._build_inspection_record(
+                model_path, projector_path, progress_callback=progress_callback
+            )
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "persisting_registration",
+                    "progress": 100,
+                    "message": "Saving model registration and verified metadata.",
+                })
+            model = self.registry.register(
                 model_path,
                 **({"mmproj_path": projector_path} if mmproj_path is not None else {}),
                 inspection=record,
             )
+            for file_record in (record["model"], record["projector"]):
+                if file_record is not None:
+                    key = (
+                        file_record["path"],
+                        file_record["size_bytes"],
+                        file_record["mtime_ns"],
+                    )
+                    self._metadata_cache[key] = dict(file_record["metadata"])
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "completed",
+                    "progress": 100,
+                    "message": f"Model {model.name} registered successfully.",
+                })
+            return model
             for file_record in (record["model"], record["projector"]):
                 if file_record is not None:
                     key = (
