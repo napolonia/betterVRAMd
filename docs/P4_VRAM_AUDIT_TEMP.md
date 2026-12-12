@@ -2425,3 +2425,11 @@ This confirms the isolated CUDA library includes the pool-selection, matmul-rout
 - The user cleanly interrupted the server with Ctrl+C. A subsequent grep of the captured log for `path-stats`, `CUDA.*error`, and `error.*CUDA` returned no matches.
 - **Conclusion:** text-only model load and inference succeeded with the isolated server and low GPU offload. No CUDA error was visible in the supplied log. However, the expected path-stat records were absent, so this run does not establish runtime temporary-VMM allocator selection, pool growth/usage, matmul route, or pool destruction. Do not mark temporary-pool runtime validation complete.
 - Source at llama.cpp `fa48a8086` confirms the pool-selection record is emitted with `GGML_LOG_INFO` when `GGML_CUDA_PATH_STATS` is enabled and a CUDA pool is constructed. The missing records require diagnosis before repeating the workload; do not assume verbosity alone is the cause. No second GPU run has been started.
+
+
+### Follow-up: path-stat environment verified in test shell (2026-12-12)
+
+- User confirmed the shell still reports `GGML_CUDA_PATH_STATS=1` and `GGML_CUDA_POOL_DEBUG=unset` after the test. The first value was exported in the same shell that launched the server through `tee`, so it was inherited by the server; the debug-pool override was not set.
+- Captured server output still contains no `path-stats` records. The visible log has only a small subset of expected backend/startup diagnostics, despite successful CUDA memory sampling and inference.
+- The source confirms pool selection is logged via `GGML_LOG_INFO` when `GGML_CUDA_PATH_STATS` is enabled and a CUDA pool is constructed. Missing output is therefore unresolved; do not conclude that the temporary VMM pool was or was not selected.
+- Next diagnostic candidate: repeat only the same bounded text-only test with llama-server verbosity explicitly raised using `-lv 5`, keeping `GGML_CUDA_PATH_STATS=1`, `GGML_CUDA_POOL_DEBUG` unset, one GPU layer, context 512, small batch sizes, and one short request. Capture the full startup, inference, and shutdown output. This is a diagnostic rerun, not a change to reserve/admission policy. No rerun has started yet.
