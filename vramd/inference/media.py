@@ -44,7 +44,9 @@ class ImageInput:
         detected = _detect_image_mime(self.data)
         if self.mime_type != detected:
             raise ImageInputError("ImageInput MIME type does not match its image data.")
-        width, height = _image_dimensions(self.data, detected)
+        width, height, animated = _image_dimensions(self.data, detected)
+        if animated:
+            raise ImageInputError("Animated PNG and WebP images are not supported.")
         object.__setattr__(self, "width", width)
         object.__setattr__(self, "height", height)
 
@@ -92,13 +94,26 @@ def _detect_image_mime(data: bytes) -> str:
     raise ImageInputError("Unsupported image format; supported formats are JPEG, PNG and WebP.")
 
 
-def _image_dimensions(data: bytes, mime_type: str) -> tuple[int, int]:
+def _image_dimensions(data: bytes, mime_type: str) -> tuple[int, int, bool]:
     """Read encoded pixel dimensions without decoding image pixels."""
+    animated = False
     if mime_type == "image/png":
         if len(data) < 24 or int.from_bytes(data[8:12], "big") != 13:
             raise ImageInputError("PNG image has an invalid IHDR chunk.")
         width = int.from_bytes(data[16:20], "big")
         height = int.from_bytes(data[20:24], "big")
+        position = 8
+        while position + 12 <= len(data):
+            chunk_length = int.from_bytes(data[position:position + 4], "big")
+            chunk_type = data[position + 4:position + 8]
+            chunk_end = position + 12 + chunk_length
+            if chunk_end > len(data):
+                raise ImageInputError("PNG image contains a truncated chunk.")
+            if chunk_type == b"acTL":
+                animated = True
+            if chunk_type == b"IEND":
+                break
+            position = chunk_end
     elif mime_type == "image/jpeg":
         position = 2
         width = height = 0
@@ -154,6 +169,7 @@ def _image_dimensions(data: bytes, mime_type: str) -> tuple[int, int]:
             if chunk_type == b"VP8X":
                 if len(chunk) < 10:
                     raise ImageInputError("WebP extended header is truncated.")
+                animated = bool(chunk[0] & 0x02)
                 width = 1 + int.from_bytes(chunk[4:7], "little")
                 height = 1 + int.from_bytes(chunk[7:10], "little")
                 break
@@ -185,7 +201,7 @@ def _image_dimensions(data: bytes, mime_type: str) -> tuple[int, int]:
         or not 1 <= height <= 0xFFFFFFFF
     ):
         raise ImageInputError("Image dimensions are invalid.")
-    return width, height
+    return width, height, animated
 
 
 def load_image(
