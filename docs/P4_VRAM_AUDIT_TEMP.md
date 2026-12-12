@@ -2558,3 +2558,30 @@ User explicitly confirmed the intended policy: an unavailable llama.cpp no-alloc
 - Do not weaken the existing effective VRAM reserve or other primary admission checks.
 
 This confirms the existing `test_model_configuration_keeps_primary_admission_when_fit_estimate_unavailable` expectation. No implementation change is required for this decision; future changes should preserve the warning-only fallback.
+
+
+### Exact December 12 multimodal CUDA/NVML correlation recovered (2026-12-12)
+
+The original local files were re-read directly:
+- `/home/hramos/.local/share/vramd/logs/vramd.log`
+- `/home/hramos/.local/share/vramd/logs/llama-server.log`
+- `/tmp/p4-nvml-multimodal.csv`
+
+This resolves the prior session-identity uncertainty for the December 12 multimodal run. The manager log at lines 44806-44820 records the Qwen3.5-4B + matching BF16 mmproj worker launch at 13:33:16, PID 7584 ready at 13:33:59, SLEEP requested at 13:34:15, confirmed at 13:34:17, then worker stop. The llama-server log has an exact matching session header at line 6620: `===== llama.cpp worker launch 2026-12-12 13:33:16 =====`. Its CUDA samples carry Unix microsecond timestamps and PCI identity `0000:01:00.0`; the NVML CSV uses `00000000:01:00.0`, the same physical GPU in the two formats.
+
+**Important correction to the previous reconciliation:** the old `411.95 MiB free` record is still from an unidentified older session and must not be attributed to this worker. However, this exact December 12 worker has its own synchronized `427.95 MiB free / 3667.92 MiB used` CUDA samples. These are timestamp-correlated with the December 12 NVML CSV and do show a same-run discrepancy.
+
+| CUDA phase (UTC) | CUDA free / used (MiB) | Nearby NVML sample (UTC) | NVML free / used (MiB) | Observation |
+|---|---:|---|---:|---|
+| `load-after-main-model-and-context-create` 13:33:50.600 | 1465.95 / 2629.92 | 13:33:50.824 | 1372 / 2636 | Used values agree within 6.08 MiB; total-reported capacity differs. |
+| `load-after-mtmd-initialization` 13:33:59.020 | 595.95 / 3499.92 | 13:33:58.840 (before), then 13:33:59.842 and 13:34:00.844 | 1372 / 2636, then 1148 / 2860, then 1012 / 2996 | NVML samples are in the MTMD allocation ramp; no exact simultaneous sample. |
+| `inference-after-first-mtmd-batch-encode` 13:34:05.694 | 459.95 / 3635.92 | 13:34:05.853, 13:34:06.859, then 13:34:07 onward | 1006 / 3002, 982 / 3026, then 980 / 3028 | CUDA reports 633.92-639.92 MiB more used than nearby NVML samples. |
+| `inference-after-output-decode-batch` 13:34:11.498 (repeated through inference end) | 427.95 / 3667.92 | 13:34:11.869 | 980 / 3028 | 0.371 s apart; 552.05 MiB free-memory difference and 639.92 MiB used-memory difference. NVML remains at 3028 used / 980 free through 13:34:14.874. |
+| `sleep-before-mtmd-release` 13:34:15.211 | 427.95 / 3667.92 | 13:34:14.874 | 980 / 3028 | 0.337 s apart; same 552.05 MiB free and 639.92 MiB used differences. |
+| `sleep-after-main-model-vmm-unmap` 13:34:17.803 | 3361.95 / 733.92 | 13:34:17.879 | 3914 / 94 | 0.075 s apart; same 552.05 MiB free and 639.92 MiB used differences after the sleep release. |
+
+The sleep transition also reveals a sampling/visibility delay in the external NVML series: samples at 13:34:14.874, 13:34:15.876 and 13:34:16.878 remain at 3028 MiB used / 980 MiB free, while the CUDA samples already show MTMD and context release at 13:34:15.234 and 13:34:15.253. NVML then records 94 MiB used / 3914 MiB free at 13:34:17.879, closely matching the post-VMM CUDA sample 76 ms earlier in time after accounting for the stable offset. It records 50 MiB used / 3958 MiB free at 13:34:18.881 after worker exit.
+
+**Capacity and discrepancy interpretation:** NVML's reported used+free total is consistently 4008 MiB in this CSV, while CUDA reports 4095.88 MiB. The 87.88 MiB total-capacity difference must be kept separate from the allocation discrepancy. At the decode peak and post-VMM sample, CUDA reports 639.92 MiB more used, while its reported free memory is 552.05 MiB lower. The same offset at both points, with the expected large sleep-release delta visible in both telemetry streams after the NVML delay, suggests a stable accounting/scope difference during the worker lifetime rather than a transient decode-only allocation. The available CSV has no per-process NVML inventory, so this evidence does not identify which allocation or accounting layer explains the offset.
+
+**Corrected conclusion:** the December 12 multimodal run is now a confirmed same-worker, same-physical-device, timestamp-correlated CUDA/NVML discrepancy. The old 411.95 MiB sample remains a separate unattributed historical record. The current run's synchronized CUDA samples genuinely fall below the 512 MiB reserve (427.95 MiB, a 84.05 MiB shortfall), while the NVML sampler reports a substantially larger free amount. Do not substitute NVML values for the synchronized CUDA phase samples or claim the reserve was respected. Preserve both raw telemetry series and investigate the 639.92 MiB used-memory accounting offset before P4 closure. No code, admission, reserve, or configuration changes were made; this was read-only correlation of existing files.
