@@ -175,10 +175,11 @@ Repository links:
 - [x] Inspect `GGML_CUDA_POOL_DEBUG` handling and worker environment construction. A nonzero value selects the direct-allocation debug pool, which emits no pool stats; the worker inherits the API environment. Whether it was set in the prior API/worker remains unknown.
 - [x] Recheck the llama.cpp branch/source SHA. Exact runtime binary metadata cannot be established from GitHub; record it during the next approved local diagnostic without rebuilding.
 - [x] Trace source dispatch conditions for SM 6.1. MMQ-few is unavailable; quantized small-batch decode can select MMVQ and its pooled Q8_1 scratch. Exact per-tensor dispatch for the prior run remains unproven without runtime dimensions/type evidence.
-- [x] Design a source-only diagnostic proposal: opt-in pool-selector and central matmul-route logging, retaining existing synchronized CUDA phase samples; no implementation or runtime action yet.
-- [ ] Reconcile CUDA `cudaMemGetInfo` phase samples with timestamp-correlated NVML samples and betterVRAMd admission estimates.
+- [x] Implement opt-in pool-selector and central matmul-route diagnostics in `ggml/src/ggml-cuda/ggml-cuda.cu`; current llama.cpp fork head: `a8e96309dcd9b4c25eface510c832c81d62b1c37`. `GGML_CUDA_PATH_STATS=1` enables one pool-selection record per pool construction and first-use records for each matmul route per logical CUDA device. Records include physical/logical device, stream, selected pool, relevant compile-time switches, compute capability, route, tensor types and dimensions. Disabled by default. Source-only review; not built or run.
+- [ ] Reconcile synchronized CUDA `cudaMemGetInfo` phase samples with timestamp-correlated NVML samples and betterVRAMd admission estimates. Compare idle baseline, post-CUDA-context initialization, post-model/projector load, post-inference, post-sleep, and post-unload. Record device identity, timestamps, total/free/used memory, and process-level usage where available. Do not assume CUDA context overhead alone explains the prior direction of discrepancy: CUDA showed about 514 MiB less free memory than the one-second NVML sample.
+
 - [ ] Continue the separate exact-text smoke investigation through the worker IPC/API delivery path. Source inspection so far: `vramd/inference/llama_cpp.py::_generate_chat_completion()` appends each non-empty string `delta.content` verbatim to `state["text"]` and emits the same value; the non-streaming path returns `message.content` without trimming or rewriting. `vramd/api/server.py::_stream_completion()` forwards content deltas as SSE `delta.content` without rewriting, and `_is_incomplete_chat_result()` considers only empty/whitespace text incomplete, so `.` is treated as a completed answer. This points away from API-side punctuation substitution. Check whether the prior raw llama.cpp SSE event already contained `.`, and whether the model/template/prompt produced it. The SSE parser's final unterminated-buffer handling remains a separate framing check. Do not mix this with memory accounting.
-- [ ] Only after source audit is complete, present the proposed minimal runtime diagnostic to the user for approval.
+- [x] Present the proposed diagnostic to the user and obtain approval before implementation. User approved source-only implementation; hardware validation remains separately unauthorized.
 
 ### Hardware validation (not authorized yet)
 - [ ] User approval and idle-GPU window before any build, model load, inference, or GPU diagnostic.
@@ -196,3 +197,30 @@ At the start of every P4 session:
 4. Update this ledger immediately after each investigation, including negative findings and exact source paths/symbols inspected.
 5. Do not redo checked work unless the source revision changed or a specific new observation invalidates a prior conclusion.
 6. Keep permanent docs concise: only promote stable findings, decisions, acceptance status, and remaining blockers to the roadmap/status/log.
+
+
+## 8. CUDA/NVML comparison refinement and implemented diagnostics
+
+Google's explanation is useful as a checklist of layers, but the PyTorch-specific distinction between `memory_allocated()` and `memory_reserved()` does not directly apply to llama.cpp. The relevant comparison here is CUDA runtime device-wide free/total memory versus NVML device/process memory, plus llama.cpp's own tracked buffer and pool categories.
+
+The prior direction matters: CUDA phase telemetry showed approximately 3,683.92 MiB used / 411.95 MiB free, while the one-second NVML sampler showed approximately 3,082 MiB used / 926 MiB free. CUDA therefore reported roughly 514 MiB less free memory. Generic CUDA-context overhead does not by itself explain that direction, because context/driver allocations ordinarily reduce device-wide free memory as seen by CUDA as well. Potential causes still include non-synchronous sampling, different sampling times, process/device scope, allocations that changed between samples, and reporting semantics. Treat the discrepancy as unresolved.
+
+### Opt-in llama.cpp diagnostics
+
+Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`, head `a8e96309dcd9b4c25eface510c832c81d62b1c37`:
+- `GGML_CUDA_PATH_STATS=1` logs selected temporary pool at each `new_pool_for_device()` construction, including logical/physical device, stream, pool implementation, compute capability, and relevant build/runtime switches.
+- The same flag logs the first occurrence of each central `ggml_cuda_mul_mat()` route per logical device: FWHT prepass, early cuBLAS fallback, MMVF, transposed MMVF, MMF, MMVQ, MMQ-few, MMQ, FP8, and final cuBLAS. Records include source/destination tensor types and dimensions, plus early-fallback reason.
+- Existing `GGML_CUDA_POOL_STATS` remains separate and pool-local. `GGML_CUDA_PATH_STATS` does not imply pool stats and does not change allocator selection.
+- No per-operation synchronization, allocation policy, model placement, VMM behavior, or 512 MiB reserve changes were made.
+- Source-only implementation and inspection only. No build, model load, inference, or GPU diagnostics performed. Compilation/runtime verification remains pending explicit validation approval.
+
+### Controlled comparison sequence for the next approved hardware window
+
+1. Before worker start: timestamped NVML device and process inventory; CUDA reading is not available until a CUDA context exists.
+2. After worker CUDA initialization, before model load: synchronized `cudaMemGetInfo` and NVML device/process readings.
+3. After model weights and projector load.
+4. After synchronized inference phases, including first successful MTMD encode where applicable.
+5. After manager-controlled sleep.
+6. After unload and worker shutdown.
+
+At each comparable phase record monotonic and wall-clock timestamps, CUDA device identity/PCI bus identity, NVML device/process usage, CUDA total/free memory, and relevant betterVRAMd admission estimates. Capture the existing CMake cache and mapped worker-library path/hash before interpreting compile-time switches. Keep the 512 MiB reserve unchanged. A one-second NVML sampler may miss short peaks, so retain phase-aligned samples and use the external sampler as supplementary evidence rather than the sole comparator.
