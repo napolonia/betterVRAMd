@@ -639,7 +639,7 @@ class LifecycleController:
         threads: int,
         allow_gpu_overcommit: bool,
     ) -> ModelMemoryEstimate:
-        """Use llama.cpp's measured context/compute/projector footprint for admission."""
+        """Use llama.cpp's no-allocation fit estimate for supplementary admission."""
         estimator = getattr(self, "llama_cpp_estimator", None)
         model_path = getattr(model, "path", None)
         if estimator is None or model_path is None:
@@ -648,7 +648,7 @@ class LifecycleController:
         current = estimate
         rejection_detail = None
         for attempt in range(4):
-            measurement = estimator.estimate(
+            fit_estimate = estimator.estimate(
                 model_path,
                 context_size=context_size,
                 gpu_layers=current.gpu_layers,
@@ -656,21 +656,21 @@ class LifecycleController:
                 parallel_requests=parallel_requests,
                 threads=threads,
             )
-            current.llama_cpp = measurement
-            if not measurement.get("available"):
-                details = "; ".join(measurement.get("warnings") or [])
+            current.llama_cpp = fit_estimate
+            if not fit_estimate.get("available"):
+                details = "; ".join(fit_estimate.get("warnings") or [])
                 current.warnings.append(
-                    "llama.cpp no-allocation admission measurement is unavailable"
+                    "llama.cpp no-allocation fit estimate is unavailable"
                     + (f": {details}" if details else ".")
                 )
                 return current
 
-            measured_ram = float(measurement.get("estimated_ram_mb") or 0.0)
-            measured_vram = float(measurement.get("estimated_vram_mb") or 0.0)
+            fit_ram = float(fit_estimate.get("estimated_ram_mb") or 0.0)
+            fit_vram = float(fit_estimate.get("estimated_vram_mb") or 0.0)
             primary_ram = current.estimated_ram_mb
             primary_vram = current.estimated_vram_mb
-            required_ram = max(primary_ram, measured_ram)
-            required_vram = max(primary_vram, measured_vram)
+            required_ram = max(primary_ram, fit_ram)
+            required_vram = max(primary_vram, fit_vram)
             ram_fits = required_ram <= budget.allocatable_ram_mb
             vram_fits = required_vram <= budget.allocatable_vram_mb
 
@@ -680,11 +680,11 @@ class LifecycleController:
                 current.available_ram_mb = budget.allocatable_ram_mb
                 current.available_vram_mb = budget.allocatable_vram_mb
                 current.feasible = True
-                if measured_ram > primary_ram or measured_vram > primary_vram:
+                if fit_ram > primary_ram or fit_vram > primary_vram:
                     current.warnings.append(
-                        "Admission includes llama.cpp's no-allocation measurement "
+                        "Admission includes llama.cpp's no-allocation fit estimate "
                         f"for context, compute buffers and projector: "
-                        f"{measured_ram:.2f} MiB RAM, {measured_vram:.2f} MiB VRAM."
+                        f"{fit_ram:.2f} MiB RAM, {fit_vram:.2f} MiB VRAM."
                     )
                 if rejection_detail:
                     current.warnings.append(
@@ -694,7 +694,7 @@ class LifecycleController:
                     )
                 if not vram_fits:
                     current.warnings.append(
-                        "GPU budget overcommit is enabled; llama.cpp's measured "
+                        "GPU budget overcommit is enabled; llama.cpp's estimated "
                         "VRAM footprint exceeds the effective budget."
                     )
                 return current
@@ -712,8 +712,8 @@ class LifecycleController:
                     f"VRAM {required_vram:.2f}/{budget.allocatable_vram_mb:.2f} MiB)."
                 )
 
-            overhead_ram = max(0.0, measured_ram - primary_ram)
-            overhead_vram = max(0.0, measured_vram - primary_vram)
+            overhead_ram = max(0.0, fit_ram - primary_ram)
+            overhead_vram = max(0.0, fit_vram - primary_vram)
             if overhead_ram <= 0 and overhead_vram <= 0:
                 raise RuntimeError(
                     "llama.cpp reported an infeasible resource footprint, but "
@@ -722,8 +722,8 @@ class LifecycleController:
 
             rejection_detail = (
                 f"higher placement ({current.gpu_layers}/{current.total_layers} "
-                f"GPU layers) rejected by llama.cpp measurement "
-                f"({measured_vram:.2f} MiB VRAM)"
+                f"GPU layers) rejected by llama.cpp fit estimate "
+                f"({fit_vram:.2f} MiB VRAM)"
             )
             adjusted_budget = replace(
                 budget,
@@ -739,12 +739,12 @@ class LifecycleController:
             )
             if current.gpu_layers >= previous_layers:
                 raise RuntimeError(
-                    "llama.cpp runtime overhead exceeds the safe budget and "
+                    "llama.cpp's additional estimated footprint exceeds the safe budget and "
                     "automatic GPU placement could not reduce the offload safely."
                 )
 
         raise RuntimeError(
-            "No GPU placement passed llama.cpp's measured context, compute-buffer "
+            "No GPU placement passed llama.cpp's no-allocation context, compute-buffer "
             "and projector memory admission checks after four adjustments."
             + (f" Last rejection: {rejection_detail}." if rejection_detail else "")
         )
