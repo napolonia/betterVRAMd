@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from vramd.core.budget import ResourceBudget
 from vramd.core.lifecycle import LifecycleController
 
 
@@ -1494,3 +1495,52 @@ def test_model_configuration_retains_primary_projector_allowance_when_fit_row_mi
     assert result.llama_cpp["projector_included"] is False
     assert any("primary projector file-size allowance retained" in warning
                for warning in result.warnings)
+
+
+
+def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
+    controller,
+):
+    configure_retained_wake_admission(controller)
+    controller._model_multimodal_admission = {
+        "example": {
+            "profile_id": "vision-v1",
+            "additional_vram_headroom_mb": 128,
+            "gpu_layers": 4,
+        }
+    }
+    controller.select_model_configuration = Mock(return_value=SimpleNamespace(
+        feasible=True,
+        gpu_layers=4,
+    ))
+    budget = ResourceBudget(
+        total_vram_mb=4096,
+        used_vram_mb=1000,
+        available_vram_mb=3096,
+        allocatable_vram_mb=700,
+        total_ram_mb=16384,
+        available_ram_mb=8192,
+        allocatable_ram_mb=4096,
+        gpu_allowed=True,
+        warnings=[],
+    )
+
+    backend = controller.prepare_model_for_inference(
+        "example",
+        budget,
+        multimodal_admission_profile_id="vision-v1",
+        additional_vram_headroom_mb=128,
+        multimodal_admission_gpu_layers=4,
+    )
+
+    assert backend is controller.worker.backend
+    assert controller.select_model_configuration.call_args.kwargs[
+        "budget"
+    ].allocatable_vram_mb == 572
+    assert budget.allocatable_vram_mb == 700
+    assert controller._model_multimodal_admission["example"] == {
+        "profile_id": "vision-v1",
+        "additional_vram_headroom_mb": 128,
+        "gpu_layers": 4,
+    }
+    controller.worker.wake_model.assert_called_once_with()
