@@ -1107,10 +1107,17 @@
     panel.hidden = !text.textContent;
   }
 
-  function showModelRegistrationProgress(message) {
+  function showModelRegistrationProgress(message, percentage = null) {
     const status = byId("model-registration-progress");
-    status.textContent = String(message || "");
-    status.hidden = !status.textContent;
+    const text = byId("model-registration-progress-text");
+    const value = byId("model-registration-progress-value");
+    const bar = byId("model-registration-progress-bar");
+    text.textContent = String(message || "");
+    const hasPercentage = Number.isFinite(percentage);
+    value.textContent = hasPercentage ? percentage + "%" : "";
+    if (hasPercentage) bar.value = Math.max(0, Math.min(100, percentage));
+    else bar.removeAttribute("value");
+    status.hidden = !text.textContent;
   }
 
   async function registerModelWithProgress(payload) {
@@ -1140,11 +1147,10 @@
         ].join("\\u0000");
         if (signature !== lastSignature) {
           lastSignature = signature;
-          const percentage = Number.isFinite(progress.progress)
-            ? " " + progress.progress + "%" : "";
           showModelRegistrationProgress(
             "Registering " + (progress.model || "model") + ": "
-              + (progress.message || "Working…") + percentage
+              + (progress.message || "Working…"),
+            progress.progress
           );
         }
         if (progress.status === "completed") break;
