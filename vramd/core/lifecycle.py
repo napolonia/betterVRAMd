@@ -147,6 +147,8 @@ class LifecycleController:
             return None
         try:
             model = self.registry.get(name)
+            if model.mmproj_path is None:
+                return None
             identity = {
                 "model": self._file_fingerprint(model.path),
                 "mmproj": (
