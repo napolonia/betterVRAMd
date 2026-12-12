@@ -1064,3 +1064,16 @@ The method docstring and warning strings call these values a `measurement` (and 
 - The earlier orchestration-coverage gap therefore remains. Before adding tests, locate the lifecycle admission test module/fixture and use a focused fake estimator plus a concrete `ModelMemoryEstimate` and `ResourceBudget`. Do not add these tests to the sleep/wake-only suite just because its name contains lifecycle.
 
 No tests were executed. No source code or admission policy was changed. The user's current inability to load models remains the operating boundary: continue with GitHub source/test review and documentation only.
+
+
+#### Focused lifecycle admission regression coverage added (2026-12-12)
+
+The correct home for supplementary fit-admission orchestration tests is `tests/test_sleep_wake_lifecycle.py`. Despite the filename, this module already contains the `select_model_configuration()` projector/admission tests alongside retained-worker lifecycle tests. The earlier note suggesting this was a sleep/wake-only suite was too narrow; source inspection of lines around the existing fit tests confirmed it is already the established location.
+
+Added two mock-only tests in commit `f74560c4a30fd6e4b16d966d51ad86b414943651`:
+- `test_model_configuration_keeps_primary_admission_when_fit_estimate_unavailable`: verifies current warning-only fallback, preservation of a feasible primary estimate and its resource totals, and retention of the unavailable helper result/warning.
+- `test_model_configuration_uses_max_not_sum_when_fit_estimate_is_lower`: verifies a lower available fit estimate does not get added to the primary estimate; primary totals remain unchanged and no unnecessary warning is emitted.
+
+These tests document current behavior only. They do not decide or alter whether helper unavailability should eventually fail closed. Existing tests already cover available fit estimates that exceed the primary estimate, automatic GPU-layer reduction, and explicit-placement rejection.
+
+**Validation status:** tests were added through GitHub source editing but were not executed. No local test run, build, server launch, model load, inference, or GPU operation was performed. Next safe source-only step is review the exact diff and inspect adjacent admission edge cases (including projector-row omission and automatic-placement retry bounds); run the focused CPU-only tests only when the user requests or the local test environment is available.
