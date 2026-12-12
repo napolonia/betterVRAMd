@@ -1585,14 +1585,20 @@ class VRAMdManager:
 
     # Model management.
 
-    def register_model(self, path: str, *, mmproj_path: str | None = None):
+    def register_model(
+        self,
+        path: str,
+        *,
+        mmproj_path: str | None = None,
+        progress_callback=None,
+    ):
         """Register a model and optional explicit projector without loading weights."""
 
         with self._operation_lock:
-            model = (
-                self.lifecycle.register_model(path)
-                if mmproj_path is None
-                else self.lifecycle.register_model(path, mmproj_path=mmproj_path)
+            model = self.lifecycle.register_model(
+                path,
+                mmproj_path=mmproj_path,
+                progress_callback=progress_callback,
             )
             model_name = getattr(model, "name", None)
             if isinstance(model_name, str):
