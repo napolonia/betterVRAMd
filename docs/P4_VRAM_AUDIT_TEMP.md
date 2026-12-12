@@ -2022,3 +2022,38 @@ cmake --build build-cuda --target test-cuda-vmm-fault test-model-vmm-transaction
 ```
 
 The second command is conditional on both test targets existing in the configured build. If either target is absent, do not reconfigure automatically; record the missing target and decide whether a separate test-enabled build directory is warranted. These commands compile only. Do not run the resulting executables in this validation phase.
+
+
+### First build-only compile result and correction (2026-12-12)
+
+User pulled llama.cpp fork through `b57a5290f` and ran the planned build-only sequence using CUDA 12.6, GNU 13.4.0, architecture 61, tests enabled.
+
+**Observed configuration**
+- `GGML_CUDA=ON`
+- `GGML_CUDA_NO_POOL_VMM=ON`
+- `GGML_CUDA_NO_VMM=OFF`
+- `LLAMA_BUILD_TESTS=ON`
+- CMake reconfigured the existing `build-cuda` directory and selected CUDA architecture 61.
+- NCCL was not found; this is an optional multi-GPU performance warning, not the reported compile failure.
+
+**Compile failure**
+- CUDA compilation stopped in `ggml/src/ggml-cuda/common.cuh` at the inline `cublas_handle()` workspace diagnostic.
+- The diagnostic called `ggml_cuda_get_physical_device(device)`, but that helper is a `static` function defined in `ggml-cuda.cu` and is not declared/visible to translation units compiling the shared inline header.
+- Multiple CUDA translation units failed on the same undefined identifier. This is a genuine source compile defect in the instrumentation, not a toolchain or GPU-runtime failure.
+- The second requested build command was also attempted by the shell after the first command failed; it encountered the same compilation failure. No test executable was run.
+
+**Source correction committed**
+- Added a `physical_device` field to `ggml_backend_cuda_context`.
+- Initialized it in the out-of-line constructor in `ggml-cuda.cu`, where the static helper is visible.
+- Changed the inline workspace diagnostic to read the cached field rather than call the unavailable helper.
+- Constructor initialization order follows field declaration order: logical device, physical device, diagnostic ID, cached path-stats flag, name, stream context.
+- This adds no CUDA query at workspace allocation time and preserves the intended logical/physical device identity in the event.
+- Commits: `f221dec` (header) and `fa48a80` (constructor).
+
+**Configuration implication**
+- `GGML_CUDA_NO_POOL_VMM=ON` means this build does not compile/select the temporary VMM pool instrumentation. Model-weight VMM remains enabled because `GGML_CUDA_NO_VMM=OFF`.
+- Preserve this existing configuration for the immediate compile retry. A separate temporary-pool VMM build would be a later, deliberate configuration change, not part of this fix.
+
+**Next action**
+- Pull the two correction commits, then rerun only `cmake --build build-cuda --target ggml-cuda -j2` first. Do not start the test-target build until the backend target compiles successfully.
+- No model load, inference, CUDA test execution or GPU diagnostics were performed.
