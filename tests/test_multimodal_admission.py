@@ -74,6 +74,12 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
         path=model_path,
         mmproj_path=projector_path,
     ))
+    controller.gpu_identity_provider = lambda: {
+        "uuid": "GPU-fixture-uuid",
+        "pci_bus_id": "00000000:01:00.0",
+        "device_name": "NVIDIA GeForce GTX 1050",
+        "total_vram_bytes": 4096 * 1024 * 1024,
+    }
     controller.config = SimpleNamespace(
         llama_server=server_path,
         llama_fit_params=None,
@@ -92,6 +98,12 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
     )
 
     identity = {
+        "gpu": {
+            "uuid": "GPU-fixture-uuid",
+            "pci_bus_id": "00000000:01:00.0",
+            "device_name": "NVIDIA GeForce GTX 1050",
+            "total_vram_bytes": 4096 * 1024 * 1024,
+        },
         "model": controller._file_fingerprint(model_path),
         "mmproj": controller._file_fingerprint(projector_path),
         "llama_server": controller._file_fingerprint(server_path),
@@ -147,6 +159,17 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
     controller.config.threads = 8
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
     controller.config.threads = 4
+
+    controller.gpu_identity_provider = lambda: {
+        "uuid": "GPU-another-device",
+        "pci_bus_id": "00000000:02:00.0",
+        "device_name": "Another NVIDIA GPU",
+        "total_vram_bytes": 8192 * 1024 * 1024,
+    }
+    assert controller.resolve_multimodal_admission_profile("fixture-model") is None
+    controller.gpu_identity_provider = None
+    assert controller.resolve_multimodal_admission_profile("fixture-model") is None
+    controller.gpu_identity_provider = lambda: identity["gpu"]
 
     server_path.write_bytes(b"server binary changed")
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
