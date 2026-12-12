@@ -569,12 +569,9 @@ test("chat composer regains focus after returning to the browser window", () => 
 });
 
 
-test("mouse text selection highlights chat text and outlines the transcript and selected messages in green", () => {
-  assert.match(app, /document\.addEventListener\("selectionchange", updateChatTextSelectionHighlight\)/);
-  assert.match(app, /range\.intersectsNode\(message\)/);
-  assert.match(app, /area\.classList\.toggle\("has-text-selection"/);
-  assert.match(app, /message\.classList\.toggle\("is-text-selected"/);
-  assert.match(css, /\.chat-messages ::selection\s*\{[^}]*background: var\(--accent\)/);
-  assert.match(css, /\.chat-messages\.has-text-selection\s*\{[^}]*border-color: var\(--accent\)/);
-  assert.match(css, /\.chat-message\.is-text-selected\s*\{[^}]*border-color: var\(--accent\)/);
+test("green text selection applies to transcript and prompt, while the composer border highlights on focus", () => {
+  assert.doesNotMatch(app, /updateChatTextSelectionHighlight|has-text-selection|is-text-selected/);
+  assert.match(css, /\\.chat-messages ::selection,[\\s\\S]*?\\.chat-form textarea::selection\\s*\\{[^}]*background: var\\(--accent\\)/);
+  assert.match(css, /\\.chat-form:focus-within\\s*\\{[^}]*border-color: var\\(--accent\\)/);
+  assert.doesNotMatch(css, /\\.chat-messages\\.has-text-selection|\\.chat-message\\.is-text-selected/);
 });
