@@ -1729,3 +1729,31 @@ Reviewed `ggml_cuda_device_malloc()`, CUDA backend context destruction, CUDA buf
 - No additional fixed VRAM reserve is justified from this source inspection. The approved hardware run should correlate path selection, VMM pool mapped/active byte instrumentation, workspace handle count, and device-wide CUDA/NVML samples before deciding whether any new estimator category is needed.
 
 No production code, estimator, or admission-policy change proposed.
+
+
+### Fit-helper category boundary versus actual CUDA backend buffers (2026-12-12)
+
+Inspected the full memory-breakdown data path in llama.cpp `src/llama-model.cpp`, `src/llama-context.cpp`, `common/fit.cpp`, and the CUDA backend buffer allocator.
+
+**What the fit categories actually contain**
+- `llama_model::memory_breakdown()` sums model backend-buffer sizes by buffer type. In the helper's `no_alloc=true` path, it uses `ggml_backend_alloc_ctx_tensors_from_buft_size()` to estimate model tensor-buffer sizes without allocating their backing storage.
+- `llama_context::memory_breakdown()` adds:
+  - model buffer sizes as `model`;
+  - context/KV memory-manager buffer sizes and MoE cache as `context`;
+  - the context-owned output buffer as `context`;
+  - scheduler backend compute-buffer size (or its precomputed expansion size in no-allocation mode) as `compute`.
+- Thus model/context/compute rows describe the memory represented by model tensor buffers, context memory and scheduler compute buffers, grouped by their GGML backend buffer type. The CUDA backend's ordinary and VMM persistent backend buffers are represented when they are part of these tracked model/context/scheduler buffers.
+- The no-allocation fit helper creates model/context metadata and scheduler sizing but does not execute inference. It therefore does not instantiate the runtime temporary CUDA pool through ordinary kernel temporary allocations, and does not lazily initialize cuBLAS handles/workspaces through GEMM execution.
+- Consequently, temporary CUDA pool mapped backing and cuBLAS workspaces are outside the fit helper's model/context/compute categories. The fixed runtime reserve is separate headroom, not a measured or dynamically calculated representation of these allocations.
+
+**Important fit-print omission**
+- `common_get_device_memory_data_impl()`, used by `common_fit_print()`, folds only host buffer types and buffer types whose reported backend device exactly matches one of the model's listed devices. Other buffer types are skipped in this fit-print aggregation.
+- The separate `common_memory_breakdown_rows()` diagnostic preserves unrecognized buffer types as `BUFFER_TYPE` rows, but `common_fit_print()` does not use that richer row list. It prints only per-model-device rows and Host.
+- Therefore an unmatched non-host buffer type can be visible in the general memory-breakdown diagnostic but absent from the compact fit-helper output. Source inspection does not establish that the current GTX 1050 configuration creates a material unmatched CUDA buffer type; treat this as a protocol coverage limitation, not evidence of an actual missing allocation in the prior run.
+- This is distinct from the temporary VMM pool and cuBLAS workspace omission: those are not model/context/scheduler buffer categories in the no-allocation fit model in the first place.
+
+**Accounting consequence**
+- Do not add persistent model/context/scheduler buffer sizes again to fit totals; they are already represented by those categories.
+- Do not assume fit totals include temporary VMM pool backing or lazy cuBLAS workspace. These are separate runtime allocations and should be observed independently.
+- For a complete future diagnostic, retain both the compact fit estimate and a richer breakdown of all buffer types, plus runtime telemetry for temporary pool backing/usage and cuBLAS workspace handles. Do not silently fold unmatched buffer rows into VRAM until their backend memory class/device mapping is explicit.
+- No production code, estimator formula, or admission-policy change proposed.
