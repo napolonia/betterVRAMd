@@ -1309,6 +1309,24 @@ class VRAMdManager:
                     and model_state == "running"
                 )
                 if image_workload is not None and backend_ready:
+                    latest_profile = (
+                        profile_resolver(request.model_name)
+                        if callable(profile_resolver) else None
+                    )
+                    if (
+                        not isinstance(latest_profile, dict)
+                        or latest_profile.get("profile_id")
+                        != multimodal_profile["profile_id"]
+                        or latest_profile.get("additional_vram_headroom_mb")
+                        != multimodal_profile["additional_vram_headroom_mb"]
+                        or latest_profile.get("gpu_layers")
+                        != multimodal_profile["gpu_layers"]
+                    ):
+                        raise RuntimeError(
+                            "The multimodal admission profile changed before "
+                            "the request could use the running worker."
+                        )
+                    multimodal_profile = latest_profile
                     record_getter = getattr(
                         self.lifecycle, "get_multimodal_admission_record", None
                     )
