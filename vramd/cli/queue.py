@@ -4,7 +4,7 @@ import textwrap
 import sys
 from datetime import datetime
 
-from vramd.cli.execution import run_with_manager
+from vramd.cli.execution import CommandCancelled, run_with_manager
 from vramd.cli.output import add_output_options, emit
 from vramd.cli.utils import positive_int
 
@@ -158,12 +158,12 @@ def handle_cancel(args: argparse.Namespace, manager=None) -> int:
             while True:
                 try:
                     choice = input(f"Select request [1-{len(requests)}, 0 to cancel]: ").strip()
-                except EOFError:
-                    print("Queue cancellation selection cancelled.")
-                    return 0
+                except EOFError as exc:
+                    raise CommandCancelled(
+                        "Queue cancellation selection cancelled (no input available)."
+                    ) from exc
                 if choice == "0":
-                    print("Queue cancellation selection cancelled.")
-                    return 0
+                    raise CommandCancelled("Queue cancellation selection cancelled.")
                 if choice.isdigit() and 1 <= int(choice) <= len(requests):
                     request_id = int(requests[int(choice) - 1]["req_id"])
                     break
