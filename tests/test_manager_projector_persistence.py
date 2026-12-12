@@ -93,7 +93,7 @@ def test_manager_projector_association_persists_across_manager_restart(tmp_path)
     assert updated.mmproj_path == projector_path.resolve()
     listed = first.list_models()[0]
     assert listed["mmproj_path"] == str(projector_path.resolve())
-    assert listed["mmproj_compatibility"] == "not_checked"
+    assert listed["mmproj_compatibility"] == "unverified"
     assert listed["mmproj_compatibility_reasons"] == []
 
     # A fresh manager restores the same registry file. No model is loaded and
