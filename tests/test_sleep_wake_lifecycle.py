@@ -1287,3 +1287,135 @@ def test_mmproj_wake_cleanup_failure_keeps_quarantined_worker_and_mapping(
     assert pool.get("example") is worker
     controller.cache.unload.assert_not_called()
     controller._load_with_recovery.assert_not_called()
+
+
+
+def test_model_configuration_keeps_primary_admission_when_fit_estimate_unavailable(
+    controller, tmp_path
+):
+    from vramd.models.estimator import ModelMemoryEstimate
+    from vramd.core.budget import ResourceBudget
+
+    model_path = tmp_path / "model.gguf"
+    model_path.write_bytes(b"model")
+    controller.registry.get.return_value = SimpleNamespace(
+        path=model_path, mmproj_path=None
+    )
+    controller.inspect_model.return_value = {
+        "architecture": "test",
+        "tensor_bytes": 100,
+        "metadata": {},
+        "tensors": [],
+    }
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048, parallel_requests=1, safety_margin=1.0
+    )
+    primary = ModelMemoryEstimate(
+        mode="gpu", gpu_layers=4, total_layers=4,
+        context_size=2048, effective_context_size=2048, parallel_requests=1,
+        estimated_ram_mb=500, estimated_vram_mb=1200,
+        estimated_kv_ram_mb=0, estimated_kv_vram_mb=100,
+        estimated_auxiliary_ram_mb=0, estimated_auxiliary_vram_mb=0,
+        estimated_recurrent_ram_mb=0, estimated_recurrent_vram_mb=0,
+        kv_cache_estimated=True, recurrent_state_estimated=True,
+        available_ram_mb=3000, available_vram_mb=2000,
+        feasible=True, warnings=[],
+    )
+    controller.layer_selector.select.return_value = primary
+    controller.config = SimpleNamespace(
+        gpu_offload="auto", allow_gpu_overcommit=False,
+        gpu_enabled=True, threads=4,
+    )
+
+    class UnavailableLlamaEstimator:
+        def estimate(self, *args, **kwargs):
+            return {
+                "available": False,
+                "estimated_ram_mb": None,
+                "estimated_vram_mb": None,
+                "warnings": ["fit helper timed out"],
+            }
+
+    controller.llama_cpp_estimator = UnavailableLlamaEstimator()
+    budget = ResourceBudget(
+        total_vram_mb=4096, used_vram_mb=100, available_vram_mb=3996,
+        allocatable_vram_mb=2000, total_ram_mb=8192, available_ram_mb=4096,
+        allocatable_ram_mb=3000, gpu_allowed=True, warnings=[],
+    )
+
+    result = controller.select_model_configuration(
+        "vision-model", budget, gpu="auto"
+    )
+
+    assert result is primary
+    assert result.feasible is True
+    assert result.estimated_ram_mb == 500
+    assert result.estimated_vram_mb == 1200
+    assert result.llama_cpp["available"] is False
+    assert any("fit helper timed out" in warning for warning in result.warnings)
+
+
+def test_model_configuration_uses_max_not_sum_when_fit_estimate_is_lower(
+    controller, tmp_path
+):
+    from vramd.models.estimator import ModelMemoryEstimate
+    from vramd.core.budget import ResourceBudget
+
+    model_path = tmp_path / "model.gguf"
+    model_path.write_bytes(b"model")
+    controller.registry.get.return_value = SimpleNamespace(
+        path=model_path, mmproj_path=None
+    )
+    controller.inspect_model.return_value = {
+        "architecture": "test",
+        "tensor_bytes": 100,
+        "metadata": {},
+        "tensors": [],
+    }
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048, parallel_requests=1, safety_margin=1.0
+    )
+    primary = ModelMemoryEstimate(
+        mode="gpu", gpu_layers=4, total_layers=4,
+        context_size=2048, effective_context_size=2048, parallel_requests=1,
+        estimated_ram_mb=500, estimated_vram_mb=1200,
+        estimated_kv_ram_mb=0, estimated_kv_vram_mb=100,
+        estimated_auxiliary_ram_mb=0, estimated_auxiliary_vram_mb=0,
+        estimated_recurrent_ram_mb=0, estimated_recurrent_vram_mb=0,
+        kv_cache_estimated=True, recurrent_state_estimated=True,
+        available_ram_mb=3000, available_vram_mb=2000,
+        feasible=True, warnings=[],
+    )
+    controller.layer_selector.select.return_value = primary
+    controller.config = SimpleNamespace(
+        gpu_offload="auto", allow_gpu_overcommit=False,
+        gpu_enabled=True, threads=4,
+    )
+
+    class LowerLlamaEstimator:
+        def estimate(self, *args, **kwargs):
+            return {
+                "available": True,
+                "estimated_ram_mb": 400,
+                "estimated_vram_mb": 900,
+                "warnings": [],
+            }
+
+    controller.llama_cpp_estimator = LowerLlamaEstimator()
+    budget = ResourceBudget(
+        total_vram_mb=4096, used_vram_mb=100, available_vram_mb=3996,
+        allocatable_vram_mb=2000, total_ram_mb=8192, available_ram_mb=4096,
+        allocatable_ram_mb=3000, gpu_allowed=True, warnings=[],
+    )
+
+    result = controller.select_model_configuration(
+        "vision-model", budget, gpu="auto"
+    )
+
+    assert result is primary
+    assert result.feasible is True
+    assert result.estimated_ram_mb == 500
+    assert result.estimated_vram_mb == 1200
+    assert result.llama_cpp["estimated_ram_mb"] == 400
+    assert result.llama_cpp["estimated_vram_mb"] == 900
+    assert result.warnings == []
