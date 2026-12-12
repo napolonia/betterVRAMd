@@ -836,3 +836,27 @@ The later instrumentation now records Unix and monotonic timestamps plus PCI ide
 - Whether current decode-phase reserve margin is repeatable across relevant workloads. One run at 661.95 MiB free does not establish a stable 149.95 MiB safety margin.
 
 **Next lowest-risk action:** if the original NVML CSV/log from the historical breach still exists, inspect its timestamps and process/device fields against the original CUDA log before any further GPU activity. If it does not exist or lacks phase-aligned metadata, mark the old discrepancy as irrecoverable from existing evidence and plan any new paired CUDA/NVML collection only for a separately approved, controlled validation window. Do not repeat inference merely to recreate the old event. Keep the 512 MiB reserve, admission settings, and Sleep-before-exit policy unchanged.
+
+### Final historical CSV/log correlation finding (2026-12-12)
+
+The original sampler files were confirmed to exist. The multimodal CSV `/tmp/p4-nvml-multimodal.csv` contains 325 samples on physical GPU PCI ID `00000000:01:00.0`, spanning approximately 13:32:45–13:38:10 UTC.
+
+Its highest sampled use was **3028 MiB / 980 MiB free**, sustained across consecutive samples at 13:34:07–13:34:14. The sampler then recorded **1820 MiB used / 2188 MiB free** at 13:34:15.876 and 13:34:16.878, consistent in time with the manager's 13:34:15 SLEEP request and 13:34:17 sleep confirmation for worker PID 7584.
+
+The manager log independently identifies PID 7584 as the December 12 Qwen3.5-4B + matching BF16 projector multimodal worker:
+- 13:33:16: worker start.
+- 13:33:59: worker ready and inference begins.
+- 13:34:15: manager requests SLEEP 2.0.
+- 13:34:17: sleep confirmed; worker process group stops cleanly.
+
+**Important correction to the earlier correlation attempt:** the CUDA phase record at cumulative worker-log line 3656 reports elapsed process time `2.43.322.825` and **3683.92 MiB used / 411.95 MiB free** at `sleep-before-mtmd-release`. The last explicit `===== llama-server launch` header before that line is dated **2026-12-04 20:22:11** (line 600). The elapsed timestamp also cannot fit within PID 7584's December 12 manager timeline: that worker ran from 13:33:16 to approximately 13:34:18, whereas 2m43s after its start would be approximately 13:35:59.
+
+Therefore:
+- The December 12 CSV and manager records are reliably attributable to PID 7584.
+- The 411.95 MiB CUDA record is present in the cumulative llama-server log, but **cannot be attributed to PID 7584** from the available launch/session evidence.
+- The NVML drop at 13:34:15 aligns with the manager's sleep transition, but it does not establish that the 411.95 MiB CUDA sample was taken during that transition.
+- The earlier apparent CUDA/NVML discrepancy is **not proven to be a same-run discrepancy**. Retain the 411.95 MiB sample as historical telemetry, but mark its run identity and correlation with the December 12 NVML CSV as unknown. Do not use the December 12 CSV to validate or refute that CUDA sample.
+
+No further local sampler/log files have yet been established as capable of resolving the missing worker-session boundary. Treat the historical correlation as unrecoverable from the evidence currently collected unless another independently timestamped worker log is found.
+
+**P4 decision remains unchanged:** latest synchronized text decode sample was 661.95 MiB free (149.95 MiB above the 512 MiB reserve), while the historical 411.95 MiB sample remains a recorded reserve breach of unknown run identity. P4 stays open; no reserve, admission, overcommit, or cleanup policy changes are justified by this correlation investigation.
