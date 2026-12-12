@@ -2733,3 +2733,17 @@ Thus MTMD projector weights and its reserved compute buffers use the ordinary CU
 **13:14 no-inference launch caveat:** its CUDA/NVML used gap is also 639.92 MiB at both matched phases, but CUDA used does not increase at all during MTMD init. The launch's actual GPU layer placement and allocation path are not recoverable from the current INFO-level logs. This shows that the numerical gap can exist in another worker state, but it does not confirm that the mmproj weights caused it in that run.
 
 **Next discriminating check:** obtain one high-verbosity, non-production diagnostic run (only with explicit user approval) that records the MTMD projector model's CUDA buffer allocation size and `mtmd_backends::get_mem_compute()` / scheduler compute-buffer sizes, while sampling CUDA and NVML immediately before and after each allocation stage. Until then, treat the mmproj-size match as a strong lead, not a proven root cause. No build, source change, configuration change, or GPU workload was performed for this source trace.
+
+
+### Confirmed contrast: main-model weights use VMM; MTMD projector uses default CUDA buffer type (2026-12-12)
+
+A final source comparison makes the allocation-path distinction concrete:
+
+- `src/llama-model.cpp` explicitly replaces the ordinary CUDA buffer type with `ggml_backend_cuda_buffer_type_vmm(device)` for real main-model weight allocations (`!ml.no_alloc`). This is the project's independent CUDA VMM weight path.
+- `tools/mtmd/mtmd.cpp` loads the mmproj through `ggml_backend_dev_buffer_type(device)` and passes that ordinary device buffer type to `mtmd_model_load()`. It does not apply the main-model VMM substitution.
+- `ggml_backend_cuda_device_get_buffer_type()` returns `ggml_backend_cuda_buffer_type(device)`. That buffer type has `use_vmm=false`; its allocator calls `cudaMalloc()` and its destructor calls `cudaFree()`.
+- MTMD scheduler buffers also use the default CUDA backend buffer type and are allocated during `ggml_backend_sched_reserve()`.
+
+This means the two large model components use different physical allocation APIs: main text-model weights are backed by explicit CUDA VMM (`cuMemCreate`/`cuMemMap`), while MTMD projector weights and its reserved compute buffers use ordinary CUDA backend buffers (`cudaMalloc`). In the two matched sessions, NVML and CUDA agree before the projector is loaded, then diverge by approximately 640 MiB after MTMD initialization. The on-disk BF16 mmproj size is 644.27 MiB, and the difference between the two APIs' measured MTMD-init increases is 646 MiB. The combination of timing, magnitude and distinct allocation paths makes the ordinary MTMD CUDA buffer allocation the leading hypothesis for the NVML undercount on this WSL driver.
+
+This is not yet a proven NVML defect: the exact MTMD projector tensor-buffer allocation size and scheduler compute-buffer size were not logged, and no controlled allocation-type experiment has been run. The next diagnostic should measure these two MTMD buffer sizes separately and sample both APIs around each allocation. The no-inference 13:14 run remains a separate unexplained case because its CUDA reading is unchanged by MTMD init and the historical GPU-layer placement is not logged. Do not generalize the 640 MiB discrepancy to every worker state.
