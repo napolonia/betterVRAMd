@@ -193,14 +193,14 @@ test("text-entry dialog cancellation returns null for button, Escape, and backdr
   }
 });
 
-test("all eleven WebUI confirmation sites use the reusable dialog", () => {
+test("all twelve WebUI confirmation sites use the reusable dialog", () => {
   const root = path.join(__dirname, "..", "vramd", "web");
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
 
   assert.doesNotMatch(app, /window\.confirm\s*\(/);
-  assert.equal((app.match(/betterVRAMdConfirmation\.confirm\s*\(/g) || []).length, 11);
+  assert.equal((app.match(/betterVRAMdConfirmation\.confirm\s*\(/g) || []).length, 12);
   assert.equal((app.match(/!await window\.betterVRAMdConfirmation\.confirm/g) || []).length, 11);
   assert.match(html, /confirmation-dialog[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"/);
   assert.match(html, /confirmation-dialog\.js/);
