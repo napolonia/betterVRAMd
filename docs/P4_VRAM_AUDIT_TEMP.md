@@ -670,3 +670,22 @@ The lifecycle warning reported model/projector compatibility as `structurally_co
 During the image run, the CLI provided no visible incremental progress while the non-streaming multimodal request was being processed. The user had to infer whether work was continuing. This is a user-facing observability issue, separate from VRAM accounting; the existing WebUI follow-up tracking should cover multimodal request progress / image-bearing SSE streaming. Do not create a duplicate P4 issue or treat this as a VRAM test failure. The runtime request itself completed successfully.
 
 **Next P4 work:** correlate synchronized CUDA phase records for inference/MTMD with NVML, and obtain runtime pool-selection/matmul-route diagnostics from the rebuilt llama.cpp instrumentation. Preserve the existing reserve and admission settings. Do not repeat the successful inference runs without a specific diagnostic reason.
+
+
+### Host NVIDIA / Optimus stability observations (2026-12-12)
+
+The user identified three host-level failure patterns from experience with NVIDIA-accelerated applications on this system (GTX 1050 4 GiB under Windows/WSL, with Optimus/display hand-off in the path):
+
+1. **Unclean GPU-process exit can leave a kernel-side hang.** An application that uses NVIDIA graphics/VRAM and exits without fully cleaning up may hang in the kernel. This has occurred both on normal exit and when forcibly terminated externally; the suspected failure is a thread remaining blocked in a kernel/driver path.
+2. **Display/focus transitions while VRAM is active can trigger a hang.** Loading/using VRAM while switching windows or changing focus appears to create friction in the Optimus hand-off. The user suspects timing between integrated-graphics/system-memory and discrete-GPU/VRAM activity may contribute; this mechanism is not proven.
+3. **VRAM OOM may present as a silent hang rather than a clean error.** The user has observed or suspects that an allocation or internal GPU-processing OOM can stall rather than return a useful OOM error. This remains a hypothesis about the failure mechanism, not a confirmed CUDA/driver diagnosis.
+
+**Mitigation observed:** with betterVRAMd's current **Sleep-before-exit** cleanup policy, the system is presently running reliably. The managed worker is asked to sleep and release its GPU-backed resources before process exit; recent controlled inference runs also showed SLEEP 2.0 confirmation followed by clean worker-process-group shutdown.
+
+**Audit implications / constraints:**
+- Treat these as host/driver/Optimus stability observations and validation hazards, not automatically as betterVRAMd defects.
+- Preserve Sleep-before-exit. Do not replace it with immediate worker termination or bypass the sleep/release sequence.
+- Avoid focus/window switching during a controlled GPU validation window unless that transition is the explicit subject of a separately approved test.
+- A silent hang must not be interpreted as proof of VRAM OOM. Capture the last visible phase, CUDA phase telemetry, NVML samples, and worker log before drawing that conclusion.
+- Do not deliberately induce OOM or force-kill a GPU worker as part of routine P4 validation on this host.
+- These observations do not change the P4 reserve target or the current measured results. They explain why validation should remain short, controlled, and cleanup-first.
