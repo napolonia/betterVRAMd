@@ -598,7 +598,7 @@ def test_readline_completion_uses_command_context_for_home_and_nested_paths(
 
     state = shell._configure_readline(create_parser())
     assert state is not None
-    assert fake_readline.delimiters == " \\t\\n"
+    assert fake_readline.delimiters == " \t\n"
 
     # The executable prefix is accepted by the shell parser and must not
     # prevent the completer from reaching model register's path argument.
