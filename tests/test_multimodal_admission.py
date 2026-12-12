@@ -76,6 +76,7 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
     ))
     controller.config = SimpleNamespace(
         llama_server=server_path,
+        llama_fit_params=None,
         context_size=2048,
         worker_max_parallel_requests=1,
         threads=4,
@@ -87,12 +88,14 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
         automatic_budget=False,
         allow_gpu_overcommit=False,
         gpu_enabled=True,
+        estimate_safety_multiplier=1.15,
     )
 
     identity = {
         "model": controller._file_fingerprint(model_path),
         "mmproj": controller._file_fingerprint(projector_path),
         "llama_server": controller._file_fingerprint(server_path),
+        "llama_fit_params": None,
         "runtime": {
             "context_size": 2048,
             "parallel_requests": 1,
@@ -105,6 +108,7 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
             "automatic_budget": False,
             "allow_gpu_overcommit": False,
             "gpu_enabled": True,
+            "estimate_safety_multiplier": 1.15,
         },
     }
     profile = {
