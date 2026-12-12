@@ -283,6 +283,7 @@
   let resourcesUpdatedAt = null;
   let resourceAvailability = {ram: false, vram: false};
   let modelActionInProgress = false;
+  let modelRegistrationInProgress = false;
   let modelStateChangeInProgress = false;
   let chatContextSize = 2048;
   let requestPageLoading = false;
@@ -1086,6 +1087,67 @@
     panel.setAttribute("role", isError ? "alert" : "status");
     panel.setAttribute("aria-live", isError ? "assertive" : "polite");
     panel.hidden = !text.textContent;
+  }
+
+  async function registerModelWithProgress(payload) {
+    if (modelRegistrationInProgress) return false;
+    modelRegistrationInProgress = true;
+    const manualSubmit = byId("register-form").querySelector('button[type="submit"]');
+    const scanSubmit = byId("discover-form").querySelector('button[type="submit"]');
+    const registerButtons = Array.from(
+      byId("discovered-models").querySelectorAll("button[data-register-model]")
+    );
+    manualSubmit.disabled = true;
+    scanSubmit.disabled = true;
+    for (const button of registerButtons) button.disabled = true;
+    const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+    let lastSignature = "";
+    try {
+      await api("/v1/models/register", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      while (true) {
+        const result = await api("/v1/models/register/status");
+        const progress = result.data || {};
+        const signature = [
+          progress.stage, progress.message, progress.progress,
+        ].join("\\u0000");
+        if (signature !== lastSignature) {
+          lastSignature = signature;
+          const percentage = Number.isFinite(progress.progress)
+            ? " " + progress.progress + "%" : "";
+          showModelOperationFeedback(
+            "Registering " + (progress.model || "model") + ": "
+              + (progress.message || "Working…") + percentage
+          );
+        }
+        if (progress.status === "completed") break;
+        if (progress.status === "failed") {
+          throw new Error(progress.error || progress.message || "Model registration failed.");
+        }
+        await delay(300);
+      }
+      await refresh();
+      await scanModelDirectory(
+        byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
+      );
+      showModelOperationFeedback(
+        "Model " + (payload.path.split(/[\\/]/).pop() || "model")
+          + " registered successfully. It is registered but not loaded."
+      );
+      scrollMessageIntoView(byId("model-operation-feedback"));
+      return true;
+    } catch (error) {
+      showModelOperationFeedback(formatError(error), true);
+      scrollMessageIntoView(byId("model-operation-feedback"));
+      return false;
+    } finally {
+      modelRegistrationInProgress = false;
+      manualSubmit.disabled = false;
+      scanSubmit.disabled = false;
+      for (const button of registerButtons) button.disabled = false;
+    }
   }
 
   async function api(path, options = {}) {
@@ -5718,26 +5780,12 @@
   });
   byId("discovered-models").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-discovered-path][data-register-model]");
-    if (!button || button.disabled) return;
-    button.disabled = true;
-    try {
-      await api("/v1/models", {
-        method: "POST",
-        body: JSON.stringify({
-          path: button.dataset.discoveredPath,
-          ...(button.dataset.discoveredMmproj
-            ? { mmproj_path: button.dataset.discoveredMmproj } : {}),
-        }),
-      });
-      await refresh();
-      await scanModelDirectory(byId("model-discovery-directory").value.trim());
-      showModelOperationFeedback("Model registered successfully. It is registered but not loaded.");
-      scrollMessageIntoView(byId("model-operation-feedback"));
-    } catch (error) {
-      showModelOperationFeedback(formatError(error), true);
-      scrollMessageIntoView(byId("model-operation-feedback"));
-      button.disabled = false;
-    }
+    if (!button || button.disabled || modelRegistrationInProgress) return;
+    await registerModelWithProgress({
+      path: button.dataset.discoveredPath,
+      ...(button.dataset.discoveredMmproj
+        ? { mmproj_path: button.dataset.discoveredMmproj } : {}),
+    });
   });
 
   byId("registered-models").addEventListener("click", async (event) => {
@@ -5764,21 +5812,16 @@
 
   byId("register-form").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (modelRegistrationInProgress) return;
     const path = byId("model-path").value.trim();
     const mmproj = byId("mmproj-path").value.trim();
-    try {
-      await api("/v1/models", {
-        method: "POST",
-        body: JSON.stringify({ path, ...(mmproj ? { mmproj_path: mmproj } : {}) }),
-      });
+    const succeeded = await registerModelWithProgress({
+      path,
+      ...(mmproj ? { mmproj_path: mmproj } : {}),
+    });
+    if (succeeded) {
       byId("model-path").value = "";
       byId("mmproj-path").value = "";
-      await refresh();
-      showModelOperationFeedback("Model registered successfully. It is registered but not loaded.");
-      scrollMessageIntoView(byId("model-operation-feedback"));
-    } catch (error) {
-      showModelOperationFeedback(formatError(error), true);
-      scrollMessageIntoView(byId("model-operation-feedback"));
     }
   });
 
