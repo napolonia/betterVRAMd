@@ -1991,3 +1991,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - The fast restarts strongly indicate persisted metadata reuse. However, the logs still say `inspecting registered model metadata` for every entry, including on the fast starts. Add explicit cache-hit/miss/invalidation outcomes so logs distinguish cache reuse from actual GGUF reads. A deliberate live-file-change/reinspection validation remains outstanding.
 - New Registry follow-ups reported: Registry must list every registered model regardless of configured discovery directory; Manage needs an unregister action; both WebUI and CLI must show registration progress while GGUF inspection/SHA preparation runs.
 - Added [WEBUI_FOLLOWUP_ISSUES_TEMP.md](WEBUI_FOLLOWUP_ISSUES_TEMP.md) to track these items and cache diagnostics. No application source code changed in this documentation update.
+
+
+## 2026-12-12 — Reconcile registration and CLI follow-up closeout
+
+- Reconciled the current Development Status and Roadmap: Registry now owns registration/unregistration and lists all registered models independently of the discovery directory; registration progress is visible in both WebUI and CLI. The obsolete wording that placed unregister in Manage was removed.
+- Recorded persistent registered-model metadata as user-validated: the focused metadata/projector regression suite passed **115 tests**; the first startup migrated 4 legacy registrations in approximately 5m16s, while the next two starts (4 unchanged registrations, then 5 registrations) each completed in approximately 1 second. The user confirmed the WebUI opens without delay.
+- Kept the remaining metadata follow-ups explicit: distinguish cache hits/misses/invalidation in startup logs and perform a deliberate live file-change/reinspection check.
+- The user pulled the CLI shell-completion changes, ran `.venv/bin/python -m pytest tests/test_cli_shell.py -q` (**24 passed in 0.66s**), and confirmed live WSL Tab completion for absolute filesystem paths, nested paths, and model/projector discovery. Choosing 0 in the registration chooser displayed `Cancelled.` and returned cleanly to the shell.
+- Shared CLI cancellation handling had already passed its focused suite (**25 passed**) and was manually confirmed for register/unregister cancellation. No model load, inference, build, or GPU operation was involved in this CLI acceptance.
+- Deleted `docs/WEBUI_FOLLOWUP_ISSUES_TEMP.md` after reconciling its durable outcomes into the canonical docs (commit `433824e`). Updated `DEVELOPMENT_STATUS.md` and `ROADMAP.md` to remove the stale tracker reference and correct the acceptance states.
+- Next active technical work remains P4: source-trace llama.cpp CUDA allocation paths before deciding whether any further runtime instrumentation or GPU diagnostic is warranted.
