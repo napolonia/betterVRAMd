@@ -761,11 +761,6 @@ class LifecycleController:
                 threads=threads,
             )
             current.llama_cpp = fit_estimate
-            # Preserve diagnostics from the supplementary fit helper even when
-            # its estimate is available and the selected placement is accepted.
-            for warning in fit_estimate.get("warnings") or []:
-                if warning not in current.warnings:
-                    current.warnings.append(warning)
             if not fit_estimate.get("available"):
                 details = "; ".join(fit_estimate.get("warnings") or [])
                 current.warnings.append(
@@ -773,6 +768,11 @@ class LifecycleController:
                     + (f": {details}" if details else ".")
                 )
                 return current
+
+            # Preserve fit-helper diagnostics on successful estimates too.
+            for warning in fit_estimate.get("warnings") or []:
+                if warning not in current.warnings:
+                    current.warnings.append(warning)
 
             fit_ram = float(fit_estimate.get("estimated_ram_mb") or 0.0)
             fit_vram = float(fit_estimate.get("estimated_vram_mb") or 0.0)
