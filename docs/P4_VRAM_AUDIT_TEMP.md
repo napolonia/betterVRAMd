@@ -3336,3 +3336,12 @@ The existing API limits (4 images, 8 MiB per image, 16 MiB combined) are input l
 - Calibration matrix is defined as a proposal. No new calibration run has been performed or authorized by this documentation.
 - The multimodal profile registry remains empty; image-bearing inference remains fail-closed.
 - The 512 MiB reserve, existing admission policy, local configuration, model files, and llama.cpp build remain unchanged.
+
+
+### Additional calibration identity gap: physical GPU
+
+A further identity check found that the current multimodal profile binds `device_index` and effective VRAM policy, but does **not** bind the physical GPU identity. The existing `GPUMemorySnapshot` exposes device name and total VRAM, but not NVML UUID or PCI bus ID. Device index alone is not sufficient: a different GPU can occupy the same index, and a calibration must not silently transfer to it.
+
+Before enabling any profile, extend the profile identity and its tests to include a stable physical-device identity obtained from NVML, preferably UUID plus PCI bus ID, with device name and total VRAM as corroborating fields. Keep the configured logical device index as a separate field. Where the CUDA backend exposes a virtual-device suffix, preserve the logical CUDA identity separately and correlate its physical PCI identity to NVML. A missing or unavailable identity must make the profile unresolved (fail-closed), not fall back to device index alone.
+
+Also record the NVIDIA driver version and the CUDA/llama.cpp build identity in the calibration evidence. Decide whether driver version is a strict profile identity input or a documented compatibility boundary before profile activation. No hardware query or source change was performed for this finding.
