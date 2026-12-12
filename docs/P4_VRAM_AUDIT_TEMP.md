@@ -370,3 +370,23 @@ Inspected `server_task`, `server_slot`, and `common_batch` in `tools/server/serv
 - No source change, build, model load, inference, or GPU diagnostics were performed.
 
 **Recommendation:** implement the opt-in generic output-bearing decode-batch snapshot first, then optionally add a stricter `text-completion-decode-batch` subtype using the conservative all-participants filter above. Keep the generic record even when the stricter filter rejects a mixed/multimodal batch. Do not treat either record as allocation attribution or a completed-request peak.
+
+
+### Source-only follow-up: correlated output-decode snapshots (2026-12-12)
+
+Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`:
+
+- Commit: [`940bebbef6f68fd72a09e43a61ce63c1a58dcd5d`](https://github.com/napolonia/llama.cpp/commit/940bebbef6f68fd72a09e43a61ce63c1a58dcd5d) — `server: add correlated opt-in CUDA phase snapshots`.
+- `server_log_device_memory_snapshot()` now accepts an explicit `context_already_synchronized` argument. Existing call sites retain their prior synchronization behavior; the new decode-batch call skips a second synchronization because `decode()` already synchronizes after successful output-bearing `llama_process(...DECODE...)`.
+- Snapshot records now include:
+  - `timestamp_us`: existing monotonic `ggml_time_us()` timestamp.
+  - `timestamp_unix_us`: Unix wall-clock timestamp in microseconds, captured adjacent to the monotonic timestamp.
+  - `device_index`, backend device name, and `device_id` (PCI identity when supplied by the backend).
+  - Free, used, and total backend memory.
+- The helper now uses one `ggml_backend_dev_get_props()` call to obtain PCI identity and the memory fields together. For CUDA this still performs the CUDA memory query; it is not a passive metadata-only call. The PCI identity can carry the virtual-device suffix, so preserve the full string when correlating with NVML.
+- Added opt-in `GGML_CUDA_PHASE_STATS=1` (also accepts `true`) for the phase named `inference-after-output-decode-batch`. It emits only after a successful output-bearing decode batch. It is a shared device-wide batch sample, not a per-request completion sample or allocation attribution. It can include multiple slots and is not text-only; multimodal/audio/task filtering remains deliberately out of this first implementation.
+- No new synchronization, allocation policy, model placement, VMM behavior, admission change, or reserve change was introduced.
+- Source-only implementation and GitHub diff inspection completed. **Not built, compiled, or run.** No model load, inference, or GPU diagnostics performed. Runtime/compile verification still requires the user's separate approval for a hardware validation window.
+- The user's previously recorded local `~/llama.cpp` checkout/build remains at `eb8aa951d36f92e96a35959eb912ff96b0f4d62e`; this new source commit is not present in that local checkout unless explicitly pulled. Do not assume its diagnostic code is in the existing binary.
+
+**Next source-only review:** inspect whether the new helper's backend-properties call preserves the prior memory-query semantics for every supported GPU backend, then review the diff for project formatting/API compatibility. Do not build as part of this review. Hardware validation remains unauthorized.
