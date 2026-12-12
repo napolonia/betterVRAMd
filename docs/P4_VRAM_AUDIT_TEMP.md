@@ -493,3 +493,33 @@ CUDA dependencies resolve to the expected WSL installation:
 - This remains a read-only binary/dependency verification, not runtime proof that either opt-in diagnostic emits records or that the measured reserve is respected.
 - No server launch, model load, inference, or GPU diagnostics were performed in this step.
 - Next step remains a separately controlled runtime validation window. Before launching anything, check only the current relevant process state and coordinate an idle GPU window. Keep `GGML_CUDA_PHASE_STATS=1` and `GGML_CUDA_PATH_STATS=1` opt-in for the diagnostic run; do not change the 512 MiB reserve, admission settings, or model placement policy.
+
+
+### Idle process and physical-GPU baseline before runtime validation (2026-12-12)
+
+The user confirmed the betterVRAMd app is not running. The supplied process checks returned no matching entries for:
+- betterVRAMd / vramd processes
+- llama-server / llama-cli / llama-mtmd processes
+- CUDA-related process names matched by the check
+
+The user then ran a read-only physical GPU query:
+
+```text
+name, pci.bus_id, memory.total [MiB], memory.used [MiB], memory.free [MiB], temperature.gpu, utilization.gpu [%]
+NVIDIA GeForce GTX 1050, 00000000:01:00.0, 4096 MiB, 33 MiB, 3975 MiB, 65, 0 %
+```
+
+Recorded idle baseline:
+- Physical GPU: NVIDIA GeForce GTX 1050
+- PCI bus ID: `00000000:01:00.0`
+- Total VRAM: 4096 MiB
+- Used VRAM: 33 MiB
+- Free VRAM: 3975 MiB
+- Temperature: 65 °C
+- GPU utilization: 0%
+
+This is a clean low-occupancy baseline at the time of sampling. The process grep is limited to the specified process-name patterns; it does not prove that no unrelated Windows/WSL process can use the physical GPU. The NVML query identifies the physical GPU and gives the baseline against which subsequent CUDA backend phase samples can be correlated.
+
+No server was launched, no model was loaded, no inference was run, and no admission/reserve settings were changed. Preserve the 512 MiB reserve and all existing admission settings.
+
+**Next step:** confirm that the host GPU is still available for the controlled validation window, then proceed with the minimal runtime diagnostic sequence. Do not launch the server or load a model until the user explicitly confirms the validation window.
