@@ -2291,3 +2291,25 @@ Run only the host-side transaction test executable first:
 ```
 
 Do not run test-cuda-vmm-fault yet. No test executable was run during this source review; no CUDA runtime or GPU activity was initiated. The hardware/runtime audit and unchanged 512 MiB reserve validation remain outstanding.
+
+
+### Host-only model VMM transaction test passed (2026-12-12)
+
+User executed:
+
+```bash
+./build-cuda-pool-vmm/bin/test-model-vmm-transaction
+```
+
+Output:
+
+```text
+PASS: multi-buffer VMM model transaction scenarios
+```
+
+**Result**
+- [x] Host-side multi-buffer model VMM transaction scenarios passed in the temporary-pool-enabled build directory.
+- [ ] CUDA VMM fault-injection test remains unexecuted; it requires actual CUDA device/runtime operations and a separate runtime preflight.
+- [ ] Hardware audit of temporary pool allocator selection, growth/peak/destroy events, correlated device-wide telemetry, and 512 MiB reserve remains outstanding.
+
+This test validates the host-side transaction logic using fake buffers and callbacks. It does not validate CUDA driver/runtime behavior, temporary VMM pool selection or lifecycle, actual GPU memory use, or reserve compliance. No CUDA runtime was initialized by this test source path; no model was loaded and no inference was run.
