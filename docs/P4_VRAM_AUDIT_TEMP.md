@@ -2394,3 +2394,13 @@ User ran `strings build-cuda-pool-vmm/bin/libggml-cuda.so | grep -E 'path-stats 
 - `CUDA path-stats vmm-pool event=destroy_complete ...`
 
 This confirms the isolated CUDA library includes the pool-selection, matmul-route, VMM growth, and VMM destruction diagnostic strings. Combined with the recorded clean source HEAD `fa48a8086`, successful `ggml-cuda` target build, and `GGML_CUDA_NO_POOL_VMM=OFF` / `GGML_CUDA_NO_VMM=OFF`, the isolated build is ready for a carefully controlled runtime validation. This is a binary-string check only: it does not prove the allocator is selected at runtime, that pool allocations occur, or that destruction completes. No GPU workload was run during this check.
+
+
+## Session pause: controlled runtime validation deferred
+
+- The instrumented CUDA library in `build-cuda-pool-vmm` was confirmed to contain all five `GGML_CUDA_PATH_STATS` diagnostic format strings. This confirms the diagnostic strings are embedded in the isolated library; it does not establish runtime allocator selection or pool activity.
+- The next proposed step is a deliberately small, text-only CUDA runtime validation using the isolated build, a small Qwen2.5 0.5B model, one GPU-offloaded layer, a small context, and one short generation request, followed by clean worker shutdown.
+- **Status: not started.** The user said they may continue after dinner. No approval to start a GPU workload has been given yet.
+- Before any model workload, verify that the test server executable is linked to the isolated `build-cuda-pool-vmm` CUDA library. Building only the `ggml-cuda` target is not sufficient proof.
+- Keep the 512 MiB runtime free-VRAM reserve unchanged. Do not force admission, reduce the reserve, run multimodal inference, use a large context, or run concurrent workers for this validation.
+- Once the user explicitly approves the GPU validation window, first verify server linkage and current GPU availability, then run only the bounded text-only test. If approval is not explicit, do not start the workload.
