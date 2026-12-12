@@ -1708,6 +1708,10 @@ class VRAMdManager:
                     prepared.append(candidate)
                 return prepared
 
+            registered_paths = {
+                str(model.path.expanduser().resolve())
+                for model in self.model_registry.models.values()
+            }
             paths = self.model_registry.discover(directory=directory)
             discovered = []
             for path in paths:
@@ -1731,7 +1735,7 @@ class VRAMdManager:
                     "mmproj_path": str(projector) if projector is not None else None,
                     "projector_error": projector_error,
                     **compatibility,
-                    "registered": path.stem in self.model_registry.models,
+                    "registered": str(path.resolve()) in registered_paths,
                 })
             return discovered
 
