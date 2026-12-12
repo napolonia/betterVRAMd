@@ -2833,7 +2833,7 @@ Inference:
 
 Synchronized NVML correlation (118 samples, 100 ms polling, PCI `00000000:01:00.0`):
 - Minimum NVML free: 1148 MiB; maximum NVML used: 2860 MiB. Both occurred during the stable post-MTMD / decode plateau.
-- At the MTMD-init CUDA snapshot (21:13:19.480 UTC), the paired NVML sample 34 ms later reported 1148 MiB free / 2860 MiB used. At the decode CUDA snapshot (21:13:20.823 UTC), the paired NVML sample 6 ms later reported the same. The stable used-memory offset is 639.92 MiB; free-memory readings differ by 552.05 MiB because CUDA reports 4095.88 MiB total while NVML reports 4096 MiB total in this capture. This reproduces the already-closed local CUDA/NVML accounting behavior; it is not evidence of an additional runtime allocation.
+- At the MTMD-init CUDA snapshot (21:13:19.480 UTC), the paired NVML sample 34 ms later reported 1148 MiB free / 2860 MiB used. At the decode CUDA snapshot (21:13:20.823 UTC), the paired NVML sample 6 ms later reported the same. The stable used-memory offset is 639.92 MiB. CUDA free was 595.95 MiB while NVML free was 1148 MiB, a 552.05 MiB difference. The NVML CSV reports 4096 MiB total, but its integer used/free fields sum to 4008 MiB, leaving 88 MiB outside those two fields; do not infer the free-memory delta from total-capacity rounding. This reproduces the already-closed local CUDA/NVML accounting behavior; it is not evidence of an additional runtime allocation.
 - At the post-VMM-unmap CUDA sample (3361.95 MiB free / 733.92 MiB used), the NVML sample 38 ms later was 3914 MiB free / 94 MiB used, retaining the same 639.92 MiB used offset.
 
 Cleanup and retained evidence:
