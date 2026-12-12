@@ -16,7 +16,7 @@ def make_manager(tmp_path: Path) -> VRAMdManager:
 
     def inspect_fixture(path):
         resolved = Path(path).expanduser().resolve()
-        is_projector = resolved.name.lower().startswith("mmproj-")
+        is_projector = "mmproj" in resolved.name.lower()
         return {
             "name": resolved.stem,
             "path": str(resolved),
