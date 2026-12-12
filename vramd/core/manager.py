@@ -1573,16 +1573,23 @@ class VRAMdManager:
                 if mmproj_path is None
                 else self.lifecycle.register_model(path, mmproj_path=mmproj_path)
             )
-            inspected = self.lifecycle.inspect_model(model.name)
-            self._startup_model_compatibility[model.name] = {
-                "mmproj_compatibility": inspected.get(
-                    "mmproj_compatibility",
-                    "none" if model.mmproj_path is None else "unverified",
-                ),
-                "mmproj_compatibility_reasons": list(
-                    inspected.get("mmproj_compatibility_reasons", [])
-                ),
-            }
+            model_name = getattr(model, "name", None)
+            if isinstance(model_name, str):
+                record = self.model_registry.get_inspection(model_name)
+                compatibility = (
+                    record.get("compatibility", {})
+                    if isinstance(record, dict)
+                    else {}
+                )
+                self._startup_model_compatibility[model_name] = {
+                    "mmproj_compatibility": compatibility.get(
+                        "status",
+                        "none" if model.mmproj_path is None else "not_checked",
+                    ),
+                    "mmproj_compatibility_reasons": list(
+                        compatibility.get("reasons", [])
+                    ),
+                }
             return model
 
     def set_model_projector(self, name: str, path: str | None):
@@ -1593,14 +1600,19 @@ class VRAMdManager:
                     "Changing a projector association requires a running manager."
                 )
             updated = self.lifecycle.set_model_projector(name, path)
-            inspected = self.lifecycle.inspect_model(name)
+            record = self.model_registry.get_inspection(name)
+            compatibility = (
+                record.get("compatibility", {})
+                if isinstance(record, dict)
+                else {}
+            )
             self._startup_model_compatibility[name] = {
-                "mmproj_compatibility": inspected.get(
-                    "mmproj_compatibility",
-                    "none" if updated.mmproj_path is None else "unverified",
+                "mmproj_compatibility": compatibility.get(
+                    "status",
+                    "none" if updated.mmproj_path is None else "not_checked",
                 ),
                 "mmproj_compatibility_reasons": list(
-                    inspected.get("mmproj_compatibility_reasons", [])
+                    compatibility.get("reasons", [])
                 ),
             }
             for candidate in self._startup_discovered_models:
