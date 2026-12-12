@@ -132,7 +132,7 @@ class LifecycleController:
                     progress_callback({
                         "stage": f"hashing_{role}",
                         "progress": min(100, int(processed * 100 / total)),
-                        "message": f"Verifying {role} file integrity ({min(100, int(processed * 100 / total))}%).",
+                        "message": f"Verifying {role} file integrity.",
                     })
         return digest.hexdigest()
 
