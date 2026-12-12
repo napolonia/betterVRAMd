@@ -431,7 +431,12 @@ def test_model_path_completion_preserves_home_prefix_and_handles_options(
     model_dir.mkdir()
     model_file = model_dir / "model.gguf"
     model_file.write_text("", encoding="utf-8")
+    nested_dir = model_dir / "qwen-models"
+    nested_dir.mkdir()
 
+    assert shell._filesystem_candidates("~/models/qw") == [
+        "~/models/qwen-models/"
+    ]
     assert shell._filesystem_candidates("~/models/mo") == [
         "~/models/model.gguf"
     ]
