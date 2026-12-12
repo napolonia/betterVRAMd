@@ -77,3 +77,41 @@ def test_required_nvml_memory_query_failure_is_not_silenced(monkeypatch):
 
     with pytest.raises(gpu.pynvml.NVMLError):
         make_monitor().get_snapshot()
+
+
+def test_physical_gpu_identity_requires_uuid_pci_name_and_memory(monkeypatch):
+    monitor = make_monitor()
+    memory = SimpleNamespace(total=4096 * MIB)
+    pci = SimpleNamespace(busId=b"00000000:01:00.0")
+
+    monkeypatch.setattr(
+        gpu.pynvml, "nvmlDeviceGetUUID", lambda handle: b"GPU-test-uuid"
+    )
+    monkeypatch.setattr(
+        gpu.pynvml, "nvmlDeviceGetPciInfo", lambda handle: pci
+    )
+    monkeypatch.setattr(
+        gpu.pynvml, "nvmlDeviceGetName", lambda handle: b"NVIDIA GeForce GTX 1050"
+    )
+    monkeypatch.setattr(
+        gpu.pynvml, "nvmlDeviceGetMemoryInfo", lambda handle: memory
+    )
+
+    assert monitor.get_device_identity() == {
+        "uuid": "GPU-test-uuid",
+        "pci_bus_id": "00000000:01:00.0",
+        "device_name": "NVIDIA GeForce GTX 1050",
+        "total_vram_bytes": 4096 * MIB,
+    }
+
+
+def test_physical_gpu_identity_fails_when_stable_identity_is_unavailable(monkeypatch):
+    monitor = make_monitor()
+    monkeypatch.setattr(
+        gpu.pynvml,
+        "nvmlDeviceGetUUID",
+        lambda handle: (_ for _ in ()).throw(gpu.pynvml.NVMLError_Unknown()),
+    )
+
+    with pytest.raises(gpu.pynvml.NVMLError):
+        monitor.get_device_identity()
