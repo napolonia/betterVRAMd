@@ -181,6 +181,7 @@ class LifecycleController:
             return None
         required = {
             "profile_id", "max_images", "max_total_bytes",
+            "max_pixels_per_image", "max_total_pixels",
             "mime_types", "additional_vram_headroom_mb", "gpu_layers",
         }
         if not required.issubset(profile):
@@ -194,6 +195,12 @@ class LifecycleController:
             or isinstance(profile["max_total_bytes"], bool)
             or not isinstance(profile["max_total_bytes"], int)
             or profile["max_total_bytes"] < 1
+            or isinstance(profile["max_pixels_per_image"], bool)
+            or not isinstance(profile["max_pixels_per_image"], int)
+            or profile["max_pixels_per_image"] < 1
+            or isinstance(profile["max_total_pixels"], bool)
+            or not isinstance(profile["max_total_pixels"], int)
+            or profile["max_total_pixels"] < 1
             or not isinstance(profile["mime_types"], (set, frozenset, tuple, list))
             or not profile["mime_types"]
             or not all(
