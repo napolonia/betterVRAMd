@@ -89,3 +89,15 @@ Implementation and regression coverage are recorded in the branch history; the f
 
 Implementation: `a17e383` and `f2fc8ce`; regression tests: `b59eed4`. Local validation remains pending.
 
+
+
+## 8. Treat interactive chooser cancellation as a successful CLI outcome
+
+- [x] Add one shared `CommandCancelled` outcome handled by CLI execution.
+- [x] Return exit status `0` and print a neutral `Cancelled.` message when a user selects `0` or reaches EOF in a chooser.
+- [x] Apply the shared outcome to model registration, ambiguous model selection, model unregistration, and queue request cancellation.
+- [x] Preserve non-zero status for genuine command errors and status `130` for Ctrl+C.
+- [x] Add focused regression tests for shared cancellation handling, real errors, and queue chooser state preservation.
+- [ ] Run focused CLI tests locally, including model chooser and queue cancellation paths.
+
+Implementation commits: `ebd5ff3` (shared handling), `59c2b72` (model choosers), `2fbca7f` (queue chooser), with regression tests in `12b21dc` and `8e0fb30`.
