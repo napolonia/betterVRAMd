@@ -130,6 +130,20 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
 
     assert controller.resolve_multimodal_admission_profile("fixture-model") == profile
 
+    profile_without_pixel_ceiling = dict(profile)
+    profile_without_pixel_ceiling.pop("max_total_pixels")
+    monkeypatch.setattr(
+        lifecycle_module,
+        "MULTIMODAL_ADMISSION_PROFILES",
+        {"fixture-model": profile_without_pixel_ceiling},
+    )
+    assert controller.resolve_multimodal_admission_profile("fixture-model") is None
+    monkeypatch.setattr(
+        lifecycle_module,
+        "MULTIMODAL_ADMISSION_PROFILES",
+        {"fixture-model": profile},
+    )
+
     controller.config.threads = 8
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
     controller.config.threads = 4
