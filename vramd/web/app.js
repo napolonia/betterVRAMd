@@ -2682,14 +2682,36 @@
     return result.data || {};
   }
 
-  function renderDiscoveredModels(models) {
-    const container = byId("discovered-models");
+  function renderRegisteredModels(models) {
+    const container = byId("registered-models");
     container.replaceChildren();
     if (!models.length) {
-      addText(container, "p", "No unregistered GGUF models were found in this directory.", "muted compact");
+      addText(container, "p", "No models registered yet.", "muted compact");
       return;
     }
     for (const model of models) {
+      const row = addText(container, "div", "", "discovered-model");
+      const details = addText(row, "div", "");
+      addText(details, "strong", model.name || "Unnamed model");
+      addText(details, "small", model.path || "");
+      addText(details, "small", model.mmproj_path
+        ? "Projector: " + model.mmproj_path : "No projector associated");
+      const button = actionButton("Unregister", "unregister", model.name, "danger");
+      button.title = "Remove this saved registration without deleting its files";
+      button.setAttribute("aria-label", "Unregister " + model.name);
+      row.appendChild(button);
+    }
+  }
+
+  function renderDiscoveredModels(models) {
+    const container = byId("discovered-models");
+    container.replaceChildren();
+    const candidates = models.filter((model) => !model.registered);
+    if (!candidates.length) {
+      addText(container, "p", "No unregistered GGUF models were found in this directory.", "muted compact");
+      return;
+    }
+    for (const model of candidates) {
       const row = addText(container, "div", "", "discovered-model");
       const details = addText(row, "div", "");
       addText(details, "strong", model.filename || model.name);
@@ -2701,23 +2723,14 @@
         model.projector_error ? [model.projector_error] : (model.mmproj_compatibility_reasons || []), true
       );
       if (model.projector_error) addText(details, "small", model.projector_error + " Use advanced registration to choose a projector.", "request-error");
-      const status = addText(row, "span", model.registered ? "Already registered" : model.projector_error ? "Projector choice needed" : "Ready to register", "pill");
       const button = document.createElement("button");
       button.type = "button";
-      button.className = model.registered ? "button small danger" : "button small primary";
-      if (model.registered) {
-        button.textContent = "Remove";
-        button.dataset.action = "remove";
-        button.dataset.name = model.name;
-        button.title = "Unregister this model";
-        button.setAttribute("aria-label", "Remove " + (model.name || model.filename));
-      } else {
-        button.textContent = model.projector_error ? "Choose projector manually" : "Register";
-        button.disabled = Boolean(model.projector_error);
-        button.dataset.discoveredPath = model.path;
-        button.dataset.registerModel = "true";
-        if (model.mmproj_path) button.dataset.discoveredMmproj = model.mmproj_path;
-      }
+      button.className = "button small primary";
+      button.textContent = model.projector_error ? "Choose projector manually" : "Register";
+      button.disabled = Boolean(model.projector_error);
+      button.dataset.discoveredPath = model.path;
+      button.dataset.registerModel = "true";
+      if (model.mmproj_path) button.dataset.discoveredMmproj = model.mmproj_path;
       row.appendChild(button);
     }
   }
@@ -3322,7 +3335,10 @@
       if (latestBudget !== null && latestConfig !== null && (budget !== null || config !== null)) {
         renderBudget(latestBudget, latestConfig);
       }
-      if (models !== null) renderModels(models.data || [], latestStatus);
+      if (models !== null) {
+        renderModels(models.data || [], latestStatus);
+        renderRegisteredModels(models.data || []);
+      }
       if (requests !== null && !requestPageLoading) {
         requestRows = window.mergeRequestHistory(requestRows, requests.data || []);
         requestOffset = requestRows.length;
@@ -5716,6 +5732,28 @@
       await refresh();
       await scanModelDirectory(byId("model-discovery-directory").value.trim());
       showModelOperationFeedback("Model registered successfully. It is registered but not loaded.");
+      scrollMessageIntoView(byId("model-operation-feedback"));
+    } catch (error) {
+      showModelOperationFeedback(formatError(error), true);
+      scrollMessageIntoView(byId("model-operation-feedback"));
+      button.disabled = false;
+    }
+  });
+
+  byId("registered-models").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-action='unregister']");
+    if (!button || button.disabled) return;
+    const name = button.dataset.name;
+    if (!await window.betterVRAMdConfirmation.confirm(
+      "Unregister " + name + "? This removes its saved registration but does not delete the model or projector files.",
+      {confirmLabel: "Unregister", tone: "danger"}
+    )) return;
+    button.disabled = true;
+    try {
+      await api("/v1/models/" + encodeURIComponent(name), {method: "DELETE"});
+      await refresh();
+      await scanModelDirectory(byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || "");
+      showModelOperationFeedback("Model " + name + " unregistered.");
       scrollMessageIntoView(byId("model-operation-feedback"));
     } catch (error) {
       showModelOperationFeedback(formatError(error), true);
