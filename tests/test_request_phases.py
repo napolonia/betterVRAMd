@@ -226,6 +226,8 @@ def test_scheduler_preserves_path_only_multimodal_parts_in_isolated_snapshots(sc
             "mime_type": "image/png",
             "size_bytes": 68,
             "sha256": "0" * 64,
+            "width": 1,
+            "height": 1,
         },
     ]
     submitted = scheduler.submit(
