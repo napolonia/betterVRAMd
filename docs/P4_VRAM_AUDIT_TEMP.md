@@ -2506,3 +2506,19 @@ Further source review of `tools/server/server.cpp` and `tools/server/server-cont
 - The first interrupt should therefore produce (at minimum) the cleanup banner in the same captured stderr stream. A second Ctrl+C, direct `exit()`/termination, incomplete log capture, or another abnormal exit route could bypass or obscure these records. The existing log cannot distinguish these possibilities. Do not infer that the first Ctrl+C actually reached this handler just because the process later disappeared.
 
 **Current conclusion:** normal first-interrupt cleanup is well-defined in source and should proceed through `server_context_impl::destroy()` and `llama_init.reset()`. The v5 log does not show evidence that this path ran. The teardown gap is real in the captured evidence, but its cause and any VRAM-retention consequence remain unknown. No GPU rerun or policy change.
+
+
+### New shutdown hypothesis: Ctrl+C on the `tee` pipeline may interrupt cleanup (2026-12-12)
+
+The exact user-provided v5 launch command was:
+
+`cd ~/llama.cpp; export GGML_CUDA_PATH_STATS=1; unset GGML_CUDA_POOL_DEBUG; build-cuda-pool-vmm/bin/llama-server -m "$HOME/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf" -ngl 1 -c 512 -b 128 -ub 64 -n 8 --host 127.0.0.1 --port 8081 -lv 5 2>&1 | tee /tmp/bettervramd-p4-pool-runtime-v5.log`
+
+No `env`, `LLAMA_SERVER_*`, or `VRAMD_*` overrides were shown. User reports Ctrl+C (`^C`) was used.
+
+- In an interactive terminal, Ctrl+C sends SIGINT to the foreground process group, which includes both pipeline processes (`llama-server` and `tee`).
+- llama-server's source handler catches the first SIGINT and calls the instance shutdown handler, which unblocks the server loop. `tee` also receives SIGINT and may exit.
+- Since `2>&1` sends server stdout/stderr into the pipe consumed by `tee`, if `tee` exits first, the server may subsequently write cleanup logs to a pipe with no reader. A write to that pipe can raise SIGPIPE (default action is process termination unless ignored/handled). The inspected `server_install_signal_handlers()` installs SIGINT/SIGTERM handlers but does not install a SIGPIPE handler. This could interrupt cleanup before the `cleaning up before exit...` banner or later destruction diagnostics, depending on timing and logger output.
+- This is a **plausible, source-consistent hypothesis, not proven cause**. We have not established whether SIGPIPE is ignored elsewhere in the process/runtime, nor the exact ordering of `tee` and server signal handling. The absence of cleanup records still cannot prove a CUDA leak.
+
+**Safer future capture if a shutdown-only check is approved:** redirect directly to a file rather than piping through `tee`, e.g. append `> /tmp/bettervramd-p4-shutdown-check.log 2>&1` to the launch command. Then Ctrl+C targets the server process without a `tee` process in the foreground pipeline, and logs remain captured. This should be a shutdown-focused check; no need to repeat inference beyond the minimum needed to initialize the CUDA pool, and do not run without the user's explicit approval. An alternative is to keep `tee` alive and send SIGINT only to the server PID, but direct redirection is simpler.
