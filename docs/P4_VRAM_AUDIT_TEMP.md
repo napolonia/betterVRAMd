@@ -3088,3 +3088,17 @@ The proposed first pass remains limited to three production modules, but the lif
 Focused tests should cover worker profile lifecycle (start success, failed start, SLEEP/WAKE retention, unload clearing), request rejection without model abort, and parallel active-request count cleanup. No broad test suite or runtime test is required to review this design.
 
 **No code changed.** The current repository behavior and all P4 findings remain unchanged; image-aware admission is still a proposal awaiting explicit approval.
+
+
+### Additive headroom plumbing check
+
+The exact implementation point is now confirmed in `vramd/core/lifecycle.py`:
+
+- `ResourceBudget` is defined in `vramd/core/budget.py` and is a mutable dataclass with separate `allocatable_vram_mb` and `allocatable_ram_mb` fields.
+- `LifecycleController` already imports `dataclasses.replace`, and the existing supplementary llama.cpp admission path already uses copied budgets. The image-specific path can therefore use `replace(budget, allocatable_vram_mb=max(0, budget.allocatable_vram_mb - headroom))` without mutating the manager's shared snapshot or changing the configured runtime reserve.
+- `prepare_model_for_inference()` uses the supplied budget for both retained-worker WAKE feasibility and fresh `select_model_configuration()`; the fresh path then passes that budget through `_load_with_recovery()` to `_load_model()` and its admission selector. Applying the copied budget once at the start of this method, after validating the headroom argument and before either branch, covers both paths consistently.
+- A ready, already-running worker returns before the wake/fresh-placement selection. That is why the manager's per-request worker-profile guard remains mandatory; lifecycle headroom alone cannot protect ready-worker reuse.
+- This proposed deduction is VRAM-only. Do not subtract it from RAM or from `available_vram_mb`, and do not alter `minimum_free_vram_mb` or `runtime_overhead_reserve_mb`. Keep the original telemetry fields and configured 512 MiB reserve intact; only the copied `allocatable_vram_mb` admission ceiling is reduced.
+- The current `select_model_configuration()` and supplementary fit helper both consume the supplied `ResourceBudget`, so the same adjusted ceiling is applied to primary layer selection and supplementary fit admission. The existing fit-helper-unavailable warning-only behavior remains unchanged.
+
+This closes the source-level question about fresh placement versus retained wake: one copied budget at the inference-preparation boundary can cover both. It does not resolve calibration of the headroom amount or authorize enabling a profile. No code or tests changed.
