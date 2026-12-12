@@ -18,11 +18,13 @@ Implementation commits for Registry separation: `0b8e98c` (view), `5168541` (UI 
 
 ## 2. Registration must report progress in both interfaces
 
-- [ ] WebUI visibly communicates that registration is in progress during metadata inspection and hashing.
-- [ ] CLI reports meaningful registration stages/progress.
-- [ ] Provide clear completion and failure feedback; prevent duplicate submissions while the same registration is active.
-- [ ] Reuse shared operation/progress reporting where practical; keep the UI concise and responsive.
-- [ ] Acceptance: register a sufficiently large model and verify progress, completion, and useful failure feedback in both interfaces. Do not report success before registry persistence succeeds.
+- [x] WebUI visibly communicates registration stages and hash progress while the asynchronous operation runs.
+- [x] CLI reports the same lifecycle stages and hash progress on stderr, preserving JSON stdout.
+- [x] Provide clear completion and failure feedback; reject duplicate submissions while a registration is active.
+- [x] Reuse lifecycle progress events across the CLI and API; keep the UI concise and responsive.
+- [ ] Acceptance: locally register a sufficiently large model and verify progress, completion, and useful failure feedback in both interfaces. Confirm no success is reported before registry persistence succeeds.
+
+Implementation commits for shared registration progress: `7c1ce49` (lifecycle stages and hash progress), `708e6b9` (manager callback), `a49adf6` (CLI), `54ee187` (pollable API), `bf529b1` (WebUI), `dbd0f08` (API shutdown coordination), with focused regression tests in `c92e622`, `4caa649`, `13f26c5`, `d5cd082`, `ab8d955`, `0b87be9`, `4943092`, and `8e17540`. Local validation remains pending.
 
 ## 3. Persist and reuse registered-model inspection metadata
 
