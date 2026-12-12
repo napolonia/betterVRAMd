@@ -47,3 +47,11 @@ Validation notes (2026-12-12):
 - Live real-file validation completed successfully, including cache hit, content mutation, selective reinspection, and subsequent cache hit.
 - The accepted fast-path trade-off remains: a file changed while preserving both size and mtime can evade ordinary startup verification; forced verification is available.
 
+## 4. Restore prompt focus when returning to the app
+
+- [x] If the chat composer had focus when the browser window lost focus, restore it when the window becomes active again.
+- [x] Only restore focus while the Chat view is visible and the composer is editable; do not steal focus if the user had another control selected.
+- [x] Add a focused regression check for the blur/focus behavior.
+- [ ] Acceptance: locally verify by typing in the composer, Alt+Tabbing to another app, returning, and typing immediately.
+
+Implementation commit: `261fa37`; regression test: `5fdd397`. Local browser validation remains pending.
