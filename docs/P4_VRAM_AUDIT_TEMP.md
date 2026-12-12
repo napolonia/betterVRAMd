@@ -197,8 +197,7 @@ Repository links:
   - `vramd/api/server.py::_stream_completion()` forwards content callback strings into the API SSE `delta.content` field without punctuation normalization. Conversation persistence stores `result.text` unchanged. `_is_incomplete_chat_result()` treats only empty/whitespace text as incomplete, so a literal `.` is accepted as a completed answer.
   - No punctuation insertion or substitution was found in the inspected IPC, inference, API streaming, or persistence path. If the symptom reproduces as a streamed chat completion, the period must already be present in a parsed upstream `delta.content` (or arise before that boundary, e.g. model/template/prompt behavior); this remains unproven until the raw event is captured.
   - Separate framing defect/risk: `consume_sse()` processes only events terminated by `\n\n` and does not flush a final non-empty `state["buffer"]` after IPC completion. This can drop a final unterminated SSE event (including terminal metadata), but cannot manufacture the already observed `.`. The same final-buffer pattern exists in the legacy completion parser; focus the symptom investigation on chat.
-  - Next source-only action: inspect existing parser tests and add/adjust a synthetic unit test for final unterminated SSE handling only if a code change is requested. Do not infer the original raw SSE content from the persisted result. A real raw-event capture requires a separately approved inference window.  - Keep this correctness thread separate from VRAM accounting.
-- [x] Present the proposed diagnostic to the user and obtain approval before implementation. User approved source-only implementation; hardware validation remains separately unauthorized.
+  - Next source-only action: inspect existing parser tests and add/adjust a synthetic unit test for final unterminated SSE handling only if a code change is requested. Do not infer the original raw SSE content from the persisted result. A real raw-event capture requires a separately approved inference window.  - Keep this correctness thread separate from VRAM accounting.- [x] Present the proposed diagnostic to the user and obtain approval before implementation. User approved source-only implementation; hardware validation remains separately unauthorized.
 
 ### Hardware validation (not authorized yet)
 - [ ] User approval and idle-GPU window before any build, model load, inference, or GPU diagnostic.
@@ -397,8 +396,7 @@ Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`:
 Reviewed the new call against `ggml/include/ggml-backend.h`, `ggml/src/ggml-backend.cpp`, and the CUDA backend implementation:
 - `ggml_backend_dev_props` defines `memory_free`, `memory_total`, `type`, and nullable `device_id`; the documented PCI format is lower-case `domain:bus:device.function` when known.
 - `ggml_backend_dev_get_props()` zero-initializes the complete properties structure before dispatching to the backend's `get_props` callback. This makes the new nullable `device_id` fallback safe.- The CUDA `get_props` callback fills `device_id` from its stored PCI bus ID and obtains `memory_free/memory_total` through the same CUDA device-memory function used by the prior `ggml_backend_dev_memory()` call. Therefore the CUDA memory-query semantics are preserved, including virtual-device share handling.
-- The new helper obtains memory and PCI identity in one properties call rather than querying memory and then querying properties separately. No duplicate CUDA memory query is introduced.
-- Source/API review found no issue requiring a follow-up source edit. This is not a compile or runtime verification; hardware/build validation remains pending explicit approval.
+- The new helper obtains memory and PCI identity in one properties call rather than querying memory and then querying properties separately. No duplicate CUDA memory query is introduced.- Source/API review found no issue requiring a follow-up source edit. This is not a compile or runtime verification; hardware/build validation remains pending explicit approval.
 
 
 ### Local source update and build identity check (2026-12-12)
@@ -598,7 +596,6 @@ The sampler did **not** capture the MTMD peak. The CUDA phase sample for MTMD in
 The NVML samples also show the main model allocation rising rapidly from the idle baseline (33 MiB used) to 2620 MiB used, then dropping after the sleep sequence. This is independent evidence that the load was genuinely GPU-backed, not CPU-only.
 
 **Path diagnostic limitation**
-
 The supplied `GGML_CUDA_PATH_STATS` grep returned only CUDA and CUDA_Host compute-buffer size expectation warnings. It did not include pool-selection or matmul-route records. Because this was load-only and no inference was run, no matmul route was exercised/confirmed by this run. Do not infer MMVQ, MMQ, or cuBLAS selection from these warnings.
 
 **Assessment**
@@ -689,3 +686,75 @@ The user identified three host-level failure patterns from experience with NVIDI
 - A silent hang must not be interpreted as proof of VRAM OOM. Capture the last visible phase, CUDA phase telemetry, NVML samples, and worker log before drawing that conclusion.
 - Do not deliberately induce OOM or force-kill a GPU worker as part of routine P4 validation on this host.
 - These observations do not change the P4 reserve target or the current measured results. They explain why validation should remain short, controlled, and cleanup-first.
+
+### Controlled text inference: CUDA pool selection and matmul routes (2026-12-12)
+
+The user repeated the managed text-only inference with llama.cpp common logger verbosity raised to TRACE so that GGML INFO diagnostics were not filtered:
+
+```bash
+LLAMA_ARG_LOG_VERBOSITY=4 \
+GGML_CUDA_PATH_STATS=1 \
+GGML_CUDA_PHASE_STATS=1 \
+GGML_CUDA_POOL_STATS=1 \
+.venv/bin/python -m vramd.cli.main run \
+  -m Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M \
+  -n 64 \
+  "Reply with a concise explanation of what GPU virtual memory does."
+```
+
+The inference completed successfully. The worker entered the managed SLEEP 2.0 state, confirmed sleep, and its owned process group then stopped cleanly. The model/projector compatibility warning remained `structurally_compatible_unverified`; successful text inference is runtime evidence for this tested configuration, not a general metadata-compatibility guarantee.
+
+**Runtime pool selection**
+
+The emitted path record confirms:
+
+- Logical/physical device: CUDA device 0.
+- Compute capability: `610` (Pascal / SM 6.1).
+- Selected temporary-allocation pool: `legacy`.
+- `build_vmm=1`, `no_pool_vmm=1`, `no_model_vmm=0`.
+- `force_cublas=0`, `force_mmq=0`, `pool_debug=0`, `pool_stats=1`.
+
+This directly confirms the build uses model-weight VMM while selecting the legacy pool for CUDA temporary allocations. The debug pool was not selected.
+
+**Runtime matmul routes**
+
+The path diagnostics recorded both quantized routes for Q5_K:
+
+| Route | src1 shape | Interpretation |
+|---|---|---|
+| MMVQ | `f32[2560,2,1,1]` | Small-batch vector/matrix path |
+| MMQ | `f32[2560,18,1,1]` | Quantized matrix/matrix path |
+
+The records show MMVQ for batch dimension 2 and MMQ for batch dimension 18. Both were exercised in this same text-only inference. Neither route was forced by the recorded build flags.
+
+**Pool accounting at the end of inference**
+
+The final cumulative pool event reported:
+
+- Allocation requests: **9,146**.
+- Fresh allocations: **6**.
+- Reuses: **9,140**.
+- Frees: **9,146**.
+- Cached pool capacity before flush: **1,339,392 bytes** (approximately 1.28 MiB).
+- Checked-out bytes: **0** at the final free event.
+- A subsequent `cache-flush` event reduced `pool_bytes` and `cached_bytes` to **0**, flushing **1,339,392 bytes**.
+
+These are pool-local cumulative counters and retained-cache figures, not total CUDA allocations, device-wide VRAM usage, or a peak measurement. Direct backend allocations, model-weight VMM mappings, cuBLAS workspaces, and driver/library allocations remain outside this pool accounting.
+
+**Logging and phase-sample limitation**
+
+The key to obtaining the path records was `LLAMA_ARG_LOG_VERBOSITY=4`. The common llama.cpp logger maps `GGML_LOG_LEVEL_INFO` to TRACE, which is filtered by the default INFO threshold. betterVRAMd's own `--debug` option is not required for these worker diagnostics.
+
+Although `GGML_CUDA_PHASE_STATS=1` was set for this run, the user's supplied targeted log extraction contained pool and matmul path records but **no CUDA phase-stat records**. Therefore this run does not yet provide synchronized inference-phase VRAM readings or a CUDA/NVML peak correlation. Do not infer a VRAM peak from the pool counters.
+
+**Assessment**
+
+- [x] Runtime pool selection confirmed: legacy temporary pool, model-weight VMM retained.
+- [x] Runtime matmul dispatch confirmed: both MMVQ and MMQ exercised.
+- [x] Pool statistics confirmed substantial reuse and a clean final cache flush.
+- [x] Managed inference completed and Sleep-before-exit cleanup completed cleanly.
+- [ ] Synchronized CUDA phase samples for this inference were not present in the supplied log extraction; investigate the phase-stat emission/grep path before repeating inference.
+- [ ] Correlate any future synchronized CUDA phase records with physical NVML sampling; one-second NVML samples may miss short-lived peaks.
+- [ ] P4 remains open. The historical synchronized reserve breach and unexplained CUDA/NVML discrepancy remain unresolved. No admission budget, reserve, or overcommit setting was changed.
+
+**Next step:** source-audit the current phase-stat emission path and its exact log format on GitHub, then use a read-only targeted log query if that can recover existing records. Do not repeat the successful inference run until a specific reason is identified. Preserve the 512 MiB reserve and Sleep-before-exit policy.
