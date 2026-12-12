@@ -3191,3 +3191,24 @@ Reviewed current `vmm-sleep-wake` source for `vramd/inference/media.py`, `vramd/
 - Hardware validation and CUDA/NVML reconciliation remain complete for the tested GTX 1050 / WSL / driver setup; do not repeat those measurements absent new contradictory evidence.
 - The exact-text `.` symptom remains not reproduced in the two later exact-output runs and has no captured anomalous raw SSE payload. Keep it separate from VRAM admission; disposition it explicitly rather than claiming a root cause.
 - Next substantive work: decide whether the stat-based profile fingerprint is acceptable for the initial fail-closed calibration workflow; then define a calibration matrix for the supported image envelope. No profile should be enabled from the single 1280x960 JPEG observation.
+
+
+## Follow-up: image workload metadata and calibration boundary (2026-12-12)
+
+### Source trace
+
+Reviewed the image ingestion paths in `vramd/api/server.py` and the shared representation in `vramd/inference/media.py`.
+
+- Inline image messages are base64-decoded, staged to a bounded local file, passed through `load_image()`, and converted to the path-only message part before the request reaches the manager.
+- Conversation attachment uploads are decoded by `_decode_attachment_data_url()` and constructed directly as an `ImageInput`; they do not pass through `load_image()`.
+- Both paths produce an `ImageInput`, whose `to_message_part()` currently carries only path, MIME type, byte size and SHA-256. The manager's descriptor consequently has no pixel dimensions.
+- This identifies a common metadata boundary: dimensions could be derived once when an `ImageInput` is validated/constructed, then included in its normalized message metadata. The manager could continue to read only metadata and would not need to open, decode or base64-encode the image during admission.
+- Any dimension parser must correctly handle JPEG, PNG and all accepted WebP variants, reject malformed or ambiguous headers, account for orientation where relevant, and remain bounded by the existing per-image byte limit. A superficial signature-only or single-WebP-variant parser would not be sufficient. The backend's existing size/MIME/SHA-256 integrity check should remain authoritative for payload identity.
+
+### Calibration disposition
+
+- The only hardware image observation remains one 1280x960 JPEG fixture (462 KiB), at the tested model/runtime identity and 20/33 GPU layers. It does not characterize different pixel dimensions, formats, multiple images, or the full 16 MiB request envelope.
+- Byte size and MIME type alone are not a safe proxy for decoded image dimensions. A profile bounded only by those fields could admit a much larger pixel workload with a similar compressed size.
+- Do not add a profile or choose a generic headroom value from the single observation. Keep the profile registry empty and image requests fail-closed.
+- Before a calibration profile can be defined, the workload descriptor needs a trustworthy pixel-dimension bound (or equivalent validated decoded-pixel ceiling), and the profile schema/guard must enforce that bound. Calibration can then be explicitly scoped to a narrow supported envelope rather than claiming support for every currently accepted image.
+- This was a source/documentation investigation only. No application code, tests, GPU settings, reserve, admission policy, or profile registry changed.
