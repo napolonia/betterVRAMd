@@ -3368,3 +3368,36 @@ Also record the NVIDIA driver version and the CUDA/llama.cpp build identity in t
 - Logical device index and physical UUID/PCI bus ID are now both represented. Device name and total VRAM are corroborating fields, not substitutes for UUID/PCI.
 - NVIDIA driver version and exact CUDA/llama.cpp build/library identity remain calibration-evidence requirements. Driver-version strictness has not yet been decided; no profile is enabled.
 - The multimodal profile registry remains empty, image-bearing inference remains fail-closed, and the configured 512 MiB reserve and all admission policy remain unchanged.
+
+
+## Follow-up: NVIDIA driver version as strict calibration identity (2026-12-12)
+
+### Decision
+
+The NVIDIA driver version is now a **strict profile identity input**, not merely supporting evidence. Driver changes can alter CUDA behavior, memory allocation, and runtime compatibility; a profile calibrated under one driver must not silently carry over to another. This is intentionally conservative for the initial local profile.
+
+### Implementation
+
+- `GPUMonitor.get_device_identity()` now also reads `nvmlSystemGetDriverVersion()` and returns the normalized driver version.
+- Driver version is mandatory alongside GPU UUID, PCI bus ID, device name, and total VRAM. NVML failure or an empty driver string raises, so profile resolution fails closed.
+- Lifecycle profile identity now includes the exact driver version. A different driver version invalidates the profile even when the physical GPU is unchanged.
+- Focused tests cover driver version extraction and rejection of a profile under a different driver; an unavailable driver-version query is also required to raise.
+- Driver version is obtained from the same initialized NVML context as physical GPU identity. No shell command, GPU load, or inference is needed.
+
+### llama.cpp/CUDA build identity decision
+
+The exact inference executable build must also be treated as a strict calibration identity, not inferred from a branch name or a human-readable version string alone:
+
+- Calibration evidence must record the resolved `llama-server` executable path, SHA-256, file size, and `mtime_ns`.
+- Capture the executable's own version/build output during the controlled calibration preparation step, together with the llama.cpp commit, CUDA toolkit/build version, CUDA architectures enabled, compiler/toolchain, and linked CUDA runtime/library identity where available.
+- The executable SHA-256 is the authoritative build-artifact identity. Version output and build configuration are corroborating provenance because version strings can be reused or omit local patches.
+- Runtime profile resolution currently binds the executable using resolved path, size, and `mtime_ns`, not a per-request SHA-256. Do not hash the binary on every image request. Before any profile is enabled, the calibration record's SHA-256 must be verified against the exact executable used for the run, and the executable must remain controlled/immutable for that profile. A future general-purpose profile store should add a cached verified artifact digest with explicit invalidation on executable replacement/restart.
+- The llama.cpp commit alone is insufficient: local patches, compiler flags, CUDA architecture targets, and linked libraries can change behavior without changing the commit.
+
+### Current state
+
+- Focused driver/profile tests have been added but **have not yet been run**.
+- NVIDIA driver version is now a strict profile identity input.
+- llama.cpp/CUDA build provenance and executable SHA-256 are mandatory calibration evidence; current runtime resolver still uses the documented stat-based executable fingerprint, so the profile must not be activated unless the calibration artifact has been independently verified and the binary remains unchanged.
+- No CUDA build identity has been queried and no executable was run.
+- Multimodal profile registry remains empty; image-bearing inference remains fail-closed. The configured 512 MiB reserve and all admission policy remain unchanged.
