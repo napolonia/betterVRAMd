@@ -7,6 +7,7 @@ import logging
 import re
 import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -3238,3 +3239,67 @@ def test_sidebar_pin_controls_are_accessible_and_grouped():
     assert 'pinBody.setAttribute("d", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z")' in script
     assert 'classList.toggle("is-pinned", pinned)' in script
     assert '.sidebar-recent-pin.is-pinned { color: #86efac; }' in styles
+
+
+def test_model_registration_progress_is_pollable_and_duplicate_submissions_are_rejected(api_server):
+    manager, _, base = api_server
+    entered = threading.Event()
+    release = threading.Event()
+
+    def register_model(path, mmproj_path=None, progress_callback=None):
+        if callable(progress_callback):
+            progress_callback({
+                "stage": "inspecting_model",
+                "progress": None,
+                "message": "Reading model GGUF metadata.",
+            })
+        entered.set()
+        release.wait(timeout=3)
+        if callable(progress_callback):
+            progress_callback({
+                "stage": "hashing_model",
+                "progress": 75,
+                "message": "Verifying model file integrity (75%).",
+            })
+        return SimpleNamespace(name="registered-demo")
+
+    manager.register_model = register_model
+    try:
+        status, payload = request_json(
+            base + "/v1/models/register",
+            method="POST",
+            payload={"path": "/models/demo.gguf"},
+        )
+        assert status == 200
+        assert payload["data"]["status"] == "running"
+        assert entered.wait(timeout=2)
+
+        progress_status, progress_payload = request_json(
+            base + "/v1/models/register/status"
+        )
+        assert progress_status == 200
+        assert progress_payload["data"]["stage"] == "inspecting_model"
+        assert "metadata" in progress_payload["data"]["message"]
+
+        duplicate_status, duplicate_payload = request_json(
+            base + "/v1/models/register",
+            method="POST",
+            payload={"path": "/models/other.gguf"},
+        )
+        assert duplicate_status == 409
+        assert duplicate_payload["error"]["code"] == "model_registration_in_progress"
+    finally:
+        release.set()
+
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        progress_status, progress_payload = request_json(
+            base + "/v1/models/register/status"
+        )
+        if progress_payload["data"]["status"] == "completed":
+            break
+        time.sleep(0.02)
+
+    assert progress_status == 200
+    assert progress_payload["data"]["status"] == "completed"
+    assert progress_payload["data"]["model"] == "registered-demo"
