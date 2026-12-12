@@ -3102,3 +3102,29 @@ The exact implementation point is now confirmed in `vramd/core/lifecycle.py`:
 - The current `select_model_configuration()` and supplementary fit helper both consume the supplied `ResourceBudget`, so the same adjusted ceiling is applied to primary layer selection and supplementary fit admission. The existing fit-helper-unavailable warning-only behavior remains unchanged.
 
 This closes the source-level question about fresh placement versus retained wake: one copied budget at the inference-preparation boundary can cover both. It does not resolve calibration of the headroom amount or authorize enabling a profile. No code or tests changed.
+
+
+## First-pass image-aware admission implementation
+
+**Approved implementation completed on `vmm-sleep-wake`.** The change is deliberately fail-closed because the current runtime evidence validates one 1280x960 JPEG fixture, not the full existing image acceptance envelope. No unvalidated image profile has been enabled.
+
+### Production changes
+
+- `vramd/inference/media.py`: added `ImageWorkloadDescriptor` and `describe_image_workload()`. It reads only the already-normalized scheduler metadata (count, aggregate byte size, MIME types), accepts the scheduler's normalized `(role, content)` tuple representation, and never opens, decodes or base64-encodes image payloads. It enforces the existing media count/byte/MIME limits.
+- `vramd/core/lifecycle.py`: added a model-keyed multimodal profile registry, intentionally empty by default. A profile resolves only when model, non-null projector and configured llama-server file fingerprints match. Profile schema requires a versioned ID, image count/byte/MIME envelope and positive additional VRAM headroom.
+- Lifecycle now accepts optional profile ID/headroom. It applies headroom using a copied `ResourceBudget` and reduces only `allocatable_vram_mb`; the original budget, `available_vram_mb`, RAM allowance, minimum-free floor and configured runtime-overhead reserve remain unchanged. The same adjusted budget flows through retained-worker WAKE feasibility and fresh placement/recovery.
+- A running retained worker can only be reused for image requests when its recorded profile ID/headroom match. Successful fresh start records the profile; SLEEP/WAKE retains it; confirmed unload and shutdown clear it.
+- `vramd/core/manager.py`: checks every image-bearing request before model preparation or backend generation, including ready-worker reuse. It rejects missing/stale profiles and workloads outside the validated envelope. Rejection follows normal preparation-failure cleanup and does not abort/quarantine a worker or bypass active-request accounting.
+- Text-only requests continue through the existing path without an added headroom deduction.
+
+### Deliberate current behavior
+
+`MULTIMODAL_ADMISSION_PROFILES` is empty. Therefore **all image-bearing inference requests currently fail closed**, with an actionable explanation, until a profile is calibrated and added for the exact model/projector/server identity and supported image envelope. This is intentional; the 168 MiB observed image-path peak is not treated as a universal guarantee. No headroom value has been selected or activated from that single fixture. This also avoids silently changing existing text-only admission.
+
+### Focused tests added (not executed here)
+
+- `tests/test_media.py`: payload-free descriptor extraction, text-only no-op, mixed MIME/count/byte summary and malformed metadata.
+- `tests/test_manager_parallel_inference.py`: an unprofiled image request fails in the preparing phase before model preparation; active-request count is restored and no model abort is requested.
+- `tests/test_multimodal_admission.py`: copied VRAM-budget adjustment preserves all other budget fields, clamps at zero, rejects invalid headroom, and rejects a profile when the server binary identity changes.
+
+No Desktop Commander, local runtime, GPU test, or local build was used. Tests have been authored but not executed in this session. A focused validation run is still required before treating the implementation as verified. The image profile registry remains empty until a separately approved calibration establishes a defensible workload envelope and headroom.
