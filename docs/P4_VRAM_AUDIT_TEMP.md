@@ -1416,3 +1416,50 @@ Inspected llama.cpp `tests/CMakeLists.txt` and `ggml/src/ggml-cuda/CMakeLists.tx
 - The fault-injection executable is registered with CTest when its target exists and is also configured with skip return code 77.
 - `test-cuda-vmm-kernel` is explicitly described as an opt-in diagnostic and is deliberately not registered with CTest.
 - This confirms that the model transaction test can be built/run without a model or CUDA device, while the actual VMM fault and smoke tests require a functioning CUDA/VMM environment (or their explicit skip path). No CMake configure/build or test execution was performed during this audit.
+
+
+## Server-level sleep/wake failure and quarantine audit
+
+Source reviewed on llama.cpp branch `bettervramd-vmm`:
+- `tools/server/server-context.cpp`
+- `tools/server/server-queue.cpp`
+
+### Sleep failure handling
+
+- `sleep_model()` schedules the transition through `queue_tasks.run_when_idle()`; the lifecycle operation runs after in-flight work has drained.
+- Unsupported sleep configurations, active slot/session state, context release failure, VMM prepare failure, and VMM commit failure all enter the same quarantine lambda.
+- Quarantine sets `model_asleep=true`, `model_lifecycle_failed=true`, and `queue_tasks.set_lifecycle_asleep(true)`, then returns failure.
+- An exception during sleep also sets the same flags and queue state before rethrowing.
+- This includes failures after the main inference context has already been released. The server does not attempt to reconstruct a potentially inconsistent context as an automatic sleep rollback.
+- Sleep API returns HTTP 409 with instruction to unload the worker before retrying.
+
+### Wake failure handling
+
+- Wake is also serialized through `run_when_idle()`.
+- If lifecycle is quarantined, wake is rejected immediately.
+- A normal wake calls `load_model(params_base, true)`, requiring the retained initializer/model rather than allowing full reload fallback.
+- `load_model()` uses `wake_and_recreate_context()`; the retained initializer owns the one safe internal retry. If that still fails, `require_retained` makes load fail instead of destroying retained state and silently reloading the model.
+- Any wake failure sets `model_lifecycle_failed=true`; queue remains asleep and `model_asleep` remains true. Exceptions explicitly set both flags and preserve queue asleep state.
+- Wake API returns HTTP 503 and states inference remains blocked until worker unload.
+- If context recreation succeeds but a later load stage fails (for example MTMD reconstruction or slot/speculative setup), the partial objects remain owned by server/initializer state until worker teardown. They are not exposed to inference because wake did not clear the lifecycle barrier.
+
+### Queue enforcement
+
+- `server_queue::run_when_idle()` waits for the queue to be started and for any prior lifecycle transition to finish; it serializes lifecycle operations and waits for in-flight work to drain before executing the operation.
+- `set_lifecycle_asleep(true)` updates the queue-protected lifecycle flag and notifies waiters.
+- Request admission waits until both `lifecycle_transition == false` and `lifecycle_asleep == false`, or until queue termination. Thus requests cannot enter inference while the model is quarantined.
+- The worker loop suppresses normal slot updates while lifecycle-asleep and waits for a new lifecycle transition or shutdown. It does not continue normal inference scheduling.
+- This is stronger than a display/status flag: the queue enforces the block at request admission.
+
+### Unload and ownership
+
+- `server_context_impl::destroy()` clears slots, batch and prompt state, releases MTMD, speculative state, nulls context/model pointers, and resets `llama_init`. Resetting the retained initializer delegates model/VMM resource destruction to its owned objects.
+- `destroy()` clears the quarantine flags, but it is teardown/reset logic, not a recovery path exposed by the sleep/wake endpoints. The API explicitly directs the owner to unload the worker after a failed transition.
+- VMM buffer destruction itself retains failed CUDA resource bookkeeping in the process-global orphan list, and later VMM allocation attempts retry cleanup before creating more buffers. Worker process termination remains the final boundary if cleanup cannot be completed.
+
+### Assessment
+
+- Server policy is deliberately fail-closed: uncertain VMM/model state is never returned to inference.
+- Partial rollback failure, mixed wake state, context recreation failure and later reconstruction failure all remain blocked behind the lifecycle queue barrier.
+- No automatic fallback reload is attempted for the explicit retained-model wake path. This avoids hiding a failed VMM restore behind a potentially different model allocation state.
+- No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
