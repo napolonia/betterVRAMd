@@ -334,7 +334,7 @@ class LifecycleController:
             if progress_callback is not None:
                 progress_callback({
                     "stage": "persisting_registration",
-                    "progress": 100,
+                    "progress": None,
                     "message": "Saving model registration and verified metadata.",
                 })
             model = self.registry.register(
