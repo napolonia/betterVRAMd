@@ -2404,3 +2404,13 @@ This confirms the isolated CUDA library includes the pool-selection, matmul-rout
 - Before any model workload, verify that the test server executable is linked to the isolated `build-cuda-pool-vmm` CUDA library. Building only the `ggml-cuda` target is not sufficient proof.
 - Keep the 512 MiB runtime free-VRAM reserve unchanged. Do not force admission, reduce the reserve, run multimodal inference, use a large context, or run concurrent workers for this validation.
 - Once the user explicitly approves the GPU validation window, first verify server linkage and current GPU availability, then run only the bounded text-only test. If approval is not explicit, do not start the workload.
+
+
+### Isolated llama-server built and linkage verified (2026-12-12)
+
+- The isolated target `cmake --build build-cuda-pool-vmm --target llama-server -j2` completed successfully: `[100%] Built target llama-server`.
+- Executable: `/home/hramos/llama.cpp/build-cuda-pool-vmm/bin/llama-server`.
+- `ldd` resolves `libggml-base.so.1`, `libggml-cuda.so.1`, and `libggml-cpu.so.1` from `/home/hramos/llama.cpp/build-cuda-pool-vmm/bin/`.
+- ELF `RUNPATH` is `/home/hramos/llama.cpp/build-cuda-pool-vmm/bin:`.
+- **Conclusion:** the isolated server executable is linked to the isolated instrumented CUDA library, not the original `build-cuda` library.
+- This was a build/linkage check only. No model was loaded and no GPU runtime workload was started. Controlled text-only runtime validation remains pending explicit user approval.
