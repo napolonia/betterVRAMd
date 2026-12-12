@@ -2848,3 +2848,32 @@ Historical worker logs establish two separate multimodal reserve breaches:
 - **2026-12-12 13:33:16 manager-controlled worker (PID 7584):** `common_fit_params` explicitly records `n_gpu_layers already set by user to 20`. This was an actual image-bearing request: the worker logged `inference-after-first-mtmd-batch-encode` at 459.95 MiB free, then repeated `inference-after-output-decode-batch` samples at 427.95 MiB free / 3667.92 MiB used. Prompt evaluation processed 1223 tokens and generation produced 34 tokens. This is an independent 20/33-layer image-inference breach of 84.05 MiB below reserve.
 
 Therefore, automatic placement at 20/33 is not sufficient to guarantee the 512 MiB reserve for actual image input: the short text-only run passed, while the historical 20-layer image request breached. Preserve the reserve and do not change placement or admission policy without approval. No image fixture was present in the checked attachments, Library, project test tree, or model directory, so no new image run was attempted. The `.` symptom was not reproduced by the two text prompts; no raw SSE event was captured because no anomalous output occurred. Keep the final-buffer SSE parser gap separate and unchanged. No model, registry, config, production code, build, or admission policy was changed by these runs.
+
+
+### Source trace: image input is not part of model admission (2026-12-12)
+
+The 20/33-layer image-run reserve breach is consistent with the current request/admission ordering. Read-only inspection of the current `vmm-sleep-wake` source found:
+
+- `vramd/core/manager.py::_process_request()` prepares the model before generation. Its `prepare_options` contain only model name, current resource budget, force flag, and optional progress callback (`manager.py` around lines 1288-1301). The queued `request.messages` are not passed into admission.
+- `vramd/core/lifecycle.py::prepare_model_for_inference()` accepts model name, budget, GPU policy, force, context, parallelism, threads, and progress callback. It has no request-message or image metadata argument (`lifecycle.py` around lines 1092-1104).
+- Only after the worker is ready does `manager.py` call `backend.generate_messages()` with the request messages. `LlamaCppBackend.generate_messages()` detects image-bearing content and dispatches to `_generate_multimodal_messages()` (`llama_cpp.py` around lines 350-370). That path loads/validates the image and converts it to a data URL (`llama_cpp.py` around lines 752-792).
+- `LlamaCppMemoryEstimator.estimate()` is keyed by model file, mmproj file, context, GPU layers, parallel requests, threads, and device index (`models/llama_estimator.py` around lines 106-129). It has no per-request image count, dimensions, or payload input. The primary estimator receives the mmproj file size as auxiliary weight headroom, not the actual image workload.
+
+**Conclusion:** current admission is model/config-level, not request-aware. It can admit a 20-layer model based on model/context/projector estimates, then encounter additional MTMD image-encode and decode allocations only after inference starts. This explains why the short text-only 20-layer runs remained at 595.95 MiB free while the historical image-bearing 20-layer run fell to 427.95 MiB. The exact allocation breakdown of that 168 MiB additional image-path peak is not established by this source trace.
+
+**Potential design boundary, not an approved change:** if the 512 MiB reserve must be maintained for image-bearing requests, admission needs either request-aware multimodal workload estimation before model load, or a conservative multimodal-specific headroom/layer policy. No reserve, estimator, layer-selection, or admission code was changed. Do not implement either approach without explicit user approval.
+
+### Current authoritative P4 status (2026-12-12)
+
+| Area | Current status |
+|---|---|
+| Local CUDA/NVML accounting discrepancy | Closed for this GTX 1050 / WSL / driver setup; controlled projector-size measurement strongly supports the ordinary-CUDA MTMD allocation explanation. |
+| Allocator and matmul route | Runtime legacy temporary pool, main-model VMM, MMVQ and MMQ paths previously confirmed. |
+| Default 20/33-layer short text request | Two manager-controlled runs returned exact `OK`; lowest synchronized decode free was 595.95 MiB. |
+| 20/33-layer image-bearing request | Historical manager-controlled run reached 427.95 MiB free; reserve breach 84.05 MiB. |
+| 22/33-layer historical run | December 9 worker launch explicitly selected 22 layers and reached 411.95 MiB free; reserve breach 100.05 MiB. |
+| Exact-text `.` symptom | Not reproduced in the two new text prompts; raw SSE payload not captured; retain as not reproduced, not root-caused. |
+| SSE final-buffer flush | Separate parser robustness gap documented; no implementation requested or made. |
+| P4 acceptance | **Open.** Image-bearing inference has breached the unchanged 512 MiB reserve at the current automatic 20-layer placement. No policy adjustment is authorized. |
+
+Older chronological checklist entries above are retained as investigation history. This current status table and the subsequent source trace supersede stale statements that the CUDA/NVML discrepancy, matmul route, or phase correlation remain uninvestigated. The old 411.95 MiB sample's worker identity is now recovered: launch header `2026-12-09 09:40:12`, with `n_gpu_layers=22`; it is not the December 12 13:33 image run's 427.95 MiB sample.
