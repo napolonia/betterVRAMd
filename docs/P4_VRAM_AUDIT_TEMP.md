@@ -1517,3 +1517,58 @@ Source reviewed on llama.cpp branch `bettervramd-vmm`:
 - The custom retained-model sleep state (`model_asleep`) is distinct from native server `sleeping`; the destructor's `!sleeping` condition therefore still calls `destroy()` for a worker shutting down while its model is custom-asleep or quarantined.
 - This closes the ownership chain for normal server object teardown: the server destructor reaches `destroy()`, which resets `llama_init`, which destroys the model and its backend buffers, which invokes VMM buffer cleanup.
 - If VMM cleanup still fails, the orphan record remains in the process-global list until a later VMM allocation retry or process termination. No explicit orphan-drain hook was found in the server destructor.
+
+
+## betterVRAMd worker unload and application shutdown integration audit
+
+Source reviewed on betterVRAMd branch `vmm-sleep-wake`:
+- `vramd/core/lifecycle.py`
+- `vramd/core/manager.py`
+- `vramd/worker/process.py`
+- `vramd/worker/pool.py`
+- `vramd/api/server.py`
+- `vramd/api/__main__.py`
+
+### Per-model unload path
+
+- API `POST /v1/models/unload` delegates to manager `unload_model()` or `unload_all_models()`.
+- Lifecycle `_unload_model()` holds its lock, verifies the registered model, optionally performs configured sleep-before-unload, then calls `worker.stop()`.
+- The worker is removed from `WorkerPool` only after stop succeeds. Pool removal itself rejects a still-tracked process.
+- Model cache/mapping unload and lifecycle bookkeeping cleanup happen after worker stop. If stop raises, the path does not remove the worker or unload its mapping.
+- Optional sleep-before-unload is conservative: if SLEEP fails, teardown aborts rather than proceeding while the worker may still own resident GPU allocations. This option is separate from the unconditional process-stop path.
+- Quarantined workers skip optional sleep-before-unload and proceed to process stop, since the sleep path is already known unsafe.
+
+### Worker process stop guarantees
+
+- Worker stop first requests graceful shutdown over private IPC when the backend is ready, then closes the IPC channel.
+- It waits for the entire process group, not just the direct child.
+- On timeout it sends SIGTERM and waits again. If configured, it may then send SIGKILL and wait for the process group to exit.
+- If the process group still has not exited, stop raises `WorkerShutdownError` and leaves the process tracked; it does not clear ownership state or pretend the worker is unloaded.
+- Only after process-group exit and successful child wait does `_clear_state()` clear process/backend references and set model state to unloaded.
+- Therefore successful betterVRAMd unload means the llama.cpp worker process has exited. This is stronger than merely closing its HTTP/IPC channel or receiving a shutdown response.
+
+### Pool-wide shutdown
+
+- `WorkerPool.shutdown_all()` attempts to stop every retained worker and collects errors. Workers whose stop fails remain in the pool.
+- It raises if any worker failed to stop. Lifecycle shutdown does not remove pool entries or clear the model cache after that failure.
+- On full success, lifecycle removes stopped workers and clears model cache only after all worker processes have stopped.
+- In the single-worker fallback, lifecycle likewise calls stop before clearing active worker state and cache.
+- Shutdown's optional sleep-before-unload loop runs before pool shutdown. If that optional sleep raises, the subsequent stop pass is not reached for that shutdown invocation. This is deliberate fail-safe behavior in current source; it may leave the process tracked for a later explicit cleanup attempt rather than forcing teardown after a failed sleep.
+
+### API and manager shutdown ordering
+
+- `POST /v1/app/shutdown` sets the API shutdown-request event. It does not itself stop workers inside the request handler.
+- Standalone API entrypoint waits for that event, then in `finally` calls `api.stop()` followed by `manager.stop()`, even if API teardown raises.
+- API stop closes request admission, stops the HTTP server, waits for active handlers, and joins queue-consumer and registration threads. It does not own model worker shutdown.
+- Manager stop closes inference admission, waits for active inference and lifecycle transitions to drain, stops started components, then calls lifecycle shutdown.
+- If component or lifecycle shutdown fails, manager enters FAILED state and reports the error rather than claiming a clean stop. Failed components remain tracked for retry.
+- The standalone entrypoint's nested `finally` ensures manager stop is attempted even if API stop fails.
+- `KeyboardInterrupt` also enters the same finally cleanup path.
+
+### Assessment
+
+- Per-model unload and application shutdown both route through the worker's verified process-group stop before cache/mapping release.
+- A successful worker stop ends the llama.cpp process, so its process-owned CUDA resources are then subject to CUDA driver process teardown. This complements, rather than replaces, the in-process VMM buffer destructor/orphan cleanup path.
+- Failed stop remains visible and prevents worker removal/cache clearing; failed lifecycle shutdown prevents manager from reporting STOPPED.
+- API shutdown endpoint's response says shutdown is requested; actual cleanup is asynchronous through the standalone entrypoint's wait/finally sequence. It should not be interpreted as proof cleanup has already completed when the HTTP response is returned.
+- No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
