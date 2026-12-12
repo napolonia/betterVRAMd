@@ -255,8 +255,10 @@ def _select_registration_path(path: str | None, app) -> str:
         )
     )
     if not candidates:
-        directory = getattr(
-            getattr(app, "config", None), "model_directory", None
+        directory = (
+            str(Path(path).expanduser().resolve())
+            if path and Path(path).expanduser().is_dir()
+            else getattr(getattr(app, "config", None), "model_directory", None)
         )
         location = f" in {directory}" if directory else ""
         raise ValueError(
