@@ -1077,3 +1077,26 @@ Added two mock-only tests in commit `f74560c4a30fd6e4b16d966d51ad86b414943651`:
 These tests document current behavior only. They do not decide or alter whether helper unavailability should eventually fail closed. Existing tests already cover available fit estimates that exceed the primary estimate, automatic GPU-layer reduction, and explicit-placement rejection.
 
 **Validation status:** tests were added through GitHub source editing but were not executed. No local test run, build, server launch, model load, inference, or GPU operation was performed. Next safe source-only step is review the exact diff and inspect adjacent admission edge cases (including projector-row omission and automatic-placement retry bounds); run the focused CPU-only tests only when the user requests or the local test environment is available.
+
+#### Projector-row omission and automatic-placement retry review (2026-12-12)
+
+Rechecked current `vramd/core/lifecycle.py` and `tests/test_sleep_wake_lifecycle.py` on `vmm-sleep-wake`.
+
+**Projector-row omission**
+- The primary selector receives `auxiliary_weight_bytes` equal to the configured mmproj GGUF file size before it creates the primary estimate.
+- The fit estimator can still return `available=True` when the main-model rows are valid but no `MMProj` row is present. It marks `projector_included=False` and includes an explicit warning that the primary file-size allowance is retained.
+- Lifecycle combines the overall fit and primary estimates with `max()`. It does not replace the primary estimate with the lower fit estimate, nor does it discard the primary auxiliary allowance.
+- Added `test_model_configuration_retains_primary_projector_allowance_when_fit_row_missing` in commit `e00c61847ec347152c8369fd6d7d591065e81cb3`. It uses a fake available fit result without projector rows and asserts that the primary RAM/VRAM totals and auxiliary projector estimate remain effective, the projector path is supplied to the helper, and the warning is retained.
+- This is mock-only regression coverage. It was not executed.
+
+**Automatic-placement retry bound**
+- `_apply_llama_cpp_admission()` evaluates the fit helper in `for attempt in range(4)`: no more than four fit-helper evaluations can occur.
+- On each failed automatic placement, it derives only the positive fit-over-primary excess, subtracts that from a copied budget, and asks the selector for a lower GPU-layer placement.
+- If the selector returns the same or a higher GPU-layer count, lifecycle raises immediately, preventing a no-progress loop.
+- If the fourth fit evaluation still fails, the loop exits and raises the bounded-retry error. The implementation currently performs a final selector reduction after that fourth failed evaluation even though no fifth fit evaluation will follow. This is a small inefficiency, not an unbounded retry or admission bypass; avoid changing it unless a focused test or refactor is justified.
+- Existing lifecycle source therefore confirms the four-evaluation ceiling and no-progress guard. No new retry test was added in this pass because the source behaviour is explicit and the user requested source-led progress without broad testing.
+
+**Validation boundary**
+- GitHub-only source and test edits. No tests were run, no local files/configuration were touched, and no server, build, model load, inference, or GPU diagnostics were performed.
+- Current test commit: `e00c61847ec347152c8369fd6d7d591065e81cb3`.
+- P4 remains open. The 512 MiB reserve and all admission policy remain unchanged.
