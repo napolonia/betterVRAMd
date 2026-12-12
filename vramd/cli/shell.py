@@ -184,7 +184,7 @@ def _configure_readline(parser: argparse.ArgumentParser):
             before_word = buffer[:readline.get_begidx()]
         except AttributeError:
             before_word = buffer[:readline.get_endidx()]
-            if not before_word.endswith((" ", "\\t")):
+            if not before_word.endswith((" ", "\t")):
                 before_word = before_word.rsplit(None, 1)[0] if before_word.split() else ""
         try:
             completed_tokens = shlex.split(before_word)
@@ -198,7 +198,7 @@ def _configure_readline(parser: argparse.ArgumentParser):
     readline.set_completer(completer)
     try:
         # Keep slashes within the current word for ~/ and nested paths.
-        readline.set_completer_delims(" \\t\\n")
+        readline.set_completer_delims(" \t\n")
         readline.parse_and_bind("tab: complete")
     except (AttributeError, OSError):
         pass
