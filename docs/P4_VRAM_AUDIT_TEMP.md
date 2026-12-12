@@ -2219,3 +2219,23 @@ User supplied the read-only grep output from build-cuda-pool-vmm/CMakeCache.txt 
 
 **Assessment and next action**
 The isolated build cache has the intended key settings and is separate from the previously validated build-cuda directory. Proceed with compile-only validation of the ggml-cuda target in build-cuda-pool-vmm. Do not run tests, model loads, inference, or GPU runtime diagnostics at this stage. A successful compile will establish compilation of the temporary-pool code path, not runtime allocator selection or successful VMM operation on the GTX 1050.
+
+
+### Isolated temporary-pool VMM CUDA backend build succeeded (2026-12-12)
+
+User ran the compile-only command in ~/llama.cpp:
+
+```bash
+cmake --build build-cuda-pool-vmm --target ggml-cuda -j2
+```
+
+The reported final output was `[100%] Built target ggml-cuda`.
+
+**Result**
+- [x] Separate build configured with GGML_CUDA_NO_POOL_VMM=OFF and GGML_CUDA_NO_VMM=OFF.
+- [x] CUDA backend target ggml-cuda compiled successfully in that separate build, so the temporary VMM pool implementation guarded by GGML_CUDA_NO_POOL_VMM was included in this compile.
+- [ ] Build focused VMM test targets in this same configuration (compile/link only; do not execute).
+- [ ] Run focused tests only after explicit approval and suitable runtime preflight.
+- [ ] Hardware/runtime audit of allocator selection, pool lifecycle, and correlated device-wide telemetry remains outstanding.
+
+This confirms compilation only. It does not confirm that the GTX 1050 runtime advertises/selects VMM for temporary pools, that pool growth/allocation/free/destruction works at runtime, or that the 512 MiB reserve is respected under load. No tests were executed, no model was loaded, no inference was run, and no GPU runtime diagnostics were collected in this step.
