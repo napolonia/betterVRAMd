@@ -118,6 +118,28 @@ class LifecycleController:
             "mtime_ns": stat.st_mtime_ns,
         }
 
+    @staticmethod
+    def _budget_with_multimodal_headroom(
+        budget: ResourceBudget,
+        additional_vram_headroom_mb: int,
+    ) -> ResourceBudget:
+        """Reduce only a copied VRAM admission ceiling for image workloads."""
+        if (
+            isinstance(additional_vram_headroom_mb, bool)
+            or not isinstance(additional_vram_headroom_mb, int)
+            or additional_vram_headroom_mb < 0
+        ):
+            raise ValueError("additional_vram_headroom_mb must be a non-negative integer.")
+        if additional_vram_headroom_mb == 0:
+            return budget
+        return replace(
+            budget,
+            allocatable_vram_mb=max(
+                0.0,
+                budget.allocatable_vram_mb - additional_vram_headroom_mb,
+            ),
+        )
+
     def resolve_multimodal_admission_profile(self, name: str) -> dict | None:
         """Return a profile only when model, projector and server identities match."""
         profile = MULTIMODAL_ADMISSION_PROFILES.get(name)
@@ -1163,12 +1185,6 @@ class LifecycleController:
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
         with self._lock:
-            if (
-                isinstance(additional_vram_headroom_mb, bool)
-                or not isinstance(additional_vram_headroom_mb, int)
-                or additional_vram_headroom_mb < 0
-            ):
-                raise ValueError("additional_vram_headroom_mb must be a non-negative integer.")
             if multimodal_admission_profile_id is not None:
                 if (
                     not isinstance(multimodal_admission_profile_id, str)
@@ -1176,15 +1192,13 @@ class LifecycleController:
                     or additional_vram_headroom_mb <= 0
                 ):
                     raise ValueError("A multimodal profile requires a positive VRAM headroom value.")
-                budget = replace(
-                    budget,
-                    allocatable_vram_mb=max(
-                        0.0,
-                        budget.allocatable_vram_mb - additional_vram_headroom_mb,
-                    ),
+                budget = self._budget_with_multimodal_headroom(
+                    budget, additional_vram_headroom_mb
                 )
             elif additional_vram_headroom_mb:
                 raise ValueError("Additional VRAM headroom requires a multimodal profile.")
+            else:
+                self._budget_with_multimodal_headroom(budget, additional_vram_headroom_mb)
             if callable(progress_callback):
                 progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
