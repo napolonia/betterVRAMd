@@ -1404,3 +1404,15 @@ Coverage found by source inspection:
 - The basic CUDA VMM test checks contents/address preservation through prepared rollback, committed rollback and wake, plus destruction of prepared and sleeping buffers.
 - These tests materially cover the failure-state claims above. This audit inspected test source only; none of these tests were executed in this session. The user currently cannot load models, so no GPU test/build/run was attempted.
 - No obvious missing major transaction scenario was identified from the reviewed test cases. Test source presence is not a pass result; runtime validation remains pending.
+
+
+### VMM test build and CTest registration audit
+
+Inspected llama.cpp `tests/CMakeLists.txt` and `ggml/src/ggml-cuda/CMakeLists.txt` on `bettervramd-vmm`.
+
+- `test-model-vmm-transaction.cpp` is built and registered through `llama_build_and_test` without a CUDA hardware dependency. Its CMake comment explicitly identifies fake-buffer transaction orchestration as independent of CUDA hardware and model loading.
+- `test-cuda-vmm.cpp` is built only when `GGML_CUDA` and target `ggml-cuda` are available. It is registered as a behavior test and uses CTest skip return code 77.
+- `test-cuda-vmm-fault` is built in the CUDA backend CMake scope only when `LLAMA_BUILD_TESTS` is enabled and `GGML_CUDA_NO_VMM` is false. It compiles `ggml-cuda-vmm.cu` a second time into an isolated executable with `GGML_CUDA_VMM_TESTING`, rather than linking the production `ggml-cuda` copy. This keeps test-only fault-injection controls out of the production backend.
+- The fault-injection executable is registered with CTest when its target exists and is also configured with skip return code 77.
+- `test-cuda-vmm-kernel` is explicitly described as an opt-in diagnostic and is deliberately not registered with CTest.
+- This confirms that the model transaction test can be built/run without a model or CUDA device, while the actual VMM fault and smoke tests require a functioning CUDA/VMM environment (or their explicit skip path). No CMake configure/build or test execution was performed during this audit.
