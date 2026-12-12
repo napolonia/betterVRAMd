@@ -390,3 +390,13 @@ Implemented in `napolonia/llama.cpp`, branch `bettervramd-vmm`:
 - The user's previously recorded local `~/llama.cpp` checkout/build remains at `eb8aa951d36f92e96a35959eb912ff96b0f4d62e`; this new source commit is not present in that local checkout unless explicitly pulled. Do not assume its diagnostic code is in the existing binary.
 
 **Next source-only review:** inspect whether the new helper's backend-properties call preserves the prior memory-query semantics for every supported GPU backend, then review the diff for project formatting/API compatibility. Do not build as part of this review. Hardware validation remains unauthorized.
+
+
+### Follow-up review of the correlated snapshot API (2026-12-12)
+
+Reviewed the new call against `ggml/include/ggml-backend.h`, `ggml/src/ggml-backend.cpp`, and the CUDA backend implementation:
+- `ggml_backend_dev_props` defines `memory_free`, `memory_total`, `type`, and nullable `device_id`; the documented PCI format is lower-case `domain:bus:device.function` when known.
+- `ggml_backend_dev_get_props()` zero-initializes the complete properties structure before dispatching to the backend's `get_props` callback. This makes the new nullable `device_id` fallback safe.
+- The CUDA `get_props` callback fills `device_id` from its stored PCI bus ID and obtains `memory_free/memory_total` through the same CUDA device-memory function used by the prior `ggml_backend_dev_memory()` call. Therefore the CUDA memory-query semantics are preserved, including virtual-device share handling.
+- The new helper obtains memory and PCI identity in one properties call rather than querying memory and then querying properties separately. No duplicate CUDA memory query is introduced.
+- Source/API review found no issue requiring a follow-up source edit. This is not a compile or runtime verification; hardware/build validation remains pending explicit approval.
