@@ -334,12 +334,25 @@ class VRAMdManager:
 
         self._startup_model_compatibility = {}
         for index, (name, model) in enumerate(registered.items(), start=1):
-            logger.info(
-                "Startup: inspecting registered model metadata (%d/%d): %s",
-                index, len(registered), name,
-            )
             try:
-                inspected = self.lifecycle.inspect_model(name)
+                inspect_with_status = getattr(
+                    self.lifecycle, "inspect_model_with_status", None
+                )
+                if callable(inspect_with_status):
+                    inspected, metadata_cached = inspect_with_status(name)
+                else:
+                    inspected = self.lifecycle.inspect_model(name)
+                    metadata_cached = False
+                if metadata_cached:
+                    logger.info(
+                        "Startup: using cached metadata (%d/%d): %s",
+                        index, len(registered), name,
+                    )
+                else:
+                    logger.info(
+                        "Startup: inspecting registered model metadata (%d/%d): %s",
+                        index, len(registered), name,
+                    )
                 self._startup_model_compatibility[name] = {
                     "mmproj_compatibility": inspected.get(
                         "mmproj_compatibility",
