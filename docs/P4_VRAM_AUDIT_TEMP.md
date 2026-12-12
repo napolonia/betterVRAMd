@@ -401,3 +401,43 @@ Reviewed the new call against `ggml/include/ggml-backend.h`, `ggml/src/ggml-back
 - The CUDA `get_props` callback fills `device_id` from its stored PCI bus ID and obtains `memory_free/memory_total` through the same CUDA device-memory function used by the prior `ggml_backend_dev_memory()` call. Therefore the CUDA memory-query semantics are preserved, including virtual-device share handling.
 - The new helper obtains memory and PCI identity in one properties call rather than querying memory and then querying properties separately. No duplicate CUDA memory query is introduced.
 - Source/API review found no issue requiring a follow-up source edit. This is not a compile or runtime verification; hardware/build validation remains pending explicit approval.
+
+
+### Local source update and build identity check (2026-12-12)
+
+The user updated the existing WSL checkout manually. This supersedes the earlier local-HEAD note above; it does not mean the build was rebuilt.
+
+**Git checkout**
+- Working directory: `~/llama.cpp`.
+- Branch: `bettervramd-vmm`, tracking `fork/bettervramd-vmm`.
+- The configured remote used for the fork is named `fork`, not `origin`. The attempted `git pull origin bettervramd-vmm` failed with `fatal: couldn't find remote ref bettervramd-vmm`; the correct successful command was `git pull --ff-only fork bettervramd-vmm`.
+- Updated local HEAD: `940bebbef6f68fd72a09e43a61ce63c1a58dcd5d`, matching the correlated snapshot source commit.
+- Pull was a clean fast-forward from `eb8aa951d` to `940bebbef`; changed `ggml/src/ggml-cuda/ggml-cuda.cu` and `tools/server/server-context.cpp` (141 insertions, 16 deletions).
+- `git status --short --branch` after update showed a clean worktree: `## bettervramd-vmm...fork/bettervramd-vmm`.
+
+**Existing `build-cuda` configuration, rechecked after source update**
+- `CMAKE_BUILD_TYPE=Release`
+- `GGML_CUDA=ON`
+- `CMAKE_CUDA_ARCHITECTURES=61` (cache type `UNINITIALIZED`, value `61`)
+- `CMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc`
+- `CMAKE_CXX_COMPILER=/usr/bin/g++-13`
+- `CMAKE_CXX_COMPILER_AR=/usr/bin/gcc-ar-13`
+- `CMAKE_CXX_COMPILER_RANLIB=/usr/bin/gcc-ranlib-13`
+- `CMAKE_GENERATOR=Ninja`
+- The earlier recorded settings remain the last observed values for `GGML_CUDA_NO_POOL_VMM=ON`, `GGML_CUDA_NO_VMM=OFF`, `GGML_CUDA_FORCE_CUBLAS=OFF`, `GGML_CUDA_FORCE_MMQ=OFF`, and empty `CMAKE_CXX_FLAGS` / `CMAKE_CUDA_FLAGS`. These were not reprinted in the latest command output, so treat them as previously recorded, not newly re-verified.
+
+**Existing server executable and dynamic dependencies**
+- `build-cuda/bin/llama-server` exists; size 30,864 bytes.
+- ELF 64-bit x86-64 PIE, dynamically linked, not stripped.
+- Build ID: `c311a6abe31dfda9e62a73a9dcb7a76117807db9`.
+- Resolved executable path: `/home/hramos/llama.cpp/build-cuda/bin/llama-server`.
+- `ldd` resolves project libraries from `/home/hramos/llama.cpp/build-cuda/bin/`, including `libllama-server-impl.so`, `libllama-common.so.1`, `libmtmd.so.1`, `libllama.so.1`, `libggml.so.1`, `libggml-base.so.1`, `libggml-cuda.so.1`, and `libggml-cpu.so.1`.
+- CUDA runtime dependencies resolve from the WSL CUDA installation: `libcudart.so.12`, `libcublas.so.12`, and `libcublasLt.so.12`; `libcuda.so.1` resolves to `/usr/lib/wsl/lib/libcuda.so.1`.
+- The executable's timestamp was not printed in this check. Earlier listing showed the server binary dated Dec 11; this remains an older existing binary relative to the newly pulled source until a rebuild occurs.
+- No build, server launch, model load, inference, or GPU diagnostics were performed during this check.
+
+**Avoid repeating work / next local step**
+- The prior preflight already recorded the full CMake cache switches, both library generations, symlink targets, six SHA-256 hashes, instrumentation grep, process check, and shell environment check. Do not ask the user to repeat those checks without a specific reason.
+- The latest check adds compiler paths, Ninja generator, exact existing server ELF Build ID, and resolved dynamic dependency paths.
+- The source checkout is now current at `940bebbef`, but the existing executable and libraries have not been rebuilt from it. The next step, after confirming the existing build configuration is sufficient, is an incremental build of the existing `build-cuda` directory. Do not configure a new build directory or change compile options without need.
+- Hardware validation remains subject to the user's explicit approval and an idle GPU window. Preserve the 512 MiB reserve and all admission settings.
