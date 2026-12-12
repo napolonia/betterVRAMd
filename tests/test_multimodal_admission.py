@@ -81,6 +81,12 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
         threads=4,
         gpu_offload="auto",
         device_index=0,
+        max_vram_mb=4000,
+        minimum_free_vram_mb=256,
+        runtime_overhead_reserve_mb=512,
+        automatic_budget=False,
+        allow_gpu_overcommit=False,
+        gpu_enabled=True,
     )
 
     identity = {
@@ -93,6 +99,12 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
             "threads": 4,
             "gpu_offload": "auto",
             "device_index": 0,
+            "max_vram_mb": 4000,
+            "minimum_free_vram_mb": 256,
+            "runtime_overhead_reserve_mb": 512,
+            "automatic_budget": False,
+            "allow_gpu_overcommit": False,
+            "gpu_enabled": True,
         },
     }
     profile = {
