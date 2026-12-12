@@ -2522,3 +2522,26 @@ No `env`, `LLAMA_SERVER_*`, or `VRAMD_*` overrides were shown. User reports Ctrl
 - This is a **plausible, source-consistent hypothesis, not proven cause**. We have not established whether SIGPIPE is ignored elsewhere in the process/runtime, nor the exact ordering of `tee` and server signal handling. The absence of cleanup records still cannot prove a CUDA leak.
 
 **Safer future capture if a shutdown-only check is approved:** redirect directly to a file rather than piping through `tee`, e.g. append `> /tmp/bettervramd-p4-shutdown-check.log 2>&1` to the launch command. Then Ctrl+C targets the server process without a `tee` process in the foreground pipeline, and logs remain captured. This should be a shutdown-focused check; no need to repeat inference beyond the minimum needed to initialize the CUDA pool, and do not run without the user's explicit approval. An alternative is to keep `tee` alive and send SIGINT only to the server PID, but direct redirection is simpler.
+
+
+### Confirmed graceful shutdown with SIGINT sent directly to server PID (2026-12-12)
+
+Repeated the bounded text-only runtime using the same isolated `build-cuda-pool-vmm/bin/llama-server` and Qwen2.5 0.5B Q4_K_M model, but redirected stdout/stderr directly to a log file (no `tee` pipeline):
+
+`GGML_CUDA_PATH_STATS=1 env -u GGML_CUDA_POOL_DEBUG build-cuda-pool-vmm/bin/llama-server -m "$HOME/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf" -ngl 1 -c 512 -b 128 -ub 64 -n 8 --host 127.0.0.1 --port 8081 -lv 5 > /tmp/bettervramd-p4-pool-runtime-sigint.log 2>&1`
+
+Pre-run GPU sample: GTX 1050, 4096 MiB total, 34 MiB used, 3974 MiB free, 0% utilization. No existing llama-server process. Server became healthy on port 8081. Runtime again selected `temporary-vmm`, emitted 2 MiB pool growth (2 MiB granularity), and completed one chat request successfully: 36 prompt tokens, 8 generated tokens, 391.23 ms total (182.12 prompt tokens/s; 36.16 generation tokens/s).
+
+Actual server PID was 20733. Sent SIGINT specifically with `kill -INT 20733` from a separate shell process. No Ctrl+C was used on the server terminal and no `tee` process was involved. Server exited within the 15-second polling window.
+
+**Shutdown evidence in the captured log:**
+- `cleaning up before exit...` at `0.17.988.949`
+- `context_destroy context=2` at `0.17.996.557`
+- `vmm-pool event=destroy_begin context=2 ... pool_size_bytes=2097152 pool_used_bytes=0 peak_pool_used_bytes=213504` at `0.17.996.618`
+- `vmm-pool event=destroy_complete context=2 ... pool_size_bytes=2097152 peak_pool_used_bytes=213504` at `0.17.997.735`
+
+Post-exit GPU sample: GTX 1050, 4096 MiB total, 34 MiB used, 3974 MiB free, 0% utilization. No CUDA error or second-interrupt message in the relevant shutdown output.
+
+**Conclusion:** Normal SIGINT shutdown does execute server cleanup, destroy backend context 2, and run the temporary VMM pool destructor through `destroy_begin` and `destroy_complete`. The pool's observed peak usage was 213,504 bytes (about 208.5 KiB); its 2 MiB reservation was destroyed. The earlier v5 log's missing cleanup/destructor records are consistent with the earlier pipeline shutdown/capture path, but this rerun does not prove that `tee`/SIGPIPE was the cause. It does establish a clean direct-SIGINT shutdown path and removes the need to infer a persistent pool leak from the earlier incomplete log.
+
+No admission policy, reserve, or CUDA implementation was changed.
