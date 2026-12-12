@@ -1343,3 +1343,47 @@ Inspected `ggml/src/ggml-cuda/ggml-cuda.cu` implementation of `ggml_backend_cuda
 - `sleep-after-main-model-vmm-unmap`: successful VMM prepare has executed device-wide synchronization and completed synchronous backups before commit/unmap.
 
 No code or policy change indicated. Source-only review; no local validation or GPU activity.
+
+
+## CUDA VMM buffer rollback, wake and destruction audit
+
+Source reviewed on llama.cpp branch `bettervramd-vmm`:
+- `ggml/src/ggml-cuda/ggml-cuda-vmm.cu`
+- `ggml/src/ggml-cuda/ggml-cuda-vmm.cuh`
+- `src/llama-model-vmm.h`
+- `src/llama-model.cpp`
+
+### Per-buffer state and prepare/commit rollback
+
+- A VMM buffer tracks its physical CUDA device, original virtual address, logical/mapped sizes, allocation handle validity, mapped/sleeping/prepared/failed flags, and optional pageable host backup.
+- Prepare leaves the original VRAM mapping intact. It synchronizes the physical CUDA device before the device-to-host backup copy and again after a successful copy. Only after copy and synchronization succeed does it publish the backup and set `prepared=true`.
+- If prepare fails before publishing the backup, the temporary host allocation is freed and the original mapping remains. Model-level `prepare_all()` then calls rollback across the entire buffer list. Already prepared buffers that remain mapped simply free their backup and clear `prepared`; untouched mapped buffers are accepted as already rolled back.
+- Commit unmaps the allocation but retains the backup, then sets `sleeping=true`. If a later buffer commit fails, model-level `commit_all()` invokes rollback across all buffers. Already committed sleeping buffers are restored from backup; buffers not yet committed discard their uncommitted backup.
+- The model operations are therefore transactional by attempted reconciliation, not an unconditional atomic transaction. The helpers aggregate rollback success and report failure when any buffer cannot be reconciled. A failed rollback is logged by `llama_model::prepare_sleep()` / `commit_sleep()`.
+
+### Restore and wake
+
+- Restore remaps a new physical allocation at the buffer's original reserved virtual address, copies the retained host backup to device memory, and calls `cudaDeviceSynchronize()` after a successful copy.
+- Only after copy plus device synchronization and successful release of the temporary allocation handle does restore free the host backup and clear sleeping/prepared state.
+- If the copy or synchronization fails, restore attempts to unmap the new mapping and release its handle. If cleanup succeeds, the buffer remains sleeping with its backup retained, and `ggml_cuda_vmm_buffer_wake_retryable()` can identify this state for a retry. If cleanup itself fails, the buffer is marked failed and is no longer retryable through that predicate.
+- A failure to release the allocation handle after a successful copy also marks the buffer failed and retains the backup; the code does not report a successful wake.
+- Model-level `wake_all()` records buffers already awakened. If a later buffer fails, it preflights enough host RAM to back up the awakened buffers, prepares and commits them back to sleep, and reports a reconciliation failure if this rollback fails. Thus wake can return failure with a mixed buffer state; the code explicitly logs that possibility and makes the failure non-retryable.
+- After all buffers restore successfully, `llama_model::wake()` performs a second host-memory preflight for context/compute recreation. If that check fails, weights remain awake; the source comment says the caller may retry once and must unload if it fails again. This is a deliberate post-restore state, not an automatic rollback.
+
+### Destruction and orphan cleanup
+
+- Destruction activates the buffer's physical CUDA context, unmaps any still-mapped allocation, releases its allocation handle only after no mapping remains, and frees the reserved virtual address only after both mapping and handle are gone.
+- If unmap, handle release, address free, or CUDA cleanup-context activation fails, the buffer bookkeeping object is retained on a process-global orphan list. It is not deleted while it may still describe a live CUDA resource.
+- Orphan cleanup is retried when a later VMM buffer is created. If any orphan still cannot be cleaned, creation is refused rather than accumulating new VMM resources without resolving the old ones.
+- Destruction frees any host backup even if CUDA resource cleanup fails. This is consistent with destruction/unload semantics: the model buffer is being discarded, so its weight backup is no longer intended as a wake source. The orphan record retains CUDA resource bookkeeping, not a recoverable model image.
+- The cleanup-context pop/release path logs failures. If popping the context fails, it deliberately avoids releasing a primary-context reference that may still be current.
+
+### Synchronization and safety conclusions
+
+- Prepare backup: explicit device-wide synchronization before and after the synchronous device-to-host copy.
+- Restore backup: explicit device-wide synchronization after the synchronous host-to-device copy.
+- Commit unmap and destruction unmap: no explicit synchronization call in those individual functions. Their correctness relies on the lifecycle ordering and completed prepare/restore work; do not describe `cuMemUnmap()` itself as a synchronization primitive.
+- Partial prepare/commit failures are handled by per-buffer state-aware rollback. The model-level helpers do not guarantee recovery if a CUDA operation fails during rollback; they surface that failure instead of silently claiming success.
+- A failed cleanup can retain an orphaned CUDA allocation/address record for a later retry. This is intentional resource bookkeeping, not proof that every failure is automatically recoverable.
+- No source evidence found here of a backup being freed after a successful sleeping-state commit or before a successful restore. The backup remains available throughout sleep and is released only after successful restore, explicit rollback of an uncommitted prepare, or buffer destruction.
+- No production change proposed from source inspection alone. No build, tests, GPU diagnostics, server launch or model load performed.
