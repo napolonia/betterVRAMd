@@ -1784,3 +1784,39 @@ Inspected the exact temporary-pool and cuBLAS lazy-allocation methods in `ggml-c
 - Pool counters are host-side bookkeeping and can be sampled without device synchronization, but label them as allocator state at the sample boundary. They are not guaranteed to be an atomic snapshot relative to concurrent stream allocations unless access is protected or sampling occurs at a known idle/phase boundary. Existing lifecycle phase samples occur after specific synchronization/idle boundaries; still distinguish host counter snapshot from device-wide CUDA memory telemetry.
 - A phase record should include both allocator state and CUDA device-wide free/total sample with the same monotonic/Unix timestamp convention, but retain separate fields and semantics. CUDA memory sample is not attributable to the pool; pool counters identify known suballocation backing only.
 - No production code change made. This is a proposed minimal instrumentation design for a future approved diagnostic patch, not a request to change admission policy.
+
+
+### Phase-stat integration feasibility and concurrency boundary (2026-12-12)
+
+Compared the server phase sampler with the CUDA backend pool/context ownership and graph stream-selection code.
+
+**Existing server sampler boundary**
+- `server_log_device_memory_snapshot()` is a server-layer helper. It can synchronize a supplied llama inference context, then query backend device properties and emit device-wide memory telemetry.
+- It has no reference to `ggml_backend_cuda_context` objects, their per-stream pool arrays, or cuBLAS workspace pointer arrays. Extending only this helper cannot obtain allocator counters.
+- The backend pool objects are owned by `ggml_backend_cuda_context::pools[device][stream]`; cuBLAS workspace pointers are owned by the same context. These are internal CUDA backend implementation details.
+- A generic backend memory-statistics API could bridge the layers, but that is a larger API/design change than adding fields to the existing server log helper. Do not couple server code directly to CUDA-private structs.
+
+**Counter concurrency and safe sampling**
+- VMM pool `pool_used` and `pool_size` are ordinary `size_t` fields with no internal mutex or atomic operations in the inspected implementation. Pool creation and lazy cuBLAS workspace initialization also mutate ordinary per-context arrays.
+- CUDA graph evaluation changes `curr_stream_no` while walking graph nodes and launching work across selected streams. The host-side graph traversal is sequential in this path, but the existence of multiple CUDA streams does not make the pool bookkeeping itself an atomic multi-stream snapshot.
+- Do not iterate pool arrays or read mutable counters from an arbitrary monitoring thread while graph evaluation may be creating/using pools. A safe implementation needs either a documented backend-idle/synchronized sampling contract or explicit locking/atomic snapshot support. Do not add a mutex around hot allocation/free paths without measuring its cost.
+- Existing server phase samples at queue-idle lifecycle boundaries are more suitable than arbitrary periodic sampling. Decode-batch samples follow a completed/synchronized processing boundary, but a dedicated backend stats API would still need to guarantee that host-side graph evaluation has returned before reading pool/context arrays.
+- A CUDA stream synchronization alone is not a host-side ownership lock. The snapshot contract must cover both completed GPU work and no concurrent host mutation of the allocator/context structures.
+
+**Minimal implementation options**
+1. **Lowest-risk first patch:** emit structured VMM pool growth events at the successful `pool_size += reserve_size` point, and maintain per-pool `peak_pool_used` during the existing `pool_used += size` update. Emit pool destruction summary before teardown. This avoids cross-layer access and extra locks; it provides retained backing growth and peak live suballocation without per-allocation log spam.
+2. Emit cuBLAS workspace creation records immediately after successful `cublasSetWorkspace()`, and optionally a context teardown summary by counting non-null workspace pointers. This uses the existing owner and avoids querying it externally.
+3. If exact per-phase current `pool_used` and `pool_size` snapshots are still required, add a backend-owned snapshot method with explicit synchronization/idle contract and a stable context ID. Expose it through a generic backend diagnostic API or have the backend emit the records itself at a controlled boundary. Avoid direct server access to CUDA-private structures.
+4. Keep CUDA device-wide memory samples in the server layer. Correlate by timestamp, physical PCI identity and context/device/stream identity; do not merge allocator counters into the CUDA/NVML free/used values as if they were an independent additive ledger.
+
+**Semantics**
+- `pool_size`: physical VMM backing currently mapped by this pool instance and retained until pool destruction; growth events directly quantify committed backing.
+- `pool_used`: current stack-like suballocation watermark. Because frees are LIFO and simply decrement the cursor, a phase-boundary value may be zero even though the pool retains all of `pool_size`. A high-water mark is more useful for peak temporary demand.
+- `peak_pool_used`: should be monotonic for the pool lifetime and reset only with a new pool instance. It is not equivalent to peak physical backing because granularity rounding and retained capacity make `pool_size` a separate quantity.
+- Workspace records should report actual successful workspace pointer allocations, not theoretical stream capacity. Do not infer the number of initialized handles from `curr_stream_no` or maximum stream count.
+- None of these diagnostics require a new CUDA synchronization call. The allocation events occur after successful allocation/bookkeeping; device-wide telemetry remains a separate sample.
+
+**Recommendation**
+- Start with option 1 plus option 2: allocator-local growth/peak/workspace events and teardown summaries. This is the narrowest patch with the highest diagnostic value and no server/backend API redesign.
+- Add a phase snapshot API only if the approved hardware run shows that growth events, peak-use counters and workspace totals are insufficient to explain the discrepancy.
+- No production code change made; no build or runtime test performed.
