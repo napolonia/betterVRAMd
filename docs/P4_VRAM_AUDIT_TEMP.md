@@ -3212,3 +3212,23 @@ Reviewed the image ingestion paths in `vramd/api/server.py` and the shared repre
 - Do not add a profile or choose a generic headroom value from the single observation. Keep the profile registry empty and image requests fail-closed.
 - Before a calibration profile can be defined, the workload descriptor needs a trustworthy pixel-dimension bound (or equivalent validated decoded-pixel ceiling), and the profile schema/guard must enforce that bound. Calibration can then be explicitly scoped to a narrow supported envelope rather than claiming support for every currently accepted image.
 - This was a source/documentation investigation only. No application code, tests, GPU settings, reserve, admission policy, or profile registry changed.
+
+
+## Follow-up: pixel-aware image admission metadata (2026-12-12)
+
+### Implementation
+
+The shared image representation now extracts encoded pixel dimensions at ingestion:
+
+- `ImageInput` captures `width` and `height` for PNG (IHDR), JPEG (SOF frame headers), and WebP (VP8X, VP8L, and VP8 frame headers), without decoding pixel data.
+- `to_message_part()` carries dimensions with the existing path, MIME type, byte size and SHA-256 metadata. Both inline chat uploads and conversation attachment uploads converge on this representation.
+- Normalized message validation and `describe_image_workload()` require valid positive dimensions. The descriptor reports the largest per-image pixel count and aggregate pixels while remaining payload-free.
+- The backend rechecks width and height alongside MIME type, byte size and SHA-256 before encoding the image for llama.cpp.
+- Multimodal profiles now require positive `max_pixels_per_image` and `max_total_pixels` ceilings. The manager rejects a request that exceeds either ceiling, as well as the existing count, byte and MIME constraints.
+
+### Validation status and qualifications
+
+- Focused tests were updated/added for PNG, JPEG and WebP dimension extraction, metadata propagation, payload-free pixel aggregation, and rejection of profiles without pixel ceilings. The unprofiled-manager fixture now includes valid dimensions so it continues to exercise the intended missing-profile rejection.
+- Tests have **not** been run in this session. No local environment, build, Commander, GPU, or inference activity was used. The user should run the focused media/admission/manager/lifecycle tests after pulling.
+- The format readers inspect bounded headers only. They do not decode images. JPEG dimensions are the encoded frame dimensions; orientation metadata does not change pixel count. WebP extended/lossless/lossy headers are handled.
+- This is not a calibration result and does not establish a safe pixel ceiling or VRAM headroom. The profile registry remains empty; image inference remains fail-closed. No 512 MiB reserve or other admission policy was changed.
