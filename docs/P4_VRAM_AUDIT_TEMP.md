@@ -1906,3 +1906,28 @@ This is the proposed first implementation scope for the llama.cpp `bettervramd-v
 - First validation can be source/build-only with diagnostics disabled and enabled; do not launch a model until the user explicitly approves a hardware window.
 - Hardware acceptance later must verify both VMM and legacy selection cases where available, multiple stream instances if the workload creates them, workspace event count, retained backing versus peak use, and correlation with CUDA/NVML samples.
 - This checklist is a proposed patch specification, not a claim that the diagnostics have been implemented or tested.
+
+
+### First CUDA allocator diagnostic patch applied (2026-12-12)
+
+Implemented source changes in `napolonia/llama.cpp`, branch `bettervramd-vmm`:
+
+- `6c7ea3f` — add backend-context diagnostic identity and emit a cuBLAS workspace allocation event after successful `cudaMalloc()` and `cublasSetWorkspace()`.
+- `ce6982b` — add VMM temporary-pool identity (context/device/stream), backing-growth events, peak live-use tracking, and destroy-begin/destroy-complete records.
+- `e9b0740` — cache `GGML_CUDA_PATH_STATS` on backend-context creation and use that cached flag for workspace events.
+- `cd191ca` — emit one backend-context teardown summary with actual non-null workspace count and total configured workspace bytes.
+- `b57a529` — pass the context's cached startup diagnostic flag into VMM pools so pool and workspace diagnostics share the same gate.
+
+**Current source behaviour**
+- Context IDs use a process-wide atomic counter; VMM records include context ID, logical device, physical device and stream.
+- VMM growth event is after successful map/access setup and `pool_size` bookkeeping.
+- `peak_pool_used` is updated only when path diagnostics are enabled; no per-allocation log events or new synchronization.
+- Pool teardown distinguishes `destroy_begin` from `destroy_complete`; the latter is emitted only after the existing unmap/address-free calls return successfully.
+- Workspace allocation event follows successful workspace setup. Context teardown summary counts non-null workspace pointers and sums the per-device configured workspace sizes.
+- Diagnostics are gated by the backend context's startup-cached `GGML_CUDA_PATH_STATS` value. VMM pool selection remains subject to existing compile-time and device-capability conditions.
+
+**Review status / remaining**
+- Source-level spot-check completed after edits. No local build, compiler check, unit test, CUDA run or model load has been performed.
+- The patch still needs a full diff review, especially header include/type portability and HIP/MUSA conditional compilation paths, followed by build-only validation when appropriate.
+- No allocator selection, allocation strategy, admission estimate, reserve, or sleep/wake policy was changed.
+- Hardware validation remains explicitly deferred until the user approves a hardware window.
