@@ -100,7 +100,7 @@ Example single-request probe using the evidence file captured in Stage 2:
   --output ~/bettervramd-calibration/MODEL_NAME-run-01.json
 ```
 
-If capture used `--profile-spec PATH`, pass the same `--profile-spec PATH` to `run`. The command accepts one image and executes one bounded request. Its output keeps raw CUDA and NVML samples separate, records the image hash/dimensions and request disposition, and marks the run incomplete unless the request, CUDA series and teardown all complete. It does not repeat the workload or derive/activate a production profile.
+If capture used `--profile-spec PATH`, pass the same `--profile-spec PATH` to `run`. The command accepts one or more image paths as one bounded request, allowing count and aggregate-pixel/byte cases to be exercised without combining separate runs. Each invocation executes exactly one request. Its output keeps raw CUDA and NVML samples separate, records every image hash/dimension plus aggregate workload metadata and request disposition, and marks the run incomplete unless the request, CUDA series and teardown all complete. It does not repeat the workload or derive/activate a production profile.
 
 Hold the complete runtime identity and exact GPU-layer target constant for the entire series. Define a narrow candidate envelope before testing; do not start from the API's maximum upload limits and assume they are calibrated limits.
 
