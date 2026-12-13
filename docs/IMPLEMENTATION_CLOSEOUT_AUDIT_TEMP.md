@@ -261,6 +261,15 @@
 
 ### F1. Per-turn image context resolution
 
+- [x] Add a projector-independent resolver in `vramd/api/image_context.py`. It selects current-turn images first, supports explicit image references (including ordinal and plural references), reactivates a recent image for image-directed deictic follow-ups, and defaults unrelated/answer-focused follow-ups to text-only.
+- [x] Apply filtering to persistent conversation turn submission and queued-context refresh before image materialization and workload classification. Preserve historical message text, Library parts, and stored attachment records; omit unselected image-only historical messages from inference.
+- [x] Add focused resolver tests and API regressions for repeated image follow-up, answer-focused text-only follow-up, newer-image replacement, older-image ordinal selection, multiple-image selection, and unrelated text.
+- [~] The resolver is heuristic and currently defaults ambiguous references to text-only rather than prompting for clarification. Add a user-facing clarification path and compact manual image-context override.
+- [ ] Verify the queued worker path re-resolves the selected images immediately before dispatch and that unselected historical images never reach `describe_image_workload()`.
+- [ ] Add end-to-end UI support for manual reactivation/selection of prior images.
+- [ ] Add a focused full API regression for selecting an older image and multiple images from a conversation with several image turns.
+- **Status:** BACKEND BASELINE IMPLEMENTED; focused local tests still need to be run. Clarification UX, manual override, and queued-worker integration acceptance remain open.
+
 - [ ] Replace unconditional historical-image replay with per-turn image-context selection. The current conversation reconstruction resolves image attachments from prior user messages, and workload classification scans the reconstructed history. Consequently, a text-only follow-up can be classified as multimodal and resend an earlier image even when the user is discussing the previous answer rather than the image.
 - [ ] Preserve the full textual conversation history and retain uploaded images in their original message/attachment records. Do not solve this by deleting old attachments or globally dropping image history.
 - [ ] Introduce an explicit active-image-context resolution step before multimodal workload classification and inference preparation. Only selected images for the current turn should be materialized into the inference messages and passed to `describe_image_workload()`.
