@@ -315,12 +315,16 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             stream = InferenceStream(content_title="Assistant", quiet=quiet)
             progress = LifecycleReporter(quiet=quiet)
             progress.update("submitting", "Submitting chat request.")
+            stream_started = False
 
             def report_progress(stage, message):
-                progress.update(stage.replace("_", " "), message)
+                if not stream_started:
+                    progress.update(stage.replace("_", " "), message)
 
             def on_event(channel, value):
+                nonlocal stream_started
                 if channel in {"thinking", "content"}:
+                    stream_started = True
                     progress.finish()
                 stream.on_event(channel, value)
 
