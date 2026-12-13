@@ -3874,7 +3874,7 @@
       button.disabled = attachmentsLocked;
     });
     byId("chat-messages").querySelectorAll(
-      "button[data-edit-message], button[data-regenerate-request-id]"
+      "button[data-edit-message], button[data-regenerate-request-id], button[data-restore-conversation-backup]"
     ).forEach((button) => {
       button.disabled = enabled;
     });
@@ -3887,6 +3887,11 @@
     ].forEach((id) => {
       const control = byId(id);
       if (control) control.disabled = disabled;
+    });
+    byId("chat-messages").querySelectorAll(
+      "button[data-edit-message], button[data-regenerate-request-id], button[data-restore-conversation-backup]"
+    ).forEach((button) => {
+      button.disabled = disabled;
     });
   }
 
@@ -5190,6 +5195,10 @@
         regenerate.disabled = false;
       }
     } else if (restore) {
+      if (branchCreationInProgress) {
+        notice("Wait for the current conversation edit to finish before restoring its backup.");
+        return;
+      }
       if (!await window.betterVRAMdConfirmation.confirm(
         "Restoring will replace the current edited continuation with the previous conversation. Messages in the current continuation will be cleared. This cannot be undone.",
         {title: "Restore previous conversation?", confirmLabel: "Restore", tone: "danger"}
