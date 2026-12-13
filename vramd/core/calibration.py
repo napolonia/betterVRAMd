@@ -54,9 +54,9 @@ def capture_file_identity(path: str | Path) -> dict:
     before = resolved.stat()
     digest = _sha256_file(resolved)
     after = resolved.stat()
-    signature_before = (before.st_size, before.st_mtime_ns, before.st_ino)
-    signature_after = (after.st_size, after.st_mtime_ns, after.st_ino)
-    if signature_before != signature_after:
+    if (before.st_size, before.st_mtime_ns, before.st_ino) != (
+        after.st_size, after.st_mtime_ns, after.st_ino
+    ):
         raise CalibrationEvidenceError(
             f"File changed while its calibration identity was being captured: {resolved}"
         )
@@ -131,7 +131,7 @@ def capture_llama_server(executable_path: str | Path) -> dict:
 
 
 def capture_source_provenance(source_path: str | Path) -> dict:
-    """Capture local llama.cpp commit and a digest of its dirty-tree state."""
+    """Capture commit, tracked modifications and content hashes of untracked files."""
     source = Path(source_path).expanduser().resolve(strict=True)
     if not source.is_dir():
         raise CalibrationEvidenceError(
@@ -142,14 +142,31 @@ def capture_source_provenance(source_path: str | Path) -> dict:
     commit = _run(["git", "-C", str(root), "rev-parse", "HEAD"])
     status = _git_bytes(root, "status", "--porcelain=v1", "--untracked-files=all")
     diff = _git_bytes(root, "diff", "--binary", "HEAD")
-    untracked = _git_bytes(root, "ls-files", "--others", "--exclude-standard")
+    untracked_paths = _git_bytes(
+        root, "ls-files", "--others", "--exclude-standard", "-z"
+    )
+    untracked_digest = hashlib.sha256()
+    untracked_files = []
+    for raw_path in untracked_paths.split(b"\0"):
+        if not raw_path:
+            continue
+        relative = os.fsdecode(raw_path)
+        candidate = root / relative
+        if not candidate.is_file():
+            raise CalibrationEvidenceError(
+                f"Untracked source entry is not a regular file: {relative}"
+            )
+        identity = capture_file_identity(candidate)
+        untracked_digest.update(raw_path + b"\0" + identity["sha256"].encode("ascii"))
+        untracked_files.append(relative)
     return {
         "source_path": str(root),
         "commit": commit,
-        "working_tree_dirty": bool(status or diff or untracked),
+        "working_tree_dirty": bool(status or diff or untracked_paths),
         "status_sha256": hashlib.sha256(status).hexdigest(),
         "tracked_diff_sha256": hashlib.sha256(diff).hexdigest(),
-        "untracked_paths_sha256": hashlib.sha256(untracked).hexdigest(),
+        "untracked_paths": sorted(untracked_files),
+        "untracked_content_sha256": untracked_digest.hexdigest(),
     }
 
 
@@ -174,12 +191,19 @@ def capture_build_manifest(path: str | Path) -> dict:
             "CUDA build manifest is missing required fields: "
             + ", ".join(sorted(missing))
         )
-    if not isinstance(manifest["linked_cuda_libraries"], list):
-        raise CalibrationEvidenceError("linked_cuda_libraries must be a list.")
+    if not isinstance(manifest["linked_cuda_libraries"], list) or not all(
+        isinstance(item, (str, dict)) for item in manifest["linked_cuda_libraries"]
+    ):
+        raise CalibrationEvidenceError(
+            "linked_cuda_libraries must be a list of strings or objects."
+        )
     if (
         not isinstance(manifest["cuda_architectures"], list)
         or not manifest["cuda_architectures"]
-        or not all(isinstance(item, str) and item.strip() for item in manifest["cuda_architectures"])
+        or not all(
+            isinstance(item, str) and item.strip()
+            for item in manifest["cuda_architectures"]
+        )
     ):
         raise CalibrationEvidenceError("cuda_architectures must be a non-empty string list.")
     if not isinstance(manifest["compile_definitions"], dict):
@@ -187,8 +211,6 @@ def capture_build_manifest(path: str | Path) -> dict:
     for key in ("cuda_toolkit_version", "cuda_runtime", "compiler", "compiler_version"):
         if not isinstance(manifest[key], str) or not manifest[key].strip():
             raise CalibrationEvidenceError(f"{key} must be a non-empty string.")
-    if not all(isinstance(item, (str, dict)) for item in manifest["linked_cuda_libraries"]):
-        raise CalibrationEvidenceError("linked_cuda_libraries entries must be strings or objects.")
     return {"file": identity, "manifest": manifest}
 
 
@@ -256,6 +278,14 @@ def _validate_gpu_layers(gpu_layers: int) -> None:
         raise CalibrationEvidenceError("gpu_layers must be a non-negative integer.")
 
 
+def _validate_server_record(record: Mapping) -> dict:
+    identity = _validate_artifact_record(record, "llama-server", required=True)
+    version = record.get("version_output") if isinstance(record, Mapping) else None
+    if not isinstance(version, str) or not version.strip():
+        raise CalibrationEvidenceError("llama-server version/build output is missing.")
+    return {**identity, "version_output": version}
+
+
 def _seal(evidence: dict) -> dict:
     sealed = dict(evidence)
     sealed.pop("evidence_sha256", None)
@@ -270,6 +300,7 @@ def create_calibration_evidence(
     build_manifest_path: str | Path,
     model_record: Mapping,
     projector_record: Mapping | None,
+    fit_params_path: str | Path | None = None,
     gpu_identity: Mapping,
     runtime: Mapping,
     gpu_layers: int,
@@ -287,11 +318,16 @@ def create_calibration_evidence(
         _validate_artifact_record(projector_record, "projector", required=True),
         "projector",
     )
+    server = _validate_server_record(version_runner(executable_path))
+    fit_params = (
+        capture_file_identity(fit_params_path) if fit_params_path is not None else None
+    )
     return _seal({
         "schema_version": EVIDENCE_SCHEMA_VERSION,
         "model_name": model_name,
         "artifacts": {
-            "llama_server": version_runner(executable_path),
+            "llama_server": server,
+            "llama_fit_params": fit_params,
             "model": model,
             "projector": projector,
         },
@@ -310,6 +346,7 @@ def verify_calibration_evidence(
     build_manifest_path: str | Path,
     model_record: Mapping,
     projector_record: Mapping | None,
+    fit_params_path: str | Path | None = None,
     gpu_identity: Mapping,
     runtime: Mapping,
     gpu_layers: int,
@@ -329,17 +366,21 @@ def verify_calibration_evidence(
         raise CalibrationEvidenceError("Calibration evidence record digest is invalid.")
     if supplied.get("schema_version") != EVIDENCE_SCHEMA_VERSION:
         raise CalibrationEvidenceError("Unsupported calibration evidence schema.")
-    current_server = version_runner(executable_path)
+    current_server = _validate_server_record(version_runner(executable_path))
     current_model = _capture_registered_artifact(model_record, "model")
     current_projector = _capture_registered_artifact(
         _validate_artifact_record(projector_record, "projector", required=True),
         "projector",
+    )
+    current_fit_params = (
+        capture_file_identity(fit_params_path) if fit_params_path is not None else None
     )
     current = {
         "schema_version": EVIDENCE_SCHEMA_VERSION,
         "model_name": model_name,
         "artifacts": {
             "llama_server": current_server,
+            "llama_fit_params": current_fit_params,
             "model": current_model,
             "projector": current_projector,
         },
