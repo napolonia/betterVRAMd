@@ -61,7 +61,14 @@ Do not reopen accepted UI behavior or carry forward stale temporary checklist it
 **Persistent registered-model metadata: IMPLEMENTED; FOCUSED TESTS AND STARTUP CACHE REUSE USER-VALIDATED (2026-12-12).** Registration strictly inspects the main GGUF and any associated projector before saving; failed inspection rejects registration. The registry manifest persists full inspected metadata, per-file SHA-256, and independent resolved-path/size/mtime fingerprints for model and projector. Ordinary startup reuses unchanged records without hashing or parsing large files. A changed fingerprint triggers SHA-256: matching content refreshes the lightweight fingerprint, while changed content is re-inspected and persisted. Legacy registrations without inspection records are upgraded on startup. Projector reassociation reuses verified model metadata and inspects the new projector. Forced verification/reinspection is exposed through `manager.inspect_model(name, force=True)` and `GET /v1/models/{name}/inspect?force=true`. Cached structural compatibility remains distinct from runtime compatibility; discovered-but-unregistered candidates remain separate. The user-run focused regression suite passed **115 tests**. A first startup migrated 4 legacy registrations in approximately 5m16s; subsequent startups with the same 4 registrations and then 5 registrations completed in approximately 1 second, and the user confirmed that the WebUI opens without delay. Remaining follow-ups are explicit cache-hit/miss/invalidation log wording and a deliberate live file-change/reinspection test.
 
 The following are separate capability boundaries or deferred acceptance choices, not unfinished redesign work:
-0. **Streaming information:** on webui and CLI, when inference includes files, no streaming of what is happening occurs like when is only text; This needs to be fixed!
+
+**Active functional follow-ups (not visual redesign):**
+
+0. **File-bearing inference progress:** text-only requests expose streaming progress/content, but requests containing image or document attachments do not provide equivalent progress information in the WebUI and CLI. Keep image inference non-streaming where required by the backend, but expose truthful lifecycle/progress stages (queued, preparing/validating attachments, waking/loading worker, processing, sleeping/cleanup, completed/failed/cancelled) without inventing token deltas. Trace both CLI and WebUI paths and share manager/API progress semantics where practical. Add mock/API/browser/CLI regression coverage; no real model load is needed for implementation.
+1. **Manage → Advanced focus retention:** background refresh must not replace a focused input, reset its caret/selection, or discard an in-progress value. Acceptance remains pending until verified in the browser.
+2. **Registered metadata cache diagnostics:** distinguish cache hits, fingerprint changes, hash verification, and actual metadata reinspection in startup logs. Add deterministic temporary-file tests for cache-hit/miss/invalidation paths; a real multi-gigabyte model load is not needed.
+
+The following are separate capability boundaries or deferred acceptance choices, not unfinished redesign work:
 1. **Conversation archive:** unavailable because the conversation API has no archive operation.
 2. **Chat system instructions, separate context overrides, and custom response formatting:** unavailable because the current Chat API does not expose them.
 3. **Executable Tools / Plugins, external discovery/installation/connections, and model-initiated tool calls:** future work pending separate product design, security review, and Priority 6. The current catalog remains metadata and dormant permission state only.
@@ -95,44 +102,47 @@ The CLI has a substantial ASCII/JSON/quiet output foundation, shell history/comp
 
 6. Interactive CLI chat now accepts `/file PATH` for local TXT, Markdown and text-based PDF documents, alongside `/image PATH`. Attachments are included in the next user turn and retained in chat history; `/clear` removes pending attachments and history. The same four-document / 128 KiB combined extracted-text budget applies across the conversation, with a 10 MiB source-file cap and the existing 100-page PDF/no-OCR behavior. Focused regression coverage is included in the latest full Python regression baseline (**1,030 passed**).
 
-Acceptance: **PASS for the current CLI/TTY and visual presentation scope.** The user explicitly confirms that CLI output and interaction now look clean and appealing. Future CLI changes should retain the same automated and terminal regression coverage.
+**Established CLI/TTY acceptance: PASS.** The user explicitly confirms that CLI output and interaction look clean and appealing. The manual `model sleep` command is now implemented and user-validated in the persistent shell: it sleeps the single awake worker while preserving its worker process/registration, and the focused sleep/unload suite passed **5/5**. The command safely reports no-op when no model is awake and refuses ambiguous multiple-awake state.
+
+**Config CLI routing correction (source committed, tests not run):** session `config set KEY VALUE` now routes through the already-running shell manager; persistent `config set KEY VALUE --persist` avoids starting a manager. The previous shell bug routed session edits through a temporary manager that started and stopped, leaving the interactive shell's manager unchanged. Manager-level safeguards still reject worker-launch setting changes while any worker is retained, including sleeping workers. Focused routing tests were added but have not been executed. Preserve this distinction in future CLI changes.
+
+The CLI is not a reason to run more model-load acceptance during the current implementation phase. Future CLI changes should retain existing JSON/quiet/exit-code/piping behavior and receive focused software validation when testing resumes.
 
 ## Priority 4 — Multimodal resource accounting and recovery
 
-**Source implementation and historical hardware audit are complete; calibrated image admission remains BLOCKED.** The multimodal profile registry is empty, so image-bearing requests fail closed. No image headroom is enabled and the configured **512 MiB CUDA free-VRAM reserve** remains unchanged.
+**Status: CALIBRATION MATRIX PASSED FOR A NARROW CANDIDATE; MANAGED LIFECYCLE IMPLEMENTATION REMAINS.** The production profile registry remains empty and ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** is unchanged.
 
 ### Implemented
 
 - Request-aware image admission validates image count, encoded bytes, MIME types, per-image dimensions, maximum pixels per image, and aggregate pixels. Metadata is extracted at ingestion without decoding pixels; animated PNG/WebP are rejected.
 - Admission runs before model preparation/backend generation and is rechecked at worker reuse/lifecycle boundaries. Missing, stale, mismatched, or out-of-envelope profiles fail closed; text-only behavior is unchanged.
-- Profile identity binds the model, projector, llama-server and optional fit-helper fingerprints; runtime/admission settings; exact GPU-layer target; logical device index; physical NVML GPU UUID/PCI/name/VRAM; and strict NVIDIA driver version.
+- Profile identity binds model/projector, llama-server and optional fit-helper fingerprints, runtime/admission settings, exact GPU-layer target, logical device, physical NVML GPU UUID/PCI/name/VRAM, and strict NVIDIA driver version.
 - Additional profile headroom is applied to a copied ResourceBudget. It does not reduce or rewrite the configured reserve, minimum-free floor, RAM budget, or original telemetry.
 - Worker lifecycle retains the selected profile through SLEEP/WAKE and clears it only on confirmed unload/shutdown.
-- Full regression checkpoint after pixel-aware admission: **1,082 Python + 104 JavaScript tests passed**. Subsequent focused NVML/profile checks passed **7/7**, then **8/8** after strict driver-version binding. The full suites have not been rerun after the final driver-identity commits.
+- Calibration evidence capture/verification binds executable hash/version, model/projector content, source provenance, build manifest/libraries, physical GPU/driver identity, runtime settings and GPU-layer target. It is an explicit operation, not per-request hashing.
 
-### Hardware findings already established
+### Hardware findings and calibration result
 
-- The CUDA/NVML offset for the GTX 1050 / WSL / driver setup was reconciled to ordinary CUDA MTMD projector tensor allocations. The stable used-memory offset was approximately **639.92 MiB**; paired free-memory values differed by 552.05 MiB. CUDA and NVML readings are not interchangeable.
-- At 20/33 GPU layers, controlled text-only inference reached **595.95 MiB CUDA free** (83.95 MiB above reserve); two exact-output prompts returned OK.
-- At the same 20/33 placement, image inference with the matching BF16 mmproj reached **427.95 MiB CUDA free**, breaching reserve by **84.05 MiB**. This was independently reproduced. An earlier 22/33 image run reached 411.95 MiB free, 100.05 MiB below reserve.
-- Managed inference, MTMD reconstruction, SLEEP/WAKE and clean worker shutdown were demonstrated. These lifecycle successes do not establish reserve compliance.
-- The separate historical exact-text period symptom did not reproduce in later exact-output runs; no raw anomalous SSE payload was captured. Keep it separate from VRAM admission.
+- Historical 20/33-layer image inference reached **427.95 MiB CUDA free**, breaching the 512 MiB reserve by **84.05 MiB**. Do not repeat this or other completed historical measurements.
+- The 16-layer / 6,144-context JPEG/PNG matrix completed **15/15 runs** (five cases × three repetitions). Across **543 CUDA samples**, minimum free memory was **647,967,540 bytes (617.95 MiB)**, or **105.95 MiB above reserve**. No sample breached the reserve and all run records completed without request or cleanup errors.
+- Archive SHA-256: `a4247e368d2b11a148792f679985c51e506e9a42af1f4b3893edea584bf7c25d`. Evidence SHA-256: `9cba7022cc750eb8a867154e14a429557605b0b8c59edf3cc7b8ff7d46de24ad`.
+- Candidate envelope: static JPEG/PNG; up to 4 images; 1,228,800 pixels per image; 4,915,200 aggregate pixels; 4,053,930 aggregate encoded bytes; exact 16 GPU layers and 6,144 context.
+- WebP is excluded for this tested build because its decoder rejected the fixture before image processing. This is not a universal WebP support claim.
+- The matrix used one request per process. It does not validate repeated manager-owned SLEEP/WAKE on a single retained worker. The attempted managed image request was rejected by the normal fail-closed admission check; no image inference occurred in that attempt. Separate text-only managed sleep/wake and the CLI manual sleep command have passed.
 
-### Calibration evidence implementation — COMPLETE AND VERIFIED
+### Next implementation work (no hardware tests)
 
-The explicit evidence capture and verification path is implemented in `vramd/core/calibration.py` and exposed as `vramd calibration capture|verify`. It binds the exact llama-server executable SHA-256/version output, registered model/projector content hashes, optional fit helper, llama.cpp source/dirty-tree provenance, CMake build cache and CUDA build manifest, linked CUDA library identities where available, physical NVML GPU/driver identity, effective runtime settings, and exact GPU-layer target. An optional proposed profile envelope can be included as evidence context only.
+1. Fix the calibration-only path so a one-use request-scoped candidate can reuse an existing retained sleeping worker without unloading/replacing it. Keep ordinary submissions blocked from using the candidate; revoke it after the authorized request.
+2. Compare evidence with the actual worker's launch identity and effective settings. Current verification incorrectly compares manager-global `context_size=2048` against a worker launched with `--context 6144`, so it fails before image inference.
+3. Preserve manager scheduler/request accounting, typed request-correlated CUDA phase samples and separate timestamp-correlated NVML samples.
+4. On success, return the same retained worker to confirmed sleeping state. On cancellation/failure/uncertain cleanup, preserve worker ownership and quarantine rules. Never use calibration cleanup to unload the user's retained worker.
+5. Add mock/unit coverage for retained-worker reuse, worker-effective context, single-use capability revocation, cancellation, diagnostic completeness and sleep restoration. Author tests, but do not execute tests/builds/model loads/GPU operations during the current implementation-only phase.
 
-The focused evidence/CLI tests passed **14/14**. The exact existing build was inspected without rebuilding; its manifest records Ninja/Release, CUDA 12.6, SM 6.1, GCC 13.4.0, `GGML_CUDA_NO_VMM=OFF`, and `GGML_CUDA_NO_POOL_VMM=ON`, with CMakeCache and linked CUDA library hashes.
+### Deferred hardware acceptance
 
-Evidence was captured and verified for `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M` at **20 GPU layers**. Evidence SHA-256: `c69c8ed587efc1383f5fc8301e8e173947f41220048e75d8402d868ea00005e0`. The verified llama-server SHA-256 is `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`; physical GPU UUID: `GPU-46d17b4f-6c07-73d1-19f4-acf151a89737`.
+When the user later has a suitable idle-GPU window and explicitly authorizes it, run only a bounded managed multimodal lifecycle probe using the existing persistent shell worker: wake, process the calibrated JPEG fixture, capture complete diagnostics, return to sleep, and repeat once. Do not rerun the completed 15-run matrix. Keep the 512 MiB reserve and all model/projector/build/GPU/driver/runtime identities unchanged.
 
-See [CALIBRATION_EVIDENCE.md](CALIBRATION_EVIDENCE.md) for the command and build-manifest format. Evidence verification explicitly rehashes large artifacts; this is not part of request admission. The record checksum is not a digital signature, and the runtime profile resolver remains stat-based. No profile is automatically registered or enabled.
-
-### Next work
-
-1. Plan a bounded, repeatable image-workload calibration series for a separate explicitly approved idle-GPU window. Do not load a model or run inference while the user is gaming.
-2. Do not enable a profile until all supported boundary cases retain at least 512 MiB CUDA free at every observed peak. Keep image-bearing requests fail-closed and the profile registry empty until then.
-3. Preserve the current reserve, admission policy, local config, model files and llama.cpp build. Do not repeat completed hardware measurements or source audits without a specific new reason.
+Do not enable a production profile until managed lifecycle acceptance, identity matching, diagnostic completeness, and reserve conditions are all satisfied. Keep the profile registry empty and image-bearing admission fail-closed.
 
 ## Priority 5 — CUDA temporary-pool allocator separation
 
@@ -196,7 +206,7 @@ The temporary plan was reconciled into this roadmap, [DEVELOPMENT_STATUS.md](DEV
 
 ## Validation policy for this implementation phase
 
-During implementation, add focused regression coverage and keep documentation accurate. Run local tests/build checks only when the user explicitly authorizes the validation session; reserve model loading, inference, and GPU-dependent checks for explicit user approval and a suitable idle-GPU window.
+During implementation, add focused regression coverage and keep documentation accurate. The current phase is implementation-only: do not run tests, builds, model loads, inference, benchmarks, GPU queries or hardware acceptance. Tests may be authored and reviewed in source, but remain explicitly marked unrun. Resume software validation only when the user asks; reserve model loading, inference and GPU-dependent checks for a later explicit user approval and suitable idle-GPU window.
 
 **2026-12-07 Commander validation:** the current checkout passed the full Python suite (**687 passed**), Python compileall, JavaScript syntax checks, all 14 Node helper tests, CLI help/version/config smoke checks, and git diff --check. A separate live GTX 1050 run loaded the registered default model, completed inference, verified automatic SLEEP/WAKE through llama.cpp logs, and confirmed explicit unload-all returned VRAM to baseline while preserving registrations. HTTP API/dashboard asset serving and real optional-pypdf parsing passed non-GPU acceptance. The user manually accepted navigation, model listing, Library file management, image attachment preview/removal, and current layout; deeper conversation and composer workflows remain outstanding. See DEVELOPMENT_STATUS.md for details. See DEVELOPMENT_STATUS.md for evidence and limitations.
 
