@@ -73,8 +73,18 @@ class ModelRegistry:
                 chat_capabilities = entry.get("chat_capabilities")
                 multimodal_calibration = entry.get("multimodal_calibration")
                 inspection = entry.get("inspection")
-                if multimodal_calibration is not None and not isinstance(multimodal_calibration, dict):
-                    raise ValueError("invalid multimodal calibration record")
+                if multimodal_calibration is not None:
+                    if not isinstance(multimodal_calibration, dict):
+                        raise ValueError("invalid multimodal calibration record")
+                    if multimodal_calibration.get("status") not in {"pending", "active", "stale", "failed"}:
+                        raise ValueError("invalid multimodal calibration status")
+                    if (
+                        multimodal_calibration.get("status") == "active"
+                        and not isinstance(multimodal_calibration.get("profile"), dict)
+                    ):
+                        raise ValueError("active multimodal calibration requires a profile")
+                    if mmproj_value is None:
+                        raise ValueError("multimodal calibration requires a registered projector")
                 if inspection is not None and not isinstance(inspection, dict):
                     raise ValueError("invalid model inspection record")
                 if chat_capabilities is not None:
