@@ -1714,7 +1714,11 @@ class LifecycleController:
                     )
             retained_policy = getattr(self, "_model_gpu_policy", {}).get(
                 name,
-                self._active_gpu_policy if name == self._active_model else None,
+                (
+                    self._active_gpu_policy
+                    if name == self._active_model
+                    else getattr(getattr(worker, "config", None), "gpu_offload", None)
+                ),
             )
             if gpu is None:
                 gpu = (
