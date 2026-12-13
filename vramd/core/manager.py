@@ -2132,11 +2132,28 @@ class VRAMdManager:
                 raise
             return request
 
-    def _revoke_calibration_session(self, session: CalibrationSession) -> None:
-        """Revoke only the exact active session; never revive a capability."""
+    def end_calibration_session(self, session: CalibrationSession) -> None:
+        """End a calibration reservation only after its request and worker are gone."""
         with self._submission_lock:
             if self._calibration_session is not session:
                 raise RuntimeError("Calibration session ownership has changed.")
+            status = self.scheduler.get_status()
+            if status["queued"] or status["running"]:
+                raise RuntimeError(
+                    "Cannot end calibration while inference requests remain queued or running."
+                )
+            if session.request_id is not None:
+                request = self.scheduler.get_request(session.request_id)
+                if request.status not in {
+                    RequestStatus.COMPLETED,
+                    RequestStatus.FAILED,
+                    RequestStatus.CANCELLED,
+                }:
+                    raise RuntimeError("Calibration request has not reached a terminal state.")
+            if self.lifecycle.active_model is not None:
+                raise RuntimeError(
+                    "Cannot end calibration while a model worker remains active; unload it first."
+                )
             session.revoke()
             self._calibration_session = None
 
