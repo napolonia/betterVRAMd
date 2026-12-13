@@ -2254,13 +2254,13 @@ def test_edit_earlier_message_creates_backup_and_restore_endpoint_restores_it(co
     manager, base = conversation_api
     conversation = manager.conversation_database.create_conversation("Edit earlier")
     first = manager.conversation_database.append_message(
-        conversation["id"], "user", "First question"
+        conversation["id"], "user", "First question", request_id=81
     )
     manager.conversation_database.append_message(
         conversation["id"], "assistant", "First answer", request_id=81
     )
     selected = manager.conversation_database.append_message(
-        conversation["id"], "user", "Original second question"
+        conversation["id"], "user", "Original second question", request_id=82
     )
     manager.conversation_database.append_assistant_response(
         conversation["id"], "Original second answer", request_id=82
