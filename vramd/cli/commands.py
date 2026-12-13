@@ -2,6 +2,7 @@
 from vramd.cli import (
     application,
     cache,
+    calibration,
     config,
     inference,
     model,
@@ -14,6 +15,7 @@ from vramd.cli import (
 def register_commands(subparsers) -> None:
     application.register_commands(subparsers)
     model.register_commands(subparsers)
+    calibration.register_commands(subparsers)
     resource.register_commands(subparsers)
     inference.register_commands(subparsers)
     queue.register_commands(subparsers)
