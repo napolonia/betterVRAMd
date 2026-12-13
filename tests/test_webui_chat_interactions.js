@@ -645,3 +645,16 @@ test("manual previous-image selection is consumed after scheduler admission", ()
   assert.match(app, /for \(const attachmentId of request\.imageContextAttachmentIds \|\| \[\]\)/);
   assert.match(app, /manualImageContextAttachmentIds\.delete\(attachmentId\)/);
 });
+
+
+test("Edit and Regenerate operate within the conversation, with explicit earlier-edit choices and one backup restore", () => {
+  assert.match(app, /window\.betterVRAMdConfirmation\.choose\([\s\S]*?Branch conversation[\s\S]*?Clear following messages/);
+  assert.match(app, /editSavedMessageAndResubmit\(editState\.userMessage, message, false\)/);
+  assert.match(app, /preserve_following_as_backup: preserveFollowingAsBackup/);
+  assert.match(app, /\/restore-backup/);
+  assert.match(app, /\/v1\/requests\/.*\/retry/);
+  assert.match(app, /function renderAssistantAttemptSelectors\(area\)/);
+  assert.match(app, /chat-attempt-selector/);
+  assert.doesNotMatch(app, /data-regenerate-message/);
+  assert.match(app, /activeConversationHasBackup/);
+});
