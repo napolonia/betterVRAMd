@@ -254,9 +254,17 @@ def test_run_preserves_multiline_prompt_text_for_chat_template(monkeypatch, caps
     capsys.readouterr()
     assert manager.messages == [{"role": "user", "content": prompt}]
 
-def test_non_tty_chat_reports_file_bearing_inference_progress(monkeypatch, capsys):
+def test_non_tty_chat_reports_file_bearing_inference_progress(
+    tmp_path, monkeypatch, capsys
+):
+    import base64
     import builtins
     import sys
+
+    image_path = tmp_path / "input.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
+    ))
 
     class PipedInput:
         def isatty(self):
@@ -266,9 +274,12 @@ def test_non_tty_chat_reports_file_bearing_inference_progress(monkeypatch, capsy
         config = SimpleNamespace(debug=False)
 
         def run(self, *, messages, on_progress, **_kwargs):
-            assert messages == [
-                {"role": "user", "content": "Describe the attached image"}
-            ]
+            content = messages[-1]["content"]
+            assert content[0] == {
+                "type": "text",
+                "text": "Describe the attached image",
+            }
+            assert content[1]["type"] == "image_file"
             on_progress(
                 "validating_images",
                 "Validated 1 image attachment(s); checking multimodal admission.",
@@ -280,7 +291,7 @@ def test_non_tty_chat_reports_file_bearing_inference_progress(monkeypatch, capsy
             return SimpleNamespace(text="answer", reasoning_text="")
 
     monkeypatch.setattr(sys, "stdin", PipedInput())
-    lines = iter(("Describe the attached image", "/exit"))
+    lines = iter((f"/image {image_path}", "Describe the attached image", "/exit"))
     monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
 
     result = inference.handle_chat(
