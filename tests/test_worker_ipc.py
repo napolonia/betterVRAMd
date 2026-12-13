@@ -869,6 +869,8 @@ def test_worker_ipc_rejects_diagnostic_event_without_explicit_consumer():
 
 
 @pytest.mark.parametrize("mutate", [
+    lambda sample: sample.update(schema_version=2),
+    lambda sample: sample.update(schema_version=True),
     lambda sample: sample.update(phase=[]),
     lambda sample: sample.update(cuda_free_bytes=True),
     lambda sample: sample.update(cuda_free_bytes=5 * 1024 * 1024 * 1024),
