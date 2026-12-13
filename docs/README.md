@@ -17,7 +17,9 @@ This directory contains the maintained documentation for betterVRAMd.
 
 - [HTTP API](http-api.md)
 - [Private worker IPC](worker-ipc.md)
-- [Controlled multimodal calibration runbook](CALIBRATION_RUNBOOK.md) — gated hardware procedure, evidence capture, synchronized measurement requirements, and fail-closed acceptance criteria.
+- [Controlled multimodal calibration runbook](CALIBRATION_RUNBOOK.md) — gated hardware procedure, completed-matrix disposition, retained-worker lifecycle follow-up, and fail-closed acceptance criteria.
+- [P4 calibration results](P4_CALIBRATION_RESULTS.md) — immutable 2026-12-13 JPEG/PNG matrix archive identity, workload envelope, CUDA sample summary, and lifecycle caveat.
+- [P4 VRAM audit ledger](P4_VRAM_AUDIT_TEMP.md) — detailed historical source investigation and hardware evidence; its opening handover snapshot is authoritative for that ledger, while current project status remains in DEVELOPMENT_STATUS.md and ROADMAP.md.
 - [Custom llama.cpp VMM project](https://github.com/napolonia/llama.cpp/tree/bettervramd-vmm/docs/bettervramd-vmm)
 
 ## Documentation ownership
@@ -35,4 +37,4 @@ This directory contains the maintained documentation for betterVRAMd.
 | HTTP API contract | This repository, http-api.md |
 | Worker IPC contract | This repository, worker-ipc.md |
 
-All former root-level PROJECT_*.txt documents have been moved to [legacy/](legacy/README.md). They are retained as historical source material only and are not maintained. The local Commander checkout still contains uncommitted changes to its older copies; those files were not modified locally. Their unique additions have been reconciled into the canonical documents. Preserve the local working tree and reconcile the branch before pulling the remote root-file deletions.
+All former root-level PROJECT_*.txt documents have been moved to [legacy/](legacy/README.md). They are retained as historical source material only and are not maintained. The canonical documents listed above are the sole source of truth; historical and temporary investigation ledgers must not override their current status.
