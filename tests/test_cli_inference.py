@@ -253,3 +253,50 @@ def test_run_preserves_multiline_prompt_text_for_chat_template(monkeypatch, caps
     assert cli_inference.handle_run(args, manager) == 0
     capsys.readouterr()
     assert manager.messages == [{"role": "user", "content": prompt}]
+
+def test_non_tty_chat_reports_file_bearing_inference_progress(monkeypatch, capsys):
+    import builtins
+    import sys
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def run(self, *, messages, on_progress, **_kwargs):
+            assert messages == [
+                {"role": "user", "content": "Describe the attached image"}
+            ]
+            on_progress(
+                "validating_images",
+                "Validated 1 image attachment(s); checking multimodal admission.",
+            )
+            on_progress(
+                "generating",
+                "Model is ready; processing image input and generating response.",
+            )
+            return SimpleNamespace(text="answer", reasoning_text="")
+
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    lines = iter(("Describe the attached image", "/exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None,
+            predict=32,
+            force=False,
+            quiet=False,
+            debug=None,
+        ),
+        Manager(),
+    )
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert "[validating images] Validated 1 image attachment(s)" in captured.err
+    assert "[generating] Model is ready; processing image input" in captured.err
+    assert "Chatting with" not in captured.out
+
