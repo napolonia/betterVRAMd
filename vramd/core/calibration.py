@@ -481,6 +481,12 @@ def verify_calibration_evidence(
         raise CalibrationEvidenceError("Calibration evidence record digest is invalid.")
     if supplied.get("schema_version") != EVIDENCE_SCHEMA_VERSION:
         raise CalibrationEvidenceError("Unsupported calibration evidence schema.")
+    expected_fields = {
+        "schema_version", "model_name", "artifacts", "source", "build",
+        "profile_inputs", "gpu", "runtime",
+    }
+    if set(supplied) != expected_fields:
+        raise CalibrationEvidenceError("Calibration evidence fields do not match the supported schema.")
     current_server = _validate_server_record(version_runner(executable_path))
     current_model = _capture_registered_artifact(model_record, "model")
     current_projector = _capture_registered_artifact(
