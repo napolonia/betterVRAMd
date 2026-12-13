@@ -773,7 +773,7 @@ def _valid_cuda_diagnostic(phase="mtmd_encode"):
         "timestamp_unix_ns": 1730000000000000000,
         "cuda_free_bytes": 700 * 1024 * 1024,
         "cuda_total_bytes": 4096 * 1024 * 1024,
-        "device_uuid": "GPU-test-uuid",
+        "device_pci_bus_id": "0000:01:00.0",
         "pid": 4321,
     }
 
