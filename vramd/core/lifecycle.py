@@ -774,7 +774,7 @@ class LifecycleController:
                     "message": (
                         f"Model {model.name} registered successfully. "
                         + (
-                            "Multimodal calibration is pending; import a profile once to enable image input."
+                            "Multimodal calibration will be attempted automatically during registration when the manager is idle."
                             if model.mmproj_path is not None
                             else "No multimodal projector is associated."
                         )
