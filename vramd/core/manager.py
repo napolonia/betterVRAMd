@@ -1287,10 +1287,26 @@ class VRAMdManager:
                 profile_resolver = getattr(
                     self.lifecycle, "resolve_multimodal_admission_profile", None
                 )
-                multimodal_profile = (
-                    profile_resolver(request.model_name)
-                    if callable(profile_resolver) else None
-                )
+                if calibration_session is not None:
+                    if not calibration_session.authorizes(request.request_id):
+                        raise RuntimeError(
+                            "The active calibration session does not authorize this request."
+                        )
+                    candidate_validator = getattr(
+                        self.lifecycle, "validate_calibration_candidate", None
+                    )
+                    if not callable(candidate_validator):
+                        raise RuntimeError(
+                            "Lifecycle does not support private calibration candidate validation."
+                        )
+                    multimodal_profile = candidate_validator(
+                        request.model_name, calibration_session.candidate
+                    )
+                else:
+                    multimodal_profile = (
+                        profile_resolver(request.model_name)
+                        if callable(profile_resolver) else None
+                    )
                 if multimodal_profile is None:
                     raise RuntimeError(
                         "Image input is not admitted for this model because no "
@@ -1341,8 +1357,14 @@ class VRAMdManager:
                 )
                 if image_workload is not None and backend_ready:
                     latest_profile = (
-                        profile_resolver(request.model_name)
-                        if callable(profile_resolver) else None
+                        self.lifecycle.validate_calibration_candidate(
+                            request.model_name, calibration_session.candidate
+                        )
+                        if calibration_session is not None
+                        else (
+                            profile_resolver(request.model_name)
+                            if callable(profile_resolver) else None
+                        )
                     )
                     if (
                         not isinstance(latest_profile, dict)
@@ -1401,15 +1423,20 @@ class VRAMdManager:
                         "force": request.force,
                     }
                     if multimodal_profile is not None:
-                        prepare_options["multimodal_admission_profile_id"] = (
-                            multimodal_profile["profile_id"]
-                        )
-                        prepare_options["additional_vram_headroom_mb"] = (
-                            multimodal_profile["additional_vram_headroom_mb"]
-                        )
-                        prepare_options["multimodal_admission_gpu_layers"] = (
-                            multimodal_profile["gpu_layers"]
-                        )
+                        if calibration_session is not None:
+                            prepare_options["calibration_candidate"] = (
+                                calibration_session.candidate
+                            )
+                        else:
+                            prepare_options["multimodal_admission_profile_id"] = (
+                                multimodal_profile["profile_id"]
+                            )
+                            prepare_options["additional_vram_headroom_mb"] = (
+                                multimodal_profile["additional_vram_headroom_mb"]
+                            )
+                            prepare_options["multimodal_admission_gpu_layers"] = (
+                                multimodal_profile["gpu_layers"]
+                            )
                     if on_progress is not None:
                         prepare_options["progress_callback"] = report_progress
                     self.lifecycle.prepare_model_for_inference(**prepare_options)
