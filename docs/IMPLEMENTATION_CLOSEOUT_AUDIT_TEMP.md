@@ -39,19 +39,20 @@
 - [x] Fingerprint change with matching SHA-256 reuses metadata and refreshes the lightweight fingerprint.
 - [x] Changed content triggers metadata reinspection and persistence.
 - [x] Temporary-file regression coverage is included in the user-run 1,184 Python suite.
-- [ ] Audit actual startup log wording for cache hit, miss, fingerprint change, content match, and reinspection; confirm it is explicit and useful.
-- [ ] Deliberate live model/projector file-change and reinspection test (only if safe and practical; no model load required).
-- **Audit result:** Source/software-tested; roadmap still explicitly lists log wording and a live file-change/reinspection check. Keep these visible until evidence closes them.
+- [x] Audit startup log wording: INFO summaries explicitly distinguish metadata cache hit, metadata reinspection, and hash-verified metadata reuse; DEBUG logs include per-file role/action/path.
+- [x] Confirm software regression coverage for unchanged cache hits, fingerprint-only changes, changed content, forced reinspection, and projector association is recorded in `DEVELOPMENT_STATUS.md` and included in the documented 1,184-test suite.
+- [x] Resolve live-file-mutation question: the later Development Status explicitly says a deliberate live model-file change is not required for software regression acceptance; deterministic temporary-file regression coverage is the acceptance evidence. Do not schedule a real model-file mutation unless a new defect requires it.
+- **Audit result:** Source, diagnostics, and deterministic software coverage are implemented. The Roadmap's older remaining-work sentence is stale and should be reconciled to match Development Status.
 
 ### A4. App-style confirmation dialogs (explicitly deferred)
 
-- [ ] Inventory every browser-native confirmation prompt still used by the WebUI.
-- [ ] Implement a reusable centered application-styled confirmation dialog matching the Settings popup design.
-- [ ] Preserve the original safety semantics: destructive action proceeds only after explicit confirmation; cancel leaves state unchanged.
-- [ ] Cover keyboard operation, focus management, accessible naming/announcements, responsive layout, and reduced motion.
-- [ ] Add automated confirmation and cancellation regression tests.
-- [ ] User browser acceptance.
-- **Status:** DEFERRED UX enhancement in the retired checklist; not implemented there. Keep deferred until the prerequisite queue/wake, navigation, sidebar, History preview, rename, header, and message-metadata work is complete and accepted. The prerequisite work is now recorded as accepted, so this is eligible to be reconsidered, but do not silently promote it into active work without prioritization.
+- [x] Inventory all WebUI scripts referenced by the current page; no native `window.confirm` or `window.prompt` calls remain in those scripts.
+- [x] Implement reusable centered application-styled confirmation/prompt dialog matching the Settings modal design (`confirmation-dialog.js`, shared markup and CSS).
+- [x] Preserve explicit confirmation/cancellation semantics; destructive confirmation defaults focus to Cancel and only resolves true on explicit confirmation.
+- [x] Cover keyboard operation (Escape, Tab/Shift+Tab focus trap), focus restoration, accessible dialog semantics, responsive layout, and reduced motion.
+- [x] Add automated confirmation/cancellation/prompt regression tests; test asserts all 12 confirmation sites use the helper and no native `window.confirm` remains in `app.js`.
+- [ ] User browser acceptance of representative destructive confirmation and text-entry prompt flows.
+- **Audit result:** The old deferred item has since been implemented in source and regression-tested. It is no longer an unimplemented feature; only explicit browser acceptance is not located in the current acceptance record. Reclassify as implemented / browser check pending, not deferred-not-implemented.
 
 ### A5. Queue-enabled chat and transient queue-state visibility
 
@@ -110,9 +111,10 @@
 
 - [x] `scheduler.model_selection_policy` supports `drain_active` and `fair`; default is `drain_active`.
 - [x] `drain_active` replenishes active-model parallel slots until queued work drains; `fair` yields at a parallel-batch boundary.
-- [ ] Verify the deterministic scheduler/manager policy tests are included in the latest user-run 1,184 Python suite (inspect test names/coverage and the commit chronology).
-- [ ] Confirm the latest user-run full-suite result is post-policy implementation and covers both policies.
-- **Status:** Source implementation and tests are described in the retired tracker; targeted validation was pending at that historical checkpoint. Current latest full-suite result may supersede it, but verify before closing.
+- [x] Verify deterministic scheduler policy tests exist: `test_scheduler_drain_active_policy_replenishes_slots_until_model_queue_is_empty` and `test_scheduler_yields_after_parallel_model_batch_to_prevent_starvation`.
+- [x] Verify manager lifecycle tests cover fair rotation, retaining the model when no competitor waits, and keeping a drain-active model awake while same-model work remains queued.
+- [x] These tests are in the current branch and are covered by the user's latest full Python suite run; the old temporary check marked pending is superseded.
+- **Audit result:** Both policies and deterministic scheduler/manager coverage are implemented. Do not require multi-model hardware stress to close the software policy item.
 
 ### B2. Same-model concurrency and private worker IPC
 
@@ -132,10 +134,11 @@
 ### B3. Active-model queue draining / lifecycle invariants
 
 - [x] The intended `drain_active` behavior is documented and implemented.
-- [ ] Audit source and deterministic tests that queue draining fills newly available parallel slots before the worker sleeps or switches models.
-- [ ] Verify lifecycle cleanup, abort, cancellation, and model-switch boundaries cannot sleep/switch while a sibling request is still using the worker.
-- [ ] Confirm tests cover both `drain_active` and `fair` policy semantics and are included in the latest suite.
-- **Status:** This was the explicit next technical audit in the retired tracker. Do not assume it was closed merely because two parallel requests succeeded.
+- [x] Scheduler source documents and implements drain-active slot replenishment until the active model queue is empty.
+- [x] Manager source retains the active model when same-model queued work remains under `drain_active`; fair mode releases it only when a competing model is waiting.
+- [x] Lifecycle tests cover preparation sharing, sleep deferred until the last parallel request finishes, generation failure abort after sibling drain, and cancellation waiting for sibling completion.
+- [x] Scheduler tests cover both drain-active replenishment and fair rotation/starvation prevention.
+- **Audit result:** Deterministic source/test audit passes. Real-runtime queueing beyond capacity and cross-model switching remain separate runtime acceptance checks, not missing scheduler implementation.
 
 ## C. Other current roadmap items that need explicit status checks
 
@@ -184,13 +187,18 @@
 - [ ] Search/indexing/retrieval requires separate design; do not silently inject Library content into prompts.
 - **Status:** Browser acceptance explicitly deferred by user choice. Do not schedule until reauthorized. Search/indexing/retrieval remains separate future design.
 
+### C7. Latest regression-count consistency
+
+- [ ] Reconcile the current documentation baseline of 1,184 Python / 107 Node with the latest user-reported full Python result of 1,156 passed (2026-12-13) and the separate passing context-trimming Node results. Confirm exact command, commit, and whether the 1,184 count is later or stale before changing the permanent baseline.
+- **Status:** Documentation/result-count discrepancy identified. Do not silently choose one count.
+
 ## D. Permanent-document consistency checks
 
 - [ ] Reconcile the Priority 1 heading/status with the remaining A2/A3 follow-ups; avoid saying all P1 work is complete while explicit acceptance tasks remain.
 - [ ] Ensure original Priority 1 item 0 is retained and visible in the permanent roadmap/status.
 - [ ] Ensure original Priority 1 item 2 cache diagnostics and its two remaining checks are not lost or described as fully closed.
-- [ ] Restore app-style confirmation dialogs as an explicitly deferred item if they remain deferred; do not confuse them with the accepted "compact dialogs" scope.
-- [ ] Reconcile B1/B2/B3 scheduling status with the latest code/tests and the current Priority 1/roadmap wording.
+- [x] App-style confirmation dialogs are present in current source and covered by `tests/test_confirmation_dialog.js`; change the permanent docs from deferred-not-implemented to implemented, with browser acceptance status stated accurately.
+- [x] B1/B3 source and deterministic test coverage audited; retain only the live-runtime capacity/queueing acceptance gap under B2.
 - [ ] Keep P4 hardware acceptance separate from P1 WebUI work and preserve the fail-closed/empty-profile boundary.
 - [ ] Keep P7 browser acceptance deferred unless the user reauthorizes it.
 - [ ] Preserve the historical distinction between software tests, browser acceptance, real-runtime acceptance, and hardware stress.
@@ -199,6 +207,9 @@
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
-| 2026-12-13 | Initial reconstruction | Recovered the retired 783-line WebUI tracker from the parent of its deletion commit; compared its remaining-work sections with current `ROADMAP.md` and `DEVELOPMENT_STATUS.md`. | Checklist reconstructed; source/test audit still to be completed. |
+| 2026-12-13 | Initial reconstruction | Recovered the retired 783-line WebUI tracker from the parent of its deletion commit; compared its remaining-work sections with current `ROADMAP.md` and `DEVELOPMENT_STATUS.md`. | Checklist reconstructed. |
+| 2026-12-13 | P1 metadata cache | Inspected manager startup logging and lifecycle cache events. INFO distinguishes cache hit, reinspection, and hash-verified reuse; DEBUG records per-file actions. Later Development Status says live model-file mutation is not required because deterministic temporary-file coverage exists. | Source/software evidence found; Roadmap wording is stale. |
+| 2026-12-13 | App-style confirmations | Inspected all current WebUI script references, reusable helper, markup, CSS, and `tests/test_confirmation_dialog.js`. Twelve confirmation call sites use the helper; no native confirmation calls remain in the page scripts. | Implemented and automated-tested; browser acceptance not found. |
+| 2026-12-13 | Scheduling policy | Inspected scheduler and manager code plus deterministic scheduler/manager lifecycle tests for drain-active, fair rotation, and sibling-safe cleanup. | Source/test audit passed; live over-capacity browser acceptance remains open. |
 
 **Do not delete this file until every active audit row is resolved and all durable deferred decisions and remaining tasks are reconciled into the permanent documentation.**
