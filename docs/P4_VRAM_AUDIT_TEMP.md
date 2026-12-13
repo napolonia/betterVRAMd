@@ -3521,3 +3521,4 @@ The exact inference executable build must also be treated as a strict calibratio
 - Added a focused unit test proving an exact 16-layer candidate bypasses automatic placement selection.
 - Code commits: `e27ed5a`, `c9ed3c6`; test commit: `54a23d4`.
 - Next step: run the focused multimodal-admission and lifecycle tests before retrying the image matrix. No GPU inference should be retried until those tests pass.
+- Follow-up review found the exact target also needed to be forwarded into the normal `_load_with_recovery` call (not only the legacy wake-failure recovery path). That propagation is now fixed in `c9f722e`. The focused test estimator fixture was completed with its context/parallel/safety settings in `c7c2df7`.
