@@ -5959,7 +5959,10 @@
           method: "POST",
           body: JSON.stringify({}),
         });
-        if (result.data?.status === "active") {
+        if (result.data?.status === "active" && result.data?.reason) {
+          successMessage = "The existing calibration remains active. Recalibration did not run: "
+            + result.data.reason.replaceAll("_", " ") + ".";
+        } else if (result.data?.status === "active") {
           successMessage = "Multimodal calibration saved for " + name + ".";
         } else {
           successMessage = "Calibration is " + (result.data?.status || "pending")
