@@ -28,13 +28,14 @@
 - WebP is excluded for this tested build because decoding failed before image processing. Do not generalize this to all builds.
 - The matrix used one request per process; it does not prove a persistent manager-owned worker's repeated SLEEP/WAKE lifecycle.
 
-### Managed lifecycle evidence and current blocker
+### Managed lifecycle evidence and current implementation state
 
 - Separate text-only manager lifecycle validation succeeded: inference woke a retained sleeping worker and the manager returned it to sleep. The explicit CLI `model sleep` command was subsequently validated against a retained worker; the worker remained tracked and VRAM was released.
 - An attempted image request through ordinary `run --image` was correctly rejected by fail-closed admission because no production profile is registered. No image inference occurred.
 - An attempted `calibration run` from the persistent shell failed evidence verification before image inference. The manager configuration reported `context_size=2048`, while the retained worker had been launched with `--context 6144`. The verifier compared the manager-global setting rather than the worker's effective launch setting.
-- Source review found that the current calibration setup can unload an already-retained worker before the request. This violates the requirement to exercise SLEEP/WAKE on the existing worker. **Do not retry `calibration run` against the retained worker until corrected.**
-- Required source changes: reuse the existing retained worker without unload/reload; bind verification to its actual launch settings and runtime identity; authorize exactly one image request through the manager scheduler; preserve request-correlated CUDA diagnostics and separate NVML samples; revoke the capability after the request; return the same worker to sleep; preserve ownership/quarantine on failure or cancellation.
+- The source path has since been revised: `calibration run` requires a healthy retained sleeping worker, verifies against its effective worker config and exact GPU-layer placement, binds the one-use capability to the model/PID, and reuses that process. Manager lifecycle operations are blocked while the capability is active. Success returns the same PID to sleep without retention eviction; failure/cancellation/uncertain sleep quarantines and preserves the worker rather than unloading it.
+- Session release verifies the same worker PID and sleeping or quarantined terminal state. The run record captures PID before/after, final state and same-process/sleep result; a record cannot be complete unless the same process is sleeping.
+- Focused tests for retained-worker reuse, worker-effective context, exact layer placement, PID identity, lifecycle isolation, and non-destructive failure cleanup have been authored but **not run**. Do not retry `calibration run` until software validation is later authorized.
 
 ### Current implementation-only phase
 
@@ -48,7 +49,7 @@
 - User-run full Python suite: **1,099 passed in 138.32s** (2026-12-13), zero failures.
 - Focused calibration evidence/CLI suite: **14 passed in 0.86s**, before the later source-provenance race test was added.
 - Focused CLI model sleep/unload suite: **5 passed**.
-- New source-provenance race and config manager-routing tests are authored but have not been executed.
+- New source-provenance race, config manager-routing, file-progress, metadata diagnostics, retained-worker calibration, and Advanced focus tests are authored but have not been executed.
 - Latest full JavaScript checkpoint remains **104/104**; no new JavaScript suite was run for the calibration evidence changes.
 - These are software results only and do not replace the hardware/lifecycle boundary above.
 
