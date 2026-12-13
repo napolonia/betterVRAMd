@@ -258,3 +258,25 @@ def test_manager_rejects_image_without_validated_profile_before_model_prepare():
     assert manager._active_inference_count == 0
     assert manager._active_inference_model is None
     assert manager._active_model_abort_reason is None
+
+
+def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    request = manager.submit_request(model_name="alpha", prompt="interrupt me")
+
+    def interrupt(_prompt, **_options):
+        raise KeyboardInterrupt
+
+    backend.generate = interrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        manager.execute_next(request_id=request.request_id)
+
+    completed = manager.get_request(request.request_id)
+    assert completed.status == RequestStatus.CANCELLED
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.active_model == "alpha"
+    assert manager._active_inference_count == 0
+    assert manager._active_inference_model is None
+    assert manager._inference_transition is False
+
