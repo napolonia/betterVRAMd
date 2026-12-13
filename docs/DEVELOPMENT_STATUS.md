@@ -158,22 +158,23 @@ The P4 source implementation is in place and the historical hardware investigati
 - Both managed inference paths completed SLEEP 2.0 and clean worker shutdown. The successful image response proves the tested MTMD lifecycle path, not reserve compliance.
 - The separate historical exact-text period symptom did not reproduce in the later two exact-output text runs. No raw anomalous SSE payload was captured; root cause remains unknown and separate from VRAM accounting.
 
-### Calibration evidence workflow — IMPLEMENTED SOURCE, FOCUSED VALIDATION PENDING
+### Calibration evidence workflow — IMPLEMENTED, TESTED, CAPTURED AND VERIFIED
 
 - Added `vramd/core/calibration.py` with a sealed evidence record and explicit capture/verification operations. It hashes the exact resolved llama-server path and records size, `mtime_ns`, SHA-256, and the executable's own `--version` output.
 - Model/projector hashes are rechecked against persisted registration inspection records. Explicit capture/verification catches same-size replacements that preserve `mtime_ns`; this expensive hashing remains outside the inference/admission path.
 - Source provenance records the llama.cpp commit, tracked dirty diff digest, untracked source paths/content digest, and submodule status. The build manifest binds build directory, CMake generator/type, CMakeCache SHA-256, CUDA toolkit/runtime, linked CUDA library identities where available, architecture targets, compiler/toolchain, and the required `GGML_CUDA_NO_VMM` / `GGML_CUDA_NO_POOL_VMM` switches.
 - The optional fit-parameter helper, physical NVML GPU UUID/PCI/name/VRAM, NVIDIA driver version, effective runtime settings, and exact GPU-layer target are included. An optional proposed profile-spec file can also be recorded and reverified without registering or enabling it.
-- Added `vramd calibration capture` and `vramd calibration verify`. Verification takes explicit source/build-manifest paths, rehashes the current inputs, and fails on identity drift. See [CALIBRATION_EVIDENCE.md](CALIBRATION_EVIDENCE.md) for the manifest format and commands.
+- Added `vramd calibration capture` and `vramd calibration verify`. The user ran the focused evidence/CLI tests: **14 passed in 0.86s**. See [`CALIBRATION_EVIDENCE.md`](CALIBRATION_EVIDENCE.md) for the manifest format and commands.
+- The existing llama.cpp build was inspected without rebuilding. The manifest records Ninja/Release, CUDA 12.6, SM 6.1, GCC 13.4.0, `GGML_CUDA_NO_VMM=OFF`, and `GGML_CUDA_NO_POOL_VMM=ON`, plus CMakeCache and linked CUDA library hashes.
+- Evidence was captured and successfully verified for `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M` at **20 GPU layers**. Evidence SHA-256: `c69c8ed587efc1383f5fc8301e8e173947f41220048e75d8402d868ea00005e0`. Verified llama-server SHA-256: `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`. Physical GPU UUID: `GPU-46d17b4f-6c07-73d1-19f4-acf151a89737`.
 - The evidence SHA-256 is an integrity checksum/stable identifier, not a digital signature. The runtime resolver remains stat-based and does not hash large artifacts per request. A successful evidence verification does not itself activate a profile.
 
 ### Remaining work
 
-1. Run the **14 new focused evidence and CLI tests** after pulling. They have been added but have not been executed in this session.
-2. Prepare a truthful build manifest from the exact existing llama.cpp build, including the CMakeCache and linked-library identities. No build was performed or inspected for this implementation.
-3. When explicitly authorized, run the capture and verification commands. Capture executes only `llama-server --version` and performs NVML identity lookup; it does not load a model or run inference.
-4. Only after evidence is captured and verified, plan a repeatable image workload calibration series. Do not enable a profile until every supported boundary case retains at least 512 MiB CUDA free at every observed peak.
-5. Preserve the reserve, admission policy, local config, model files, and llama.cpp build. Do not repeat completed hardware measurements or source audits without a specific new reason.
+1. Evidence implementation, focused tests, exact build-manifest inspection, capture, and verification are complete.
+2. Plan a bounded, repeatable image-workload calibration series for a separate explicitly approved idle-GPU window. Do not load a model or run inference while the user is gaming.
+3. Do not enable a profile until every supported boundary case retains at least 512 MiB CUDA free at every observed peak. Keep image-bearing requests fail-closed and the profile registry empty until then.
+4. Preserve the reserve, admission policy, local config, model files, and llama.cpp build. Do not repeat completed hardware measurements or source audits without a specific new reason.
 
 ## Chat follow-up and reasoning completion safety
 
