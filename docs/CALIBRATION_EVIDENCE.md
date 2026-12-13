@@ -45,6 +45,14 @@ No model worker is loaded, no inference is run, no llama.cpp build is started, a
 
 SHA-256 work on large model/projector files happens only during explicit capture/verification. It is never added to the per-request admission path.
 
+## Worker launch overrides and effective runtime identity
+
+Evidence capture currently records the manager's effective configuration object. Per-load options such as `model load --context 6144` are applied to the worker launch and do not necessarily mutate the manager's global `context_size` setting. Therefore, a worker can legitimately be running with context 6,144 while `config show --json` reports the manager default of 2,048.
+
+The calibration verifier must not treat those two values as interchangeable. The current `calibration run` implementation compares the manager-global context with the sealed evidence and can reject a valid retained worker before image inference. The current calibration candidate setup can also unload a retained worker, so do not use `calibration run` against an existing shell worker until both behaviors are corrected.
+
+The 2026-12-13 P4 candidate matrix used 16 GPU layers and context 6,144. Its evidence SHA-256 is `9cba7022cc750eb8a867154e14a429557605b0b8c59edf3cc7b8ff7d46de24ad`; the corresponding 15-run matrix is documented in [P4_CALIBRATION_RESULTS.md](P4_CALIBRATION_RESULTS.md). This evidence describes that calibration identity, but it does not prove that a later worker was launched with matching effective settings. The managed calibration implementation must inspect and bind the actual worker launch configuration without weakening identity checks.
+
 ## Build manifest
 
 Create a JSON manifest from the exact build directory used to produce the configured executable. Do not copy values from a different build or infer them from the branch name. At minimum it must contain:
@@ -111,4 +119,4 @@ The verification command re-hashes the current executable, model, projector, fit
 
 The runtime multimodal profile resolver remains stat-based for fast request handling. It does not hash large artifacts on every request and does not automatically consume this evidence file. Before any profile can be enabled, the evidence must be explicitly verified, the executable/build must remain controlled and unchanged, and the profile activation must bind to the verified evidence digest. This workflow does not activate profiles.
 
-The multimodal profile registry remains empty until a separate, repeatable calibration series demonstrates that the proposed envelope retains the configured 512 MiB CUDA free-VRAM reserve at every observed peak.
+The 2026-12-13 16-layer / 6,144-context workload matrix retained at least 512 MiB CUDA free in all 543 observed samples. The profile registry nevertheless remains empty until the candidate also passes a manager-owned retained-worker SLEEP/WAKE lifecycle check and the verified identity can be bound to the effective worker launch settings.
