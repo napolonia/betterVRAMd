@@ -399,7 +399,7 @@ def handle_shell(args: argparse.Namespace) -> int:
         report_error(exc, debug)
         return 1
     
-    from vramd.cli.main import create_parser
+    from vramd.cli.main import command_requires_manager, create_parser
     parser = create_parser()
 
     readline_state = _configure_readline(parser)
@@ -471,15 +471,7 @@ def handle_shell(args: argparse.Namespace) -> int:
                     exit_code = 1
                     continue
 
-                requires_manager = getattr(command_args, "requires_manager", True)
-                if (
-                    getattr(command_args, "command", None) == "config"
-                    and getattr(command_args, "config_command", None) == "set"
-                    and getattr(command_args, "persist", False)
-                ):
-                    requires_manager = False
-
-                if requires_manager:
+                if command_requires_manager(command_args):
                     result = handler(command_args, manager)
                 else:
                     result = handler(command_args)
