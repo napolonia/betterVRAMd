@@ -1763,6 +1763,16 @@
         nameCell, model.mmproj_compatibility || "none",
         model.mmproj_compatibility_reasons || [], true
       );
+      const calibration = model.multimodal_calibration || null;
+      if (model.mmproj_path) {
+        const calibrationStatus = calibration?.status || "pending";
+        addText(
+          nameCell, "small",
+          "Image calibration · " + calibrationStatus.replaceAll("_", " ")
+            + (calibration?.experimental ? " · experimental" : ""),
+          calibrationStatus === "active" ? "residency-detail" : "muted"
+        );
+      }
       if (model.cached) {
         const cacheSize = model.cache_size_bytes == null
           ? "size unavailable" : mb(model.cache_size_bytes) + " mapped";
@@ -1937,6 +1947,15 @@
         ? "Unload the worker and release model mappings before changing this association."
         : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
+      if (model.mmproj_path) {
+        const calibrationButton = actionButton(
+          model.multimodal_calibration?.status === "active" ? "Replace calibration" : "Import calibration",
+          "calibration-import",
+          name
+        );
+        calibrationButton.title = "Import a sealed calibration evidence JSON file for this model.";
+        actions.appendChild(calibrationButton);
+      }
       // Keep the disclosure after every lifecycle button, at the end of the row.
       actions.appendChild(loadAdvanced);
 
@@ -5929,7 +5948,23 @@
       renderModelActionProgress(name, action);
     }
     try {
-      if (action === "inspect") {
+      if (action === "calibration-import") {
+        const picker = document.createElement("input");
+        picker.type = "file";
+        picker.accept = "application/json,.json";
+        const selectedFile = await new Promise((resolve) => {
+          picker.addEventListener("change", () => resolve(picker.files?.[0] || null), {once: true});
+          picker.click();
+        });
+        if (!selectedFile) return;
+        const evidence = JSON.parse(await selectedFile.text());
+        const result = await api("/v1/models/" + encodeURIComponent(name) + "/calibration", {
+          method: "POST",
+          body: JSON.stringify({evidence, evidence_name: selectedFile.name}),
+        });
+        successMessage = "Calibration profile " + (result.data?.profile_id || "") +
+          " saved for " + name + " (experimental).";
+      } else if (action === "inspect") {
         const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
         renderInspection(name, inspection);
       } else if (action === "estimate") {
