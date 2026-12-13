@@ -1177,20 +1177,21 @@ class BetterVRAMdAPI:
                 mmproj_path=mmproj_path,
                 progress_callback=self._update_model_registration_progress,
             )
-            calibration = model.multimodal_calibration or {}
-            if model.mmproj_path is not None and calibration.get("status") != "active":
+            calibration = getattr(model, "multimodal_calibration", None) or {}
+            model_mmproj_path = getattr(model, "mmproj_path", None)
+            if model_mmproj_path is not None and calibration.get("status") != "active":
                 reason = calibration.get("reason")
                 message = (
                     f"Model {model.name} registered. Multimodal calibration is "
                     f"{calibration.get('status', 'pending')}"
                     + (f": {reason}" if reason else "; use Calibrate when ready.")
                 )
-            elif model.mmproj_path is not None and calibration.get("last_calibration_error"):
+            elif model_mmproj_path is not None and calibration.get("last_calibration_error"):
                 message = (
                     f"Model {model.name} registered. Recalibration did not complete; "
                     "the existing valid profile was preserved."
                 )
-            elif model.mmproj_path is not None:
+            elif model_mmproj_path is not None:
                 message = f"Model {model.name} registered and multimodal calibration completed."
             else:
                 message = f"Model {model.name} registered successfully."
