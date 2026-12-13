@@ -262,8 +262,7 @@ def _validate_chat_messages(
         if image_directory is None:
             raise ApiRequestError(
                 400,
-                "Image input is supported only on non-streaming chat completions; "
-                "streaming image input is not implemented.",
+                "Image input requires a chat completion request with image staging enabled.",
             )
         if not isinstance(url, str):
             raise ApiRequestError(400, "Image URL must be a base64 data URL.")
