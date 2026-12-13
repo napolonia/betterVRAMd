@@ -3704,6 +3704,19 @@
       regenerateButton.dataset.regenerateRequestId = String(actionMeta.requestId);
       regenerateButton.setAttribute("aria-label", (retrying ? "Retry" : "Regenerate") + " this answer in the same conversation");
     }
+    if (
+      !actionMeta.readOnly
+      && role === "assistant"
+      && typeof actionMeta.messageId === "string"
+      && !actionMeta.interruption
+      && typeof copyText === "string"
+      && copyText.trim()
+    ) {
+      const branchButton = addText(footer, "button", "Branch", "chat-message-action");
+      branchButton.type = "button";
+      branchButton.dataset.branchAssistantMessage = actionMeta.messageId;
+      branchButton.setAttribute("aria-label", "Create a new conversation from this answer");
+    }
     area.scrollTop = area.scrollHeight;
     const messageView = {
       node,
@@ -3874,7 +3887,7 @@
       button.disabled = attachmentsLocked;
     });
     byId("chat-messages").querySelectorAll(
-      "button[data-edit-message], button[data-regenerate-request-id], button[data-restore-conversation-backup]"
+      "button[data-edit-message], button[data-regenerate-request-id], button[data-branch-assistant-message], button[data-restore-conversation-backup]"
     ).forEach((button) => {
       button.disabled = enabled;
     });
@@ -3889,7 +3902,7 @@
       if (control) control.disabled = disabled;
     });
     byId("chat-messages").querySelectorAll(
-      "button[data-edit-message], button[data-regenerate-request-id], button[data-restore-conversation-backup]"
+      "button[data-edit-message], button[data-regenerate-request-id], button[data-branch-assistant-message], button[data-restore-conversation-backup]"
     ).forEach((button) => {
       button.disabled = disabled;
     });
@@ -4102,6 +4115,89 @@
         if (!chatRequestInProgress) setBranchCreationControls(false);
       }
       actionButtons.forEach((button) => { button.disabled = false; });
+    }
+  }
+
+  async function createAssistantAnswerBranch(messageId) {
+    if (branchCreationInProgress || !activeConversationId || !messageId) return;
+    if (chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending
+      || imageReadInProgress || libraryReadInProgress || modelStateChangeInProgress) {
+      notice("Wait for the current chat, attachment, or model lifecycle operation to finish before creating a branch.");
+      return;
+    }
+    const answer = chatHistory.find(
+      (message) => message.role === "assistant" && message.messageId === messageId
+    );
+    if (!answer || typeof answer.content !== "string" || !answer.content.trim()) return;
+    if (!await window.betterVRAMdConfirmation.confirm(
+      "Create a new conversation from this answer? The original conversation and its later messages will remain unchanged.",
+      {title: "Branch from this answer", confirmLabel: "Create branch"}
+    )) return;
+
+    branchCreationInProgress = true;
+    setBranchCreationControls(true);
+    const sourceConversationId = activeConversationId;
+    const sourceTitle = conversationRows.find(
+      (conversation) => conversation.id === sourceConversationId
+    )?.title || "the original conversation";
+    const draft = byId("chat-input").value;
+    const draftImages = pendingImages.slice();
+    const draftLibraryDocs = pendingLibraryDocs.slice();
+    const operationFingerprint = JSON.stringify({
+      source_conversation_id: sourceConversationId,
+      operation: "assistant",
+      message_id: messageId,
+    });
+    const operationId = branchOperationRetry?.fingerprint === operationFingerprint
+      ? branchOperationRetry.operationId
+      : (typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : "branch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+    branchOperationRetry = {fingerprint: operationFingerprint, operationId};
+    let createdBranch = null;
+    try {
+      const queue = await api("/v1/queue");
+      if (number(queue.queued) > 0 || number(queue.running) > 0) {
+        throw new Error("Wait for queued or running requests to finish before creating a conversation branch.");
+      }
+      const result = await api(
+        "/v1/conversations/" + encodeURIComponent(sourceConversationId) + "/branches",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            operation: "assistant",
+            message_id: messageId,
+            operation_id: operationId,
+          }),
+        }
+      );
+      createdBranch = result.data || null;
+      if (!createdBranch?.id) throw new Error("The branch API returned no conversation ID.");
+      await refreshConversationHistory();
+      await loadSavedConversation(createdBranch.id, true);
+      if (activeConversationId !== createdBranch.id) {
+        throw new Error("The new conversation was created, but could not be opened.");
+      }
+      pendingBranchTurn = null;
+      editingConversationMessage = null;
+      setComposerEditMode(false);
+      pendingImages = draftImages;
+      pendingLibraryDocs = draftLibraryDocs;
+      byId("chat-input").value = draft;
+      byId("chat-input").readOnly = false;
+      renderPendingImages();
+      resizeChatInput();
+      notice("New conversation branched from “" + sourceTitle + "”. The original remains unchanged.");
+      branchOperationRetry = null;
+    } catch (error) {
+      const detail = formatError(error);
+      notice(createdBranch
+        ? "The branch was created, but could not be opened. It remains available in conversation history. " + detail
+        : "Could not create conversation branch: " + detail);
+      await refreshConversationHistory();
+    } finally {
+      branchCreationInProgress = false;
+      setBranchCreationControls(false);
     }
   }
 
@@ -5155,6 +5251,7 @@
   byId("chat-messages").addEventListener("click", async (event) => {
     const edit = event.target.closest("button[data-edit-message]");
     const regenerate = event.target.closest("button[data-regenerate-request-id]");
+    const branch = event.target.closest("button[data-branch-assistant-message]");
     const restore = event.target.closest("button[data-restore-conversation-backup]");
     if (edit) {
       beginEditingSavedMessage(edit.dataset.editMessage);
@@ -5179,6 +5276,13 @@
         notice("Could not start another answer attempt: " + formatError(error));
       } finally {
         regenerate.disabled = false;
+      }
+    } else if (branch) {
+      branch.disabled = true;
+      try {
+        await createAssistantAnswerBranch(branch.dataset.branchAssistantMessage);
+      } finally {
+        if (branch.isConnected) branch.disabled = false;
       }
     } else if (restore) {
       if (branchCreationInProgress) {
