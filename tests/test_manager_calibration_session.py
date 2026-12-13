@@ -173,8 +173,11 @@ def test_calibration_submission_callback_failure_cancels_and_revokes(monkeypatch
 
 @pytest.mark.parametrize(("queued", "running"), [(1, 0), (0, 1)])
 def test_manager_keeps_calibration_reservation_while_requests_remain(queued, running):
-    value = manager(queued=queued, running=running)
+    value = manager()
     session = value.begin_calibration_session(candidate(), lambda sample: None)
+    # Requests can remain after a session was acquired, for example when a
+    # teardown/cancellation path races with scheduler completion.
+    value.scheduler.get_status = lambda: {"queued": queued, "running": running}
 
     with pytest.raises(RuntimeError, match="requests remain queued or running"):
         value.end_calibration_session(session)
