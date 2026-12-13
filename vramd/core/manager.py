@@ -1439,7 +1439,7 @@ class VRAMdManager:
                         record_getter(request.model_name)
                         if callable(record_getter) else None
                     )
-                    if (
+                    if calibration_session is None and (
                         not isinstance(worker_profile, dict)
                         or worker_profile.get("profile_id")
                         != multimodal_profile["profile_id"]
@@ -2237,16 +2237,20 @@ class VRAMdManager:
         self,
         candidate: CalibrationCandidate,
         diagnostic_consumer: Callable[[dict[str, Any]], None],
+        *,
+        model_name: str,
     ) -> CalibrationSession:
-        """Reserve an idle manager for one private calibration request.
+        """Reserve an idle manager for one image request on a retained sleeping worker.
 
-        This does not alter image admission. It only establishes exclusive
-        ownership; the candidate is validated again by lifecycle preparation.
+        The candidate remains private to this one request and never changes the
+        production profile registry or ordinary image-admission policy.
         """
         if not isinstance(candidate, CalibrationCandidate):
             raise TypeError("candidate must be a CalibrationCandidate.")
         if not callable(diagnostic_consumer):
             raise TypeError("diagnostic_consumer must be callable.")
+        if not isinstance(model_name, str) or not model_name.strip():
+            raise ValueError("model_name must be a non-empty string.")
         # Match execute_next's lock order: inference condition before submission.
         with self._inference_condition:
             with self._submission_lock:
@@ -2265,11 +2269,29 @@ class VRAMdManager:
                     or self._synchronous_execution
                 ):
                     raise RuntimeError("Calibration requires an idle inference manager.")
-                if self.lifecycle.active_model is not None:
+                if self.lifecycle.active_model not in {None, model_name}:
                     raise RuntimeError(
-                        "Calibration requires no retained active model; unload it first."
+                        "Calibration cannot take ownership while a different model is active."
                     )
-                session = CalibrationSession(candidate, diagnostic_consumer)
+                get_worker_config = getattr(
+                    self.lifecycle, "get_retained_worker_config", None
+                )
+                validate_candidate = getattr(
+                    self.lifecycle, "validate_calibration_candidate", None
+                )
+                if not callable(get_worker_config) or not callable(validate_candidate):
+                    raise RuntimeError(
+                        "Calibration requires lifecycle support for retained-worker validation."
+                    )
+                get_worker_config(model_name, require_sleeping=True)
+                validate_candidate(model_name, candidate)
+                if self.lifecycle.get_model_state(model_name) != "sleeping":
+                    raise RuntimeError(
+                        "Calibration requires the selected retained worker to be sleeping."
+                    )
+                session = CalibrationSession(
+                    candidate, diagnostic_consumer, model_name=model_name
+                )
                 self._calibration_session = session
                 return session
 
@@ -2288,6 +2310,10 @@ class VRAMdManager:
         with self._submission_lock:
             if self._calibration_session is not session or session.revoked:
                 raise RuntimeError("Calibration session is not active.")
+            if model_name != session.model_name:
+                raise RuntimeError(
+                    "Calibration request model does not match the retained worker reservation."
+                )
             if describe_image_workload(messages) is None:
                 raise ValueError("A calibration request must contain image input.")
             if session.request_id is not None:
@@ -2319,7 +2345,7 @@ class VRAMdManager:
             session.revoke()
 
     def end_calibration_session(self, session: CalibrationSession) -> None:
-        """End a calibration reservation only after its request and worker are gone."""
+        """End a calibration reservation after the retained worker sleeps or is quarantined."""
         with self._submission_lock:
             if self._calibration_session is not session:
                 raise RuntimeError("Calibration session ownership has changed.")
@@ -2336,9 +2362,20 @@ class VRAMdManager:
                     RequestStatus.CANCELLED,
                 }:
                     raise RuntimeError("Calibration request has not reached a terminal state.")
-            if self.lifecycle.active_model is not None:
+            if session.model_name is not None:
+                worker_state = self.lifecycle.get_model_state(session.model_name)
+                if worker_state not in {"sleeping", "cleanup_required", "registered"}:
+                    raise RuntimeError(
+                        "Cannot end calibration while the retained worker is awake; "
+                        "it must sleep or remain quarantined."
+                    )
+                if self.lifecycle.active_model not in {None, session.model_name}:
+                    raise RuntimeError(
+                        "Cannot end calibration while a different model is active."
+                    )
+            elif self.lifecycle.active_model is not None:
                 raise RuntimeError(
-                    "Cannot end calibration while a model worker remains active; unload it first."
+                    "Cannot end calibration while a model worker remains active."
                 )
             session.revoke()
             self._calibration_session = None
