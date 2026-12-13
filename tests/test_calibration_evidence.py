@@ -430,7 +430,6 @@ def test_source_provenance_hashes_untracked_file_contents(tmp_path):
     assert first["untracked_content_sha256"] != second["untracked_content_sha256"]
 
 
-
 def test_source_provenance_rejects_tracked_change_during_capture(tmp_path, monkeypatch):
     import subprocess
 
@@ -472,6 +471,7 @@ def test_source_provenance_rejects_tracked_change_during_capture(tmp_path, monke
         match="source tree changed while its calibration provenance was being captured",
     ):
         calibration.capture_source_provenance(source)
+
 
 def test_llama_server_capture_rejects_executable_changed_during_version_query(
     tmp_path, monkeypatch
