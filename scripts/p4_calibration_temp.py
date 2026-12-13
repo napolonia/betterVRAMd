@@ -25,7 +25,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 LLAMA = Path(os.environ.get("P4_LLAMA_ROOT", "~/llama.cpp")).expanduser().resolve()
 BUILD = LLAMA / "build-cuda"
-OUT = Path(os.environ.get("P4_OUTPUT_DIR", "~/bettervramd-calibration")).expanduser().resolve()
+OUT_BASE = Path(os.environ.get("P4_OUTPUT_DIR", "~/bettervramd-calibration")).expanduser().resolve()
+OUT = OUT_BASE / time.strftime("session-%Y%m%d-%H%M%S", time.gmtime())
 SOURCE_IMAGE = Path(os.environ.get("P4_SOURCE_IMAGE", "~/temp-image/29052010.jpg")).expanduser()
 MODEL = os.environ.get(
     "P4_MODEL",
@@ -206,6 +207,7 @@ def check_llama_source() -> None:
         "pool and matmul path telemetry": "GGML_CUDA_PATH_STATS",
         "MTMD phase": "mtmd_encode",
         "decode phase": "output_decode_batch",
+        "request-boundary diagnostics": "request_start",
     }
     source_files = [
         path for path in LLAMA.rglob("*")
@@ -237,7 +239,7 @@ def maybe_update_and_build(log: Path) -> None:
     if status:
         say("llama.cpp has local changes:\n" + status)
         raise RuntimeError("Commit or safely preserve the llama.cpp working-tree changes before updating/building.")
-    run(["git", "-C", str(LLAMA), "fetch", "fork", "bettervramd-vmm"], log=log)
+    run(["git", "-C", str(LLAMA), "fetch", "fork"], log=log)
     local = git_value(LLAMA, "rev-parse", "HEAD")
     remote = git_value(LLAMA, "rev-parse", "fork/bettervramd-vmm")
     if local != remote:
