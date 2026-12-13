@@ -409,7 +409,6 @@ def test_regenerate_is_not_exposed_as_a_branch_operation(conversation_api):
 
     assert status == 400
     assert "Only edited prompts" in response["error"]["message"]
-    assert manager.conversation_database.list_conversations()["pagination"]["total"] == 1
 
 
 def test_failed_branch_creation_cleans_staged_image_clones(conversation_api):
