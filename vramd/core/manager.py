@@ -1336,7 +1336,7 @@ class VRAMdManager:
             if image_workload is not None:
                 report_progress(
                     "validating_images",
-                    f"Validated {image_workload.image_count} image attachment(s); checking multimodal admission.",
+                    f"Validated {image_workload.image_count} image attachment(s).",
                 )
             # Multimodal requests use the same model lifecycle and current
             # resource admission as text requests. Image payload validation
