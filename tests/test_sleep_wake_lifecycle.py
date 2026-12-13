@@ -53,6 +53,30 @@ def configure_retained_wake_admission(controller):
     )
 
 
+def test_model_switch_unloads_dead_active_worker_before_admission(controller):
+    controller.worker.is_running = False
+    controller.worker.process = Mock()
+    controller.worker.stop = Mock()
+
+    controller.sleep_active_model_for_switch("next-model")
+
+    controller.worker.stop.assert_called_once_with()
+    assert controller._active_model is None
+    assert controller.worker is None
+    controller.cache.unload.assert_not_called()
+
+
+def test_model_switch_clears_missing_active_worker_before_admission(controller):
+    controller.worker = None
+
+    controller.sleep_active_model_for_switch("next-model")
+
+    assert controller._active_model is None
+    assert controller._active_gpu_layers is None
+    assert controller._active_gpu_policy is None
+    assert controller.worker is None
+
+
 def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
     configure_retained_wake_admission(controller)
     controller.shutdown = Mock()
