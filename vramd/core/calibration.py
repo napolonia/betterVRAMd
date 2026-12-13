@@ -202,10 +202,19 @@ def capture_build_manifest(path: str | Path) -> dict:
                 "cuda_toolkit_version", "cuda_runtime", "compiler", "compiler_version"):
         if not isinstance(manifest[key], str) or not manifest[key].strip():
             raise CalibrationEvidenceError(f"{key} must be a non-empty string.")
+    if (
+        not isinstance(manifest["cmake_cache_path"], str)
+        or not manifest["cmake_cache_path"].strip()
+        or not isinstance(manifest["cmake_cache_sha256"], str)
+    ):
+        raise CalibrationEvidenceError("cmake_cache_path and cmake_cache_sha256 must be strings.")
     build_directory = Path(manifest["build_directory"]).expanduser().resolve(strict=True)
     if not build_directory.is_dir():
         raise CalibrationEvidenceError("build_directory must identify an existing directory.")
-    cmake_cache = capture_file_identity(manifest["cmake_cache_path"])
+    cmake_cache_path = Path(manifest["cmake_cache_path"]).expanduser().resolve(strict=True)
+    if not cmake_cache_path.is_relative_to(build_directory):
+        raise CalibrationEvidenceError("CMakeCache.txt must be inside build_directory.")
+    cmake_cache = capture_file_identity(cmake_cache_path)
     if manifest["cmake_cache_sha256"] != cmake_cache["sha256"]:
         raise CalibrationEvidenceError("CMakeCache.txt SHA-256 does not match the build manifest.")
     if not isinstance(manifest["linked_cuda_libraries"], list) or not all(
@@ -259,7 +268,10 @@ def capture_build_manifest(path: str | Path) -> dict:
         )
     compile_commands = None
     if manifest.get("compile_commands_path"):
-        compile_commands = capture_file_identity(manifest["compile_commands_path"])
+        compile_commands_path = Path(manifest["compile_commands_path"]).expanduser().resolve(strict=True)
+        if not compile_commands_path.is_relative_to(build_directory):
+            raise CalibrationEvidenceError("compile_commands.json must be inside build_directory.")
+        compile_commands = capture_file_identity(compile_commands_path)
     return {
         "file": identity,
         "manifest": manifest,
