@@ -970,6 +970,13 @@ class BetterVRAMdAPI:
 
         submitted_request_id: int | None = None
 
+        def queue_progress(stage: str, message: str) -> None:
+            events.put({
+                "type": "progress",
+                "stage": str(stage),
+                "message": str(message),
+            })
+
         def register_request(request: Any) -> None:
             nonlocal submitted_request_id
             submitted_request_id = request.request_id
@@ -1008,7 +1015,7 @@ class BetterVRAMdAPI:
                 messages=messages,
                 priority=priority,
                 on_submitted=register_request,
-                on_progress=on_progress,
+                on_progress=queue_progress,
                 **options,
             )
         except Exception:
