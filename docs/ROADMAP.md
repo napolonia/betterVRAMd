@@ -6,7 +6,7 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Architecture and scope
 
-- Model registration is separate from loading model weights. Registered models remain unloaded until explicitly selected for inference.
+- Model registration normally records metadata without leaving a worker loaded. For multimodal models, registration may temporarily prepare a worker for one bounded calibration probe and returns it to sleep; ordinary model loading/inference remains a separate action.
 - betterVRAMd owns scheduling, admission, worker supervision, and lifecycle policy. The custom llama.cpp worker owns model/context and backend operations used to implement SLEEP 2.0 / WAKE.
 - The current worker contract permits one awake model at a time, with a configurable pool of retained sleeping workers. Multiple simultaneously awake inference models are not a missing requirement for this scope.
 - Worker control uses private inherited-descriptor AF_UNIX IPC; cancellation uses an independent request-ID control channel.
