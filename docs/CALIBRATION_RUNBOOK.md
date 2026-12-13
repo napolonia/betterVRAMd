@@ -30,17 +30,17 @@ This is a practical experimental setup profile, not a repeatability-certified pr
 Evidence capture, verification, isolated diagnostic runs, and evidence activation remain available for troubleshooting and recovery. They are not required for normal registration or image inference.
 
 ```bash
-.venv/bin/python -m vramd calibration capture MODEL_NAME \\
-  --gpu-layers GPU_LAYER_TARGET \\
-  --llama-source ~/llama.cpp \\
-  --build-manifest /path/to/bettervramd-build-manifest.json \\
-  --profile-spec /path/to/profile-spec.json \\
+.venv/bin/python -m vramd calibration capture MODEL_NAME \
+  --gpu-layers GPU_LAYER_TARGET \
+  --llama-source ~/llama.cpp \
+  --build-manifest /path/to/bettervramd-build-manifest.json \
+  --profile-spec /path/to/profile-spec.json \
   --output /path/to/evidence.json
 
-.venv/bin/python -m vramd calibration verify /path/to/evidence.json \\
-  --gpu-layers GPU_LAYER_TARGET \\
-  --llama-source ~/llama.cpp \\
-  --build-manifest /path/to/bettervramd-build-manifest.json \\
+.venv/bin/python -m vramd calibration verify /path/to/evidence.json \
+  --gpu-layers GPU_LAYER_TARGET \
+  --llama-source ~/llama.cpp \
+  --build-manifest /path/to/bettervramd-build-manifest.json \
   --profile-spec /path/to/profile-spec.json
 ```
 
@@ -61,6 +61,6 @@ Do not repeat the 15-case P4 matrix merely to integrate registry persistence or 
 - `stale`: a saved profile no longer matches the model, projector, server, GPU, driver, or runtime identity.
 - `active`: a saved profile matches the current identity and is available to ordinary inference.
 
-Use Manage → **Calibrate** to retry a pending or failed model, or **Recalibrate** to replace an active profile. A failed recalibration preserves an existing still-valid profile. If the worker was quarantined or the calibration reservation could not be released, restart the manager before retrying.
+Use Manage → **Calibrate** to retry a pending or failed model, or **Recalibrate** to replace an active profile. The CLI equivalent is `.venv/bin/python -m vramd model calibrate MODEL_NAME`. A failed recalibration preserves an existing still-valid profile. If the worker was quarantined or the calibration reservation could not be released, restart the manager before retrying.
 
 Ordinary image/document requests never start a calibration session. They use the saved per-model profile through the normal scheduler and lifecycle path.
