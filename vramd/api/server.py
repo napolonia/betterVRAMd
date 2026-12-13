@@ -922,6 +922,11 @@ class BetterVRAMdAPI:
         selected_image_ids = resolve_image_context(
             messages,
             current_client_message_id=current_client_message_id,
+            image_context_attachment_ids=(
+                set(context["image_context_attachment_ids"])
+                if context.get("image_context_attachment_ids") is not None
+                else None
+            ),
         )
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
@@ -2724,6 +2729,24 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'content' must be non-empty text or content parts.")
                     if isinstance(content, str) and not content.strip():
                         raise ApiRequestError(400, "'content' must be non-empty text or content parts.")
+                    image_context_attachment_ids = payload.get(
+                        "image_context_attachment_ids"
+                    )
+                    if image_context_attachment_ids is not None:
+                        if (
+                            not isinstance(image_context_attachment_ids, list)
+                            or len(image_context_attachment_ids) > DEFAULT_MAX_IMAGES
+                            or any(
+                                not isinstance(item, str)
+                                or not re.fullmatch(r"[0-9a-f]{32}", item)
+                                for item in image_context_attachment_ids
+                            )
+                            or len(set(image_context_attachment_ids)) != len(image_context_attachment_ids)
+                        ):
+                            raise ApiRequestError(
+                                400,
+                                "'image_context_attachment_ids' must be a unique list of valid attachment IDs.",
+                            )
                     client_message_id = payload.get("client_message_id")
                     if (
                         not isinstance(client_message_id, str)
@@ -2787,9 +2810,31 @@ class BetterVRAMdAPI:
                                 "client_message_id": client_message_id,
                                 "content": current_content,
                             })
+                        if image_context_attachment_ids is not None:
+                            available_image_ids = {
+                                part.get("attachment_id")
+                                for message in image_context_messages
+                                if message.get("role") == "user"
+                                and isinstance(message.get("content"), list)
+                                for part in message["content"]
+                                if isinstance(part, dict)
+                                and part.get("type") == "image_attachment"
+                            }
+                            if not set(image_context_attachment_ids).issubset(
+                                available_image_ids
+                            ):
+                                raise ApiRequestError(
+                                    400,
+                                    "An explicitly selected image does not belong to this conversation.",
+                                )
                         selected_image_ids = resolve_image_context(
                             image_context_messages,
                             current_client_message_id=client_message_id,
+                            image_context_attachment_ids=(
+                                set(image_context_attachment_ids)
+                                if image_context_attachment_ids is not None
+                                else None
+                            ),
                         )
                         history = []
                         image_state = {"count": 0, "total_bytes": 0}
@@ -2897,6 +2942,11 @@ class BetterVRAMdAPI:
                             "conversation_id": conversation_id,
                             "current_client_message_id": client_message_id,
                             "client_message_ids": selected_client_message_ids,
+                            "image_context_attachment_ids": (
+                                list(image_context_attachment_ids)
+                                if image_context_attachment_ids is not None
+                                else None
+                            ),
                         }
 
                         def register_conversation_request(submitted: Any) -> None:
