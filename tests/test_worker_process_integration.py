@@ -1,0 +1,126 @@
+"""Subprocess-level integration checks for worker IPC cancellation and teardown."""
+
+import json
+import os
+import struct
+import sys
+import threading
+import time
+
+from vramd.core.config import VRAMdConfig
+from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.worker.ipc import WorkerIPCRemoteError
+from vramd.worker.process import WorkerProcess
+
+
+_FAKE_WORKER = r"""
+import json
+import os
+import socket
+import struct
+
+def receive_exact(channel, size):
+    chunks = []
+    remaining = size
+    while remaining:
+        chunk = channel.recv(remaining)
+        if not chunk:
+            raise EOFError("channel closed")
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+def receive_frame(channel):
+    size = struct.unpack("!I", receive_exact(channel, 4))[0]
+    return json.loads(receive_exact(channel, size).decode("utf-8"))
+
+def send_frame(channel, message):
+    payload = json.dumps(message, separators=(",", ":")).encode("utf-8")
+    channel.sendall(struct.pack("!I", len(payload)) + payload)
+
+control = socket.socket(fileno=int(os.environ["VRAMD_CONTROL_FD"]))
+cancel = socket.socket(fileno=int(os.environ["VRAMD_CANCEL_FD"]))
+send_frame(control, {"version": 1, "type": "ready", "status": "awake"})
+
+completion = receive_frame(control)
+cancelled_id = struct.unpack("!Q", receive_exact(cancel, 8))[0]
+assert cancelled_id == completion["id"]
+send_frame(control, {
+    "version": 1,
+    "id": completion["id"],
+    "ok": False,
+    "error": {"code": "cancelled", "message": "cancelled by test"},
+})
+
+shutdown = receive_frame(control)
+assert shutdown["command"] == "shutdown"
+send_frame(control, {
+    "version": 1,
+    "id": shutdown["id"],
+    "ok": True,
+    "result": {"status": "stopping"},
+})
+control.close()
+cancel.close()
+"""
+
+
+def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
+    """Cancellation crosses the real FD channel before process teardown."""
+    monkeypatch.setattr(
+        LlamaCppBackend,
+        "build_command",
+        lambda self, **_kwargs: [sys.executable, "-c", _FAKE_WORKER],
+    )
+    config = VRAMdConfig(
+        worker_startup_timeout_seconds=2,
+        shutdown_timeout_seconds=2,
+        force_termination=False,
+        logging_enabled=False,
+        file_logging=False,
+    )
+    worker = WorkerProcess(config)
+    backend = worker.start(tmp_path / "fake-model.gguf", gpu_layers=0)
+    process = worker.process
+    assert process is not None
+    assert process.poll() is None
+
+    failures = []
+
+    def issue_completion():
+        try:
+            backend.ipc_client.request(
+                "completion",
+                {"prompt": "interrupt me"},
+                timeout=3,
+                request_tag=77,
+            )
+        except WorkerIPCRemoteError as exc:
+            failures.append(exc)
+        except Exception as exc:
+            failures.append(exc)
+
+    request_thread = threading.Thread(target=issue_completion)
+    request_thread.start()
+    try:
+        deadline = time.monotonic() + 2
+        while not backend.ipc_client.active_request_ids and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert backend.ipc_client.active_request_ids
+        assert backend.cancel_active(77) is True
+
+        request_thread.join(timeout=3)
+        assert not request_thread.is_alive()
+        assert len(failures) == 1
+        assert isinstance(failures[0], WorkerIPCRemoteError)
+        assert failures[0].code == "cancelled"
+
+        worker.stop()
+        assert process.poll() == 0
+        assert worker.process is None
+        assert worker.backend is None
+        assert worker.model_state == "unloaded"
+    finally:
+        if worker.process is not None:
+            worker.stop()
+        request_thread.join(timeout=1)
