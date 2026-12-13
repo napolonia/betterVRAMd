@@ -672,7 +672,7 @@ test("assistant answers can branch into a fresh conversation without regeneratin
   assert.match(app, /button\[data-branch-assistant-message\]/);
   assert.match(apiServer, /operation not in \{"edit", "assistant"\}/);
   assert.match(apiServer, /expected_role = "user" if operation == "edit" else "assistant"/);
-  const branchAction = app.match(/async function createAssistantAnswerBranch\(messageId\) \{([\\s\\S]*?)\\n  async function editSavedMessageAndResubmit/);
+  const branchAction = app.match(/async function createAssistantAnswerBranch\(messageId\) \{([\s\S]*?)\n  async function editSavedMessageAndResubmit/);
   assert.ok(branchAction, "assistant branch action should be a separate workflow");
   assert.doesNotMatch(branchAction[1], /requestSubmit\(/);
 });
