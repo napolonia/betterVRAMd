@@ -2043,6 +2043,8 @@ class VRAMdManager:
                         )
                     except RuntimeError:
                         worker_snapshot = None
+                    if worker_snapshot is None and active_name == name:
+                        return save_failure("model_worker_is_not_sleeping", pending=True)
                     if worker_snapshot is not None:
                         gpu_layers = worker_snapshot.get("gpu_layers")
                         worker_config = worker_snapshot["config"]
@@ -2080,7 +2082,7 @@ class VRAMdManager:
                     self.model_registry.set_multimodal_calibration(name, {
                         **(self.model_registry.get(name).multimodal_calibration or {}),
                         "status": "calibrating",
-                        "profile": None,
+                        "profile": (self.model_registry.get(name).multimodal_calibration or {}).get("profile"),
                         "reason": None,
                     })
                     report("preparing_worker", "Preparing the model with the provisional image-memory reserve.")
