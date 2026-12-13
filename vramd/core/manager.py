@@ -2242,7 +2242,13 @@ class VRAMdManager:
         except Exception as error:
             logger.exception("Automatic multimodal calibration failed for %s", name)
             report("calibration_failed", f"Calibration did not complete: {error}")
-            return save_failure(str(error))
+            reason = str(error)
+            normalized_reason = reason.casefold()
+            retryable = any(token in normalized_reason for token in (
+                "unavailable", "not feasible", "resource budget", "not running",
+                "not sleeping", "busy", "pillow is required",
+            ))
+            return save_failure(reason, pending=retryable)
 
     @staticmethod
     def _canonical_calibration_pci(value: str) -> str:
