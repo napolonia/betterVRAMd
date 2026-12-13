@@ -268,14 +268,29 @@
 - [x] Queued preparation re-resolves image context against the complete conversation and adds selected source exchanges even when text-context trimming omitted them. Source audit confirms `VRAMDManager.execute_next()` calls the supplied `prepare_request` callback immediately before `describe_image_workload(request.messages)`; focused API tests exercise automatic reactivation, explicit override filtering, and non-streaming answer-focused follow-up.
 - [x] Add a compact, collapsed-by-default composer picker for manually selecting one or more previous images; selected IDs are sent as a one-turn override and cleared after scheduler admission. The API validates ownership, preserves the selected source turn even when context trimming omitted it, and carries the override through queued refresh and `/turns` submissions.
 - [x] Add full API regressions for selecting an older image by ordinal and selecting multiple prior images from a conversation with several image turns.
-- **UI refinement:** Previous images picker renders saved-image thumbnails, image labels and clearer helper text; thumbnail data is fetched from the conversation attachment endpoint and cached for the picker session. A defect was found: during conversation switching, thumbnail metadata captured the old `activeConversationId` because the new ID is assigned only after transcript hydration. The picker now receives the target `conversationId` explicitly. A focused Node regression asserts this lookup; user rerun/browser confirmation is pending.
-- **Status:** BACKEND + MANUAL OVERRIDE + AMBIGUITY PROMPT IMPLEMENTED. User manually confirmed the core sequence: image question → text-only follow-up → reference first image → attach a new image → reference both images. User reports the Previous images picker now appears, but its thumbnail image is not loading correctly; visual acceptance remains open.
-- **Validation follow-up:** First local run reported 3 Python failures and 1 Node failure. Fixed ordinal/plural reference gating (`second one`, `both of them`), corrected the Advanced settings render guard, and aligned the ordinal API assertion with the selected image turn's paired assistant context. User subsequently reported the focused Node suite passes **47/47** before the latest thumbnail lookup fix. The new focused Node regression and browser confirmation of thumbnail loading are pending. Do not infer Python-suite status from the Node result.
+- **UI refinement:** Previous images picker renders saved-image thumbnails, image labels and clearer helper text; thumbnail data is fetched from the conversation attachment endpoint and cached for the picker session. A defect was found: during conversation switching, thumbnail metadata captured the old `activeConversationId` because the new ID is assigned only after transcript hydration. The picker now receives the target `conversationId` explicitly. A focused Node regression asserts this lookup; user has confirmed browser behaviour is now OK.
+- **Status:** CLOSED FOR CURRENT ACCEPTANCE. Backend, manual override, ambiguity prompt, picker, and thumbnail loading are implemented; the user manually confirmed the core image-context sequence and has now confirmed the thumbnail check is OK.
+- **Validation follow-up:** First local run reported 3 Python failures and 1 Node failure. Fixed ordinal/plural reference gating (`second one`, `both of them`), corrected the Advanced settings render guard, and aligned the ordinal API assertion with the selected image turn's paired assistant context. User reported the focused Node suite passes **47/47** before the latest thumbnail lookup fix, then confirmed the thumbnail browser check is OK. A subsequent full Python run on 2026-12-13 reported **1,183 passed, 37 failed** in 147.68s. The failures are recorded below for separate triage; they do not invalidate the user's direct browser acceptance of F1.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
 | 2026-12-13 | Per-turn image context | Traced persistent conversation reconstruction in `vramd/api/server.py`: prior user messages are reconstructed with image attachments, and `describe_image_workload()` scans the full reconstructed message history. This explains why a later text-only turn can still invoke multimodal processing. | Record a new implementation item: preserve textual history and stored attachments, but resolve only the image context relevant to each turn. |
 
+
+
+### F1 validation follow-up: full Python suite failures (2026-12-13)
+
+User-reported command: `.venv/bin/python -m pytest -q`.
+
+- **Result:** 1,183 passed, 37 failed, 147.68s. This is not a clean full-suite baseline.
+- **Calibration/API:** `test_model_calibration_endpoint_invokes_shared_manager_workflow` (404 vs 200); two automatic multimodal-calibration manager tests observed no calibration calls.
+- **Dashboard:** `test_background_refresh_does_not_rebuild_settings_editors` expects the literal guard `if (!advancedConfigRendered || configFieldInventoryUnavailable)`, which is absent from the current `renderConfig` source. Determine whether implementation behaviour regressed or the test is asserting obsolete source structure.
+- **llama.cpp IPC:** image-message native chat-completion test received an invalid worker result.
+- **Manager lifecycle:** 26 failures in `tests/test_manager_module_lifecycle.py`, spanning request completion, cleanup/sleep/abort, parallel sibling handling, callback dispatch, cancellation persistence, and thinking-mode propagation. Many show `Mock.fail()` or missing mock calls; investigate the earliest shared failure/setup cause before treating each assertion as independent.
+- **Parallel admission:** image request without a validated profile completed instead of failing.
+- **Multi-model lifecycle:** retained-worker configuration test raised `ValueError: parallel_requests must be a positive integer`.
+- **Sleep/wake lifecycle:** calibration preparation signature mismatches (unexpected `calibration_candidate` / `multimodal_admission` kwargs), plus force/projector metadata and retained-worker headroom expectation mismatches.
+- **Triage status:** OPEN. No fixes or root causes are assumed from the summary alone. Start with the common manager lifecycle failure pattern and calibration signature mismatch, then rerun only the affected test modules. Avoid rerunning the full suite until focused fixes are in.
 
 ### F2. Regenerate / Edit semantics versus conversation branching
 
