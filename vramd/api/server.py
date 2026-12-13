@@ -3443,6 +3443,98 @@ class BetterVRAMdAPI:
                         )
                         run_options = dict(options)
                         if conversation_turn is not None:
+                            conversation_id = conversation_turn["user_message"]["conversation_id"]
+                            current_client_message_id = conversation_turn["client_message_id"]
+                            database = owner.manager.conversation_database
+                            conversation = database.get_conversation(conversation_id)
+                            context_client_message_ids = payload.get(
+                                "context_client_message_ids"
+                            )
+                            if context_client_message_ids is None:
+                                context_client_message_ids = [
+                                    message["client_message_id"]
+                                    for message in conversation["messages"]
+                                    if message["role"] == "user"
+                                    and isinstance(message.get("client_message_id"), str)
+                                    and message["client_message_id"]
+                                ]
+                            if (
+                                not isinstance(context_client_message_ids, list)
+                                or not context_client_message_ids
+                                or any(
+                                    not isinstance(item, str)
+                                    or not item.strip()
+                                    or len(item) > 128
+                                    for item in context_client_message_ids
+                                )
+                                or len(set(context_client_message_ids)) != len(context_client_message_ids)
+                                or context_client_message_ids[-1] != current_client_message_id
+                            ):
+                                raise ApiRequestError(
+                                    400,
+                                    "'context_client_message_ids' must identify selected user turns and end with the current client message ID.",
+                                )
+                            image_context_attachment_ids = payload.get(
+                                "image_context_attachment_ids"
+                            )
+                            if image_context_attachment_ids is not None and (
+                                not isinstance(image_context_attachment_ids, list)
+                                or len(image_context_attachment_ids) > DEFAULT_MAX_IMAGES
+                                or any(
+                                    not isinstance(item, str)
+                                    or not re.fullmatch(r"[0-9a-f]{32}", item)
+                                    for item in image_context_attachment_ids
+                                )
+                                or len(set(image_context_attachment_ids)) != len(image_context_attachment_ids)
+                            ):
+                                raise ApiRequestError(
+                                    400,
+                                    "'image_context_attachment_ids' must be a unique list of valid attachment IDs.",
+                                )
+                            if image_context_attachment_ids is not None:
+                                available_image_ids = {
+                                    part.get("attachment_id")
+                                    for message in conversation["messages"]
+                                    if message.get("role") == "user"
+                                    and isinstance(message.get("content"), list)
+                                    for part in message["content"]
+                                    if isinstance(part, dict)
+                                    and part.get("type") == "image_attachment"
+                                }
+                                if not set(image_context_attachment_ids).issubset(
+                                    available_image_ids
+                                ):
+                                    raise ApiRequestError(
+                                        400,
+                                        "An explicitly selected image does not belong to this conversation.",
+                                    )
+                            context_request_id = f"nonstream-{uuid.uuid4().hex}"
+                            context_request = type(
+                                "PersistentConversationContextRequest", (), {}
+                            )()
+                            context_request.request_id = context_request_id
+                            context_request.messages = tuple(
+                                (message["role"], message["content"])
+                                for message in messages
+                            )
+                            with owner._queued_conversation_contexts_lock:
+                                owner._queued_conversation_contexts[context_request_id] = {
+                                    "conversation_id": conversation_id,
+                                    "current_client_message_id": current_client_message_id,
+                                    "client_message_ids": context_client_message_ids,
+                                    "image_context_attachment_ids": image_context_attachment_ids,
+                                }
+                            try:
+                                owner._prepare_queued_conversation_context(context_request)
+                                messages = [
+                                    {"role": role, "content": content}
+                                    for role, content in context_request.messages
+                                ]
+                            finally:
+                                with owner._queued_conversation_contexts_lock:
+                                    owner._queued_conversation_contexts.pop(
+                                        context_request_id, None
+                                    )
                             run_options["on_request_started"] = (
                                 lambda request_id: owner._link_persistent_conversation_request(
                                     conversation_turn, request_id
