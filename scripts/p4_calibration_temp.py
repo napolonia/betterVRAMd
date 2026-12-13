@@ -348,43 +348,72 @@ def prepare_fixtures() -> tuple[dict[str, Path], dict]:
         magick = shutil.which("magick")
         convert = shutil.which("convert")
         identify = shutil.which("identify")
-        if magick:
-            identify_command = [magick, "identify", "-format", "%w %h", str(SOURCE_IMAGE)]
-            convert_base = [magick]
-        elif convert and identify:
-            identify_command = [identify, "-format", "%w %h", str(SOURCE_IMAGE)]
-            convert_base = [convert]
+        ffmpeg = shutil.which("ffmpeg")
+        ffprobe = shutil.which("ffprobe")
+        if magick or (convert and identify):
+            if magick:
+                identify_command = [magick, "identify", "-format", "%w %h", str(SOURCE_IMAGE)]
+                convert_base = [magick]
+            else:
+                identify_command = [identify, "-format", "%w %h", str(SOURCE_IMAGE)]
+                convert_base = [convert]
+            dimensions = subprocess.run(
+                identify_command, text=True, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, check=True,
+            ).stdout.strip().split()
+            if len(dimensions) != 2:
+                raise RuntimeError("ImageMagick could not determine source image dimensions.")
+            width, height = map(int, dimensions)
+            conversions = [
+                (["-strip", str(files["png"])], "PNG"),
+                (["-strip", "-quality", "90", str(files["webp"])], "WebP"),
+                (
+                    ["-strip", "-quality", "100", "-sampling-factor", "4:4:4",
+                     "-interlace", "none", str(files["high_byte_jpeg"])],
+                    "high-byte JPEG",
+                ),
+            ]
+            for options, label in conversions:
+                result = subprocess.run(
+                    [*convert_base, str(SOURCE_IMAGE), *options],
+                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                )
+                if result.returncode:
+                    raise RuntimeError(
+                        f"ImageMagick failed to create {label}: {result.stderr.strip()}"
+                    )
+        elif ffmpeg and ffprobe:
+            dimensions = subprocess.run(
+                [
+                    ffprobe, "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0",
+                    str(SOURCE_IMAGE),
+                ],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+            ).stdout.strip().split("x")
+            if len(dimensions) != 2:
+                raise RuntimeError("ffprobe could not determine source image dimensions.")
+            width, height = map(int, dimensions)
+            conversions = [
+                (["-compression_level", "9", str(files["png"])], "PNG"),
+                (["-quality", "90", str(files["webp"])], "WebP"),
+                (["-q:v", "1", "-pix_fmt", "yuvj444p", str(files["high_byte_jpeg"])], "high-byte JPEG"),
+            ]
+            for options, label in conversions:
+                result = subprocess.run(
+                    [
+                        ffmpeg, "-v", "error", "-y", "-i", str(SOURCE_IMAGE),
+                        "-frames:v", "1", *options,
+                    ],
+                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                )
+                if result.returncode:
+                    raise RuntimeError(f"ffmpeg failed to create {label}: {result.stderr.strip()}")
         else:
             raise RuntimeError(
-                "Pillow is absent and ImageMagick (magick, or convert + identify) "
-                "is unavailable. No package was installed and no image inference ran."
+                "Pillow is absent and neither ImageMagick nor ffmpeg/ffprobe is available. "
+                "No package was installed and no image inference ran."
             )
-
-        dimensions = subprocess.run(
-            identify_command, text=True, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, check=True,
-        ).stdout.strip().split()
-        if len(dimensions) != 2:
-            raise RuntimeError("ImageMagick could not determine source image dimensions.")
-        width, height = map(int, dimensions)
-        conversions = [
-            (["-strip", str(files["png"])], "PNG"),
-            (["-strip", "-quality", "90", str(files["webp"])], "WebP"),
-            (
-                ["-strip", "-quality", "100", "-sampling-factor", "4:4:4",
-                 "-interlace", "none", str(files["high_byte_jpeg"])],
-                "high-byte JPEG",
-            ),
-        ]
-        for options, label in conversions:
-            result = subprocess.run(
-                [*convert_base, str(SOURCE_IMAGE), *options],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            )
-            if result.returncode:
-                raise RuntimeError(
-                    f"ImageMagick failed to create {label}: {result.stderr.strip()}"
-                )
 
     if width < 1 or height < 1:
         raise RuntimeError("Image fixture has invalid dimensions.")
