@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from vramd.core.calibration import CalibrationCandidate
-from vramd.core.manager import ManagerState, VRAMDManager
+from vramd.core.manager import ManagerState, VRAMdManager
 
 
 def candidate():
@@ -24,7 +24,7 @@ def candidate():
 
 
 def manager(*, queued=0, running=0, active_model=None):
-    value = VRAMDManager.__new__(VRAMDManager)
+    value = VRAMdManager.__new__(VRAMdManager)
     value.state = ManagerState.RUNNING
     value._submission_lock = threading.RLock()
     value._inference_condition = threading.Condition(threading.RLock())
