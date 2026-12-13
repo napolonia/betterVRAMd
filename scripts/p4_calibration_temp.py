@@ -33,6 +33,7 @@ MODEL = os.environ.get(
     "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M",
 )
 GPU_LAYERS = int(os.environ.get("P4_GPU_LAYERS", "16"))
+CONTEXT_SIZE = int(os.environ.get("P4_CONTEXT_SIZE", "6144"))
 REPETITIONS = 3
 RESERVE_BYTES = 512 * 1024 * 1024
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -419,12 +420,20 @@ def main() -> int:
         raise RuntimeError(f"Expected llama.cpp checkout/build not found: {LLAMA} / {BUILD}")
     if GPU_LAYERS < 1:
         raise RuntimeError("P4_GPU_LAYERS must be a positive integer.")
+    if CONTEXT_SIZE < 512:
+        raise RuntimeError("P4_CONTEXT_SIZE must be at least 512 tokens.")
+
+    # Calibration evidence and every manager subprocess must use the same
+    # context. Environment overrides take precedence over TOML/user settings
+    # and are process-local; no config file or persistent override is changed.
+    os.environ["VRAMD_CONTEXT_SIZE"] = str(CONTEXT_SIZE)
 
     say("=== betterVRAMd P4 temporary calibration runner ===")
     say(f"betterVRAMd: {REPO}")
     say(f"llama.cpp:    {LLAMA}")
     say(f"model:        {MODEL}")
     say(f"GPU layers:   {GPU_LAYERS}")
+    say(f"Context:      {CONTEXT_SIZE}")
     say(f"source image: {SOURCE_IMAGE}")
     say(f"output:       {OUT}")
     say("The 512 MiB CUDA reserve and production profile registry will not be changed.")
@@ -516,6 +525,7 @@ def main() -> int:
         "schema_version": 1,
         "model": MODEL,
         "gpu_layers": GPU_LAYERS,
+        "context_size": CONTEXT_SIZE,
         "reserve_bytes": RESERVE_BYTES,
         "repetitions_per_case": REPETITIONS,
         "evidence": str(evidence),
