@@ -2216,6 +2216,17 @@ class VRAMdManager:
                     "nvml_samples": len(nvml_samples),
                     "worker_pid": after["pid"],
                     "worker_returned_to_sleep": True,
+                    "inputs": [
+                        {
+                            "fixture": image.path.name,
+                            "sha256": image.sha256,
+                            "mime_type": image.mime_type,
+                            "size_bytes": image.size_bytes,
+                            "width": image.width,
+                            "height": image.height,
+                        }
+                        for image in images
+                    ],
                 }
                 record = self.lifecycle.install_multimodal_calibration_profile(
                     name, profile, experimental=True, calibration_summary=summary
