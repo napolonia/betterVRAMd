@@ -1176,24 +1176,7 @@ class BetterVRAMdAPI:
                 mmproj_path=mmproj_path,
                 progress_callback=self._update_model_registration_progress,
             )
-            calibration = getattr(model, "multimodal_calibration", None) or {}
-            model_mmproj_path = getattr(model, "mmproj_path", None)
-            if model_mmproj_path is not None and calibration.get("status") != "active":
-                reason = calibration.get("reason")
-                message = (
-                    f"Model {model.name} registered. Multimodal calibration is "
-                    f"{calibration.get('status', 'pending')}"
-                    + (f": {reason}" if reason else "; use Calibrate when ready.")
-                )
-            elif model_mmproj_path is not None and calibration.get("last_calibration_error"):
-                message = (
-                    f"Model {model.name} registered. Recalibration did not complete; "
-                    "the existing valid profile was preserved."
-                )
-            elif model_mmproj_path is not None:
-                message = f"Model {model.name} registered and multimodal calibration completed."
-            else:
-                message = f"Model {model.name} registered successfully."
+            message = f"Model {model.name} registered successfully."
             self._finish_model_registration(model_name=model.name, message=message)
         except Exception as exc:
             logger.exception("Model registration failed for %s", path)
@@ -3005,15 +2988,6 @@ class BetterVRAMdAPI:
                     )
                     owner._wake_queue_workers()
                     return {"data": request}
-                if path.startswith("/v1/models/") and path.endswith("/calibrate"):
-                    model_name = unquote(path[len("/v1/models/"):-len("/calibrate")])
-                    if not model_name or "/" in model_name:
-                        raise ApiRequestError(400, "Invalid model name.")
-                    result = self._manager_operation(
-                        "multimodal_calibration_failed",
-                        lambda: owner.manager.calibrate_model(model_name),
-                    )
-                    return {"data": result}
                 if path == "/v1/models/register":
                     model_path = payload.get("path")
                     mmproj_path = payload.get("mmproj_path")
