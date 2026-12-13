@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from vramd.core.budget import ResourceBudgetCalculator
+from vramd.core.calibration import CalibrationCandidate, CalibrationSession
 from vramd.core.config import CONFIG_RUNTIME_EDITABLE_FIELDS, VRAMdConfig, load_config
 from vramd.core.dependencies import ManagerDependencies
 from vramd.core.lifecycle import LifecycleController
@@ -89,6 +90,7 @@ class VRAMdManager:
         self._synchronous_execution = False
         self._synchronous_request_id: int | None = None
         self._active_model_abort_reason: str | None = None
+        self._calibration_session: CalibrationSession | None = None
         self._conversation_database: ConversationDatabase | None = None
         self._conversation_database_lock = threading.Lock()
         self._attachment_store: AttachmentStore | None = None
@@ -2012,6 +2014,10 @@ class VRAMdManager:
                 raise RuntimeError(
                     "VRAMDManager must be running to submit inference requests."
                 )
+            if self._calibration_session is not None:
+                raise RuntimeError(
+                    "Ordinary inference submissions are blocked during a calibration session."
+                )
             messages = kwargs.get("messages")
             thinking = kwargs.get("thinking")
             if messages is not None and thinking is not False:
@@ -2042,6 +2048,88 @@ class VRAMdManager:
                     self.scheduler.cancel_if_queued(request.request_id)
                     raise
             return request
+
+    def begin_calibration_session(
+        self,
+        candidate: CalibrationCandidate,
+    ) -> CalibrationSession:
+        """Reserve an idle manager for one private calibration request.
+
+        This does not alter image admission. It only establishes exclusive
+        ownership; the candidate is validated again by lifecycle preparation.
+        """
+        if not isinstance(candidate, CalibrationCandidate):
+            raise TypeError("candidate must be a CalibrationCandidate.")
+        with self._submission_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("Calibration requires a running manager.")
+            if self._calibration_session is not None:
+                raise RuntimeError("A calibration session is already active.")
+            status = self.scheduler.get_status()
+            if status["queued"] or status["running"]:
+                raise RuntimeError(
+                    "Calibration requires an empty inference queue and no running requests."
+                )
+            with self._inference_condition:
+                if (
+                    self._active_inference_count
+                    or self._inference_transition
+                    or self._synchronous_execution
+                ):
+                    raise RuntimeError("Calibration requires an idle inference manager.")
+            if self.lifecycle.active_model is not None:
+                raise RuntimeError(
+                    "Calibration requires no retained active model; unload it first."
+                )
+            session = CalibrationSession(candidate)
+            self._calibration_session = session
+            return session
+
+    def _submit_calibration_request(
+        self,
+        session: CalibrationSession,
+        model_name: str,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        on_submitted: Callable[[InferenceRequest], None] | None = None,
+        **kwargs: Any,
+    ) -> InferenceRequest:
+        """Queue the one image request owned by the active calibration session."""
+        if on_submitted is not None and not callable(on_submitted):
+            raise TypeError("on_submitted must be callable.")
+        if describe_image_workload(messages) is None:
+            raise ValueError("A calibration request must contain image input.")
+        with self._submission_lock:
+            if self._calibration_session is not session or session.revoked:
+                raise RuntimeError("Calibration session is not active.")
+            if session.request_id is not None:
+                raise RuntimeError("Calibration session already owns a request.")
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("VRAMDManager must be running to submit calibration.")
+            kwargs["messages"] = messages
+            kwargs["reasoning_budget_tokens"] = None
+            request = self.scheduler.submit(
+                model_name=model_name,
+                **kwargs,
+            )
+            try:
+                session.bind_request(request.request_id)
+                if on_submitted is not None:
+                    on_submitted(request)
+            except Exception:
+                self.scheduler.cancel_if_queued(request.request_id)
+                session.revoke()
+                self._calibration_session = None
+                raise
+            return request
+
+    def _revoke_calibration_session(self, session: CalibrationSession) -> None:
+        """Revoke only the exact active session; never revive a capability."""
+        with self._submission_lock:
+            if self._calibration_session is not session:
+                raise RuntimeError("Calibration session ownership has changed.")
+            session.revoke()
+            self._calibration_session = None
 
     def get_queue_status(self) -> dict:
         """Return inference queue statistics."""
