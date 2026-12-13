@@ -124,3 +124,5 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 
 - Follow-up commits through `7742cfc` added registry record validation, exact artifact checks for WebUI imports, CLI list status, and retained-worker runtime matching. No tests or browser checks have been executed from this editing session; do not mark acceptance complete until the user runs the focused validation.
 - CLI and WebUI both now expose per-model profile activation/import; normal image admission resolves the persisted profile, not a calibration session.
+- Startup/runtime follow-up: if a profile is marked stale only because the current runtime configuration does not match (for example, before a model-specific retained worker is awake), the resolver can reactivate it when the exact saved identity becomes current again. The profile remains preserved throughout.
+- Registration completion now explicitly reports whether multimodal calibration is pending, so the setup state is visible immediately rather than implying calibration already happened.
