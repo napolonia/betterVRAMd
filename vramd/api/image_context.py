@@ -10,8 +10,8 @@ from typing import Any
 
 
 _IMAGE_REFERENCE_RE = re.compile(
-    r"\b(?:image|picture|photo|photograph|screenshot|diagram|illustration|"
-    r"attached image|uploaded image)\b",
+    r"\b(?:images?|pictures?|photos?|photographs?|screenshots?|diagrams?|illustrations?|"
+    r"attached images?|uploaded images?)\b",
     re.IGNORECASE,
 )
 _DEICTIC_REFERENCE_RE = re.compile(
@@ -32,7 +32,7 @@ _PLURAL_IMAGE_REFERENCE_RE = re.compile(
 )
 _ORDINAL_IMAGE_REFERENCE_RE = re.compile(
     r"\b(first|1st|second|2nd|third|3rd|fourth|4th|last|previous)\s+"
-    r"(?:one|image|picture|photo|photograph|screenshot)\b",
+    r"(?:one|images?|pictures?|photos?|photographs?|screenshots?)\b",
     re.IGNORECASE,
 )
 
