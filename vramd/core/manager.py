@@ -2035,8 +2035,9 @@ class VRAMdManager:
                     fixture_paths[0], fixture_paths[1], fixture_paths[2], fixture_paths[0]
                 ]
                 images = [load_image(path) for path in image_paths]
-                max_total_bytes = sum(image.size_bytes for image in images)
-                if max_total_bytes > 16 * 1024 * 1024:
+                measured_total_bytes = sum(image.size_bytes for image in images)
+                max_total_bytes = 16 * 1024 * 1024
+                if measured_total_bytes > max_total_bytes:
                     raise RuntimeError("Generated calibration workload exceeds the 16 MiB request limit.")
 
                 with self._exclusive_inference_operation():
@@ -2177,7 +2178,8 @@ class VRAMdManager:
                     "method": "single_bounded_setup_probe",
                     "experimental": True,
                     "image_count": len(images),
-                    "total_bytes": max_total_bytes,
+                    "total_bytes": measured_total_bytes,
+                    "admitted_max_total_bytes": max_total_bytes,
                     "total_pixels": sum(image.width * image.height for image in images),
                     "minimum_cuda_free_bytes": diagnostics["minimum_cuda_free_bytes"],
                     "cuda_samples": len(diagnostics["events"]),
@@ -2198,6 +2200,7 @@ class VRAMdManager:
                 }
         except Exception as error:
             logger.exception("Automatic multimodal calibration failed for %s", name)
+            report("calibration_failed", f"Calibration did not complete: {error}")
             return save_failure(str(error))
 
     @staticmethod
