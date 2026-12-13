@@ -103,3 +103,15 @@ def test_model_register_reports_progress_to_stderr_without_polluting_json(monkey
     assert json.loads(captured.out)["name"] == "test"
     assert "Reading model GGUF metadata." in captured.err
     assert "Verifying model file integrity (100%)." in captured.err
+
+
+
+def test_model_calibrate_parser_selects_shared_manager_handler():
+    from vramd.cli.main import create_parser
+    from vramd.cli.model import handle_calibrate
+
+    args = create_parser().parse_args(["model", "calibrate", "vision-model"])
+
+    assert args.model_command == "calibrate"
+    assert args.name == "vision-model"
+    assert args.handler is handle_calibrate
