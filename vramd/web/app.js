@@ -5055,7 +5055,7 @@
           available.set(part.attachment_id, {
             id: part.attachment_id,
             label: "Image " + imageNumber + " · "
-              + (text ? text.replace(/\\s+/g, " ").slice(0, 56) : "Image attachment"),
+              + (text ? text.replace(/\s+/g, " ").slice(0, 56) : "Image attachment"),
           });
         }
       }
