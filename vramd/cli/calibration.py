@@ -188,7 +188,7 @@ def handle_capture(args, manager=None) -> int:
             "evidence_sha256": evidence["evidence_sha256"],
             "model": args.model,
             "llama_server_sha256": evidence["artifacts"]["llama_server"]["sha256"],
-            "gpu_uuid": evidence["gpu"]["uuid"],
+            "gpu_uuid": evidence["identity"]["gpu"]["uuid"],
             "gpu_layers": args.gpu_layers,
         }, indent=2))
         return 0
