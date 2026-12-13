@@ -93,6 +93,20 @@ def register_commands(subparsers) -> None:
     )
     verify.set_defaults(handler=handle_verify)
 
+    activate = commands.add_parser(
+        "activate",
+        help="Verify evidence and save its profile in the registered model entry.",
+        description=(
+            "Verifies the sealed evidence against current files, GPU and runtime, "
+            "then persists its candidate profile with that model in the registry."
+        ),
+    )
+    activate.add_argument("evidence", type=Path, help="Previously captured calibration evidence JSON.")
+    activate.add_argument("--llama-source", type=Path, help="llama.cpp source checkout.")
+    activate.add_argument("--build-manifest", type=Path, required=True, help="Exact build manifest.")
+    activate.add_argument("--profile-spec", type=Path, help="Same profile envelope supplied during capture.")
+    activate.set_defaults(handler=handle_activate)
+
     run = commands.add_parser(
         "run",
         help="Execute one isolated image calibration request and capture CUDA/NVML telemetry.",
@@ -218,6 +232,56 @@ def handle_verify(args, manager=None) -> int:
             model_name=model_name,
         )
         print(json.dumps(result, indent=2))
+        return 0
+
+    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
+
+
+
+def handle_activate(args, manager=None) -> int:
+    def operation(app):
+        evidence = read_evidence(args.evidence)
+        model_name = evidence.get("model_name")
+        if not isinstance(model_name, str) or not model_name:
+            raise ValueError("Evidence record does not identify a model.")
+        gpu_layers = evidence.get("gpu_layers")
+        if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or gpu_layers < 1:
+            raise ValueError("Evidence record has an invalid GPU-layer target.")
+        model_record, projector_record = _verified_artifacts(app, model_name)
+        verification = verify_calibration_evidence(
+            evidence,
+            executable_path=app.config.llama_server,
+            source_path=args.llama_source or app.config.llama_cpp_directory,
+            build_manifest_path=args.build_manifest,
+            model_record=model_record,
+            projector_record=projector_record,
+            fit_params_path=app.config.llama_fit_params,
+            profile_spec_path=args.profile_spec,
+            gpu_identity=_physical_gpu_identity(app),
+            runtime=_runtime_inputs(app.config),
+            gpu_layers=gpu_layers,
+            model_name=model_name,
+        )
+        profile = evidence.get("profile_candidate")
+        if not isinstance(profile, dict):
+            raise ValueError("Evidence contains no profile candidate; capture it with --profile-spec.")
+        if profile.get("identity") != evidence.get("identity") or profile.get("gpu_layers") != gpu_layers:
+            raise ValueError("Profile candidate does not match the sealed evidence identity.")
+        record = app.lifecycle.install_multimodal_calibration_profile(
+            model_name,
+            profile,
+            evidence_path=str(args.evidence.expanduser().resolve()),
+            evidence_sha256=evidence.get("evidence_sha256"),
+            experimental=True,
+        )
+        print(json.dumps({
+            "activated": True,
+            "model": model_name,
+            "status": record["status"],
+            "experimental": record["experimental"],
+            "profile_id": profile.get("profile_id"),
+            "verification": verification,
+        }, indent=2))
         return 0
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
