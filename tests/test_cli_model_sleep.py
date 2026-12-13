@@ -2,8 +2,6 @@ import json
 from argparse import Namespace
 from types import SimpleNamespace
 
-import pytest
-
 from vramd.cli.main import create_parser
 from vramd.cli.model import handle_sleep
 
@@ -68,14 +66,17 @@ def test_model_sleep_reports_when_nothing_is_awake(capsys):
     }
 
 
-def test_model_sleep_refuses_ambiguous_multiple_awake_models():
+def test_model_sleep_refuses_ambiguous_multiple_awake_models(capsys):
     manager = SleepManager([
         ("awake-one", "awake"),
         ("awake-two", "awake"),
     ])
     args = Namespace(json=True, debug=False)
 
-    with pytest.raises(RuntimeError, match="multiple models are awake"):
-        handle_sleep(args, manager)
+    assert handle_sleep(args, manager) != 0
 
+    captured = capsys.readouterr()
+    assert "Cannot sleep a model safely: multiple models are awake" in captured.err
+    assert "awake-one, awake-two" in captured.err
+    assert captured.out == ""
     assert manager.sleep_calls == []
