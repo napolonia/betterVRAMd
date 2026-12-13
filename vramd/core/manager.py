@@ -2086,6 +2086,14 @@ class VRAMdManager:
                         )
                     except RuntimeError:
                         worker_snapshot = None
+                    existing_worker = self.lifecycle._worker_for(name, create=False)
+                    if worker_snapshot is None and existing_worker is not None:
+                        if existing_worker.is_quarantined:
+                            return save_failure("retained_worker_quarantined", pending=True)
+                        if not existing_worker.is_running:
+                            return save_failure("retained_worker_not_healthy", pending=True)
+                        if not existing_worker.is_asleep:
+                            return save_failure("model_worker_is_not_sleeping", pending=True)
                     if worker_snapshot is None and active_name == name:
                         return save_failure("model_worker_is_not_sleeping", pending=True)
                     if worker_snapshot is not None:
