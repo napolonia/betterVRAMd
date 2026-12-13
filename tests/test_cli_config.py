@@ -47,6 +47,23 @@ def test_config_parser_exposes_editing_commands():
         assert parser.parse_args(command).config_command in {"list", "set", "save", "reset"}
 
 
+def test_config_manager_dispatch_distinguishes_session_and_persistent_set():
+    from vramd.cli.main import command_requires_manager
+
+    parser = create_parser()
+    session_args = parser.parse_args(["config", "set", "context_size", "4096"])
+    persistent_args = parser.parse_args(
+        ["config", "set", "threads", "8", "--persist"]
+    )
+    show_args = parser.parse_args(["config", "show"])
+    reset_args = parser.parse_args(["config", "reset", "threads"])
+
+    assert command_requires_manager(session_args) is True
+    assert command_requires_manager(persistent_args) is False
+    assert command_requires_manager(show_args) is True
+    assert command_requires_manager(reset_args) is False
+
+
 def test_config_set_updates_session_value_and_parses_numbers(capsys):
     manager = ConfigManager()
     args = create_parser().parse_args(["config", "set", "context_size", "4096", "--json"])
