@@ -2117,30 +2117,31 @@ class VRAMdManager:
         """
         if not isinstance(candidate, CalibrationCandidate):
             raise TypeError("candidate must be a CalibrationCandidate.")
-        with self._submission_lock:
-            if self.state != ManagerState.RUNNING:
-                raise RuntimeError("Calibration requires a running manager.")
-            if self._calibration_session is not None:
-                raise RuntimeError("A calibration session is already active.")
-            status = self.scheduler.get_status()
-            if status["queued"] or status["running"]:
-                raise RuntimeError(
-                    "Calibration requires an empty inference queue and no running requests."
-                )
-            with self._inference_condition:
+        # Match execute_next's lock order: inference condition before submission.
+        with self._inference_condition:
+            with self._submission_lock:
+                if self.state != ManagerState.RUNNING:
+                    raise RuntimeError("Calibration requires a running manager.")
+                if self._calibration_session is not None:
+                    raise RuntimeError("A calibration session is already active.")
+                status = self.scheduler.get_status()
+                if status["queued"] or status["running"]:
+                    raise RuntimeError(
+                        "Calibration requires an empty inference queue and no running requests."
+                    )
                 if (
                     self._active_inference_count
                     or self._inference_transition
                     or self._synchronous_execution
                 ):
                     raise RuntimeError("Calibration requires an idle inference manager.")
-            if self.lifecycle.active_model is not None:
-                raise RuntimeError(
-                    "Calibration requires no retained active model; unload it first."
-                )
-            session = CalibrationSession(candidate)
-            self._calibration_session = session
-            return session
+                if self.lifecycle.active_model is not None:
+                    raise RuntimeError(
+                        "Calibration requires no retained active model; unload it first."
+                    )
+                session = CalibrationSession(candidate)
+                self._calibration_session = session
+                return session
 
     def _submit_calibration_request(
         self,
