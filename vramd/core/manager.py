@@ -2207,6 +2207,8 @@ class VRAMdManager:
                 summary = {
                     "method": "single_bounded_setup_probe",
                     "experimental": True,
+                    "additional_vram_headroom_mb": 64,
+                    "headroom_basis": "provisional_fixed_reserve_not_a_multi_run_derived_margin",
                     "image_count": len(images),
                     "total_bytes": measured_total_bytes,
                     "admitted_max_total_bytes": max_total_bytes,
