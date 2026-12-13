@@ -2109,30 +2109,38 @@ class VRAMdManager:
                         return save_failure("retained_worker_snapshot_unavailable", pending=True)
                     if worker_snapshot is None and active_name == name:
                         return save_failure("model_worker_is_not_sleeping", pending=True)
+                    calibration_budget = self.lifecycle._budget_with_multimodal_headroom(
+                        budget, 64
+                    )
                     if worker_snapshot is not None:
-                        gpu_layers = worker_snapshot.get("gpu_layers")
                         worker_config = worker_snapshot["config"]
-                        gpu_policy = worker_snapshot.get("gpu_policy") or worker_config.gpu_offload
+                        gpu_policy = (
+                            worker_snapshot.get("gpu_policy")
+                            or worker_config.gpu_offload
+                        )
                         context_size = worker_config.context_size
                         parallel_requests = worker_config.worker_max_parallel_requests
                         threads = worker_config.threads
                     else:
-                        calibration_budget = self.lifecycle._budget_with_multimodal_headroom(
-                            budget, 64
-                        )
-                        estimate = self.lifecycle.select_model_configuration(
-                            name=name,
-                            budget=calibration_budget,
-                            gpu=self.config.gpu_offload,
-                            context_size=self.config.context_size,
-                            parallel_requests=self.config.worker_max_parallel_requests,
-                            threads=self.config.threads,
-                        )
-                        gpu_layers = estimate.gpu_layers if estimate.feasible else None
                         gpu_policy = self.config.gpu_offload
                         context_size = self.config.context_size
                         parallel_requests = self.config.worker_max_parallel_requests
                         threads = self.config.threads
+
+                    # A retained sleeping worker may have been admitted under an
+                    # older, roomier VRAM snapshot. Re-select placement against
+                    # the current calibration budget instead of blindly pinning
+                    # its old layer count. The lifecycle may replace that worker
+                    # only after the new exact placement passes admission.
+                    estimate = self.lifecycle.select_model_configuration(
+                        name=name,
+                        budget=calibration_budget,
+                        gpu="auto",
+                        context_size=context_size,
+                        parallel_requests=parallel_requests,
+                        threads=threads,
+                    )
+                    gpu_layers = estimate.gpu_layers if estimate.feasible else None
                     if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or gpu_layers <= 0:
                         return save_failure("no_feasible_cuda_gpu_layer_placement", pending=True)
 
