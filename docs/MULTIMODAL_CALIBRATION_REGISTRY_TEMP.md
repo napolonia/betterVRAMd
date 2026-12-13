@@ -68,7 +68,7 @@ The user does **not** want to calibrate every time they submit an image or docum
 ### 5. CLI and WebUI
 
 - [x] Expose per-model calibration status/details in CLI model info/list and WebUI Manage model rows.
-- [x] WebUI exposes Calibrate/Recalibrate and calls the shared manager workflow. Registration attempts calibration automatically; API evidence import has been removed. CLI evidence activation remains an explicit diagnostic/recovery tool.
+- [x] WebUI exposes Calibrate/Recalibrate and CLI exposes `model calibrate`; both call the shared manager workflow. Registration attempts calibration automatically; API/WebUI evidence import has been removed. CLI evidence activation remains an explicit diagnostic/recovery tool.
 - [x] Explicit diagnostic reruns remain separate from normal inference.
 - [ ] Avoid a global calibration page/setting that loses model association.
 
@@ -141,3 +141,5 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - The WebUI/API manual evidence-import flow has been removed. Sealed evidence capture/verify/run/activate remains in the CLI for explicit diagnostics and recovery.
 - The P4 15-case matrix was not rerun. The new one-probe setup is separate and does not claim the same repeatability evidence.
 - Tests added for fixture generation, automatic registration trigger, and API Calibrate route. None have been executed in this editing session; browser acceptance is also pending.
+
+- The CLI model registration help now explains that multimodal registration may temporarily prepare the model for its probe and returns the worker to sleep; the new `model calibrate MODEL` command retries the same manager workflow.
