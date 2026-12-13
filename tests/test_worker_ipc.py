@@ -865,7 +865,7 @@ def test_worker_ipc_rejects_diagnostic_event_without_explicit_consumer():
     lambda sample: sample.update(phase=[]),
     lambda sample: sample.update(cuda_free_bytes=True),
     lambda sample: sample.update(cuda_free_bytes=5 * 1024 * 1024 * 1024),
-    lambda sample: sample.update(device_uuid=""),
+    lambda sample: sample.update(device_pci_bus_id="not-a-pci-id"),
     lambda sample: sample.update(extra="unexpected"),
 ])
 def test_worker_ipc_rejects_malformed_cuda_diagnostic_events(mutate):
