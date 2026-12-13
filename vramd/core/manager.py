@@ -1161,8 +1161,17 @@ class VRAMdManager:
             if active_model is not None and callable(capacity_getter):
                 max_running = capacity_getter(active_model)
             with self._submission_lock:
+                calibration_session = self._calibration_session
+                selected_request_id = request_id
+                if calibration_session is not None:
+                    owned_request_id = calibration_session.request_id
+                    if owned_request_id is None:
+                        return None
+                    if request_id is not None and request_id != owned_request_id:
+                        return None
+                    selected_request_id = owned_request_id
                 request = self.scheduler.next_request(
-                    request_id=request_id,
+                    request_id=selected_request_id,
                     active_model=active_model,
                     max_running=max_running,
                 )
