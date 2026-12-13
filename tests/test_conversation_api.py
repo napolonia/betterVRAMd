@@ -2011,10 +2011,7 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
     api._queued_conversation_contexts[777] = {
         "conversation_id": conversation["id"],
         "current_client_message_id": current["client_message_id"],
-        "client_message_ids": [
-            prior["client_message_id"],
-            current["client_message_id"],
-        ],
+        "client_message_ids": [current["client_message_id"]],
         "image_context_attachment_ids": [image["attachment_id"]],
     }
 
@@ -2022,3 +2019,52 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
 
     assert request.messages[0][0] == "user"
     assert request.messages[0][1][1]["type"] == "image_file"
+
+
+
+def test_queued_context_refresh_can_reactivate_an_older_image_outside_text_context(
+    conversation_api,
+):
+    manager, _ = conversation_api
+    conversation = manager.conversation_database.create_conversation("Automatic image context")
+    image = manager.attachment_store.save_image(
+        conversation["id"],
+        ImageInput(
+            path=Path("automatic-context.png"),
+            mime_type="image/png",
+            data=base64.b64decode(_png_data_url().split(",", 1)[1]),
+        ),
+    )
+    database = manager.conversation_database
+    prior = database.append_message(
+        conversation["id"],
+        "user",
+        [{"type": "text", "text": "Describe this image."}, image],
+        client_message_id="automatic-image-turn",
+    )
+    database.append_message(
+        conversation["id"],
+        "assistant",
+        "It shows a red car.",
+        client_message_id="assistant-automatic-image-turn",
+    )
+    current = database.append_message(
+        conversation["id"],
+        "user",
+        "What is shown?",
+        client_message_id="automatic-image-followup",
+    )
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(request_id=778, messages=())
+    api._queued_conversation_contexts[778] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": current["client_message_id"],
+        "client_message_ids": [current["client_message_id"]],
+        "image_context_attachment_ids": None,
+    }
+
+    api._prepare_queued_conversation_context(request)
+
+    assert request.messages[0][0] == "user"
+    assert request.messages[0][1][1]["type"] == "image_file"
+    assert request.messages[-1] == ("user", "What is shown?")
