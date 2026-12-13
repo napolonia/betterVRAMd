@@ -145,13 +145,19 @@ def test_assistant_answer_branch_copies_through_selected_answer_without_modifyin
     first = database.append_message(source["id"], "user", "Earlier question")
     first_answer = database.append_message(
         source["id"], "assistant", "Earlier answer",
-        generation_metadata={"version": 1, "completion_tokens": 12},
+        generation_metadata={
+            "version": 1, "elapsed_seconds": 1.0,
+            "completion_tokens": 12, "tokens_per_second": 12.0,
+        },
     )
     selected_user = database.append_message(source["id"], "user", "Selected question")
     selected_answer = database.append_message(
         source["id"], "assistant", "Selected answer",
         request_id=71,
-        generation_metadata={"version": 1, "completion_tokens": 24},
+        generation_metadata={
+            "version": 1, "elapsed_seconds": 2.0,
+            "completion_tokens": 24, "tokens_per_second": 12.0,
+        },
     )
     database.append_message(source["id"], "user", "Later question")
     original_before = database.get_conversation(source["id"])
@@ -173,7 +179,8 @@ def test_assistant_answer_branch_copies_through_selected_answer_without_modifyin
         "user", "assistant", "user", "assistant"
     ]
     assert branch["messages"][-1]["generation_metadata"] == {
-        "version": 1, "completion_tokens": 24
+        "version": 1, "elapsed_seconds": 2.0,
+        "completion_tokens": 24, "tokens_per_second": 12.0,
     }
     assert all(message["request_id"] is None for message in branch["messages"])
     assert all(
@@ -190,7 +197,7 @@ def test_regenerate_is_not_a_branch_operation(tmp_path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation("Retry")
     selected = database.append_message(source["id"], "user", "Ask again")
-    with pytest.raises(ValueError, match="Only edited prompts"):
+    with pytest.raises(ValueError, match="Branch operation must be edit or assistant"):
         database.create_conversation_branch(
             source["id"], selected["id"], operation="regenerate",
             operation_id="regen-op-001",
