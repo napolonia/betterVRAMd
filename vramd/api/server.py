@@ -1392,6 +1392,27 @@ class BetterVRAMdAPI:
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
                 context_client_message_ids = payload.get("context_client_message_ids")
+                image_context_attachment_ids = payload.get(
+                    "image_context_attachment_ids"
+                )
+                if image_context_attachment_ids is not None:
+                    if (
+                        not is_chat
+                        or not isinstance(payload.get("conversation_id"), str)
+                        or context_client_message_ids is None
+                        or not isinstance(image_context_attachment_ids, list)
+                        or len(image_context_attachment_ids) > DEFAULT_MAX_IMAGES
+                        or any(
+                            not isinstance(item, str)
+                            or not re.fullmatch(r"[0-9a-f]{32}", item)
+                            for item in image_context_attachment_ids
+                        )
+                        or len(set(image_context_attachment_ids)) != len(image_context_attachment_ids)
+                    ):
+                        raise ApiRequestError(
+                            400,
+                            "'image_context_attachment_ids' must be a unique list of valid IDs on a persistent conversation turn.",
+                        )
                 if context_client_message_ids is not None:
                     current_client_message_id = payload.get("client_message_id")
                     if (
@@ -1420,6 +1441,26 @@ class BetterVRAMdAPI:
                     )
                     if is_chat else None
                 )
+                if image_context_attachment_ids is not None:
+                    conversation = owner.manager.conversation_database.get_conversation(
+                        payload["conversation_id"]
+                    )
+                    available_image_ids = {
+                        part.get("attachment_id")
+                        for message in conversation["messages"]
+                        if message.get("role") == "user"
+                        and isinstance(message.get("content"), list)
+                        for part in message["content"]
+                        if isinstance(part, dict)
+                        and part.get("type") == "image_attachment"
+                    }
+                    if not set(image_context_attachment_ids).issubset(
+                        available_image_ids
+                    ):
+                        raise ApiRequestError(
+                            400,
+                            "An explicitly selected image does not belong to this conversation.",
+                        )
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -1631,6 +1672,11 @@ class BetterVRAMdAPI:
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
                                     "client_message_ids": context_client_message_ids,
+                                    "image_context_attachment_ids": (
+                                        list(image_context_attachment_ids)
+                                        if image_context_attachment_ids is not None
+                                        else None
+                                    ),
                                 }
                                 if conversation_turn is not None
                                 and context_client_message_ids is not None
