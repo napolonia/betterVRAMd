@@ -114,7 +114,7 @@ def resolve_image_context(
     ordinal = _ORDINAL_IMAGE_REFERENCE_RE.search(prompt)
     plural_reference = bool(_PLURAL_IMAGE_REFERENCE_RE.search(prompt)) and bool(
         re.search(
-            r"\\b(?:both|all|these|those|two|multiple)\\s+(?:of\\s+)?(?:them|ones)\\b",
+            r"\b(?:both|all|these|those|two|multiple)\s+(?:of\s+)?(?:them|ones)\b",
             prompt,
             re.IGNORECASE,
         )
