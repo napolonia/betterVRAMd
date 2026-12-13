@@ -253,7 +253,7 @@ def test_explicit_sleep_preserves_quarantined_worker_when_unload_fails(controlle
     controller.cache.unload.assert_not_called()
 
 
-def _calibration_candidate_fixture():
+def _calibration_candidate_fixture(gpu_layers=4):
     from vramd.core.calibration import CalibrationCandidate
 
     return CalibrationCandidate.from_profile({
@@ -265,7 +265,7 @@ def _calibration_candidate_fixture():
         "max_total_pixels": 4096,
         "mime_types": {"image/jpeg"},
         "additional_vram_headroom_mb": 1,
-        "gpu_layers": 4,
+        "gpu_layers": gpu_layers,
     })
 
 
@@ -313,6 +313,40 @@ def test_calibration_candidate_wakes_existing_retained_worker_without_replacemen
     worker.stop.assert_not_called()
     controller._unload_model.assert_not_called()
     controller._load_with_recovery.assert_not_called()
+
+
+def test_calibration_replaces_sleeping_worker_when_safe_gpu_layer_target_changes(controller):
+    worker = _prepare_retained_calibration_worker(controller)
+    controller.validate_calibration_candidate.return_value = {
+        "profile_id": "retained-worker-probe",
+        "additional_vram_headroom_mb": 1,
+        "gpu_layers": 3,
+    }
+    controller.select_model_configuration.return_value = SimpleNamespace(
+        feasible=True,
+        gpu_layers=3,
+    )
+    recovered_backend = object()
+
+    def load_reconfigured_worker(**_kwargs):
+        controller._model_gpu_layers["example"] = 3
+        return recovered_backend
+
+    controller._load_with_recovery = Mock(side_effect=load_reconfigured_worker)
+
+    backend = controller.prepare_model_for_inference(
+        "example",
+        _budget(),
+        calibration_candidate=_calibration_candidate_fixture(gpu_layers=3),
+    )
+
+    assert backend is recovered_backend
+    controller.select_model_configuration.assert_called()
+    worker.wake_model.assert_not_called()
+    worker.quarantine.assert_not_called()
+    controller._unload_model.assert_called_once_with("example")
+    controller._load_with_recovery.assert_called_once()
+    assert controller._load_with_recovery.call_args.kwargs["exact_gpu_layers"] == 3
 
 
 def test_calibration_wake_failure_quarantines_existing_worker_without_replacement(controller):
