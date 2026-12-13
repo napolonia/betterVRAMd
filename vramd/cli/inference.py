@@ -313,17 +313,31 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             pending_messages = [*history, {"role": "user", "content": user_content}]
 
             stream = InferenceStream(content_title="Assistant", quiet=quiet)
+            progress = LifecycleReporter(quiet=quiet)
+            progress.update("submitting", "Submitting chat request.")
+
+            def report_progress(stage, message):
+                progress.update(stage.replace("_", " "), message)
+
+            def on_event(channel, value):
+                if channel in {"thinking", "content"}:
+                    progress.finish()
+                stream.on_event(channel, value)
+
             try:
                 result = app.run(
                     model=args.model,
                     messages=pending_messages,
                     max_tokens=args.predict,
                     force=args.force,
-                    on_event=stream.on_event,
+                    on_event=on_event,
+                    on_progress=report_progress,
                 )
+                progress.finish()
                 stream.finish(result)
                 print()
             except KeyboardInterrupt:
+                progress.finish()
                 cancel = getattr(app, "cancel_active_request", None)
                 if callable(cancel):
                     try:
@@ -334,10 +348,12 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 print("Inference interrupted; exiting chat.", file=sys.stderr)
                 return 130
             except InferenceCancelledError as exc:
+                progress.finish()
                 stream.finish()
                 print(f"Cancelled: {exc}", file=sys.stderr)
                 continue
             except Exception as exc:
+                progress.finish()
                 stream.finish()
                 report_error(exc, getattr(args, "debug", app.config.debug))
                 continue
