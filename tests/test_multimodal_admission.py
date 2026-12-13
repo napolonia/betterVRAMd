@@ -192,3 +192,55 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
 
     server_path.write_bytes(b"server binary changed")
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
+
+def test_exact_multimodal_gpu_layer_target_bypasses_auto_placement(tmp_path):
+    from vramd.models.selector import ModelLayerSelector
+
+    class ExactEstimator:
+        def __init__(self):
+            self.requested_layers = []
+
+        def estimate(self, metadata, budget, *, gpu_layers, allow_gpu_overcommit=False):
+            self.requested_layers.append(gpu_layers)
+            return SimpleNamespace(
+                feasible=True,
+                gpu_layers=gpu_layers,
+                total_layers=33,
+                warnings=[],
+            )
+
+    estimator = ExactEstimator()
+    selector = ModelLayerSelector(estimator=estimator)
+    selector.select = lambda **kwargs: (_ for _ in ()).throw(
+        AssertionError("automatic placement must not run for an exact target")
+    )
+
+    controller = LifecycleController.__new__(LifecycleController)
+    controller._lock = RLock()
+    controller.config = SimpleNamespace(
+        context_size=2048,
+        worker_max_parallel_requests=1,
+        threads=4,
+        allow_gpu_overcommit=False,
+        gpu_enabled=True,
+        gpu_offload="auto",
+        llama_fit_params=None,
+    )
+    controller.registry = SimpleNamespace(get=lambda _name: SimpleNamespace(
+        path=tmp_path / "model.gguf",
+        mmproj_path=None,
+    ))
+    controller.layer_selector = selector
+    controller.llama_cpp_estimator = None
+    controller.inspect_model = lambda _name: {"architecture": "fixture", "metadata": {}}
+
+    estimate = controller.select_model_configuration(
+        name="fixture-model",
+        budget=_budget(),
+        gpu="auto",
+        exact_gpu_layers=16,
+    )
+
+    assert estimator.requested_layers == [16]
+    assert estimate.gpu_layers == 16
+
