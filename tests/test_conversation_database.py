@@ -331,6 +331,7 @@ def test_edit_branch_copies_assistant_generation_metadata_and_request_id(tmp_pat
         second_user["id"],
         operation="edit",
         operation_id="metadata-branch-001",
+        replacement_content="Edited prompt",
         include_target_message=False,
     )
 
