@@ -319,18 +319,18 @@ Updated those three expectations in commit `fd92ee6`. Awaiting a focused rerun; 
 
 ### F2. Regenerate / Edit semantics versus conversation branching
 
-- [ ] Discuss and decide the intended user-facing semantics for **Regenerate** and **Edit**. The user explicitly does not want every regenerate/edit action to create a conversation branch by default.
-- [ ] Compare interaction models before implementation: keep regeneration as another attempt for the same logical turn; define what editing a prior user message does to later turns; decide when (if ever) an explicit branch/fork action is appropriate.
-- [ ] Define preservation and visibility of previous assistant attempts, request IDs, generation metrics, and downstream conversation history when a message is edited or regenerated.
-- [ ] Decide whether editing a user message replaces the prompt and invalidates later context, creates an alternate continuation, or offers a deliberate choice. Do not assume one of these behaviours before discussion.
-- [ ] Specify how retry after failure/cancellation differs from user-triggered Regenerate, and how both relate to the logical turn and attempt history.
-- [ ] Only after the interaction model is agreed, audit the current implementation and tests, then implement the chosen semantics and focused regressions.
-- **Status:** DESIGN DISCUSSION REQUIRED. No implementation direction has been approved. Avoid “branch everything” as the default assumption.
+- [x] **Regenerate model agreed in principle:** Regenerate creates another attempt for the same logical assistant turn, not a new conversation branch. The assistant message exposes a compact attempt selector at its bottom, conceptually `< 1 2 ... X >`, allowing the user to switch between previous and current generated answers. The selected attempt is the one shown in the transcript.
+- [x] **Edit-last-input model agreed in principle:** When the user edits the latest user message (the final input/turn), the assistant regenerates its answer in the same conversation. The previous answer is replaced/cleared from the active transcript; this is an edit-and-regenerate operation, not a branch.
+- [x] **Branching is explicit:** Creating a separate branch/fork is an intentional user action, not the default side effect of Regenerate or Edit.
+- [ ] Define whether the answer replaced by an Edit of the latest user message is discarded entirely or retained as a hidden/recoverable attempt. The attempt selector was explicitly requested for Regenerate; do not assume edited-away answers belong in that selector.
+- [ ] Define editing an earlier user message when later turns already exist. The initial proposed default is to replace that message and invalidate/remove subsequent turns from the active continuation, while preserving the original continuation as recoverable history. Confirm this behaviour before implementation.
+- [ ] Distinguish retry after failure/cancellation from deliberate Regenerate, and define how retries and regeneration attempts appear in the attempt selector and retain their own request IDs/metrics.
+- [ ] Audit current persistence/API/UI model and tests only after the remaining interaction details are agreed; implement focused regressions. Do not introduce automatic conversation branching.
+- **Status:** PARTIALLY AGREED, DESIGN DISCUSSION CONTINUES. Regenerate attempt navigation, edit of the latest input, and explicit-only branching are agreed in principle. Earlier-message edit semantics and preservation of the answer replaced by an edit remain open.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
-| 2026-12-13 | Regenerate/Edit vs branching | User raised concern that current regenerate/edit behaviour branches too aggressively and explicitly asked to save this for discussion before implementation. | Add as a design task; do not prescribe or implement branch-everything semantics. |
-
+| 2026-12-13 | Regenerate/Edit vs branching | User agreed Regenerate should remain the same logical turn with a bottom-of-message attempt selector (`< 1 2 ... X >`). Editing the latest user input should regenerate the answer in the same conversation and replace the previous output. Branch creation should happen only through an explicit user action. | Record the agreed direction; resolve earlier-message edits and edited-answer retention before implementation. |
 
 ### F1 focused manager calibration and image-admission follow-up (2026-12-13)
 
