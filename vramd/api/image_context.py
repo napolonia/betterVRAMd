@@ -130,7 +130,12 @@ def resolve_image_context(
             return {all_ids[-1]} if all_ids else set()
 
     if _PLURAL_IMAGE_REFERENCE_RE.search(prompt) and (
-        has_image_reference or "these" in prompt.lower() or "those" in prompt.lower()
+        has_image_reference
+        or re.search(
+            r"\\b(?:both|all|these|those|two|multiple)\\s+(?:of\\s+)?(?:them|ones)\\b",
+            prompt,
+            re.IGNORECASE,
+        )
     ):
         return set(all_ids)
 
