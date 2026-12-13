@@ -660,3 +660,19 @@ test("Edit and Regenerate operate within the conversation, with explicit earlier
   assert.doesNotMatch(app, /data-regenerate-message/);
   assert.match(app, /activeConversationHasBackup/);
 });
+
+
+test("assistant answers can branch into a fresh conversation without regenerating or resubmitting", () => {
+  assert.match(app, /data-branch-assistant-message/);
+  assert.match(app, /Create a new conversation from this answer/);
+  assert.match(app, /async function createAssistantAnswerBranch\(messageId\)/);
+  assert.match(app, /operation: "assistant"/);
+  assert.match(app, /The original conversation and its later messages will remain unchanged/);
+  assert.match(app, /New conversation branched from/);
+  assert.match(app, /button\[data-branch-assistant-message\]/);
+  assert.match(apiServer, /operation not in \{"edit", "assistant"\}/);
+  assert.match(apiServer, /expected_role = "user" if operation == "edit" else "assistant"/);
+  const branchAction = app.match(/async function createAssistantAnswerBranch\(messageId\) \{([\\s\\S]*?)\\n  async function editSavedMessageAndResubmit/);
+  assert.ok(branchAction, "assistant branch action should be a separate workflow");
+  assert.doesNotMatch(branchAction[1], /requestSubmit\(/);
+});
