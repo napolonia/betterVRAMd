@@ -1898,3 +1898,73 @@ def test_conversation_turn_new_image_replaces_older_image_context(conversation_a
     }
     assert submitted[2]["content"][1]["type"] == "image_file"
 
+
+
+
+def test_conversation_turn_allows_explicit_prior_image_context_override(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    _, uploaded = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+    reference = uploaded["data"]
+    manager.conversation_database.append_message(
+        conversation_id,
+        "user",
+        [{"type": "text", "text": "Earlier image context."}, reference],
+        client_message_id="manual-image-context-001",
+    )
+    manager.conversation_database.append_message(
+        conversation_id, "assistant", "A red car.",
+        client_message_id="assistant-manual-image-context-001",
+    )
+
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={
+            "content": "Let's return to the visual details.",
+            "client_message_id": "manual-image-context-002",
+            "image_context_attachment_ids": [reference["attachment_id"]],
+        },
+    )
+
+    assert status == 200
+    assert manager.submitted[-1].messages[0]["content"][1]["type"] == "image_file"
+    assert manager.submitted[-1].messages[1] == {
+        "role": "assistant", "content": "A red car."
+    }
+
+
+def test_conversation_turn_rejects_image_context_override_from_another_conversation(
+    conversation_api,
+):
+    manager, base = conversation_api
+    _, first = call(base, "/v1/conversations", method="POST", payload={})
+    _, second = call(base, "/v1/conversations", method="POST", payload={})
+    _, uploaded = call(
+        base,
+        f"/v1/conversations/{first['data']['id']}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{second['data']['id']}/turns",
+        method="POST",
+        payload={
+            "content": "Use the older image.",
+            "client_message_id": "foreign-image-context-001",
+            "image_context_attachment_ids": [uploaded["data"]["attachment_id"]],
+        },
+    )
+
+    assert status == 400
+    assert "does not belong" in response["error"]["message"]
+    assert manager.submitted == []
