@@ -59,8 +59,12 @@ def capture_file_identity(path: str | Path) -> dict:
     before = resolved.stat()
     digest = _sha256_file(resolved)
     after = resolved.stat()
-    if (before.st_size, before.st_mtime_ns, before.st_ino) != (
-        after.st_size, after.st_mtime_ns, after.st_ino
+    if (
+        before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns,
+        before.st_ctime_ns,
+    ) != (
+        after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns,
+        after.st_ctime_ns,
     ):
         raise CalibrationEvidenceError(
             f"File changed while its calibration identity was being captured: {resolved}"
@@ -144,35 +148,61 @@ def capture_source_provenance(source_path: str | Path) -> dict:
         )
     root_text = _run(["git", "-C", str(source), "rev-parse", "--show-toplevel"])
     root = Path(root_text).resolve(strict=True)
-    commit = _run(["git", "-C", str(root), "rev-parse", "HEAD"])
-    status = _git_bytes(root, "status", "--porcelain=v1", "--untracked-files=all")
-    diff = _git_bytes(root, "diff", "--binary", "HEAD")
-    untracked_paths = _git_bytes(
-        root, "ls-files", "--others", "--exclude-standard", "-z"
-    )
-    untracked_digest = hashlib.sha256()
-    untracked_files = []
-    for raw_path in untracked_paths.split(b"\0"):
-        if not raw_path:
-            continue
-        relative = os.fsdecode(raw_path)
-        candidate = root / relative
-        if not candidate.is_file():
-            raise CalibrationEvidenceError(
-                f"Untracked source entry is not a regular file: {relative}"
-            )
-        identity = capture_file_identity(candidate)
-        untracked_digest.update(raw_path + b"\0" + identity["sha256"].encode("ascii"))
-        untracked_files.append(relative)
-    submodules = _git_bytes(root, "submodule", "status", "--recursive")
+    def read_git_state() -> tuple[str, bytes, bytes, bytes, bytes]:
+        current_commit = _run(["git", "-C", str(root), "rev-parse", "HEAD"])
+        current_status = _git_bytes(
+            root, "status", "--porcelain=v1", "--untracked-files=all"
+        )
+        current_diff = _git_bytes(root, "diff", "--binary", "HEAD")
+        current_untracked = _git_bytes(
+            root, "ls-files", "--others", "--exclude-standard", "-z"
+        )
+        current_submodules = _git_bytes(root, "submodule", "status", "--recursive")
+        return (
+            current_commit, current_status, current_diff,
+            current_untracked, current_submodules,
+        )
+
+    initial_state = read_git_state()
+    commit, status, diff, untracked_paths, submodules = initial_state
+
+    def hash_untracked(paths: bytes) -> tuple[list[str], str]:
+        digest = hashlib.sha256()
+        files = []
+        for raw_path in paths.split(b"\\0"):
+            if not raw_path:
+                continue
+            relative = os.fsdecode(raw_path)
+            candidate = root / relative
+            if not candidate.is_file():
+                raise CalibrationEvidenceError(
+                    f"Untracked source entry is not a regular file: {relative}"
+                )
+            identity = capture_file_identity(candidate)
+            digest.update(raw_path + b"\\0" + identity["sha256"].encode("ascii"))
+            files.append(relative)
+        return sorted(files), digest.hexdigest()
+
+    untracked_files, untracked_digest = hash_untracked(untracked_paths)
+    final_state = read_git_state()
+    final_untracked_files, final_untracked_digest = hash_untracked(final_state[3])
+    if (
+        final_state != initial_state
+        or final_untracked_files != untracked_files
+        or final_untracked_digest != untracked_digest
+    ):
+        raise CalibrationEvidenceError(
+            "llama.cpp source tree changed while its calibration provenance was being captured."
+        )
+
     return {
         "source_path": str(root),
         "commit": commit,
         "working_tree_dirty": bool(status or diff or untracked_paths),
         "status_sha256": hashlib.sha256(status).hexdigest(),
         "tracked_diff_sha256": hashlib.sha256(diff).hexdigest(),
-        "untracked_paths": sorted(untracked_files),
-        "untracked_content_sha256": untracked_digest.hexdigest(),
+        "untracked_paths": untracked_files,
+        "untracked_content_sha256": untracked_digest,
         "submodule_status": submodules.decode("utf-8", errors="replace").strip(),
     }
 
