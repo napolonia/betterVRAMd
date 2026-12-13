@@ -32,6 +32,7 @@ from vramd.core.config import (
     reset_user_config_overrides,
 )
 from vramd.core.manager import VRAMdManager
+from vramd.core.calibration import read_evidence_payload
 from vramd.db import (
     AttachmentNotFoundError,
     AttachmentStoreError,
@@ -2987,6 +2988,38 @@ class BetterVRAMdAPI:
                     )
                     owner._wake_queue_workers()
                     return {"data": request}
+                if path.startswith("/v1/models/") and path.endswith("/calibration"):
+                    model_name = unquote(path[len("/v1/models/"):-len("/calibration")])
+                    if not model_name or "/" in model_name:
+                        raise ApiRequestError(400, "Invalid model name.")
+                    evidence = payload.get("evidence")
+                    try:
+                        evidence = read_evidence_payload(evidence)
+                    except (TypeError, ValueError) as exc:
+                        raise ApiRequestError(400, f"Invalid calibration evidence: {exc}") from exc
+                    if evidence.get("model_name") != model_name:
+                        raise ApiRequestError(400, "Evidence belongs to a different registered model.")
+                    profile = evidence.get("profile_candidate")
+                    if not isinstance(profile, dict):
+                        raise ApiRequestError(400, "Evidence contains no profile candidate.")
+                    if profile.get("identity") != evidence.get("identity"):
+                        raise ApiRequestError(400, "Profile candidate identity does not match its evidence.")
+                    record = self._manager_operation(
+                        "multimodal_calibration_activation_failed",
+                        lambda: owner.manager.lifecycle.install_multimodal_calibration_profile(
+                            model_name,
+                            profile,
+                            evidence_path=payload.get("evidence_name"),
+                            evidence_sha256=evidence.get("evidence_sha256"),
+                            experimental=True,
+                        ),
+                    )
+                    return {"data": {
+                        "model": model_name,
+                        "status": record["status"],
+                        "experimental": record["experimental"],
+                        "profile_id": profile.get("profile_id"),
+                    }}
                 if path == "/v1/models/register":
                     model_path = payload.get("path")
                     mmproj_path = payload.get("mmproj_path")
