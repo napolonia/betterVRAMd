@@ -1171,9 +1171,10 @@ class LifecycleController:
     def _enforce_retained_worker_limit(self) -> list[str]:
         """Evict least-recently-used sleeping workers above the configured cap.
 
-        Only workers confirmed asleep are eligible. Active, starting, quarantined,
-        or otherwise ambiguous workers are never selected for retention eviction.
-        A failed stop propagates and leaves that worker and its mapping tracked.
+        Only workers confirmed asleep are eligible for retention eviction.
+        Live active, starting, quarantined, or otherwise ambiguous workers are
+        never selected. Stopped workers are reconciled separately, and a failed
+        stop propagates while preserving the worker and its mapping.
         """
         pool = getattr(self, "worker_pool", None)
         if pool is None:
