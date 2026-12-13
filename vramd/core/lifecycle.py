@@ -713,7 +713,14 @@ class LifecycleController:
                 progress_callback({
                     "stage": "completed",
                     "progress": 100,
-                    "message": f"Model {model.name} registered successfully.",
+                    "message": (
+                        f"Model {model.name} registered successfully. "
+                        + (
+                            "Multimodal calibration is pending; import a profile once to enable image input."
+                            if model.mmproj_path is not None
+                            else "No multimodal projector is associated."
+                        )
+                    ),
                 })
             return model
             for file_record in (record["model"], record["projector"]):
