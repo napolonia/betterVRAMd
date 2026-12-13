@@ -446,7 +446,7 @@ class LifecycleController:
 
     def _verified_inspection_record(
         self, name: str, *, force: bool = False,
-        inspection_events: list[str] | None = None,
+        inspection_events: list[dict[str, str]] | None = None,
     ) -> dict:
         model = self.registry.get(name)
         previous = self.registry.get_inspection(name)
@@ -454,11 +454,17 @@ class LifecycleController:
         previous_model = previous.get("model") if isinstance(previous, dict) else None
         previous_projector = previous.get("projector") if isinstance(previous, dict) else None
 
-        def prepare_file(path, cached):
+        def prepare_file(role: str, path, cached):
             if path is None:
                 return None
             fingerprint = self._file_fingerprint(path)
             if not force and self._record_file_is_current(path, cached):
+                if inspection_events is not None:
+                    inspection_events.append({
+                        "role": role,
+                        "action": "fingerprint_cache_hit",
+                        "path": fingerprint["path"],
+                    })
                 return cached
             current_hash = self._sha256(fingerprint["path"])
             if (
@@ -467,6 +473,12 @@ class LifecycleController:
                 and cached.get("sha256") == current_hash
                 and isinstance(cached.get("metadata"), dict)
             ):
+                if inspection_events is not None:
+                    inspection_events.append({
+                        "role": role,
+                        "action": "hash_verified_metadata_reused",
+                        "path": fingerprint["path"],
+                    })
                 return {
                     **fingerprint,
                     "sha256": current_hash,
@@ -474,15 +486,19 @@ class LifecycleController:
                 }
             metadata = self.metadata_inspector.inspect(fingerprint["path"])
             if inspection_events is not None:
-                inspection_events.append(fingerprint["path"])
+                inspection_events.append({
+                    "role": role,
+                    "action": "metadata_reinspected",
+                    "path": fingerprint["path"],
+                })
             return {
                 **fingerprint,
                 "sha256": current_hash,
                 "metadata": metadata,
             }
 
-        model_record = prepare_file(model.path, previous_model)
-        projector_record = prepare_file(projector_path, previous_projector)
+        model_record = prepare_file("model", model.path, previous_model)
+        projector_record = prepare_file("projector", projector_path, previous_projector)
         if projector_record is None:
             compatibility = {"status": "none", "reasons": []}
         else:
@@ -736,9 +752,11 @@ class LifecycleController:
                 "mmproj_compatibility_reasons": list(compatibility.reasons),
             }
 
-    def inspect_model_with_status(self, name: str) -> tuple[dict, bool]:
-        """Return inspected metadata and whether persisted metadata was reused."""
-        inspection_events: list[str] = []
+    def inspect_model_with_diagnostics(
+        self, name: str
+    ) -> tuple[dict, list[dict[str, str]]]:
+        """Return inspected metadata and per-file cache/hash/inspection actions."""
+        inspection_events: list[dict[str, str]] = []
         with self._lock:
             record = self._verified_inspection_record(
                 name, inspection_events=inspection_events
@@ -750,7 +768,16 @@ class LifecycleController:
                     record["compatibility"]["reasons"]
                 ),
             })
-            return metadata, not inspection_events
+            return metadata, inspection_events
+
+    def inspect_model_with_status(self, name: str) -> tuple[dict, bool]:
+        """Return inspected metadata and whether metadata content was reused."""
+        metadata, events = self.inspect_model_with_diagnostics(name)
+        metadata_reinspected = any(
+            event.get("action") == "metadata_reinspected"
+            for event in events
+        )
+        return metadata, not metadata_reinspected
 
     def inspect_model(self, name: str, *, force: bool = False) -> dict:
         """Return persisted inspection metadata; force re-hashes and re-inspects files."""
