@@ -2057,7 +2057,12 @@ class VRAMdManager:
                         return save_failure("inference_queue_busy", pending=True)
                     active_name = self.lifecycle.active_model
                     if active_name not in {None, name}:
-                        return save_failure("another_model_is_active", pending=True)
+                        try:
+                            active_state = self.lifecycle.get_model_state(active_name)
+                        except Exception:
+                            active_state = "unknown"
+                        if active_state != "sleeping":
+                            return save_failure("another_model_is_active", pending=True)
 
                     worker_snapshot = None
                     try:
