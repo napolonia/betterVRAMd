@@ -12,6 +12,7 @@
   let chatComposerRevision = 0;
   let pendingImages = [];
   let pendingLibraryDocs = [];
+  let manualImageContextAttachmentIds = new Set();
   let chatLibraryRows = [];
   let chatLibraryPickerSequence = 0;
   let chatLibraryPickerAppendInProgress = false;
@@ -127,6 +128,9 @@
     }
     byId("chat-attachments-preview").querySelectorAll("button").forEach((button) => {
       button.disabled = Boolean(locked);
+    });
+    byId("chat-image-context-options")?.querySelectorAll("input").forEach((input) => {
+      input.disabled = Boolean(locked);
     });
     if (!locked) {
       byId("send-button").querySelector(".send-button-label").textContent = "Send";
@@ -3522,6 +3526,8 @@
     }
 
     chatHistory = messages;
+    manualImageContextAttachmentIds.clear();
+    renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
     updateChatHeader();
@@ -4655,6 +4661,8 @@
       updateChatHeader();
       chatComposerRevision += 1;
       chatHistory = messages;
+      manualImageContextAttachmentIds.clear();
+      renderImageContextPicker();
       attachActiveChatRequests(conversationId);
       pendingBranchTurn = null;
       const latestUserMessage = [...messages].reverse().find(
@@ -5025,6 +5033,56 @@
       reader.onerror = () => reject(new Error("Could not read the selected Library image."));
       reader.readAsDataURL(blob);
     });
+  }
+
+  function renderImageContextPicker() {
+    const picker = byId("chat-image-context-picker");
+    const options = byId("chat-image-context-options");
+    if (!picker || !options) return;
+    const available = new Map();
+    for (const message of chatHistory) {
+      if (message.role !== "user" || !Array.isArray(message.savedContent)) continue;
+      const text = message.savedContent
+        .filter((part) => part?.type === "text" && typeof part.text === "string")
+        .map((part) => part.text)
+        .join(" ")
+        .trim();
+      for (const part of message.savedContent) {
+        if (part?.type !== "image_attachment" || typeof part.attachment_id !== "string") continue;
+        if (!available.has(part.attachment_id)) {
+          available.set(part.attachment_id, {
+            id: part.attachment_id,
+            label: text ? text.replace(/\\s+/g, " ").slice(0, 64) : "Image attachment",
+          });
+        }
+      }
+    }
+    manualImageContextAttachmentIds = new Set(
+      [...manualImageContextAttachmentIds].filter((id) => available.has(id))
+    );
+    options.replaceChildren();
+    if (!available.size) {
+      picker.hidden = true;
+      manualImageContextAttachmentIds.clear();
+      return;
+    }
+    picker.hidden = false;
+    for (const item of available.values()) {
+      const label = document.createElement("label");
+      label.className = "chat-image-context-option";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = item.id;
+      input.checked = manualImageContextAttachmentIds.has(item.id);
+      input.addEventListener("change", () => {
+        if (input.checked) manualImageContextAttachmentIds.add(item.id);
+        else manualImageContextAttachmentIds.delete(item.id);
+      });
+      const caption = document.createElement("span");
+      caption.textContent = item.label;
+      label.append(input, caption);
+      options.appendChild(label);
+    }
   }
 
   function renderPendingImages() {
@@ -6205,6 +6263,9 @@
 
     const submittedImages = pendingImages.slice();
     const submittedLibraryDocs = pendingLibraryDocs.slice();
+    const submittedImageContextAttachmentIds = [
+      ...manualImageContextAttachmentIds,
+    ];
     const hasComposerAttachments = submittedImages.length > 0 || submittedLibraryDocs.length > 0;
     const libraryReferences = submittedLibraryDocs.map((file) => ({
       type: "library_document",
@@ -6367,6 +6428,9 @@
         ];
       }
 
+      if (currentContextMessage) currentContextMessage.savedContent = persistedContent;
+      renderImageContextPicker();
+
       const controller = typeof AbortController !== "undefined"
         ? new AbortController() : null;
       request = {
@@ -6409,6 +6473,9 @@
         messages: requestMessages,
         ...(hasCompleteContextMessageIds
           ? {context_client_message_ids: contextClientMessageIds}
+          : {}),
+        ...(submittedImageContextAttachmentIds.length
+          ? {image_context_attachment_ids: submittedImageContextAttachmentIds}
           : {}),
         ...(thinkingEnabled !== undefined ? {thinking: thinkingEnabled} : {}),
         max_tokens: maxTokens,
@@ -6663,6 +6730,8 @@
     conversationLoadSequence += 1;
     conversationLoadPending = false;
     chatHistory = [];
+    manualImageContextAttachmentIds.clear();
+    renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
     updateChatHeader();
