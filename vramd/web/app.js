@@ -1948,12 +1948,17 @@
         : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
       if (model.mmproj_path) {
+        const calibrationStatus = model.multimodal_calibration?.status || "pending";
         const calibrationButton = actionButton(
-          model.multimodal_calibration?.status === "active" ? "Replace calibration" : "Import calibration",
-          "calibration-import",
+          calibrationStatus === "active" ? "Recalibrate"
+            : calibrationStatus === "calibrating" ? "Calibrating…" : "Calibrate",
+          "calibrate",
           name
         );
-        calibrationButton.title = "Import a sealed calibration evidence JSON file for this model.";
+        calibrationButton.disabled = calibrationStatus === "calibrating";
+        calibrationButton.title = calibrationStatus === "active"
+          ? "Run the one-time multimodal setup probe again."
+          : "Run the one-time multimodal setup probe for this model.";
         actions.appendChild(calibrationButton);
       }
       // Keep the disclosure after every lifecycle button, at the end of the row.
@@ -5948,23 +5953,18 @@
       renderModelActionProgress(name, action);
     }
     try {
-      if (action === "calibration-import") {
-        const picker = document.createElement("input");
-        picker.type = "file";
-        picker.accept = "application/json,.json";
-        const selectedFile = await new Promise((resolve) => {
-          picker.addEventListener("change", () => resolve(picker.files?.[0] || null), {once: true});
-          picker.addEventListener("cancel", () => resolve(null), {once: true});
-          picker.click();
-        });
-        if (!selectedFile) return;
-        const evidence = JSON.parse(await selectedFile.text());
-        const result = await api("/v1/models/" + encodeURIComponent(name) + "/calibration", {
+      if (action === "calibrate") {
+        button.textContent = "Calibrating…";
+        const result = await api("/v1/models/" + encodeURIComponent(name) + "/calibrate", {
           method: "POST",
-          body: JSON.stringify({evidence, evidence_name: selectedFile.name}),
+          body: JSON.stringify({}),
         });
-        successMessage = "Calibration profile " + (result.data?.profile_id || "") +
-          " saved for " + name + " (experimental).";
+        if (result.data?.status === "active") {
+          successMessage = "Multimodal calibration saved for " + name + ".";
+        } else {
+          successMessage = "Calibration is " + (result.data?.status || "pending")
+            + (result.data?.reason ? ": " + result.data.reason.replaceAll("_", " ") : ".");
+        }
       } else if (action === "inspect") {
         const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
         renderInspection(name, inspection);
