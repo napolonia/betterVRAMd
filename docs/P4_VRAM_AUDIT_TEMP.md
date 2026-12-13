@@ -40,21 +40,24 @@
 - The separate historical exact-text period symptom did not reproduce in the later two exact-output text runs. No raw anomalous SSE payload was captured; root cause remains unknown and separate from VRAM accounting.
 - Do not repeat projector-size measurement, CUDA/NVML reconciliation, clean-shutdown checks, or the completed text/image runs absent a specific contradictory observation.
 
-### Next session: calibration-evidence record
+### Calibration evidence implementation — 2026-12-13
 
-The user explicitly deferred this work until tomorrow. Implement the evidence record and verification path only; do not start a GPU validation window.
+The evidence capture and verification implementation is now present on `vmm-sleep-wake`.
 
-Required exact build-artifact evidence:
-1. Resolved `llama-server` executable path, SHA-256, file size and `mtime_ns`.
-2. The executable's own version/build output.
-3. llama.cpp commit and local source/build provenance.
-4. CUDA toolkit/build version, runtime and linked CUDA library identity where available.
-5. CUDA architecture targets, compiler/toolchain, and effective CUDA compile definitions, including the relevant VMM/pool switches.
-6. Driver version and physical GPU identity (already available through the mandatory NVML profile identity).
-7. Model/projector verified SHA-256 and file fingerprints from persisted registration inspection records.
-8. Effective runtime/profile inputs and exact GPU-layer target.
+- `vramd/core/calibration.py` captures the resolved llama-server path/stat/SHA-256 and its own `--version` output; rehashes the registered model/projector against persisted inspection records; and records the optional fit-helper identity.
+- llama.cpp source provenance includes commit, tracked dirty diff digest, untracked source paths/content digest, and submodule status.
+- The required build manifest binds build directory, CMake generator/type, CMakeCache path/SHA-256, CUDA toolkit/runtime, linked CUDA library identities where available, architecture targets, compiler/toolchain, and explicit `GGML_CUDA_NO_VMM` / `GGML_CUDA_NO_POOL_VMM` values. Optional `compile_commands.json` identity is captured.
+- Evidence also records physical NVML GPU UUID/PCI/name/VRAM, strict driver version, effective runtime settings, and exact GPU-layer target. An optional proposed profile envelope can be captured and reverified as candidate context only.
+- CLI: `vramd calibration capture` and `vramd calibration verify`. Verification requires explicit source and build-manifest paths and rehashes the current artifacts. See [CALIBRATION_EVIDENCE.md](CALIBRATION_EVIDENCE.md) for the manifest and command details.
+- Focused evidence/CLI tests have been added but **have not yet been run**. No local build, executable version query, GPU/NVML query, model load, inference, or Commander call was performed during implementation.
+- The evidence checksum is an integrity checksum/stable identifier, not a digital signature. Runtime profile resolution remains stat-based; no per-request hashing was added and no profile is automatically registered or enabled.
 
-The executable SHA-256 is authoritative artifact evidence; branch name or version string alone is insufficient. Verify the digest during calibration preparation/approval, not on every request. The runtime resolver remains stat-based, so the record must bind the verified digest to a controlled, unchanged executable. Do not silently claim the current resolver enforces the SHA-256.
+### Next work
+
+1. Pull the latest branch and run the focused calibration evidence and CLI tests.
+2. Prepare a truthful build manifest from the exact existing llama.cpp build, including the CMakeCache digest and linked CUDA library identities.
+3. When explicitly authorized, capture and verify evidence against the current executable, source tree, manifest, model/projector, physical GPU and runtime configuration.
+4. Only then proceed to repeatable image workload calibration. Keep the 512 MiB reserve unchanged and do not enable a profile until every supported boundary case retains that reserve at every observed peak.
 
 ### Guardrails and acceptance
 
