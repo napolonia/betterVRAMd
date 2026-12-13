@@ -3458,10 +3458,15 @@ class BetterVRAMdAPI:
                     request_id = int(raw_id, 10)
                     database = getattr(owner.manager, "conversation_database", None)
                     original_user_message = (
-                        database.get_message_by_request(request_id)
+                        database.get_message_by_request(request_id, include_backups=True)
                         if database is not None
                         else None
                     )
+                    if original_user_message and original_user_message.get("is_backup"):
+                        raise ApiRequestError(
+                            409,
+                            "This request belongs to a preserved conversation backup. Restore that backup before retrying it.",
+                        )
                     with owner._queued_conversation_contexts_lock:
                         original_context = owner._queued_conversation_contexts.get(
                             request_id
