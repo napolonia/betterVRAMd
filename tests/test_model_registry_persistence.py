@@ -637,8 +637,8 @@ def test_projector_reassociation_invalidates_only_that_models_profile(tmp_path: 
     registry.set_projector("example", second_projector)
 
     calibration = registry.get("example").multimodal_calibration
-    assert calibration["status"] == "pending"
-    assert calibration["profile"] is None
+    assert calibration["status"] == "stale"
+    assert calibration["profile"] == {"profile_id": "old-profile"}
     assert calibration["reason"] == "projector_association_changed"
     restored = ModelRegistry(tmp_path, tmp_path / "models.json")
     assert restored.get("example").mmproj_path == second_projector.resolve()
