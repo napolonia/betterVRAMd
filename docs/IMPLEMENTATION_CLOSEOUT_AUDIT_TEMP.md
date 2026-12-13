@@ -17,15 +17,16 @@
 
 ### A1. File-bearing inference progress (original item 0)
 
-- [x] Manager reports an image-validation stage before multimodal admission and a generation stage before the backend processes the image-bearing request.
-- [x] CLI passes its lifecycle callback through `app.run(..., on_progress=...)` for both one-shot `run --image` and interactive `chat /image` requests.
-- [x] Fix non-TTY chat progress suppression: lifecycle reporting is now enabled unless the explicit `--quiet` option is set. The interactive banner/prompt remains TTY-only.
-- [x] Add a focused non-TTY CLI chat regression that attaches a real temporary PNG fixture, confirms it reaches inference as an image message part, and asserts validation/generation progress is written to stderr.
-- [ ] Run the focused CLI regression tests on the user's checkout; no local test execution has been performed for these commits.
-- [ ] Verify interactive TTY output and explicit `--quiet` suppression remain correct.
-- [ ] Inspect/verify WebUI file-bearing progress independently; CLI callback forwarding does not prove the WebUI SSE path.
-- [ ] Establish whether progress during the backend's blocking multimodal call needs finer-grained stages. Current manager emits `generating` immediately before `backend.generate_messages(...)`; the multimodal backend emits the final content event only after its non-streaming request returns.
-- **Audit result:** A concrete CLI defect was found and fixed: non-TTY chat silently disabled lifecycle progress even when not quiet. Focused regression coverage was added but awaits execution. P1.0 remains open pending user-run verification, TTY/quiet checks, and independent WebUI inspection.
+- [x] Manager reports image validation/admission and generation lifecycle stages before the image-bearing backend call.
+- [x] CLI one-shot `run --image` and interactive `chat /image` pass the manager progress callback through to `LifecycleReporter`.
+- [x] Keep ordinary non-TTY text chat silent while enabling progress for non-TTY chats that contain image/document attachments; interactive TTY output remains enabled and explicit `--quiet` suppresses it.
+- [x] User-run focused CLI validation: `.venv/bin/pytest tests/test_cli_inference.py tests/test_cli_inference_streaming.py -q` passed **31/31** on 2026-12-13. This includes the text-only non-TTY silence regression and the file-bearing progress callback regression.
+- [x] WebUI file-bearing path traced: the WebUI submits chat over scheduler-backed SSE; the API stages image uploads, forwards manager progress events as SSE, the SSE parser recognizes them, and the chat UI updates the request's preparing/running status.
+- [~] The CLI file-bearing regression uses a fake Manager to verify attachment construction and progress display. It does not prove a real model/backend emits progress during image processing.
+- [~] The multimodal llama.cpp backend currently submits `chat_completion` with `stream: false`. The manager emits `generating` immediately before this blocking call; no incremental backend progress is emitted while image processing/generation is underway. The final content event arrives after the call returns.
+- [ ] Decide from the original requirement whether lifecycle-stage visibility is sufficient, or whether P1.0 requires meaningful progress during the backend's blocking multimodal work. If the latter, design and implement a supported backend/worker diagnostic-progress path and test it end to end.
+- [ ] Verify interactive TTY progress and explicit `--quiet` suppression with focused tests or user-run checks if not already covered by existing tests.
+- **Audit result:** CLI lifecycle reporting is now regression-tested, and the WebUI/API/SSE progress path is present in source. P1.0 is not yet closed because current progress stops at the start of the blocking multimodal backend request; the exact acceptance threshold must be resolved before claiming completion.
 
 ### A2. Manage → Advanced focus retention (original item 1)
 
