@@ -162,6 +162,12 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
             self.lifecycle = SimpleNamespace(
                 active_model="Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M",
                 get_retained_worker_config=lambda name, require_sleeping=True: self.config,
+                get_retained_worker_snapshot=lambda name, **kwargs: {
+                    "config": self.config,
+                    "pid": 456,
+                    "gpu_layers": 16,
+                },
+                get_model_state=lambda name: "sleeping",
             )
             self._calibration_session = None
             self.scheduler = SimpleNamespace(cancel_if_queued=lambda request_id: True)
@@ -219,6 +225,13 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
     assert record["workload"]["image_count"] == 1
     assert record["workload"]["total_pixels"] == 128
     assert record["candidate_profile_id"] == "candidate-fixture"
+    assert record["worker_lifecycle"] == {
+        "pid_before": 456,
+        "pid_after": 456,
+        "state_after": "sleeping",
+        "same_process": True,
+        "returned_to_sleep": True,
+    }
     assert manager._calibration_session is None
     assert isinstance(manager.candidate, CalibrationCandidate)
     assert manager.calibration_model_name == "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M"
