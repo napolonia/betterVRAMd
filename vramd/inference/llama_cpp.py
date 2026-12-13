@@ -151,13 +151,20 @@ class LlamaCppBackend(InferenceBackend):
         *,
         wait_for_channel: bool = True,
         on_event: Callable[[str], None] | None = None,
+        on_diagnostic: Callable[[dict], None] | None = None,
         request_tag: int | None = None,
     ) -> dict:
+        if on_diagnostic is not None and command not in {"completion", "chat_completion"}:
+            raise ValueError("diagnostics are only supported for completion requests.")
         if self.ipc_client is None:
             raise BackendUnavailableError("Worker IPC channel is not configured.")
         request_timeout = self.request_timeout if timeout is None else timeout
         try:
             request_options = {"timeout": request_timeout}
+            request_payload = dict(payload or {})
+            if on_diagnostic is not None:
+                request_payload["diagnostics"] = True
+                request_options["on_diagnostic"] = on_diagnostic
             if not wait_for_channel:
                 request_options["wait_for_channel"] = False
             if request_tag is not None:
@@ -165,13 +172,13 @@ class LlamaCppBackend(InferenceBackend):
             if on_event is None:
                 result = self.ipc_client.request(
                     command,
-                    payload or {},
+                    request_payload,
                     **request_options,
                 )
             else:
                 result = self.ipc_client.request_stream(
                     command,
-                    payload or {},
+                    request_payload,
                     on_chunk=on_event,
                     **request_options,
                 )
