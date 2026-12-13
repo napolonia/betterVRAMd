@@ -542,6 +542,7 @@ class LlamaCppBackend(InferenceBackend):
         on_token: Callable[[str], None] | None,
         on_event: Callable[[str, str], None] | None,
         request_tag: int | None = None,
+        on_diagnostic: Callable[[dict], None] | None = None,
     ) -> InferenceResult:
         """Use llama.cpp's native chat parser for explicit or template-provided reasoning channels."""
         payload = {
@@ -656,12 +657,17 @@ class LlamaCppBackend(InferenceBackend):
                     state["finish_reason"] = finish_reason
 
         if payload["stream"]:
+            request_options = {
+                "on_event": consume_sse,
+                "request_tag": request_tag,
+            }
+            if on_diagnostic is not None:
+                request_options["on_diagnostic"] = on_diagnostic
             self._request(
                 "chat_completion",
                 payload,
                 timeout,
-                on_event=consume_sse,
-                request_tag=request_tag,
+                **request_options,
             )
             text = state["text"]
             reasoning_text = state["reasoning_text"]
@@ -670,7 +676,10 @@ class LlamaCppBackend(InferenceBackend):
             completion_tokens = state["completion_tokens"]
             generation_rate = state["generation_tokens_per_second"]
         else:
-            data = self._request("chat_completion", payload, timeout, request_tag=request_tag)
+            request_options = {"request_tag": request_tag}
+            if on_diagnostic is not None:
+                request_options["on_diagnostic"] = on_diagnostic
+            data = self._request("chat_completion", payload, timeout, **request_options)
             choices = data.get("choices")
             if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
                 raise InferenceRequestError(
@@ -752,7 +761,7 @@ class LlamaCppBackend(InferenceBackend):
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict], None] | None = None,
     ) -> InferenceResult:
-        """Submit image-bearing messages through llama.cpp's native chat route."""
+        """Submit image-bearing messages through llama.cpp's streaming chat route."""
         if not self.is_ready():
             raise BackendUnavailableError("llama.cpp worker is not ready.")
         if (
@@ -809,91 +818,23 @@ class LlamaCppBackend(InferenceBackend):
         except ImageInputError as exc:
             raise InferenceRequestError(str(exc)) from exc
 
-        payload = {
-            "messages": openai_messages,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "top_p": top_p,
-            "stream": False,
-        }
-        if thinking is not None:
-            payload["chat_template_kwargs"] = {"enable_thinking": thinking}
-        if reasoning_budget_tokens is not None:
-            payload["reasoning_budget_tokens"] = reasoning_budget_tokens
-        reasoning_allowed = reasoning_channel and thinking is not False
-        if stop:
-            payload["stop"] = list(stop)
-
-        data = self._request(
-            "chat_completion",
-            payload,
-            timeout,
+        # Reuse the same SSE parser as text chat. This preserves incremental
+        # reasoning/content deltas, finish metadata, and usage reporting for
+        # image-bearing requests instead of waiting for a complete JSON reply.
+        return self._generate_chat_completion(
+            openai_messages,
+            thinking=thinking,
+            reasoning_channel=reasoning_channel,
+            reasoning_budget_tokens=reasoning_budget_tokens,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            stop=stop,
+            timeout=timeout,
+            on_token=on_token,
+            on_event=on_event,
             request_tag=request_tag,
             on_diagnostic=on_diagnostic,
-        )
-        choices = data.get("choices")
-        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-            raise InferenceRequestError(
-                "llama.cpp returned an invalid chat-completion response."
-            )
-        choice = choices[0]
-        message = choice.get("message")
-        text = message.get("content") if isinstance(message, dict) else None
-        reasoning_text = (
-            message.get("reasoning_content", "")
-            if isinstance(message, dict) and reasoning_allowed else ""
-        )
-        if not isinstance(reasoning_text, str):
-            reasoning_text = ""
-        if not isinstance(text, str):
-            raise InferenceRequestError(
-                "llama.cpp chat-completion response did not contain text content."
-            )
-        if reasoning_text and on_event is not None:
-            on_event("thinking", reasoning_text)
-        if on_token is not None and text:
-            on_token(text)
-        if on_event is not None and text:
-            on_event("content", text)
-
-        usage = data.get("usage")
-        if not isinstance(usage, dict):
-            usage = {}
-        prompt_tokens = usage.get("prompt_tokens")
-        completion_tokens = usage.get("completion_tokens")
-        if (
-            isinstance(prompt_tokens, bool)
-            or not isinstance(prompt_tokens, int)
-            or prompt_tokens < 0
-        ):
-            prompt_tokens = None
-        if (
-            isinstance(completion_tokens, bool)
-            or not isinstance(completion_tokens, int)
-            or completion_tokens < 0
-        ):
-            completion_tokens = None
-        timings = data.get("timings")
-        if not isinstance(timings, dict):
-            timings = {}
-        generation_rate = timings.get("predicted_per_second")
-        if (
-            isinstance(generation_rate, bool)
-            or not isinstance(generation_rate, (int, float))
-            or not math.isfinite(generation_rate)
-            or generation_rate < 0
-        ):
-            generation_rate = None
-        finish_reason = choice.get("finish_reason")
-        if not isinstance(finish_reason, str):
-            finish_reason = None
-        return InferenceResult(
-            text=text,
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            finish_reason=finish_reason,
-            reasoning_text=reasoning_text,
-            generation_tokens_per_second=generation_rate,
         )
 
     def generate(
