@@ -3696,7 +3696,7 @@
       && role === "assistant"
       && typeof actionMeta.messageId === "string"
       && typeof actionMeta.sourceUserMessageId === "string"
-      && /^\\d+$/.test(String(actionMeta.requestId ?? ""))
+      && /^\d+$/.test(String(actionMeta.requestId ?? ""))
     ) {
       const retrying = ["failed", "cancelled"].includes(actionMeta.interruption);
       const regenerateButton = addText(footer, "button", retrying ? "Retry" : "Regenerate", "chat-message-action");
@@ -4986,7 +4986,7 @@
         button.setAttribute("aria-label", "Edit this prompt in the current conversation");
       }
       if (assistantFooter && !assistantFooter.querySelector("[data-regenerate-request-id]")
-        && /^\\d+$/.test(String(savedAssistant?.request_id ?? ""))) {
+        && /^\d+$/.test(String(savedAssistant?.request_id ?? ""))) {
         const retrying = ["failed", "cancelled"].includes(savedAssistant?.content?.status);
         const button = addText(assistantFooter, "button", retrying ? "Retry" : "Regenerate", "chat-message-action");
         button.type = "button";
