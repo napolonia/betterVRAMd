@@ -67,6 +67,7 @@ def resolve_image_context(
     messages: list[dict[str, Any]],
     *,
     current_client_message_id: str,
+    image_context_attachment_ids: set[str] | None = None,
 ) -> set[str]:
     """Choose durable images relevant to the current user turn.
 
@@ -91,6 +92,8 @@ def resolve_image_context(
         return set()
 
     current_ids = _image_ids(current.get("content"))
+    if image_context_attachment_ids is not None:
+        return set(image_context_attachment_ids) | set(current_ids)
     if current_ids:
         return set(current_ids)
 
