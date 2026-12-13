@@ -340,7 +340,7 @@ def test_edit_latest_prompt_replaces_answer_in_same_conversation_without_backup(
 def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuation(tmp_path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation("Earlier edit")
-    first = database.append_message(conversation["id"], "user", "First question")
+    first = database.append_message(conversation["id"], "user", "First question", request_id=51)
     first_answer = database.append_message(
         conversation["id"], "assistant", "First answer", request_id=51
     )
@@ -350,7 +350,7 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
     old_answer = database.append_message(
         conversation["id"], "assistant", "Original second answer", request_id=52
     )
-    later = database.append_message(conversation["id"], "user", "Later question")
+    later = database.append_message(conversation["id"], "user", "Later question", request_id=53)
     later_answer = database.append_message(
         conversation["id"], "assistant", "Later answer", request_id=53
     )
