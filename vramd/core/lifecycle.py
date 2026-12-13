@@ -104,6 +104,27 @@ class LifecycleController:
         with self._lock:
             return self._active_model
 
+    def restore_active_model_selection(self, name: str | None) -> None:
+        """Restore the previously selected model pointer without waking any worker."""
+        with self._lock:
+            if name is None:
+                self._active_model = None
+                self.worker = None
+                self._active_gpu_layers = None
+                self._active_gpu_policy = None
+                return
+            worker = self._worker_for(name, create=False)
+            if worker is None or not worker.is_running or worker.is_quarantined:
+                self._active_model = None
+                self.worker = None
+                self._active_gpu_layers = None
+                self._active_gpu_policy = None
+                return
+            self._active_model = name
+            self.worker = worker
+            self._active_gpu_layers = getattr(self, "_model_gpu_layers", {}).get(name)
+            self._active_gpu_policy = getattr(self, "_model_gpu_policy", {}).get(name)
+
     @property
     def backend(self) -> InferenceBackend | None:
         """Return the active inference backend, if available."""
