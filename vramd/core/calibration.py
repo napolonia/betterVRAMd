@@ -73,19 +73,27 @@ class CalibrationSession:
     """One-request capability with explicit, irreversible revocation."""
 
     __slots__ = (
-        "candidate", "_lock", "_request_id", "_revoked", "_diagnostic_consumer",
+        "candidate", "model_name", "_lock", "_request_id", "_revoked",
+        "_diagnostic_consumer",
     )
 
     def __init__(
         self,
         candidate: CalibrationCandidate,
         diagnostic_consumer=None,
+        *,
+        model_name: str | None = None,
     ):
         if not isinstance(candidate, CalibrationCandidate):
             raise TypeError("candidate must be a CalibrationCandidate.")
         if diagnostic_consumer is not None and not callable(diagnostic_consumer):
             raise TypeError("diagnostic_consumer must be callable or None.")
+        if model_name is not None and (
+            not isinstance(model_name, str) or not model_name.strip()
+        ):
+            raise ValueError("model_name must be a non-empty string when supplied.")
         self.candidate = candidate
+        self.model_name = model_name
         self._lock = RLock()
         self._request_id: int | None = None
         self._revoked = False
