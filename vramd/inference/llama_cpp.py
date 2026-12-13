@@ -821,7 +821,11 @@ class LlamaCppBackend(InferenceBackend):
         # Reuse the same SSE parser as text chat. This preserves incremental
         # reasoning/content deltas, finish metadata, and usage reporting for
         # image-bearing requests instead of waiting for a complete JSON reply.
-        return self._generate_chat_completion(
+        # Image requests use the native chat-completion endpoint, but
+        # only stream when the caller requested structured chat events.
+        # A token-only callback is delivered once the non-streaming response
+        # has been validated, matching the backend's ordinary chat contract.
+        result = self._generate_chat_completion(
             openai_messages,
             thinking=thinking,
             reasoning_channel=reasoning_channel,
@@ -831,11 +835,14 @@ class LlamaCppBackend(InferenceBackend):
             top_p=top_p,
             stop=stop,
             timeout=timeout,
-            on_token=on_token,
+            on_token=on_token if on_event is not None else None,
             on_event=on_event,
             request_tag=request_tag,
             on_diagnostic=on_diagnostic,
         )
+        if on_event is None and on_token is not None and result.text:
+            on_token(result.text)
+        return result
 
     def generate(
         self,
