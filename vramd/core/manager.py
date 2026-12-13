@@ -417,13 +417,15 @@ class VRAMdManager:
                         )
                 calibration = model.multimodal_calibration or {}
                 if calibration.get("status") == "calibrating":
+                    previous_status = calibration.get("previous_status", "pending")
                     calibration = {
                         **calibration,
-                        "status": "pending",
+                        "status": previous_status if previous_status in {"active", "stale"} and isinstance(calibration.get("profile"), dict) else "pending",
                         "reason": "previous_calibration_interrupted_by_shutdown",
                     }
+                    calibration.pop("previous_status", None)
                     self.model_registry.set_multimodal_calibration(name, calibration)
-                if calibration.get("status") == "active":
+                if calibration.get("status") in {"active", "stale"}:
                     profile = self.lifecycle.resolve_multimodal_admission_profile(name)
                     current_calibration = self.model_registry.get(name).multimodal_calibration or {}
                     logger.info(
@@ -2112,7 +2114,8 @@ class VRAMdManager:
                     self.model_registry.set_multimodal_calibration(name, {
                         **(self.model_registry.get(name).multimodal_calibration or {}),
                         "status": "calibrating",
-                        "profile": (self.model_registry.get(name).multimodal_calibration or {}).get("profile"),
+                        "previous_status": current.get("status", "pending"),
+                        "profile": current.get("profile"),
                         "reason": None,
                     })
                     report("preparing_worker", "Preparing the model with the provisional image-memory reserve.")
