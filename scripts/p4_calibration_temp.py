@@ -150,14 +150,14 @@ def assert_no_running_workers() -> None:
         command = parts[1]
         if (
             "vramd.api" in command
-            or re.search(r"(^|/)llama-server(?:\\s|$)", command)
-            or re.search(r"(^|/)llama-cli(?:\\s|$)", command)
+            or re.search(r"(^|/)llama-server(?:\s|$)", command)
+            or re.search(r"(^|/)llama-cli(?:\s|$)", command)
         ):
             blocked.append(f"{pid}: {command}")
     if blocked:
         raise RuntimeError(
             "A betterVRAMd API or llama.cpp worker process is already running. "
-            "Stop it cleanly before calibration:\\n" + "\\n".join(blocked)
+            "Stop it cleanly before calibration:\n" + "\n".join(blocked)
         )
 
 
@@ -422,7 +422,7 @@ def main() -> int:
     assert_no_running_workers()
     manifest_path = make_manifest(server)
     files, meta = prepare_fixtures()
-    (OUT / "fixture-manifest.json").write_text(json.dumps(meta, indent=2) + "\\n", encoding="utf-8")
+    (OUT / "fixture-manifest.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     spec_path = save_profile_spec(meta)
     say("\n=== Prepared workload envelope ===")
     say(json.dumps(meta, indent=2))
