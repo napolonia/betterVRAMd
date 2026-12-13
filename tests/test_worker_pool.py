@@ -77,6 +77,26 @@ def test_pool_shutdown_preserves_failed_worker_for_recovery():
     assert pool.get("alpha") is worker
 
 
+def test_pool_shutdown_attempts_remaining_workers_after_one_failure():
+    pool, _ = make_pool()
+    failed = pool.get_or_create("alpha")
+    stopped = pool.get_or_create("beta")
+    failed.process = object()
+    stopped.process = object()
+    failed.stop.side_effect = RuntimeError("alpha remains tracked")
+    stopped.stop.side_effect = lambda: setattr(stopped, "process", None)
+
+    with pytest.raises(RuntimeError, match="alpha: alpha remains tracked"):
+        pool.shutdown_all()
+
+    failed.stop.assert_called_once_with()
+    stopped.stop.assert_called_once_with()
+    assert pool.get("alpha") is failed
+    assert pool.get("beta") is stopped
+    assert failed.process is not None
+    assert stopped.process is None
+
+
 def test_pool_status_reports_each_model():
     pool, _ = make_pool()
     worker = pool.get_or_create("alpha")
