@@ -2105,3 +2105,11 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - The subsequent verification returned `verified: true`, with the same evidence checksum, executable hash, GPU UUID `GPU-46d17b4f-6c07-73d1-19f4-acf151a89737`, and 20-layer target. The manager started/stopped normally; no model was loaded and no inference was run.
 - This closes the evidence-capture/verification stage only. The historical 20/33-layer image run still breached the 512 MiB CUDA reserve (427.95 MiB free). The profile registry remains empty and image-bearing admission remains fail-closed pending bounded image calibration in an explicitly approved idle-GPU window.
 - No reserve, admission policy, local config, model, projector, llama.cpp build, or profile state was changed.
+
+
+## 2026-12-13 — Full Python regression after calibration evidence
+
+- User ran `.venv/bin/python -m pytest -q` on the betterVRAMd working checkout.
+- Result: **1,099 passed in 138.32s (2:18)**, zero failures.
+- This is a full Python-suite result. No new JavaScript-suite run or GPU/image workload is implied by it.
+- This supersedes the earlier 1,082-test Python-suite checkpoint for the current validation record. The focused calibration evidence/CLI run remains 14/14 passed.
