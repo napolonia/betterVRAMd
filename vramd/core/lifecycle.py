@@ -1745,6 +1745,27 @@ class LifecycleController:
                 threads if threads is not None else retained_threads
             )
 
+            # A sleeping retained worker cannot be reconfigured in place.
+            # Reject explicit runtime changes before resource estimation or
+            # replacement loading, preserving the retained process unchanged.
+            if worker is not None and worker.is_running:
+                if (
+                    context_size is not None
+                    and retained_context is not None
+                    and context_size != retained_context
+                ):
+                    raise RuntimeError(
+                        f"Cannot change context_size; retained with context_size={retained_context}."
+                    )
+                if (
+                    threads is not None
+                    and retained_threads is not None
+                    and threads != retained_threads
+                ):
+                    raise RuntimeError(
+                        f"Cannot change threads; retained with threads={retained_threads}."
+                    )
+
             # The manager normally performs this before taking its resource
             # snapshot. Keep the guard here for direct lifecycle callers.
             self.sleep_active_model_for_switch(name)
