@@ -147,7 +147,7 @@ class LifecycleController:
         model = self.registry.get(name)
         if hasattr(model, "multimodal_calibration"):
             calibration = model.multimodal_calibration or {}
-            profile = calibration.get("profile") if calibration.get("status") == "active" else None
+            profile = calibration.get("profile") if calibration.get("status") in {"active", "stale"} else None
         else:
             calibration = {}
             profile = MULTIMODAL_ADMISSION_PROFILES.get(name)
@@ -228,6 +228,12 @@ class LifecycleController:
                     "reason": "runtime_identity_changed", "stale_detected_at": time.time(),
                 })
             return None
+        if calibration.get("status") == "stale" and hasattr(model, "multimodal_calibration"):
+            restored = dict(calibration)
+            restored["status"] = "active"
+            restored.pop("reason", None)
+            restored.pop("stale_detected_at", None)
+            self.registry.set_multimodal_calibration(name, restored)
         required = {
             "profile_id", "max_images", "max_total_bytes",
             "max_pixels_per_image", "max_total_pixels",
