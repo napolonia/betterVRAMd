@@ -13,6 +13,7 @@
   let pendingImages = [];
   let pendingLibraryDocs = [];
   let manualImageContextAttachmentIds = new Set();
+  let conversationImageAttachments = new Map();
   let chatLibraryRows = [];
   let chatLibraryPickerSequence = 0;
   let chatLibraryPickerAppendInProgress = false;
@@ -3527,6 +3528,7 @@
 
     chatHistory = messages;
     manualImageContextAttachmentIds.clear();
+    conversationImageAttachments.clear();
     renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
@@ -4549,6 +4551,9 @@
       const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
       if (loadSequence !== conversationLoadSequence) return;
       const conversation = result.data;
+      refreshConversationImageAttachments(conversation.messages || []);
+      manualImageContextAttachmentIds.clear();
+      renderImageContextPicker();
       const messages = [];
       const renderedMessages = [];
       let previousUserMessageId = null;
@@ -5035,31 +5040,34 @@
     });
   }
 
-  function renderImageContextPicker() {
-    const picker = byId("chat-image-context-picker");
-    const options = byId("chat-image-context-options");
-    if (!picker || !options) return;
-    const available = new Map();
+  function refreshConversationImageAttachments(savedMessages) {
+    conversationImageAttachments.clear();
     let imageNumber = 0;
-    for (const message of chatHistory) {
-      if (message.role !== "user" || !Array.isArray(message.savedContent)) continue;
-      const text = message.savedContent
+    for (const message of savedMessages || []) {
+      if (message.role !== "user" || !Array.isArray(message.content)) continue;
+      const text = message.content
         .filter((part) => part?.type === "text" && typeof part.text === "string")
         .map((part) => part.text)
         .join(" ")
         .trim();
-      for (const part of message.savedContent) {
+      for (const part of message.content) {
         if (part?.type !== "image_attachment" || typeof part.attachment_id !== "string") continue;
-        if (!available.has(part.attachment_id)) {
-          imageNumber += 1;
-          available.set(part.attachment_id, {
-            id: part.attachment_id,
-            label: "Image " + imageNumber + " · "
-              + (text ? text.replace(/\s+/g, " ").slice(0, 56) : "Image attachment"),
-          });
-        }
+        if (conversationImageAttachments.has(part.attachment_id)) continue;
+        imageNumber += 1;
+        conversationImageAttachments.set(part.attachment_id, {
+          id: part.attachment_id,
+          label: "Image " + imageNumber + " · "
+            + (text ? text.replace(/\s+/g, " ").slice(0, 56) : "Image attachment"),
+        });
       }
     }
+  }
+
+  function renderImageContextPicker() {
+    const picker = byId("chat-image-context-picker");
+    const options = byId("chat-image-context-options");
+    if (!picker || !options) return;
+    const available = conversationImageAttachments;
     manualImageContextAttachmentIds = new Set(
       [...manualImageContextAttachmentIds].filter((id) => available.has(id))
     );
@@ -5086,6 +5094,29 @@
       label.append(input, caption);
       options.appendChild(label);
     }
+  }
+
+  function hasAmbiguousImageReference(prompt) {
+    if (
+      !prompt
+      || conversationImageAttachments.size < 2
+      || manualImageContextAttachmentIds.size
+      || pendingImages.length
+    ) return false;
+    const text = String(prompt).toLowerCase();
+    if (/\\b(?:your answer|the answer|your response|the response|your explanation|the explanation|subject of (?:your|the) answer|topic of (?:your|the) answer|what you said|what you wrote)\\b/.test(text)) {
+      return false;
+    }
+    if (/\\b(?:image|picture|photo|photograph|screenshot|diagram)\\b/.test(text)) {
+      return false;
+    }
+    if (/\\b(?:first|1st|second|2nd|third|3rd|fourth|4th|last|previous)\\s+(?:one|image|picture|photo|photograph|screenshot)\\b/.test(text)) {
+      return false;
+    }
+    if (/\\b(?:both|all|these|those|two|multiple)\\s+(?:images|pictures|photos|of them|ones)\\b/.test(text)) {
+      return false;
+    }
+    return /\\b(?:it|this|that|these|those|shown|depicted|visible|the same one)\\b/.test(text);
   }
 
   function renderPendingImages() {
@@ -6234,6 +6265,12 @@
       && pendingImages.length === 0
       && pendingLibraryDocs.length === 0
     ) return;
+    if (!pendingBranchTurn && hasAmbiguousImageReference(message)) {
+      const picker = byId("chat-image-context-picker");
+      if (picker) picker.open = true;
+      notice("Which previous image do you mean? Select it under Previous images, then send again.");
+      return;
+    }
     if (editingConversationMessage) {
       const editState = editingConversationMessage;
       await createBranchAndResubmit("edit", editState.userMessage, message);
@@ -6432,6 +6469,23 @@
       }
 
       if (currentContextMessage) currentContextMessage.savedContent = persistedContent;
+      if (Array.isArray(persistedContent)) {
+        const imageText = persistedContent
+          .filter((part) => part?.type === "text" && typeof part.text === "string")
+          .map((part) => part.text)
+          .join(" ")
+          .trim();
+        for (const part of persistedContent) {
+          if (part?.type !== "image_attachment" || typeof part.attachment_id !== "string") continue;
+          if (!conversationImageAttachments.has(part.attachment_id)) {
+            conversationImageAttachments.set(part.attachment_id, {
+              id: part.attachment_id,
+              label: "Image " + (conversationImageAttachments.size + 1) + " · "
+                + (imageText ? imageText.replace(/\s+/g, " ").slice(0, 56) : "Image attachment"),
+            });
+          }
+        }
+      }
       renderImageContextPicker();
 
       const controller = typeof AbortController !== "undefined"
@@ -6734,6 +6788,7 @@
     conversationLoadPending = false;
     chatHistory = [];
     manualImageContextAttachmentIds.clear();
+    conversationImageAttachments.clear();
     renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
