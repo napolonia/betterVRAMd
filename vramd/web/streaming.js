@@ -136,6 +136,18 @@
         }
         return;
       }
+      if (
+        payload?.object === "bettervramd.request"
+        && payload?.type === "progress"
+      ) {
+        if (typeof onEvent === "function") {
+          onEvent("progress", {
+            stage: typeof payload.stage === "string" ? payload.stage : "",
+            message: typeof payload.message === "string" ? payload.message : "",
+          });
+        }
+        return;
+      }
       lastPayload = payload;
       if (Array.isArray(payload?.choices) && payload.choices.length > 0) {
         lastChoicePayload = payload;
