@@ -1652,6 +1652,14 @@ class LifecycleController:
             if worker is None:
                 raise RuntimeError(f"Model '{name}' has no associated worker.")
 
+            if bool(getattr(worker, "is_quarantined", False)):
+                logger.warning(
+                    "Model %s is quarantined; unloading instead of requesting SLEEP",
+                    name,
+                )
+                self._unload_model(name)
+                return False
+
             # CPU-only workers are not eligible for CUDA VMM SLEEP 2.0.
             if getattr(self, "_model_gpu_layers", {}).get(name) == 0:
                 logger.info(
