@@ -67,6 +67,18 @@ def register_commands(subparsers) -> None:
     add_output_options(info, json_output=True)
     info.set_defaults(handler=handle_info)
 
+    calibrate = commands.add_parser(
+        "calibrate",
+        help="Run the one-time multimodal setup probe for a registered model.",
+        description=(
+            "Runs the same bounded manager-owned calibration used automatically at registration. "
+            "The model must have an mmproj and the manager/GPU must be idle."
+        ),
+    )
+    calibrate.add_argument("name", metavar="MODEL", help="Registered multimodal model name.")
+    add_output_options(calibrate, json_output=True)
+    calibrate.set_defaults(handler=handle_calibrate)
+
     inspect = commands.add_parser(
         "inspect",
         help="Inspect model metadata.",
@@ -347,6 +359,24 @@ def handle_list(args, manager=None) -> int:
 def handle_info(args, manager=None) -> int:
     return run_with_manager(
         lambda app: _print_result(app.get_model_info(_select_model_match(args.name, app, args)), args),
+        manager,
+        debug=getattr(args, "debug", None),
+    )
+
+
+def handle_calibrate(args, manager=None) -> int:
+    def operation(app):
+        name = _select_model_match(args.name, app, args)
+        result = app.calibrate_model(name)
+        emit(
+            result,
+            title="Multimodal calibration",
+            json_output=getattr(args, "json", False),
+        )
+        return 0 if result.get("status") == "active" else 1
+
+    return run_with_manager(
+        operation,
         manager,
         debug=getattr(args, "debug", None),
     )
