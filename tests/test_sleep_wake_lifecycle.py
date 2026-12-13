@@ -239,6 +239,16 @@ def test_explicit_sleep_preserves_quarantined_worker_when_unload_fails(controlle
     controller.cache.unload.assert_not_called()
 
 
+def test_calibration_sleep_does_not_run_retention_eviction(controller):
+    controller._model_gpu_layers = {"example": 4}
+    controller._enforce_retained_worker_limit = Mock()
+
+    assert controller.sleep_model("example", unload_on_failure=False) is True
+
+    controller.worker.sleep_model.assert_called_once_with()
+    controller._enforce_retained_worker_limit.assert_not_called()
+
+
 def test_calibration_sleep_failure_quarantines_without_unloading_retained_worker(controller):
     controller.worker.sleep_model.side_effect = RuntimeError("sleep failed")
     controller.worker.quarantine = Mock()
