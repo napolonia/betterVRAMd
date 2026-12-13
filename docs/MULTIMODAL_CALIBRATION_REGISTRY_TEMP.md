@@ -126,3 +126,6 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - CLI and WebUI both now expose per-model profile activation/import; normal image admission resolves the persisted profile, not a calibration session.
 - Startup/runtime follow-up: if a profile is marked stale only because the current runtime configuration does not match (for example, before a model-specific retained worker is awake), the resolver can reactivate it when the exact saved identity becomes current again. The profile remains preserved throughout.
 - Registration completion now explicitly reports whether multimodal calibration is pending, so the setup state is visible immediately rather than implying calibration already happened.
+
+- Latest source checkpoint: `2d76939` (2026-12-13). Focused tests added but not executed; no browser acceptance has been claimed.
+- Focused validation when pulling this branch: `.venv/bin/pytest tests/test_model_registry_persistence.py tests/test_multimodal_admission.py tests/test_calibration_cli.py tests/test_api_server.py -q` and `node --check vramd/web/app.js`.
