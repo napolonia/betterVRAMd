@@ -1413,8 +1413,8 @@ class LifecycleController:
                     self._unload_model(name)
             if multimodal_admission_profile_id is not None:
                 current_profile = (
-                    candidate_profile
-                    if candidate_profile is not None
+                    self.validate_calibration_candidate(name, calibration_candidate)
+                    if calibration_candidate is not None
                     else self.resolve_multimodal_admission_profile(name)
                 )
                 if (
