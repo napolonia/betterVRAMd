@@ -1,4 +1,4 @@
-""""Explicit CLI operations for multimodal calibration evidence."""
+"""Explicit CLI operations for multimodal calibration evidence."""
 
 import argparse
 import json
@@ -64,6 +64,17 @@ def register_commands(subparsers) -> None:
         type=int,
         required=True,
         help="Exact GPU-layer target to verify against the evidence.",
+    )
+    verify.add_argument(
+        "--llama-source",
+        type=Path,
+        help="llama.cpp source checkout (defaults to the configured llama_cpp_directory).",
+    )
+    verify.add_argument(
+        "--build-manifest",
+        type=Path,
+        required=True,
+        help="Build manifest to re-verify against the captured record.",
     )
     verify.set_defaults(handler=handle_verify)
 
@@ -144,18 +155,11 @@ def handle_verify(args, manager=None) -> int:
         if not isinstance(model_name, str) or not model_name:
             raise ValueError("Evidence record does not identify a model.")
         model_record, projector_record = _verified_artifacts(app, model_name)
-        source = evidence.get("source")
-        build = evidence.get("build")
-        if not isinstance(source, dict) or not isinstance(build, dict):
-            raise ValueError("Evidence record is missing source/build provenance.")
-        build_file = build.get("file")
-        if not isinstance(build_file, dict) or not build_file.get("path"):
-            raise ValueError("Evidence record is missing the build manifest path.")
         result = verify_calibration_evidence(
             evidence,
             executable_path=app.config.llama_server,
-            source_path=source.get("source_path"),
-            build_manifest_path=build_file["path"],
+            source_path=args.llama_source or app.config.llama_cpp_directory,
+            build_manifest_path=args.build_manifest,
             model_record=model_record,
             projector_record=projector_record,
             fit_params_path=app.config.llama_fit_params,
