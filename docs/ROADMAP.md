@@ -128,7 +128,7 @@ See [CALIBRATION_EVIDENCE.md](CALIBRATION_EVIDENCE.md) for the command and build
 
 ### Next work
 
-1. Run the new focused evidence/CLI tests after pulling; they have not yet been executed.
+1. Run the **14 new focused evidence/CLI tests** after pulling; they have not yet been executed.
 2. Prepare the build manifest from the exact existing build, including the CMakeCache digest and linked CUDA library identities. No build was performed or queried for this implementation.
 3. When explicitly authorized, capture and verify the evidence against the current executable, source tree, manifest, model/projector, physical GPU and runtime configuration.
 4. Proceed to repeatable image workload calibration only after the evidence identity is established. Do not enable a profile until all supported boundary cases retain at least 512 MiB CUDA free at every observed peak.
