@@ -23,7 +23,7 @@ def register_commands(subparsers) -> None:
             "  vramd model register\n"
             "  vramd model register ~/models/my-model.gguf --mmproj ~/models/mmproj.gguf\n"
             "Omit GGUF_PATH to choose from unregistered models in the configured model directory.\n"
-            "Text-only registration records metadata without loading weights. Multimodal registration may temporarily load the model for its one-time calibration probe, then returns the worker to sleep."
+            "Registration does not load model weights for text-only models. Multimodal registration may temporarily load the model for its one-time calibration probe, then returns the worker to sleep. Use 'vramd model load' before inference."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
