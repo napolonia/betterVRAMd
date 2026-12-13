@@ -103,7 +103,7 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
 
     profile = {
         "profile_id": "candidate-fixture",
-        "identity": {"gpu": {"uuid": "fixture"}},
+        "identity": {"gpu": {"uuid": "fixture", "pci_bus_id": "0000:01:00.0"}},
         "max_images": 1,
         "max_total_bytes": 1024 * 1024,
         "max_pixels_per_image": 1024 * 1024,
