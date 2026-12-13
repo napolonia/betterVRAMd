@@ -333,3 +333,35 @@ def test_model_registration_without_projector_does_not_attempt_calibration():
     value.register_model("/models/text-model.gguf")
 
     assert attempted == []
+
+
+
+def test_assigning_projector_automatically_attempts_calibration():
+    from contextlib import nullcontext
+
+    value = VRAMDManager.__new__(VRAMDManager)
+    value.state = ManagerState.RUNNING
+    value._exclusive_inference_operation = lambda: nullcontext()
+    value._startup_discovered_models = []
+    value._startup_model_compatibility = {}
+    updated = SimpleNamespace(
+        name="vision-model",
+        path=__import__("pathlib").Path("/models/vision-model.gguf"),
+        mmproj_path=__import__("pathlib").Path("/models/mmproj-vision.gguf"),
+        multimodal_calibration={"status": "pending", "profile": None},
+    )
+    value.lifecycle = SimpleNamespace(
+        set_model_projector=lambda name, path: updated,
+    )
+    value.model_registry = SimpleNamespace(
+        get_inspection=lambda name: {
+            "compatibility": {"status": "compatible", "reasons": []},
+        },
+    )
+    attempted = []
+    value.calibrate_model = lambda name: attempted.append(name)
+
+    result = value.set_model_projector("vision-model", "/models/mmproj-vision.gguf")
+
+    assert result is updated
+    assert attempted == ["vision-model"]
