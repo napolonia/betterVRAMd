@@ -1,8 +1,8 @@
 """Explicit calibration evidence capture and verification.
 
-This module is intentionally outside the inference hot path. Hashing large
-artifacts and querying build provenance happen only when a user explicitly
-captures or verifies calibration evidence.
+Hashing large artifacts and collecting build provenance happen only during an
+explicit calibration operation. Nothing in this module is called by inference
+or the multimodal admission hot path.
 """
 
 from __future__ import annotations
@@ -96,6 +96,24 @@ def _run(command: list[str], *, timeout: float = 15.0) -> str:
     return output.strip()
 
 
+def _git_bytes(root: Path, *arguments: str) -> bytes:
+    command = ["git", "-C", str(root), *arguments]
+    try:
+        result = subprocess.run(
+            command, check=False, capture_output=True, timeout=30.0
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise CalibrationEvidenceError(
+            f"Could not inspect llama.cpp source provenance: {exc}"
+        ) from exc
+    if result.returncode != 0:
+        message = result.stderr.decode("utf-8", errors="replace").strip()
+        raise CalibrationEvidenceError(
+            f"Git provenance command failed: {' '.join(command)}: {message}"
+        )
+    return result.stdout
+
+
 def capture_llama_server(executable_path: str | Path) -> dict:
     """Hash the exact executable and capture its own version/build output."""
     identity = capture_file_identity(executable_path)
@@ -105,8 +123,7 @@ def capture_llama_server(executable_path: str | Path) -> dict:
             f"llama-server is not executable: {executable}"
         )
     version_output = _run([str(executable), "--version"])
-    after = capture_file_identity(executable)
-    if identity != after:
+    if identity != capture_file_identity(executable):
         raise CalibrationEvidenceError(
             "llama-server changed while its version output was being captured."
         )
@@ -114,57 +131,30 @@ def capture_llama_server(executable_path: str | Path) -> dict:
 
 
 def capture_source_provenance(source_path: str | Path) -> dict:
-    """Capture the local llama.cpp Git revision and dirty-tree indicators."""
+    """Capture local llama.cpp commit and a digest of its dirty-tree state."""
     source = Path(source_path).expanduser().resolve(strict=True)
     if not source.is_dir():
         raise CalibrationEvidenceError(
             f"llama.cpp source path is not a directory: {source}"
         )
-    root = _run(["git", "-C", str(source), "rev-parse", "--show-toplevel"])
-    root_path = Path(root).resolve(strict=True)
-    commit = _run(["git", "-C", str(root_path), "rev-parse", "HEAD"])
-    status = _run(
-        ["git", "-C", str(root_path), "status", "--porcelain=v1", "--untracked-files=all"]
-    ) if _git_status_has_output(root_path) else ""
-    diff = _run(
-        ["git", "-C", str(root_path), "diff", "--binary", "HEAD"]
-    ) if _git_diff_has_output(root_path) else ""
-    untracked = _run(
-        ["git", "-C", str(root_path), "ls-files", "--others", "--exclude-standard"]
-    ) if _git_untracked_has_output(root_path) else ""
+    root_text = _run(["git", "-C", str(source), "rev-parse", "--show-toplevel"])
+    root = Path(root_text).resolve(strict=True)
+    commit = _run(["git", "-C", str(root), "rev-parse", "HEAD"])
+    status = _git_bytes(root, "status", "--porcelain=v1", "--untracked-files=all")
+    diff = _git_bytes(root, "diff", "--binary", "HEAD")
+    untracked = _git_bytes(root, "ls-files", "--others", "--exclude-standard")
     return {
-        "source_path": str(root_path),
+        "source_path": str(root),
         "commit": commit,
         "working_tree_dirty": bool(status or diff or untracked),
-        "status_sha256": hashlib.sha256(status.encode("utf-8")).hexdigest(),
-        "tracked_diff_sha256": hashlib.sha256(diff.encode("utf-8")).hexdigest(),
-        "untracked_paths_sha256": hashlib.sha256(untracked.encode("utf-8")).hexdigest(),
+        "status_sha256": hashlib.sha256(status).hexdigest(),
+        "tracked_diff_sha256": hashlib.sha256(diff).hexdigest(),
+        "untracked_paths_sha256": hashlib.sha256(untracked).hexdigest(),
     }
 
 
-def _git_status_has_output(root: Path) -> bool:
-    return bool(subprocess.run(
-        ["git", "-C", str(root), "status", "--porcelain=v1", "--untracked-files=all"],
-        check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
-    ).stdout)
-
-
-def _git_diff_has_output(root: Path) -> bool:
-    return bool(subprocess.run(
-        ["git", "-C", str(root), "diff", "--binary", "HEAD"],
-        check=False, capture_output=True
-    ).stdout)
-
-
-def _git_untracked_has_output(root: Path) -> bool:
-    return bool(subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard"],
-        check=False, capture_output=True
-    ).stdout)
-
-
 def capture_build_manifest(path: str | Path) -> dict:
-    """Load a user/build-produced manifest; never infer missing compiler flags."""
+    """Load a build-produced manifest; never infer missing compiler flags."""
     identity = capture_file_identity(path)
     try:
         manifest = json.loads(Path(identity["path"]).read_text(encoding="utf-8"))
@@ -172,6 +162,8 @@ def capture_build_manifest(path: str | Path) -> dict:
         raise CalibrationEvidenceError(
             f"Could not read CUDA build manifest: {exc}"
         ) from exc
+    if identity != capture_file_identity(identity["path"]):
+        raise CalibrationEvidenceError("CUDA build manifest changed while being read.")
     if not isinstance(manifest, dict):
         raise CalibrationEvidenceError("CUDA build manifest must be a JSON object.")
     if manifest.get("schema_version") != BUILD_MANIFEST_SCHEMA_VERSION:
@@ -184,17 +176,25 @@ def capture_build_manifest(path: str | Path) -> dict:
         )
     if not isinstance(manifest["linked_cuda_libraries"], list):
         raise CalibrationEvidenceError("linked_cuda_libraries must be a list.")
-    if not isinstance(manifest["cuda_architectures"], list) or not manifest["cuda_architectures"]:
-        raise CalibrationEvidenceError("cuda_architectures must be a non-empty list.")
+    if (
+        not isinstance(manifest["cuda_architectures"], list)
+        or not manifest["cuda_architectures"]
+        or not all(isinstance(item, str) and item.strip() for item in manifest["cuda_architectures"])
+    ):
+        raise CalibrationEvidenceError("cuda_architectures must be a non-empty string list.")
     if not isinstance(manifest["compile_definitions"], dict):
         raise CalibrationEvidenceError("compile_definitions must be an object.")
     for key in ("cuda_toolkit_version", "cuda_runtime", "compiler", "compiler_version"):
         if not isinstance(manifest[key], str) or not manifest[key].strip():
             raise CalibrationEvidenceError(f"{key} must be a non-empty string.")
+    if not all(isinstance(item, (str, dict)) for item in manifest["linked_cuda_libraries"]):
+        raise CalibrationEvidenceError("linked_cuda_libraries entries must be strings or objects.")
     return {"file": identity, "manifest": manifest}
 
 
-def _validate_artifact_record(record: Mapping | None, label: str, *, required: bool) -> dict | None:
+def _validate_artifact_record(
+    record: Mapping | None, label: str, *, required: bool
+) -> dict | None:
     if record is None:
         if required:
             raise CalibrationEvidenceError(f"Missing {label} artifact inspection record.")
@@ -204,6 +204,17 @@ def _validate_artifact_record(record: Mapping | None, label: str, *, required: b
     required_fields = {"path", "size_bytes", "mtime_ns", "sha256"}
     if not required_fields.issubset(record):
         raise CalibrationEvidenceError(f"{label} artifact record is incomplete.")
+    if (
+        not isinstance(record["path"], str)
+        or not record["path"]
+        or isinstance(record["size_bytes"], bool)
+        or not isinstance(record["size_bytes"], int)
+        or record["size_bytes"] < 0
+        or isinstance(record["mtime_ns"], bool)
+        or not isinstance(record["mtime_ns"], int)
+        or record["mtime_ns"] < 0
+    ):
+        raise CalibrationEvidenceError(f"{label} artifact stat fields are invalid.")
     digest = record["sha256"]
     if (
         not isinstance(digest, str)
@@ -214,16 +225,35 @@ def _validate_artifact_record(record: Mapping | None, label: str, *, required: b
     return {key: record[key] for key in ("path", "size_bytes", "mtime_ns", "sha256")}
 
 
+def _capture_registered_artifact(record: Mapping, label: str) -> dict:
+    """Re-hash a registered artifact and reject stale persisted inspection data."""
+    expected = _validate_artifact_record(record, label, required=True)
+    current = capture_file_identity(expected["path"])
+    if current != expected:
+        raise CalibrationEvidenceError(
+            f"Persisted {label} inspection identity is stale; re-inspect/re-register it."
+        )
+    return current
+
+
 def _validate_gpu_identity(identity: Mapping) -> dict:
     fields = ("uuid", "pci_bus_id", "device_name", "driver_version", "total_vram_bytes")
     if not isinstance(identity, Mapping):
         raise CalibrationEvidenceError("Physical GPU identity is unavailable.")
-    if any(not identity.get(key) for key in fields[:4]):
+    if any(
+        not isinstance(identity.get(key), str) or not identity[key].strip()
+        for key in fields[:4]
+    ):
         raise CalibrationEvidenceError("Physical GPU identity is incomplete.")
     total = identity.get("total_vram_bytes")
     if isinstance(total, bool) or not isinstance(total, int) or total <= 0:
         raise CalibrationEvidenceError("Physical GPU VRAM capacity is invalid.")
     return {key: identity[key] for key in fields}
+
+
+def _validate_gpu_layers(gpu_layers: int) -> None:
+    if not isinstance(gpu_layers, int) or isinstance(gpu_layers, bool) or gpu_layers < 0:
+        raise CalibrationEvidenceError("gpu_layers must be a non-negative integer.")
 
 
 def _seal(evidence: dict) -> dict:
@@ -247,18 +277,16 @@ def create_calibration_evidence(
     version_runner: Callable[[str | Path], dict] = capture_llama_server,
 ) -> dict:
     """Create a sealed evidence record for one exact model/runtime envelope."""
-    if not isinstance(gpu_layers, int) or isinstance(gpu_layers, bool) or gpu_layers < 0:
-        raise CalibrationEvidenceError("gpu_layers must be a non-negative integer.")
+    _validate_gpu_layers(gpu_layers)
     if not isinstance(model_name, str) or not model_name.strip():
         raise CalibrationEvidenceError("model_name must be a non-empty string.")
-    model = _validate_artifact_record(model_record, "model", required=True)
-    projector = _validate_artifact_record(projector_record, "projector", required=False)
-    if projector is None:
-        raise CalibrationEvidenceError(
-            "Multimodal calibration evidence requires a registered projector."
-        )
     if not isinstance(runtime, Mapping) or not runtime:
         raise CalibrationEvidenceError("Effective runtime settings are required.")
+    model = _capture_registered_artifact(model_record, "model")
+    projector = _capture_registered_artifact(
+        _validate_artifact_record(projector_record, "projector", required=True),
+        "projector",
+    )
     return _seal({
         "schema_version": EVIDENCE_SCHEMA_VERSION,
         "model_name": model_name,
@@ -285,11 +313,15 @@ def verify_calibration_evidence(
     gpu_identity: Mapping,
     runtime: Mapping,
     gpu_layers: int,
+    model_name: str,
     version_runner: Callable[[str | Path], dict] = capture_llama_server,
 ) -> dict:
     """Re-hash and compare every calibration identity at explicit approval time."""
     if not isinstance(evidence, Mapping):
         raise CalibrationEvidenceError("Calibration evidence must be an object.")
+    _validate_gpu_layers(gpu_layers)
+    if not isinstance(model_name, str) or not model_name.strip():
+        raise CalibrationEvidenceError("model_name must be a non-empty string.")
     supplied = dict(evidence)
     expected_digest = supplied.pop("evidence_sha256", None)
     actual_digest = hashlib.sha256(_canonical_json(supplied)).hexdigest()
@@ -298,11 +330,14 @@ def verify_calibration_evidence(
     if supplied.get("schema_version") != EVIDENCE_SCHEMA_VERSION:
         raise CalibrationEvidenceError("Unsupported calibration evidence schema.")
     current_server = version_runner(executable_path)
-    current_model = _validate_artifact_record(model_record, "model", required=True)
-    current_projector = _validate_artifact_record(projector_record, "projector", required=True)
+    current_model = _capture_registered_artifact(model_record, "model")
+    current_projector = _capture_registered_artifact(
+        _validate_artifact_record(projector_record, "projector", required=True),
+        "projector",
+    )
     current = {
         "schema_version": EVIDENCE_SCHEMA_VERSION,
-        "model_name": supplied.get("model_name"),
+        "model_name": model_name,
         "artifacts": {
             "llama_server": current_server,
             "model": current_model,
@@ -313,9 +348,7 @@ def verify_calibration_evidence(
         "gpu": _validate_gpu_identity(gpu_identity),
         "runtime": {**dict(runtime), "gpu_layers": gpu_layers},
     }
-    mismatches = [
-        key for key in current if supplied.get(key) != current[key]
-    ]
+    mismatches = [key for key in current if supplied.get(key) != current[key]]
     if mismatches:
         raise CalibrationEvidenceError(
             "Calibration evidence no longer matches current inputs: "
@@ -324,7 +357,7 @@ def verify_calibration_evidence(
     return {
         "verified": True,
         "evidence_sha256": expected_digest,
-        "model_name": supplied["model_name"],
+        "model_name": model_name,
         "llama_server_sha256": current_server["sha256"],
         "gpu_uuid": current["gpu"]["uuid"],
         "gpu_layers": gpu_layers,
@@ -357,7 +390,11 @@ def read_evidence(path: str | Path) -> dict:
     try:
         value = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise CalibrationEvidenceError(f"Could not read calibration evidence: {exc}") from exc
+        raise CalibrationEvidenceError(
+            f"Could not read calibration evidence: {exc}"
+        ) from exc
     if not isinstance(value, dict):
-        raise CalibrationEvidenceError("Calibration evidence file must contain a JSON object.")
+        raise CalibrationEvidenceError(
+            "Calibration evidence file must contain a JSON object."
+        )
     return value
