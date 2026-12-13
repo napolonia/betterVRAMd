@@ -2113,3 +2113,13 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Result: **1,099 passed in 138.32s (2:18)**, zero failures.
 - This is a full Python-suite result. No new JavaScript-suite run or GPU/image workload is implied by it.
 - This supersedes the earlier 1,082-test Python-suite checkpoint for the current validation record. The focused calibration evidence/CLI run remains 14/14 passed.
+
+
+## 2026-12-13 — Calibration source-provenance race hardening
+
+- Static review found that source provenance hashed the tracked diff and untracked files but did not recheck the Git state after hashing. A source edit during that interval could therefore produce an evidence record assembled from different moments.
+- Updated capture to compare commit, working-tree status, tracked diff, untracked path list and submodule status before and after hashing, and to rehash untracked file content. Capture now fails closed if those snapshots differ.
+- Strengthened file identity race detection by comparing device, inode, size, modification time and change time before/after hashing.
+- Added a regression test that mutates a tracked source file during capture and expects a clear failure.
+- Updated the calibration evidence documentation and development status. The new test has **not yet been executed**; existing user-reported validation remains 1,099 Python tests and 14 focused calibration tests before this addition.
+- No model load, inference, GPU query, build, Commander action, configuration change, reserve change or profile activation was performed.
