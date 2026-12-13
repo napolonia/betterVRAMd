@@ -29,6 +29,7 @@ def manager():
     instance._active_model_abort_reason = None
     instance._active_cancel_lock = RLock()
     instance._active_cancel_callbacks = {}
+    instance._request_progress_callbacks = {}
     instance._active_cancel_request_id = None
     instance._active_cancel_callback = None
     instance.state = ManagerState.RUNNING
