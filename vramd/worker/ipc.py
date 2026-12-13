@@ -431,7 +431,7 @@ class WorkerIPCClient:
         """Validate the versioned CUDA phase sample before exposing it."""
         required = {
             "phase", "monotonic_ns", "timestamp_unix_ns",
-            "cuda_free_bytes", "cuda_total_bytes", "device_uuid", "pid",
+            "cuda_free_bytes", "cuda_total_bytes", "device_pci_bus_id", "pid",
         }
         if set(data) != required:
             raise WorkerIPCProtocolError(
@@ -460,13 +460,17 @@ class WorkerIPCClient:
             raise WorkerIPCProtocolError(
                 "Worker IPC diagnostic memory or PID values are out of range."
             )
+        pci_bus_id = data["device_pci_bus_id"]
         if (
-            not isinstance(data["device_uuid"], str)
-            or not data["device_uuid"].strip()
-            or len(data["device_uuid"]) > 256
+            not isinstance(pci_bus_id, str)
+            or len(pci_bus_id) > 32
+            or len(pci_bus_id) < 12
+            or pci_bus_id[4:5] != ":"
+            or pci_bus_id[7:8] != ":"
+            or pci_bus_id[10:11] != "."
         ):
             raise WorkerIPCProtocolError(
-                "Worker IPC diagnostic device UUID is invalid."
+                "Worker IPC diagnostic PCI bus ID is invalid."
             )
 
     def _make_deadline(self, timeout: float) -> float:
