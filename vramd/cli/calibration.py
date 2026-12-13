@@ -1,4 +1,4 @@
-"""Explicit CLI operations for multimodal calibration evidence."""
+""""Explicit CLI operations for multimodal calibration evidence."""
 
 import argparse
 import json
@@ -53,8 +53,9 @@ def register_commands(subparsers) -> None:
         "verify",
         help="Re-hash and verify a calibration evidence record against current inputs.",
         description=(
-            "Re-verifies the executable, model/projector hashes, source revision, build manifest, "
-            "physical GPU, driver, runtime settings and exact GPU-layer target."
+            "Re-verifies the executable, model/projector hashes, optional fit helper, "
+            "source revision, build manifest, physical GPU, driver, runtime settings "
+            "and exact GPU-layer target."
         ),
     )
     verify.add_argument("evidence", type=Path, help="Previously captured evidence JSON file.")
@@ -115,6 +116,7 @@ def handle_capture(args, manager=None) -> int:
             build_manifest_path=args.build_manifest,
             model_record=model_record,
             projector_record=projector_record,
+            fit_params_path=app.config.llama_fit_params,
             gpu_identity=_physical_gpu_identity(app),
             runtime=_runtime_inputs(app.config),
             gpu_layers=args.gpu_layers,
@@ -156,6 +158,7 @@ def handle_verify(args, manager=None) -> int:
             build_manifest_path=build_file["path"],
             model_record=model_record,
             projector_record=projector_record,
+            fit_params_path=app.config.llama_fit_params,
             gpu_identity=_physical_gpu_identity(app),
             runtime=_runtime_inputs(app.config),
             gpu_layers=args.gpu_layers,
