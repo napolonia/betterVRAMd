@@ -4232,28 +4232,36 @@
     }
     for (const nodes of groups.values()) {
       if (nodes.length < 2) continue;
-      const selectedIndex = nodes.length - 1;
-      nodes.forEach((node, index) => {
+      const orderedNodes = nodes.slice().sort((left, right) => {
+        const leftRequestId = Number(left.dataset.requestId);
+        const rightRequestId = Number(right.dataset.requestId);
+        if (Number.isFinite(leftRequestId) && Number.isFinite(rightRequestId)) {
+          return leftRequestId - rightRequestId;
+        }
+        return nodes.indexOf(left) - nodes.indexOf(right);
+      });
+      const selectedNode = orderedNodes[orderedNodes.length - 1];
+      nodes.forEach((node) => {
         const footer = node.querySelector(".chat-message-footer");
         if (!footer) return;
         const selector = addText(footer, "div", "", "chat-attempt-selector");
         selector.setAttribute("role", "group");
         selector.setAttribute("aria-label", "Answer attempts");
-        nodes.forEach((_, attemptIndex) => {
+        orderedNodes.forEach((attemptNode, attemptIndex) => {
           const button = addText(selector, "button", String(attemptIndex + 1), "chat-attempt-button");
           button.type = "button";
-          button.setAttribute("aria-pressed", String(attemptIndex === selectedIndex));
-          button.title = "Show answer attempt " + (attemptIndex + 1) + " of " + nodes.length;
+          button.setAttribute("aria-pressed", String(attemptNode === selectedNode));
+          button.title = "Show answer attempt " + (attemptIndex + 1) + " of " + orderedNodes.length;
           button.addEventListener("click", () => {
-            nodes.forEach((attemptNode, visibleIndex) => {
-              attemptNode.hidden = visibleIndex !== attemptIndex;
-              attemptNode.querySelectorAll(".chat-attempt-button").forEach((choice) => {
+            nodes.forEach((visibleNode) => {
+              visibleNode.hidden = visibleNode !== attemptNode;
+              visibleNode.querySelectorAll(".chat-attempt-button").forEach((choice) => {
                 choice.setAttribute("aria-pressed", String(choice.textContent === String(attemptIndex + 1)));
               });
             });
           });
         });
-        node.hidden = index !== selectedIndex;
+        node.hidden = node !== selectedNode;
       });
     }
   }
