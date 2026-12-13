@@ -95,6 +95,33 @@ def test_backend_formats_tokenizes_and_completes_over_ipc():
     assert completion_payload["stream"] is False
 
 
+def test_backend_routes_opt_in_diagnostics_to_private_ipc():
+    backend, client = make_backend()
+    client.request.return_value = {"content": "answer"}
+    diagnostics = []
+
+    result = backend._request(
+        "completion",
+        {"prompt": "hello"},
+        on_diagnostic=diagnostics.append,
+    )
+
+    assert result == {"content": "answer"}
+    command, payload = client.request.call_args.args
+    assert command == "completion"
+    assert payload == {"prompt": "hello", "diagnostics": True}
+    assert client.request.call_args.kwargs["on_diagnostic"] == diagnostics.append
+
+
+def test_backend_rejects_diagnostics_for_non_completion_commands():
+    backend, client = make_backend()
+
+    with pytest.raises(ValueError, match="only supported for completion"):
+        backend._request("props", {}, on_diagnostic=lambda event: None)
+
+    client.request.assert_not_called()
+
+
 def test_backend_passes_scheduler_request_tag_to_ipc_and_cancellation():
     backend, client = make_backend()
     client.request.return_value = {
