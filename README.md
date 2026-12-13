@@ -21,7 +21,7 @@ Vibe-coded with chatgpt.
 - An ASCII-oriented CLI with JSON/quiet output, interactive shell history/completion, configuration editing, and per-model load overrides.
 - Image attachments in browser chat and image input through CLI/API. Image-bearing requests are non-streaming.
 
-See the status document and roadmap for validation boundaries. Multimodal image inference after fresh load and repeated SLEEP/WAKE has been demonstrated on the tested Qwen3.5 + matching BF16 mmproj pair. Projector-failure injection, phase-separated MTMD memory measurements, and broader browser acceptance remain pending.
+See the status document and roadmap for validation boundaries. Real multimodal image inference and repeated SLEEP/WAKE have been demonstrated historically on the tested Qwen3.5 + matching BF16 mmproj pair, but the 2026-12-13 16-layer / 6,144-context calibration matrix used one request per process and does not prove managed retained-worker lifecycle. Its measured JPEG/PNG envelope retained at least 512 MiB CUDA free in all 543 samples; production image admission remains fail-closed until the existing-worker calibration path and managed lifecycle acceptance are complete.
 
 ## Documentation
 
