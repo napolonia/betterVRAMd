@@ -44,7 +44,7 @@
 The evidence capture and verification implementation is present on `vmm-sleep-wake`.
 
 - `vramd/core/calibration.py` captures the resolved llama-server path/stat/SHA-256 and its own `--version` output; rehashes the registered model/projector against persisted inspection records; and records the optional fit-helper identity.
-- llama.cpp source provenance includes commit, tracked dirty diff digest, untracked source paths/content digest, and submodule status.
+- llama.cpp source provenance includes commit, tracked dirty diff digest, untracked source paths/content digest, and submodule status. The capture now rechecks Git state and rehashes untracked files after the initial pass, rejecting detected source-tree changes during capture; a tracked-mutation regression test was added but is pending execution.
 - The build manifest binds the exact existing build: Ninja/Release, CUDA 12.6, SM 6.1, GCC 13.4.0, `GGML_CUDA_NO_VMM=OFF`, `GGML_CUDA_NO_POOL_VMM=ON`, CMakeCache digest, and linked CUDA library identities/hashes. No rebuild was performed.
 - The configured executable resolves to the inspected `build-cuda/bin/llama-server`, SHA-256 `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`.
 - Focused calibration evidence/CLI tests passed: **14 passed in 0.86s**.
