@@ -90,3 +90,111 @@ def test_calibration_run_output_rejects_symlink(tmp_path):
         cli_calibration._write_run_record(link, {"schema_version": 1})
 
     assert target.read_text(encoding="utf-8") == "unchanged"
+
+
+
+def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
+    tmp_path, monkeypatch
+):
+    import json
+    from types import SimpleNamespace
+
+    from vramd.core.calibration import CalibrationCandidate
+
+    profile = {
+        "profile_id": "candidate-fixture",
+        "identity": {"gpu": {"uuid": "fixture"}},
+        "max_images": 1,
+        "max_total_bytes": 1024 * 1024,
+        "max_pixels_per_image": 1024 * 1024,
+        "max_total_pixels": 1024 * 1024,
+        "mime_types": ["image/jpeg"],
+        "additional_vram_headroom_mb": 256,
+        "gpu_layers": 20,
+    }
+    evidence = {
+        "model_name": "fixture-model",
+        "gpu_layers": 20,
+        "gpu": {"pci_bus_id": "00000000:01:00.0"},
+        "profile_candidate": profile,
+        "evidence_sha256": "a" * 64,
+    }
+    image = SimpleNamespace(
+        path=tmp_path / "image.jpg",
+        sha256="b" * 64,
+        mime_type="image/jpeg",
+        size_bytes=123,
+        width=16,
+        height=8,
+        to_message_part=lambda: {"type": "image_file", "path": str(tmp_path / "image.jpg")},
+    )
+    monkeypatch.setattr(cli_calibration, "read_evidence", lambda path: evidence)
+    monkeypatch.setattr(cli_calibration, "_verified_artifacts", lambda app, name: ({}, {}))
+    monkeypatch.setattr(cli_calibration, "verify_calibration_evidence", lambda *a, **k: {"verified": True})
+    monkeypatch.setattr(cli_calibration, "_physical_gpu_identity", lambda app: {})
+    monkeypatch.setattr(cli_calibration, "load_image", lambda path: image)
+
+    class Monitor:
+        def capture_calibration_sample(self, phase, request_id, *, cuda_event=None):
+            return {"phase": phase, "request_id": request_id, "source": "nvml"}
+
+    class FakeManager:
+        def __init__(self):
+            self.config = SimpleNamespace(debug=False)
+            self.gpu_monitor = Monitor()
+            self.lifecycle = SimpleNamespace(active_model=None)
+            self._calibration_session = None
+            self.scheduler = SimpleNamespace(cancel_if_queued=lambda request_id: True)
+
+        def begin_calibration_session(self, candidate, consumer):
+            self.candidate = candidate
+            self._calibration_session = SimpleNamespace(diagnostic_consumer=consumer)
+            return self._calibration_session
+
+        def _submit_calibration_request(self, session, model_name, messages, **kwargs):
+            self.messages = messages
+            self.request_options = kwargs
+            return SimpleNamespace(request_id=123)
+
+        def execute_next(self, *, request_id):
+            assert request_id == 123
+            for index, phase in enumerate((
+                "request_start", "mtmd_encode", "output_decode_batch", "request_end"
+            ), start=1):
+                self._calibration_session.diagnostic_consumer({
+                    "schema_version": 1,
+                    "phase": phase,
+                    "device_pci_bus_id": "0000:01:00.0",
+                    "monotonic_ns": index,
+                    "timestamp_unix_ns": index,
+                    "pid": 456,
+                    "cuda_free_bytes": 1024,
+                    "cuda_total_bytes": 4096,
+                })
+            self._calibration_session = None
+            return SimpleNamespace(
+                status=SimpleNamespace(value="completed"),
+                result=SimpleNamespace(text="fixture response"),
+                error=None,
+            )
+
+    manager = FakeManager()
+    args = create_parser().parse_args([
+        "calibration", "run",
+        str(tmp_path / "evidence.json"),
+        str(tmp_path / "image.jpg"),
+        "--build-manifest", str(tmp_path / "build.json"),
+        "--output", str(tmp_path / "run.json"),
+    ])
+
+    assert cli_calibration.handle_run(args, manager) == 0
+
+    record = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+    assert record["request_status"] == "completed"
+    assert record["cuda"]["complete"] is True
+    assert len(record["cuda"]["events"]) == 4
+    assert len(record["nvml"]) == 4
+    assert record["input"]["sha256"] == "b" * 64
+    assert record["candidate_profile_id"] == "candidate-fixture"
+    assert manager._calibration_session is None
+    assert isinstance(manager.candidate, CalibrationCandidate)
