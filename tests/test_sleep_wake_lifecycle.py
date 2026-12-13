@@ -2264,6 +2264,7 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         "context_size": None,
         "parallel_requests": None,
         "threads": None,
+        "exact_gpu_layers": None,
     }
     assert replacement_check == {
         "name": "example",
@@ -3720,6 +3721,7 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         "context_size": None,
         "parallel_requests": None,
         "threads": None,
+        "exact_gpu_layers": None,
     }
     assert replacement_check == {
         "name": "example",
@@ -5254,6 +5256,7 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         "context_size": None,
         "parallel_requests": None,
         "threads": None,
+        "exact_gpu_layers": None,
     }
     assert replacement_check == {
         "name": "example",
