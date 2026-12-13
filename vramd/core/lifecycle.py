@@ -1361,9 +1361,26 @@ class LifecycleController:
         additional_vram_headroom_mb: int = 0,
         multimodal_admission_profile_id: str | None = None,
         multimodal_admission_gpu_layers: int | None = None,
+        calibration_candidate: CalibrationCandidate | None = None,
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
         with self._lock:
+            candidate_profile = None
+            if calibration_candidate is not None:
+                if (
+                    multimodal_admission_profile_id is not None
+                    or additional_vram_headroom_mb
+                    or multimodal_admission_gpu_layers is not None
+                ):
+                    raise ValueError(
+                        "A calibration candidate cannot be combined with production profile arguments."
+                    )
+                candidate_profile = self.validate_calibration_candidate(
+                    name, calibration_candidate
+                )
+                multimodal_admission_profile_id = candidate_profile["profile_id"]
+                additional_vram_headroom_mb = candidate_profile["additional_vram_headroom_mb"]
+                multimodal_admission_gpu_layers = candidate_profile["gpu_layers"]
             if multimodal_admission_profile_id is not None:
                 if (
                     not isinstance(multimodal_admission_profile_id, str)
@@ -1389,7 +1406,11 @@ class LifecycleController:
             if not isinstance(force, bool):
                 raise TypeError("force must be a boolean.")
             if multimodal_admission_profile_id is not None:
-                current_profile = self.resolve_multimodal_admission_profile(name)
+                current_profile = (
+                    candidate_profile
+                    if candidate_profile is not None
+                    else self.resolve_multimodal_admission_profile(name)
+                )
                 if (
                     current_profile is None
                     or current_profile["profile_id"] != multimodal_admission_profile_id
