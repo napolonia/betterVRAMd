@@ -1942,7 +1942,7 @@ class VRAMdManager:
         mmproj_path: str | None = None,
         progress_callback=None,
     ):
-        """Register a model and optional explicit projector without loading weights."""
+        """Register a model and automatically attempt one-time multimodal setup."""
 
         with self._operation_lock:
             registration_options = {}
