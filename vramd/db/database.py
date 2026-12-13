@@ -653,11 +653,16 @@ class ConversationDatabase:
                 existing = connection.execute(
                     """
                     SELECT * FROM messages
-                    WHERE conversation_id = ? AND client_message_id = ? AND is_backup = 0
+                    WHERE conversation_id = ? AND client_message_id = ?
                     """,
                     (conversation_id, client_message_id),
                 ).fetchone()
                 if existing is not None:
+                    if existing["is_backup"]:
+                        connection.rollback()
+                        raise ConversationOperationConflictError(
+                            "This client message belongs to a preserved conversation backup."
+                        )
                     if (
                         existing["role"] != role
                         or existing["content_json"] != content_json
@@ -1249,6 +1254,7 @@ class ConversationDatabase:
         content_json = self._serialize_content(replacement_content)
         options_json = self._serialize_generation_options(generation_options)
         new_client_message_id = "edit-" + uuid.uuid4().hex
+        new_message_id = uuid.uuid4().hex
         now = time.time()
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -1298,7 +1304,7 @@ class ConversationDatabase:
                            conversation_id, marker_message_id, start_position,
                            position_offset, created_at
                        ) VALUES (?, ?, ?, ?, ?)""",
-                    (conversation_id, new_client_message_id, target["position"], offset, now),
+                    (conversation_id, new_message_id, target["position"], offset, now),
                 )
                 connection.execute(
                     """INSERT INTO messages(
@@ -1307,7 +1313,7 @@ class ConversationDatabase:
                            generation_metadata_json, is_backup
                        ) VALUES (?, ?, ?, 'user', ?, ?, NULL, ?, ?, NULL, 0)""",
                     (
-                        uuid.uuid4().hex, conversation_id, target["position"],
+                        new_message_id, conversation_id, target["position"],
                         content_json, now, new_client_message_id,
                         options_json if options_json is not None else target["generation_options_json"],
                     ),
