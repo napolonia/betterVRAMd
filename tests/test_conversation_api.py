@@ -585,6 +585,42 @@ def test_branch_copies_validated_legacy_library_snapshot_without_mutating_source
     assert retry["data"]["duplicate"] is True
 
 
+def test_assistant_answer_branch_api_preserves_source_and_stops_at_answer(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    source_id = created["data"]["id"]
+    manager.conversation_database.append_message(source_id, "user", "Earlier question")
+    manager.conversation_database.append_message(source_id, "assistant", "Earlier answer")
+    manager.conversation_database.append_message(source_id, "user", "Selected question")
+    selected_answer = manager.conversation_database.append_message(
+        source_id, "assistant", "Selected answer",
+        request_id=71,
+        generation_metadata={"version": 1, "completion_tokens": 24},
+    )
+    manager.conversation_database.append_message(source_id, "user", "Later question")
+    original_before = manager.conversation_database.get_conversation(source_id)
+
+    status, response = call(
+        base, f"/v1/conversations/{source_id}/branches", method="POST",
+        payload={
+            "operation": "assistant",
+            "message_id": selected_answer["id"],
+            "operation_id": "api-assistant-branch-001",
+        },
+    )
+
+    assert status == 200
+    branch = response["data"]
+    assert [message["content"] for message in branch["messages"]] == [
+        "Earlier question", "Earlier answer", "Selected question", "Selected answer"
+    ]
+    assert branch["messages"][-1]["generation_metadata"] == {
+        "version": 1, "completion_tokens": 24
+    }
+    assert all(message["request_id"] is None for message in branch["messages"])
+    assert manager.conversation_database.get_conversation(source_id) == original_before
+
+
 def test_edit_branch_api_clones_managed_images_and_preserves_source(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
