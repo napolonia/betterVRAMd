@@ -239,6 +239,85 @@ def test_explicit_sleep_preserves_quarantined_worker_when_unload_fails(controlle
     controller.cache.unload.assert_not_called()
 
 
+def _calibration_candidate_fixture():
+    from vramd.core.calibration import CalibrationCandidate
+
+    return CalibrationCandidate.from_profile({
+        "profile_id": "retained-worker-probe",
+        "identity": {"gpu": {"uuid": "fixture"}, "model": {"sha256": "fixture"}},
+        "max_images": 1,
+        "max_total_bytes": 4096,
+        "max_pixels_per_image": 4096,
+        "max_total_pixels": 4096,
+        "mime_types": {"image/jpeg"},
+        "additional_vram_headroom_mb": 1,
+        "gpu_layers": 4,
+    })
+
+
+def _prepare_retained_calibration_worker(controller):
+    worker = controller.worker
+    worker.is_running = True
+    worker.is_asleep = True
+    worker.is_quarantined = False
+    worker.process = SimpleNamespace(pid=12345)
+    worker.config = controller.config
+    worker.backend = object()
+    worker.wake_model = Mock()
+    worker.quarantine = Mock()
+    controller._worker_for = lambda name, create=False: worker
+    controller._model_gpu_layers = {"example": 4}
+    controller._model_gpu_policy = {"example": "auto"}
+    controller._model_multimodal_admission = {}
+    controller._active_model = "example"
+    controller._active_gpu_layers = 4
+    controller._active_gpu_policy = "auto"
+    controller.validate_calibration_candidate = Mock(return_value={
+        "profile_id": "retained-worker-probe",
+        "additional_vram_headroom_mb": 1,
+        "gpu_layers": 4,
+    })
+    controller.select_model_configuration = Mock(
+        return_value=SimpleNamespace(feasible=True, gpu_layers=4)
+    )
+    controller._unload_model = Mock()
+    controller._load_with_recovery = Mock()
+    return worker
+
+
+def test_calibration_candidate_wakes_existing_retained_worker_without_replacement(controller):
+    worker = _prepare_retained_calibration_worker(controller)
+
+    backend = controller.prepare_model_for_inference(
+        "example",
+        _budget(),
+        calibration_candidate=_calibration_candidate_fixture(),
+    )
+
+    assert backend is worker.backend
+    worker.wake_model.assert_called_once_with()
+    worker.stop.assert_not_called()
+    controller._unload_model.assert_not_called()
+    controller._load_with_recovery.assert_not_called()
+
+
+def test_calibration_wake_failure_quarantines_existing_worker_without_replacement(controller):
+    worker = _prepare_retained_calibration_worker(controller)
+    worker.wake_model.side_effect = RuntimeError("wake failed")
+
+    with pytest.raises(RuntimeError, match="quarantined without unloading"):
+        controller.prepare_model_for_inference(
+            "example",
+            _budget(),
+            calibration_candidate=_calibration_candidate_fixture(),
+        )
+
+    worker.quarantine.assert_called_once()
+    worker.stop.assert_not_called()
+    controller._unload_model.assert_not_called()
+    controller._load_with_recovery.assert_not_called()
+
+
 def test_calibration_sleep_does_not_run_retention_eviction(controller):
     controller._model_gpu_layers = {"example": 4}
     controller._enforce_retained_worker_limit = Mock()
