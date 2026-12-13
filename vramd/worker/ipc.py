@@ -53,6 +53,7 @@ class _PendingRequest:
 
     command: str
     on_event: Callable[[str], None] | None
+    on_diagnostic: Callable[[dict[str, Any]], None] | None = None
     request_tag: int | None = None
     completed: threading.Event = field(default_factory=threading.Event)
     result: dict[str, Any] | None = None
@@ -166,6 +167,7 @@ class WorkerIPCClient:
         timeout: float,
         wait_for_channel: bool = True,
         on_event: Callable[[str], None] | None = None,
+        on_diagnostic: Callable[[dict[str, Any]], None] | None = None,
         request_tag: int | None = None,
     ) -> dict[str, Any]:
         """Send a request and wait for its correlated response.
@@ -179,6 +181,8 @@ class WorkerIPCClient:
             raise TypeError("payload must be a mapping")
         if on_event is not None and not callable(on_event):
             raise TypeError("on_event must be callable")
+        if on_diagnostic is not None and not callable(on_diagnostic):
+            raise TypeError("on_diagnostic must be callable")
         if request_tag is not None and (
             isinstance(request_tag, bool) or not isinstance(request_tag, int) or request_tag < 0
         ):
@@ -199,6 +203,7 @@ class WorkerIPCClient:
             pending = _PendingRequest(
                 command=command,
                 on_event=on_event,
+                on_diagnostic=on_diagnostic,
                 request_tag=request_tag,
             )
             self._pending[request_id] = pending
@@ -262,8 +267,9 @@ class WorkerIPCClient:
         on_chunk: Callable[[str], None],
         wait_for_channel: bool = True,
         request_tag: int | None = None,
+        on_diagnostic: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
-        """Consume a streamed command while other requests use the same channel."""
+        """Consume a stream and optional typed diagnostics for one request."""
         if not callable(on_chunk):
             raise TypeError("on_chunk must be callable")
         return self.request(
@@ -272,6 +278,7 @@ class WorkerIPCClient:
             timeout=timeout,
             wait_for_channel=wait_for_channel,
             on_event=on_chunk,
+            on_diagnostic=on_diagnostic,
             request_tag=request_tag,
         )
 
@@ -357,20 +364,42 @@ class WorkerIPCClient:
             )
 
         if "event" in message:
-            if message.get("event") != "chunk" or not isinstance(message.get("data"), str):
-                raise WorkerIPCProtocolError(
-                    "Worker IPC stream event has an invalid type or data field."
-                )
-            if pending.on_event is None:
-                raise WorkerIPCProtocolError(
-                    "Worker sent a streaming event for a non-streaming request."
-                )
-            if pending.callback_error is None:
-                try:
-                    pending.on_event(message["data"])
-                except BaseException as exc:
-                    pending.callback_error = exc
-            return
+            event = message.get("event")
+            if event == "chunk":
+                if not isinstance(message.get("data"), str):
+                    raise WorkerIPCProtocolError(
+                        "Worker IPC chunk event has an invalid data field."
+                    )
+                if pending.on_event is None:
+                    raise WorkerIPCProtocolError(
+                        "Worker sent a streaming event for a non-streaming request."
+                    )
+                if pending.callback_error is None:
+                    try:
+                        pending.on_event(message["data"])
+                    except BaseException as exc:
+                        pending.callback_error = exc
+                return
+            if event == "diagnostic":
+                data = message.get("data")
+                if not isinstance(data, dict):
+                    raise WorkerIPCProtocolError(
+                        "Worker IPC diagnostic event data must be an object."
+                    )
+                self._validate_diagnostic_event(data)
+                if pending.on_diagnostic is None:
+                    raise WorkerIPCProtocolError(
+                        "Worker sent diagnostics for a request without a diagnostic consumer."
+                    )
+                if pending.callback_error is None:
+                    try:
+                        pending.on_diagnostic(dict(data))
+                    except BaseException as exc:
+                        pending.callback_error = exc
+                return
+            raise WorkerIPCProtocolError(
+                "Worker IPC event has an unsupported type."
+            )
 
         if not isinstance(message.get("ok"), bool):
             raise WorkerIPCProtocolError(
@@ -396,6 +425,49 @@ class WorkerIPCClient:
                 )
             pending.result = result
         pending.completed.set()
+
+    @staticmethod
+    def _validate_diagnostic_event(data: dict[str, Any]) -> None:
+        """Validate the versioned CUDA phase sample before exposing it."""
+        required = {
+            "phase", "monotonic_ns", "timestamp_unix_ns",
+            "cuda_free_bytes", "cuda_total_bytes", "device_uuid", "pid",
+        }
+        if set(data) != required:
+            raise WorkerIPCProtocolError(
+                "Worker IPC diagnostic event has missing or unknown fields."
+            )
+        if data["phase"] not in {
+            "request_start", "mtmd_encode", "output_decode_batch", "request_end",
+        }:
+            raise WorkerIPCProtocolError(
+                "Worker IPC diagnostic event has an unsupported phase."
+            )
+        for field_name in (
+            "monotonic_ns", "timestamp_unix_ns", "cuda_free_bytes",
+            "cuda_total_bytes", "pid",
+        ):
+            value = data[field_name]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise WorkerIPCProtocolError(
+                    f"Worker IPC diagnostic field {field_name!r} is invalid."
+                )
+        if (
+            data["cuda_total_bytes"] <= 0
+            or data["cuda_free_bytes"] > data["cuda_total_bytes"]
+            or data["pid"] <= 0
+        ):
+            raise WorkerIPCProtocolError(
+                "Worker IPC diagnostic memory or PID values are out of range."
+            )
+        if (
+            not isinstance(data["device_uuid"], str)
+            or not data["device_uuid"].strip()
+            or len(data["device_uuid"]) > 256
+        ):
+            raise WorkerIPCProtocolError(
+                "Worker IPC diagnostic device UUID is invalid."
+            )
 
     def _make_deadline(self, timeout: float) -> float:
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
