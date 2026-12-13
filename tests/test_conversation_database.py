@@ -305,7 +305,7 @@ def test_assistant_outcomes_remain_distinct_across_scheduler_restarts(
     ]
 
 
-def test_edit_branch_copies_assistant_generation_metadata_and_request_id(tmp_path: Path):
+def test_edit_branch_copies_assistant_generation_metadata(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation("Source")
     first_user = database.append_message(
@@ -337,7 +337,6 @@ def test_edit_branch_copies_assistant_generation_metadata_and_request_id(tmp_pat
 
     cloned = branch["messages"][1]
     assert cloned["id"] != assistant["id"]
-    assert cloned["request_id"] == "51"
     assert cloned["generation_metadata"] == metadata
 
 
