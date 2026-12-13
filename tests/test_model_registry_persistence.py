@@ -592,3 +592,54 @@ def test_manager_discovery_marks_registered_models_by_resolved_path_not_stem(tmp
 
     assert registered_result[0]["registered"] is True
     assert collision_result[0]["registered"] is False
+
+
+
+def test_multimodal_calibration_is_persisted_with_registered_model(tmp_path: Path):
+    model_path = tmp_path / "example.gguf"
+    projector_path = tmp_path / "mmproj-example.gguf"
+    manifest = tmp_path / "models.json"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+
+    registry = ModelRegistry(tmp_path, manifest)
+    registered = registry.register(model_path, mmproj_path=projector_path)
+    assert registered.multimodal_calibration["status"] == "pending"
+
+    profile = {"profile_id": "fixture-profile"}
+    registry.set_multimodal_calibration("example", {
+        "status": "active",
+        "profile": profile,
+        "experimental": True,
+    })
+
+    restored = ModelRegistry(tmp_path, manifest)
+    assert restored.get("example").multimodal_calibration == {
+        "status": "active",
+        "profile": profile,
+        "experimental": True,
+    }
+
+
+def test_projector_reassociation_invalidates_only_that_models_profile(tmp_path: Path):
+    model_path = tmp_path / "example.gguf"
+    first_projector = tmp_path / "mmproj-example-a.gguf"
+    second_projector = tmp_path / "mmproj-example-b.gguf"
+    model_path.write_bytes(b"model")
+    first_projector.write_bytes(b"projector-a")
+    second_projector.write_bytes(b"projector-b")
+    registry = ModelRegistry(tmp_path, tmp_path / "models.json")
+    registry.register(model_path, mmproj_path=first_projector)
+    registry.set_multimodal_calibration("example", {
+        "status": "active", "profile": {"profile_id": "old-profile"}
+    })
+
+    registry.set_projector("example", second_projector)
+
+    calibration = registry.get("example").multimodal_calibration
+    assert calibration["status"] == "pending"
+    assert calibration["profile"] is None
+    assert calibration["reason"] == "projector_association_changed"
+    restored = ModelRegistry(tmp_path, tmp_path / "models.json")
+    assert restored.get("example").mmproj_path == second_projector.resolve()
+    assert restored.get("example").multimodal_calibration == calibration
