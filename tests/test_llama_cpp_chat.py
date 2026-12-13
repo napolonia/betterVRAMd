@@ -537,11 +537,11 @@ def test_multimodal_chat_streams_reasoning_and_answer_deltas(backend, tmp_path):
         assert callable(on_event)
         assert callable(on_diagnostic)
         on_diagnostic(diagnostics[0])
-        on_event('data: {"choices":[{"delta":{"reasoning_content":"thinking "},"finish_reason":null}]}\\n\\n')
-        on_event('data: {"choices":[{"delta":{"reasoning_content":"through"}}, {"delta":{}}]}\\n\\n')
-        on_event('data: {"choices":[{"delta":{"content":"image "},"finish_reason":null}]}\\n\\n')
-        on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\\n\\n')
-        on_event('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4},"timings":{"predicted_per_second":22.5}}\\n\\n')
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"thinking "},"finish_reason":null}]}\n\n')
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"through"}}, {"delta":{}}]}\n\n')
+        on_event('data: {"choices":[{"delta":{"content":"image "},"finish_reason":null}]}\n\n')
+        on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
+        on_event('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4},"timings":{"predicted_per_second":22.5}}\n\n')
         return {"streamed": True}
 
     backend._request = request
