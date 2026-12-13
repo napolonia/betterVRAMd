@@ -35,7 +35,7 @@ def test_model_sleep_command_needs_no_model_name():
 def test_model_sleep_targets_the_only_awake_model(capsys):
     manager = SleepManager([
         ("sleeping-model", "sleeping"),
-        ("awake-model", "awake"),
+        ("awake-model", "running"),
     ])
     args = Namespace(json=True, debug=False)
 
@@ -68,8 +68,8 @@ def test_model_sleep_reports_when_nothing_is_awake(capsys):
 
 def test_model_sleep_refuses_ambiguous_multiple_awake_models(capsys):
     manager = SleepManager([
-        ("awake-one", "awake"),
-        ("awake-two", "awake"),
+        ("awake-one", "running"),
+        ("awake-two", "running"),
     ])
     args = Namespace(json=True, debug=False)
 
