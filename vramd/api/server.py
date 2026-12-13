@@ -2767,8 +2767,8 @@ class BetterVRAMdAPI:
                     operation = payload.get("operation")
                     source_message_id = payload.get("message_id")
                     operation_id = payload.get("operation_id")
-                    if operation != "edit":
-                        raise ApiRequestError(400, "Only edited prompts can create a conversation branch.")
+                    if operation not in {"edit", "assistant"}:
+                        raise ApiRequestError(400, "Branch operation must be edit or assistant.")
                     if not isinstance(source_message_id, str) or not source_message_id.strip():
                         raise ApiRequestError(400, "'message_id' must be a non-empty string.")
                     if (
@@ -2778,11 +2778,15 @@ class BetterVRAMdAPI:
                     ):
                         raise ApiRequestError(400, "'operation_id' must contain 1 to 128 characters.")
                     replacement_text = payload.get("content")
-                    if not isinstance(replacement_text, str):
+                    if operation == "edit" and not isinstance(replacement_text, str):
                         raise ApiRequestError(400, "Edited 'content' must be text.")
+                    if operation == "assistant" and "content" in payload:
+                        raise ApiRequestError(400, "Assistant branches do not accept replacement content.")
                     include_target_message = payload.get("include_target_message", True)
                     if not isinstance(include_target_message, bool):
                         raise ApiRequestError(400, "'include_target_message' must be a boolean.")
+                    if operation == "assistant" and not include_target_message:
+                        raise ApiRequestError(400, "Assistant branches must include the selected answer.")
                     generation_options_override = payload.get("generation_options")
                     if generation_options_override is not None and not isinstance(
                         generation_options_override, dict
@@ -2834,10 +2838,12 @@ class BetterVRAMdAPI:
                             ),
                             None,
                         )
-                        if target is None or target["role"] != "user":
-                            raise ApiRequestError(404, "Source user message not found.")
-                        branch_target_content = database.replace_message_text(
-                            target["content"], replacement_text
+                        expected_role = "user" if operation == "edit" else "assistant"
+                        if target is None or target["role"] != expected_role:
+                            raise ApiRequestError(404, f"Source {expected_role} message not found.")
+                        branch_target_content = (
+                            database.replace_message_text(target["content"], replacement_text)
+                            if operation == "edit" else target["content"]
                         )
                         target_index = next(
                             index for index, message in enumerate(source["messages"])
