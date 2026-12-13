@@ -1237,17 +1237,9 @@ class VRAMdManager:
             if active_model is not None and callable(capacity_getter):
                 max_running = capacity_getter(active_model)
             with self._submission_lock:
-                calibration_session = getattr(self, "_calibration_session", None)
-                selected_request_id = request_id
-                if calibration_session is not None:
-                    owned_request_id = calibration_session.request_id
-                    if owned_request_id is None:
-                        return None
-                    if request_id is not None and request_id != owned_request_id:
-                        return None
-                    selected_request_id = owned_request_id
+                calibration_session = None
                 request = self.scheduler.next_request(
-                    request_id=selected_request_id,
+                    request_id=request_id,
                     active_model=active_model,
                     max_running=max_running,
                 )
@@ -1371,52 +1363,9 @@ class VRAMdManager:
                     "validating_images",
                     f"Validated {image_workload.image_count} image attachment(s); checking multimodal admission.",
                 )
-            multimodal_profile = None
-            if image_workload is not None:
-                profile_resolver = getattr(
-                    self.lifecycle, "resolve_multimodal_admission_profile", None
-                )
-                if calibration_session is not None:
-                    if not calibration_session.authorizes(request.request_id):
-                        raise RuntimeError(
-                            "The active calibration session does not authorize this request."
-                        )
-                    candidate_validator = getattr(
-                        self.lifecycle, "validate_calibration_candidate", None
-                    )
-                    if not callable(candidate_validator):
-                        raise RuntimeError(
-                            "Lifecycle does not support private calibration candidate validation."
-                        )
-                    multimodal_profile = candidate_validator(
-                        request.model_name, calibration_session.candidate
-                    )
-                else:
-                    multimodal_profile = (
-                        profile_resolver(request.model_name)
-                        if callable(profile_resolver) else None
-                    )
-                if multimodal_profile is None:
-                    raise RuntimeError(
-                        "Image input is not admitted for this model because no "
-                        "validated multimodal VRAM profile matches its model, "
-                        "projector and llama.cpp server binary identity. Text-only requests "
-                        "remain available."
-                    )
-                if (
-                    image_workload.image_count > multimodal_profile["max_images"]
-                    or image_workload.total_bytes > multimodal_profile["max_total_bytes"]
-                    or image_workload.max_pixels_per_image > multimodal_profile["max_pixels_per_image"]
-                    or image_workload.total_pixels > multimodal_profile["max_total_pixels"]
-                    or not image_workload.mime_types.issubset(
-                        frozenset(multimodal_profile["mime_types"])
-                    )
-                ):
-                    raise RuntimeError(
-                        "This image request exceeds the validated multimodal "
-                        "admission profile for the selected model."
-                    )
-
+            # Multimodal requests use the same model lifecycle and current
+            # resource admission as text requests. Image payload validation
+            # and encoding remain in the inference backend.
             # Model selection, loading and switching are exclusive. Once the
             # first request has prepared the active model, sibling requests
             # reuse its ready backend and proceed directly to generation.
@@ -1444,52 +1393,6 @@ class VRAMdManager:
                     and backend.is_ready()
                     and model_state == "running"
                 )
-                if image_workload is not None and backend_ready:
-                    latest_profile = (
-                        self.lifecycle.validate_calibration_candidate(
-                            request.model_name, calibration_session.candidate
-                        )
-                        if calibration_session is not None
-                        else (
-                            profile_resolver(request.model_name)
-                            if callable(profile_resolver) else None
-                        )
-                    )
-                    if (
-                        not isinstance(latest_profile, dict)
-                        or latest_profile.get("profile_id")
-                        != multimodal_profile["profile_id"]
-                        or latest_profile.get("additional_vram_headroom_mb")
-                        != multimodal_profile["additional_vram_headroom_mb"]
-                        or latest_profile.get("gpu_layers")
-                        != multimodal_profile["gpu_layers"]
-                    ):
-                        raise RuntimeError(
-                            "The multimodal admission profile changed before "
-                            "the request could use the running worker."
-                        )
-                    multimodal_profile = latest_profile
-                    record_getter = getattr(
-                        self.lifecycle, "get_multimodal_admission_record", None
-                    )
-                    worker_profile = (
-                        record_getter(request.model_name)
-                        if callable(record_getter) else None
-                    )
-                    if calibration_session is None and (
-                        not isinstance(worker_profile, dict)
-                        or worker_profile.get("profile_id")
-                        != multimodal_profile["profile_id"]
-                        or worker_profile.get("additional_vram_headroom_mb")
-                        != multimodal_profile["additional_vram_headroom_mb"]
-                        or worker_profile.get("gpu_layers")
-                        != multimodal_profile["gpu_layers"]
-                    ):
-                        raise RuntimeError(
-                            "The running worker was not admitted with the current "
-                            "multimodal profile. Unload and reload the model before "
-                            "using image input."
-                        )
                 if (
                     self.lifecycle.active_model != request.model_name
                     or not backend_ready
@@ -1511,21 +1414,6 @@ class VRAMdManager:
                         "budget": budget,
                         "force": request.force,
                     }
-                    if multimodal_profile is not None:
-                        if calibration_session is not None:
-                            prepare_options["calibration_candidate"] = (
-                                calibration_session.candidate
-                            )
-                        else:
-                            prepare_options["multimodal_admission_profile_id"] = (
-                                multimodal_profile["profile_id"]
-                            )
-                            prepare_options["additional_vram_headroom_mb"] = (
-                                multimodal_profile["additional_vram_headroom_mb"]
-                            )
-                            prepare_options["multimodal_admission_gpu_layers"] = (
-                                multimodal_profile["gpu_layers"]
-                            )
                     if on_progress is not None:
                         prepare_options["progress_callback"] = report_progress
                     self.lifecycle.prepare_model_for_inference(**prepare_options)
@@ -1978,19 +1866,6 @@ class VRAMdManager:
                         compatibility.get("reasons", [])
                     ),
                 }
-        if mmproj_path is not None and self.state == ManagerState.RUNNING:
-            try:
-                result = self.calibrate_model(model.name, progress_callback=progress_callback)
-                if result.get("status") != "active":
-                    logger.info(
-                        "Model %s registered; multimodal calibration remains %s: %s",
-                        model.name, result.get("status"), result.get("reason", "not completed"),
-                    )
-            except Exception:
-                logger.exception(
-                    "Model %s was registered, but automatic multimodal calibration could not start.",
-                    model.name,
-                )
         return model
 
     def calibrate_model(self, name: str, *, progress_callback=None) -> dict[str, Any]:
