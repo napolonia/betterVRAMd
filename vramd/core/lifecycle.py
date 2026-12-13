@@ -2165,6 +2165,11 @@ class LifecycleController:
                         if model.chat_capabilities is not None
                         else None
                     ),
+                    "multimodal_calibration": (
+                        dict(model.multimodal_calibration)
+                        if model.multimodal_calibration is not None
+                        else None
+                    ),
                     "size_bytes": model.size_bytes,
                     "size_mb": model.size_mb,
                     "state": state,
