@@ -333,7 +333,7 @@ def handle_run(args, manager=None) -> int:
             raise RuntimeError("Timestamped NVML calibration sampling is unavailable.")
 
         collector = CalibrationDiagnosticCollector(
-            _canonical_cuda_pci_bus_id(evidence["gpu"]["pci_bus_id"])
+            _canonical_cuda_pci_bus_id(evidence["identity"]["gpu"]["pci_bus_id"])
         )
         nvml_samples = []
         request_holder = {}
