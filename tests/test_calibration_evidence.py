@@ -392,3 +392,66 @@ def test_profile_candidate_is_recorded_and_reverified_without_activation(
             model_name="fixture-model",
             version_runner=_runner,
         )
+
+
+
+def test_source_provenance_hashes_untracked_file_contents(tmp_path):
+    import subprocess
+
+    source = tmp_path / "llama.cpp"
+    source.mkdir()
+    subprocess.run(["git", "-C", str(source), "init"], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(source), "config", "user.email", "calibration-test@example.invalid"],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(source), "config", "user.name", "Calibration Test"],
+        check=True,
+    )
+    tracked = source / "tracked.txt"
+    tracked.write_text("committed source", encoding="utf-8")
+    subprocess.run(["git", "-C", str(source), "add", "tracked.txt"], check=True)
+    subprocess.run(
+        ["git", "-C", str(source), "commit", "-m", "fixture"],
+        check=True,
+        capture_output=True,
+    )
+    untracked = source / "new-source.cpp"
+    untracked.write_text("first version", encoding="utf-8")
+
+    first = calibration.capture_source_provenance(source)
+    untracked.write_text("second version", encoding="utf-8")
+    second = calibration.capture_source_provenance(source)
+
+    assert first["commit"] == second["commit"]
+    assert first["working_tree_dirty"] is True
+    assert first["untracked_paths"] == ["new-source.cpp"]
+    assert first["untracked_content_sha256"] != second["untracked_content_sha256"]
+
+
+def test_llama_server_capture_rejects_executable_changed_during_version_query(
+    tmp_path, monkeypatch
+):
+    executable = tmp_path / "llama-server"
+    executable.write_bytes(b"original-server")
+    executable.chmod(0o755)
+
+    def replace_during_version(_command, **_kwargs):
+        executable.write_bytes(b"replacement-server")
+        return "fixture version"
+
+    monkeypatch.setattr(calibration, "_run", replace_during_version)
+
+    with pytest.raises(calibration.CalibrationEvidenceError, match="changed while its version"):
+        calibration.capture_llama_server(executable)
+
+
+def test_build_manifest_rejects_linked_cuda_library_digest_mismatch(tmp_path):
+    executable, model, projector, manifest = _fixture(tmp_path)
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload["linked_cuda_libraries"][0]["sha256"] = "0" * 64
+    manifest.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(calibration.CalibrationEvidenceError, match="Linked CUDA library SHA-256"):
+        calibration.capture_build_manifest(manifest)
