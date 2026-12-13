@@ -444,7 +444,6 @@ class ConversationDatabase:
                 if "generation_metadata_json" in row.keys() and row["generation_metadata_json"] is not None
                 else None
             ),
-            "is_backup": bool(row["is_backup"]) if "is_backup" in row.keys() else False,
         }
 
     def create_conversation(
@@ -1533,7 +1532,7 @@ class ConversationDatabase:
                 cursor = connection.execute(
                     """
                     UPDATE messages SET request_id = ?
-                    WHERE id = ? AND conversation_id = ?
+                    WHERE id = ? AND conversation_id = ? AND is_backup = 0
                     """,
                     (str(request_id), message_id, conversation_id),
                 )
@@ -1633,14 +1632,14 @@ class ConversationDatabase:
                 """
                 UPDATE messages SET request_id = ?
                 WHERE id = ? AND conversation_id = ?
-                  AND role = 'user' AND request_id IS NULL
+                  AND role = 'user' AND request_id IS NULL AND is_backup = 0
                 """,
                 (claim_id, message_id, conversation_id),
             )
             if cursor.rowcount != 1:
                 connection.rollback()
                 exists = connection.execute(
-                    "SELECT 1 FROM messages WHERE id = ? AND conversation_id = ?",
+                    "SELECT 1 FROM messages WHERE id = ? AND conversation_id = ? AND is_backup = 0",
                     (message_id, conversation_id),
                 ).fetchone()
                 if exists is None:
