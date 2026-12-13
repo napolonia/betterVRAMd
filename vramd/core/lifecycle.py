@@ -141,8 +141,12 @@ class LifecycleController:
     def resolve_multimodal_admission_profile(self, name: str) -> dict | None:
         """Return a profile only when model, projector and server identities match."""
         model = self.registry.get(name)
-        calibration = model.multimodal_calibration or {}
-        profile = calibration.get("profile") if calibration.get("status") == "active" else None
+        if hasattr(model, "multimodal_calibration"):
+            calibration = model.multimodal_calibration or {}
+            profile = calibration.get("profile") if calibration.get("status") == "active" else None
+        else:
+            calibration = {}
+            profile = MULTIMODAL_ADMISSION_PROFILES.get(name)
         if not isinstance(profile, dict):
             return None
         try:
@@ -210,7 +214,7 @@ class LifecycleController:
             # to the logical NVML/CUDA device index for profile reuse.
             return None
         if profile.get("identity") != identity:
-            if calibration.get("status") == "active":
+            if calibration.get("status") == "active" and hasattr(model, "multimodal_calibration"):
                 self.registry.set_multimodal_calibration(name, {
                     **calibration, "status": "stale",
                     "reason": "runtime_identity_changed", "stale_detected_at": time.time(),
