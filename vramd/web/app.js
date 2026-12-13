@@ -3955,7 +3955,7 @@
       notice("Wait for the current chat, attachment, or model lifecycle operation to finish before creating a branch.");
       return;
     }
-    const operationLabel = operation === "edit" ? "edit this prompt" : "regenerate this response";
+    const operationLabel = "edit this prompt";
     if (!skipConfirmation && !await window.betterVRAMdConfirmation.confirm(
       "Create a new conversation to " + operationLabel
       + "? The original conversation and its later messages will remain unchanged.",
@@ -3965,18 +3965,9 @@
     setBranchCreationControls(true);
 
     const savedOptions = userMessage.generationOptions || {};
-    const maxTokens = Number(
-      operation === "regenerate" ? savedOptions.max_tokens ?? byId("chat-max-tokens").value
-        : byId("chat-max-tokens").value
-    );
-    const temperature = Number(
-      operation === "regenerate" ? savedOptions.temperature ?? byId("chat-temperature").value
-        : byId("chat-temperature").value
-    );
-    const topP = Number(
-      operation === "regenerate" ? savedOptions.top_p ?? byId("chat-top-p").value
-        : byId("chat-top-p").value
-    );
+    const maxTokens = Number(byId("chat-max-tokens").value);
+    const temperature = Number(byId("chat-temperature").value);
+    const topP = Number(byId("chat-top-p").value);
     if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
       branchCreationInProgress = false;
       setBranchCreationControls(false);
@@ -4015,10 +4006,7 @@
       (conversation) => conversation.id === sourceConversationId
     )?.title || "the original conversation";
     const picker = byId("chat-model");
-    const savedModelAvailable = operation === "regenerate"
-      && typeof savedOptions.model === "string"
-      && Array.from(picker.options).some((option) => option.value === savedOptions.model);
-    const modelName = (savedModelAvailable ? savedOptions.model : picker.value)
+    const modelName = picker.value
       || latestStatus.active_model
       || latestStatus.default_model
       || savedOptions.model;
@@ -4036,11 +4024,7 @@
       max_tokens: maxTokens,
       temperature,
       top_p: topP,
-      ...(supportsThinking ? {
-        thinking: operation === "regenerate" && savedModelAvailable
-          && typeof savedOptions.thinking === "boolean"
-          ? savedOptions.thinking : byId("chat-thinking").checked,
-      } : {}),
+      ...(supportsThinking ? {thinking: byId("chat-thinking").checked} : {}),
     };
     const operationFingerprint = JSON.stringify({
       source_conversation_id: sourceConversationId,
@@ -4061,9 +4045,7 @@
       operation_id: operationId,
       generation_options: generationOptions,
     };
-    if (operation === "edit") {
-      payload.content = String(editedText || "");
-    }
+    payload.content = String(editedText || "");
     const actionButtons = byId("chat-messages").querySelectorAll(
       "button[data-edit-message], button[data-regenerate-request-id]"
     );
@@ -4097,14 +4079,10 @@
       setComposerEditMode(false);
       restoreMessageAttachments(branchUserMessage.content);
       restoreMessageGenerationOptions(branchUserMessage.generationOptions);
-      byId("chat-input").value = operation === "edit"
-        ? String(editedText || "")
-        : window.betterVRAMdMessageActions.messageTextForComposer(branchUserMessage.content);
+      byId("chat-input").value = String(editedText || "");
       byId("chat-input").readOnly = true;
       resizeChatInput();
-      notice(operation === "edit"
-        ? "New edited conversation based on “" + sourceConversationTitle + "”. Submitting the corrected prompt…"
-        : "New regeneration branch based on “" + sourceConversationTitle + "”. Submitting the original prompt…");
+      notice("New edited conversation based on “" + sourceConversationTitle + "”. Submitting the corrected prompt…");
       branchCreationInProgress = false;
       setBranchCreationControls(false);
       branchOperationRetry = null;
