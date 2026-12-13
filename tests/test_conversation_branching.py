@@ -313,6 +313,9 @@ def test_edit_latest_prompt_replaces_answer_in_same_conversation_without_backup(
     database.append_assistant_response(
         conversation["id"], "Original answer", request_id=41
     )
+    database.append_message(
+        conversation["id"], "assistant", "Second original answer", request_id=42
+    )
 
     edited = database.edit_message_in_conversation(
         conversation["id"], user["id"], "Corrected prompt"
