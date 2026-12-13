@@ -170,7 +170,7 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
                 }
             )
             self.lifecycle = SimpleNamespace(
-                active_model="Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M",
+                active_model="fixture-model",
                 get_retained_worker_config=lambda name, require_sleeping=True: self.worker_config,
                 get_retained_worker_snapshot=lambda name, **kwargs: {
                     "config": self.worker_config,
