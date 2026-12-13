@@ -606,3 +606,15 @@ test("green text selection applies to transcript and prompt, while the composer 
   assert.match(css, /\.chat-form:focus-within\s*\{[^}]*border-color: var\(--accent\)/);
   assert.doesNotMatch(css, /\.chat-messages\.has-text-selection|\.chat-message\.is-text-selected/);
 });
+
+
+
+test("chat composer exposes manual selection of previous image context", () => {
+  assert.match(html, /id="chat-image-context-picker"/);
+  assert.match(html, /id="chat-image-context-options"/);
+  assert.match(app, /function renderImageContextPicker\(\)/);
+  assert.match(app, /manualImageContextAttachmentIds/);
+  assert.match(app, /image_context_attachment_ids: submittedImageContextAttachmentIds/);
+  assert.match(apiServer, /image_context_attachment_ids/);
+  assert.match(css, /\.chat-image-context-option/);
+});
