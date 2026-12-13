@@ -1,5 +1,6 @@
 
 from dataclasses import dataclass, asdict
+import re
 import time
 
 import pynvml
@@ -168,12 +169,43 @@ class GPUMonitor:
                 or not isinstance(cuda_event.get("monotonic_ns"), int)
                 or isinstance(cuda_event.get("pid"), bool)
                 or not isinstance(cuda_event.get("pid"), int)
+                or cuda_event.get("phase") != phase
             ):
-                raise ValueError("CUDA correlation event has invalid timestamp or PID.")
+                raise ValueError("CUDA correlation event has invalid phase, timestamp or PID.")
+            cuda_pci = cuda_event.get("device_pci_bus_id")
+            pci_match = (
+                re.fullmatch(
+                    r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])",
+                    cuda_pci,
+                )
+                if isinstance(cuda_pci, str) else None
+            )
+            if pci_match is None:
+                raise ValueError("CUDA correlation event has an invalid PCI bus ID.")
+            cuda_pci = (
+                f"{int(pci_match.group(1), 16):04x}:"
+                f"{pci_match.group(2).lower()}:{pci_match.group(3).lower()}."
+                f"{pci_match.group(4)}"
+            )
 
         before_ns = time.monotonic_ns()
         identity = self.get_device_identity()
+        nvml_pci_match = re.fullmatch(
+            r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])",
+            identity["pci_bus_id"],
+        )
+        if nvml_pci_match is None:
+            raise RuntimeError("NVML returned an invalid PCI bus ID for calibration.")
+        nvml_pci = (
+            f"{int(nvml_pci_match.group(1), 16):04x}:"
+            f"{nvml_pci_match.group(2).lower()}:{nvml_pci_match.group(3).lower()}."
+            f"{nvml_pci_match.group(4)}"
+        )
+        if cuda_event is not None and cuda_pci != nvml_pci:
+            raise RuntimeError("CUDA and NVML calibration samples identify different GPUs.")
         memory = pynvml.nvmlDeviceGetMemoryInfo(self.handle)
+        if memory.total != identity["total_vram_bytes"]:
+            raise RuntimeError("NVML GPU memory capacity changed during calibration sampling.")
         after_ns = time.monotonic_ns()
         worker_pid = cuda_event.get("pid") if cuda_event is not None else None
         process_used_bytes = None
