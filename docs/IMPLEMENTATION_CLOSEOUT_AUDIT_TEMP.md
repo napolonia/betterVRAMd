@@ -17,13 +17,15 @@
 
 ### A1. File-bearing inference progress (original item 0)
 
-- [~] Manager supports request-scoped progress callbacks (source presence alone does not establish that file-bearing CLI requests report progress correctly).
-- [~] Queued API/SSE forwards validated lifecycle stages; end-to-end file-bearing WebUI behavior has not yet been accepted.
-- [ ] CLI image-bearing inference: user explicitly reports this was not implemented/working during the earlier image tests. Reproduce or inspect the current CLI path and implement/fix progress reporting if still absent.
-- [ ] WebUI file-bearing inference: verify progress is surfaced during an image/file-bearing request, not merely ordinary text inference.
-- [ ] Regression coverage: establish that tests exercise file-bearing CLI and WebUI paths and assert observable progress stages; general lifecycle/progress tests are insufficient.
-- [ ] User acceptance: confirm the relevant CLI and WebUI behaviors once implementation and focused regression coverage are in place.
-- **Audit result:** NOT COMPLETE. Previous [x] marks and the claim that interactive CLI chat uses the lifecycle reporter were too strong. The user's direct report from the image-testing session is contrary evidence. Treat P1.0 as unverified and likely incomplete until current code paths and focused tests establish otherwise. Do not count the 1,184/107 or 1,156 Python suite results as proof of this feature.
+- [x] Manager reports an image-validation stage before multimodal admission and a generation stage before the backend processes the image-bearing request.
+- [x] CLI passes its lifecycle callback through `app.run(..., on_progress=...)` for both one-shot `run --image` and interactive `chat /image` requests.
+- [x] Fix non-TTY chat progress suppression: lifecycle reporting is now enabled unless the explicit `--quiet` option is set. The interactive banner/prompt remains TTY-only.
+- [x] Add a focused non-TTY CLI chat regression that attaches a real temporary PNG fixture, confirms it reaches inference as an image message part, and asserts validation/generation progress is written to stderr.
+- [ ] Run the focused CLI regression tests on the user's checkout; no local test execution has been performed for these commits.
+- [ ] Verify interactive TTY output and explicit `--quiet` suppression remain correct.
+- [ ] Inspect/verify WebUI file-bearing progress independently; CLI callback forwarding does not prove the WebUI SSE path.
+- [ ] Establish whether progress during the backend's blocking multimodal call needs finer-grained stages. Current manager emits `generating` immediately before `backend.generate_messages(...)`; the multimodal backend emits the final content event only after its non-streaming request returns.
+- **Audit result:** A concrete CLI defect was found and fixed: non-TTY chat silently disabled lifecycle progress even when not quiet. Focused regression coverage was added but awaits execution. P1.0 remains open pending user-run verification, TTY/quiet checks, and independent WebUI inspection.
 
 ### A2. Manage → Advanced focus retention (original item 1)
 
