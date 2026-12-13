@@ -3615,6 +3615,9 @@
     const empty = area.querySelector(".chat-empty");
     if (empty) empty.remove();
     const node = addText(area, "div", "", "chat-message " + role);
+    if (typeof actionMeta.sourceUserMessageId === "string") {
+      node.dataset.sourceUserMessageId = actionMeta.sourceUserMessageId;
+    }
     if (typeof actionMeta.clientMessageId === "string") {
       node.dataset.clientMessageId = actionMeta.clientMessageId;
     }
@@ -3685,17 +3688,19 @@
       const editButton = addText(footer, "button", "Edit", "chat-message-action");
       editButton.type = "button";
       editButton.dataset.editMessage = actionMeta.messageId;
-      editButton.setAttribute("aria-label", "Edit this prompt in a new conversation");
+      editButton.setAttribute("aria-label", "Edit this prompt in the current conversation");
     } else if (
       !actionMeta.readOnly
       && role === "assistant"
       && typeof actionMeta.messageId === "string"
       && typeof actionMeta.sourceUserMessageId === "string"
+      && /^\\d+$/.test(String(actionMeta.requestId ?? ""))
     ) {
-      const regenerateButton = addText(footer, "button", "Regenerate", "chat-message-action");
+      const retrying = ["failed", "cancelled"].includes(actionMeta.interruption);
+      const regenerateButton = addText(footer, "button", retrying ? "Retry" : "Regenerate", "chat-message-action");
       regenerateButton.type = "button";
-      regenerateButton.dataset.regenerateMessage = actionMeta.sourceUserMessageId;
-      regenerateButton.setAttribute("aria-label", "Regenerate this response in a new conversation");
+      regenerateButton.dataset.regenerateRequestId = String(actionMeta.requestId);
+      regenerateButton.setAttribute("aria-label", (retrying ? "Retry" : "Regenerate") + " this answer in the same conversation");
     }
     area.scrollTop = area.scrollHeight;
     const messageView = {
@@ -3917,7 +3922,7 @@
     setComposerEditMode(true);
     resizeChatInput();
     byId("chat-input").focus();
-    notice("Edit the prompt and send it to create a separate conversation. The original stays unchanged.");
+    notice("Edit the prompt and send it to replace this turn's answer in the current conversation.");
   }
 
   function cancelEditingSavedMessage() {
@@ -3936,7 +3941,7 @@
     notice("");
   }
 
-  async function createBranchAndResubmit(operation, userMessage, editedText = null) {
+  async function createBranchAndResubmit(operation, userMessage, editedText = null, skipConfirmation = false) {
     if (branchCreationInProgress) return;
     if (!activeConversationId || !userMessage?.messageId) return;
     if (chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress || modelStateChangeInProgress) {
@@ -3944,7 +3949,7 @@
       return;
     }
     const operationLabel = operation === "edit" ? "edit this prompt" : "regenerate this response";
-    if (!await window.betterVRAMdConfirmation.confirm(
+    if (!skipConfirmation && !await window.betterVRAMdConfirmation.confirm(
       "Create a new conversation to " + operationLabel
       + "? The original conversation and its later messages will remain unchanged.",
       {title: "Create conversation branch", confirmLabel: "Create branch"}
@@ -4112,6 +4117,136 @@
         if (!chatRequestInProgress) setBranchCreationControls(false);
       }
       actionButtons.forEach((button) => { button.disabled = false; });
+    }
+  }
+
+  async function editSavedMessageAndResubmit(userMessage, editedText, preserveFollowingAsBackup) {
+    if (branchCreationInProgress || !activeConversationId || !userMessage?.messageId) return;
+    if (chatSubmissionInProgress || chatRequestInProgress || conversationLoadPending || imageReadInProgress || libraryReadInProgress || modelStateChangeInProgress) {
+      notice("Wait for the current chat, attachment, or model lifecycle operation to finish before editing.");
+      return;
+    }
+    branchCreationInProgress = true;
+    setBranchCreationControls(true);
+    try {
+      const queue = await api("/v1/queue");
+      if (number(queue.queued) > 0 || number(queue.running) > 0) {
+        throw new Error("Wait for queued or running requests to finish before editing conversation history.");
+      }
+      const maxTokens = Number(byId("chat-max-tokens").value);
+      const temperature = Number(byId("chat-temperature").value);
+      const topP = Number(byId("chat-top-p").value);
+      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
+        throw new Error("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
+      }
+      if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+        throw new Error("Temperature must be between 0 and 2.");
+      }
+      if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+        throw new Error("Top-p must be greater than 0 and no greater than 1.");
+      }
+      const modelName = byId("chat-model").value
+        || latestStatus.active_model
+        || latestStatus.default_model;
+      if (!modelName) throw new Error("Select a registered model before editing this prompt.");
+      const capabilities = modelCapabilitiesByName.get(modelName);
+      const generationOptions = {
+        model: modelName,
+        max_tokens: maxTokens,
+        temperature,
+        top_p: topP,
+        ...(capabilities?.supports_reasoning_channel === true
+          && capabilities?.supports_thinking_toggle === true
+          ? {thinking: byId("chat-thinking").checked} : {}),
+      };
+      const conversationId = activeConversationId;
+      const result = await api(
+        "/v1/conversations/" + encodeURIComponent(conversationId) + "/edit",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            message_id: userMessage.messageId,
+            content: String(editedText || ""),
+            preserve_following_as_backup: preserveFollowingAsBackup,
+            generation_options: generationOptions,
+          }),
+        }
+      );
+      const edited = result.data;
+      if (!edited?.client_message_id) {
+        throw new Error("The edit API returned no resumable prompt identity.");
+      }
+      editingConversationMessage = null;
+      branchOperationRetry = null;
+      setComposerEditMode(false);
+      branchCreationInProgress = false;
+      setBranchCreationControls(false);
+      await loadSavedConversation(conversationId, true, "replace");
+      if (activeConversationId !== conversationId) {
+        throw new Error("The edited conversation could not be reopened.");
+      }
+      const prompt = [...chatHistory].reverse().find(
+        (message) => message.role === "user"
+          && message.clientMessageId === edited.client_message_id
+      );
+      if (!prompt) throw new Error("The edited prompt is missing from the restored conversation.");
+      chatHistory = chatHistory.filter((message) => message.messageId !== prompt.messageId);
+      pendingBranchTurn = {message: prompt};
+      restoreMessageAttachments(prompt.content);
+      restoreMessageGenerationOptions(prompt.generationOptions);
+      byId("chat-input").value = String(editedText || "");
+      byId("chat-input").readOnly = true;
+      resizeChatInput();
+      notice(preserveFollowingAsBackup
+        ? "Following messages were cleared and saved as one backup. Generating the edited continuation…"
+        : "Prompt updated. Generating the replacement answer…");
+      byId("chat-form").requestSubmit();
+    } catch (error) {
+      branchCreationInProgress = false;
+      setBranchCreationControls(false);
+      if (editingConversationMessage) setComposerEditMode(true);
+      notice("Could not edit this conversation: " + formatError(error));
+    } finally {
+      if (branchCreationInProgress) {
+        branchCreationInProgress = false;
+        if (!chatRequestInProgress) setBranchCreationControls(false);
+      }
+    }
+  }
+
+  function renderAssistantAttemptSelectors(area) {
+    const groups = new Map();
+    for (const node of area.querySelectorAll(".chat-message.assistant[data-source-user-message-id]")) {
+      const key = node.dataset.sourceUserMessageId;
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(node);
+    }
+    for (const nodes of groups.values()) {
+      if (nodes.length < 2) continue;
+      const selectedIndex = nodes.length - 1;
+      nodes.forEach((node, index) => {
+        const footer = node.querySelector(".chat-message-footer");
+        if (!footer) return;
+        const selector = addText(footer, "div", "", "chat-attempt-selector");
+        selector.setAttribute("role", "group");
+        selector.setAttribute("aria-label", "Answer attempts");
+        nodes.forEach((_, attemptIndex) => {
+          const button = addText(selector, "button", String(attemptIndex + 1), "chat-attempt-button");
+          button.type = "button";
+          button.setAttribute("aria-pressed", String(attemptIndex === selectedIndex));
+          button.title = "Show answer attempt " + (attemptIndex + 1) + " of " + nodes.length;
+          button.addEventListener("click", () => {
+            nodes.forEach((attemptNode, visibleIndex) => {
+              attemptNode.hidden = visibleIndex !== attemptIndex;
+              attemptNode.querySelectorAll(".chat-attempt-button").forEach((choice) => {
+                choice.setAttribute("aria-pressed", String(choice.textContent === String(attemptIndex + 1)));
+              });
+            });
+          });
+        });
+        node.hidden = index !== selectedIndex;
+      });
     }
   }
 
@@ -4653,6 +4788,16 @@
       } else {
         for (const message of renderedMessages) {
           if (message.role === "user") {
+            if (
+              conversation.backup_marker_message_id
+              && message.clientMessageId === conversation.backup_marker_message_id
+            ) {
+              const backupMarker = addText(area, "div", "", "chat-backup-marker");
+              addText(backupMarker, "span", "Earlier continuation");
+              const restoreButton = addText(backupMarker, "button", "Restore backup", "chat-message-action");
+              restoreButton.type = "button";
+              restoreButton.dataset.restoreConversationBackup = conversationId;
+            }
             appendMessage("user", message.content, "", null, {
               messageId: message.messageId,
               clientMessageId: message.clientMessageId,
@@ -4663,9 +4808,11 @@
               sourceUserMessageId: message.sourceUserMessageId,
               requestId: message.requestId,
               generationMetadata: message.generationMetadata,
+              interruption: message.interruption,
             });
           }
         }
+        renderAssistantAttemptSelectors(area);
       }
       activeConversationId = conversationId;
       activeConversationTitle = String(conversation.title || "Conversation");
@@ -4828,11 +4975,13 @@
         button.dataset.editMessage = savedUser.id;
         button.setAttribute("aria-label", "Edit this prompt in a new conversation");
       }
-      if (assistantFooter && !assistantFooter.querySelector("[data-regenerate-message]")) {
-        const button = addText(assistantFooter, "button", "Regenerate", "chat-message-action");
+      if (assistantFooter && !assistantFooter.querySelector("[data-regenerate-request-id]")
+        && /^\\d+$/.test(String(savedAssistant?.request_id ?? ""))) {
+        const retrying = ["failed", "cancelled"].includes(savedAssistant?.content?.status);
+        const button = addText(assistantFooter, "button", retrying ? "Retry" : "Regenerate", "chat-message-action");
         button.type = "button";
-        button.dataset.regenerateMessage = savedUser.id;
-        button.setAttribute("aria-label", "Regenerate this response in a new conversation");
+        button.dataset.regenerateRequestId = String(savedAssistant.request_id);
+        button.setAttribute("aria-label", (retrying ? "Retry" : "Regenerate") + " this answer in the same conversation");
       }
     } catch (error) {
       // The response remains usable if the optional action metadata refresh fails.
@@ -5007,17 +5156,54 @@
     }
   });
 
-  byId("chat-messages").addEventListener("click", (event) => {
+  byId("chat-messages").addEventListener("click", async (event) => {
     const edit = event.target.closest("button[data-edit-message]");
-    const regenerate = event.target.closest("button[data-regenerate-message]");
+    const regenerate = event.target.closest("button[data-regenerate-request-id]");
+    const restore = event.target.closest("button[data-restore-conversation-backup]");
     if (edit) {
       beginEditingSavedMessage(edit.dataset.editMessage);
     } else if (regenerate) {
-      const userMessage = chatHistory.find(
-        (message) => message.role === "user"
-          && message.messageId === regenerate.dataset.regenerateMessage
-      );
-      if (userMessage) createBranchAndResubmit("regenerate", userMessage);
+      const requestId = regenerate.dataset.regenerateRequestId;
+      regenerate.disabled = true;
+      try {
+        const result = await api("/v1/requests/" + encodeURIComponent(requestId) + "/retry", {
+          method: "POST",
+          body: "{}",
+        });
+        notice((regenerate.textContent === "Retry" ? "Retry" : "Regeneration")
+          + " queued as request #" + result.data.request_id + ".");
+        if (result.conversation_id) {
+          void monitorRetriedConversationRequest(
+            result.data.request_id,
+            result.conversation_id,
+            activeConversationId === result.conversation_id
+          );
+        }
+      } catch (error) {
+        notice("Could not start another answer attempt: " + formatError(error));
+      } finally {
+        regenerate.disabled = false;
+      }
+    } else if (restore) {
+      if (!await window.betterVRAMdConfirmation.confirm(
+        "Restoring will replace the current edited continuation with the previous conversation. Messages in the current continuation will be cleared. This cannot be undone.",
+        {title: "Restore previous conversation?", confirmLabel: "Restore", tone: "danger"}
+      )) return;
+      restore.disabled = true;
+      const conversationId = restore.dataset.restoreConversationBackup;
+      try {
+        await api("/v1/conversations/" + encodeURIComponent(conversationId) + "/restore-backup", {
+          method: "POST",
+          body: "{}",
+        });
+        await loadSavedConversation(conversationId, true, "replace");
+        await refreshConversationHistory();
+        notice("Previous conversation restored.");
+      } catch (error) {
+        notice("Could not restore the conversation backup: " + formatError(error));
+      } finally {
+        if (restore.isConnected) restore.disabled = false;
+      }
     }
   });
 
@@ -6308,7 +6494,25 @@
     }
     if (editingConversationMessage) {
       const editState = editingConversationMessage;
-      await createBranchAndResubmit("edit", editState.userMessage, message);
+      const latestUserMessage = [...chatHistory].reverse().find((item) => item.role === "user");
+      const isLatest = latestUserMessage?.messageId === editState.userMessage.messageId;
+      if (isLatest) {
+        await editSavedMessageAndResubmit(editState.userMessage, message, false);
+      } else {
+        const choice = await window.betterVRAMdConfirmation.choose(
+          "This message has later turns. Branching keeps the original conversation intact. Clearing following messages continues here and keeps one Restore backup marker before the edited message.",
+          {
+            title: "Edit an earlier message",
+            confirmLabel: "Branch conversation",
+            alternateLabel: "Clear following messages",
+          }
+        );
+        if (choice === "branch") {
+          await createBranchAndResubmit("edit", editState.userMessage, message, true);
+        } else if (choice === "clear") {
+          await editSavedMessageAndResubmit(editState.userMessage, message, true);
+        }
+      }
       return;
     }
 
