@@ -379,6 +379,9 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
     }
     assert all(row["position"] > 5 for row in archived)
 
+    database.link_message_to_request(
+        conversation["id"], first["id"], 51, expected_request_id=51
+    )
     database.link_message_to_request(conversation["id"], first["id"], 57)
     prefix_attempt = database.append_assistant_response(
         conversation["id"], "New prefix attempt", request_id=57
