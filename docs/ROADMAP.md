@@ -110,7 +110,7 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 
 ## Priority 4 — Multimodal resource accounting and recovery
 
-**Status: CALIBRATION MATRIX PASSED FOR A NARROW CANDIDATE; MANAGED LIFECYCLE IMPLEMENTATION REMAINS.** The production profile registry remains empty and ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** is unchanged.
+**Status: CALIBRATION MATRIX PASSED; RETAINED-WORKER IMPLEMENTATION COMMITTED; SOFTWARE VALIDATION AND HARDWARE ACCEPTANCE PENDING.** The production profile registry remains empty and ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** is unchanged.
 
 ### Implemented
 
@@ -120,6 +120,11 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 - Additional profile headroom is applied to a copied ResourceBudget. It does not reduce or rewrite the configured reserve, minimum-free floor, RAM budget, or original telemetry.
 - Worker lifecycle retains the selected profile through SLEEP/WAKE and clears it only on confirmed unload/shutdown.
 - Calibration evidence capture/verification binds executable hash/version, model/projector content, source provenance, build manifest/libraries, physical GPU/driver identity, runtime settings and GPU-layer target. It is an explicit operation, not per-request hashing.
+- The calibration-only CLI now requires an existing healthy retained sleeping worker, verifies evidence against that worker's effective launch configuration and exact GPU-layer placement, and binds the one-use capability to the model and worker PID.
+- Calibration preparation reuses and wakes that same worker. It does not unload or replace it; concurrent manager lifecycle operations are blocked while the capability is active.
+- Successful calibration returns the same worker to sleep without retention-limit eviction. Wake, request, or sleep failures quarantine and preserve the worker instead of using calibration cleanup to unload it. Session release verifies the same PID and sleeping/quarantined terminal state.
+- The run record now captures worker PID before/after, final worker state, same-process identity, and whether the worker returned to sleep. A run cannot be marked complete without same-PID sleep restoration.
+- Focused tests for retained-worker reuse, worker-effective context, process identity, lifecycle isolation, and non-destructive failure cleanup have been authored but **not run**.
 
 ### Hardware findings and calibration result
 
@@ -130,13 +135,11 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 - WebP is excluded for this tested build because its decoder rejected the fixture before image processing. This is not a universal WebP support claim.
 - The matrix used one request per process. It does not validate repeated manager-owned SLEEP/WAKE on a single retained worker. The attempted managed image request was rejected by the normal fail-closed admission check; no image inference occurred in that attempt. Separate text-only managed sleep/wake and the CLI manual sleep command have passed.
 
-### Next implementation work (no hardware tests)
+### Remaining work (implementation complete; validation deferred)
 
-1. Fix the calibration-only path so a one-use request-scoped candidate can reuse an existing retained sleeping worker without unloading/replacing it. Keep ordinary submissions blocked from using the candidate; revoke it after the authorized request.
-2. Compare evidence with the actual worker's launch identity and effective settings. Current verification incorrectly compares manager-global `context_size=2048` against a worker launched with `--context 6144`, so it fails before image inference.
-3. Preserve manager scheduler/request accounting, typed request-correlated CUDA phase samples and separate timestamp-correlated NVML samples.
-4. On success, return the same retained worker to confirmed sleeping state. On cancellation/failure/uncertain cleanup, preserve worker ownership and quarantine rules. Never use calibration cleanup to unload the user's retained worker.
-5. Add mock/unit coverage for retained-worker reuse, worker-effective context, single-use capability revocation, cancellation, diagnostic completeness and sleep restoration. Author tests, but do not execute tests/builds/model loads/GPU operations during the current implementation-only phase.
+- The source path for one-use retained-worker calibration and effective worker identity is implemented on `vmm-sleep-wake`. No local tests or build checks have been run after these changes; the new focused tests are authored and explicitly unrun.
+- Resume software validation only when the user asks. The focused set should cover retained-worker snapshot/effective context, exact GPU-layer matching, one-use capability/model binding, no lifecycle replacement, PID preservation, success-to-sleep, cancellation/failure quarantine, and complete diagnostics. Do not start a full suite by default.
+- Review the resulting run record and diagnostic collection path during source review. No production profile or admission-policy change is part of this implementation.
 
 ### Deferred hardware acceptance
 
