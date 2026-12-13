@@ -354,3 +354,8 @@ User-reported focused run of `tests/test_multi_model_lifecycle.py`: **28 passed,
 ### F1 retained-worker runtime-change guard (2026-12-13)
 
 The follow-up run of `tests/test_multi_model_lifecycle.py` still failed the retained-worker context/thread test, now later in the path: the sleeping worker was allowed to fall through to replacement loading instead of rejecting an explicit runtime change. This is a production lifecycle contract gap, not just a fixture issue. Added an early guard in `LifecycleController.prepare_model_for_inference()` that rejects explicit context-size or thread changes when a retained worker process exists, before resource estimation, cache operations, or replacement loading. This preserves the retained process and produces the expected retained-setting error. Commit: `bd25441`. Awaiting focused rerun; no pass is claimed yet.
+
+
+### F1 dashboard Python regression expectation alignment (2026-12-13)
+
+User-reported full Python suite: **1,219 passed, 1 failed**. The sole failure was `test_background_refresh_does_not_rebuild_settings_editors`, whose source-string assertions still required the old guard (`if (!advancedConfigRendered || configFieldInventoryUnavailable)` and `advancedConfigRendered = !configFieldInventoryUnavailable;`). Those assertions directly contradicted the corrected production guard and the Node regression, which require a one-time successful render and preservation of existing editor state through transient schema failures. Updated the Python regression to assert the current intended contract instead; no production code changed. Commit: `ba1a3fe`. Awaiting focused and full-suite reruns; no pass is claimed yet.
