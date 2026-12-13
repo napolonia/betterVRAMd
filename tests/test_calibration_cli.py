@@ -246,7 +246,7 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
     }
     assert manager._calibration_session is None
     assert isinstance(manager.candidate, CalibrationCandidate)
-    assert manager.calibration_model_name == "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M"
+    assert manager.calibration_model_name == "fixture-model"
 
 
 def test_calibration_cleanup_revokes_and_attempts_release_when_cancellation_fails():
