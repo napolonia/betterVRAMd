@@ -5960,7 +5960,7 @@
           body: JSON.stringify({}),
         });
         if (result.data?.status === "active" && result.data?.reason) {
-          successMessage = "The existing calibration remains active. Recalibration did not run: "
+          successMessage = "Recalibration did not complete. The existing profile remains active: "
             + result.data.reason.replaceAll("_", " ") + ".";
         } else if (result.data?.status === "active") {
           successMessage = "Multimodal calibration saved for " + name + ".";
