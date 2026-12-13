@@ -273,7 +273,10 @@ def capture_profile_inputs(path: str | Path, *, gpu_layers: int) -> dict:
     if (
         not isinstance(mime_types, list)
         or not mime_types
-        or not all(item in {"image/jpeg", "image/png", "image/webp"} for item in mime_types)
+        or not all(
+            isinstance(item, str) and item in {"image/jpeg", "image/png", "image/webp"}
+            for item in mime_types
+        )
     ):
         raise CalibrationEvidenceError("Profile candidate MIME types are invalid.")
     if not isinstance(profile["profile_id"], str) or not profile["profile_id"].strip():
