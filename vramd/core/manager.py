@@ -1291,6 +1291,11 @@ class VRAMdManager:
                 describe_image_workload(request.messages)
                 if request.messages is not None else None
             )
+            if image_workload is not None:
+                report_progress(
+                    "validating_images",
+                    f"Validated {image_workload.image_count} image attachment(s); checking multimodal admission.",
+                )
             multimodal_profile = None
             if image_workload is not None:
                 profile_resolver = getattr(
@@ -1451,7 +1456,14 @@ class VRAMdManager:
                     self.lifecycle.prepare_model_for_inference(**prepare_options)
 
                 model_ready = True
-                report_progress("generating", "Model is ready; generating response.")
+                report_progress(
+                    "generating",
+                    (
+                        "Model is ready; processing image input and generating response."
+                        if image_workload is not None
+                        else "Model is ready; generating response."
+                    ),
+                )
                 logger.info(
                     "Model %s is ready for inference request %s",
                     request.model_name,
@@ -1637,6 +1649,10 @@ class VRAMdManager:
                         self._active_model_abort_reason = str(exc)
             logger.error("Inference request %s failed: %s", request.request_id, exc)
         finally:
+            report_progress(
+                "cleaning_up",
+                "Finishing the request and updating worker state.",
+            )
             self._set_request_phase(request.request_id, "cleaning_up")
             if (
                 execution_error is None
@@ -1738,6 +1754,10 @@ class VRAMdManager:
                                 )
                                 slept = self.lifecycle.sleep_model(cleanup_model)
                                 if slept:
+                                    report_progress(
+                                        "sleeping",
+                                        "Inference completed; the worker is sleeping.",
+                                    )
                                     logger.info(
                                         "SLEEP 2.0 completed for model %s",
                                         cleanup_model,
