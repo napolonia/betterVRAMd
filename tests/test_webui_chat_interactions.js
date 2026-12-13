@@ -652,6 +652,8 @@ test("Edit and Regenerate operate within the conversation, with explicit earlier
   assert.match(app, /editSavedMessageAndResubmit\(editState\.userMessage, message, false\)/);
   assert.match(app, /preserve_following_as_backup: preserveFollowingAsBackup/);
   assert.match(app, /\/restore-backup/);
+  assert.match(app, /Restoring will replace the current edited continuation/);
+  assert.match(app, /Restore backup/);
   assert.match(app, /\/v1\/requests\/.*\/retry/);
   assert.match(app, /function renderAssistantAttemptSelectors\(area\)/);
   assert.match(app, /chat-attempt-selector/);
