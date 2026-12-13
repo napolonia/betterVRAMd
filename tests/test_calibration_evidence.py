@@ -1,6 +1,5 @@
 import json
 import os
-from pathlib import Path
 
 import pytest
 
@@ -11,12 +10,26 @@ def _fixture(tmp_path):
     executable = tmp_path / "llama-server"
     model = tmp_path / "model.gguf"
     projector = tmp_path / "mmproj.gguf"
+    build_dir = tmp_path / "build-cuda"
+    build_dir.mkdir()
+    cmake_cache = build_dir / "CMakeCache.txt"
     manifest = tmp_path / "build-manifest.json"
     executable.write_bytes(b"server-binary")
     model.write_bytes(b"model-content")
     projector.write_bytes(b"projector-content")
+    cmake_cache.write_text(
+        "CMAKE_CUDA_ARCHITECTURES:STRING=61\n"
+        "GGML_CUDA_NO_VMM:BOOL=OFF\n"
+        "GGML_CUDA_NO_POOL_VMM:BOOL=OFF\n",
+        encoding="utf-8",
+    )
     manifest.write_text(json.dumps({
         "schema_version": 1,
+        "build_directory": str(build_dir),
+        "cmake_generator": "Unix Makefiles",
+        "cmake_build_type": "Release",
+        "cmake_cache_path": str(cmake_cache),
+        "cmake_cache_sha256": calibration.capture_file_identity(cmake_cache)["sha256"],
         "cuda_toolkit_version": "12.6",
         "cuda_runtime": "libcudart.so.12",
         "linked_cuda_libraries": [{"name": "libcublas.so", "version": "12"}],
@@ -83,14 +96,9 @@ def _capture(tmp_path, monkeypatch):
             "working_tree_dirty": False,
             "status_sha256": "0" * 64,
             "tracked_diff_sha256": "0" * 64,
-            "untracked_paths_sha256": "0" * 64,
-        },
-    )
-    monkeypatch.setattr(
-        calibration, "capture_build_manifest",
-        lambda _path: {
-            "file": calibration.capture_file_identity(manifest),
-            "manifest": json.loads(manifest.read_text(encoding="utf-8")),
+            "untracked_paths": [],
+            "untracked_content_sha256": "0" * 64,
+            "submodule_status": "",
         },
     )
     evidence = calibration.create_calibration_evidence(
@@ -134,6 +142,7 @@ def test_calibration_evidence_captures_artifacts_and_verifies_exact_identity(
     assert evidence["artifacts"]["model"]["sha256"] == calibration.capture_file_identity(model)["sha256"]
     assert evidence["artifacts"]["projector"]["sha256"] == calibration.capture_file_identity(projector)["sha256"]
     assert evidence["build"]["manifest"]["cuda_architectures"] == ["61"]
+    assert evidence["build"]["cmake_cache"]["sha256"]
 
 
 def test_verification_rejects_same_size_model_replacement_even_if_mtime_is_restored(
@@ -253,9 +262,19 @@ def test_build_manifest_rejects_missing_provenance_fields(tmp_path):
         calibration.capture_build_manifest(manifest)
 
 
+def test_build_manifest_rejects_mismatched_cmake_cache_digest(tmp_path):
+    executable, model, projector, manifest = _fixture(tmp_path)
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload["cmake_cache_sha256"] = "0" * 64
+    manifest.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(calibration.CalibrationEvidenceError, match="CMakeCache.txt SHA-256"):
+        calibration.capture_build_manifest(manifest)
+
+
 def test_calibration_requires_projector_and_valid_gpu_layer_target(tmp_path, monkeypatch):
     executable, model, projector, manifest = _fixture(tmp_path)
-    model_record, _projector_record = _records(model, projector)
+    model_record, projector_record = _records(model, projector)
 
     with pytest.raises(calibration.CalibrationEvidenceError, match="requires a registered projector"):
         calibration.create_calibration_evidence(
@@ -277,7 +296,7 @@ def test_calibration_requires_projector_and_valid_gpu_layer_target(tmp_path, mon
             source_path=tmp_path,
             build_manifest_path=manifest,
             model_record=model_record,
-            projector_record=_projector_record,
+            projector_record=projector_record,
             gpu_identity=_gpu(),
             runtime=_runtime(),
             gpu_layers=True,
