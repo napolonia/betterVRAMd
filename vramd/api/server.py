@@ -1183,6 +1183,11 @@ class BetterVRAMdAPI:
                     f"Model {model.name} registered. Multimodal calibration is "
                     f"{calibration.get('status', 'pending')}; use Calibrate when the manager is idle."
                 )
+            elif model.mmproj_path is not None and calibration.get("last_calibration_error"):
+                message = (
+                    f"Model {model.name} registered. Recalibration did not complete; "
+                    "the existing valid profile was preserved."
+                )
             elif model.mmproj_path is not None:
                 message = f"Model {model.name} registered and multimodal calibration completed."
             else:
