@@ -330,25 +330,29 @@ def handle_run(args, manager=None) -> int:
         session = app.begin_calibration_session(candidate, consume_diagnostic)
         request = None
         completed = None
+        run_error = None
         cleanup_error = None
         try:
-            messages = [{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": "Describe the supplied image or images briefly."},
-                    *(image.to_message_part() for image in images),
-                ],
-            }]
-            request = app._submit_calibration_request(
-                session,
-                model_name,
-                messages,
-                max_tokens=args.max_tokens,
-                temperature=0.0,
-                top_p=1.0,
-            )
-            request_holder["request_id"] = request.request_id
-            completed = app.execute_next(request_id=request.request_id)
+            try:
+                messages = [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Describe the supplied image or images briefly."},
+                        *(image.to_message_part() for image in images),
+                    ],
+                }]
+                request = app._submit_calibration_request(
+                    session,
+                    model_name,
+                    messages,
+                    max_tokens=args.max_tokens,
+                    temperature=0.0,
+                    top_p=1.0,
+                )
+                request_holder["request_id"] = request.request_id
+                completed = app.execute_next(request_id=request.request_id)
+            except Exception as error:
+                run_error = str(error)
         finally:
             if getattr(app, "_calibration_session", None) is session:
                 try:
@@ -398,7 +402,10 @@ def handle_run(args, manager=None) -> int:
                 if completed is not None and completed.result is not None
                 else None
             ),
-            "error": completed.error if completed is not None else None,
+            "error": (
+                completed.error if completed is not None and completed.error
+                else run_error
+            ),
             "cleanup_error": cleanup_error,
         }
         output = _write_run_record(args.output, record)
@@ -413,6 +420,11 @@ def handle_run(args, manager=None) -> int:
             "model": model_name,
             "candidate_profile_id": candidate.profile_id,
         }, indent=2))
-        return 0 if record["cuda"]["complete"] and terminal_status == "completed" and cleanup_error is None else 1
+        return 0 if (
+            record["cuda"]["complete"]
+            and terminal_status == "completed"
+            and run_error is None
+            and cleanup_error is None
+        ) else 1
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
