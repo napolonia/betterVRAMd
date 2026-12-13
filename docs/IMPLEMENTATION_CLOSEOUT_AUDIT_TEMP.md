@@ -263,28 +263,12 @@
 
 - [x] Add a projector-independent resolver in `vramd/api/image_context.py`. It selects current-turn images first, supports explicit image references (including ordinal and plural references), reactivates a recent image for image-directed deictic follow-ups, and defaults unrelated/answer-focused follow-ups to text-only.
 - [x] Apply filtering to persistent conversation turn submission and queued-context refresh before image materialization and workload classification. Preserve historical message text, Library parts, and stored attachment records; omit unselected image-only historical messages from inference.
-- [x] Add focused resolver tests and API regressions for repeated image follow-up, answer-focused text-only follow-up, newer-image replacement, older-image ordinal selection, multiple-image selection, and unrelated text.
+- [x] Add focused resolver tests for repeated image follow-up, answer-focused text-only follow-up, newer-image replacement, older-image ordinal selection, multiple-image selection, and unrelated text; add API regressions for answer-focused text-only follow-up and newer-image replacement, retaining coverage for explicit visual follow-up.
 - [~] The resolver is heuristic and currently defaults ambiguous references to text-only rather than prompting for clarification. Add a user-facing clarification path and compact manual image-context override.
 - [ ] Verify the queued worker path re-resolves the selected images immediately before dispatch and that unselected historical images never reach `describe_image_workload()`.
 - [ ] Add end-to-end UI support for manual reactivation/selection of prior images.
 - [ ] Add a focused full API regression for selecting an older image and multiple images from a conversation with several image turns.
 - **Status:** BACKEND BASELINE IMPLEMENTED; focused local tests still need to be run. Clarification UX, manual override, and queued-worker integration acceptance remain open.
-
-- [ ] Replace unconditional historical-image replay with per-turn image-context selection. The current conversation reconstruction resolves image attachments from prior user messages, and workload classification scans the reconstructed history. Consequently, a text-only follow-up can be classified as multimodal and resend an earlier image even when the user is discussing the previous answer rather than the image.
-- [ ] Preserve the full textual conversation history and retain uploaded images in their original message/attachment records. Do not solve this by deleting old attachments or globally dropping image history.
-- [ ] Introduce an explicit active-image-context resolution step before multimodal workload classification and inference preparation. Only selected images for the current turn should be materialized into the inference messages and passed to `describe_image_workload()`.
-- [ ] Apply these intended behaviours:
-  - A newly attached image takes priority; do not automatically include unrelated images from earlier turns.
-  - A follow-up that clearly asks another question about a previously discussed image can reactivate that image.
-  - A follow-up about the previous assistant answer or its subject, without referring back to the image, should remain text-only.
-  - A user can explicitly refer back to an older image; resolve and include that particular image.
-  - When the user explicitly refers to multiple images, include only those images.
-  - When the reference is genuinely ambiguous, ask the user which image they mean rather than silently sending every historical image.
-- [ ] Provide a user-controlled fallback/override to include a previous image when automatic context resolution does not select the intended image. Keep the interaction compact and consistent with the existing composer.
-- [ ] Keep the resolver independent of the vision/mmproj path: it must not load or invoke the projector merely to decide which images are relevant. Use conversation text and attachment/message metadata for the decision.
-- [ ] Add focused regression coverage for: repeated questions about one image; text-only discussion of an assistant answer after an image turn; a second new image replacing the first as active context; explicit reference to an older image; explicit reference to multiple images; ambiguous references; and ensuring unrelated historical images are not sent.
-- [ ] Verify that a turn with no selected image follows the ordinary text-only inference path, even when the conversation contains older image attachments.
-- **Status:** DESIGN AGREED; NOT IMPLEMENTED. The user confirmed that real conversations include these distinct patterns and approved adding this work to the implementation closeout tracker. Do not treat the current historical-image replay behaviour as the desired final behaviour.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
