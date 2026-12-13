@@ -1,4 +1,4 @@
-""""Explicit CLI operations for multimodal calibration evidence."""
+"""Explicit CLI operations for multimodal calibration evidence."""
 
 import argparse
 import json
