@@ -332,6 +332,10 @@ def test_registry_backed_profile_resolves_and_stale_identity_is_persisted(tmp_pa
     assert registry.get("model").multimodal_calibration["profile"] == profile
 
     server_path.write_bytes(b"server")
+    # The fingerprint includes mtime as well as content hash. Restore the
+    # original file identity before expecting the saved profile to reactivate.
+    import os
+    os.utime(server_path, ns=(identity["llama_server"]["mtime_ns"], identity["llama_server"]["mtime_ns"]))
     assert controller.resolve_multimodal_admission_profile("model") == profile
     assert registry.get("model").multimodal_calibration["status"] == "active"
 
