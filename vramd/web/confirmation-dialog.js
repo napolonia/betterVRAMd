@@ -122,15 +122,13 @@
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && (doc.activeElement === first || !dialog.contains(doc.activeElement))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (doc.activeElement === last || !dialog.contains(doc.activeElement))) {
-        event.preventDefault();
-        first.focus();
-      }
+      const currentIndex = focusable.indexOf(doc.activeElement);
+      const step = event.shiftKey ? -1 : 1;
+      const nextIndex = currentIndex < 0
+        ? (event.shiftKey ? focusable.length - 1 : 0)
+        : (currentIndex + step + focusable.length) % focusable.length;
+      event.preventDefault();
+      focusable[nextIndex].focus();
     });
 
     return {confirm, prompt, choose};
