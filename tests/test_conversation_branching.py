@@ -139,26 +139,17 @@ def test_edit_branch_preserves_original_and_only_copies_prefix(tmp_path):
     assert all(message["id"] not in {first["id"], answer["id"], selected["id"]} for message in branch["messages"])
 
 
-def test_regenerate_branch_is_idempotent_and_excludes_selected_answer(tmp_path):
+def test_regenerate_is_not_a_branch_operation(tmp_path):
+    import pytest
+
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation("Retry")
     selected = database.append_message(source["id"], "user", "Ask again")
-    database.append_message(source["id"], "assistant", "Old answer", request_id=42)
-    database.append_message(source["id"], "user", "A later turn")
-
-    first = database.create_conversation_branch(
-        source["id"], selected["id"], operation="regenerate",
-        operation_id="regen-op-001",
-    )
-    retry = database.create_conversation_branch(
-        source["id"], selected["id"], operation="regenerate",
-        operation_id="regen-op-001",
-    )
-
-    assert first["duplicate"] is False
-    assert retry["duplicate"] is True
-    assert retry["id"] == first["id"]
-    assert [message["content"] for message in first["messages"]] == ["Ask again"]
+    with pytest.raises(ValueError, match="Only edited prompts"):
+        database.create_conversation_branch(
+            source["id"], selected["id"], operation="regenerate",
+            operation_id="regen-op-001",
+        )
 
 
 def test_branch_prefix_uses_existing_failed_turn_recovery_rules(tmp_path):
@@ -262,20 +253,21 @@ def test_pending_branch_prompt_settings_can_change_only_before_claim(tmp_path):
         )
 
 
-def test_branch_rejects_reused_operation_id_for_different_action(tmp_path):
+def test_branch_rejects_reused_operation_id_for_different_source(tmp_path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation()
-    selected = database.append_message(source["id"], "user", "Prompt")
+    first = database.append_message(source["id"], "user", "First prompt")
+    second = database.append_message(source["id"], "user", "Second prompt")
     database.create_conversation_branch(
-        source["id"], selected["id"], operation="regenerate",
-        operation_id="same-operation-id",
+        source["id"], first["id"], operation="edit",
+        operation_id="same-operation-id", replacement_content="Edited first",
     )
 
     import pytest
     with pytest.raises(ConversationOperationConflictError, match="different source"):
         database.create_conversation_branch(
-            source["id"], selected["id"], operation="edit",
-            operation_id="same-operation-id", replacement_content="Edited",
+            source["id"], second["id"], operation="edit",
+            operation_id="same-operation-id", replacement_content="Edited second",
         )
 
 
