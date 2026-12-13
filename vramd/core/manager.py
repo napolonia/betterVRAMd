@@ -2094,6 +2094,7 @@ class VRAMdManager:
                             return save_failure("retained_worker_not_healthy", pending=True)
                         if not existing_worker.is_asleep:
                             return save_failure("model_worker_is_not_sleeping", pending=True)
+                        return save_failure("retained_worker_snapshot_unavailable", pending=True)
                     if worker_snapshot is None and active_name == name:
                         return save_failure("model_worker_is_not_sleeping", pending=True)
                     if worker_snapshot is not None:
