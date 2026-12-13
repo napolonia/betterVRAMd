@@ -835,6 +835,11 @@ class LifecycleController:
                         or exact_gpu_layers < 0
                     ):
                         raise ValueError("exact_gpu_layers must be a non-negative integer.")
+                    if exact_gpu_layers > 0 and not budget.gpu_allowed and not allow_gpu_overcommit:
+                        raise RuntimeError(
+                            "An exact GPU-layer placement was requested, but GPU "
+                            "offloading is unavailable under the current resource budget."
+                        )
                     estimate = selector.estimator.estimate(
                         metadata,
                         budget,
