@@ -9,6 +9,7 @@ import pytest
 
 from vramd.core.budget import ResourceBudget
 from vramd.core.lifecycle import LifecycleController
+from vramd.worker.pool import WorkerPool
 
 
 @pytest.fixture
@@ -51,6 +52,53 @@ def configure_retained_wake_admission(controller):
         feasible=True,
         gpu_layers=4,
     )
+
+
+def test_retention_maintenance_reaps_dead_sleeping_worker_even_without_limit(controller):
+    class DeadWorker:
+        def __init__(self):
+            self.process = Mock()
+            self.is_running = False
+            self.is_asleep = True
+            self.is_quarantined = False
+            self.stop_calls = 0
+
+        def stop(self):
+            self.stop_calls += 1
+            self.process = None
+
+    dead = DeadWorker()
+    pool = WorkerPool(lambda: None)
+    pool.add("dead-model", dead)
+    controller.worker_pool = pool
+    controller.config.max_retained_sleeping_workers = None
+
+    evicted = controller._enforce_retained_worker_limit()
+
+    assert evicted == []
+    assert dead.stop_calls == 1
+    assert pool.get("dead-model") is None
+
+
+def test_retention_maintenance_preserves_live_quarantined_worker(controller):
+    class QuarantinedWorker:
+        process = Mock()
+        is_running = True
+        is_asleep = False
+        is_quarantined = True
+
+        def stop(self):
+            raise AssertionError("live quarantined worker must not be evicted")
+
+    pool = WorkerPool(lambda: None)
+    pool.add("quarantined-model", QuarantinedWorker())
+    controller.worker_pool = pool
+    controller.config.max_retained_sleeping_workers = 0
+
+    evicted = controller._enforce_retained_worker_limit()
+
+    assert evicted == []
+    assert pool.get("quarantined-model") is not None
 
 
 def test_model_switch_unloads_dead_active_worker_before_admission(controller):
