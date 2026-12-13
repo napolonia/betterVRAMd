@@ -231,7 +231,7 @@
 
 - [ ] Reconcile the Priority 1 heading/status with the remaining A2/A3 follow-ups; avoid saying all P1 work is complete while explicit acceptance tasks remain.
 - [ ] Ensure original Priority 1 item 0 is retained and visible in the permanent roadmap/status.
-- [ ] Ensure original Priority 1 item 2 cache diagnostics and its two remaining checks are not lost or described as fully closed.
+- [ ] Reconcile original Priority 1 item 2: retain the completed cache-diagnostic implementation and deterministic tests, but remove the stale Roadmap sentence claiming log wording and a live file-change test remain; the later Development Status records those as implemented / not requiring a live mutation.
 - [x] App-style confirmation dialogs are present in current source and covered by `tests/test_confirmation_dialog.js`; change the permanent docs from deferred-not-implemented to implemented, with browser acceptance status stated accurately.
 - [x] B1/B3 source and deterministic test coverage audited; retain only the live-runtime capacity/queueing acceptance gap under B2.
 - [ ] Keep P4 hardware acceptance separate from P1 WebUI work and preserve the fail-closed/empty-profile boundary.
