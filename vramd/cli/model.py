@@ -16,14 +16,14 @@ def register_commands(subparsers) -> None:
 
     register = commands.add_parser(
         "register",
-        help="Register a GGUF model without loading it.",
+        help="Register a GGUF model and automatically calibrate multimodal input when possible.",
         epilog=(
             "Example:\n"
             "  vramd model register ~/models/my-model.gguf\n"
             "  vramd model register\n"
             "  vramd model register ~/models/my-model.gguf --mmproj ~/models/mmproj.gguf\n"
             "Omit GGUF_PATH to choose from unregistered models in the configured model directory.\n"
-            "Registration does not load model weights. It records model metadata; use 'vramd model load' before inference."
+            "Text-only registration records metadata without loading weights. Multimodal registration may temporarily load the model for its one-time calibration probe, then returns the worker to sleep."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
