@@ -2067,10 +2067,19 @@ class VRAMdManager:
                         parallel_requests = worker_config.worker_max_parallel_requests
                         threads = worker_config.threads
                     else:
-                        estimate = self.select_model_configuration(
-                            name, gpu=self.config.gpu_offload
+                        base_budget = self.get_resource_budget()
+                        calibration_budget = self.lifecycle._budget_with_multimodal_headroom(
+                            base_budget, 64
                         )
-                        gpu_layers = estimate.get("gpu_layers")
+                        estimate = self.lifecycle.select_model_configuration(
+                            name=name,
+                            budget=calibration_budget,
+                            gpu=self.config.gpu_offload,
+                            context_size=self.config.context_size,
+                            parallel_requests=self.config.worker_max_parallel_requests,
+                            threads=self.config.threads,
+                        )
+                        gpu_layers = estimate.gpu_layers if estimate.feasible else None
                         gpu_policy = self.config.gpu_offload
                         context_size = self.config.context_size
                         parallel_requests = self.config.worker_max_parallel_requests
@@ -2167,6 +2176,17 @@ class VRAMdManager:
                         else "Calibration probe did not complete successfully."
                     )
                 diagnostics = collector.finalize()
+                required_free_mb = max(
+                    int(identity["runtime"]["minimum_free_vram_mb"]),
+                    int(identity["runtime"]["runtime_overhead_reserve_mb"]),
+                )
+                required_free_bytes = required_free_mb * 1024 * 1024
+                if diagnostics["minimum_cuda_free_bytes"] < required_free_bytes:
+                    raise RuntimeError(
+                        "Calibration probe breached the configured CUDA free-memory reserve "
+                        f"({diagnostics['minimum_cuda_free_bytes'] / (1024 * 1024):.1f} MiB free; "
+                        f"{required_free_mb} MiB required)."
+                    )
                 if len(nvml_samples) != len(diagnostics["events"]):
                     raise RuntimeError("Calibration CUDA/NVML sample series is incomplete.")
                 after = self.lifecycle.get_retained_worker_snapshot(
