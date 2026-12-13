@@ -1764,11 +1764,46 @@ class VRAMdManager:
                         if calibration_request:
                             active_model = self.lifecycle.active_model
                             if active_model is not None:
-                                logger.info(
-                                    "Unloading calibration worker %s before revoking its candidate",
-                                    active_model,
-                                )
-                                self.lifecycle.unload_model(active_model)
+                                worker_state = self.lifecycle.get_model_state(active_model)
+                                if worker_state == "sleeping":
+                                    logger.info(
+                                        "Calibration worker %s is already sleeping; preserving it",
+                                        active_model,
+                                    )
+                                elif (
+                                    execution_error is None
+                                    and not cancelled
+                                    and not interrupted
+                                    and abort_reason is None
+                                ):
+                                    logger.info(
+                                        "Returning retained calibration worker %s to SLEEP 2.0",
+                                        active_model,
+                                    )
+                                    slept = self.lifecycle.sleep_model(
+                                        active_model, unload_on_failure=False
+                                    )
+                                    if not slept:
+                                        raise RuntimeError(
+                                            "Calibration worker could not return to sleep; "
+                                            "it remains tracked and quarantined."
+                                        )
+                                    report_progress(
+                                        "sleeping",
+                                        "Calibration request completed; retained worker is sleeping.",
+                                    )
+                                else:
+                                    reason = (
+                                        str(execution_error)
+                                        if execution_error is not None
+                                        else "Calibration request was cancelled or interrupted."
+                                    )
+                                    logger.warning(
+                                        "Preserving calibration worker %s in quarantine: %s",
+                                        active_model,
+                                        reason,
+                                    )
+                                    self.lifecycle.quarantine_model(active_model, reason)
                         elif (
                             cleanup_model is not None
                             and self.lifecycle.active_model == cleanup_model
