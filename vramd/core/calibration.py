@@ -18,6 +18,11 @@ from typing import Callable, Mapping
 EVIDENCE_SCHEMA_VERSION = 1
 BUILD_MANIFEST_SCHEMA_VERSION = 1
 _BUILD_MANIFEST_REQUIRED = {
+    "build_directory",
+    "cmake_generator",
+    "cmake_build_type",
+    "cmake_cache_path",
+    "cmake_cache_sha256",
     "cuda_toolkit_version",
     "cuda_runtime",
     "linked_cuda_libraries",
@@ -159,6 +164,7 @@ def capture_source_provenance(source_path: str | Path) -> dict:
         identity = capture_file_identity(candidate)
         untracked_digest.update(raw_path + b"\0" + identity["sha256"].encode("ascii"))
         untracked_files.append(relative)
+    submodules = _git_bytes(root, "submodule", "status", "--recursive")
     return {
         "source_path": str(root),
         "commit": commit,
@@ -167,6 +173,7 @@ def capture_source_provenance(source_path: str | Path) -> dict:
         "tracked_diff_sha256": hashlib.sha256(diff).hexdigest(),
         "untracked_paths": sorted(untracked_files),
         "untracked_content_sha256": untracked_digest.hexdigest(),
+        "submodule_status": submodules.decode("utf-8", errors="replace").strip(),
     }
 
 
@@ -191,6 +198,16 @@ def capture_build_manifest(path: str | Path) -> dict:
             "CUDA build manifest is missing required fields: "
             + ", ".join(sorted(missing))
         )
+    for key in ("build_directory", "cmake_generator", "cmake_build_type",
+                "cuda_toolkit_version", "cuda_runtime", "compiler", "compiler_version"):
+        if not isinstance(manifest[key], str) or not manifest[key].strip():
+            raise CalibrationEvidenceError(f"{key} must be a non-empty string.")
+    build_directory = Path(manifest["build_directory"]).expanduser().resolve(strict=True)
+    if not build_directory.is_dir():
+        raise CalibrationEvidenceError("build_directory must identify an existing directory.")
+    cmake_cache = capture_file_identity(manifest["cmake_cache_path"])
+    if manifest["cmake_cache_sha256"] != cmake_cache["sha256"]:
+        raise CalibrationEvidenceError("CMakeCache.txt SHA-256 does not match the build manifest.")
     if not isinstance(manifest["linked_cuda_libraries"], list) or not all(
         isinstance(item, (str, dict)) for item in manifest["linked_cuda_libraries"]
     ):
@@ -206,12 +223,23 @@ def capture_build_manifest(path: str | Path) -> dict:
         )
     ):
         raise CalibrationEvidenceError("cuda_architectures must be a non-empty string list.")
-    if not isinstance(manifest["compile_definitions"], dict):
+    definitions = manifest["compile_definitions"]
+    if not isinstance(definitions, dict):
         raise CalibrationEvidenceError("compile_definitions must be an object.")
-    for key in ("cuda_toolkit_version", "cuda_runtime", "compiler", "compiler_version"):
-        if not isinstance(manifest[key], str) or not manifest[key].strip():
-            raise CalibrationEvidenceError(f"{key} must be a non-empty string.")
-    return {"file": identity, "manifest": manifest}
+    required_switches = {"GGML_CUDA_NO_VMM", "GGML_CUDA_NO_POOL_VMM"}
+    if not required_switches.issubset(definitions):
+        raise CalibrationEvidenceError(
+            "compile_definitions must state both GGML_CUDA_NO_VMM and GGML_CUDA_NO_POOL_VMM."
+        )
+    compile_commands = None
+    if manifest.get("compile_commands_path"):
+        compile_commands = capture_file_identity(manifest["compile_commands_path"])
+    return {
+        "file": identity,
+        "manifest": manifest,
+        "cmake_cache": cmake_cache,
+        "compile_commands": compile_commands,
+    }
 
 
 def _validate_artifact_record(
