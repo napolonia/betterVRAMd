@@ -504,7 +504,7 @@ def handle_sleep(args, manager=None) -> int:
             item for item in app.list_models()
             if isinstance(item, dict)
             and isinstance(item.get("name"), str)
-            and str(item.get("state", "")).casefold() == "awake"
+            and str(item.get("state", "")).casefold() == "running"
         ]
         if not awake:
             emit(
