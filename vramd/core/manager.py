@@ -1218,6 +1218,13 @@ class VRAMdManager:
                     active_model=active_model,
                     max_running=max_running,
                 )
+                active_calibration = getattr(self, "_calibration_session", None)
+                if (
+                    request is not None
+                    and active_calibration is not None
+                    and active_calibration.authorizes(request.request_id)
+                ):
+                    calibration_session = active_calibration
                 if request is not None and on_progress is None:
                     on_progress = self._request_progress_callbacks.get(request.request_id)
                 if request is None and active_model is not None and self._active_inference_count == 0:
@@ -1338,6 +1345,34 @@ class VRAMdManager:
                     "validating_images",
                     f"Validated {image_workload.image_count} image attachment(s).",
                 )
+                if calibration_request:
+                    admission_profile = calibration_session.candidate.to_profile()
+                else:
+                    profile_resolver = getattr(
+                        self.lifecycle, "resolve_multimodal_admission_profile", None
+                    )
+                    admission_profile = (
+                        profile_resolver(request.model_name)
+                        if callable(profile_resolver) else None
+                    )
+                if not isinstance(admission_profile, dict):
+                    raise RuntimeError(
+                        "Image inference requires a validated multimodal calibration profile."
+                    )
+                if (
+                    image_workload.image_count > admission_profile["max_images"]
+                    or image_workload.total_bytes > admission_profile["max_total_bytes"]
+                    or image_workload.max_pixels_per_image
+                    > admission_profile["max_pixels_per_image"]
+                    or image_workload.total_pixels
+                    > admission_profile["max_total_pixels"]
+                    or not image_workload.mime_types.issubset(
+                        set(admission_profile["mime_types"])
+                    )
+                ):
+                    raise RuntimeError(
+                        "Image request exceeds the validated multimodal admission profile."
+                    )
             # Multimodal requests use the same model lifecycle and current
             # resource admission as text requests. Image payload validation
             # and encoding remain in the inference backend.
