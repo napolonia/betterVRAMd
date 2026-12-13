@@ -1,15 +1,21 @@
 """Explicit CLI operations for multimodal calibration evidence."""
 
 import json
+import os
+import re
+import tempfile
 from pathlib import Path
 
 from vramd.cli.execution import run_with_manager
 from vramd.core.calibration import (
+    CalibrationCandidate,
+    CalibrationDiagnosticCollector,
     create_calibration_evidence,
     read_evidence,
     verify_calibration_evidence,
     write_evidence,
 )
+from vramd.inference.media import load_image
 
 
 def register_commands(subparsers) -> None:
@@ -86,6 +92,38 @@ def register_commands(subparsers) -> None:
         help="The same proposed profile envelope JSON supplied during capture, if any.",
     )
     verify.set_defaults(handler=handle_verify)
+
+    run = commands.add_parser(
+        "run",
+        help="Execute one isolated image calibration request and capture CUDA/NVML telemetry.",
+        description=(
+            "Runs exactly one image-bearing request through the manager-owned worker using "
+            "the candidate sealed in verified evidence. It never changes the production profile registry."
+        ),
+    )
+    run.add_argument("evidence", type=Path, help="Previously captured calibration evidence JSON.")
+    run.add_argument("image", type=Path, help="One local JPEG, PNG or WebP calibration image.")
+    run.add_argument(
+        "--llama-source", type=Path,
+        help="llama.cpp source checkout (defaults to the configured llama_cpp_directory).",
+    )
+    run.add_argument(
+        "--build-manifest", type=Path, required=True,
+        help="Build manifest to re-verify against the captured evidence.",
+    )
+    run.add_argument(
+        "--profile-spec", type=Path,
+        help="The same proposed profile envelope JSON supplied during evidence capture.",
+    )
+    run.add_argument(
+        "--output", type=Path, required=True,
+        help="Destination JSON file for raw CUDA and NVML calibration telemetry.",
+    )
+    run.add_argument(
+        "--max-tokens", type=int, default=32,
+        help="Maximum response tokens for the bounded image probe (default: 32).",
+    )
+    run.set_defaults(handler=handle_run)
 
 
 def _runtime_inputs(config) -> dict:
@@ -181,5 +219,183 @@ def handle_verify(args, manager=None) -> int:
         )
         print(json.dumps(result, indent=2))
         return 0
+
+    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
+
+
+def _canonical_cuda_pci_bus_id(value: str) -> str:
+    """Normalize NVML's eight-digit domain to CUDA's four-digit PCI form."""
+    if not isinstance(value, str):
+        raise ValueError("Evidence GPU PCI bus ID is invalid.")
+    match = re.fullmatch(r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])", value)
+    if match is None:
+        raise ValueError("Evidence GPU PCI bus ID is invalid.")
+    domain, bus, device, function = match.groups()
+    return f"{int(domain, 16):04x}:{bus.lower()}:{device.lower()}.{function}"
+
+
+def _write_run_record(path: Path, record: dict) -> Path:
+    """Atomically persist raw calibration output without following a target symlink."""
+    target = path.expanduser().absolute()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        raise ValueError("Calibration run output cannot be a symbolic link.")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(record, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_name, target)
+        os.chmod(target, 0o600)
+        directory_fd = os.open(target.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
+    return target.resolve()
+
+
+def handle_run(args, manager=None) -> int:
+    def operation(app):
+        evidence = read_evidence(args.evidence)
+        model_name = evidence.get("model_name")
+        if not isinstance(model_name, str) or not model_name:
+            raise ValueError("Evidence record does not identify a model.")
+        gpu_layers = evidence.get("gpu_layers")
+        if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or gpu_layers < 1:
+            raise ValueError("Evidence record has an invalid GPU-layer target.")
+        model_record, projector_record = _verified_artifacts(app, model_name)
+        verify_calibration_evidence(
+            evidence,
+            executable_path=app.config.llama_server,
+            source_path=args.llama_source or app.config.llama_cpp_directory,
+            build_manifest_path=args.build_manifest,
+            model_record=model_record,
+            projector_record=projector_record,
+            fit_params_path=app.config.llama_fit_params,
+            profile_spec_path=args.profile_spec,
+            gpu_identity=_physical_gpu_identity(app),
+            runtime=_runtime_inputs(app.config),
+            gpu_layers=gpu_layers,
+            model_name=model_name,
+        )
+        profile = evidence.get("profile_candidate")
+        if not isinstance(profile, dict):
+            raise ValueError(
+                "Evidence has no proposed profile candidate. Capture with --profile-spec before running."
+            )
+        candidate = CalibrationCandidate.from_profile(profile)
+        image = load_image(args.image)
+        if not isinstance(args.max_tokens, int) or isinstance(args.max_tokens, bool) or args.max_tokens < 1:
+            raise ValueError("--max-tokens must be a positive integer.")
+        monitor = app.gpu_monitor
+        sampler = getattr(monitor, "capture_calibration_sample", None)
+        if not callable(sampler):
+            raise RuntimeError("Timestamped NVML calibration sampling is unavailable.")
+
+        collector = CalibrationDiagnosticCollector(
+            _canonical_cuda_pci_bus_id(evidence["gpu"]["pci_bus_id"])
+        )
+        nvml_samples = []
+        request_holder = {}
+
+        def consume_diagnostic(event):
+            collector(event)
+            request_id = request_holder.get("request_id")
+            if request_id is None:
+                raise RuntimeError("CUDA diagnostics arrived before scheduler request binding.")
+            nvml_samples.append(
+                sampler(event["phase"], request_id, cuda_event=event)
+            )
+
+        session = app.begin_calibration_session(candidate, consume_diagnostic)
+        request = None
+        completed = None
+        cleanup_error = None
+        try:
+            messages = [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Describe the image briefly."},
+                    image.to_message_part(),
+                ],
+            }]
+            request = app._submit_calibration_request(
+                session,
+                model_name,
+                messages,
+                max_tokens=args.max_tokens,
+                temperature=0.0,
+                top_p=1.0,
+            )
+            request_holder["request_id"] = request.request_id
+            completed = app.execute_next(request_id=request.request_id)
+        finally:
+            if getattr(app, "_calibration_session", None) is session:
+                try:
+                    if request is not None:
+                        app.scheduler.cancel_if_queued(request.request_id)
+                    app._revoke_calibration_capability(session)
+                    app.end_calibration_session(session)
+                except Exception as error:
+                    cleanup_error = str(error)
+
+        request_id = request.request_id if request is not None else None
+        terminal_status = (
+            completed.status.value if completed is not None else
+            (app.get_request(request_id).status.value if request_id is not None else "not_submitted")
+        )
+        diagnostics = collector.snapshot()
+        record = {
+            "schema_version": 1,
+            "evidence_sha256": evidence["evidence_sha256"],
+            "model_name": model_name,
+            "candidate_profile_id": candidate.profile_id,
+            "gpu_layers": gpu_layers,
+            "request_id": request_id,
+            "request_status": terminal_status,
+            "input": {
+                "path": str(image.path.expanduser().resolve()),
+                "sha256": image.sha256,
+                "mime_type": image.mime_type,
+                "size_bytes": image.size_bytes,
+                "width": image.width,
+                "height": image.height,
+                "pixels": image.width * image.height,
+            },
+            "cuda": diagnostics,
+            "nvml": nvml_samples,
+            "response_text": (
+                completed.result.text
+                if completed is not None and completed.result is not None
+                else None
+            ),
+            "error": completed.error if completed is not None else None,
+            "cleanup_error": cleanup_error,
+        }
+        output = _write_run_record(args.output, record)
+        print(json.dumps({
+            "captured": True,
+            "complete": diagnostics["complete"] and terminal_status == "completed" and cleanup_error is None,
+            "output": str(output),
+            "request_status": terminal_status,
+            "cuda_samples": len(diagnostics["events"]),
+            "nvml_samples": len(nvml_samples),
+            "minimum_cuda_free_bytes": diagnostics["minimum_cuda_free_bytes"],
+            "model": model_name,
+            "candidate_profile_id": candidate.profile_id,
+        }, indent=2))
+        return 0 if record["cuda"]["complete"] and terminal_status == "completed" and cleanup_error is None else 1
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
