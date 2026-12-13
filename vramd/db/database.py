@@ -653,7 +653,7 @@ class ConversationDatabase:
                 existing = connection.execute(
                     """
                     SELECT * FROM messages
-                    WHERE conversation_id = ? AND client_message_id = ?
+                    WHERE conversation_id = ? AND client_message_id = ? AND is_backup = 0
                     """,
                     (conversation_id, client_message_id),
                 ).fetchone()
@@ -1399,6 +1399,7 @@ class ConversationDatabase:
                       SELECT 1 FROM messages AS assistant_message
                       WHERE assistant_message.conversation_id = user_message.conversation_id
                         AND assistant_message.role = 'assistant'
+                        AND assistant_message.is_backup = 0
                         AND assistant_message.request_id = user_message.request_id
                   )
                 ORDER BY user_message.created_at, user_message.id
