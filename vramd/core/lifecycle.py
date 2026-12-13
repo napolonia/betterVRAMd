@@ -1859,6 +1859,12 @@ class LifecycleController:
                             self._active_model = name
                             self._active_gpu_layers = retained_layers
                             self._active_gpu_policy = retained_policy
+                            if multimodal_admission_profile_id is not None:
+                                self._model_multimodal_admission[name] = {
+                                    "profile_id": multimodal_admission_profile_id,
+                                    "additional_vram_headroom_mb": additional_vram_headroom_mb,
+                                    "gpu_layers": multimodal_admission_gpu_layers,
+                                }
                             self._touch_model(name)
                             return worker.backend
                         except Exception:
