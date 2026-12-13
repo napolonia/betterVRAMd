@@ -358,17 +358,27 @@ def prepare_fixtures() -> tuple[dict[str, Path], dict]:
             raise RuntimeError(
                 f"{label} fixture is {size} bytes, above the 8 MiB per-image input limit."
             )
-    aggregate_bytes = sum(item["size_bytes"] for item in metadata.values())
-    if aggregate_bytes > MAX_TOTAL_BYTES:
+    fixture_bytes = sum(item["size_bytes"] for item in metadata.values())
+    jpeg_bytes = metadata["jpeg"]["size_bytes"]
+    png_bytes = metadata["png"]["size_bytes"]
+    high_byte_jpeg_bytes = metadata["high_byte_jpeg"]["size_bytes"]
+    # Bound the actual tested request payloads, including duplicate JPEGs in
+    # the mixed four-image case, rather than merely summing unique fixtures.
+    max_case_bytes = max(
+        4 * jpeg_bytes,
+        2 * jpeg_bytes + png_bytes + high_byte_jpeg_bytes,
+    )
+    if max_case_bytes > MAX_TOTAL_BYTES:
         raise RuntimeError(
-            f"Fixture envelope is {aggregate_bytes} bytes, above the 16 MiB aggregate input limit."
+            f"Maximum tested request is {max_case_bytes} bytes, above the 16 MiB aggregate input limit."
         )
     return files, {
         "width": width,
         "height": height,
         "pixels_per_image": pixels,
         "max_images": 4,
-        "max_total_bytes": aggregate_bytes,
+        "fixture_bytes": fixture_bytes,
+        "max_total_bytes": max_case_bytes,
         "max_total_pixels": 4 * pixels,
         "fixtures": metadata,
         # The current llama.cpp build failed to decode the WebP fixture before
