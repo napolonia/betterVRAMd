@@ -5,6 +5,8 @@ import json
 from dataclasses import dataclass, field
 from threading import RLock
 import re
+import random
+from pathlib import Path
 from typing import Any, Mapping
 
 _REQUIRED = frozenset({
@@ -260,6 +262,36 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+
+
+def create_calibration_fixture_images(directory: str | Path) -> list[Path]:
+    """Create a deterministic, bounded JPEG/PNG workload for one-time setup."""
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise RuntimeError(
+            "Pillow is required for automatic multimodal calibration."
+        ) from exc
+
+    target = Path(directory).expanduser().resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    width, height = 1280, 960
+    pixels = random.Random(0xB37E).randbytes(width * height * 3)
+    image = Image.frombytes("RGB", (width, height), pixels)
+    jpeg = target / "calibration.jpg"
+    png = target / "calibration.png"
+    high_byte_jpeg = target / "calibration-high-byte.jpg"
+    image.save(jpeg, format="JPEG", quality=90, optimize=True)
+    image.save(png, format="PNG", optimize=True, compress_level=9)
+    image.save(
+        high_byte_jpeg, format="JPEG", quality=100, subsampling=0,
+        optimize=False, progressive=False,
+    )
+    paths = [jpeg, png, high_byte_jpeg]
+    for path in paths:
+        if not path.is_file() or path.stat().st_size <= 0 or path.stat().st_size > 8 * 1024 * 1024:
+            raise RuntimeError(f"Generated calibration fixture is outside the 8 MiB limit: {path.name}")
+    return paths
 
 
 _EVIDENCE_SCHEMA_VERSION = 1
