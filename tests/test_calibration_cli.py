@@ -140,7 +140,24 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
 
     class FakeManager:
         def __init__(self):
-            self.config = SimpleNamespace(debug=False)
+            self.config = SimpleNamespace(
+                debug=False,
+                llama_server="/tmp/llama-server",
+                llama_cpp_directory="/tmp/llama.cpp",
+                llama_fit_params=None,
+                context_size=4096,
+                worker_max_parallel_requests=1,
+                threads=4,
+                gpu_offload="max",
+                device_index=0,
+                max_vram_mb=4000,
+                minimum_free_vram_mb=256,
+                runtime_overhead_reserve_mb=512,
+                automatic_budget=True,
+                allow_gpu_overcommit=False,
+                gpu_enabled=True,
+                estimate_safety_multiplier=1.0,
+            )
             self.gpu_monitor = Monitor()
             self.lifecycle = SimpleNamespace(active_model=None)
             self._calibration_session = None
