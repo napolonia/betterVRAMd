@@ -931,6 +931,8 @@ class BetterVRAMdAPI:
             content = message["content"]
             if role == "user":
                 content = filter_message_image_context(content, selected_image_ids)
+                if content is None:
+                    continue
                 content = _conversation_content_for_inference(
                     content,
                     conversation_id=conversation_id,
@@ -2834,6 +2836,8 @@ class BetterVRAMdAPI:
                                 saved_content = filter_message_image_context(
                                     saved_content, selected_image_ids
                                 )
+                                if saved_content is None:
+                                    continue
                                 saved_content = _conversation_content_for_inference(
                                     saved_content,
                                     conversation_id=conversation_id,
