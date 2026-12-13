@@ -2223,3 +2223,86 @@ def test_conversation_turn_can_select_multiple_prior_images(conversation_api):
     assert submitted[-1] == {
         "role": "user", "content": "Compare both images."
     }
+
+
+
+def test_edit_latest_conversation_message_replaces_answer_in_place(conversation_api):
+    manager, base = conversation_api
+    conversation = manager.conversation_database.create_conversation("Edit latest")
+    user = manager.conversation_database.append_message(
+        conversation["id"], "user", "Original prompt", request_id=71
+    )
+    manager.conversation_database.append_assistant_response(
+        conversation["id"], "Original answer", request_id=71
+    )
+
+    status, result = call(
+        base, f"/v1/conversations/{conversation['id']}/edit",
+        method="POST",
+        payload={"message_id": user["id"], "content": "Corrected prompt"},
+    )
+
+    assert status == 200
+    assert result["data"]["id"] == user["id"]
+    saved = manager.conversation_database.get_conversation(conversation["id"])
+    assert [message["content"] for message in saved["messages"]] == ["Corrected prompt"]
+    assert saved["messages"][0]["request_id"] is None
+    assert saved["has_backup"] is False
+
+
+def test_edit_earlier_message_creates_backup_and_restore_endpoint_restores_it(conversation_api):
+    manager, base = conversation_api
+    conversation = manager.conversation_database.create_conversation("Edit earlier")
+    first = manager.conversation_database.append_message(
+        conversation["id"], "user", "First question"
+    )
+    manager.conversation_database.append_message(
+        conversation["id"], "assistant", "First answer", request_id=81
+    )
+    selected = manager.conversation_database.append_message(
+        conversation["id"], "user", "Original second question"
+    )
+    manager.conversation_database.append_assistant_response(
+        conversation["id"], "Original second answer", request_id=82
+    )
+    manager.conversation_database.append_message(
+        conversation["id"], "user", "Later question"
+    )
+
+    status, edited = call(
+        base, f"/v1/conversations/{conversation['id']}/edit",
+        method="POST",
+        payload={
+            "message_id": selected["id"],
+            "content": "Corrected second question",
+            "preserve_following_as_backup": True,
+        },
+    )
+    assert status == 200
+    active = manager.conversation_database.get_conversation(conversation["id"])
+    assert [message["content"] for message in active["messages"]] == [
+        "First question", "First answer", "Corrected second question"
+    ]
+    assert active["has_backup"] is True
+
+    status, restored = call(
+        base, f"/v1/conversations/{conversation['id']}/restore-backup",
+        method="POST", payload={},
+    )
+    assert status == 200
+    assert [message["content"] for message in restored["data"]["messages"]] == [
+        "First question", "First answer", "Original second question",
+        "Original second answer", "Later question",
+    ]
+    assert restored["data"]["has_backup"] is False
+
+
+def test_restore_backup_endpoint_rejects_missing_backup(conversation_api):
+    manager, base = conversation_api
+    conversation = manager.conversation_database.create_conversation("No backup")
+    status, result = call(
+        base, f"/v1/conversations/{conversation['id']}/restore-backup",
+        method="POST", payload={},
+    )
+    assert status == 404
+    assert result["error"]["code"] == "not_found"
