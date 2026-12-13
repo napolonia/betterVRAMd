@@ -29,6 +29,25 @@ Therefore, the hardware matrix below is a preparation checklist, not an instruct
 
 Until that path exists and is reviewed, do not edit the registry, relax admission, or use a direct unmanaged worker as a substitute for end-to-end manager acceptance.
 
+## Source audit: calibration-only path design
+
+The source audit confirms that this is a cross-layer change, not a missing CLI flag:
+
+- **Manager admission:** `VRAMDManager.execute_next()` resolves a production profile before preparing an image request. It rechecks the profile before reusing an awake backend and verifies that the retained worker was started with the same profile ID, headroom and GPU-layer target. A calibration candidate must not be made visible through the ordinary profile resolver.
+- **Lifecycle admission:** `LifecycleController.prepare_model_for_inference()` independently resolves and validates the production profile before applying additional headroom. It also binds the profile to the retained worker. A manager-only bypass would therefore be incomplete and unsafe.
+- **Scheduler ownership:** image requests are normalized, queued, assigned request IDs, cancellation-tracked, and finalized through the regular scheduler. Calibration must use this path rather than call the backend or spawn a worker directly.
+- **Worker telemetry:** the Python IPC protocol currently accepts only streamed `chunk` events containing text. It has no typed diagnostic event for CUDA phase samples. The backend's stream callback is a content-token path, not a safe place to smuggle telemetry.
+- **GPU monitor:** `GPUMonitor` supplies NVML device snapshots and physical identity. It does not provide CUDA allocator free-memory values or MTMD phase boundaries.
+
+The implementation should therefore be split into two independently reviewable parts:
+
+1. **Request-scoped calibration capability (Python):** an explicit calibration CLI operation creates an immutable candidate from verified evidence and binds it to exactly one manager-owned calibration session/request. The candidate is passed through a private, typed request field, never through ordinary configuration, API input, registry mutation, or a process-global resolver override. The manager must reject unrelated submissions while the calibration session owns the worker, or otherwise prove that no ordinary request can inherit the candidate. Lifecycle preparation must validate the candidate against the current exact identity and record it on that worker. The session must always revoke the capability in a `finally` path; on ambiguous completion or cleanup, quarantine/unload the worker and fail the run rather than leave a candidate-authorized worker reusable.
+2. **Typed phase telemetry (worker + Python IPC):** add a versioned diagnostic event distinct from token chunks, correlated to the scheduler request tag and carrying monotonic and wall-clock timestamps, CUDA free/total bytes, phase name, CUDA device identity, and worker PID. Emit at MTMD encode and output-bearing decode boundaries, plus request boundaries. The Python IPC reader must validate the event schema and route it only to a calibration collector. Missing, malformed, out-of-order, or identity-mismatched samples make the case inconclusive. NVML remains a separate synchronized series.
+
+Do not implement the Python capability by adding a temporary entry to the production profile registry or by making `resolve_multimodal_admission_profile()` accept a global override. Do not treat text chunks, one-second polling, or before/after NVML snapshots as phase telemetry. Do not weaken the existing 512 MiB reserve, max-VRAM, minimum-free, or estimator policy to make a candidate fit.
+
+**Implementation order:** first add tests for candidate scoping, isolation from ordinary submissions, cancellation/failure cleanup, worker profile binding, and capability revocation using injected workers. Then implement the typed worker diagnostic protocol and its validation tests. Only after both pieces are reviewed should the explicit calibration execution command be added. No hardware run is authorized by implementation or test completion.
+
 ## Stage 1: read-only preflight
 
 Record the date/time, host/WSL session, and whether the machine has recently resumed from sleep. Do not infer CUDA health from NVML visibility alone.
