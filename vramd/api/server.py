@@ -3004,6 +3004,27 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Evidence contains no profile candidate.")
                     if profile.get("identity") != evidence.get("identity"):
                         raise ApiRequestError(400, "Profile candidate identity does not match its evidence.")
+                    try:
+                        owner.manager.lifecycle.inspect_model(model_name)
+                        inspected = owner.manager.model_registry.get_inspection(model_name) or {}
+                        artifacts = evidence.get("artifacts") or {}
+                        for role in ("model", "projector"):
+                            captured = artifacts.get(role) or {}
+                            current = inspected.get(role) or {}
+                            if (
+                                captured.get("sha256") != current.get("sha256")
+                                or captured.get("path") != current.get("path")
+                            ):
+                                raise ValueError(f"{role} artifact does not match the registered file.")
+                        server_artifact = artifacts.get("llama_server") or {}
+                        server_path = Path(owner.manager.config.llama_server).expanduser().resolve(strict=True)
+                        if (
+                            server_artifact.get("path") != str(server_path)
+                            or server_artifact.get("sha256") != hashlib.sha256(server_path.read_bytes()).hexdigest()
+                        ):
+                            raise ValueError("llama-server executable does not match the evidence.")
+                    except Exception as exc:
+                        raise ApiRequestError(409, f"Calibration evidence does not match current artifacts: {exc}") from exc
                     record = self._manager_operation(
                         "multimodal_calibration_activation_failed",
                         lambda: owner.manager.lifecycle.install_multimodal_calibration_profile(
