@@ -3303,3 +3303,29 @@ def test_model_registration_progress_is_pollable_and_duplicate_submissions_are_r
     assert progress_status == 200
     assert progress_payload["data"]["status"] == "completed"
     assert progress_payload["data"]["model"] == "registered-demo"
+
+
+
+def test_model_calibration_endpoint_invokes_shared_manager_workflow(api_server):
+    manager, _, base = api_server
+    calls = []
+    manager.calibrate_model = lambda name: (
+        calls.append(name)
+        or {
+            "model": name,
+            "status": "active",
+            "profile_id": "auto-fixture",
+            "experimental": True,
+        }
+    )
+
+    status, payload = request_json(
+        base + "/v1/models/vision-model/calibrate",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 200
+    assert payload["data"]["status"] == "active"
+    assert payload["data"]["profile_id"] == "auto-fixture"
+    assert calls == ["vision-model"]
