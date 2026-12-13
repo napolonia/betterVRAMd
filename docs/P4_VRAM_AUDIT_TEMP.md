@@ -7,7 +7,7 @@
 ### State at handover
 
 - betterVRAMd branch: `vmm-sleep-wake`
-- Current betterVRAMd HEAD: `80d668346fa4e7f96f27ce0d946081bcbb7c48eb`
+- betterVRAMd source HEAD at evidence capture: `80d668346fa4e7f96f27ce0d946081bcbb7c48eb`
 - Matching llama.cpp source branch captured in the evidence: `bettervramd-vmm`, HEAD `fa48a80860d5d36bbae717d0b886114eaa9679aa`
 - P4 source implementation and the historical hardware investigation are complete. **P4 is not closed** because no calibrated multimodal admission profile is enabled.
 - The multimodal profile registry remains empty. Image-bearing requests fail closed. Text-only admission remains unchanged.
@@ -64,7 +64,7 @@ The evidence capture and verification implementation is present on `vmm-sleep-wa
 - Do not build, load a model, run inference, query GPU state, or use Desktop Commander unless separately and explicitly authorized.
 - Do not enable a profile until a deliberately bounded image workload envelope has repeatable measurements retaining at least 512 MiB CUDA free at every observed peak.
 - Keep the existing calibration matrix and repeatability criteria below as the planning basis. Do not infer a generic image cost from the historical 168 MiB plateau difference.
-- Tomorrow's work starts with the evidence-record implementation, not by repeating completed hardware investigation.
+- The evidence-record stage is complete. Resume with calibration planning and, only in an explicitly approved idle-GPU window, the bounded image workload measurements.
 
 ---
 
