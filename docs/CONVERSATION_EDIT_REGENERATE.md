@@ -46,7 +46,7 @@ Cancel leaves the conversation unchanged.
 - Backup messages remain durable in the same conversation database and retain their original message IDs, request IDs, attempt records, generation metadata, and attachment references. They are excluded from the active transcript, active context, pending-turn recovery, and active request-to-message lookup.
 - Backup restore deletes the edited continuation, returns the archived rows to their original positions, and removes the backup marker. It does not create another backup.
 - Managed image and Library attachment records remain conversation-owned. Editing within the same conversation reuses the saved references and snapshots; no attachment cloning is needed for the clear/restore operation.
-- Explicit branch creation continues to use the existing branch API, eligible-prefix rules, attachment cloning, and branch ancestry metadata.
+- Explicit branch creation continues to use the existing branch API, eligible-prefix rules, attachment cloning, and branch ancestry metadata. The branch API accepts edited prompts only; Regenerate has no branch operation.
 - Request retries for attempts hidden in a backup are rejected until the backup is restored.
 
 ## Implementation and validation status
