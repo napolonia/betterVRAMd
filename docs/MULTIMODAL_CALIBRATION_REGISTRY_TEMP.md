@@ -36,11 +36,11 @@ The user does **not** want to calibrate every time they submit an image or docum
 
 ### 1. Registry model
 
-- [ ] Add a per-model calibration record to `ModelInfo` (schema/status, profile data, evidence provenance/identity, timestamps as appropriate).
+- [x] Add a per-model calibration record to `ModelInfo` (status, profile, evidence provenance, experimental marker, timestamps).
 - [ ] Validate registry-loaded calibration records; preserve backward compatibility with existing version-1 manifests that have no calibration field.
-- [ ] Persist calibration data through the existing atomic registry save/load.
-- [ ] Ensure unregister removes only that model's calibration data.
-- [ ] Ensure re-registration or mmproj reassociation cannot accidentally retain a profile for a different model/projector identity.
+- [x] Persist calibration data through the existing atomic registry save/load; old manifests without the field remain compatible.
+- [x] Unregister removes the model entry and its calibration data with it.
+- [x] Projector reassociation resets that model's calibration state to pending.
 
 ### 2. Registration/setup workflow
 
@@ -52,14 +52,14 @@ The user does **not** want to calibrate every time they submit an image or docum
 
 ### 3. Startup and identity validation
 
-- [ ] Restore each model's calibration record from the registry.
-- [ ] Revalidate relevant identities without loading model weights.
-- [ ] Keep a matching profile available; mark only mismatched model profiles stale.
+- [x] Registry startup restores each model's calibration record.
+- [x] Manager startup revalidates active profile identity after runtime monitors start, without loading model weights.
+- [x] Matching profiles remain available; an identity mismatch marks only that model stale and preserves its profile.
 - [ ] Do not silently discard saved evidence/profile information when stale.
 
 ### 4. Ordinary inference path
 
-- [ ] Replace the global `MULTIMODAL_ADMISSION_PROFILES` source with registry-backed per-model resolution.
+- [x] Ordinary profile resolution reads the per-model registry record. A compatibility fallback remains only for lightweight legacy integrations that do not expose the new ModelInfo field.
 - [ ] Ensure manager and lifecycle use the same resolver and same profile identity.
 - [ ] Ensure ordinary CLI and WebUI requests use the saved profile automatically.
 - [ ] Do not invoke `begin_calibration_session()` or `_submit_calibration_request()` for ordinary image/document requests.
@@ -68,15 +68,15 @@ The user does **not** want to calibrate every time they submit an image or docum
 ### 5. CLI and WebUI
 
 - [ ] Expose per-model calibration status/details in model info/list as appropriate.
-- [ ] Provide setup/import/verify/recalibrate controls using the shared application/lifecycle implementation.
-- [ ] Keep explicit diagnostic reruns separate from normal inference.
+- [~] WebUI can import a sealed evidence JSON file per model and displays its calibration status; CLI has `calibration activate` with full evidence verification. A one-click live calibration runner from registration remains to be implemented.
+- [x] Explicit diagnostic reruns remain separate from normal inference.
 - [ ] Avoid a global calibration page/setting that loses model association.
 
 ### 6. Tests and documentation
 
-- [ ] Add focused registry tests for persistence, backward compatibility, unregister, and stale identity.
+- [~] Added focused persistence/projector-reassociation regression tests; still need startup stale-identity and API import coverage.
 - [ ] Add focused lifecycle/manager tests proving ordinary image requests resolve the registered model's profile without a calibration session.
-- [ ] Add focused CLI/API/WebUI coverage for shared status and setup actions.
+- [~] Added CLI activation parser coverage; add API/WebUI import interaction coverage.
 - [ ] Reconcile `CALIBRATION_EVIDENCE.md`, `CALIBRATION_RUNBOOK.md`, `P4_CALIBRATION_RESULTS.md`, `DEVELOPMENT_STATUS.md`, and `ROADMAP.md` after implementation. Remove obsolete instructions that say the profile registry must remain permanently empty or that all ordinary image requests must remain fail-closed once this new user-approved workflow is implemented.
 
 ## Existing P4 evidence to reuse
@@ -110,3 +110,14 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 | Date | Progress |
 |---|---|
 | 2026-12-13 | User confirmed per-model calibration at registration, saved in the existing model registry/cached metadata, restored and checked at application startup, then reused automatically for ordinary inference. This document records the agreed task before implementation. |
+
+
+## Implementation progress — 2026-12-13
+
+- Registry now persists per-model multimodal calibration state in the existing atomic manifest. Registration with an mmproj starts at `pending`; manifests predating the field still load.
+- Projector reassociation clears only that model's saved profile and returns it to `pending`.
+- Lifecycle profile resolution now uses the saved model record. Startup restores and identity-checks active profiles after monitors start; changed identities become `stale` while retaining the profile for review.
+- Added `vramd calibration activate EVIDENCE --build-manifest ...`, which fully verifies evidence against current artifacts/GPU/runtime before storing the profile.
+- Added API evidence import endpoint `POST /v1/models/{model}/calibration` and WebUI per-model status/import action. Imported WebUI profiles are marked experimental and must match the current runtime identity.
+- Added registry persistence/projector reassociation tests and CLI activation parser test. These have not yet been executed.
+- Remaining: add/execute focused tests; verify the API import endpoint's artifact checks; ensure status rendering and import interaction work in browser; decide whether registration should offer a one-click calibration capture/run workflow (registration remains non-blocking and marks pending when no saved profile exists).
