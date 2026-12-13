@@ -81,3 +81,27 @@ def test_calibration_session_cannot_be_submitted_through_another_manager():
             "fixture-model",
             [{"role": "user", "content": "not an image"}],
         )
+
+
+
+def test_manager_ends_unsubmitted_session_and_revokes_capability():
+    value = manager()
+    session = value.begin_calibration_session(candidate())
+
+    value.end_calibration_session(session)
+
+    assert session.revoked
+    assert value._calibration_session is None
+
+
+def test_manager_refuses_to_end_session_while_worker_remains_active():
+    value = manager(active_model="fixture-model")
+    value.lifecycle.active_model = None
+    session = value.begin_calibration_session(candidate())
+    value.lifecycle.active_model = "fixture-model"
+
+    with pytest.raises(RuntimeError, match="worker remains active"):
+        value.end_calibration_session(session)
+
+    assert not session.revoked
+    assert value._calibration_session is session
