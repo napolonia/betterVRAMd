@@ -1407,16 +1407,19 @@ class ConversationDatabase:
             ).fetchall()
         return [self._message(row) for row in rows]
 
-    def get_message_by_request(self, request_id: str | int) -> dict[str, Any] | None:
+    def get_message_by_request(
+        self, request_id: str | int, *, include_backups: bool = False
+    ) -> dict[str, Any] | None:
         """Find the persisted user message associated with a scheduler request."""
+        backup_filter = "" if include_backups else "AND message.is_backup = 0"
         with self._connection() as connection:
             row = connection.execute(
-                """
+                f"""
                 SELECT message.* FROM messages AS message
                 LEFT JOIN message_requests AS request_link
                     ON request_link.message_id = message.id
                 WHERE message.role = 'user'
-                    AND message.is_backup = 0
+                    {backup_filter}
                     AND (
                         message.request_id = ?
                         OR request_link.request_id = ?
@@ -1426,7 +1429,12 @@ class ConversationDatabase:
                 """,
                 (str(request_id), str(request_id)),
             ).fetchone()
-        return self._message(row) if row is not None else None
+        if row is None:
+            return None
+        result = self._message(row)
+        if include_backups:
+            result["is_backup"] = bool(row["is_backup"])
+        return result
 
     def get_context_messages_for_turn(
         self,
