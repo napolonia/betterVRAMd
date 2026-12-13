@@ -386,6 +386,18 @@ test("Settings success feedback clears only when the user changes category", () 
   assert.doesNotMatch(app, /textContent = "Editing available\."/);
 });
 
+test("Manage Advanced editors are not rebuilt after transient schema refresh failures", () => {
+  const start = app.indexOf("function renderConfig(");
+  const end = app.indexOf("\n\n  function projectorCompatibilityLabel", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const render = app.slice(start, end);
+  assert.match(render, /if \(!advancedConfigRendered\)/);
+  assert.doesNotMatch(render, /advancedConfigRendered \|\| configFieldInventoryUnavailable/);
+  assert.match(render, /must never rebuild these controls after their first/);
+});
+
+
 test("attachment-bearing chat requests display server lifecycle progress before tokens arrive", () => {
   assert.match(apiServer, /on_progress=on_progress/);
   assert.match(apiServer, /"type": "progress"/);
