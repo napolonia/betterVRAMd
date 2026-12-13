@@ -330,7 +330,7 @@ Updated those three expectations in commit `fd92ee6`. Awaiting a focused rerun; 
 - [x] **Restore replaces the active continuation:** The existing custom confirmation dialog warns that the edited continuation will be cleared. Confirm restores the preserved pre-edit messages; Cancel changes nothing. The replaced continuation is not backed up.
 - [x] **No nested or accumulating backups:** One unrestored backup is allowed per conversation. A second earlier-message clear is unavailable until the existing backup is restored; explicit branching remains available. Editing the latest message does not create another backup.
 - [x] **Archived request retry is guarded:** Requests belonging to hidden backup messages cannot be retried until the backup is restored.
-- [x] **Persistence/API/UI implementation and focused regressions authored:** SQLite schema v8, active/backup message filtering, edit/restore endpoints, custom three-way dialog, same-conversation retry/regenerate, attempt selector, and focused database/API/Node tests are in source.
+- [x] **Persistence/API/UI implementation and focused regressions authored:** SQLite schema v9 (including the assistant-branch operation migration), active/backup message filtering, edit/restore endpoints, custom three-way dialog, same-conversation retry/regenerate, attempt selector, and focused database/API/Node tests are in source.
 - [ ] Run focused Python and Node tests and resolve any failures. No test pass is claimed yet.
 - [ ] Browser acceptance for latest edit, earlier edit branch/clear, backup marker, restore warning/cancel/confirm, answer attempt selection, retry, and attachment preservation.
 - **Status:** IMPLEMENTED IN SOURCE, FOCUSED VALIDATION PENDING. No GPU or live-model test is required.
@@ -380,3 +380,49 @@ This closes the previously recorded Python regression triage, including the fina
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
 | 2026-12-13 | F1 full-suite validation | User reported the complete Python suite at 1,220/1,220 and the complete Node suite at 111/111 after the final regression fixes. | Close the F1 software regression triage as green. Preserve hardware, browser, and real-runtime acceptance gaps as separate items; do not infer they passed from unit/software suites. |
+
+
+### F2 focused validation and assistant-answer branch follow-up (2026-12-13)
+
+User-reported focused validation after the schema-v9 migration and assistant-answer branch test fixes:
+
+```
+.venv/bin/python -m pytest -q tests/test_conversation_branching.py tests/test_conversation_database.py tests/test_conversation_api.py
+124 passed in 34.89s
+```
+
+- [x] Assistant-answer branch database/API behavior passes focused regression coverage.
+- [x] Schema-v9 migration permits the explicit `assistant` branch operation while preserving existing operation records and request fingerprints.
+- [x] Focused conversation branching, database, and API suites: **124 passed, 0 failed**.
+- [ ] Browser acceptance of assistant-answer Branch, confirming the source conversation remains unchanged and the new conversation opens at the selected answer.
+- **Status:** Focused Python validation GREEN. This does not imply full-suite, browser, or live-model acceptance.
+
+| Date | Area | Finding / evidence | Decision |
+|---|---|---|---|
+| 2026-12-13 | Assistant-answer branching | User reported 124/124 focused conversation tests passing after schema-v9 migration and test-fixture alignment. | Close the focused software-validation item; retain browser acceptance as a separate check. |
+
+### F3. Real-model Regenerate must use the normal streaming inference lifecycle
+
+**Observed user acceptance failure (2026-12-13):** Real-model Regenerate/Retry queues another scheduler request and persists an alternative assistant attempt in the same conversation, but its WebUI behavior differs from normal chat submission:
+- The top bar does not switch/update to the model being awakened or used.
+- Queue status changes to running, but the regenerated answer appears all at once rather than streaming.
+- Thinking/reasoning and final-answer channels do not stream separately as they do during normal chat.
+- Demo-mode Regenerate is explicitly out of scope. The user only wants the real-model path addressed.
+
+**Source trace so far:**
+- Normal chat submission uses `streamChatCompletion()` against scheduler-backed `/v1/chat/completions` SSE, with token and channel-event callbacks and normal active-request tracking.
+- Regenerate/Retry currently POSTs to `/v1/requests/{request_id}/retry`, then calls `monitorRetriedConversationRequest(...)` to poll and refresh the saved conversation after completion.
+- The retry path does not join the normal SSE stream consumer or register the retried request in `activeChatRequests`. This explains the missing incremental UI updates and likely contributes to the stale top-bar model state.
+- The retry endpoint is already responsible for creating a new scheduler request/attempt. Do not replace it with a fresh chat submission unless the API/database contract proves that this preserves logical-turn identity and attempt history.
+
+**Required implementation contract:**
+- [ ] Keep Regenerate and Retry attached to the same logical user turn and conversation; preserve each attempt's request ID, result, generation metadata, and attempt selector.
+- [ ] Reuse the normal streaming UI lifecycle for the retried scheduler request, including queued/preparing/running status, active model/top-bar updates, incremental tokens, distinct reasoning/final channels, cancellation, terminal handling, and refresh/persistence.
+- [ ] Inspect scheduler event retention/subscription and retry endpoint semantics before choosing whether to add an SSE subscription endpoint or adapt the existing chat stream route. Do not duplicate the user message or create a new conversation.
+- [ ] Add focused API/Node regressions for streamed retry events, active-request registration/top-bar state, separate reasoning/final channel updates, and preservation of alternative attempts.
+- [ ] User browser acceptance with a real model when the runtime is available. Do not request GPU/model loading while the user's hardware is unavailable.
+- **Status:** OPEN, source diagnosis recorded; implementation not yet started. Demo mode is excluded.
+
+| Date | Area | Finding / evidence | Decision |
+|---|---|---|---|
+| 2026-12-13 | Real-model Regenerate | Polling-based retry monitor bypasses the normal SSE streaming and active-request lifecycle. | Implement a retry-aware streaming subscription while retaining the existing scheduler retry and same-conversation attempt semantics. |
