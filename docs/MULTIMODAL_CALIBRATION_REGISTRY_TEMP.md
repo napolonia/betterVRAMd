@@ -40,7 +40,7 @@ The user does **not** want to calibrate every time they submit an image or docum
 - [x] Validate registry-loaded calibration record shape/status; preserve backward compatibility with version-1 manifests that have no calibration field.
 - [x] Persist calibration data through the existing atomic registry save/load; old manifests without the field remain compatible.
 - [x] Unregister removes the model entry and its calibration data with it.
-- [x] Projector reassociation resets that model's calibration state to pending.
+- [x] Projector reassociation marks only that model's existing profile stale and preserves it for review/recalibration; removing the projector also preserves stale history.
 
 ### 2. Registration/setup workflow
 
@@ -115,7 +115,7 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 ## Implementation progress — 2026-12-13
 
 - Registry now persists per-model multimodal calibration state in the existing atomic manifest. Registration with an mmproj starts at `pending`; manifests predating the field still load.
-- Projector reassociation clears only that model's saved profile and returns it to `pending`.
+- Projector reassociation marks only that model's saved profile `stale` and preserves it; removing the projector also retains stale history.
 - Lifecycle profile resolution now uses the saved model record. Startup restores and identity-checks active profiles after monitors start; changed identities become `stale` while retaining the profile for review.
 - Added `vramd calibration activate EVIDENCE --build-manifest ...`, which fully verifies evidence against current artifacts/GPU/runtime before storing the profile.
 - Added API evidence import endpoint `POST /v1/models/{model}/calibration` and WebUI per-model status/import action. Imported WebUI profiles are marked experimental and must match the current runtime identity.
@@ -145,3 +145,5 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - The CLI model registration help now explains that multimodal registration may temporarily prepare the model for its probe and returns the worker to sleep; the new `model calibrate MODEL` command retries the same manager workflow.
 - Lifecycle follow-up: calibration now restores the previously selected active-model pointer after a successful probe, so registering a new multimodal model does not silently change the user's chat model selection. An unhealthy retained worker is not replaced as a side effect of calibration; the model stays pending for recovery/retry.
 - The CLI exposes `model calibrate MODEL_NAME` for the same shared manager workflow used by Manage → Calibrate/Recalibrate.
+
+- Registry follow-up: stale calibration records are now permitted even when the projector is removed, so a projector change never silently destroys the previous profile. Added regression coverage for reassociation and projector removal.
