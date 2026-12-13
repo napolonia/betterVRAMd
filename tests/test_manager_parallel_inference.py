@@ -263,6 +263,8 @@ def test_manager_rejects_image_without_validated_profile_before_model_prepare():
 def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
     manager, lifecycle, backend = _manager_for_parallel_test()
     request = manager.submit_request(model_name="alpha", prompt="interrupt me")
+    cancel_calls = []
+    backend.cancel_active = lambda: cancel_calls.append(True) or True
 
     def interrupt(_prompt, **_options):
         raise KeyboardInterrupt
@@ -274,6 +276,7 @@ def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
 
     completed = manager.get_request(request.request_id)
     assert completed.status == RequestStatus.CANCELLED
+    assert cancel_calls == [True]
     assert lifecycle.sleep_calls == 1
     assert lifecycle.active_model == "alpha"
     assert manager._active_inference_count == 0
