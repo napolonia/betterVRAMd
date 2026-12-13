@@ -86,7 +86,7 @@ def resolve_image_context(
             message for message in reversed(user_messages)
             if message.get("client_message_id") == current_client_message_id
         ),
-        user_messages[-1] if user_messages else None,
+        None,
     )
     if current is None:
         return set()
