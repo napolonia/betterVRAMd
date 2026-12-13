@@ -18,7 +18,7 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 **Latest automated regression baseline (user-run 2026-12-13, after commits `5879547` and `9d240b2`):** full Python suite **1,184 passed in 135.19s**; full JavaScript suite **107/107 passed**. The focused Python regression set passed **233/233** and is included in the full Python count. The focused coverage includes the repaired CLI, dashboard, calibration, manager lifecycle, parallel inference, shared-worker abort, projector persistence, and sleep/wake paths. These are software results, not live managed multimodal or GPU acceptance.
 
-**P4 measured-memory admission:** the 16-GPU-layer / 6,144-context JPEG/PNG matrix completed **15/15 runs** across five cases × three repetitions. Across **543 CUDA samples**, minimum free memory was **647,967,540 bytes (617.95 MiB)**, **105.95 MiB above** the 512 MiB reserve; no sample breached the reserve. Archive SHA-256: `a4247e368d2b11a148792f679985c51e506e9a42af1f4b3893edea584bf7c25d`. The matrix used one request per process and does not prove managed retained-worker SLEEP/WAKE. The retained-worker calibration implementation and its software regression coverage now pass the user-run focused and full Python/JavaScript suites; managed multimodal hardware acceptance remains pending. Image-bearing requests remain fail-closed and the multimodal profile registry remains empty. Do not repeat the completed matrix.
+**P4 measured-memory admission:** the 16-GPU-layer / 6,144-context JPEG/PNG matrix completed **15/15 runs** across five cases × three repetitions. Across **543 CUDA samples**, minimum free memory was **647,967,540 bytes (617.95 MiB)**, **105.95 MiB above** the 512 MiB reserve; no sample breached the reserve. Archive SHA-256: `a4247e368d2b11a148792f679985c51e506e9a42af1f4b3893edea584bf7c25d`. The matrix used one request per process and does not prove managed retained-worker SLEEP/WAKE. The retained-worker diagnostic calibration path has prior software regression coverage; managed multimodal hardware acceptance remains pending. The P4 candidate itself remains unactivated. New per-model automatic setup now creates a separate experimental profile after a bounded managed probe; its new focused tests are pending execution. Requests without a matching active model profile remain fail-closed. Do not repeat the completed matrix.
 
 **Calibration evidence:** the 16-layer candidate evidence SHA-256 is `9cba7022cc750eb8a867154e14a429557605b0b8c59edf3cc7b8ff7d46de24ad`. The exact model/projector, llama-server, build, GPU and driver identity are sealed in the evidence. The earlier 20-layer evidence is historical and must not be mixed with the 16-layer / 6,144-context candidate. See [CALIBRATION_EVIDENCE.md](CALIBRATION_EVIDENCE.md) and [P4_CALIBRATION_RESULTS.md](P4_CALIBRATION_RESULTS.md).
 
@@ -110,7 +110,7 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 
 ## Priority 4 — Multimodal resource accounting and recovery
 
-**Status: CALIBRATION MATRIX PASSED; RETAINED-WORKER SOURCE AND SOFTWARE VALIDATION COMPLETE; HARDWARE ACCEPTANCE PENDING.** The production profile registry remains empty and ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** is unchanged.
+**Status: P4 MATRIX PASSED; RETAINED-WORKER DIAGNOSTIC PATH PREVIOUSLY SOFTWARE-VALIDATED; AUTOMATIC PER-MODEL SETUP IMPLEMENTED, NEW VALIDATION PENDING; HARDWARE ACCEPTANCE PENDING.** The P4 candidate remains unactivated. Automatic setup creates separate experimental per-model profiles. The configured **512 MiB CUDA free-VRAM reserve** is unchanged.
 
 ### Implemented
 
@@ -126,6 +126,15 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 - The run record now captures worker PID before/after, final worker state, same-process identity, and whether the worker returned to sleep. A run cannot be marked complete without same-PID sleep restoration.
 - Focused Python regression coverage for retained-worker calibration, worker-effective context, process identity, lifecycle isolation, non-destructive failure handling, and related CLI/manager paths passed **233/233**. The complete Python suite passed **1,184/1,184**; the complete JavaScript suite passed **107/107**. The focused set is included in the full Python result.
 
+
+### Automatic per-model setup added after the P4 evidence
+
+- Registration with an mmproj automatically attempts one bounded managed probe when the manager is idle and physical GPU/CUDA/NVML diagnostics are available. Otherwise registration succeeds with a pending/failed state and Manage offers Calibrate.
+- The probe uses deterministic 1,280 × 960 JPEG/PNG fixtures, four images in one request, a provisional 64 MiB additional admission reserve, complete CUDA/NVML diagnostics, a reserve check, and same-worker return to sleep.
+- Successful profiles and probe summaries are saved in the registered model's existing registry entry and marked experimental. Ordinary image requests reuse the profile; they never calibrate per request.
+- WebUI/API evidence-file import has been removed. Explicit CLI evidence capture/verify/run/activate remains diagnostic/recovery tooling.
+- Focused tests for fixture generation, registration triggering, and API calibration action were added. Execution and browser acceptance remain pending; the prior 1,184/107 regression baseline predates these changes.
+
 ### Hardware findings and calibration result
 
 - Historical 20/33-layer image inference reached **427.95 MiB CUDA free**, breaching the 512 MiB reserve by **84.05 MiB**. Do not repeat this or other completed historical measurements.
@@ -135,9 +144,9 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 - WebP is excluded for this tested build because its decoder rejected the fixture before image processing. This is not a universal WebP support claim.
 - The matrix used one request per process. It does not validate repeated manager-owned SLEEP/WAKE on a single retained worker. The attempted managed image request was rejected by the normal fail-closed admission check; no image inference occurred in that attempt. Separate text-only managed sleep/wake and the CLI manual sleep command have passed.
 
-### Remaining work (hardware acceptance only)
+### Remaining work (new software validation and hardware acceptance)
 
-- Source implementation and software regression validation are complete at the current branch head. Do not repeat the broad software suites without a new regression or source change.
+- The automatic registration/setup path, generated workload, API action, and WebUI Calibrate control are new since the earlier software baseline. Run the focused new tests and JavaScript syntax check before claiming source validation; do not repeat broad suites without a reason.
 - When the user has a stable GPU/WSL environment and explicitly authorizes an idle-GPU window, perform only the bounded managed multimodal lifecycle probe described below. Do not rerun the 15-case matrix.
 - Review the resulting run record and diagnostic collection path during that hardware acceptance. No production profile or admission-policy change is part of this work.
 
@@ -145,7 +154,7 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 
 When the user later has a suitable idle-GPU window and explicitly authorizes it, run only a bounded managed multimodal lifecycle probe using the existing persistent shell worker: wake, process the calibrated JPEG fixture, capture complete diagnostics, return to sleep, and repeat once. Do not rerun the completed 15-run matrix. Keep the 512 MiB reserve and all model/projector/build/GPU/driver/runtime identities unchanged.
 
-Do not enable a production profile until managed lifecycle acceptance, identity matching, diagnostic completeness, and reserve conditions are all satisfied. Keep the profile registry empty and image-bearing admission fail-closed.
+The automatic one-probe profile is experimental and must not be described as production-validated. Keep the P4 matrix and retained-worker hardware acceptance as separate evidence. Requests without a matching active per-model profile remain fail-closed.
 
 ## Priority 5 — CUDA temporary-pool allocator separation
 
