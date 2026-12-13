@@ -141,10 +141,13 @@ This API is the application-facing interface and is distinct from the private wo
 
 ## Runtime session configuration
 
-The application also supports allowlisted runtime configuration changes through its manager/API surface.
+The application also supports allowlisted runtime configuration changes through its manager/API and CLI surfaces.
 
+- CLI `config show` and `config list` read the active manager's configuration when invoked inside `vramd shell`.
+- CLI `config set KEY VALUE` applies a session-only change through the existing shell manager; it must not start a second temporary manager. Standalone invocation creates one manager for the operation and stops it afterward.
+- CLI `config set KEY VALUE --persist` writes a user override for future launches and does not need to start a runtime manager. `config save` persists selected current-session values; `config reset` removes selected saved overrides.
 - Changes are validated against the same configuration model.
-- Changes are rejected while a model/worker is active or while queued/running requests make the change unsafe.
+- Session changes are rejected while a model/worker is active or retained, or while queued/running requests make the change unsafe. This includes sleeping retained workers: worker launch settings cannot be changed underneath an existing worker.
 - Session changes are not persisted to `config/default.toml`.
 - A restart reloads the TOML file, private user-level JSON overrides, and environment overrides in that precedence order (environment variables take final precedence).
 - Settings exposes a schema-driven advanced editor for every non-secret, non-internal configuration field. It shows the current value, schema default, available constraints/options, and whether the field is session-editable or restart-required.
@@ -153,6 +156,13 @@ The application also supports allowlisted runtime configuration changes through 
 - The regular Apply form remains limited to the explicit runtime-editable allowlist and is rejected unless the manager lifecycle is idle.
 
 Do not document a runtime setting as persistent unless the persistence implementation explicitly changes.
+
+
+### CLI routing and worker-specific overrides
+
+The interactive shell owns one long-lived manager. Session commands must receive that manager rather than create a separate application instance. A previous routing defect caused `config set` to start and stop a temporary manager inside the shell, leaving the shell's active configuration unchanged. The routing has been corrected in the `vmm-sleep-wake` branch; its focused regression tests are authored but not yet run.
+
+Per-load options such as `model load --context 6144` configure the worker launch and do not necessarily change the manager's global `context_size` value. Consequently, `config show --json` may report the configured default (for example, 2,048) while a retained worker was launched with a per-model override (for example, 6,144). These values describe different scopes. Calibration and diagnostics must inspect the worker's effective launch settings rather than infer them from the manager-global configuration.
 
 
 ## Tools and plugin catalog
