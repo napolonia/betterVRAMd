@@ -313,8 +313,11 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             pending_messages = [*history, {"role": "user", "content": user_content}]
 
             stream = InferenceStream(content_title="Assistant", quiet=quiet)
+            # Progress is useful in both interactive terminals and piped
+            # CLI sessions. Only the explicit --quiet option suppresses it.
+            # show_chat_ui controls the banner/prompt, not lifecycle reporting.
             progress = LifecycleReporter(
-                enabled=show_chat_ui,
+                enabled=not quiet,
                 color=False if getattr(args, "no_color", False) else None,
             )
             progress.update("submitting", "Submitting chat request.")
