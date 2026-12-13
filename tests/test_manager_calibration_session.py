@@ -41,12 +41,12 @@ def manager(*, queued=0, running=0, active_model=None):
 
 def test_manager_calibration_session_requires_idle_empty_manager():
     value = manager()
-    session = value.begin_calibration_session(candidate())
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
     assert value._calibration_session is session
     assert session.request_id is None
 
     with pytest.raises(RuntimeError, match="already active"):
-        value.begin_calibration_session(candidate())
+        value.begin_calibration_session(candidate(), lambda sample: None)
 
 
 @pytest.mark.parametrize(
