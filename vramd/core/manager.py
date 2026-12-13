@@ -2006,6 +2006,20 @@ class VRAMdManager:
                     logger.debug("Calibration progress callback failed", exc_info=True)
 
         def save_failure(reason: str, *, pending: bool = False) -> dict[str, Any]:
+            latest = dict(self.model_registry.get(name).multimodal_calibration or {})
+            if (
+                latest.get("status") in {"active", "stale"}
+                and isinstance(latest.get("profile"), dict)
+                and latest.get("profile") != current.get("profile")
+            ):
+                latest["last_calibration_error"] = reason
+                self.model_registry.set_multimodal_calibration(name, latest)
+                return {
+                    "model": name,
+                    "status": latest["status"],
+                    "profile_id": latest["profile"].get("profile_id"),
+                    "reason": reason,
+                }
             if current.get("status") in {"active", "stale"} and isinstance(current.get("profile"), dict):
                 self.model_registry.set_multimodal_calibration(name, current)
                 resolved = self.lifecycle.resolve_multimodal_admission_profile(name)
