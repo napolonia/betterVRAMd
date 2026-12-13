@@ -361,6 +361,11 @@ def handle_run(args, manager=None) -> int:
         cleanup_error = None
         try:
             try:
+                if session.worker_pid != worker_pid_before:
+                    raise RuntimeError(
+                        "The retained worker process changed while calibration evidence "
+                        "was being verified; no image inference was submitted."
+                    )
                 messages = [{
                     "role": "user",
                     "content": [
