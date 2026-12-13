@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from vramd.core.calibration import CalibrationCandidate
+from vramd.core import manager as manager_module
 from vramd.core.manager import ManagerState, VRAMdManager
 
 
@@ -105,3 +106,66 @@ def test_manager_refuses_to_end_session_while_worker_remains_active():
 
     assert not session.revoked
     assert value._calibration_session is session
+
+
+
+def test_calibration_submission_binds_exactly_one_request(monkeypatch):
+    value = manager()
+    submitted = []
+    value.scheduler.submit = lambda model_name, **kwargs: (
+        submitted.append((model_name, kwargs))
+        or SimpleNamespace(request_id=456)
+    )
+    value.scheduler.cancel_if_queued = lambda request_id: True
+    monkeypatch.setattr(
+        manager_module,
+        "describe_image_workload",
+        lambda messages: SimpleNamespace(image_count=1),
+    )
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    request = value._submit_calibration_request(
+        session,
+        "fixture-model",
+        [{"role": "user", "content": "image placeholder"}],
+        max_tokens=8,
+    )
+
+    assert request.request_id == 456
+    assert session.request_id == 456
+    assert submitted[0][0] == "fixture-model"
+    assert submitted[0][1]["messages"][0]["role"] == "user"
+
+    with pytest.raises(RuntimeError, match="already owns a request"):
+        value._submit_calibration_request(
+            session,
+            "fixture-model",
+            [{"role": "user", "content": "second image"}],
+        )
+
+
+def test_calibration_submission_callback_failure_cancels_and_revokes(monkeypatch):
+    value = manager()
+    cancelled = []
+    value.scheduler.submit = lambda model_name, **kwargs: SimpleNamespace(request_id=789)
+    value.scheduler.cancel_if_queued = lambda request_id: cancelled.append(request_id) or True
+    monkeypatch.setattr(
+        manager_module,
+        "describe_image_workload",
+        lambda messages: SimpleNamespace(image_count=1),
+    )
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
+
+    def fail_persistence(request):
+        raise OSError("persistence failed")
+
+    with pytest.raises(OSError, match="persistence failed"):
+        value._submit_calibration_request(
+            session,
+            "fixture-model",
+            [{"role": "user", "content": "image placeholder"}],
+            on_submitted=fail_persistence,
+        )
+
+    assert cancelled == [789]
+    assert session.revoked
+    assert value._calibration_session is None
