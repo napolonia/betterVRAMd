@@ -83,6 +83,7 @@ class VRAMdManager:
         self._active_cancel_request_id: int | None = None
         self._active_cancel_callback = None
         self._active_cancel_callbacks: dict[int, Callable[[], bool]] = {}
+        self._request_progress_callbacks: dict[int, Callable[[str, str], None]] = {}
         self._inference_condition = threading.Condition(threading.RLock())
         self._active_inference_model: str | None = None
         self._active_inference_count = 0
@@ -1175,6 +1176,8 @@ class VRAMdManager:
                     active_model=active_model,
                     max_running=max_running,
                 )
+                if request is not None and on_progress is None:
+                    on_progress = self._request_progress_callbacks.get(request.request_id)
                 if request is None and active_model is not None and self._active_inference_count == 0:
                     policy = getattr(
                         self.config,
@@ -1790,6 +1793,8 @@ class VRAMdManager:
             logger.info("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
         finally:
+            with self._submission_lock:
+                self._request_progress_callbacks.pop(request.request_id, None)
             if calibration_request:
                 try:
                     self._revoke_calibration_capability(calibration_session)
@@ -2118,12 +2123,15 @@ class VRAMdManager:
         prompt: str | None = None,
         *,
         on_submitted: Callable[[InferenceRequest], None] | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
         **kwargs: Any,
     ) -> InferenceRequest:
         """Submit a request and optionally persist its ID before queue claim."""
 
         if on_submitted is not None and not callable(on_submitted):
             raise TypeError("on_submitted must be callable.")
+        if on_progress is not None and not callable(on_progress):
+            raise TypeError("on_progress must be callable.")
         with self._submission_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
@@ -2153,6 +2161,8 @@ class VRAMdManager:
                 prompt=prompt,
                 **kwargs,
             )
+            if on_progress is not None:
+                self._request_progress_callbacks[request.request_id] = on_progress
             if on_submitted is not None:
                 try:
                     on_submitted(request)
@@ -2161,6 +2171,7 @@ class VRAMdManager:
                     # submission lock is held, so failed persistence can
                     # safely cancel it before it becomes executable.
                     self.scheduler.cancel_if_queued(request.request_id)
+                    self._request_progress_callbacks.pop(request.request_id, None)
                     raise
             return request
 
