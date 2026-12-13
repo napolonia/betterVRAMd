@@ -148,7 +148,7 @@ The P4 source implementation is in place and the historical hardware investigati
 - Profile identity includes model/projector and helper/server file fingerprints, effective runtime/admission settings, exact GPU-layer target, logical device index, physical NVML GPU UUID/PCI/name/VRAM, and NVIDIA driver version. Physical identity and driver version are mandatory; missing identity never falls back to device index.
 - Profile headroom is applied to a copied resource budget. It does not alter the original budget, configured minimum-free floor, RAM budget, or the configured **512 MiB runtime free-VRAM reserve**.
 - Successful worker start records the selected profile; SLEEP/WAKE retains it; confirmed unload/shutdown clears it.
-- Regression evidence: full Python suite **1,082 passed** and JavaScript suite **104 passed** (1,186 total) after pixel-aware implementation and compatibility cleanup. Subsequent focused NVML/profile tests passed **7/7**, then **8/8** after driver-version binding. The full suites have not been rerun after those final driver-identity commits.
+- Regression evidence: the latest user-run full Python suite passed **1,099 tests in 138.32s** with zero failures, after the calibration evidence implementation and verification were added. This is a Python-suite result only; it does not include a new JavaScript-suite run or GPU/image workload. Earlier full regression: **1,082 Python + 104 JavaScript** passed after pixel-aware implementation and compatibility cleanup. The focused calibration evidence/CLI tests passed **14/14**.
 
 ### Hardware evidence and disposition
 
