@@ -101,6 +101,21 @@ def test_retention_maintenance_preserves_live_quarantined_worker(controller):
     assert pool.get("quarantined-model") is not None
 
 
+def test_model_switch_unloads_quarantined_worker_without_sleep(controller):
+    controller.worker.is_quarantined = True
+    controller.worker.process = Mock()
+    controller.worker.stop.side_effect = lambda: setattr(
+        controller.worker, "process", None
+    )
+
+    controller.sleep_active_model_for_switch("next-model")
+
+    controller.worker.sleep_model.assert_not_called()
+    controller.worker.stop.assert_called_once_with()
+    assert controller._active_model is None
+    assert controller.worker is None
+
+
 def test_model_switch_unloads_dead_active_worker_before_admission(controller):
     controller.worker.is_running = False
     controller.worker.process = Mock()
