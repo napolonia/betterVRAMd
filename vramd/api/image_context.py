@@ -28,7 +28,7 @@ _ANSWER_FOLLOWUP_RE = re.compile(
     re.IGNORECASE,
 )
 _PLURAL_IMAGE_REFERENCE_RE = re.compile(
-    r"\b(?:both|all|every|each|these|those|multiple|two)\b", re.IGNORECASE
+    r"\b(?:both|all|every|each|these|those|multiple|two|images|pictures|photos|photographs|screenshots)\b", re.IGNORECASE
 )
 _ORDINAL_IMAGE_REFERENCE_RE = re.compile(
     r"\b(first|1st|second|2nd|third|3rd|fourth|4th|last|previous)\s+"
