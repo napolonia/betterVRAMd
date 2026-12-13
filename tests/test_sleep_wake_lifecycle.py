@@ -299,6 +299,64 @@ def _prepare_retained_calibration_worker(controller):
     return worker
 
 
+def test_calibration_candidate_may_retarget_gpu_layers_of_healthy_sleeping_worker(controller):
+    from vramd.core.calibration import CalibrationCandidate
+
+    worker_config = SimpleNamespace(
+        llama_server="/runtime/llama-server",
+        llama_fit_params=None,
+        context_size=2048,
+        worker_max_parallel_requests=1,
+        threads=4,
+        gpu_offload="auto",
+        device_index=0,
+        max_vram_mb=1800,
+        minimum_free_vram_mb=512,
+        runtime_overhead_reserve_mb=512,
+        automatic_budget=True,
+        allow_gpu_overcommit=False,
+        gpu_enabled=True,
+        estimate_safety_multiplier=1.15,
+    )
+    worker = SimpleNamespace(
+        process=object(),
+        is_running=True,
+        is_quarantined=False,
+        config=worker_config,
+    )
+    controller.registry.get.return_value = SimpleNamespace(
+        path="/models/model.gguf",
+        mmproj_path="/models/mmproj.gguf",
+    )
+    controller.gpu_identity_provider = lambda: {
+        "uuid": "GPU-fixture",
+        "pci_bus_id": "0000:01:00.0",
+        "device_name": "Fixture GPU",
+        "total_vram_bytes": 4 * 1024**3,
+        "driver_version": "fixture-driver",
+    }
+    controller._worker_for = lambda name, create=False: worker
+    controller._file_fingerprint = lambda path: f"fingerprint:{path}"
+    controller._model_gpu_layers = {"example": 4}
+    identity = controller.current_multimodal_calibration_identity("example")
+    candidate = CalibrationCandidate.from_profile({
+        "profile_id": "retargeted-calibration",
+        "identity": identity,
+        "max_images": 1,
+        "max_total_bytes": 4096,
+        "max_pixels_per_image": 4096,
+        "max_total_pixels": 4096,
+        "mime_types": {"image/jpeg"},
+        "additional_vram_headroom_mb": 64,
+        "gpu_layers": 3,
+    })
+
+    validated = controller.validate_calibration_candidate("example", candidate)
+
+    assert validated["gpu_layers"] == 3
+    assert controller._model_gpu_layers["example"] == 4
+
+
 def test_calibration_candidate_wakes_existing_retained_worker_without_replacement(controller):
     worker = _prepare_retained_calibration_worker(controller)
 
