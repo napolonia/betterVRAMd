@@ -379,6 +379,10 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
     }
     assert all(row["position"] > 5 for row in archived)
 
+    database.link_message_to_request(conversation["id"], first["id"], 57)
+    prefix_attempt = database.append_assistant_response(
+        conversation["id"], "New prefix attempt", request_id=57
+    )
     database.link_message_to_request(conversation["id"], edited["id"], 56)
     database.append_assistant_response(
         conversation["id"], "Edited continuation answer", request_id=56
@@ -393,12 +397,13 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
 
     restored = database.restore_conversation_backup(conversation["id"])
     assert [message["content"] for message in restored["messages"]] == [
-        "First question", "First answer", "Original second question",
-        "Original second answer", "Later question", "Later answer",
+        "First question", "First answer", "New prefix attempt",
+        "Original second question", "Original second answer",
+        "Later question", "Later answer",
     ]
     assert [message["id"] for message in restored["messages"]] == [
-        first["id"], first_answer["id"], selected["id"], old_answer["id"],
-        later["id"], later_answer["id"],
+        first["id"], first_answer["id"], prefix_attempt["id"], selected["id"],
+        old_answer["id"], later["id"], later_answer["id"],
     ]
     assert restored["has_backup"] is False
     assert restored["backup_marker_message_id"] is None
