@@ -6435,6 +6435,15 @@
           updateChatRequestStatus(request, "preparing");
           return;
         }
+        if (channel === "progress") {
+          const stage = typeof token?.stage === "string" ? token.stage : "";
+          const message = typeof token?.message === "string" ? token.message : "";
+          const status = stage === "generating" ? "running" : "preparing";
+          if (request.status !== "cancelling") {
+            updateChatRequestStatus(request, status, message || undefined);
+          }
+          return;
+        }
         if (channel !== "thinking") return;
         request.started = true;
         streamedThinking += token;
