@@ -340,7 +340,7 @@ def test_model_registration_without_projector_does_not_attempt_calibration():
 def test_assigning_projector_automatically_attempts_calibration():
     from contextlib import nullcontext
 
-    value = VRAMDManager.__new__(VRAMDManager)
+    value = VRAMdManager.__new__(VRAMdManager)
     value.state = ManagerState.RUNNING
     value._exclusive_inference_operation = lambda: nullcontext()
     value._startup_discovered_models = []
