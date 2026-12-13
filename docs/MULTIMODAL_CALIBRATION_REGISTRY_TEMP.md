@@ -143,3 +143,5 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - Tests added for fixture generation, automatic registration trigger, and API Calibrate route. None have been executed in this editing session; browser acceptance is also pending.
 
 - The CLI model registration help now explains that multimodal registration may temporarily prepare the model for its probe and returns the worker to sleep; the new `model calibrate MODEL` command retries the same manager workflow.
+- Lifecycle follow-up: calibration now restores the previously selected active-model pointer after a successful probe, so registering a new multimodal model does not silently change the user's chat model selection. An unhealthy retained worker is not replaced as a side effect of calibration; the model stays pending for recovery/retry.
+- The CLI exposes `model calibrate MODEL_NAME` for the same shared manager workflow used by Manage → Calibrate/Recalibrate.
