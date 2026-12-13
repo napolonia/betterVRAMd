@@ -1412,6 +1412,10 @@ class VRAMdManager:
                     prepare_options = {
                         "name": request.model_name,
                         "budget": budget,
+                        "gpu": self.config.gpu_offload,
+                        "context_size": self.config.context_size,
+                        "parallel_requests": self.config.worker_max_parallel_requests,
+                        "threads": self.config.threads,
                         "force": request.force,
                     }
                     if on_progress is not None:
@@ -2233,19 +2237,6 @@ class VRAMdManager:
                             "mmproj_compatibility_reasons"
                         ]
                     )
-        calibration = updated.multimodal_calibration or {}
-        if (
-            updated.mmproj_path is not None
-            and calibration.get("status") in {"pending", "stale", "failed"}
-            and self.state == ManagerState.RUNNING
-        ):
-            try:
-                self.calibrate_model(name)
-            except Exception:
-                logger.exception(
-                    "Projector association was saved for %s, but automatic calibration could not start.",
-                    name,
-                )
         return updated
 
     def get_default_model(self) -> str | None:
