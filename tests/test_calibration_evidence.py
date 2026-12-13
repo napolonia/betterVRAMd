@@ -430,6 +430,49 @@ def test_source_provenance_hashes_untracked_file_contents(tmp_path):
     assert first["untracked_content_sha256"] != second["untracked_content_sha256"]
 
 
+
+def test_source_provenance_rejects_tracked_change_during_capture(tmp_path, monkeypatch):
+    import subprocess
+
+    source = tmp_path / "llama.cpp"
+    source.mkdir()
+    subprocess.run(["git", "-C", str(source), "init"], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(source), "config", "user.email", "calibration-test@example.invalid"],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(source), "config", "user.name", "Calibration Test"],
+        check=True,
+    )
+    tracked = source / "tracked.txt"
+    tracked.write_text("committed source", encoding="utf-8")
+    subprocess.run(["git", "-C", str(source), "add", "tracked.txt"], check=True)
+    subprocess.run(
+        ["git", "-C", str(source), "commit", "-m", "fixture"],
+        check=True,
+        capture_output=True,
+    )
+
+    original_git_bytes = calibration._git_bytes
+    changed = False
+
+    def mutate_after_initial_diff(root, *arguments):
+        nonlocal changed
+        result = original_git_bytes(root, *arguments)
+        if arguments == ("diff", "--binary", "HEAD") and not changed:
+            changed = True
+            tracked.write_text("changed during capture", encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(calibration, "_git_bytes", mutate_after_initial_diff)
+
+    with pytest.raises(
+        calibration.CalibrationEvidenceError,
+        match="source tree changed while its calibration provenance was being captured",
+    ):
+        calibration.capture_source_provenance(source)
+
 def test_llama_server_capture_rejects_executable_changed_during_version_query(
     tmp_path, monkeypatch
 ):
