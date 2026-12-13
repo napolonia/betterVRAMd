@@ -1,6 +1,6 @@
 # Per-model multimodal calibration registry integration (Temporary)
 
-**Status:** Active task, not implemented yet.  
+**Status:** Automatic setup implementation committed; focused validation pending.  
 **Branch:** `vmm-sleep-wake`  
 **Started:** 2026-12-13  
 **Purpose:** Preserve the agreed implementation scope so work resumes without drifting into a global calibration setting or per-request calibration workflow.
@@ -44,10 +44,10 @@ The user does **not** want to calibrate every time they submit an image or docum
 
 ### 2. Registration/setup workflow
 
-- [ ] On registration with an mmproj, create an explicit calibration state (pending/available/stale/failed as appropriate).
-- [ ] Reuse matching existing evidence/profile when identity matches.
-- [ ] Provide a registration-time calibration path when the worker/runtime is available.
-- [ ] If calibration cannot run immediately, complete registration successfully and expose a clear pending state plus a later setup/import action.
+- [x] On registration with an mmproj, create an explicit calibration state (pending/calibrating/active/stale/failed).
+- [~] Existing matching active profiles are reused by ordinary inference; automatic registration calibration currently runs a fresh bounded setup probe rather than discovering external evidence archives.
+- [x] Registration automatically attempts one bounded calibration probe when the manager is idle and the CUDA/NVML diagnostics path is available.
+- [x] Registration succeeds if calibration cannot run; pending/failed state is visible and Manage exposes a Calibrate action. Manual evidence import has been removed from the WebUI/API.
 - [ ] Do not run calibration again on every application start if the saved profile still matches.
 
 ### 3. Startup and identity validation
@@ -60,23 +60,23 @@ The user does **not** want to calibrate every time they submit an image or docum
 ### 4. Ordinary inference path
 
 - [x] Ordinary profile resolution reads the per-model registry record. A compatibility fallback remains only for lightweight legacy integrations that do not expose the new ModelInfo field.
-- [ ] Ensure manager and lifecycle use the same resolver and same profile identity.
-- [ ] Ensure ordinary CLI and WebUI requests use the saved profile automatically.
-- [ ] Do not invoke `begin_calibration_session()` or `_submit_calibration_request()` for ordinary image/document requests.
+- [x] Manager setup builds the same model/GPU/server/runtime identity consumed by lifecycle admission.
+- [x] Ordinary CLI and WebUI image requests use the saved registry profile through the shared manager/lifecycle path.
+- [x] Calibration capability remains setup-only; ordinary image/document requests use normal scheduler admission.
 - [ ] Preserve request validation (image count, byte/pixel limits, MIME types) and normal scheduler/worker lifecycle.
 
 ### 5. CLI and WebUI
 
 - [x] Expose per-model calibration status/details in CLI model info/list and WebUI Manage model rows.
-- [~] WebUI can import a sealed evidence JSON file per model and displays its calibration status; the API checks model/projector/server SHA-256 and lifecycle identity. CLI has `calibration activate` with full evidence verification. A one-click live calibration runner from registration remains to be implemented.
+- [x] WebUI exposes Calibrate/Recalibrate and calls the shared manager workflow. Registration attempts calibration automatically; API evidence import has been removed. CLI evidence activation remains an explicit diagnostic/recovery tool.
 - [x] Explicit diagnostic reruns remain separate from normal inference.
 - [ ] Avoid a global calibration page/setting that loses model association.
 
 ### 6. Tests and documentation
 
-- [~] Added focused registry persistence/projector-reassociation and lifecycle stale-identity regression tests; execution is still pending.
+- [~] Added focused registry persistence/projector-reassociation, lifecycle stale-identity, generated-fixture, registration-trigger, and API action tests; execution is still pending.
 - [~] Added lifecycle coverage proving a registry-backed profile resolves without the global profile map and becomes stale on identity change; ordinary manager image-request coverage is still pending.
-- [~] Added CLI activation parser coverage and WebUI import/status source. API/WebUI interaction regression coverage and browser acceptance are still pending.
+- [~] Added CLI diagnostic activation parser coverage and API calibration-action test. WebUI source is updated; browser acceptance is still pending.
 - [ ] Reconcile `CALIBRATION_EVIDENCE.md`, `CALIBRATION_RUNBOOK.md`, `P4_CALIBRATION_RESULTS.md`, `DEVELOPMENT_STATUS.md`, and `ROADMAP.md` after implementation. Remove obsolete instructions that say the profile registry must remain permanently empty or that all ordinary image requests must remain fail-closed once this new user-approved workflow is implemented.
 
 ## Existing P4 evidence to reuse
@@ -129,3 +129,15 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 
 - Latest source checkpoint: `2d76939` (2026-12-13). Focused tests added but not executed; no browser acceptance has been claimed.
 - Focused validation when pulling this branch: `.venv/bin/pytest tests/test_model_registry_persistence.py tests/test_multimodal_admission.py tests/test_calibration_cli.py tests/test_api_server.py -q` and `node --check vramd/web/app.js`.
+
+## Automatic setup implementation — 2026-12-13
+
+- Registering a model with an mmproj now attempts calibration automatically when the manager is running, the inference queue is idle, no different model is active, and physical GPU/CUDA/NVML diagnostics are available.
+- Setup generates deterministic 1,280 × 960 JPEG/PNG fixtures and runs one bounded four-image request through the manager-owned retained worker. The request is diagnostic-only, uses the existing one-request calibration capability, and must return the same worker to sleep.
+- The provisional profile admits up to four JPEG/PNG images, 1,228,800 pixels per image, 4,915,200 aggregate pixels, and the normal 16 MiB aggregate request-byte limit. It reserves an additional 64 MiB in admission and rejects a probe whose minimum CUDA free memory falls below the greater of the configured minimum-free and runtime-overhead reserve.
+- Successful profiles are stored directly in the model registry with fixture hashes, measured minimum CUDA free memory, sample counts, worker PID, and an explicit experimental marker. This is a one-probe setup profile, not a repeatability-certified production envelope.
+- If the manager is busy, the worker cannot safely be prepared, telemetry is unavailable, or the probe fails, registration remains successful and the profile stays pending/failed. Manage provides a Calibrate action to retry; an existing valid profile is preserved if a recalibration attempt fails.
+- An interrupted calibrating state is recovered on startup. A previous active/stale profile is preserved and revalidated; otherwise the model returns to pending.
+- The WebUI/API manual evidence-import flow has been removed. Sealed evidence capture/verify/run/activate remains in the CLI for explicit diagnostics and recovery.
+- The P4 15-case matrix was not rerun. The new one-probe setup is separate and does not claim the same repeatability evidence.
+- Tests added for fixture generation, automatic registration trigger, and API Calibrate route. None have been executed in this editing session; browser acceptance is also pending.
