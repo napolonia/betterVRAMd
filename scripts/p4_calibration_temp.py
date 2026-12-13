@@ -15,7 +15,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -132,7 +131,10 @@ def linked_libraries(server: Path) -> list[dict[str, str]]:
 
 
 def assert_no_running_workers() -> None:
-    result = run(["ps", "-eo", "pid=,args="], check=True)
+    result = subprocess.run(
+        ["ps", "-eo", "pid=,args="], text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, check=True,
+    )
     blocked = []
     for line in result.stdout.splitlines():
         stripped = line.strip()
