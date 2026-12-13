@@ -482,12 +482,11 @@ class LifecycleController:
                     raise RuntimeError(
                         f"Retained worker for '{name}' has no effective configuration."
                     )
-                actual_layers = getattr(self, "_model_gpu_layers", {}).get(name)
-                if actual_layers != profile["gpu_layers"]:
-                    raise RuntimeError(
-                        "Retained worker GPU-layer placement does not match the "
-                        "calibration candidate."
-                    )
+                # GPU-layer placement is deliberately excluded from runtime
+                # identity. Automatic calibration may select a safer new
+                # placement and replace this healthy sleeping worker after
+                # exact admission succeeds. Model/GPU/server/runtime identity
+                # remains checked below.
             current_identity = {
                 "gpu": {
                     key: gpu_identity[key]
