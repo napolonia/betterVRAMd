@@ -113,3 +113,23 @@ def test_calibration_evidence_records_candidate_without_enabling_it(evidence_inp
     assert evidence["profile_candidate"]["identity"] == evidence["identity"]
     assert evidence["profile_candidate"]["gpu_layers"] == 20
     assert evidence["profile_candidate"]["mime_types"] == ["image/jpeg"]
+
+
+
+def test_automatic_calibration_fixtures_cover_bounded_jpeg_and_png_workload(tmp_path):
+    from PIL import Image
+
+    from vramd.core.calibration import create_calibration_fixture_images
+
+    paths = create_calibration_fixture_images(tmp_path / "fixtures")
+
+    assert [path.name for path in paths] == [
+        "calibration.jpg",
+        "calibration.png",
+        "calibration-high-byte.jpg",
+    ]
+    assert all(path.is_file() and 0 < path.stat().st_size <= 8 * 1024 * 1024 for path in paths)
+    for path in paths:
+        with Image.open(path) as image:
+            assert image.size == (1280, 960)
+            assert image.format in {"JPEG", "PNG"}
