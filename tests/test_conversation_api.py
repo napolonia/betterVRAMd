@@ -1570,6 +1570,47 @@ def test_streamed_conversation_turn_persists_user_request_and_assistant_outcome(
     assert restored["data"]["messages"][1]["generation_metadata"] == saved[1]["generation_metadata"]
 
 
+def test_streamed_image_completion_emits_lifecycle_progress(conversation_api):
+    manager, base = conversation_api
+    original_run = manager.run
+
+    def run_with_progress(**kwargs):
+        progress = kwargs.get("on_progress")
+        if callable(progress):
+            progress("waking_model", "Waking retained worker.")
+            progress("generating", "Processing image and generating response.")
+        return original_run(**kwargs)
+
+    manager.run = run_with_progress
+    payload = {
+        "model": "test-model",
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Describe this image."},
+                {"type": "image_url", "image_url": {"url": _png_data_url()}},
+            ],
+        }],
+        "stream": True,
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+
+    with urllib.request.urlopen(request, timeout=3) as response:
+        body = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers.get_content_type() == "text/event-stream"
+
+    assert '"type":"progress"' in body
+    assert '"stage":"waking_model"' in body
+    assert "Waking retained worker." in body
+    assert "Processing image and generating response." in body
+
+
 def test_streamed_conversation_turn_rejects_replayed_client_message_id(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
