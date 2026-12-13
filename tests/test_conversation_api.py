@@ -389,90 +389,26 @@ def test_branch_api_rejects_reused_operation_id_for_different_request_payload(co
     assert manager.conversation_database.list_conversations()["pagination"]["total"] == 2
 
 
-def test_regenerate_branch_api_replays_selected_prompt_and_eligible_prefix(conversation_api):
-    manager, base = conversation_api
-    _, created = call(base, "/v1/conversations", method="POST", payload={"title": "Regenerate API"})
-    source_id = created["data"]["id"]
-    manager.conversation_database.append_message(source_id, "user", "Earlier question")
-    manager.conversation_database.append_message(source_id, "assistant", "Earlier answer")
-    selected = manager.conversation_database.append_message(
-        source_id,
-        "user",
-        "Repeat this question",
-        generation_options={
-            "model": "test-model",
-            "max_tokens": 256,
-            "temperature": 0.4,
-            "top_p": 0.9,
-        },
-    )
-    manager.conversation_database.append_message(
-        source_id,
-        "assistant",
-        {"text": "Old answer", "reasoning_content": "Internal reasoning is retained only as metadata."},
-    )
-    manager.conversation_database.append_message(source_id, "user", "Later question")
-    manager.conversation_database.append_message(source_id, "assistant", "Later answer")
-    original_before = manager.conversation_database.get_conversation(source_id)
-
-    status, response = call(
-        base,
-        f"/v1/conversations/{source_id}/branches",
-        method="POST",
-        payload={
-            "operation": "regenerate",
-            "message_id": selected["id"],
-            "operation_id": "regenerate-terminal-001",
-        },
-    )
-
-    assert status == 200
-    branch = response["data"]
-    assert branch["parent_conversation_id"] == source_id
-    assert [message["role"] for message in branch["messages"]] == [
-        "user", "assistant", "user"
-    ]
-    assert [message["content"] for message in branch["messages"]] == [
-        "Earlier question", "Earlier answer", "Repeat this question"
-    ]
-    assert branch["messages"][-1]["generation_options"] == {
-        "model": "test-model",
-        "max_tokens": 256,
-        "temperature": 0.4,
-        "top_p": 0.9,
-    }
-    assert manager.conversation_database.get_conversation(source_id) == original_before
-
-
-def test_regenerate_branch_rejects_nonterminal_assistant_outcome(conversation_api):
+def test_regenerate_is_not_exposed_as_a_branch_operation(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
     source_id = created["data"]["id"]
     selected = manager.conversation_database.append_message(
-        source_id, "user", "Still generating"
+        source_id, "user", "Repeat this prompt"
     )
-    manager.conversation_database.append_message(
-        source_id,
-        "assistant",
-        {"status": "running", "partial_text": "Not finished"},
-        request_id=123,
-    )
-    original_before = manager.conversation_database.get_conversation(source_id)
 
     status, response = call(
-        base,
-        f"/v1/conversations/{source_id}/branches",
+        base, f"/v1/conversations/{source_id}/branches",
         method="POST",
         payload={
             "operation": "regenerate",
             "message_id": selected["id"],
-            "operation_id": "regenerate-running-001",
+            "operation_id": "regenerate-branch-rejected",
         },
     )
 
-    assert status == 409
-    assert "terminal outcome" in response["error"]["message"]
-    assert manager.conversation_database.get_conversation(source_id) == original_before
+    assert status == 400
+    assert "Only edited prompts" in response["error"]["message"]
     assert manager.conversation_database.list_conversations()["pagination"]["total"] == 1
 
 
@@ -531,9 +467,10 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     status, branch_response = call(
         base, f"/v1/conversations/{source_id}/branches", method="POST",
         payload={
-            "operation": "regenerate",
+            "operation": "edit",
             "message_id": selected["id"],
             "operation_id": "stream-reuse-branch-001",
+            "content": "Repeat this prompt",
             "generation_options": {
                 "model": "test-model",
                 "max_tokens": 512,
@@ -608,9 +545,10 @@ def test_branch_copies_validated_legacy_library_snapshot_without_mutating_source
     status, response = call(
         base, f"/v1/conversations/{source_id}/branches", method="POST",
         payload={
-            "operation": "regenerate",
+            "operation": "edit",
             "message_id": selected["id"],
             "operation_id": "legacy-library-branch-001",
+            "content": "Regenerate this",
             "generation_options": {
                 "model": "test-model",
                 "max_tokens": 512,
