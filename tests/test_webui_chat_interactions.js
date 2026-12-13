@@ -617,6 +617,10 @@ test("chat composer exposes manual selection of previous image context", () => {
   assert.match(app, /image_context_attachment_ids: submittedImageContextAttachmentIds/);
   assert.match(apiServer, /image_context_attachment_ids/);
   assert.match(css, /\.chat-image-context-option/);
+  assert.match(app, /chat-image-context-thumbnail/);
+  assert.match(app, /fetchConversationAttachmentDataUrl\(/);
+  assert.match(html, /chat-image-context-help/);
+  assert.match(css, /\.chat-image-context-help[^}]*font-size: 13px/);
 });
 
 
