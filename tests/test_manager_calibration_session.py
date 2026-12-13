@@ -169,3 +169,50 @@ def test_calibration_submission_callback_failure_cancels_and_revokes(monkeypatch
     assert cancelled == [789]
     assert session.revoked
     assert value._calibration_session is None
+
+
+@pytest.mark.parametrize(("queued", "running"), [(1, 0), (0, 1)])
+def test_manager_keeps_calibration_reservation_while_requests_remain(queued, running):
+    value = manager(queued=queued, running=running)
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
+
+    with pytest.raises(RuntimeError, match="requests remain queued or running"):
+        value.end_calibration_session(session)
+
+    assert value._calibration_session is session
+    assert not session.revoked
+
+
+def test_manager_keeps_calibration_reservation_for_nonterminal_owned_request():
+    value = manager()
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session.bind_request(987)
+    value.scheduler.get_request = lambda request_id: SimpleNamespace(
+        status=manager_module.RequestStatus.RUNNING
+    )
+
+    with pytest.raises(RuntimeError, match="has not reached a terminal state"):
+        value.end_calibration_session(session)
+
+    assert value._calibration_session is session
+    assert not session.revoked
+
+
+def test_revoked_calibration_capability_still_reserves_manager_until_worker_teardown():
+    value = manager()
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    value._revoke_calibration_capability(session)
+    value.lifecycle.active_model = "fixture-model"
+
+    with pytest.raises(RuntimeError, match="worker remains active"):
+        value.end_calibration_session(session)
+
+    assert session.revoked
+    assert value._calibration_session is session
+    with pytest.raises(RuntimeError, match="already active"):
+        value.begin_calibration_session(candidate(), lambda sample: None)
+
+    value.lifecycle.active_model = None
+    value.end_calibration_session(session)
+    assert value._calibration_session is None
+
