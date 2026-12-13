@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable
 
 from vramd.core.budget import ResourceBudget
+from vramd.core.calibration import CalibrationCandidate
 from vramd.core.config import VRAMdConfig
 from vramd.inference.base import InferenceBackend
 from vramd.models.cache import RAMCacheManager
@@ -252,6 +253,82 @@ class LifecycleController:
         ):
             return None
         return dict(profile)
+
+    def validate_calibration_candidate(
+        self,
+        name: str,
+        candidate: CalibrationCandidate,
+    ) -> dict:
+        """Validate a private candidate against the current exact runtime identity."""
+        if not isinstance(candidate, CalibrationCandidate):
+            raise TypeError("candidate must be a CalibrationCandidate.")
+        profile = candidate.to_profile()
+        try:
+            model = self.registry.get(name)
+            if model.mmproj_path is None:
+                raise RuntimeError("Calibration requires a registered multimodal projector.")
+            identity_provider = getattr(self, "gpu_identity_provider", None)
+            if not callable(identity_provider):
+                raise RuntimeError("Physical GPU identity is unavailable.")
+            gpu_identity = identity_provider()
+            required = {
+                "uuid", "pci_bus_id", "device_name", "total_vram_bytes",
+                "driver_version",
+            }
+            if not isinstance(gpu_identity, dict) or not required.issubset(gpu_identity):
+                raise RuntimeError("Physical GPU identity is incomplete.")
+            if not all(
+                isinstance(gpu_identity[key], str) and gpu_identity[key].strip()
+                for key in ("uuid", "pci_bus_id", "device_name", "driver_version")
+            ):
+                raise RuntimeError("Physical GPU identity contains invalid fields.")
+            total_vram_bytes = gpu_identity["total_vram_bytes"]
+            if (
+                isinstance(total_vram_bytes, bool)
+                or not isinstance(total_vram_bytes, int)
+                or total_vram_bytes <= 0
+            ):
+                raise RuntimeError("Physical GPU memory identity is invalid.")
+            current_identity = {
+                "gpu": {
+                    key: gpu_identity[key]
+                    for key in (
+                        "uuid", "pci_bus_id", "device_name", "total_vram_bytes",
+                        "driver_version",
+                    )
+                },
+                "model": self._file_fingerprint(model.path),
+                "mmproj": self._file_fingerprint(model.mmproj_path),
+                "llama_server": self._file_fingerprint(self.config.llama_server),
+                "llama_fit_params": (
+                    self._file_fingerprint(self.config.llama_fit_params)
+                    if self.config.llama_fit_params is not None else None
+                ),
+                "runtime": {
+                    "context_size": self.config.context_size,
+                    "parallel_requests": self.config.worker_max_parallel_requests,
+                    "threads": self.config.threads,
+                    "gpu_offload": self.config.gpu_offload,
+                    "device_index": self.config.device_index,
+                    "max_vram_mb": self.config.max_vram_mb,
+                    "minimum_free_vram_mb": self.config.minimum_free_vram_mb,
+                    "runtime_overhead_reserve_mb": self.config.runtime_overhead_reserve_mb,
+                    "automatic_budget": self.config.automatic_budget,
+                    "allow_gpu_overcommit": self.config.allow_gpu_overcommit,
+                    "gpu_enabled": self.config.gpu_enabled,
+                    "estimate_safety_multiplier": self.config.estimate_safety_multiplier,
+                },
+            }
+        except Exception as exc:
+            raise RuntimeError(
+                f"Could not verify the current calibration identity for model '{name}'."
+            ) from exc
+        if profile["identity"] != current_identity:
+            raise RuntimeError(
+                "Calibration candidate identity does not match the current model, "
+                "projector, server, GPU, driver, and runtime settings."
+            )
+        return profile
 
     def get_multimodal_admission_record(self, name: str) -> dict | None:
         """Return a copy of the admission profile used to start a retained worker."""
