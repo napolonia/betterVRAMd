@@ -618,3 +618,12 @@ test("chat composer exposes manual selection of previous image context", () => {
   assert.match(apiServer, /image_context_attachment_ids/);
   assert.match(css, /\.chat-image-context-option/);
 });
+
+
+
+test("ambiguous references with multiple images ask the user to select", () => {
+  assert.match(app, /function hasAmbiguousImageReference\(prompt\)/);
+  assert.match(app, /Which previous image do you mean\?/);
+  assert.match(app, /if \(picker\) picker\.open = true/);
+  assert.match(app, /conversationImageAttachments\.size < 2/);
+});
