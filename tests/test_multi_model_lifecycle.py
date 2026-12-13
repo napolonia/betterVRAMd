@@ -691,6 +691,15 @@ def test_retained_worker_rejects_context_or_thread_changes():
     worker.backend = object()
     worker.is_asleep = True
     worker.config = SimpleNamespace(context_size=4096, threads=4)
+    controller.layer_selector.estimator = SimpleNamespace(
+        context_size=2048,
+        parallel_requests=1,
+        safety_margin=1.15,
+    )
+    controller.layer_selector.select.return_value = SimpleNamespace(
+        feasible=True,
+        gpu_layers=2,
+    )
 
     with pytest.raises(RuntimeError, match="retained with context_size=4096"):
         controller.prepare_model_for_inference(
