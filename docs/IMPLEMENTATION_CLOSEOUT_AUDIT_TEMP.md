@@ -295,6 +295,16 @@ User-reported command: `.venv/bin/python -m pytest -q`.
 - **Source findings confirmed:** `LifecycleController.prepare_model_for_inference()` currently accepts only force/context/parallel/threads/progress options, while `VRAMdManager.calibrate_model()` supplies `calibration_candidate`; the retained-wake tests also exercise `multimodal_admission_profile_id`, `additional_vram_headroom_mb`, and `multimodal_admission_gpu_layers`. `VRAMDManager.register_model()` documents automatic multimodal setup but currently returns after registration without invoking `calibrate_model()`. The POST route dispatcher has no matching calibration endpoint branch, explaining the 404. These are source-level gaps to correct, not assumptions about test staleness.
 - **Triage status:** OPEN. Next implement and test the shared lifecycle/calibration contract and restore fail-closed image admission. Then address automatic calibration and its API route, IPC worker chat-completion response, dashboard guard, and force/projector expectation. Keep all checks mock/software-only; no live GPU calibration or model load without explicit user authorization.
 
+### F1 validation follow-up: retained-wake lifecycle (2026-12-13)
+
+Focused run of `tests/test_sleep_wake_lifecycle.py`: **56 passed, 5 failed**. The failures exposed three implementation/test-contract issues:
+
+- Calibration-candidate wake failures must quarantine the retained worker and raise without unloading or starting a replacement. Enforced in `5ae0812`.
+- When a calibration candidate requires a different GPU-layer target, the replacement load now receives validated `exact_gpu_layers`. Enforced in `5ae0812`.
+- Retained worker runtime settings inherit `parallel_requests` from the configured worker limit when the retained worker config omits it. Fallback reload and force-preflight assertions now reflect this in `01c782e`.
+
+Status: awaiting user rerun of the focused lifecycle module. No GPU/model-load validation performed.
+
 ### F2. Regenerate / Edit semantics versus conversation branching
 
 - [ ] Discuss and decide the intended user-facing semantics for **Regenerate** and **Edit**. The user explicitly does not want every regenerate/edit action to create a conversation branch by default.
