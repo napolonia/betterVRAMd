@@ -139,7 +139,7 @@ class CalibrationDiagnosticCollector:
         if (
             not isinstance(expected_pci_bus_id, str)
             or re.fullmatch(
-                r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]",
+                r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]",
                 expected_pci_bus_id,
             ) is None
         ):
@@ -160,7 +160,7 @@ class CalibrationDiagnosticCollector:
             raise ValueError("Calibration diagnostic event must be an object.")
         with self._lock:
             phase = event.get("phase")
-            if event.get("schema_version") != 1 or isinstance(event.get("schema_version"), bool):
+            if type(event.get("schema_version")) is not int or event.get("schema_version") != 1:
                 raise ValueError("Calibration diagnostic schema version is unsupported.")
             if phase not in self._PHASES:
                 raise ValueError("Calibration diagnostic phase is unsupported.")
