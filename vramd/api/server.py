@@ -1154,14 +1154,15 @@ class BetterVRAMdAPI:
             })
 
     def _finish_model_registration(
-        self, *, model_name: str | None = None, error: str | None = None
+        self, *, model_name: str | None = None, error: str | None = None,
+        message: str | None = None,
     ) -> None:
         with self._model_registration_progress_lock:
             self._model_registration_progress.update({
                 "status": "failed" if error else "completed",
                 "stage": "failed" if error else "completed",
                 "model": model_name or self._model_registration_progress.get("model"),
-                "message": error or f"Model {model_name} registered successfully.",
+                "message": error or message or f"Model {model_name} registered successfully.",
                 "progress": None if error else 100,
                 "error": error,
                 "updated_at": time.time(),
@@ -1176,7 +1177,17 @@ class BetterVRAMdAPI:
                 mmproj_path=mmproj_path,
                 progress_callback=self._update_model_registration_progress,
             )
-            self._finish_model_registration(model_name=model.name)
+            calibration = model.multimodal_calibration or {}
+            if model.mmproj_path is not None and calibration.get("status") != "active":
+                message = (
+                    f"Model {model.name} registered. Multimodal calibration is "
+                    f"{calibration.get('status', 'pending')}; use Calibrate when the manager is idle."
+                )
+            elif model.mmproj_path is not None:
+                message = f"Model {model.name} registered and multimodal calibration completed."
+            else:
+                message = f"Model {model.name} registered successfully."
+            self._finish_model_registration(model_name=model.name, message=message)
         except Exception as exc:
             logger.exception("Model registration failed for %s", path)
             self._finish_model_registration(error=str(exc))
