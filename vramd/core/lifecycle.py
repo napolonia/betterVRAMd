@@ -1733,6 +1733,8 @@ class LifecycleController:
                     recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
+                if multimodal_admission_gpu_layers is not None:
+                    recovery_options["exact_gpu_layers"] = multimodal_admission_gpu_layers
                 backend = self._load_with_recovery(**recovery_options)
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
