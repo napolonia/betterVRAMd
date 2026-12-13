@@ -66,6 +66,21 @@ def test_model_switch_unloads_dead_active_worker_before_admission(controller):
     controller.cache.unload.assert_not_called()
 
 
+def test_model_switch_preserves_dead_worker_identity_when_reaping_fails(controller):
+    controller.worker.is_running = False
+    controller.worker.process = Mock()
+    controller.worker.stop = Mock(
+        side_effect=RuntimeError("process group remains tracked")
+    )
+
+    with pytest.raises(RuntimeError, match="process group remains tracked"):
+        controller.sleep_active_model_for_switch("next-model")
+
+    assert controller._active_model == "example"
+    assert controller.worker is not None
+    controller.cache.unload.assert_not_called()
+
+
 def test_model_switch_clears_missing_active_worker_before_admission(controller):
     controller.worker = None
 
