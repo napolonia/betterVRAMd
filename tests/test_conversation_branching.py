@@ -426,3 +426,55 @@ def test_restore_without_backup_is_rejected(tmp_path):
     import pytest
     with pytest.raises(Exception, match="No conversation backup"):
         database.restore_conversation_backup(conversation["id"])
+
+
+
+def test_clear_and_restore_keep_original_managed_attachment_references(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Attachment backup")
+    attachment_id = "a" * 32
+    database.create_attachment(
+        attachment_id=attachment_id,
+        conversation_id=conversation["id"],
+        storage_key=f"{attachment_id[:2]}/{attachment_id}.bin",
+        mime_type="image/png",
+        size_bytes=100,
+        sha256="d" * 64,
+    )
+    original_content = [
+        {"type": "text", "text": "Describe this image"},
+        {
+            "type": "image_attachment",
+            "attachment_id": attachment_id,
+            "mime_type": "image/png",
+            "size_bytes": 100,
+            "sha256": "d" * 64,
+        },
+    ]
+    selected = database.append_message(
+        conversation["id"], "user", original_content, request_id=61
+    )
+    database.append_assistant_response(
+        conversation["id"], "Original image answer", request_id=61
+    )
+    database.append_message(conversation["id"], "user", "Later question")
+
+    edited_content = database.replace_message_text(original_content, "Corrected image prompt")
+    database.edit_message_in_conversation(
+        conversation["id"], selected["id"], edited_content,
+        preserve_following_as_backup=True,
+    )
+    active = database.get_conversation(conversation["id"])
+    active_image = next(
+        part for part in active["messages"][-1]["content"]
+        if part.get("type") == "image_attachment"
+    )
+    assert active_image["attachment_id"] == attachment_id
+
+    restored = database.restore_conversation_backup(conversation["id"])
+    restored_image = next(
+        part for part in restored["messages"][0]["content"]
+        if part.get("type") == "image_attachment"
+    )
+    assert restored_image["attachment_id"] == attachment_id
+    assert restored["messages"][0]["content"] == original_content
