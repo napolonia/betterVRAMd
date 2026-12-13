@@ -24,7 +24,7 @@ def candidate():
     })
 
 
-def manager(*, queued=0, running=0, active_model=None):
+def manager(*, queued=0, running=0, active_model=None, worker_state="sleeping"):
     value = VRAMdManager.__new__(VRAMdManager)
     value.state = ManagerState.RUNNING
     value._submission_lock = threading.RLock()
@@ -36,36 +36,53 @@ def manager(*, queued=0, running=0, active_model=None):
     value.scheduler = SimpleNamespace(
         get_status=lambda: {"queued": queued, "running": running},
     )
-    value.lifecycle = SimpleNamespace(active_model=active_model)
+    state = {"value": worker_state}
+    worker_config = SimpleNamespace(context_size=6144)
+    value.lifecycle = SimpleNamespace(
+        active_model=active_model,
+        get_retained_worker_config=lambda name, require_sleeping=True: worker_config,
+        validate_calibration_candidate=lambda name, candidate: {
+            "profile_id": candidate.profile_id,
+            "gpu_layers": 8,
+        },
+        get_model_state=lambda name: state["value"],
+    )
+    value._test_worker_state = state
     return value
 
 
-def test_manager_calibration_session_requires_idle_empty_manager():
+def begin(value):
+    return value.begin_calibration_session(
+        candidate(), lambda sample: None, model_name="fixture-model"
+    )
+
+
+def test_manager_calibration_session_requires_idle_manager_and_retained_sleeping_worker():
     value = manager()
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(value)
     assert value._calibration_session is session
     assert session.request_id is None
 
     with pytest.raises(RuntimeError, match="already active"):
-        value.begin_calibration_session(candidate(), lambda sample: None)
+        begin(value)
 
 
 @pytest.mark.parametrize(
     ("queued", "running", "active_model"),
-    [(1, 0, None), (0, 1, None), (0, 0, "retained-model")],
+    [(1, 0, None), (0, 1, None), (0, 0, "other-model")],
 )
 def test_manager_rejects_calibration_when_queue_or_worker_is_not_idle(
     queued, running, active_model
 ):
     value = manager(queued=queued, running=running, active_model=active_model)
     with pytest.raises(RuntimeError):
-        value.begin_calibration_session(candidate(), lambda sample: None)
+        begin(value)
     assert value._calibration_session is None
 
 
 def test_ordinary_submissions_are_blocked_while_calibration_owns_manager():
     value = manager()
-    value.begin_calibration_session(candidate(), lambda sample: None)
+    begin(value)
 
     with pytest.raises(RuntimeError, match="blocked during a calibration session"):
         value.submit_request("fixture-model", "ordinary text prompt")
@@ -74,7 +91,7 @@ def test_ordinary_submissions_are_blocked_while_calibration_owns_manager():
 def test_calibration_session_cannot_be_submitted_through_another_manager():
     first = manager()
     second = manager()
-    session = first.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(first)
 
     with pytest.raises(RuntimeError, match="not active"):
         second._submit_calibration_request(
@@ -87,7 +104,7 @@ def test_calibration_session_cannot_be_submitted_through_another_manager():
 
 def test_manager_ends_unsubmitted_session_and_revokes_capability():
     value = manager()
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(value)
 
     value.end_calibration_session(session)
 
@@ -95,17 +112,20 @@ def test_manager_ends_unsubmitted_session_and_revokes_capability():
     assert value._calibration_session is None
 
 
-def test_manager_refuses_to_end_session_while_worker_remains_active():
-    value = manager(active_model="fixture-model")
-    value.lifecycle.active_model = None
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+def test_manager_refuses_to_end_session_while_retained_worker_is_awake():
+    value = manager()
+    session = begin(value)
+    value._test_worker_state["value"] = "running"
     value.lifecycle.active_model = "fixture-model"
 
-    with pytest.raises(RuntimeError, match="worker remains active"):
+    with pytest.raises(RuntimeError, match="worker is awake"):
         value.end_calibration_session(session)
 
     assert not session.revoked
     assert value._calibration_session is session
+
+    value._test_worker_state["value"] = "sleeping"
+    value.end_calibration_session(session)
 
 
 
@@ -122,7 +142,7 @@ def test_calibration_submission_binds_exactly_one_request(monkeypatch):
         "describe_image_workload",
         lambda messages: SimpleNamespace(image_count=1),
     )
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(value)
     request = value._submit_calibration_request(
         session,
         "fixture-model",
@@ -153,7 +173,7 @@ def test_calibration_submission_callback_failure_cancels_and_revokes(monkeypatch
         "describe_image_workload",
         lambda messages: SimpleNamespace(image_count=1),
     )
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(value)
 
     def fail_persistence(request):
         raise OSError("persistence failed")
@@ -174,7 +194,7 @@ def test_calibration_submission_callback_failure_cancels_and_revokes(monkeypatch
 @pytest.mark.parametrize(("queued", "running"), [(1, 0), (0, 1)])
 def test_manager_keeps_calibration_reservation_while_requests_remain(queued, running):
     value = manager()
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(value)
     # Requests can remain after a session was acquired, for example when a
     # teardown/cancellation path races with scheduler completion.
     value.scheduler.get_status = lambda: {"queued": queued, "running": running}
@@ -188,7 +208,7 @@ def test_manager_keeps_calibration_reservation_while_requests_remain(queued, run
 
 def test_manager_keeps_calibration_reservation_for_nonterminal_owned_request():
     value = manager()
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(value)
     session.bind_request(987)
     value.scheduler.get_request = lambda request_id: SimpleNamespace(
         status=manager_module.RequestStatus.RUNNING
@@ -201,21 +221,15 @@ def test_manager_keeps_calibration_reservation_for_nonterminal_owned_request():
     assert not session.revoked
 
 
-def test_revoked_calibration_capability_still_reserves_manager_until_worker_teardown():
+def test_revoked_calibration_capability_can_release_quarantined_retained_worker():
     value = manager()
-    session = value.begin_calibration_session(candidate(), lambda sample: None)
+    session = begin(value)
     value._revoke_calibration_capability(session)
     value.lifecycle.active_model = "fixture-model"
+    value._test_worker_state["value"] = "cleanup_required"
 
-    with pytest.raises(RuntimeError, match="worker remains active"):
-        value.end_calibration_session(session)
+    value.end_calibration_session(session)
 
     assert session.revoked
-    assert value._calibration_session is session
-    with pytest.raises(RuntimeError, match="already active"):
-        value.begin_calibration_session(candidate(), lambda sample: None)
-
-    value.lifecycle.active_model = None
-    value.end_calibration_session(session)
     assert value._calibration_session is None
 
