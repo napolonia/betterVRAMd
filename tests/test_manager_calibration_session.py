@@ -58,13 +58,13 @@ def test_manager_rejects_calibration_when_queue_or_worker_is_not_idle(
 ):
     value = manager(queued=queued, running=running, active_model=active_model)
     with pytest.raises(RuntimeError):
-        value.begin_calibration_session(candidate())
+        value.begin_calibration_session(candidate(), lambda sample: None)
     assert value._calibration_session is None
 
 
 def test_ordinary_submissions_are_blocked_while_calibration_owns_manager():
     value = manager()
-    value.begin_calibration_session(candidate())
+    value.begin_calibration_session(candidate(), lambda sample: None)
 
     with pytest.raises(RuntimeError, match="blocked during a calibration session"):
         value.submit_request("fixture-model", "ordinary text prompt")
@@ -73,7 +73,7 @@ def test_ordinary_submissions_are_blocked_while_calibration_owns_manager():
 def test_calibration_session_cannot_be_submitted_through_another_manager():
     first = manager()
     second = manager()
-    session = first.begin_calibration_session(candidate())
+    session = first.begin_calibration_session(candidate(), lambda sample: None)
 
     with pytest.raises(RuntimeError, match="not active"):
         second._submit_calibration_request(
@@ -86,7 +86,7 @@ def test_calibration_session_cannot_be_submitted_through_another_manager():
 
 def test_manager_ends_unsubmitted_session_and_revokes_capability():
     value = manager()
-    session = value.begin_calibration_session(candidate())
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
 
     value.end_calibration_session(session)
 
@@ -97,7 +97,7 @@ def test_manager_ends_unsubmitted_session_and_revokes_capability():
 def test_manager_refuses_to_end_session_while_worker_remains_active():
     value = manager(active_model="fixture-model")
     value.lifecycle.active_model = None
-    session = value.begin_calibration_session(candidate())
+    session = value.begin_calibration_session(candidate(), lambda sample: None)
     value.lifecycle.active_model = "fixture-model"
 
     with pytest.raises(RuntimeError, match="worker remains active"):
