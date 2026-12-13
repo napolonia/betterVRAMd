@@ -357,3 +357,19 @@ def test_calibration_capture_reports_gpu_from_sealed_identity(tmp_path, monkeypa
     assert output["captured"] is True
     assert output["gpu_uuid"] == "GPU-fixture"
     assert output["gpu_layers"] == 16
+
+
+
+def test_calibration_activate_parser_requires_evidence_and_build_manifest():
+    args = create_parser().parse_args([
+        "calibration",
+        "activate",
+        "/tmp/fixture-evidence.json",
+        "--build-manifest",
+        "/tmp/llama-build.json",
+    ])
+
+    assert args.calibration_command == "activate"
+    assert args.evidence == Path("/tmp/fixture-evidence.json")
+    assert args.build_manifest == Path("/tmp/llama-build.json")
+    assert args.handler is cli_calibration.handle_activate
