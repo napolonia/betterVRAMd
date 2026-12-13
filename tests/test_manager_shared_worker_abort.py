@@ -61,6 +61,7 @@ def _manager():
     manager._active_cancel_request_id = None
     manager._active_cancel_callback = None
     manager._active_cancel_callbacks = {}
+    manager._request_progress_callbacks = {}
     manager._inference_condition = threading.Condition(threading.RLock())
     manager._active_inference_model = None
     manager._active_inference_count = 0
