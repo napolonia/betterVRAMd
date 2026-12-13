@@ -147,3 +147,5 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - The CLI exposes `model calibrate MODEL_NAME` for the same shared manager workflow used by Manage → Calibrate/Recalibrate.
 
 - Registry follow-up: stale calibration records are now permitted even when the projector is removed, so a projector change never silently destroys the previous profile. Added regression coverage for reassociation and projector removal.
+
+- Assigning or changing an mmproj on an already registered model now triggers the same automatic calibration attempt when the manager is idle. Removing the projector preserves the prior profile as stale history and does not attempt calibration.
