@@ -2338,7 +2338,14 @@ class VRAMdManager:
                             "mmproj_compatibility_reasons"
                         ]
                     )
-            return updated
+        calibration = updated.multimodal_calibration or {}
+        if (
+            updated.mmproj_path is not None
+            and calibration.get("status") in {"pending", "stale", "failed"}
+            and self.state == ManagerState.RUNNING
+        ):
+            self.calibrate_model(name)
+        return updated
 
     def get_default_model(self) -> str | None:
         """Return the persisted default model name, if one is selected."""
