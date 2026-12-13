@@ -1,4 +1,4 @@
-"""Explicit CLI operations for multimodal calibration evidence."""
+""""Explicit CLI operations for multimodal calibration evidence."""
 
 import argparse
 import json
@@ -42,6 +42,11 @@ def register_commands(subparsers) -> None:
         help="JSON build manifest containing CUDA/compiler/link/architecture/definition provenance.",
     )
     capture.add_argument(
+        "--profile-spec",
+        type=Path,
+        help="Optional proposed multimodal envelope JSON; this records a candidate only and never enables it.",
+    )
+    capture.add_argument(
         "--output",
         type=Path,
         required=True,
@@ -54,8 +59,8 @@ def register_commands(subparsers) -> None:
         help="Re-hash and verify a calibration evidence record against current inputs.",
         description=(
             "Re-verifies the executable, model/projector hashes, optional fit helper, "
-            "source revision, build manifest, physical GPU, driver, runtime settings "
-            "and exact GPU-layer target."
+            "source revision, build manifest, profile candidate, physical GPU, driver, "
+            "runtime settings and exact GPU-layer target."
         ),
     )
     verify.add_argument("evidence", type=Path, help="Previously captured evidence JSON file.")
@@ -75,6 +80,11 @@ def register_commands(subparsers) -> None:
         type=Path,
         required=True,
         help="Build manifest to re-verify against the captured record.",
+    )
+    verify.add_argument(
+        "--profile-spec",
+        type=Path,
+        help="The same proposed profile envelope JSON supplied during capture, if any.",
     )
     verify.set_defaults(handler=handle_verify)
 
@@ -128,6 +138,7 @@ def handle_capture(args, manager=None) -> int:
             model_record=model_record,
             projector_record=projector_record,
             fit_params_path=app.config.llama_fit_params,
+            profile_spec_path=args.profile_spec,
             gpu_identity=_physical_gpu_identity(app),
             runtime=_runtime_inputs(app.config),
             gpu_layers=args.gpu_layers,
@@ -163,6 +174,7 @@ def handle_verify(args, manager=None) -> int:
             model_record=model_record,
             projector_record=projector_record,
             fit_params_path=app.config.llama_fit_params,
+            profile_spec_path=args.profile_spec,
             gpu_identity=_physical_gpu_identity(app),
             runtime=_runtime_inputs(app.config),
             gpu_layers=args.gpu_layers,
