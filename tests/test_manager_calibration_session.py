@@ -1,6 +1,7 @@
 """Mock-only tests for manager-owned calibration isolation."""
 
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -346,8 +347,8 @@ def test_assigning_projector_automatically_attempts_calibration():
     value._startup_model_compatibility = {}
     updated = SimpleNamespace(
         name="vision-model",
-        path=__import__("pathlib").Path("/models/vision-model.gguf"),
-        mmproj_path=__import__("pathlib").Path("/models/mmproj-vision.gguf"),
+        path=Path("/models/vision-model.gguf"),
+        mmproj_path=Path("/models/mmproj-vision.gguf"),
         multimodal_calibration={"status": "pending", "profile": None},
     )
     value.lifecycle = SimpleNamespace(
