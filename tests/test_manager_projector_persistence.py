@@ -123,12 +123,12 @@ def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path)
 
     manager = make_manager(tmp_path)
     manager.register_model(str(registered_model))
-    manager.lifecycle.inspect_model_with_status = lambda name: (
+    manager.lifecycle.inspect_model_with_diagnostics = lambda name: (
         {
             "mmproj_compatibility": "compatible",
             "mmproj_compatibility_reasons": [],
         },
-        False,
+        [{"role": "model", "action": "metadata_reinspected", "path": str(registered_model)}],
     )
     manager.lifecycle.inspect_projector_paths = (
         lambda model, projector: {
