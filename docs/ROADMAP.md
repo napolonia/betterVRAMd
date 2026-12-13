@@ -120,21 +120,21 @@ Acceptance: **PASS for the current CLI/TTY and visual presentation scope.** The 
 - Managed inference, MTMD reconstruction, SLEEP/WAKE and clean worker shutdown were demonstrated. These lifecycle successes do not establish reserve compliance.
 - The separate historical exact-text period symptom did not reproduce in later exact-output runs; no raw anomalous SSE payload was captured. Keep it separate from VRAM admission.
 
-### Calibration evidence implementation — SOURCE COMPLETE, FOCUSED VALIDATION PENDING
+### Calibration evidence implementation — COMPLETE AND VERIFIED
 
 The explicit evidence capture and verification path is implemented in `vramd/core/calibration.py` and exposed as `vramd calibration capture|verify`. It binds the exact llama-server executable SHA-256/version output, registered model/projector content hashes, optional fit helper, llama.cpp source/dirty-tree provenance, CMake build cache and CUDA build manifest, linked CUDA library identities where available, physical NVML GPU/driver identity, effective runtime settings, and exact GPU-layer target. An optional proposed profile envelope can be included as evidence context only.
+
+The focused evidence/CLI tests passed **14/14**. The exact existing build was inspected without rebuilding; its manifest records Ninja/Release, CUDA 12.6, SM 6.1, GCC 13.4.0, `GGML_CUDA_NO_VMM=OFF`, and `GGML_CUDA_NO_POOL_VMM=ON`, with CMakeCache and linked CUDA library hashes.
+
+Evidence was captured and verified for `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M` at **20 GPU layers**. Evidence SHA-256: `c69c8ed587efc1383f5fc8301e8e173947f41220048e75d8402d868ea00005e0`. The verified llama-server SHA-256 is `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`; physical GPU UUID: `GPU-46d17b4f-6c07-73d1-19f4-acf151a89737`.
 
 See [CALIBRATION_EVIDENCE.md](CALIBRATION_EVIDENCE.md) for the command and build-manifest format. Evidence verification explicitly rehashes large artifacts; this is not part of request admission. The record checksum is not a digital signature, and the runtime profile resolver remains stat-based. No profile is automatically registered or enabled.
 
 ### Next work
 
-1. Run the **14 new focused evidence/CLI tests** after pulling; they have not yet been executed.
-2. Prepare the build manifest from the exact existing build, including the CMakeCache digest and linked CUDA library identities. No build was performed or queried for this implementation.
-3. When explicitly authorized, capture and verify the evidence against the current executable, source tree, manifest, model/projector, physical GPU and runtime configuration.
-4. Proceed to repeatable image workload calibration only after the evidence identity is established. Do not enable a profile until all supported boundary cases retain at least 512 MiB CUDA free at every observed peak.
-5. Preserve the current reserve, admission policy, local config, model files and llama.cpp build. Do not repeat completed hardware measurements or source audits without a specific new reason.
-
-Detailed historical evidence and source investigation are retained in [P4_VRAM_AUDIT_TEMP.md](P4_VRAM_AUDIT_TEMP.md) until P4 is closed. Promote durable conclusions here and into Development Status; retire the temporary ledger only at P4 closeout.
+1. Plan a bounded, repeatable image-workload calibration series for a separate explicitly approved idle-GPU window. Do not load a model or run inference while the user is gaming.
+2. Do not enable a profile until all supported boundary cases retain at least 512 MiB CUDA free at every observed peak. Keep image-bearing requests fail-closed and the profile registry empty until then.
+3. Preserve the current reserve, admission policy, local config, model files and llama.cpp build. Do not repeat completed hardware measurements or source audits without a specific new reason.
 
 ## Priority 5 — CUDA temporary-pool allocator separation
 
