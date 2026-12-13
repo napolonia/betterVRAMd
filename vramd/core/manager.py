@@ -1357,7 +1357,7 @@ class VRAMdManager:
                     )
                 if not isinstance(admission_profile, dict):
                     raise RuntimeError(
-                        "Image inference requires a validated multimodal calibration profile."
+                        "Image inference has no validated multimodal VRAM profile."
                     )
                 if (
                     image_workload.image_count > admission_profile["max_images"]
@@ -1907,7 +1907,7 @@ class VRAMdManager:
                 }
         if mmproj_path is not None and isinstance(model_name, str):
             try:
-                self.calibrate_model(model_name)
+                self.calibrate_model(model_name, progress_callback=progress_callback)
             except Exception:
                 logger.exception(
                     "Automatic multimodal calibration could not be started for %s",
