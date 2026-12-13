@@ -518,6 +518,63 @@ def test_multimodal_chat_applies_thinking_mode_and_separates_reasoning(backend, 
     assert result.generation_tokens_per_second == 18.0
 
 
+def test_multimodal_chat_streams_reasoning_and_answer_deltas(backend, tmp_path):
+    image_path = tmp_path / "stream-image.png"
+    image_path.write_bytes(bytes.fromhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02"
+        "0000000b4944415478da6360f80f0003030200efa3459b0000000049454e44ae426082"
+    ))
+    image = load_image(image_path)
+    events = []
+    diagnostics = [{"phase": "decode", "tokens": 1}]
+
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None, on_diagnostic=None):
+        assert command == "chat_completion"
+        assert payload["stream"] is True
+        assert payload["stream_options"] == {"include_usage": True}
+        assert payload["messages"][0]["content"][1]["type"] == "image_url"
+        assert request_tag == 73
+        assert callable(on_event)
+        assert callable(on_diagnostic)
+        on_diagnostic(diagnostics[0])
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"thinking "},"finish_reason":null}]}\\n\\n')
+        on_event('data: {"choices":[{"delta":{"reasoning_content":"through"}}, {"delta":{}}]}\\n\\n')
+        on_event('data: {"choices":[{"delta":{"content":"image "},"finish_reason":null}]}\\n\\n')
+        on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\\n\\n')
+        on_event('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4},"timings":{"predicted_per_second":22.5}}\\n\\n')
+        return {"streamed": True}
+
+    backend._request = request
+    result = backend.generate_messages(
+        [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Describe this"},
+                image.to_message_part(),
+            ],
+        }],
+        max_tokens=20,
+        thinking=True,
+        reasoning_channel=True,
+        on_event=lambda channel, value: events.append((channel, value)),
+        request_tag=73,
+        on_diagnostic=lambda item: events.append(("diagnostic", item)),
+    )
+
+    assert events == [
+        ("diagnostic", diagnostics[0]),
+        ("thinking", "thinking "),
+        ("thinking", "through"),
+        ("content", "image "),
+        ("content", "answer"),
+    ]
+    assert result.text == "image answer"
+    assert result.reasoning_text == "thinking through"
+    assert result.prompt_tokens == 12
+    assert result.completion_tokens == 4
+    assert result.generation_tokens_per_second == 22.5
+
+
 
 def test_reasoning_budget_is_forwarded_to_native_chat_completion(backend):
     backend._request = Mock(return_value={
