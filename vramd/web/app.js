@@ -5110,6 +5110,9 @@
     if (/\b(?:image|picture|photo|photograph|screenshot|diagram)\b/.test(text)) {
       return false;
     }
+    if (/\b(?:images|pictures|photos|photographs|screenshots)\b/.test(text)) {
+      return false;
+    }
     if (/\b(?:first|1st|second|2nd|third|3rd|fourth|4th|last|previous)\s+(?:one|image|picture|photo|photograph|screenshot)\b/.test(text)) {
       return false;
     }
