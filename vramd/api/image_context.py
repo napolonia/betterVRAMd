@@ -19,12 +19,12 @@ _DEICTIC_REFERENCE_RE = re.compile(
     re.IGNORECASE,
 )
 _ANSWER_FOLLOWUP_RE = re.compile(
-    r"\b(?:your answer|the answer|your response|the response|"
+    r"\\b(?:your answer|the answer|your response|the response|"
     r"what you said|what you wrote|your explanation|the explanation|"
-    r"the subject|the topic|the point|the idea|the concept|the claim|"
-    r"your reasoning|that explanation|that point|that idea|"
-    r"elaborate|expand on|go deeper|explain further|tell me more about "
-    r"(?:the|your) (?:answer|response|explanation|topic|subject|point|idea))\b",
+    r"the subject of (?:your|the) answer|the topic of (?:your|the) answer|"
+    r"the point you made|the idea you mentioned|the concept you described|"
+    r"the claim you made|your reasoning|that explanation|that point|that idea|"
+    r"tell me more about (?:the|your) (?:answer|response|explanation|topic|subject|point|idea))\\b",
     re.IGNORECASE,
 )
 _PLURAL_IMAGE_REFERENCE_RE = re.compile(
