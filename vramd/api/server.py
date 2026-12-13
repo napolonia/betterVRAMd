@@ -960,6 +960,7 @@ class BetterVRAMdAPI:
         conversation_context: dict[str, Any] | None = None,
         on_token: Any,
         on_event: Any,
+        on_progress: Any,
         is_disconnected: Any,
         write_keepalive: Any,
         write_submitted: Any,
@@ -1007,6 +1008,7 @@ class BetterVRAMdAPI:
                 messages=messages,
                 priority=priority,
                 on_submitted=register_request,
+                on_progress=on_progress,
                 **options,
             )
         except Exception:
@@ -1047,6 +1049,8 @@ class BetterVRAMdAPI:
                     on_event(event.get("channel", ""), event.get("token", ""))
                 elif event_type == "started":
                     on_event("request_started", str(request.request_id))
+                elif event_type == "progress":
+                    on_progress(event.get("stage", ""), event.get("message", ""))
                 elif event_type == "completed":
                     completed = event["request"]
                     status = getattr(completed.status, "value", completed.status)
@@ -1519,6 +1523,20 @@ class BetterVRAMdAPI:
                         }],
                     })
 
+                def emit_progress(stage: str, message: str) -> None:
+                    if state["disconnected"]:
+                        return
+                    write_data({
+                        "object": "bettervramd.request",
+                        "type": "progress",
+                        "request_id": (
+                            str(state["request_id"])
+                            if state["request_id"] is not None else None
+                        ),
+                        "stage": str(stage),
+                        "message": str(message),
+                    })
+
                 def emit_event(channel: str, token: str) -> None:
                     if state["disconnected"]:
                         return
@@ -1550,6 +1568,7 @@ class BetterVRAMdAPI:
                     run_options["model"] = response_model
                     if is_chat:
                         run_options["on_event"] = emit_event
+                        run_options["on_progress"] = emit_progress
                         run_options["messages"] = messages
                     else:
                         run_options["on_token"] = emit_token
@@ -1598,6 +1617,7 @@ class BetterVRAMdAPI:
                             ),
                             on_token=emit_token,
                             on_event=emit_event,
+                            on_progress=emit_progress,
                             is_disconnected=lambda: state["disconnected"],
                             write_keepalive=write_keepalive,
                             write_submitted=write_submitted,
