@@ -319,11 +319,22 @@ def _source_provenance(source_path: str | Path) -> dict[str, Any]:
     try:
         revision = git("rev-parse", "HEAD")
         dirty = bool(git("status", "--porcelain", "--untracked-files=no"))
+        diff = subprocess.run(
+            ["git", "-C", str(root), "diff", "--binary", "HEAD"],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        ).stdout
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError("Could not establish llama.cpp source revision.") from exc
     if re.fullmatch(r"[0-9a-fA-F]{40,64}", revision) is None:
         raise ValueError("llama.cpp source revision is not a full Git object ID.")
-    return {"path": str(root), "revision": revision.lower(), "tracked_changes": dirty}
+    return {
+        "path": str(root),
+        "revision": revision.lower(),
+        "tracked_changes": dirty,
+        "tracked_diff_sha256": hashlib.sha256(diff).hexdigest(),
+    }
 
 
 def _server_version(executable_path: str | Path) -> str:
