@@ -271,3 +271,45 @@ def test_calibration_cleanup_attempts_release_when_capability_revocation_fails()
     assert calls == [("revoke",), ("release",)]
     assert "capability revocation failed: revocation failed" in error
     assert "session release failed: reservation retained" in error
+
+
+
+def test_calibration_capture_reports_gpu_from_sealed_identity(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    evidence = {
+        "evidence_sha256": "a" * 64,
+        "identity": {"gpu": {"uuid": "GPU-fixture"}},
+        "artifacts": {"llama_server": {"sha256": "b" * 64}},
+    }
+    target = tmp_path / "evidence.json"
+    app = SimpleNamespace(
+        config=SimpleNamespace(
+            llama_server="/tmp/llama-server",
+            llama_cpp_directory="/tmp/llama.cpp",
+            llama_fit_params=None,
+        ),
+        lifecycle=SimpleNamespace(),
+    )
+    monkeypatch.setattr(cli_calibration, "_verified_artifacts", lambda manager, name: ({}, {}))
+    monkeypatch.setattr(cli_calibration, "_physical_gpu_identity", lambda manager: {})
+    monkeypatch.setattr(cli_calibration, "create_calibration_evidence", lambda **kwargs: evidence)
+    monkeypatch.setattr(cli_calibration, "write_evidence", lambda path, value: target)
+    monkeypatch.setattr(cli_calibration, "run_with_manager", lambda operation, manager, debug=None: operation(manager))
+
+    args = SimpleNamespace(
+        model="fixture-model",
+        gpu_layers=16,
+        llama_source=Path("/tmp/llama.cpp"),
+        build_manifest=Path("/tmp/build.json"),
+        profile_spec=Path("/tmp/profile.json"),
+        output=target,
+        debug=False,
+    )
+
+    assert cli_calibration.handle_capture(args, app) == 0
+    import json
+    output = json.loads(capsys.readouterr().out)
+    assert output["captured"] is True
+    assert output["gpu_uuid"] == "GPU-fixture"
+    assert output["gpu_layers"] == 16
