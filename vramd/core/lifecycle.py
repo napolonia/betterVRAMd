@@ -1512,12 +1512,6 @@ class LifecycleController:
             registered_model = self.registry.get(name)
             if not isinstance(force, bool):
                 raise TypeError("force must be a boolean.")
-            if calibration_candidate is not None:
-                # Never reuse a retained worker that was not started under this
-                # exact one-request calibration capability.
-                retained_worker = self._worker_for(name, create=False)
-                if retained_worker is not None:
-                    self._unload_model(name)
             if multimodal_admission_profile_id is not None:
                 current_profile = (
                     self.validate_calibration_candidate(name, calibration_candidate)
@@ -1539,7 +1533,12 @@ class LifecycleController:
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
-            if multimodal_admission_profile_id is not None and worker is not None and worker.is_running:
+            if (
+                multimodal_admission_profile_id is not None
+                and worker is not None
+                and worker.is_running
+                and calibration_candidate is None
+            ):
                 retained_profile = getattr(self, "_model_multimodal_admission", {}).get(name)
                 if (
                     not isinstance(retained_profile, dict)
