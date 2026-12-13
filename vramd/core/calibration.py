@@ -390,7 +390,9 @@ def _profile_candidate(
         "candidate-" + hashlib.sha256(_canonical_json(profile)).hexdigest()[:16],
     )
     candidate = CalibrationCandidate.from_profile(profile)
-    return candidate.to_profile()
+    normalized = candidate.to_profile()
+    normalized["mime_types"] = sorted(normalized["mime_types"])
+    return normalized
 
 
 def _seal_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
@@ -490,8 +492,11 @@ def create_calibration_evidence(
 
 def read_evidence(path: str | Path) -> dict[str, Any]:
     """Read and authenticate a calibration evidence file."""
-    evidence_path = Path(path).expanduser().resolve(strict=True)
-    if evidence_path.is_symlink() or not evidence_path.is_file():
+    requested_path = Path(path).expanduser()
+    if requested_path.is_symlink():
+        raise ValueError("Calibration evidence must not be a symbolic link.")
+    evidence_path = requested_path.resolve(strict=True)
+    if not evidence_path.is_file():
         raise ValueError("Calibration evidence must be a regular, non-symlink file.")
     try:
         evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
