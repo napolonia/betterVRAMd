@@ -18,6 +18,7 @@ class ModelInfo:
     registered_at: float
     mmproj_path: Path | None = None
     chat_capabilities: dict[str, bool] | None = None
+    multimodal_calibration: dict | None = None
 
     @property
     def size_mb(self) -> float:
@@ -70,7 +71,10 @@ class ModelRegistry:
                 registered_at = entry["registered_at"]
                 mmproj_value = entry.get("mmproj_path")
                 chat_capabilities = entry.get("chat_capabilities")
+                multimodal_calibration = entry.get("multimodal_calibration")
                 inspection = entry.get("inspection")
+                if multimodal_calibration is not None and not isinstance(multimodal_calibration, dict):
+                    raise ValueError("invalid multimodal calibration record")
                 if inspection is not None and not isinstance(inspection, dict):
                     raise ValueError("invalid model inspection record")
                 if chat_capabilities is not None:
@@ -125,6 +129,7 @@ class ModelRegistry:
                         else None
                     ),
                     chat_capabilities=chat_capabilities,
+                    multimodal_calibration=multimodal_calibration,
                 )
                 restored_inspections[name] = inspection
             default_model = payload.get("default_model")
@@ -169,6 +174,7 @@ class ModelRegistry:
                         else None
                     ),
                     "chat_capabilities": model.chat_capabilities,
+                    "multimodal_calibration": model.multimodal_calibration,
                     "inspection": self.inspections.get(model.name),
                 }
                 for model in self.models.values()
@@ -286,6 +292,11 @@ class ModelRegistry:
                 if explicit_mmproj is not None
                 else self._find_projector(model_path)
             ),
+            multimodal_calibration=(
+                {"status": "pending", "profile": None, "reason": "registration_requires_calibration"}
+                if (explicit_mmproj is not None or self._find_projector(model_path) is not None)
+                else None
+            ),
         )
         if inspection is not None and not isinstance(inspection, dict):
             raise ValueError("inspection record must be an object")
@@ -343,11 +354,40 @@ class ModelRegistry:
                 )
 
         previous = model.mmproj_path
+        previous_calibration = model.multimodal_calibration
         model.mmproj_path = projector_path
+        if previous != projector_path:
+            model.multimodal_calibration = (
+                {"status": "pending", "profile": None, "reason": "projector_association_changed"}
+                if projector_path is not None else None
+            )
         try:
             self._save()
         except Exception:
             model.mmproj_path = previous
+            model.multimodal_calibration = previous_calibration
+            raise
+        return model
+
+    def set_multimodal_calibration(self, name: str, record: dict | None) -> ModelInfo:
+        """Persist a model-specific multimodal calibration state/profile."""
+        model = self.get(name)
+        if record is not None:
+            if not isinstance(record, dict):
+                raise ValueError("multimodal calibration record must be an object")
+            status = record.get("status")
+            if status not in {"pending", "active", "stale", "failed"}:
+                raise ValueError("invalid multimodal calibration status")
+            if status == "active" and not isinstance(record.get("profile"), dict):
+                raise ValueError("active multimodal calibration requires a profile")
+            if model.mmproj_path is None:
+                raise ValueError("multimodal calibration requires a registered projector")
+        previous = model.multimodal_calibration
+        model.multimodal_calibration = record
+        try:
+            self._save()
+        except Exception:
+            model.multimodal_calibration = previous
             raise
         return model
 
