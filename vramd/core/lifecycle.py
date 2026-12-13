@@ -228,12 +228,6 @@ class LifecycleController:
                     "reason": "runtime_identity_changed", "stale_detected_at": time.time(),
                 })
             return None
-        if calibration.get("status") == "stale" and hasattr(model, "multimodal_calibration"):
-            restored = dict(calibration)
-            restored["status"] = "active"
-            restored.pop("reason", None)
-            restored.pop("stale_detected_at", None)
-            self.registry.set_multimodal_calibration(name, restored)
         required = {
             "profile_id", "max_images", "max_total_bytes",
             "max_pixels_per_image", "max_total_pixels",
@@ -271,6 +265,12 @@ class LifecycleController:
             or profile["gpu_layers"] <= 0
         ):
             return None
+        if calibration.get("status") == "stale" and hasattr(model, "multimodal_calibration"):
+            restored = dict(calibration)
+            restored["status"] = "active"
+            restored.pop("reason", None)
+            restored.pop("stale_detected_at", None)
+            self.registry.set_multimodal_calibration(name, restored)
         return dict(profile)
 
 
