@@ -48,7 +48,7 @@ This checkpoint closes the ordinary text-only load/inference/sleep-wake/unload v
 
 ### Temporary P4 calibration runner prepared — 2026-12-13
 
-- Added `scripts/p4_calibration_temp.py` (betterVRAMd commit `c6e69685047fa88c8261eea21479440a179beb0b`).
+- Added `scripts/p4_calibration_temp.py` (betterVRAMd commit `18d9544aae8234ff9fa42eaf8f05cfb1a88d4af8`).
 - The runner checks the local source/build, offers an explicit fast-forward to the current `fork/bettervramd-vmm` branch, and asks separately before rebuilding the existing `build-cuda` `llama-server` target.
 - It generates a build manifest from the actual CMake cache and linked libraries, prepares JPEG/PNG/WebP plus a high-byte JPEG fixture from the existing `~/temp-image/29052010.jpg`, captures and verifies sealed evidence, and proposes a private candidate at **16 GPU layers**. This is a conservative test target after the known 20-layer reserve breach, not a pre-judged passing target.
 - The initial candidate covers up to four images, all three supported static formats, the fixture's per-image pixel dimensions, and the combined fixture byte/pixel envelope. The 1 MiB candidate headroom is a diagnostic placeholder only, not a production recommendation.
