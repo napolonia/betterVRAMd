@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from threading import RLock
+import re
 from typing import Any, Mapping
 
 _REQUIRED = frozenset({
@@ -124,3 +125,99 @@ class CalibrationSession:
             self._revoked = True
             self._request_id = None
             self._diagnostic_consumer = None
+
+
+
+class CalibrationDiagnosticCollector:
+    """Validate and retain one request's ordered CUDA phase samples."""
+
+    _PHASES = frozenset({
+        "request_start", "mtmd_encode", "output_decode_batch", "request_end",
+    })
+
+    def __init__(self, expected_pci_bus_id: str):
+        if (
+            not isinstance(expected_pci_bus_id, str)
+            or re.fullmatch(
+                r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]",
+                expected_pci_bus_id,
+            ) is None
+        ):
+            raise ValueError("expected_pci_bus_id must be a canonical PCI bus ID.")
+        self.expected_pci_bus_id = expected_pci_bus_id.lower()
+        self._lock = RLock()
+        self._events: list[dict[str, Any]] = []
+        self._last_monotonic_ns = -1
+        self._last_timestamp_unix_ns = -1
+        self._pid: int | None = None
+        self._total_bytes: int | None = None
+        self._seen_encode = False
+        self._seen_decode = False
+        self._ended = False
+
+    def __call__(self, event: dict[str, Any]) -> None:
+        if not isinstance(event, dict):
+            raise ValueError("Calibration diagnostic event must be an object.")
+        with self._lock:
+            phase = event.get("phase")
+            if event.get("schema_version") != 1 or isinstance(event.get("schema_version"), bool):
+                raise ValueError("Calibration diagnostic schema version is unsupported.")
+            if phase not in self._PHASES:
+                raise ValueError("Calibration diagnostic phase is unsupported.")
+            if self._ended:
+                raise ValueError("Calibration diagnostics arrived after request_end.")
+            if event.get("device_pci_bus_id", "").lower() != self.expected_pci_bus_id:
+                raise ValueError("Calibration diagnostic PCI identity does not match the candidate.")
+            monotonic_ns = event.get("monotonic_ns")
+            timestamp_unix_ns = event.get("timestamp_unix_ns")
+            pid = event.get("pid")
+            total_bytes = event.get("cuda_total_bytes")
+            if (
+                isinstance(monotonic_ns, bool) or not isinstance(monotonic_ns, int)
+                or monotonic_ns <= self._last_monotonic_ns
+                or isinstance(timestamp_unix_ns, bool)
+                or not isinstance(timestamp_unix_ns, int)
+                or timestamp_unix_ns <= self._last_timestamp_unix_ns
+            ):
+                raise ValueError("Calibration diagnostic timestamps are not strictly increasing.")
+            if self._pid is not None and pid != self._pid:
+                raise ValueError("Calibration diagnostic worker PID changed during the request.")
+            if self._total_bytes is not None and total_bytes != self._total_bytes:
+                raise ValueError("Calibration diagnostic CUDA device capacity changed.")
+            if phase == "request_start":
+                if self._events:
+                    raise ValueError("Calibration request_start must be the first sample.")
+            elif not self._events:
+                raise ValueError("Calibration phase sample arrived before request_start.")
+            if phase == "mtmd_encode":
+                self._seen_encode = True
+            elif phase == "output_decode_batch":
+                if not self._seen_encode:
+                    raise ValueError("Output decode sample arrived before MTMD encode.")
+                self._seen_decode = True
+            elif phase == "request_end":
+                if not self._seen_encode or not self._seen_decode:
+                    raise ValueError("Calibration request is missing encode or output decode samples.")
+                self._ended = True
+
+            self._pid = pid
+            self._total_bytes = total_bytes
+            self._last_monotonic_ns = monotonic_ns
+            self._last_timestamp_unix_ns = timestamp_unix_ns
+            self._events.append(dict(event))
+
+    def finalize(self) -> dict[str, Any]:
+        """Return raw samples and peak-safe minimum, or reject an incomplete run."""
+        with self._lock:
+            if not self._ended:
+                raise RuntimeError("Calibration diagnostics are incomplete; request_end is missing.")
+            return {
+                "schema_version": 1,
+                "device_pci_bus_id": self.expected_pci_bus_id,
+                "pid": self._pid,
+                "cuda_total_bytes": self._total_bytes,
+                "minimum_cuda_free_bytes": min(
+                    event["cuda_free_bytes"] for event in self._events
+                ),
+                "events": tuple(dict(event) for event in self._events),
+            }
