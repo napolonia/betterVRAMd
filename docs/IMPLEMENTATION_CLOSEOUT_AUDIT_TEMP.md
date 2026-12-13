@@ -282,15 +282,18 @@
 
 User-reported command: `.venv/bin/python -m pytest -q`.
 
-- **Result:** 1,183 passed, 37 failed, 147.68s. This is not a clean full-suite baseline.
-- **Calibration/API:** `test_model_calibration_endpoint_invokes_shared_manager_workflow` (404 vs 200); two automatic multimodal-calibration manager tests observed no calibration calls.
-- **Dashboard:** `test_background_refresh_does_not_rebuild_settings_editors` expects the literal guard `if (!advancedConfigRendered || configFieldInventoryUnavailable)`, which is absent from the current `renderConfig` source. Determine whether implementation behaviour regressed or the test is asserting obsolete source structure.
-- **llama.cpp IPC:** image-message native chat-completion test received an invalid worker result.
-- **Manager lifecycle:** **RESOLVED.** After correcting the shared fixture (commit `6e158e7`) and stale preparation callback/assertion/retained-worker fixture assumptions (commit `47a5c27`), the user reran `.venv/bin/python -m pytest tests/test_manager_module_lifecycle.py -q`: **64 passed, 0 failed in 4.19s**. No production lifecycle change was needed.
-- **Parallel admission:** image request without a validated profile completed instead of failing.
-- **Multi-model lifecycle:** retained-worker configuration test raised `ValueError: parallel_requests must be a positive integer`.
-- **Sleep/wake lifecycle:** calibration preparation signature mismatches (unexpected `calibration_candidate` / `multimodal_admission` kwargs), plus force/projector metadata and retained-worker headroom expectation mismatches.
-- **Triage status:** OPEN. No fixes or root causes are assumed from the summary alone. Start with the common manager lifecycle failure pattern and calibration signature mismatch, then rerun only the affected test modules. Avoid rerunning the full suite until focused fixes are in.
+- **Initial result:** 1,183 passed, 37 failed, 147.68s.
+- **After focused manager lifecycle fixture corrections:** the user reran the full suite and reported **1,208 passed, 12 failed, 138.45s**. The dedicated `tests/test_manager_module_lifecycle.py` rerun is clean: **64 passed, 0 failed in 4.19s** (commits `6e158e7`, `47a5c27`; audit closure `274ca2c`).
+- **Remaining failures (12):**
+  - API calibration endpoint: `test_model_calibration_endpoint_invokes_shared_manager_workflow` returns 404.
+  - Dashboard: `test_background_refresh_does_not_rebuild_settings_editors` expects the literal Advanced-editor render guard; verify behaviour/source contract rather than blindly adding a string.
+  - llama.cpp IPC: image native `chat_completion` receives an invalid worker result.
+  - Automatic calibration: registration and projector assignment tests observe no calibration attempt.
+  - Image admission: manager completes an image request without a validated profile instead of failing before model preparation. This is a fail-closed safety invariant and must be fixed in production logic, not by weakening the test.
+  - Multi-model retained worker: invalid `parallel_requests` configuration reaches lifecycle admission.
+  - Sleep/wake calibration: three tests pass `calibration_candidate` to a lifecycle method that does not accept it; one passes multimodal admission/headroom keywords that the method also does not accept. Force/projector mismatch metadata expectation differs from current behaviour.
+- **Source findings confirmed:** `LifecycleController.prepare_model_for_inference()` currently accepts only force/context/parallel/threads/progress options, while `VRAMdManager.calibrate_model()` supplies `calibration_candidate`; the retained-wake tests also exercise `multimodal_admission_profile_id`, `additional_vram_headroom_mb`, and `multimodal_admission_gpu_layers`. `VRAMDManager.register_model()` documents automatic multimodal setup but currently returns after registration without invoking `calibrate_model()`. The POST route dispatcher has no matching calibration endpoint branch, explaining the 404. These are source-level gaps to correct, not assumptions about test staleness.
+- **Triage status:** OPEN. Next implement and test the shared lifecycle/calibration contract and restore fail-closed image admission. Then address automatic calibration and its API route, IPC worker chat-completion response, dashboard guard, and force/projector expectation. Keep all checks mock/software-only; no live GPU calibration or model load without explicit user authorization.
 
 ### F2. Regenerate / Edit semantics versus conversation branching
 
