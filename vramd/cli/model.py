@@ -138,6 +138,18 @@ def register_commands(subparsers) -> None:
     add_output_options(load, json_output=True)
     load.set_defaults(handler=handle_load)
 
+    sleep = commands.add_parser(
+        "sleep",
+        help="Put a retained model worker to sleep while preserving its registration.",
+    )
+    sleep.add_argument(
+        "name",
+        metavar="MODEL",
+        help="Registered model name or unique prefix to put to sleep.",
+    )
+    add_output_options(sleep, json_output=True)
+    sleep.set_defaults(handler=handle_sleep)
+
     default = commands.add_parser(
         "default",
         help="Show or select the default inference model.",
@@ -484,6 +496,24 @@ def handle_load(args, manager=None) -> int:
         suppress_console_logs=(
             getattr(args, "quiet", False) or getattr(args, "json", False)
         ),
+    )
+
+
+def handle_sleep(args, manager=None) -> int:
+    def operation(app):
+        name = _select_model_match(args.name, app, args)
+        retained = app.sleep_model(name)
+        emit(
+            {"sleeping_model": name, "retained": retained},
+            title="Model sleep",
+            json_output=getattr(args, "json", False),
+        )
+        return 0
+
+    return run_with_manager(
+        operation,
+        manager,
+        debug=getattr(args, "debug", None),
     )
 
 
