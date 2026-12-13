@@ -116,3 +116,32 @@ def test_explicit_image_context_override_selects_only_requested_prior_images():
         current_client_message_id="followup",
         image_context_attachment_ids={"a" * 32},
     ) == {"a" * 32}
+
+
+
+def test_second_one_selects_second_image():
+    messages = [
+        _user("image-1", "First image", "a" * 32),
+        {"role": "assistant", "content": "A red car."},
+        _user("image-2", "Second image", "b" * 32),
+        {"role": "assistant", "content": "A blue bicycle."},
+        _user("followup", "Tell me more about the second one."),
+    ]
+
+    assert resolve_image_context(
+        messages, current_client_message_id="followup"
+    ) == {"b" * 32}
+
+
+def test_both_of_them_selects_all_prior_images():
+    messages = [
+        _user("image-1", "First image", "a" * 32),
+        {"role": "assistant", "content": "A red car."},
+        _user("image-2", "Second image", "b" * 32),
+        {"role": "assistant", "content": "A blue bicycle."},
+        _user("followup", "Compare both of them."),
+    ]
+
+    assert resolve_image_context(
+        messages, current_client_message_id="followup"
+    ) == {"a" * 32, "b" * 32}
