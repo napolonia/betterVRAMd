@@ -265,10 +265,10 @@
 - [x] Apply filtering to persistent conversation turn submission and queued-context refresh before image materialization and workload classification. Preserve historical message text, Library parts, and stored attachment records; omit unselected image-only historical messages from inference.
 - [x] Add focused resolver tests for repeated image follow-up, answer-focused text-only follow-up, newer-image replacement, older-image ordinal selection, multiple-image selection, and unrelated text; add API regressions for answer-focused text-only follow-up and newer-image replacement, retaining coverage for explicit visual follow-up.
 - [~] The resolver is heuristic and currently defaults ambiguous references to text-only rather than prompting for clarification. Add a user-facing clarification path.
-- [~] Queued preparation now re-resolves image context against the complete conversation and adds selected source exchanges even when text-context trimming omitted them. Confirm the manager invokes this preparation hook before `describe_image_workload()` and add/retain a focused ordering regression.
-- [x] Add a compact, collapsed-by-default composer picker for manually selecting one or more previous images; selected IDs are sent with the streamed persistent turn. The API validates ownership and carries the override through queued refresh.
+- [x] Queued preparation re-resolves image context against the complete conversation and adds selected source exchanges even when text-context trimming omitted them. Source audit confirms `VRAMDManager.execute_next()` calls the supplied `prepare_request` callback immediately before `describe_image_workload(request.messages)`; focused API tests exercise both automatic reactivation and explicit override filtering.
+- [x] Add a compact, collapsed-by-default composer picker for manually selecting one or more previous images; selected IDs are sent with the streamed persistent turn. The API validates ownership, preserves the selected source turn even when context trimming omitted it, and carries the override through queued refresh and `/turns` submissions.
 - [ ] Add a focused full API regression for selecting an older image and multiple images from a conversation with several image turns; current older/multiple selection coverage is resolver-level.
-- **Status:** BACKEND + MANUAL OVERRIDE IMPLEMENTED; focused Python/Node tests and browser acceptance still need to be run. Ambiguity clarification UX and queued-worker ordering acceptance remain open.
+- **Status:** BACKEND + MANUAL OVERRIDE IMPLEMENTED; focused Python/Node tests and browser acceptance still need to be run. Ambiguity clarification UX remains open.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
