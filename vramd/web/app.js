@@ -217,6 +217,10 @@
   function setChatRequestComposerReady(request) {
     if (request.admitted) return;
     request.admitted = true;
+    for (const attachmentId of request.imageContextAttachmentIds || []) {
+      manualImageContextAttachmentIds.delete(attachmentId);
+    }
+    renderImageContextPicker();
     updateChatRequestStatus(request, "queued");
     const ownsSubmission = chatSubmissionOwnerId === request.localId;
     if (ownsSubmission) {
@@ -6501,6 +6505,7 @@
         conversationId,
         draftScopeKey,
         clientMessageId,
+        imageContextAttachmentIds: submittedImageContextAttachmentIds,
         requestId: null,
         controller,
         assistantNodes,
