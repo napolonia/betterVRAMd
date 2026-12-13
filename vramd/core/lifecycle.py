@@ -774,6 +774,7 @@ class LifecycleController:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        exact_gpu_layers: int | None = None,
     ) -> ModelMemoryEstimate:
         """Select a feasible CPU/GPU configuration without loading."""
         with self._lock:
@@ -827,12 +828,34 @@ class LifecycleController:
                     and getattr(self.config, "gpu_enabled", False)
                     and budget.total_vram_mb > 0
                 )
-                estimate = selector.select(
-                    metadata=metadata,
-                    budget=budget,
-                    gpu=gpu,
-                    allow_gpu_overcommit=allow_gpu_overcommit,
-                )
+                if exact_gpu_layers is not None:
+                    if (
+                        isinstance(exact_gpu_layers, bool)
+                        or not isinstance(exact_gpu_layers, int)
+                        or exact_gpu_layers < 0
+                    ):
+                        raise ValueError("exact_gpu_layers must be a non-negative integer.")
+                    estimate = selector.estimator.estimate(
+                        metadata,
+                        budget,
+                        gpu_layers=exact_gpu_layers,
+                        allow_gpu_overcommit=allow_gpu_overcommit,
+                    )
+                    if not estimate.feasible:
+                        reasons = selector._resource_limit_reasons(estimate, budget)
+                        detail = "; ".join(reasons) or "the estimator could not establish a safe fit"
+                        raise RuntimeError(
+                            f"Requested exact GPU placement ({exact_gpu_layers}/"
+                            f"{estimate.total_layers} layers) is not feasible under "
+                            f"the current resource budget: {detail}."
+                        )
+                else:
+                    estimate = selector.select(
+                        metadata=metadata,
+                        budget=budget,
+                        gpu=gpu,
+                        allow_gpu_overcommit=allow_gpu_overcommit,
+                    )
                 return self._apply_llama_cpp_admission(
                     selector=selector,
                     metadata=metadata,
@@ -1051,6 +1074,7 @@ class LifecycleController:
         parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
+        exact_gpu_layers: int | None = None,
     ):
         """
         Select, cache and start one model.
@@ -1103,6 +1127,8 @@ class LifecycleController:
             if parallel_requests is not None:
                 estimate_options["parallel_requests"] = parallel_requests
             estimate_options["threads"] = worker_config.threads
+            if exact_gpu_layers is not None:
+                estimate_options["exact_gpu_layers"] = exact_gpu_layers
             estimate = self.select_model_configuration(**estimate_options)
 
             if not estimate.feasible:
@@ -1210,6 +1236,7 @@ class LifecycleController:
         parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
+        exact_gpu_layers: int | None = None,
     ) -> InferenceBackend:
         """Load a model and retry cleanup if startup leaves tracked state."""
         try:
@@ -1222,6 +1249,8 @@ class LifecycleController:
                 load_options["threads"] = threads
             if callable(progress_callback):
                 load_options["progress_callback"] = progress_callback
+            if exact_gpu_layers is not None:
+                load_options["exact_gpu_layers"] = exact_gpu_layers
             return self._load_model(**load_options)
         except Exception as load_error:
             worker = self._worker_for(name, create=False)
@@ -1589,6 +1618,7 @@ class LifecycleController:
                         context_size=effective_context_size,
                         parallel_requests=effective_parallel_requests,
                         threads=effective_threads,
+                        exact_gpu_layers=multimodal_admission_gpu_layers,
                     )
                     if (
                         current_estimate.feasible
@@ -1629,6 +1659,8 @@ class LifecycleController:
                     recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
+                if multimodal_admission_gpu_layers is not None:
+                    recovery_options["exact_gpu_layers"] = multimodal_admission_gpu_layers
                 backend = self._load_with_recovery(**recovery_options)
                 if multimodal_admission_profile_id is not None:
                     actual_layers = getattr(self, "_model_gpu_layers", {}).get(name)
@@ -1654,6 +1686,8 @@ class LifecycleController:
                 effective_threads if effective_threads is not None
                 else getattr(self.config, "threads", 4)
             )
+            if multimodal_admission_gpu_layers is not None:
+                estimate_options["exact_gpu_layers"] = multimodal_admission_gpu_layers
             estimate = self.select_model_configuration(**estimate_options)
             if not estimate.feasible:
                 raise RuntimeError(
