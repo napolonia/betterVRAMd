@@ -330,3 +330,7 @@ def test_registry_backed_profile_resolves_and_stale_identity_is_persisted(tmp_pa
     assert controller.resolve_multimodal_admission_profile("model") is None
     assert registry.get("model").multimodal_calibration["status"] == "stale"
     assert registry.get("model").multimodal_calibration["profile"] == profile
+
+    server_path.write_bytes(b"server")
+    assert controller.resolve_multimodal_admission_profile("model") == profile
+    assert registry.get("model").multimodal_calibration["status"] == "active"
