@@ -7,7 +7,7 @@
 ### State at handover
 
 - betterVRAMd branch: `vmm-sleep-wake`
-- Branch HEAD after calibration evidence implementation and documentation reconciliation: `6f180abd0c0ccb4b4a89f3458ddc9fe338ff89b1`
+- Calibration evidence source implementation commit: `a9d01daf25cd6604eb6fa8f2b9a326654c50d978`
 - Source implementation HEAD before doc-only reconciliation: `aa25c4c720b256ae0fe749ad54e4219dbdc4a40f`
 - Base documentation reconciliation commit: `cde2de84b2978ccc989a8ec2f8246842890c69be` (subsequent commits only pin the handover revision in the ledger/log).
 - Matching llama.cpp source branch last reviewed: `bettervramd-vmm`, HEAD `8b9a6b72fff7423fefe560546509c08be8a82f83`
