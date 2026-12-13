@@ -3512,3 +3512,12 @@ The exact inference executable build must also be treated as a strict calibratio
 - Regression test has been added but has not yet been executed locally. Do not treat the CLI fix as test-verified until the focused calibration tests run.
 - The first focused test run after the code fix reported 13 passed and 2 failed. Inspection showed both failures were incomplete test fixtures: the run fixture omitted `identity.gpu.pci_bus_id`, and the capture fixture omitted runtime settings consumed by `_runtime_inputs`. The implementation's nested PCI lookup matches the evidence schema. Both fixtures are corrected in test commit `6d03f53903463d39b82d70d6b97bd801ec833b12`; rerun focused tests before resuming the calibration runner.
 - A follow-up focused run still had 1 failure (14 passed): the prior fixture correction matched the capture test's identity, not the separate run test's `profile["identity"]`. The run fixture now explicitly includes `identity.gpu.pci_bus_id` (`2bc8592462f4d0042dd9321f0720e74da4fe44fc`). This is test data only; no production code changed in this correction.
+
+### Calibration runner placement correction
+
+- The first 16-layer JPEG calibration attempt stopped before model load and before any CUDA/NVML samples. The runtime rejected it because calibration supplied the candidate's exact `gpu_layers`, but lifecycle admission still asked the automatic selector to choose a placement; the independently selected layer count did not match the candidate.
+- `LifecycleController.select_model_configuration` now accepts an internal exact-layer target. For calibration candidates it estimates that exact placement directly, applies the same RAM/VRAM and llama.cpp admission checks, and rejects it if infeasible. The exact target is carried through normal load and recovery paths, including retained-worker wake checks. GPU-unavailable conditions remain fail-closed.
+- This does not bypass the 512 MiB reserve, alter the production profile registry, or change ordinary `auto`/ `max`/ ratio selection when no exact target is supplied.
+- Added a focused unit test proving an exact 16-layer candidate bypasses automatic placement selection.
+- Code commits: `e27ed5a`, `c9ed3c6`; test commit: `54a23d4`.
+- Next step: run the focused multimodal-admission and lifecycle tests before retrying the image matrix. No GPU inference should be retried until those tests pass.
