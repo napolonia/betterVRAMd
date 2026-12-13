@@ -116,6 +116,7 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
         "model_name": "fixture-model",
         "gpu_layers": 20,
         "gpu": {"pci_bus_id": "00000000:01:00.0"},
+        "identity": profile["identity"],
         "profile_candidate": profile,
         "evidence_sha256": "a" * 64,
     }
