@@ -1,7 +1,9 @@
 
 """Central application manager for betterVRAMd."""
+import hashlib
 import logging
 import os
+import tempfile
 import threading
 from contextlib import contextmanager
 from dataclasses import replace
@@ -12,7 +14,12 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from vramd.core.budget import ResourceBudgetCalculator
-from vramd.core.calibration import CalibrationCandidate, CalibrationSession
+from vramd.core.calibration import (
+    CalibrationCandidate,
+    CalibrationDiagnosticCollector,
+    CalibrationSession,
+    create_calibration_fixture_images,
+)
 from vramd.core.config import CONFIG_RUNTIME_EDITABLE_FIELDS, VRAMdConfig, load_config
 from vramd.core.dependencies import ManagerDependencies
 from vramd.core.lifecycle import LifecycleController
@@ -26,7 +33,7 @@ from vramd.core.scheduler import (
 )
 from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.inference.llama_cpp import LlamaCppBackend
-from vramd.inference.media import describe_image_workload
+from vramd.inference.media import describe_image_workload, load_image
 from vramd.models.cache import RAMCacheManager
 from vramd.models.estimator import ModelMemoryEstimator
 from vramd.models.metadata import ModelMetadataInspector
@@ -1961,7 +1968,234 @@ class VRAMdManager:
                         compatibility.get("reasons", [])
                     ),
                 }
-            return model
+        if model.mmproj_path is not None and self.state == ManagerState.RUNNING:
+            result = self.calibrate_model(model.name, progress_callback=progress_callback)
+            if result.get("status") != "active":
+                logger.info(
+                    "Model %s registered; multimodal calibration remains %s: %s",
+                    model.name, result.get("status"), result.get("reason", "not completed"),
+                )
+        return model
+
+    def calibrate_model(self, name: str, *, progress_callback=None) -> dict[str, Any]:
+        """Run one bounded setup probe and persist its experimental profile."""
+        model = self.model_registry.get(name)
+        if model.mmproj_path is None:
+            raise ValueError(f"Model '{name}' has no registered multimodal projector.")
+        current = model.multimodal_calibration or {}
+        if current.get("status") == "active":
+            resolved = self.lifecycle.resolve_multimodal_admission_profile(name)
+            if resolved is not None:
+                return {"model": name, "status": "active", "profile_id": resolved["profile_id"]}
+
+        def report(stage: str, message: str) -> None:
+            if callable(progress_callback):
+                try:
+                    progress_callback({
+                        "stage": stage, "progress": None, "message": message,
+                    })
+                except Exception:
+                    logger.debug("Calibration progress callback failed", exc_info=True)
+
+        def save_failure(reason: str, *, pending: bool = False) -> dict[str, Any]:
+            previous = self.model_registry.get(name).multimodal_calibration or {}
+            record = {
+                **previous,
+                "status": "pending" if pending else "failed",
+                "reason": reason,
+            }
+            self.model_registry.set_multimodal_calibration(name, record)
+            return {"model": name, "status": record["status"], "reason": reason}
+
+        if self.state != ManagerState.RUNNING:
+            return save_failure("manager_not_running", pending=True)
+        if self.gpu_monitor is None or not callable(
+            getattr(self.gpu_monitor, "capture_calibration_sample", None)
+        ):
+            return save_failure("cuda_nvml_calibration_telemetry_unavailable", pending=True)
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="bettervramd-calibration-") as directory:
+                report("preparing_calibration", "Preparing a bounded multimodal calibration workload.")
+                fixture_paths = create_calibration_fixture_images(directory)
+                image_paths = [
+                    fixture_paths[0], fixture_paths[1], fixture_paths[2], fixture_paths[0]
+                ]
+                images = [load_image(path) for path in image_paths]
+                max_total_bytes = sum(image.size_bytes for image in images)
+                if max_total_bytes > 16 * 1024 * 1024:
+                    raise RuntimeError("Generated calibration workload exceeds the 16 MiB request limit.")
+
+                with self._exclusive_inference_operation():
+                    if self.state != ManagerState.RUNNING:
+                        return save_failure("manager_not_running", pending=True)
+                    queue_status = self.scheduler.get_status()
+                    if queue_status.get("queued") or queue_status.get("running"):
+                        return save_failure("inference_queue_busy", pending=True)
+                    active_name = self.lifecycle.active_model
+                    if active_name not in {None, name}:
+                        return save_failure("another_model_is_active", pending=True)
+
+                    worker_snapshot = None
+                    try:
+                        worker_snapshot = self.lifecycle.get_retained_worker_snapshot(
+                            name, require_sleeping=True
+                        )
+                    except RuntimeError:
+                        worker_snapshot = None
+                    if worker_snapshot is not None:
+                        gpu_layers = worker_snapshot.get("gpu_layers")
+                        worker_config = worker_snapshot["config"]
+                        gpu_policy = worker_snapshot.get("gpu_policy") or worker_config.gpu_offload
+                        context_size = worker_config.context_size
+                        parallel_requests = worker_config.worker_max_parallel_requests
+                        threads = worker_config.threads
+                    else:
+                        estimate = self.select_model_configuration(
+                            name, gpu=self.config.gpu_offload
+                        )
+                        gpu_layers = estimate.get("gpu_layers")
+                        gpu_policy = self.config.gpu_offload
+                        context_size = self.config.context_size
+                        parallel_requests = self.config.worker_max_parallel_requests
+                        threads = self.config.threads
+                    if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or gpu_layers <= 0:
+                        return save_failure("no_feasible_cuda_gpu_layer_placement", pending=True)
+
+                    identity = self.lifecycle.current_multimodal_calibration_identity(name)
+                    profile = {
+                        "profile_id": "auto-" + hashlib.sha256(
+                            (name + repr(identity) + str(gpu_layers)).encode("utf-8")
+                        ).hexdigest()[:16],
+                        "identity": identity,
+                        "max_images": 4,
+                        "max_total_bytes": max_total_bytes,
+                        "max_pixels_per_image": 1280 * 960,
+                        "max_total_pixels": 4 * 1280 * 960,
+                        "mime_types": ["image/jpeg", "image/png"],
+                        "additional_vram_headroom_mb": 64,
+                        "gpu_layers": gpu_layers,
+                    }
+                    candidate = CalibrationCandidate.from_profile(profile)
+                    self.model_registry.set_multimodal_calibration(name, {
+                        **(self.model_registry.get(name).multimodal_calibration or {}),
+                        "status": "calibrating",
+                        "profile": None,
+                        "reason": None,
+                    })
+                    report("preparing_worker", "Preparing the model with the provisional image-memory reserve.")
+                    budget = self.get_resource_budget()
+                    self.lifecycle.prepare_model_for_inference(
+                        name,
+                        budget,
+                        gpu=gpu_policy,
+                        context_size=context_size,
+                        parallel_requests=parallel_requests,
+                        threads=threads,
+                        calibration_candidate=candidate,
+                        progress_callback=lambda stage, message: report(stage, message),
+                    )
+                    if not self.lifecycle.sleep_model(name, unload_on_failure=False):
+                        raise RuntimeError("The calibration worker could not be returned to sleep.")
+
+                report("running_probe", "Running one bounded four-image calibration request.")
+                collector = CalibrationDiagnosticCollector(
+                    self._canonical_calibration_pci(identity["gpu"]["pci_bus_id"])
+                )
+                nvml_samples = []
+                request_holder: dict[str, int] = {}
+
+                def consume_diagnostic(event: dict[str, Any]) -> None:
+                    collector(event)
+                    request_id = request_holder.get("request_id")
+                    if request_id is None:
+                        raise RuntimeError("Calibration telemetry arrived before request binding.")
+                    nvml_samples.append(
+                        self.gpu_monitor.capture_calibration_sample(
+                            event["phase"], request_id, cuda_event=event
+                        )
+                    )
+
+                session = self.begin_calibration_session(
+                    candidate, consume_diagnostic, model_name=name
+                )
+                request = None
+                completed = None
+                try:
+                    messages = [{
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": "Describe these images briefly."},
+                            *(image.to_message_part() for image in images),
+                        ],
+                    }]
+                    request = self._submit_calibration_request(
+                        session, name, messages,
+                        max_tokens=32, temperature=0.0, top_p=1.0,
+                    )
+                    request_holder["request_id"] = request.request_id
+                    completed = self.execute_next(request_id=request.request_id)
+                finally:
+                    if self._calibration_session is session:
+                        try:
+                            if request is not None:
+                                self.scheduler.cancel_if_queued(request.request_id)
+                            self._revoke_calibration_capability(session)
+                            self.end_calibration_session(session)
+                        except Exception:
+                            logger.exception("Automatic calibration cleanup remains reserved.")
+
+                if completed is None or completed.status != RequestStatus.COMPLETED:
+                    raise RuntimeError(
+                        completed.error if completed is not None and completed.error
+                        else "Calibration probe did not complete successfully."
+                    )
+                diagnostics = collector.finalize()
+                if len(nvml_samples) != len(diagnostics["events"]):
+                    raise RuntimeError("Calibration CUDA/NVML sample series is incomplete.")
+                after = self.lifecycle.get_retained_worker_snapshot(
+                    name, require_sleeping=True
+                )
+                if session.worker_pid != after["pid"]:
+                    raise RuntimeError("Calibration changed the retained worker process.")
+                summary = {
+                    "method": "single_bounded_setup_probe",
+                    "experimental": True,
+                    "image_count": len(images),
+                    "total_bytes": max_total_bytes,
+                    "total_pixels": sum(image.width * image.height for image in images),
+                    "minimum_cuda_free_bytes": diagnostics["minimum_cuda_free_bytes"],
+                    "cuda_samples": len(diagnostics["events"]),
+                    "nvml_samples": len(nvml_samples),
+                    "worker_pid": after["pid"],
+                    "worker_returned_to_sleep": True,
+                }
+                record = self.lifecycle.install_multimodal_calibration_profile(
+                    name, profile, experimental=True, calibration_summary=summary
+                )
+                report("completed", "Multimodal calibration completed and the profile was saved.")
+                return {
+                    "model": name,
+                    "status": record["status"],
+                    "profile_id": profile["profile_id"],
+                    "experimental": True,
+                    "summary": summary,
+                }
+        except Exception as error:
+            logger.exception("Automatic multimodal calibration failed for %s", name)
+            return save_failure(str(error))
+
+    @staticmethod
+    def _canonical_calibration_pci(value: str) -> str:
+        import re
+        match = re.fullmatch(
+            r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\.([0-7])",
+            value if isinstance(value, str) else "",
+        )
+        if match is None:
+            raise ValueError("Physical GPU PCI bus identity is invalid.")
+        domain, bus, device, function = match.groups()
+        return f"{int(domain, 16):04x}:{bus.lower()}:{device.lower()}.{function}"
 
     def set_model_projector(self, name: str, path: str | None):
         """Update a model's projector association through lifecycle safety checks."""
