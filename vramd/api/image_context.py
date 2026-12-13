@@ -15,7 +15,8 @@ _IMAGE_REFERENCE_RE = re.compile(
     re.IGNORECASE,
 )
 _DEICTIC_REFERENCE_RE = re.compile(
-    r"\b(?:it|this|that|these|those|the same one)\b", re.IGNORECASE
+    r"\b(?:it|this|that|these|those|the same one|shown|depicted|visible)\b",
+    re.IGNORECASE,
 )
 _ANSWER_FOLLOWUP_RE = re.compile(
     r"\b(?:your answer|the answer|your response|the response|"
