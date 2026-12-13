@@ -1807,3 +1807,94 @@ def test_pdf_library_extraction_and_explicit_chat_attachment_are_bounded_and_per
     )
     assert status == 200
     assert extracted_text in manager.submitted[-1].messages[0]["content"]
+
+
+def test_conversation_turn_does_not_replay_image_for_answer_followup(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    _, uploaded = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+    reference = uploaded["data"]
+    manager.conversation_database.append_message(
+        conversation_id,
+        "user",
+        [{"type": "text", "text": "Describe this image."}, reference],
+        client_message_id="image-answer-context-001",
+    )
+    manager.conversation_database.append_message(
+        conversation_id, "assistant", "It shows a red car.",
+        client_message_id="assistant-image-answer-context-001",
+    )
+
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={
+            "content": "I want to discuss the subject of your answer, not the image.",
+            "client_message_id": "answer-followup-001",
+        },
+    )
+
+    assert status == 200
+    assert manager.submitted[-1].messages == [
+        {"role": "user", "content": "Describe this image."},
+        {"role": "assistant", "content": "It shows a red car."},
+        {
+            "role": "user",
+            "content": "I want to discuss the subject of your answer, not the image.",
+        },
+    ]
+
+
+def test_conversation_turn_new_image_replaces_older_image_context(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    references = []
+    for _ in range(2):
+        _, uploaded = call(
+            base,
+            f"/v1/conversations/{conversation_id}/attachments",
+            method="POST",
+            payload={"data_url": _png_data_url()},
+        )
+        references.append(uploaded["data"])
+    manager.conversation_database.append_message(
+        conversation_id,
+        "user",
+        [{"type": "text", "text": "First image."}, references[0]],
+        client_message_id="older-image-context-001",
+    )
+    manager.conversation_database.append_message(
+        conversation_id, "assistant", "The first image shows a car.",
+        client_message_id="assistant-older-image-context-001",
+    )
+
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={
+            "content": [{"type": "text", "text": "Now describe this image."}, references[1]],
+            "client_message_id": "new-image-context-002",
+        },
+    )
+
+    assert status == 200
+    submitted = manager.submitted[-1].messages
+    assert submitted[0] == {"role": "user", "content": "First image."}
+    assert submitted[1] == {
+        "role": "assistant", "content": "The first image shows a car."
+    }
+    assert submitted[2]["role"] == "user"
+    assert submitted[2]["content"][0] == {
+        "type": "text", "text": "Now describe this image."
+    }
+    assert submitted[2]["content"][1]["type"] == "image_file"
+
