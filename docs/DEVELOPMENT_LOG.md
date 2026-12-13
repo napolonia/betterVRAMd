@@ -2151,3 +2151,12 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - The next P1 items are Manage → Advanced focus/caret retention during background refresh and registered-metadata cache hit/miss/invalidation diagnostics. P4 retained-worker calibration remains a separate source-only task.
 - betterVRAMd branch: `vmm-sleep-wake`; source changes for this slice are committed on the branch. Software validation remains pending by user preference.
 
+
+## 2026-12-13 — P1 Settings focus and metadata cache diagnostics implemented
+
+- Manage → Advanced now renders its specialist editors once after the first successful inventory load. A transient schema fetch failure during background refresh no longer forces a rebuild of existing editors, preventing focused controls from losing their DOM focus, caret and unsaved value. A focused source regression was authored; browser acceptance and tests remain pending.
+- Model/projector inspection now exposes per-file actions: unchanged stat fingerprint cache hit, changed fingerprint with matching SHA-256 and metadata reuse, or metadata reinspection after content identity change. Startup logs summarize the action at INFO and identify each file/action at DEBUG.
+- Added deterministic temporary-file regression coverage for fingerprint cache hits, hash-verified metadata reuse, and actual content-change reinspection. The test is authored but has not been run.
+- These are source-only changes. No tests, builds, model loads, inference, GPU queries or Commander actions were performed.
+- Remaining P1 acceptance: execute focused software tests when the user asks to resume validation, then verify Advanced focus/caret retention in the browser. The cache behavior requires only temporary-file tests, not a real model load.
+
