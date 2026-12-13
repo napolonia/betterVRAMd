@@ -1,113 +1,58 @@
-# P4 VRAM audit — working investigation notes
+# P4 VRAM audit — detailed investigation ledger
 
-> Temporary handoff / investigation ledger. This file preserves detailed historical evidence and source investigation; it is not the canonical project status. The **Current handover snapshot** below is authoritative and supersedes older chronological notes where their status differs. Durable status is mirrored in `DEVELOPMENT_STATUS.md` and `ROADMAP.md`. Retire this file only when P4 is closed.
+> Detailed source-investigation and hardware-history ledger. This is a supporting record, not the canonical project status. The **Current handover snapshot** below supersedes older chronological notes where their status differs. Current project status and active tasks live in `DEVELOPMENT_STATUS.md` and `ROADMAP.md`; the completed 2026-12-13 matrix is summarized in `P4_CALIBRATION_RESULTS.md`. Retain this ledger until P4 is closed, then archive or retire it after reconciling any unique findings.
 
 ## Current handover snapshot — 2026-12-13
 
 ### State at handover
 
-- betterVRAMd branch: `vmm-sleep-wake`
-- betterVRAMd source HEAD at evidence capture: `80d668346fa4e7f96f27ce0d946081bcbb7c48eb`
-- Matching llama.cpp source branch captured in the evidence: `bettervramd-vmm`, HEAD `fa48a80860d5d36bbae717d0b886114eaa9679aa`
-- P4 source implementation and the historical hardware investigation are complete. **P4 is not closed** because no calibrated multimodal admission profile is enabled.
-- The multimodal profile registry remains empty. Image-bearing requests fail closed. Text-only admission remains unchanged.
-- The configured **512 MiB CUDA free-VRAM reserve** and all admission policy/configuration remain unchanged.
+- betterVRAMd repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- llama.cpp repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`.
+- P4 source implementation and historical CUDA/NVML accounting audit are complete.
+- The 16-GPU-layer / 6,144-context JPEG/PNG calibration matrix **passed its measured reserve criterion**, but P4 is not closed because persistent manager-owned multimodal SLEEP/WAKE on the same retained worker has not been validated.
+- The production multimodal profile registry remains empty. Ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** and all admission policy remain unchanged.
+- The completed matrix must not be repeated merely to change its orchestration.
 
-### Implemented source and identity boundary
+### Completed calibration matrix — do not repeat
 
-- Image workload descriptors include count, encoded bytes, MIME types, per-image dimensions, maximum pixels per image, and aggregate pixels. PNG/JPEG/WebP headers are parsed without pixel decoding; animated PNG/WebP are rejected.
-- Manager admission checks image-bearing requests before model preparation/backend generation and rechecks at worker reuse/lifecycle boundaries. Missing, stale, mismatched, or out-of-envelope profiles fail closed.
-- Profile headroom is applied to a copied resource budget. It does not alter the original budget, RAM, minimum-free floor, or configured reserve.
-- Worker start records the selected profile; SLEEP/WAKE retains it; confirmed unload/shutdown clears it.
-- Profile identity includes model/projector and llama-server/optional fit-helper stat fingerprints; effective runtime/admission settings; exact GPU-layer target; logical device index; physical NVML GPU UUID, PCI bus ID, device name and VRAM capacity; and exact NVIDIA driver version. Physical identity and driver version are mandatory. No fallback to logical device index is permitted.
-- Runtime file identity remains stat-based (resolved path, size, `mtime_ns`). Model/projector SHA-256 values are available from persisted registration inspection metadata. A same-size replacement preserving `mtime_ns` is a documented limitation; do not hash multi-gigabyte artifacts on every request.
+- Session: `/home/hramos/bettervramd-calibration/session-20261213-132932`.
+- Archive: `/home/hramos/bettervramd-calibration/session-20261213-132932/p4-calibration-results.tar.gz`.
+- Archive SHA-256: `a4247e368d2b11a148792f679985c51e506e9a42af1f4b3893edea584bf7c25d`.
+- Evidence SHA-256: `9cba7022cc750eb8a867154e14a429557605b0b8c59edf3cc7b8ff7d46de24ad`.
+- Model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`; matching BF16 mmproj.
+- GPU: NVIDIA GTX 1050, 4 GiB; driver 551.86; physical identity is sealed in the evidence.
+- Exact target: 16 GPU layers, context 6,144, parallel 1, threads 4.
+- Cases: JPEG single, PNG single, high-byte JPEG single, four JPEG images, and mixed four images; three repetitions each.
+- Result: **15/15 complete**, **543 CUDA samples**, minimum **647,967,540 bytes / 617.95 MiB** free, no samples below 512 MiB. The observed minimum was 105.95 MiB above reserve. All requests and cleanup records completed without errors.
+- Candidate envelope: static JPEG/PNG; max 4 images; max 1,228,800 pixels per image; max 4,915,200 aggregate pixels; max 4,053,930 aggregate encoded bytes. The 1 MiB proposed headroom is a placeholder, not a production recommendation.
+- WebP is excluded for this tested build because decoding failed before image processing. Do not generalize this to all builds.
+- The matrix used one request per process; it does not prove a persistent manager-owned worker's repeated SLEEP/WAKE lifecycle.
 
-### Validation checkpoint
+### Managed lifecycle evidence and current blocker
 
-- User-reported full suites after pixel-aware admission and compatibility cleanup: **1,082 Python + 104 JavaScript passed** (1,186 total).
-- User-reported focused physical-GPU/profile tests: **7 passed**.
-- After strict driver-version identity was added, the user reran the focused NVML/profile tests: **8 passed in 0.49s**.
-- The full Python/JavaScript suites have **not** been rerun after the final physical-GPU/driver identity commits. The latest 8-test focused run validates the driver identity slice.
-- No local build, model load, inference, GPU query, or Desktop Commander action was performed for the physical-GPU/driver identity source changes.
+- Separate text-only manager lifecycle validation succeeded: inference woke a retained sleeping worker and the manager returned it to sleep. The explicit CLI `model sleep` command was subsequently validated against a retained worker; the worker remained tracked and VRAM was released.
+- An attempted image request through ordinary `run --image` was correctly rejected by fail-closed admission because no production profile is registered. No image inference occurred.
+- An attempted `calibration run` from the persistent shell failed evidence verification before image inference. The manager configuration reported `context_size=2048`, while the retained worker had been launched with `--context 6144`. The verifier compared the manager-global setting rather than the worker's effective launch setting.
+- Source review found that the current calibration setup can unload an already-retained worker before the request. This violates the requirement to exercise SLEEP/WAKE on the existing worker. **Do not retry `calibration run` against the retained worker until corrected.**
+- Required source changes: reuse the existing retained worker without unload/reload; bind verification to its actual launch settings and runtime identity; authorize exactly one image request through the manager scheduler; preserve request-correlated CUDA diagnostics and separate NVML samples; revoke the capability after the request; return the same worker to sleep; preserve ownership/quarantine on failure or cancellation.
 
-### Ordinary text-only model lifecycle validation — 2026-12-13
+### Current implementation-only phase
 
-A separate, bounded hardware validation was completed on the user's GTX 1050. This validates the ordinary text-only model lifecycle; it is **not** multimodal P4 calibration and does not change P4 acceptance.
+- The user cannot run further model-load/inference/GPU tests for the time being. Do not request or initiate model loads, inference, builds, GPU queries, benchmarks, Desktop Commander operations, or hardware acceptance.
+- Continue with source inspection, implementation, mock/unit test authoring, and documentation reconciliation. Tests may be added but must be marked **authored, not executed**.
+- Do not change the 512 MiB reserve, local configuration, model/projector files, llama.cpp build, or production profile registry.
+- When the user later explicitly authorizes a suitable idle-GPU window, perform only a bounded managed multimodal lifecycle probe using the existing persistent shell worker: wake, process the calibrated JPEG fixture, capture diagnostics, sleep, and repeat once. Do not rerun the 15-case matrix.
 
-- Model: `qwen2.5-coder-3b-instruct-q4_k_m`; context 2048; parallel slots 1.
-- Pre-load estimate: GPU placement, 37/37 GPU layers, estimated VRAM 2,220 MiB, estimated RAM 184 MiB, feasible. The estimate explicitly excludes some runtime/backend overhead and is not a measured allocation.
-- Actual load: worker reached READY; manager status showed the worker tracked and the model awake.
-- Live resource sample after load: GTX 1050 total 4,096 MiB, used 2,161.73 MiB, free **1,934.27 MiB**. This is 1,422.27 MiB above the configured 512 MiB reserve.
-- Text inference returned the exact requested output: `betterVRAMd text inference OK`.
-- SLEEP/WAKE: user confirmed the transition succeeded. It produced no terminal output, so this is recorded as user-confirmed rather than supported by captured transition logs.
-- Unload: reported `Resources Released Yes`; manager status showed no active model, no running/tracked worker, zero retained models, and no last error.
-- Shell exit returned normally.
-- No config, model files, reserve settings, or llama.cpp build were changed during this validation.
+### Automated validation checkpoint
 
-This checkpoint closes the ordinary text-only load/inference/sleep-wake/unload validation for this session. It does **not** establish multimodal reserve compliance, enable a profile, or close P4. Image-bearing admission remains fail-closed and the multimodal profile registry remains empty.
-
-### Temporary P4 calibration runner prepared — 2026-12-13
-
-- Added `scripts/p4_calibration_temp.py` (betterVRAMd commit `4d645975cb06cef757f3edca1cea386118ceeb34`).
-- The runner checks the local source/build, offers an explicit fast-forward to the current `fork/bettervramd-vmm` branch, and asks separately before rebuilding the existing `build-cuda` `llama-server` target.
-- It generates a build manifest from the actual CMake cache and linked libraries, prepares JPEG/PNG/WebP plus a high-byte JPEG fixture from the existing `~/temp-image/29052010.jpg`, captures and verifies sealed evidence, and proposes a private candidate at **16 GPU layers**. This is a conservative test target after the known 20-layer reserve breach, not a pre-judged passing target.
-- The initial candidate covers up to four images, all three supported static formats, the fixture's per-image pixel dimensions, and the combined fixture byte/pixel envelope. The 1 MiB candidate headroom is a diagnostic placeholder only, not a production recommendation.
-- If the user confirms an idle GPU window, it runs six workload cases (JPEG, PNG, WebP, high-byte JPEG, four-image count boundary, and mixed formats), with three repetitions per case. It stops at the first incomplete run or any CUDA free-memory sample below **512 MiB**.
-- CUDA phase and pool/matmul path diagnostics are enabled only in the calibration subprocess environment. Raw run records, logs, manifest, evidence, and summary are archived; fixture images are excluded from the archive.
-- The script does not change configuration, reserve values, model files, or the production profile registry. It does not activate a profile. Its one-request-per-process matrix does not itself exercise SLEEP/WAKE; existing managed multimodal lifecycle evidence remains separate.
-- Follow-up hardening after the first preflight attempt: runner commit `e978071ac78422f9ef2584568f1f21ebaef07e03` now reuses an existing `llama-server` by default (asks before rebuilding) and creates PNG/WebP/high-byte JPEG fixtures with ImageMagick or ffmpeg when Pillow is unavailable. The first attempt stopped at fixture preparation because Pillow was absent; no image inference occurred.
-- Environment check on 2026-12-13 found no Pillow, ImageMagick, ffmpeg, vips, or Node image packages; only shared libjpeg/libpng/libwebp runtime libraries are present. To avoid installing dependencies or adding a fragile native binding, runner commit `6b5d5373f3869c5ff54695cbce2dcaa78cd01905` now performs dependency-free JPEG-header dimension inspection and a JPEG-only image-count matrix (1/2/3/4 images, 3 repetitions each). The temporary profile spec advertises only `image/jpeg`. PNG and WebP are explicitly out of scope and remain uncalibrated.
-- User confirmed WSL is a disposable test environment and is comfortable installing dependencies. Runner commit `5a1a30a6be7100134a410c7588331703dffa2c6e` restores the full JPEG/PNG/WebP/high-byte JPEG matrix and explicitly requires Pillow in the project virtual environment. Install with `.venv/bin/python -m pip install Pillow`; no system Python or production environment changes are needed.
-
-- The script has not been run through a complete calibration matrix. A separate idle-GPU confirmation is required before image inference.
-
-### Hardware evidence: do not repeat
-
-- The CUDA/NVML accounting offset for this GTX 1050 / WSL / driver setup was reconciled to ordinary CUDA MTMD projector tensor allocations. The stable used-memory offset was approximately **639.92 MiB**; paired free-memory values differed by **552.05 MiB**. These telemetry sources are not interchangeable.
-- Controlled 20/33-layer text-only inference reached **595.95 MiB CUDA free**, 83.95 MiB above reserve. Two exact-output prompts returned OK.
-- Controlled 20/33-layer image inference with the matching BF16 mmproj reached **427.95 MiB CUDA free**, breaching reserve by **84.05 MiB**. This was independently reproduced. An earlier 22/33 image run reached **411.95 MiB free**, 100.05 MiB below reserve.
-- Managed inference, MTMD reconstruction, SLEEP/WAKE and clean worker shutdown were demonstrated. These lifecycle successes do not establish reserve compliance.
-- The separate historical exact-text period symptom did not reproduce in the later two exact-output text runs. No raw anomalous SSE payload was captured; root cause remains unknown and separate from VRAM accounting.
-- Do not repeat projector-size measurement, CUDA/NVML reconciliation, clean-shutdown checks, or the completed text/image runs absent a specific contradictory observation.
-
-### Calibration evidence implementation — 2026-12-13
-
-The evidence capture and verification implementation is present on `vmm-sleep-wake`.
-
-- `vramd/core/calibration.py` captures the resolved llama-server path/stat/SHA-256 and its own `--version` output; rehashes the registered model/projector against persisted inspection records; and records the optional fit-helper identity.
-- llama.cpp source provenance includes commit, tracked dirty diff digest, untracked source paths/content digest, and submodule status. The capture now rechecks Git state and rehashes untracked files after the initial pass, rejecting detected source-tree changes during capture; a tracked-mutation regression test was added but is pending execution.
-- The build manifest binds the exact existing build: Ninja/Release, CUDA 12.6, SM 6.1, GCC 13.4.0, `GGML_CUDA_NO_VMM=OFF`, `GGML_CUDA_NO_POOL_VMM=ON`, CMakeCache digest, and linked CUDA library identities/hashes. No rebuild was performed.
-- The configured executable resolves to the inspected `build-cuda/bin/llama-server`, SHA-256 `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`.
-- Focused calibration evidence/CLI tests passed: **14 passed in 0.86s**.
-- After capture and verification, the user ran the complete Python suite: **1,099 passed in 138.32s (2:18)**, zero failures. This does not imply a new JavaScript run or GPU/image workload.
-- Capture succeeded for `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M` at **20 GPU layers**. Local evidence path: `docs/P4_CALIBRATION_EVIDENCE_TEMP.json`. Evidence SHA-256: `c69c8ed587efc1383f5fc8301e8e173947f41220048e75d8402d868ea00005e0`.
-- Verification returned `verified: true` with the same evidence checksum, executable SHA-256 above, GPU UUID `GPU-46d17b4f-6c07-73d1-19f4-acf151a89737`, and GPU-layer target 20. The manager started/stopped normally; no model was loaded and no inference was run.
-- The evidence checksum is an integrity checksum/stable identifier, not a digital signature. Runtime profile resolution remains stat-based; no per-request hashing was added and no profile is automatically registered or enabled.
-
-### Next work
-
-1. Evidence implementation, focused tests, exact build-manifest inspection, capture, and verification are complete.
-2. Next is repeatable image-workload calibration in a separate, explicitly approved idle-GPU window. Do not load a model or run inference while the user is gaming.
-3. Keep image-bearing admission fail-closed and the profile registry empty until every supported boundary case retains at least 512 MiB CUDA free at every observed peak. Do not infer a generic image cost from the historical 168 MiB plateau difference.
-
-### Guardrails and acceptance
-
-- Preserve the 512 MiB reserve, existing admission policy, local config, model files and llama.cpp build.
-- Do not build, load a model, run inference, query GPU state, or use Desktop Commander unless separately and explicitly authorized.
-- Do not enable a profile until a deliberately bounded image workload envelope has repeatable measurements retaining at least 512 MiB CUDA free at every observed peak.
-- Keep the existing calibration matrix and repeatability criteria below as the planning basis. Do not infer a generic image cost from the historical 168 MiB plateau difference.
-- The evidence-record stage is complete. Resume with calibration planning and, only in an explicitly approved idle-GPU window, the bounded image workload measurements.
+- User-run full Python suite: **1,099 passed in 138.32s** (2026-12-13), zero failures.
+- Focused calibration evidence/CLI suite: **14 passed in 0.86s**, before the later source-provenance race test was added.
+- Focused CLI model sleep/unload suite: **5 passed**.
+- New source-provenance race and config manager-routing tests are authored but have not been executed.
+- Latest full JavaScript checkpoint remains **104/104**; no new JavaScript suite was run for the calibration evidence changes.
+- These are software results only and do not replace the hardware/lifecycle boundary above.
 
 ---
-
-
-**Repositories / refs**
-- betterVRAMd: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`
-- llama.cpp fork: `napolonia/llama.cpp`, branch `bettervramd-vmm`
-- Hardware under test: NVIDIA GTX 1050, 4 GiB, Pascal / SM 6.1, under WSL.
-- Current date of this ledger: 2026-12-13.
-
-**Matching llama.cpp source revision rechecked:** branch `bettervramd-vmm` points to `8b9a6b72fff7423fefe560546509c08be8a82f83`. Earlier findings remain tied to their noted revisions; the new diagnostic/logging findings below were checked against this current head.
 
 ## 1. P4 objective and acceptance boundary
 
