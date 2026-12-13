@@ -48,6 +48,7 @@ The evidence capture and verification implementation is present on `vmm-sleep-wa
 - The build manifest binds the exact existing build: Ninja/Release, CUDA 12.6, SM 6.1, GCC 13.4.0, `GGML_CUDA_NO_VMM=OFF`, `GGML_CUDA_NO_POOL_VMM=ON`, CMakeCache digest, and linked CUDA library identities/hashes. No rebuild was performed.
 - The configured executable resolves to the inspected `build-cuda/bin/llama-server`, SHA-256 `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`.
 - Focused calibration evidence/CLI tests passed: **14 passed in 0.86s**.
+- After capture and verification, the user ran the complete Python suite: **1,099 passed in 138.32s (2:18)**, zero failures. This does not imply a new JavaScript run or GPU/image workload.
 - Capture succeeded for `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M` at **20 GPU layers**. Local evidence path: `docs/P4_CALIBRATION_EVIDENCE_TEMP.json`. Evidence SHA-256: `c69c8ed587efc1383f5fc8301e8e173947f41220048e75d8402d868ea00005e0`.
 - Verification returned `verified: true` with the same evidence checksum, executable SHA-256 above, GPU UUID `GPU-46d17b4f-6c07-73d1-19f4-acf151a89737`, and GPU-layer target 20. The manager started/stopped normally; no model was loaded and no inference was run.
 - The evidence checksum is an integrity checksum/stable identifier, not a digital signature. Runtime profile resolution remains stat-based; no per-request hashing was added and no profile is automatically registered or enabled.
@@ -73,7 +74,7 @@ The evidence capture and verification implementation is present on `vmm-sleep-wa
 - betterVRAMd: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`
 - llama.cpp fork: `napolonia/llama.cpp`, branch `bettervramd-vmm`
 - Hardware under test: NVIDIA GTX 1050, 4 GiB, Pascal / SM 6.1, under WSL.
-- Current date of this ledger: 2026-12-12.
+- Current date of this ledger: 2026-12-13.
 
 **Matching llama.cpp source revision rechecked:** branch `bettervramd-vmm` points to `8b9a6b72fff7423fefe560546509c08be8a82f83`. Earlier findings remain tied to their noted revisions; the new diagnostic/logging findings below were checked against this current head.
 
