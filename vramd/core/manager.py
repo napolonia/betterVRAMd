@@ -1228,6 +1228,11 @@ class VRAMdManager:
                     self._inference_condition.notify_all()
             return None
 
+        calibration_request = (
+            calibration_session is not None
+            and calibration_session.authorizes(request.request_id)
+        )
+
         if on_request_started is not None:
             try:
                 on_request_started(request.request_id)
@@ -1647,7 +1652,15 @@ class VRAMdManager:
             if is_last_request:
                 try:
                     with self._operation_lock:
-                        if (
+                        if calibration_request:
+                            active_model = self.lifecycle.active_model
+                            if active_model is not None:
+                                logger.info(
+                                    "Unloading calibration worker %s before revoking its candidate",
+                                    active_model,
+                                )
+                                self.lifecycle.unload_model(active_model)
+                        elif (
                             cleanup_model is not None
                             and self.lifecycle.active_model == cleanup_model
                         ):
@@ -1719,6 +1732,14 @@ class VRAMdManager:
             logger.info("Inference request %s completed", request.request_id)
             return self.scheduler.complete(request.request_id, result)
         finally:
+            if calibration_request:
+                try:
+                    self._revoke_calibration_capability(calibration_session)
+                    self.end_calibration_session(calibration_session)
+                except Exception:
+                    logger.exception(
+                        "Calibration session remains reserved because worker teardown is incomplete"
+                    )
             if is_last_request:
                 with self._inference_condition:
                     if not retain_model_for_queued_work:
@@ -2158,6 +2179,13 @@ class VRAMdManager:
                 self._calibration_session = None
                 raise
             return request
+
+    def _revoke_calibration_capability(self, session: CalibrationSession) -> None:
+        """Revoke authorization while retaining the manager reservation if cleanup failed."""
+        with self._submission_lock:
+            if self._calibration_session is not session:
+                raise RuntimeError("Calibration session ownership has changed.")
+            session.revoke()
 
     def end_calibration_session(self, session: CalibrationSession) -> None:
         """End a calibration reservation only after its request and worker are gone."""
