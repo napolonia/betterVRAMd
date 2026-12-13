@@ -131,6 +131,36 @@ def linked_libraries(server: Path) -> list[dict[str, str]]:
     return sorted(entries.values(), key=lambda item: item["name"])
 
 
+def assert_no_running_workers() -> None:
+    result = run(["ps", "-eo", "pid=,args="], check=True)
+    blocked = []
+    for line in result.stdout.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        parts = stripped.split(None, 1)
+        if len(parts) != 2:
+            continue
+        try:
+            pid = int(parts[0])
+        except ValueError:
+            continue
+        if pid in {os.getpid(), os.getppid()}:
+            continue
+        command = parts[1]
+        if (
+            "vramd.api" in command
+            or re.search(r"(^|/)llama-server(?:\\s|$)", command)
+            or re.search(r"(^|/)llama-cli(?:\\s|$)", command)
+        ):
+            blocked.append(f"{pid}: {command}")
+    if blocked:
+        raise RuntimeError(
+            "A betterVRAMd API or llama.cpp worker process is already running. "
+            "Stop it cleanly before calibration:\\n" + "\\n".join(blocked)
+        )
+
+
 def load_config():
     sys.path.insert(0, str(REPO))
     from vramd.core.config import load_config as _load_config
@@ -389,8 +419,10 @@ def main() -> int:
             "No configuration was changed."
         )
 
+    assert_no_running_workers()
     manifest_path = make_manifest(server)
     files, meta = prepare_fixtures()
+    (OUT / "fixture-manifest.json").write_text(json.dumps(meta, indent=2) + "\\n", encoding="utf-8")
     spec_path = save_profile_spec(meta)
     say("\n=== Prepared workload envelope ===")
     say(json.dumps(meta, indent=2))
