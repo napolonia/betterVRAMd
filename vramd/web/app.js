@@ -5060,8 +5060,9 @@
         imageNumber += 1;
         conversationImageAttachments.set(part.attachment_id, {
           id: part.attachment_id,
-          label: "Image " + imageNumber + " · "
-            + (text ? text.replace(/\s+/g, " ").slice(0, 56) : "Image attachment"),
+          label: "Image " + imageNumber,
+          description: text ? text.replace(/\s+/g, " ").slice(0, 72) : "Image attachment",
+          conversationId: activeConversationId,
         });
       }
     }
@@ -5093,10 +5094,32 @@
         if (input.checked) manualImageContextAttachmentIds.add(item.id);
         else manualImageContextAttachmentIds.delete(item.id);
       });
+      const preview = document.createElement("img");
+      preview.className = "chat-image-context-thumbnail";
+      preview.alt = item.label + " preview";
+      preview.loading = "lazy";
       const caption = document.createElement("span");
-      caption.textContent = item.label;
-      label.append(input, caption);
+      caption.className = "chat-image-context-caption";
+      const title = document.createElement("strong");
+      title.textContent = item.label;
+      const description = document.createElement("span");
+      description.textContent = item.description || "Image attachment";
+      caption.append(title, description);
+      label.append(input, preview, caption);
       options.appendChild(label);
+      if (!item.previewPromise && item.conversationId) {
+        item.previewPromise = fetchConversationAttachmentDataUrl(
+          item.conversationId, item.id
+        ).then((dataUrl) => {
+          item.previewDataUrl = dataUrl;
+          if (preview.isConnected) preview.src = dataUrl;
+        }).catch(() => {
+          preview.alt = item.label + " preview unavailable";
+          preview.classList.add("is-unavailable");
+        });
+      } else if (item.previewDataUrl) {
+        preview.src = item.previewDataUrl;
+      }
     }
   }
 
@@ -6487,8 +6510,9 @@
           if (!conversationImageAttachments.has(part.attachment_id)) {
             conversationImageAttachments.set(part.attachment_id, {
               id: part.attachment_id,
-              label: "Image " + (conversationImageAttachments.size + 1) + " · "
-                + (imageText ? imageText.replace(/\s+/g, " ").slice(0, 56) : "Image attachment"),
+              label: "Image " + (conversationImageAttachments.size + 1),
+              description: imageText ? imageText.replace(/\s+/g, " ").slice(0, 72) : "Image attachment",
+              conversationId,
             });
           }
         }
