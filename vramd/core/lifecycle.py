@@ -1215,7 +1215,14 @@ class LifecycleController:
 
             previous_name = self._active_model
             previous = self._worker_for(previous_name, create=False)
-            if previous is None or not previous.is_running or previous.is_asleep:
+            if previous is None or not previous.is_running:
+                # A dead or missing active worker must not leave a stale active
+                # identity, pool entry, or cache mapping behind. The normal
+                # unload path reaps any still-tracked process before releasing
+                # the mapping, and refuses to proceed if cleanup is incomplete.
+                self._unload_model(previous_name)
+                return
+            if previous.is_asleep:
                 return
 
             # SLEEP 2.0 is a CUDA VMM weight transition. CPU-only placements
