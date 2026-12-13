@@ -328,6 +328,10 @@ def _validate_artifact_record(
 ) -> dict | None:
     if record is None:
         if required:
+            if label == "projector":
+                raise CalibrationEvidenceError(
+                    "Calibration requires a registered projector artifact inspection record."
+                )
             raise CalibrationEvidenceError(f"Missing {label} artifact inspection record.")
         return None
     if not isinstance(record, Mapping):
