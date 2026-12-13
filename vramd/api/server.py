@@ -914,19 +914,49 @@ class BetterVRAMdAPI:
 
         conversation_id = context["conversation_id"]
         current_client_message_id = context["current_client_message_id"]
-        messages = database.get_context_messages_for_turn(
-            conversation_id,
-            context["client_message_ids"],
-            current_client_message_id,
-        )
+        all_conversation_messages = database.get_conversation(
+            conversation_id
+        )["messages"]
         selected_image_ids = resolve_image_context(
-            messages,
+            all_conversation_messages,
             current_client_message_id=current_client_message_id,
             image_context_attachment_ids=(
                 set(context["image_context_attachment_ids"])
                 if context.get("image_context_attachment_ids") is not None
                 else None
             ),
+        )
+        selected_context_ids = set(context["client_message_ids"])
+        if selected_image_ids:
+            for saved_message in all_conversation_messages:
+                if saved_message.get("role") != "user":
+                    continue
+                saved_content = saved_message.get("content")
+                if not isinstance(saved_content, list):
+                    continue
+                saved_image_ids = {
+                    part.get("attachment_id")
+                    for part in saved_content
+                    if isinstance(part, dict)
+                    and part.get("type") == "image_attachment"
+                }
+                if saved_image_ids.intersection(selected_image_ids):
+                    owner_client_id = saved_message.get("client_message_id")
+                    if isinstance(owner_client_id, str) and owner_client_id:
+                        selected_context_ids.add(owner_client_id)
+        ordered_context_ids = [
+            saved_message["client_message_id"]
+            for saved_message in all_conversation_messages
+            if saved_message.get("role") == "user"
+            and isinstance(saved_message.get("client_message_id"), str)
+            and saved_message["client_message_id"] in selected_context_ids
+        ]
+        if current_client_message_id not in ordered_context_ids:
+            ordered_context_ids.append(current_client_message_id)
+        messages = database.get_context_messages_for_turn(
+            conversation_id,
+            ordered_context_ids,
+            current_client_message_id,
         )
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
