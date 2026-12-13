@@ -219,7 +219,7 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto"
+        name="example", budget=budget, gpu="auto", parallel_requests=1
     )
 
 
@@ -819,7 +819,7 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         "budget": budget,
         "gpu": "auto",
         "context_size": None,
-        "parallel_requests": None,
+        "parallel_requests": 1,
         "threads": None,
     }
     assert replacement_check == {
@@ -1592,7 +1592,7 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     assert pool.get("example") is None
     controller.cache.unload.assert_called_once_with("example")
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto"
+        name="example", budget=budget, gpu="auto", parallel_requests=1
     )
 
 
