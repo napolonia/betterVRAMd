@@ -88,6 +88,17 @@ def _normalize_config_set_equals(tokens: Sequence[str]) -> list[str]:
     return normalized
 
 
+def command_requires_manager(args: argparse.Namespace) -> bool:
+    """Return whether a command needs an application manager instance."""
+    if (
+        getattr(args, "command", None) == "config"
+        and getattr(args, "config_command", None) == "set"
+        and getattr(args, "persist", False)
+    ):
+        return False
+    return getattr(args, "requires_manager", True)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = create_parser()
     try:
@@ -110,15 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     debug = getattr(args, "debug", None)
 
-    requires_manager = getattr(args, "requires_manager", True)
-    if (
-        getattr(args, "command", None) == "config"
-        and getattr(args, "config_command", None) == "set"
-        and getattr(args, "persist", False)
-    ):
-        requires_manager = False
-
-    if requires_manager:
+    if command_requires_manager(args):
         return run_with_manager(
             lambda manager: handler(args, manager),
             debug=debug,
