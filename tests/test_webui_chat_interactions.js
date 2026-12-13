@@ -609,6 +609,12 @@ test("green text selection applies to transcript and prompt, while the composer 
 
 
 
+test("previous image thumbnails fetch from the conversation being opened", () => {
+  assert.match(app, /function refreshConversationImageAttachments\(conversationId, savedMessages\)/);
+  assert.match(app, /refreshConversationImageAttachments\(conversationId, conversation\.messages \|\| \[\]\)/);
+  assert.match(app, /conversationId,\s*\}\);/);
+});
+
 test("chat composer exposes manual selection of previous image context", () => {
   assert.match(html, /id="chat-image-context-picker"/);
   assert.match(html, /id="chat-image-context-options"/);
