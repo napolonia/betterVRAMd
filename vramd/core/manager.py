@@ -2118,11 +2118,13 @@ class VRAMdManager:
                             worker_snapshot.get("gpu_policy")
                             or worker_config.gpu_offload
                         )
+                        placement_policy = "auto"
                         context_size = worker_config.context_size
                         parallel_requests = worker_config.worker_max_parallel_requests
                         threads = worker_config.threads
                     else:
                         gpu_policy = self.config.gpu_offload
+                        placement_policy = gpu_policy
                         context_size = self.config.context_size
                         parallel_requests = self.config.worker_max_parallel_requests
                         threads = self.config.threads
@@ -2135,7 +2137,7 @@ class VRAMdManager:
                     estimate = self.lifecycle.select_model_configuration(
                         name=name,
                         budget=calibration_budget,
-                        gpu="auto",
+                        gpu=placement_policy,
                         context_size=context_size,
                         parallel_requests=parallel_requests,
                         threads=threads,
