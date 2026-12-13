@@ -1441,19 +1441,30 @@ class BetterVRAMdAPI:
                     )
                     if is_chat else None
                 )
+                queued_context_client_message_ids = context_client_message_ids
                 if image_context_attachment_ids is not None:
                     conversation = owner.manager.conversation_database.get_conversation(
                         payload["conversation_id"]
                     )
-                    available_image_ids = {
-                        part.get("attachment_id")
-                        for message in conversation["messages"]
-                        if message.get("role") == "user"
-                        and isinstance(message.get("content"), list)
-                        for part in message["content"]
-                        if isinstance(part, dict)
-                        and part.get("type") == "image_attachment"
-                    }
+                    available_image_ids = set()
+                    selected_image_owner_ids = set()
+                    for saved_message in conversation["messages"]:
+                        if saved_message.get("role") != "user":
+                            continue
+                        saved_content = saved_message.get("content")
+                        if not isinstance(saved_content, list):
+                            continue
+                        saved_ids = {
+                            part.get("attachment_id")
+                            for part in saved_content
+                            if isinstance(part, dict)
+                            and part.get("type") == "image_attachment"
+                        }
+                        available_image_ids.update(saved_ids)
+                        if saved_ids.intersection(image_context_attachment_ids):
+                            owner_client_id = saved_message.get("client_message_id")
+                            if isinstance(owner_client_id, str) and owner_client_id:
+                                selected_image_owner_ids.add(owner_client_id)
                     if not set(image_context_attachment_ids).issubset(
                         available_image_ids
                     ):
@@ -1461,6 +1472,17 @@ class BetterVRAMdAPI:
                             400,
                             "An explicitly selected image does not belong to this conversation.",
                         )
+                    selected_context_ids = set(context_client_message_ids or [])
+                    selected_context_ids.update(selected_image_owner_ids)
+                    queued_context_client_message_ids = [
+                        saved_message["client_message_id"]
+                        for saved_message in conversation["messages"]
+                        if saved_message.get("role") == "user"
+                        and isinstance(saved_message.get("client_message_id"), str)
+                        and saved_message["client_message_id"] in selected_context_ids
+                    ]
+                    if payload["client_message_id"] not in queued_context_client_message_ids:
+                        queued_context_client_message_ids.append(payload["client_message_id"])
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -1671,7 +1693,7 @@ class BetterVRAMdAPI:
                                 {
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
-                                    "client_message_ids": context_client_message_ids,
+                                    "client_message_ids": queued_context_client_message_ids,
                                     "image_context_attachment_ids": (
                                         list(image_context_attachment_ids)
                                         if image_context_attachment_ids is not None
