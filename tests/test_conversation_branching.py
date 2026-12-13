@@ -365,7 +365,7 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
         "First question", "First answer", "Corrected second question"
     ]
     assert active["has_backup"] is True
-    assert active["backup_marker_message_id"] == edited["client_message_id"]
+    assert active["backup_marker_message_id"] == edited["id"]
     assert edited["id"] != selected["id"]
 
     with database._connection() as connection:
