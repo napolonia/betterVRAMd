@@ -65,7 +65,7 @@ The matrix runner used a **one-request-per-process** workflow. It measured the c
 
 A separate ordinary text-only manager lifecycle test succeeded: a retained worker was explicitly put to sleep, an inference request woke it, and the manager automatically returned it to sleep. The CLI `model sleep` command was also tested against the retained worker. This is text-only lifecycle evidence, not multimodal lifecycle evidence.
 
-A subsequent attempt to use `calibration run` from the persistent shell failed evidence verification before image inference. The manager configuration showed `context_size=2048`, while the retained worker had been launched with `--context 6144`. No managed image inference occurred in that attempt. Source review then found that the current calibration setup can unload an already-retained worker, which is incompatible with the required test. Do not retry the command until that implementation is corrected.
+A subsequent attempt to use `calibration run` from the persistent shell failed evidence verification before image inference. The manager configuration showed `context_size=2048`, while the retained worker had been launched with `--context 6144`. No managed image inference occurred in that attempt. At that time, candidate setup could also unload an already-retained worker. Both source issues have since been corrected on `vmm-sleep-wake`: verification uses the retained worker's effective configuration, and the one-use calibration path preserves the worker/PID and returns it to sleep. These source changes and their focused tests have not been executed or hardware-validated.
 
 ## Disposition
 
