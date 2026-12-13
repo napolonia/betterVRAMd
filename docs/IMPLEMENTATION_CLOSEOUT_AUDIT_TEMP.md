@@ -297,6 +297,7 @@ User-reported command: `.venv/bin/python -m pytest -q`.
 
 
 - **Follow-up: shadowed duplicate lifecycle tests (2026-12-13):** Three failing assertions in `tests/test_sleep_wake_lifecycle.py` were in the final definitions of test functions that appeared multiple times in the same module. Earlier definitions already had the corrected expectations, but Python's later definitions replaced them during module execution. Updated the final effective definitions for retained-wake fallback, force/projector preflight, and MMProj wake reconstruction. Commits: `727a445`, `89fb2d4`. Awaiting the user's focused rerun; no test pass is claimed yet.
+- **Final assertion follow-up (2026-12-13):** The focused rerun reached 60 passed / 1 failed. The remaining force/projector test expected the replacement configuration without `parallel_requests`, while the implementation correctly inherited `parallel_requests=1`. Updated the final effective assertion accordingly in commit `0990a28`; awaiting rerun.
 ### F1 validation follow-up: retained-wake lifecycle (2026-12-13)
 
 Focused run of `tests/test_sleep_wake_lifecycle.py`: **56 passed, 5 failed**. The failures exposed three implementation/test-contract issues:
