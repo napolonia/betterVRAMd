@@ -2,7 +2,11 @@
 
 import pytest
 
-from vramd.core.calibration import CalibrationCandidate, CalibrationSession
+from vramd.core.calibration import (
+    CalibrationCandidate,
+    CalibrationDiagnosticCollector,
+    CalibrationSession,
+)
 
 
 def profile():
@@ -77,3 +81,64 @@ def test_session_rejects_invalid_request_ids(request_id):
     session = CalibrationSession(CalibrationCandidate.from_profile(profile()))
     with pytest.raises(ValueError):
         session.bind_request(request_id)
+
+
+
+def diagnostic(phase, monotonic_ns, free_bytes=700 * 1024 * 1024):
+    return {
+        "schema_version": 1,
+        "phase": phase,
+        "monotonic_ns": monotonic_ns,
+        "timestamp_unix_ns": 1_730_000_000_000_000_000 + monotonic_ns,
+        "cuda_free_bytes": free_bytes,
+        "cuda_total_bytes": 4 * 1024 * 1024 * 1024,
+        "device_pci_bus_id": "0000:01:00.0",
+        "pid": 4321,
+    }
+
+
+def test_diagnostic_collector_requires_ordered_complete_phases():
+    collector = CalibrationDiagnosticCollector("0000:01:00.0")
+    for index, phase in enumerate(
+        ("request_start", "mtmd_encode", "output_decode_batch", "output_decode_batch", "request_end"),
+        start=1,
+    ):
+        collector(diagnostic(phase, index * 100, free_bytes=700 - index))
+
+    result = collector.finalize()
+    assert result["pid"] == 4321
+    assert result["device_pci_bus_id"] == "0000:01:00.0"
+    assert result["minimum_cuda_free_bytes"] == 695
+    assert [event["phase"] for event in result["events"]] == [
+        "request_start", "mtmd_encode", "output_decode_batch",
+        "output_decode_batch", "request_end",
+    ]
+
+
+def test_diagnostic_collector_rejects_missing_or_misordered_phases():
+    collector = CalibrationDiagnosticCollector("0000:01:00.0")
+    collector(diagnostic("request_start", 100))
+    collector(diagnostic("output_decode_batch", 200))
+    with pytest.raises(ValueError, match="before MTMD encode"):
+        collector(diagnostic("output_decode_batch", 300))
+
+
+def test_diagnostic_collector_rejects_identity_timestamp_and_pid_changes():
+    collector = CalibrationDiagnosticCollector("0000:01:00.0")
+    collector(diagnostic("request_start", 100))
+    wrong_device = diagnostic("mtmd_encode", 200)
+    wrong_device["device_pci_bus_id"] = "0000:02:00.0"
+    with pytest.raises(ValueError, match="PCI identity"):
+        collector(wrong_device)
+
+    collector = CalibrationDiagnosticCollector("0000:01:00.0")
+    collector(diagnostic("request_start", 100))
+    wrong_pid = diagnostic("mtmd_encode", 200)
+    wrong_pid["pid"] = 9999
+    with pytest.raises(ValueError, match="PID changed"):
+        collector(wrong_pid)
+
+    collector = CalibrationDiagnosticCollector("0000:01:00.0")
+    collector(diagnostic("request_start", 100))
+    with pytest.raises(ValueError, match="strictly increasing"):
+        collector(diagnostic("mtmd_encode", 100))
