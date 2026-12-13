@@ -305,6 +305,15 @@ Focused run of `tests/test_sleep_wake_lifecycle.py`: **56 passed, 5 failed**. Th
 
 Status: awaiting user rerun of the focused lifecycle module. No GPU/model-load validation performed.
 
+### F1 lifecycle rerun follow-up (2026-12-13)
+
+After pulling `6e01c26`, the focused lifecycle suite reported **58 passed, 3 failed**. The remaining failures were stale assertions in `tests/test_sleep_wake_lifecycle.py`, not new lifecycle implementation failures:
+- Legacy single-worker recovery now consistently passes inherited `parallel_requests=1`.
+- Pooled-worker recovery does the same.
+- The force/preflight retained-worker expectation must reflect the configured parallel-request fallback and must not expect an `exact_gpu_layers` argument when no validated multimodal admission profile exists.
+
+Updated those three expectations in commit `fd92ee6`. Awaiting a focused rerun; no real GPU/model-load validation performed.
+
 ### F2. Regenerate / Edit semantics versus conversation branching
 
 - [ ] Discuss and decide the intended user-facing semantics for **Regenerate** and **Edit**. The user explicitly does not want every regenerate/edit action to create a conversation branch by default.
