@@ -21,6 +21,7 @@ Existing valid profiles are preserved if a recalibration attempt fails. Interrup
 - 16 MiB aggregate encoded-byte admission ceiling.
 - 64 MiB additional admission headroom, applied to a copied resource budget.
 - Probe must complete with complete CUDA phase diagnostics, matching NVML sample count, same worker PID, and final sleeping state.
+- Pillow must be installed for fixture generation; if it is unavailable, registration succeeds and calibration remains pending.
 - Minimum observed CUDA free memory must meet `max(minimum_free_vram_mb, runtime_overhead_reserve_mb)`.
 
 This is a practical experimental setup profile, not a repeatability-certified production envelope. The 64 MiB headroom is a provisional admission cushion, not a value derived from a multi-run estimate-versus-measurement study. The profile record retains this qualification and the actual probe measurements.
