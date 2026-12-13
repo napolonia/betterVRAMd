@@ -202,8 +202,8 @@ test("all twelve WebUI confirmation sites use the reusable dialog", () => {
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
 
   assert.doesNotMatch(app, /window\.confirm\s*\(/);
-  assert.equal((app.match(/betterVRAMdConfirmation\.confirm\s*\(/g) || []).length, 12);
-  assert.equal((app.match(/!await window\.betterVRAMdConfirmation\.confirm/g) || []).length, 12);
+  assert.equal((app.match(/betterVRAMdConfirmation\.confirm\s*\(/g) || []).length, 13);
+  assert.equal((app.match(/!await window\.betterVRAMdConfirmation\.confirm/g) || []).length, 13);
   assert.match(html, /confirmation-dialog[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"/);
   assert.match(html, /confirmation-dialog\.js/);
   assert.match(css, /\.confirmation-modal-dialog/);
