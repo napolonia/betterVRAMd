@@ -1630,46 +1630,9 @@ class LifecycleController:
         parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
-        additional_vram_headroom_mb: int = 0,
-        multimodal_admission_profile_id: str | None = None,
-        multimodal_admission_gpu_layers: int | None = None,
-        calibration_candidate: CalibrationCandidate | None = None,
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
         with self._lock:
-            candidate_profile = None
-            if calibration_candidate is not None:
-                if (
-                    multimodal_admission_profile_id is not None
-                    or additional_vram_headroom_mb
-                    or multimodal_admission_gpu_layers is not None
-                ):
-                    raise ValueError(
-                        "A calibration candidate cannot be combined with production profile arguments."
-                    )
-                candidate_profile = self.validate_calibration_candidate(
-                    name, calibration_candidate
-                )
-                multimodal_admission_profile_id = candidate_profile["profile_id"]
-                additional_vram_headroom_mb = candidate_profile["additional_vram_headroom_mb"]
-                multimodal_admission_gpu_layers = candidate_profile["gpu_layers"]
-            if multimodal_admission_profile_id is not None:
-                if (
-                    not isinstance(multimodal_admission_profile_id, str)
-                    or not multimodal_admission_profile_id.strip()
-                    or additional_vram_headroom_mb <= 0
-                    or isinstance(multimodal_admission_gpu_layers, bool)
-                    or not isinstance(multimodal_admission_gpu_layers, int)
-                    or multimodal_admission_gpu_layers <= 0
-                ):
-                    raise ValueError(
-                        "A multimodal profile requires positive headroom and an exact GPU-layer target."
-                    )
-                budget = self._budget_with_multimodal_headroom(
-                    budget, additional_vram_headroom_mb
-                )
-            elif additional_vram_headroom_mb or multimodal_admission_gpu_layers is not None:
-                raise ValueError("Multimodal admission settings require a profile ID.")
             if callable(progress_callback):
                 progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
@@ -1677,46 +1640,9 @@ class LifecycleController:
             registered_model = self.registry.get(name)
             if not isinstance(force, bool):
                 raise TypeError("force must be a boolean.")
-            if multimodal_admission_profile_id is not None:
-                current_profile = (
-                    self.validate_calibration_candidate(name, calibration_candidate)
-                    if calibration_candidate is not None
-                    else self.resolve_multimodal_admission_profile(name)
-                )
-                if (
-                    current_profile is None
-                    or current_profile["profile_id"] != multimodal_admission_profile_id
-                    or current_profile["additional_vram_headroom_mb"]
-                    != additional_vram_headroom_mb
-                    or current_profile["gpu_layers"] != multimodal_admission_gpu_layers
-                ):
-                    raise RuntimeError(
-                        "The multimodal admission profile changed or no longer "
-                        "matches the registered model and runtime."
-                    )
-
             worker = self._worker_for(name, create=False)
             if worker is None and getattr(self, "worker_pool", None) is None:
                 raise RuntimeError("WorkerProcess requires a configuration.")
-            if (
-                multimodal_admission_profile_id is not None
-                and worker is not None
-                and worker.is_running
-                and calibration_candidate is None
-            ):
-                retained_profile = getattr(self, "_model_multimodal_admission", {}).get(name)
-                if (
-                    not isinstance(retained_profile, dict)
-                    or retained_profile.get("profile_id") != multimodal_admission_profile_id
-                    or retained_profile.get("additional_vram_headroom_mb")
-                    != additional_vram_headroom_mb
-                    or retained_profile.get("gpu_layers")
-                    != multimodal_admission_gpu_layers
-                ):
-                    raise RuntimeError(
-                        f"Model '{name}' is already retained without the requested "
-                        "multimodal admission profile. Unload it before using image input."
-                    )
             retained_policy = getattr(self, "_model_gpu_policy", {}).get(name)
             if retained_policy is None:
                 retained_policy = (
@@ -1757,22 +1683,6 @@ class LifecycleController:
                 or retained_parallel_requests <= 0
             ):
                 retained_parallel_requests = None
-            if worker is not None and worker.is_running:
-                if context_size is not None and retained_context is not None and context_size != retained_context:
-                    raise RuntimeError(
-                        f"Model '{name}' is retained with context_size={retained_context}; "
-                        "unload it before changing its context size."
-                    )
-                if parallel_requests is not None and retained_parallel_requests is not None and parallel_requests != retained_parallel_requests:
-                    raise RuntimeError(
-                        f"Model '{name}' is retained with parallel_requests={retained_parallel_requests}; "
-                        "unload it before changing its parallel slot count."
-                    )
-                if threads is not None and retained_threads is not None and threads != retained_threads:
-                    raise RuntimeError(
-                        f"Model '{name}' is retained with threads={retained_threads}; "
-                        "unload it before changing its thread count."
-                    )
             effective_context_size = (
                 context_size if context_size is not None else retained_context
             )
@@ -1855,8 +1765,14 @@ class LifecycleController:
                     self._touch_model(name)
                     return worker.backend
 
+                settings_match = (
+                    (effective_context_size is None or effective_context_size == retained_context)
+                    and (effective_parallel_requests is None or effective_parallel_requests == retained_parallel_requests)
+                    and (effective_threads is None or effective_threads == retained_threads)
+                )
                 if (
-                    retained_policy == gpu
+                    settings_match
+                    and retained_policy == gpu
                     and retained_layers is not None
                     and retained_layers > 0
                     and self.layer_selector is not None
@@ -1868,15 +1784,10 @@ class LifecycleController:
                         context_size=effective_context_size,
                         parallel_requests=effective_parallel_requests,
                         threads=effective_threads,
-                        exact_gpu_layers=multimodal_admission_gpu_layers,
                     )
                     if (
                         current_estimate.feasible
                         and current_estimate.gpu_layers == retained_layers
-                        and (
-                            multimodal_admission_gpu_layers is None
-                            or retained_layers == multimodal_admission_gpu_layers
-                        )
                     ):
                         try:
                             logger.info("Requesting WAKE for retained model %s", name)
@@ -1888,12 +1799,6 @@ class LifecycleController:
                             self._active_model = name
                             self._active_gpu_layers = retained_layers
                             self._active_gpu_policy = retained_policy
-                            if multimodal_admission_profile_id is not None:
-                                self._model_multimodal_admission[name] = {
-                                    "profile_id": multimodal_admission_profile_id,
-                                    "additional_vram_headroom_mb": additional_vram_headroom_mb,
-                                    "gpu_layers": multimodal_admission_gpu_layers,
-                                }
                             self._touch_model(name)
                             return worker.backend
                         except Exception:
@@ -1902,16 +1807,6 @@ class LifecycleController:
                                 "Wake failed for model %s; replacing only its worker",
                                 name,
                             )
-
-            if wake_failed and calibration_candidate is not None:
-                if worker is not None:
-                    worker.quarantine(
-                        "Calibration WAKE failed; retained worker remains tracked."
-                    )
-                raise RuntimeError(
-                    "Calibration WAKE failed; the retained worker was quarantined "
-                    "without unloading or replacing it."
-                )
 
             if wake_failed and getattr(self, "worker_pool", None) is None:
                 # Compatibility path for legacy single-worker controller shells.
@@ -1925,22 +1820,7 @@ class LifecycleController:
                     recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
-                if multimodal_admission_gpu_layers is not None:
-                    recovery_options["exact_gpu_layers"] = multimodal_admission_gpu_layers
                 backend = self._load_with_recovery(**recovery_options)
-                if multimodal_admission_profile_id is not None:
-                    actual_layers = getattr(self, "_model_gpu_layers", {}).get(name)
-                    if actual_layers != multimodal_admission_gpu_layers:
-                        self._unload_model(name)
-                        raise RuntimeError(
-                            "The recovered worker placement does not match the "
-                            "validated multimodal admission profile."
-                        )
-                    self._model_multimodal_admission[name] = {
-                        "profile_id": multimodal_admission_profile_id,
-                        "additional_vram_headroom_mb": additional_vram_headroom_mb,
-                        "gpu_layers": multimodal_admission_gpu_layers,
-                    }
                 return backend
 
             estimate_options = {"name": name, "budget": budget, "gpu": gpu}
@@ -1952,27 +1832,15 @@ class LifecycleController:
                 effective_threads if effective_threads is not None
                 else getattr(self.config, "threads", 4)
             )
-            if multimodal_admission_gpu_layers is not None:
-                estimate_options["exact_gpu_layers"] = multimodal_admission_gpu_layers
             estimate = self.select_model_configuration(**estimate_options)
             if not estimate.feasible:
                 raise RuntimeError(
                     "Selected model configuration is not feasible "
                     "under the current resource budget."
                 )
-            if (
-                multimodal_admission_gpu_layers is not None
-                and estimate.gpu_layers != multimodal_admission_gpu_layers
-            ):
-                raise RuntimeError(
-                    "The selected GPU-layer placement does not match the "
-                    "validated multimodal admission profile."
-                )
-
             # Only discard a retained process after the replacement placement
-            # has passed resource admission. Calibration may also reconfigure a
-            # healthy sleeping worker when its old GPU-layer placement no longer
-            # fits the current budget. Failed WAKE paths remain quarantined above.
+            # has passed ordinary resource admission. Changed runtime settings
+            # rebuild a sleeping worker rather than waking it with stale settings.
             if (
                 worker is not None
                 and worker.is_running
@@ -1994,24 +1862,9 @@ class LifecycleController:
                     recovery_options["threads"] = effective_threads
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
-                if multimodal_admission_gpu_layers is not None:
-                    recovery_options["exact_gpu_layers"] = multimodal_admission_gpu_layers
                 backend = self._load_with_recovery(**recovery_options)
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
-                if multimodal_admission_profile_id is not None:
-                    actual_layers = getattr(self, "_model_gpu_layers", {}).get(name)
-                    if actual_layers != multimodal_admission_gpu_layers:
-                        self._unload_model(name)
-                        raise RuntimeError(
-                            "The loaded worker placement does not match the "
-                            "validated multimodal admission profile."
-                        )
-                    self._model_multimodal_admission[name] = {
-                        "profile_id": multimodal_admission_profile_id,
-                        "additional_vram_headroom_mb": additional_vram_headroom_mb,
-                        "gpu_layers": multimodal_admission_gpu_layers,
-                    }
                 self._touch_model(name)
                 return backend
             except Exception as load_error:
