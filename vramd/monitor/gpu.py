@@ -191,7 +191,7 @@ class GPUMonitor:
         before_ns = time.monotonic_ns()
         identity = self.get_device_identity()
         nvml_pci_match = re.fullmatch(
-            r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])",
+            r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\.([0-7])",
             identity["pci_bus_id"],
         )
         if nvml_pci_match is None:
