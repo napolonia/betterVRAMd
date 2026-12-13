@@ -76,7 +76,7 @@ class ModelRegistry:
                 if multimodal_calibration is not None:
                     if not isinstance(multimodal_calibration, dict):
                         raise ValueError("invalid multimodal calibration record")
-                    if multimodal_calibration.get("status") not in {"pending", "active", "stale", "failed"}:
+                    if multimodal_calibration.get("status") not in {"pending", "calibrating", "active", "stale", "failed"}:
                         raise ValueError("invalid multimodal calibration status")
                     if (
                         multimodal_calibration.get("status") == "active"
