@@ -2306,3 +2306,34 @@ def test_restore_backup_endpoint_rejects_missing_backup(conversation_api):
     )
     assert status == 404
     assert result["error"]["code"] == "not_found"
+
+
+
+def test_archived_backup_request_cannot_be_retried_until_restored(conversation_api):
+    manager, base = conversation_api
+    conversation = manager.conversation_database.create_conversation("Archived request")
+    selected = manager.conversation_database.append_message(
+        conversation["id"], "user", "Original prompt", request_id=91
+    )
+    manager.conversation_database.append_assistant_response(
+        conversation["id"], "Original answer", request_id=91
+    )
+    manager.conversation_database.append_message(
+        conversation["id"], "user", "Later prompt"
+    )
+    status, _ = call(
+        base, f"/v1/conversations/{conversation['id']}/edit",
+        method="POST",
+        payload={
+            "message_id": selected["id"],
+            "content": "Edited prompt",
+            "preserve_following_as_backup": True,
+        },
+    )
+    assert status == 200
+
+    status, result = call(
+        base, "/v1/requests/91/retry", method="POST", payload={}
+    )
+    assert status == 409
+    assert "preserved conversation backup" in result["error"]["message"]
