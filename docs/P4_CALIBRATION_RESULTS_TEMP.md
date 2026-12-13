@@ -55,3 +55,36 @@ The next run will produce a new session directory and must receive a fresh expli
 A code review of the narrowed mixed-format matrix found that its aggregate byte ceiling must count duplicate inputs in the actual four-image request, not just the unique fixture files. The runner now computes the maximum payload across the four-JPEG case and the mixed case (two JPEGs, one PNG, one high-byte JPEG), and records that value as `max_total_bytes`. The unique fixture total is retained separately as `fixture_bytes`.
 
 Follow-up runner commit: `21db3dcd74c624a26f28a4046216935e7da086ec`. This is a preflight-envelope correction; no new calibration run or hardware inference has occurred.
+
+
+## Session 2026-12-13 13:03 UTC — context-limited multi-image attempt
+
+- Session: `/home/hramos/bettervramd-calibration/session-20261213-130351`
+- Archive SHA-256: `9f3cbca5aa4b488f147074c5a794b4539e4c2b286bb5b4fe6e2e346156fd152e`
+- Model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`
+- GPU layers: 16
+- Captured context: 2,048 tokens
+- Reserve: 512 MiB CUDA free VRAM
+- Post-run evidence verification: passed.
+
+| Case | Repetitions | Result | Minimum CUDA free |
+|---|---:|---|---:|
+| JPEG single | 3/3 | Passed | 695.95 MiB |
+| PNG single | 3/3 | Passed | 695.95 MiB |
+| High-byte JPEG single | 3/3 | Passed | 695.95 MiB |
+| Four JPEG images | 0/3 | Failed before image processing | 863.95 MiB at request start only |
+
+The four-image request contained an estimated 4,826 input tokens and was rejected because it exceeded the captured 2,048-token context. Its request-start CUDA sample is not a peak measurement. This is a context-capacity failure, not a VRAM-reserve breach.
+
+A separate no-allocation estimate at context 6,144 reported feasible automatic placement at 19/33 GPU layers, estimated VRAM 3,179 MiB, and estimated RAM 1,559 MiB. This automatic placement is not the calibration target. The next controlled run must preserve the exact 16-layer candidate while setting context to 6,144.
+
+### Context identity requirement
+
+Context size is part of the sealed calibration runtime identity. Therefore the nine successful 2,048-context single-image runs cannot be combined as same-identity evidence with a 6,144-context multi-image run. To validate one coherent candidate at context 6,144, repeat the complete five-case matrix at that context and exact 16 GPU layers. The previous 2,048-context results remain useful historical evidence, but do not qualify the 6,144-context candidate.
+
+Runner update: commit `5ececd6aa5b0833b1163a2f4fef88a2f897fbf34` sets process-local `VRAMD_CONTEXT_SIZE=6144` by default (overridable with `P4_CONTEXT_SIZE`), captures that context in evidence, and records it in the summary. It does not edit TOML or persistent user overrides. The existing per-run idle-GPU confirmation remains required.
+
+- Candidate: not accepted.
+- Production profile registry: empty.
+- Image-bearing admission: fail-closed.
+- 512 MiB reserve: unchanged.
