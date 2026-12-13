@@ -438,7 +438,11 @@ class WorkerIPCClient:
             raise WorkerIPCProtocolError(
                 "Worker IPC diagnostic event has missing or unknown fields."
             )
-        if data["schema_version"] != 1 or isinstance(data["schema_version"], bool):
+        if (
+            isinstance(data["schema_version"], bool)
+            or not isinstance(data["schema_version"], int)
+            or data["schema_version"] != 1
+        ):
             raise WorkerIPCProtocolError(
                 "Worker IPC diagnostic schema version is unsupported."
             )
