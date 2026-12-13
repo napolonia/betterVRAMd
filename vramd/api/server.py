@@ -1179,9 +1179,11 @@ class BetterVRAMdAPI:
             )
             calibration = model.multimodal_calibration or {}
             if model.mmproj_path is not None and calibration.get("status") != "active":
+                reason = calibration.get("reason")
                 message = (
                     f"Model {model.name} registered. Multimodal calibration is "
-                    f"{calibration.get('status', 'pending')}; use Calibrate when the manager is idle."
+                    f"{calibration.get('status', 'pending')}"
+                    + (f": {reason}" if reason else "; use Calibrate when ready.")
                 )
             elif model.mmproj_path is not None and calibration.get("last_calibration_error"):
                 message = (
