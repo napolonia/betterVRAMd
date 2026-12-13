@@ -1845,6 +1845,14 @@ class VRAMdManager:
                         compatibility.get("reasons", [])
                     ),
                 }
+        if mmproj_path is not None and isinstance(model_name, str):
+            try:
+                self.calibrate_model(model_name)
+            except Exception:
+                logger.exception(
+                    "Automatic multimodal calibration could not be started for %s",
+                    model_name,
+                )
         return model
 
     def calibrate_model(self, name: str, *, progress_callback=None) -> dict[str, Any]:
@@ -2212,6 +2220,14 @@ class VRAMdManager:
                             "mmproj_compatibility_reasons"
                         ]
                     )
+        if updated.mmproj_path is not None:
+            try:
+                self.calibrate_model(name)
+            except Exception:
+                logger.exception(
+                    "Automatic multimodal calibration could not be started for %s",
+                    name,
+                )
         return updated
 
     def get_default_model(self) -> str | None:
