@@ -303,3 +303,85 @@ def test_calibration_requires_projector_and_valid_gpu_layer_target(tmp_path, mon
             model_name="fixture-model",
             version_runner=_runner,
         )
+
+
+
+def test_profile_candidate_is_recorded_and_reverified_without_activation(
+    tmp_path, monkeypatch
+):
+    executable, model, projector, manifest = _fixture(tmp_path)
+    model_record, projector_record = _records(model, projector)
+    monkeypatch.setattr(
+        calibration, "capture_source_provenance",
+        lambda _path: {
+            "source_path": str(tmp_path / "llama.cpp"),
+            "commit": "abc123",
+            "working_tree_dirty": False,
+            "status_sha256": "0" * 64,
+            "tracked_diff_sha256": "0" * 64,
+            "untracked_paths": [],
+            "untracked_content_sha256": "0" * 64,
+            "submodule_status": "",
+        },
+    )
+    profile_path = tmp_path / "profile-candidate.json"
+    profile = {
+        "profile_id": "candidate-v1",
+        "max_images": 1,
+        "max_total_bytes": 512 * 1024,
+        "max_pixels_per_image": 1_228_800,
+        "max_total_pixels": 1_228_800,
+        "mime_types": ["image/jpeg"],
+        "additional_vram_headroom_mb": 256,
+        "gpu_layers": 20,
+    }
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+
+    evidence = calibration.create_calibration_evidence(
+        executable_path=executable,
+        source_path=tmp_path,
+        build_manifest_path=manifest,
+        model_record=model_record,
+        projector_record=projector_record,
+        profile_spec_path=profile_path,
+        gpu_identity=_gpu(),
+        runtime=_runtime(),
+        gpu_layers=20,
+        model_name="fixture-model",
+        version_runner=_runner,
+    )
+    assert evidence["profile_inputs"]["profile"] == profile
+
+    verified = calibration.verify_calibration_evidence(
+        evidence,
+        executable_path=executable,
+        source_path=tmp_path,
+        build_manifest_path=manifest,
+        model_record=model_record,
+        projector_record=projector_record,
+        profile_spec_path=profile_path,
+        gpu_identity=_gpu(),
+        runtime=_runtime(),
+        gpu_layers=20,
+        model_name="fixture-model",
+        version_runner=_runner,
+    )
+    assert verified["verified"] is True
+
+    profile["max_images"] = 2
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+    with pytest.raises(calibration.CalibrationEvidenceError, match="no longer matches"):
+        calibration.verify_calibration_evidence(
+            evidence,
+            executable_path=executable,
+            source_path=tmp_path,
+            build_manifest_path=manifest,
+            model_record=model_record,
+            projector_record=projector_record,
+            profile_spec_path=profile_path,
+            gpu_identity=_gpu(),
+            runtime=_runtime(),
+            gpu_layers=20,
+            model_name="fixture-model",
+            version_runner=_runner,
+        )
