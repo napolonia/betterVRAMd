@@ -5352,6 +5352,7 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         "budget": budget,
         "gpu": "auto",
         "threads": 4,
+        "parallel_requests": 1,
     }
     controller.worker.wake_model.assert_not_called()
 
