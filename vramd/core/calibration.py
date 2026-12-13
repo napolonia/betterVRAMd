@@ -261,7 +261,6 @@ import os
 import subprocess
 import tempfile
 import time
-from pathlib import Path
 
 
 def create_calibration_fixture_images(directory: str | Path) -> list[Path]:
