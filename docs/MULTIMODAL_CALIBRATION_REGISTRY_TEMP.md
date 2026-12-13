@@ -37,7 +37,7 @@ The user does **not** want to calibrate every time they submit an image or docum
 ### 1. Registry model
 
 - [x] Add a per-model calibration record to `ModelInfo` (status, profile, evidence provenance, experimental marker, timestamps).
-- [ ] Validate registry-loaded calibration records; preserve backward compatibility with existing version-1 manifests that have no calibration field.
+- [x] Validate registry-loaded calibration record shape/status; preserve backward compatibility with version-1 manifests that have no calibration field.
 - [x] Persist calibration data through the existing atomic registry save/load; old manifests without the field remain compatible.
 - [x] Unregister removes the model entry and its calibration data with it.
 - [x] Projector reassociation resets that model's calibration state to pending.
@@ -53,7 +53,7 @@ The user does **not** want to calibrate every time they submit an image or docum
 ### 3. Startup and identity validation
 
 - [x] Registry startup restores each model's calibration record.
-- [x] Manager startup revalidates active profile identity after runtime monitors start, without loading model weights.
+- [x] Manager startup revalidates active profile identity after runtime monitors start, without loading model weights. When a retained worker exists, resolution uses that worker's effective runtime config.
 - [x] Matching profiles remain available; an identity mismatch marks only that model stale and preserves its profile.
 - [ ] Do not silently discard saved evidence/profile information when stale.
 
@@ -67,7 +67,7 @@ The user does **not** want to calibrate every time they submit an image or docum
 
 ### 5. CLI and WebUI
 
-- [ ] Expose per-model calibration status/details in model info/list as appropriate.
+- [x] Expose per-model calibration status/details in CLI model info/list and WebUI Manage model rows.
 - [~] WebUI can import a sealed evidence JSON file per model and displays its calibration status; the API checks model/projector/server SHA-256 and lifecycle identity. CLI has `calibration activate` with full evidence verification. A one-click live calibration runner from registration remains to be implemented.
 - [x] Explicit diagnostic reruns remain separate from normal inference.
 - [ ] Avoid a global calibration page/setting that loses model association.
@@ -122,4 +122,5 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - Added registry persistence/projector reassociation tests and CLI activation parser test. These have not yet been executed.
 - Remaining: add/execute focused tests; verify the API import endpoint's artifact checks; ensure status rendering and import interaction work in browser; decide whether registration should offer a one-click calibration capture/run workflow (registration remains non-blocking and marks pending when no saved profile exists).
 
-- Follow-up commits through `c51e6e4` added registry record validation and exact artifact checks for WebUI imports. No tests or browser checks have been executed from this editing session; do not mark acceptance complete until the user runs the focused validation.
+- Follow-up commits through `7742cfc` added registry record validation, exact artifact checks for WebUI imports, CLI list status, and retained-worker runtime matching. No tests or browser checks have been executed from this editing session; do not mark acceptance complete until the user runs the focused validation.
+- CLI and WebUI both now expose per-model profile activation/import; normal image admission resolves the persisted profile, not a calibration session.
