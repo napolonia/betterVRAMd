@@ -254,6 +254,34 @@ class LifecycleController:
             return None
         return dict(profile)
 
+    def get_retained_worker_config(
+        self, name: str, *, require_sleeping: bool = True
+    ) -> VRAMdConfig:
+        """Return the effective config of an existing healthy retained worker."""
+        with self._lock:
+            self.registry.get(name)
+            worker = self._worker_for(name, create=False)
+            if (
+                worker is None
+                or worker.process is None
+                or not worker.is_running
+                or worker.is_quarantined
+            ):
+                raise RuntimeError(
+                    f"Model '{name}' does not have a healthy retained worker."
+                )
+            if require_sleeping and not worker.is_asleep:
+                raise RuntimeError(
+                    f"Model '{name}' must be sleeping before calibration; "
+                    "the retained worker was left unchanged."
+                )
+            worker_config = getattr(worker, "config", None)
+            if worker_config is None:
+                raise RuntimeError(
+                    f"Model '{name}' has no retained worker configuration."
+                )
+            return worker_config
+
     def validate_calibration_candidate(
         self,
         name: str,
@@ -289,6 +317,24 @@ class LifecycleController:
                 or total_vram_bytes <= 0
             ):
                 raise RuntimeError("Physical GPU memory identity is invalid.")
+            worker = self._worker_for(name, create=False)
+            worker_config = self.config
+            if worker is not None and worker.process is not None:
+                if not worker.is_running or worker.is_quarantined:
+                    raise RuntimeError(
+                        f"Retained worker for '{name}' is not healthy."
+                    )
+                worker_config = getattr(worker, "config", None)
+                if worker_config is None:
+                    raise RuntimeError(
+                        f"Retained worker for '{name}' has no effective configuration."
+                    )
+                actual_layers = getattr(self, "_model_gpu_layers", {}).get(name)
+                if actual_layers != profile["gpu_layers"]:
+                    raise RuntimeError(
+                        "Retained worker GPU-layer placement does not match the "
+                        "calibration candidate."
+                    )
             current_identity = {
                 "gpu": {
                     key: gpu_identity[key]
@@ -299,24 +345,24 @@ class LifecycleController:
                 },
                 "model": self._file_fingerprint(model.path),
                 "mmproj": self._file_fingerprint(model.mmproj_path),
-                "llama_server": self._file_fingerprint(self.config.llama_server),
+                "llama_server": self._file_fingerprint(worker_config.llama_server),
                 "llama_fit_params": (
-                    self._file_fingerprint(self.config.llama_fit_params)
-                    if self.config.llama_fit_params is not None else None
+                    self._file_fingerprint(worker_config.llama_fit_params)
+                    if worker_config.llama_fit_params is not None else None
                 ),
                 "runtime": {
-                    "context_size": self.config.context_size,
-                    "parallel_requests": self.config.worker_max_parallel_requests,
-                    "threads": self.config.threads,
-                    "gpu_offload": self.config.gpu_offload,
-                    "device_index": self.config.device_index,
-                    "max_vram_mb": self.config.max_vram_mb,
-                    "minimum_free_vram_mb": self.config.minimum_free_vram_mb,
-                    "runtime_overhead_reserve_mb": self.config.runtime_overhead_reserve_mb,
-                    "automatic_budget": self.config.automatic_budget,
-                    "allow_gpu_overcommit": self.config.allow_gpu_overcommit,
-                    "gpu_enabled": self.config.gpu_enabled,
-                    "estimate_safety_multiplier": self.config.estimate_safety_multiplier,
+                    "context_size": worker_config.context_size,
+                    "parallel_requests": worker_config.worker_max_parallel_requests,
+                    "threads": worker_config.threads,
+                    "gpu_offload": worker_config.gpu_offload,
+                    "device_index": worker_config.device_index,
+                    "max_vram_mb": worker_config.max_vram_mb,
+                    "minimum_free_vram_mb": worker_config.minimum_free_vram_mb,
+                    "runtime_overhead_reserve_mb": worker_config.runtime_overhead_reserve_mb,
+                    "automatic_budget": worker_config.automatic_budget,
+                    "allow_gpu_overcommit": worker_config.allow_gpu_overcommit,
+                    "gpu_enabled": worker_config.gpu_enabled,
+                    "estimate_safety_multiplier": worker_config.estimate_safety_multiplier,
                 },
             }
         except Exception as exc:
