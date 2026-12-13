@@ -114,6 +114,16 @@
 - [x] Focused Node and browser acceptance recorded.
 - **Audit result:** Accepted. Reopen only on a reproducible regression.
 
+### A12. WebUI startup performance and Registry workflow
+
+- [x] Expensive model/projector metadata inspection and model-directory discovery moved into backend startup before HTTP readiness.
+- [x] Startup emits visible INFO progress and ordinary model-list/discovery refreshes reuse prepared results.
+- [x] User observed cold-start preparation once, then approximately one-second subsequent starts; user confirmed WebUI navigation no longer stalls.
+- [x] Registry lists all registered models independently of the discovery directory.
+- [x] Registration progress is visible in WebUI and CLI; unregister remains a Registry action, not a Manage runtime action.
+- [x] Projector picker is model-specific and supports clear/cancel; projector association persistence is covered.
+- **Audit result:** Current Development Status records these as closed and user-validated. Preserve as completed scope; no new work absent regression.
+
 ## B. Scheduling and same-model parallel inference
 
 ### B1. Selectable model scheduling policy
@@ -229,5 +239,6 @@
 | 2026-12-13 | Scheduling policy | Inspected scheduler and manager code plus deterministic scheduler/manager lifecycle tests for drain-active, fair rotation, and sibling-safe cleanup. | Source/test audit passed; live over-capacity browser acceptance remains open. |
 | 2026-12-13 | Queue/wake ownership | Recovered the historical queue/wake navigation and request-ownership fixes, including attachment revision protection and browser acceptance. | Historical implementation/acceptance recorded complete. |
 | 2026-12-13 | Active-model selection | Confirmed shared fallback helper and Node regression coverage in the current branch. | Source/test complete; separate browser check not located. |
+| 2026-12-13 | Startup and Registry | Compared current Development Status, Roadmap, WebUI interaction tests, and source references for startup preparation, registration progress, registry separation, and projector picker behavior. | Recorded complete/user-validated. |
 
 **Do not delete this file until every active audit row is resolved and all durable deferred decisions and remaining tasks are reconciled into the permanent documentation.**
