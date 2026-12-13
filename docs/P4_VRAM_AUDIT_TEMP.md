@@ -3500,3 +3500,12 @@ The exact inference executable build must also be treated as a strict calibratio
 - llama.cpp/CUDA build provenance and executable SHA-256 are mandatory calibration evidence; current runtime resolver still uses the documented stat-based executable fingerprint, so the profile must not be activated unless the calibration artifact has been independently verified and the binary remains unchanged.
 - No CUDA build identity has been queried and no executable was run.
 - Multimodal profile registry remains empty; image-bearing inference remains fail-closed. The configured 512 MiB reserve and all admission policy remain unchanged.
+
+### Calibration capture CLI output fix — 2026-12-13
+
+- The first full-format runner preflight prepared all four fixture files and the build manifest, then stopped during evidence capture with `KeyError: 'gpu'`.
+- Root cause: `handle_capture` wrote the evidence successfully, then attempted to print the GPU UUID from a nonexistent top-level `evidence["gpu"]`. The sealed evidence schema stores this at `evidence["identity"]["gpu"]`.
+- Fixed the output lookup in `vramd/cli/calibration.py` (commit `288913e95fc3e16157b61704be8b8aa10c9fed1d`) and added a regression test in `tests/test_calibration_cli.py` (commit `9f52ced7997753670f31e26a2df9d178ed3d7456`).
+- The capture writes the evidence file before the faulty print statement, so the prior session's evidence file may already exist and be valid. It was not verified because the command exited before the separate verify step. Preserve that session directory; the next runner invocation creates a new timestamped session and will recapture and verify.
+- This was a CLI reporting bug, not a CUDA, model, projector, Pillow, or image-format failure. No model was loaded, no image inference ran, and no production profile or 512 MiB reserve setting changed.
+- Regression test has been added but has not yet been executed locally. Do not treat the CLI fix as test-verified until the focused calibration tests run.
