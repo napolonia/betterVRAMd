@@ -4973,7 +4973,7 @@
         const button = addText(userFooter, "button", "Edit", "chat-message-action");
         button.type = "button";
         button.dataset.editMessage = savedUser.id;
-        button.setAttribute("aria-label", "Edit this prompt in a new conversation");
+        button.setAttribute("aria-label", "Edit this prompt in the current conversation");
       }
       if (assistantFooter && !assistantFooter.querySelector("[data-regenerate-request-id]")
         && /^\\d+$/.test(String(savedAssistant?.request_id ?? ""))) {
