@@ -67,6 +67,7 @@ def test_cli_chat_prints_incremental_output_and_keeps_final_transcript(
     assert "hello world" in output
     assert "------------------------------------------------------------------------" not in output
     assert callable(app.calls[0]["on_event"])
+    assert callable(app.calls[0]["on_progress"])
     assert app.calls[0]["messages"] == [{"role": "user", "content": "Hi"}]
 
 
@@ -115,6 +116,7 @@ def test_cli_chat_image_is_consumed_by_next_turn_and_kept_in_history(
     first_user = app.calls[0]["messages"][-1]["content"]
     assert first_user[0] == {"type": "text", "text": "Describe it"}
     assert first_user[1]["type"] == "image_file"
+    assert callable(app.calls[0]["on_progress"])
     assert app.calls[1]["messages"][-1] == {
         "role": "user",
         "content": "Next question",
