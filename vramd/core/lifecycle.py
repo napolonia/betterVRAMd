@@ -1235,6 +1235,16 @@ class LifecycleController:
                 # the mapping, and refuses to proceed if cleanup is incomplete.
                 self._unload_model(previous_name)
                 return
+            if bool(getattr(previous, "is_quarantined", False)):
+                # A quarantined worker may still be processing or cancelling
+                # a failed request. Never send it SLEEP; retry full teardown
+                # and let an incomplete stop block the model switch.
+                logger.warning(
+                    "Previous model %s is quarantined; retrying full unload before switching",
+                    previous_name,
+                )
+                self._unload_model(previous_name)
+                return
             if previous.is_asleep:
                 return
 
