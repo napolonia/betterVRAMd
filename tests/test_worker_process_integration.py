@@ -1,7 +1,6 @@
 """Subprocess-level integration checks for worker IPC cancellation and teardown."""
 
 import json
-import os
 import struct
 import sys
 import threading
