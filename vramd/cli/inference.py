@@ -314,7 +314,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
             stream = InferenceStream(content_title="Assistant", quiet=quiet)
             progress = LifecycleReporter(
-                enabled=not quiet,
+                enabled=show_chat_ui,
                 color=False if getattr(args, "no_color", False) else None,
             )
             progress.update("submitting", "Submitting chat request.")
