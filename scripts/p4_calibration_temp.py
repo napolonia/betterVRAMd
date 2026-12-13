@@ -318,7 +318,7 @@ def prepare_fixtures() -> tuple[dict[str, Path], dict]:
         from PIL import Image
     except ImportError as exc:
         raise RuntimeError(
-            "Pillow is required for the full JPEG/PNG/WebP calibration matrix. "
+            "Pillow is required to generate the JPEG/PNG calibration fixtures. "
             "Install it in the project virtual environment with: "
             ".venv/bin/python -m pip install Pillow"
         ) from exc
