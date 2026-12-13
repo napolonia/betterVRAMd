@@ -130,7 +130,11 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
     )
     monkeypatch.setattr(cli_calibration, "read_evidence", lambda path: evidence)
     monkeypatch.setattr(cli_calibration, "_verified_artifacts", lambda app, name: ({}, {}))
-    monkeypatch.setattr(cli_calibration, "verify_calibration_evidence", lambda *a, **k: {"verified": True})
+    verified = {}
+    def verify_evidence(*args, **kwargs):
+        verified.update(kwargs)
+        return {"verified": True}
+    monkeypatch.setattr(cli_calibration, "verify_calibration_evidence", verify_evidence)
     monkeypatch.setattr(cli_calibration, "_physical_gpu_identity", lambda app: {})
     monkeypatch.setattr(cli_calibration, "load_image", lambda path: image)
 
@@ -145,7 +149,7 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
                 llama_server="/tmp/llama-server",
                 llama_cpp_directory="/tmp/llama.cpp",
                 llama_fit_params=None,
-                context_size=4096,
+                context_size=2048,
                 worker_max_parallel_requests=1,
                 threads=4,
                 gpu_offload="max",
@@ -159,11 +163,17 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
                 estimate_safety_multiplier=1.0,
             )
             self.gpu_monitor = Monitor()
+            self.worker_config = SimpleNamespace(
+                **{
+                    **vars(self.config),
+                    "context_size": 6144,
+                }
+            )
             self.lifecycle = SimpleNamespace(
                 active_model="Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M",
-                get_retained_worker_config=lambda name, require_sleeping=True: self.config,
+                get_retained_worker_config=lambda name, require_sleeping=True: self.worker_config,
                 get_retained_worker_snapshot=lambda name, **kwargs: {
-                    "config": self.config,
+                    "config": self.worker_config,
                     "pid": 456,
                     "gpu_layers": 16,
                 },
@@ -225,6 +235,8 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
     assert record["workload"]["image_count"] == 1
     assert record["workload"]["total_pixels"] == 128
     assert record["candidate_profile_id"] == "candidate-fixture"
+    assert verified["runtime"]["context_size"] == 6144
+    assert manager.config.context_size == 2048
     assert record["worker_lifecycle"] == {
         "pid_before": 456,
         "pid_after": 456,
