@@ -1630,9 +1630,51 @@ class LifecycleController:
         parallel_requests: int | None = None,
         threads: int | None = None,
         progress_callback=None,
+        calibration_candidate: CalibrationCandidate | None = None,
+        multimodal_admission_profile_id: str | None = None,
+        additional_vram_headroom_mb: int | None = None,
+        multimodal_admission_gpu_layers: int | None = None,
     ) -> InferenceBackend:
         """Load or wake a model while retaining other models asleep."""
         with self._lock:
+            admission_profile = None
+            if calibration_candidate is not None:
+                admission_profile = self.validate_calibration_candidate(
+                    name, calibration_candidate
+                )
+            elif multimodal_admission_profile_id is not None:
+                admission_profile = self.resolve_multimodal_admission_profile(name)
+                if (
+                    admission_profile is None
+                    or admission_profile.get("profile_id")
+                    != multimodal_admission_profile_id
+                ):
+                    raise RuntimeError(
+                        "The requested multimodal admission profile is not valid for this model and runtime."
+                    )
+            if admission_profile is not None:
+                expected_headroom = admission_profile["additional_vram_headroom_mb"]
+                expected_layers = admission_profile["gpu_layers"]
+                if (
+                    additional_vram_headroom_mb is not None
+                    and additional_vram_headroom_mb != expected_headroom
+                ) or (
+                    multimodal_admission_gpu_layers is not None
+                    and multimodal_admission_gpu_layers != expected_layers
+                ):
+                    raise RuntimeError(
+                        "Multimodal admission settings do not match the validated profile."
+                    )
+                budget = self._budget_with_multimodal_headroom(
+                    budget, expected_headroom
+                )
+            elif (
+                additional_vram_headroom_mb is not None
+                or multimodal_admission_gpu_layers is not None
+            ):
+                raise RuntimeError(
+                    "Multimodal admission settings require a validated profile."
+                )
             if callable(progress_callback):
                 progress_callback("preparing_gpu", "Checking model placement and preparing memory.")
             logger.info("Preparing model %s for inference", name)
@@ -1794,6 +1836,18 @@ class LifecycleController:
                             self._active_model = name
                             self._active_gpu_layers = retained_layers
                             self._active_gpu_policy = retained_policy
+                            if admission_profile is not None:
+                                if current_estimate.gpu_layers != admission_profile["gpu_layers"]:
+                                    raise RuntimeError(
+                                        "Retained worker placement does not match the validated multimodal profile."
+                                    )
+                                self._model_multimodal_admission[name] = {
+                                    "profile_id": admission_profile["profile_id"],
+                                    "additional_vram_headroom_mb": admission_profile[
+                                        "additional_vram_headroom_mb"
+                                    ],
+                                    "gpu_layers": admission_profile["gpu_layers"],
+                                }
                             self._touch_model(name)
                             return worker.backend
                         except Exception:
@@ -1860,6 +1914,18 @@ class LifecycleController:
                 backend = self._load_with_recovery(**recovery_options)
                 self.worker = self._worker_for(name, create=False)
                 self._active_model = name
+                if admission_profile is not None:
+                    if estimate.gpu_layers != admission_profile["gpu_layers"]:
+                        raise RuntimeError(
+                            "Selected GPU layer placement does not match the validated multimodal profile."
+                        )
+                    self._model_multimodal_admission[name] = {
+                        "profile_id": admission_profile["profile_id"],
+                        "additional_vram_headroom_mb": admission_profile[
+                            "additional_vram_headroom_mb"
+                        ],
+                        "gpu_layers": admission_profile["gpu_layers"],
+                    }
                 self._touch_model(name)
                 return backend
             except Exception as load_error:
