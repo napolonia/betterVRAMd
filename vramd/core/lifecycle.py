@@ -1178,6 +1178,18 @@ class LifecycleController:
         pool = getattr(self, "worker_pool", None)
         if pool is None:
             return []
+        # A retained process can die while another model is active. Reap
+        # those stale entries before applying the sleeping-worker cap, even
+        # when retention is configured as unlimited. _unload_model verifies
+        # process-group shutdown before removing the pool entry or cache map.
+        for name, worker in pool.items():
+            if not worker.is_running:
+                logger.warning(
+                    "Reconciling stopped retained worker %s during retention maintenance",
+                    name,
+                )
+                self._unload_model(name)
+
         limit = getattr(
             getattr(self, "config", None), "max_retained_sleeping_workers", 2
         )
