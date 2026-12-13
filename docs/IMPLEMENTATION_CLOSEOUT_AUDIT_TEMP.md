@@ -218,6 +218,15 @@
 - [ ] Reconcile the current documentation baseline of 1,184 Python / 107 Node with the latest user-reported full Python result of 1,156 passed in 132.92s (2026-12-13); the separate context-trimming Node tests also passed, but the latest full Node count is not confirmed by the current conversation evidence. Confirm exact command, commit, and whether the 1,184/107 documentation baseline is stale before changing the permanent baseline.
 - **Status:** Documentation/result-count discrepancy identified. Do not silently choose one count.
 
+### C8. Other explicitly unavailable capabilities / scope boundaries
+
+- [x] Conversation archive is not available; the conversation API has no archive operation.
+- [x] Chat system instructions, separate context overrides, and custom response formatting are not exposed by the current Chat API.
+- [x] Application Restart remains disabled until a supported supervisor/restart operation exists; Exit is orderly shutdown.
+- [x] Terminal streaming and safe log reading remain unavailable until bounded API endpoints exist; do not expose shell or arbitrary filesystem access.
+- [x] Plugin catalog remains declarative metadata/dormant permissions only; no installation, external connection, executable plugin, or model-initiated tool invocation is authorized.
+- **Status:** These are documented capability boundaries, not accidentally omitted implementation tasks. Keep them out of the active work queue unless product scope is explicitly changed.
+
 ## D. Permanent-document consistency checks
 
 - [ ] Reconcile the Priority 1 heading/status with the remaining A2/A3 follow-ups; avoid saying all P1 work is complete while explicit acceptance tasks remain.
@@ -240,5 +249,6 @@
 | 2026-12-13 | Queue/wake ownership | Recovered the historical queue/wake navigation and request-ownership fixes, including attachment revision protection and browser acceptance. | Historical implementation/acceptance recorded complete. |
 | 2026-12-13 | Active-model selection | Confirmed shared fallback helper and Node regression coverage in the current branch. | Source/test complete; separate browser check not located. |
 | 2026-12-13 | Startup and Registry | Compared current Development Status, Roadmap, WebUI interaction tests, and source references for startup preparation, registration progress, registry separation, and projector picker behavior. | Recorded complete/user-validated. |
+| 2026-12-13 | Capability boundaries | Reconciled the unavailable archive, chat override, restart, terminal/log, plugin-execution, and Library retrieval capabilities against the Priority 1/6/7 scope notes. | Confirmed as explicit boundaries, not lost implementation work. |
 
 **Do not delete this file until every active audit row is resolved and all durable deferred decisions and remaining tasks are reconciled into the permanent documentation.**
