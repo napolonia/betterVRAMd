@@ -9,9 +9,10 @@
     const input = doc.getElementById("confirmation-input");
     const cancelButton = doc.getElementById("confirmation-cancel");
     const confirmButton = doc.getElementById("confirmation-ok");
+    const alternateButton = doc.getElementById("confirmation-alternate");
     let pending = null;
 
-    if (!overlay || !dialog || !title || !message || !input || !cancelButton || !confirmButton) {
+    if (!overlay || !dialog || !title || !message || !input || !cancelButton || !confirmButton || !alternateButton) {
       throw new Error("The confirmation dialog markup is incomplete.");
     }
 
@@ -28,13 +29,13 @@
         .filter((element) => !element.hidden && element.getClientRects().length > 0);
     }
 
-    function settle(confirmed) {
+    function settle(result) {
       if (!pending) return;
       const current = pending;
       pending = null;
       overlay.hidden = true;
       confirmButton.classList.remove("danger");
-      current.resolve(confirmed);
+      current.resolve(result);
       if (current.returnFocus?.isConnected) current.returnFocus.focus();
     }
 
@@ -47,6 +48,8 @@
       cancelButton.textContent = options.cancelLabel || "Cancel";
       confirmButton.textContent = options.confirmLabel || (mode === "prompt" ? "Save" : "OK");
       confirmButton.classList.toggle("danger", options.tone === "danger");
+      alternateButton.hidden = mode !== "choose";
+      alternateButton.textContent = options.alternateLabel || "Clear following messages";
       input.hidden = mode !== "prompt";
       input.value = mode === "prompt" ? String(initialValue ?? "") : "";
       input.setAttribute("aria-label", options.inputLabel || "Value");
@@ -79,14 +82,21 @@
       return open(text, options, "prompt", initialValue);
     }
 
+    function choose(text, options = {}) {
+      return open(text, options, "choose");
+    }
+
     function cancel() {
-      settle(pending?.mode === "prompt" ? null : false);
+      settle(pending?.mode === "prompt" || pending?.mode === "choose" ? null : false);
     }
 
     cancelButton.addEventListener("click", cancel);
     confirmButton.addEventListener("click", () => {
       if (!pending) return;
-      settle(pending.mode === "prompt" ? pending.input.value : true);
+      settle(pending.mode === "prompt" ? pending.input.value : pending.mode === "choose" ? "branch" : true);
+    });
+    alternateButton.addEventListener("click", () => {
+      if (pending?.mode === "choose") settle("clear");
     });
     overlay.addEventListener("click", (event) => {
       if (event.target === overlay) cancel();
@@ -123,7 +133,7 @@
       }
     });
 
-    return {confirm, prompt};
+    return {confirm, prompt, choose};
   }
 
   if (typeof module !== "undefined" && module.exports) {
