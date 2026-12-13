@@ -1971,22 +1971,14 @@ class LifecycleController:
                 )
 
             # Only discard a retained process after the replacement placement
-            # has passed resource admission. A failed WAKE leaves the worker
-            # quarantined (not asleep), so it must also be fully unloaded before
-            # a replacement worker can be created.
+            # has passed resource admission. Calibration may also reconfigure a
+            # healthy sleeping worker when its old GPU-layer placement no longer
+            # fits the current budget. Failed WAKE paths remain quarantined above.
             if (
                 worker is not None
                 and worker.is_running
                 and (worker.is_asleep or wake_failed or worker.is_quarantined)
             ):
-                if calibration_candidate is not None:
-                    worker.quarantine(
-                        "Calibration cannot replace an existing retained worker."
-                    )
-                    raise RuntimeError(
-                        "Calibration cannot replace the retained worker; it remains "
-                        "tracked and quarantined."
-                    )
                 if wake_failed and getattr(self, "worker_pool", None) is None:
                     self.shutdown()
                 else:
