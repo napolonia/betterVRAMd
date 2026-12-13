@@ -298,6 +298,11 @@ def handle_run(args, manager=None) -> int:
             raise ValueError(
                 "Evidence has no proposed profile candidate. Capture with --profile-spec before running."
             )
+        if (
+            profile.get("gpu_layers") != gpu_layers
+            or profile.get("identity") != evidence.get("identity")
+        ):
+            raise ValueError("Evidence candidate does not match the sealed calibration identity and GPU-layer target.")
         candidate = CalibrationCandidate.from_profile(profile)
         image = load_image(args.image)
         if not isinstance(args.max_tokens, int) or isinstance(args.max_tokens, bool) or args.max_tokens < 1:
