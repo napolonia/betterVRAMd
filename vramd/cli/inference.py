@@ -303,6 +303,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 user_text += "\n\n" + "\n\n".join(document_blocks)
 
             turn_documents = list(pending_documents)
+            has_attachments = bool(pending_images or turn_documents)
             user_content: object = user_text
             if pending_images:
                 parts = [{"type": "text", "text": user_text}]
@@ -316,7 +317,6 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             # Keep ordinary piped text chat quiet, while exposing lifecycle
             # progress for file-bearing requests. Interactive chat retains its
             # normal progress display; --quiet suppresses both paths.
-            has_attachments = bool(pending_images or turn_documents)
             progress = LifecycleReporter(
                 enabled=not quiet and (interactive or has_attachments),
                 color=False if getattr(args, "no_color", False) else None,
