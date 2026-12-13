@@ -18,9 +18,11 @@ Preserve the current resource policy throughout calibration:
 
 The evidence CLI can capture and verify exact inputs, and `--profile-spec` records a proposed envelope only. It does **not** make that profile admissible. With the production profile registry empty, ordinary betterVRAMd image requests correctly remain rejected.
 
-A private `calibration run` workflow has now been added. It re-verifies the sealed evidence, constructs the candidate only in memory, reserves an idle manager for one image request, routes CUDA phase events to the request-scoped collector, samples NVML at each phase callback, and tears down the worker before revoking the session. It writes a separate run record and never mutates the production profile registry. The implementation and new tests still require a local full-suite review; no hardware run has been performed or authorized by this code change.
+A private `calibration run` command exists, but its current lifecycle behavior is **not suitable for the required retained-worker test**. It re-verifies evidence, constructs a candidate in memory, and uses the manager scheduler/diagnostic collector, but the current candidate setup can unload an already-retained worker before the request. It also compares evidence context against manager-global configuration rather than the effective launch settings of a worker started with per-load overrides. A real shell attempt failed evidence verification before image inference; no managed image inference occurred. **Do not run `calibration run` against the user's retained worker until the implementation is corrected.**
 
-The hardware matrix below remains a preparation checklist, not permission to run it. The calibration-only path must continue to satisfy these constraints:
+The separate 16-layer / 6,144-context workload matrix is complete and recorded in [P4_CALIBRATION_RESULTS.md](P4_CALIBRATION_RESULTS.md): 15/15 runs, 543 CUDA samples, minimum 617.95 MiB free, no samples below the 512 MiB reserve. It used one request per process and does not prove manager-owned repeated SLEEP/WAKE. Do not repeat the matrix. The only future hardware action, after source changes and explicit approval, is a bounded managed lifecycle probe using the existing retained worker.
+
+The calibration-only path must satisfy these constraints:
 
 1. Uses the exact configured `llama-server` executable and the same model/projector, build, GPU, driver, and runtime settings being calibrated.
 2. Allows only the explicitly bounded candidate workload for the duration of the calibration session.
@@ -40,11 +42,11 @@ The source audit confirms that this is a cross-layer change, not a missing CLI f
 - **Scheduler ownership:** image requests are normalized, queued, assigned request IDs, cancellation-tracked, and finalized through the regular scheduler. Calibration must use this path rather than call the backend or spawn a worker directly.
 - **Worker telemetry:** the Python IPC client accepts a strict, request-correlated `diagnostic` event alongside text `chunk` events, validates phase/timestamps/CUDA byte counts/PCI bus identity/PID, and requires an explicit diagnostic consumer. Mock-only IPC tests cover valid delivery, missing consumers and malformed samples. The llama.cpp fork now propagates the private IPC request ID and diagnostic sink from the IPC dispatcher through the HTTP request, scheduled task and child tasks; the opt-in flag is stripped before inference JSON is forwarded. The worker emits `output_decode_batch` only when every currently processing slot is diagnostic-enabled and all share the same nonzero IPC request ID. It samples at the already-synchronized decode boundary and reports CUDA free/total bytes, monotonic/wall-clock nanoseconds, PID and PCI bus ID. The CUDA backend's `props.device_id` is a PCI bus ID, not a UUID, and both producer and Python receiver use the explicit `device_pci_bus_id` field. The worker now emits versioned `request_start`, `mtmd_encode`, `output_decode_batch`, and `request_end` samples for the opt-in diagnostic request path. The Python IPC reader routes those samples to the manager-owned, request-scoped collector, which rejects incomplete, misordered, timestamp-regressing, PID-changing, or PCI-mismatched series. The backend stream callback remains a content-token path and must not be used to carry telemetry.
 
-The `calibration capture` and `calibration verify` commands seal and re-check exact evidence inputs, including SHA-256 hashes, server version, llama.cpp Git revision and tracked diff, build-manifest contents and declared linked libraries, physical GPU identity, runtime settings, GPU-layer target, and an optional candidate profile. The `calibration run` command now re-verifies that evidence and executes exactly one image-bearing request through the manager-owned scheduler/lifecycle path. It creates the immutable candidate in memory, blocks ordinary submissions for the session, routes typed CUDA events into the request-scoped collector, and never writes to the production profile registry.
+The `calibration capture` and `calibration verify` commands seal and re-check exact evidence inputs, including SHA-256 hashes, server version, llama.cpp Git revision and tracked diff, build-manifest contents and declared linked libraries, physical GPU identity, manager runtime settings, GPU-layer target, and an optional candidate profile. The current `calibration run` implementation re-verifies evidence and executes one image-bearing request through the manager-owned scheduler/lifecycle path, but it is not yet safe for a retained worker: candidate setup can unload that worker, and evidence verification does not yet resolve per-worker launch overrides. Keep the command disabled for the managed lifecycle follow-up until both issues are fixed.
 
 - **CUDA telemetry:** the worker emits versioned request-boundary, MTMD encode, and output-bearing decode events. The collector validates event order, timestamps, worker PID, CUDA capacity and PCI identity.
 - **NVML telemetry:** `GPUMonitor.capture_calibration_sample()` captures timestamped device-wide memory and physical identity at each CUDA phase callback. It also records worker-process memory when NVML exposes that process. The run record keeps CUDA and NVML readings separate and retains their correlation timestamps.
-- **Output and cleanup:** the run record contains the image digest/dimensions, candidate identity, request status, raw CUDA events, NVML samples and cleanup disposition. Incomplete diagnostics or a failed request cannot be reported as a complete run. The manager unloads the calibration worker before revoking the capability; an uncertain teardown leaves the manager reservation in place.
+- **Output and cleanup:** the run record contains the image digest/dimensions, candidate identity, request status, raw CUDA events, NVML samples and cleanup disposition. Incomplete diagnostics or a failed request cannot be reported as a complete run. The current teardown unloads the calibration worker before revoking the capability; that behavior must be redesigned so a calibration request using an existing retained worker returns that same worker to sleep and never unloads it as session cleanup.
 
 Do not implement the Python capability by adding a temporary entry to the production profile registry or by making `resolve_multimodal_admission_profile()` accept a global override. Do not treat text chunks, one-second polling, or before/after NVML snapshots as phase telemetry. Do not weaken the existing 512 MiB reserve, max-VRAM, minimum-free, or estimator policy to make a candidate fit.
 
@@ -87,36 +89,13 @@ Before any workload, inspect the evidence JSON and confirm that the model, proje
 
 ## Stage 3: controlled workload matrix
 
-Only run this stage after the calibration-only execution path in **Current execution blocker** has passed local software validation and you explicitly approve the hardware window.
+**The initial matrix is complete. Do not rerun it.** Its durable result is [P4_CALIBRATION_RESULTS.md](P4_CALIBRATION_RESULTS.md).
 
-Example single-request probe using the evidence file captured in Stage 2:
+The completed candidate used the exact 16-GPU-layer / 6,144-context identity and static JPEG/PNG envelope. All five cases completed three repetitions each (15/15 total); 543 CUDA samples produced a global minimum of 617.95 MiB free, 105.95 MiB above the 512 MiB reserve. The archive and evidence checksums are recorded in the results note. WebP is excluded for this tested build because decoding failed before image processing.
 
-```bash
-.venv/bin/python -m vramd calibration run \
-  ~/bettervramd-calibration/MODEL_NAME-evidence.json \
-  ~/temp-image/29052010.jpg \
-  --llama-source ~/llama.cpp \
-  --build-manifest ~/llama.cpp/build-cuda/bettervramd-build-manifest.json \
-  --output ~/bettervramd-calibration/MODEL_NAME-run-01.json
-```
+The matrix runner used one request per process. It did not test repeated manager-owned SLEEP/WAKE on a single retained worker. A subsequent attempt to use the current `calibration run` command from the persistent shell failed evidence verification before image inference because the manager-global context was 2,048 while the retained worker's per-load context was 6,144. Source review also found that current calibration setup can unload an existing retained worker. Do not retry it.
 
-If capture used `--profile-spec PATH`, pass the same `--profile-spec PATH` to `run`. The command accepts one or more image paths as one bounded request, allowing count and aggregate-pixel/byte cases to be exercised without combining separate runs. Each invocation executes exactly one request. Its output keeps raw CUDA and NVML samples separate, records every image hash/dimension plus aggregate workload metadata and request disposition, and marks the run incomplete unless the request, CUDA series and teardown all complete. It does not repeat the workload or derive/activate a production profile.
-
-Hold the complete runtime identity and exact GPU-layer target constant for the entire series. Define a narrow candidate envelope before testing; do not start from the API's maximum upload limits and assume they are calibrated limits.
-
-Cover each proposed boundary independently and in combination:
-
-| Dimension | Cases |
-| --- | --- |
-| Format | Static JPEG, PNG and WebP separately; animated PNG/WebP remain rejected |
-| Per-image pixels | One image at the proposed `max_pixels_per_image` |
-| Aggregate pixels | Multiple images reaching the proposed `max_total_pixels` |
-| Count | One image and the proposed `max_images` |
-| Encoded bytes | A high-byte representative case and the proposed aggregate byte ceiling |
-| Mixed workload | Supported formats and dimensions combined in one request |
-| Lifecycle | Repeated requests, including manager-controlled SLEEP then WAKE |
-
-For every case, record the exact input files and SHA-256 digests, MIME types, encoded byte sizes, dimensions, image count, aggregate pixels, admission estimate, actual GPU-layer placement, and all warnings/errors.
+The remaining hardware stage is **not** another matrix. After the source-only calibration lifecycle and effective-worker-identity fixes are complete, and only when the user explicitly approves an idle-GPU window, use the existing persistent shell worker for a bounded JPEG probe: wake, process one image, capture complete diagnostics, return to sleep, and repeat once to prove a second wake. Preserve the same worker and do not unload/reload it during this probe.
 
 ## Stage 4: synchronized measurements
 
