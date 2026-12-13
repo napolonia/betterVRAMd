@@ -12,6 +12,7 @@ from vramd.core.scheduler import InferenceScheduler, RequestStatus
 class _FailingBackend:
     def __init__(self):
         self.generation_started = threading.Event()
+        self.release_failure = threading.Event()
         self.generation_calls = 0
 
     def is_ready(self):
@@ -20,6 +21,7 @@ class _FailingBackend:
     def generate(self, _prompt, **_options):
         self.generation_calls += 1
         self.generation_started.set()
+        assert self.release_failure.wait(timeout=3)
         raise RuntimeError("simulated sibling generation failure")
 
 
@@ -108,6 +110,7 @@ def test_preparing_sibling_is_rejected_after_other_generation_fails():
     sibling_thread.start()
     assert sibling_preparing.wait(timeout=3)
 
+    backend.release_failure.set()
     first_thread.join(timeout=3)
     assert not first_thread.is_alive()
     assert first_result[0].status == RequestStatus.FAILED
