@@ -359,3 +359,17 @@ The follow-up run of `tests/test_multi_model_lifecycle.py` still failed the reta
 ### F1 dashboard Python regression expectation alignment (2026-12-13)
 
 User-reported full Python suite: **1,219 passed, 1 failed**. The sole failure was `test_background_refresh_does_not_rebuild_settings_editors`, whose source-string assertions still required the old guard (`if (!advancedConfigRendered || configFieldInventoryUnavailable)` and `advancedConfigRendered = !configFieldInventoryUnavailable;`). Those assertions directly contradicted the corrected production guard and the Node regression, which require a one-time successful render and preservation of existing editor state through transient schema failures. Updated the Python regression to assert the current intended contract instead; no production code changed. Commit: `ba1a3fe`. Awaiting focused and full-suite reruns; no pass is claimed yet.
+
+
+### F1 validation closeout: full software suites green (2026-12-13)
+
+User-reported final validation on the current branch:
+
+- `.venv/bin/python -m pytest -q`: **1,220 passed, 0 failed** in 136.52s.
+- `node --test tests/*.js`: **111 passed, 0 failed** in 1.25s.
+
+This closes the previously recorded Python regression triage, including the final dashboard assertion alignment, and confirms the complete current Python and JavaScript test suites are green. No live GPU calibration, model load, or hardware acceptance is implied by these software suites. The separately recorded P4 managed multimodal hardware acceptance and other explicitly identified browser/runtime checks remain governed by their own status above.
+
+| Date | Area | Finding / evidence | Decision |
+|---|---|---|---|
+| 2026-12-13 | F1 full-suite validation | User reported the complete Python suite at 1,220/1,220 and the complete Node suite at 111/111 after the final regression fixes. | Close the F1 software regression triage as green. Preserve hardware, browser, and real-runtime acceptance gaps as separate items; do not infer they passed from unit/software suites. |
