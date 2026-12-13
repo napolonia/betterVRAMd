@@ -333,6 +333,7 @@ class LifecycleController:
     def install_multimodal_calibration_profile(
         self, name: str, profile: dict, *, evidence_path: str | None = None,
         evidence_sha256: str | None = None, experimental: bool = True,
+        calibration_summary: dict | None = None,
     ) -> dict:
         """Persist a verified candidate against this model's existing registry entry."""
         from vramd.core.calibration import CalibrationCandidate
@@ -347,6 +348,7 @@ class LifecycleController:
             "status": "active", "profile": normalized,
             "evidence_path": evidence_path, "evidence_sha256": evidence_sha256,
             "experimental": bool(experimental), "activated_at": time.time(),
+            "calibration_summary": calibration_summary,
         }
         self.registry.set_multimodal_calibration(name, record)
         if self.resolve_multimodal_admission_profile(name) is None:
