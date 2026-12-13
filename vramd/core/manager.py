@@ -1982,11 +1982,9 @@ class VRAMdManager:
         model = self.model_registry.get(name)
         if model.mmproj_path is None:
             raise ValueError(f"Model '{name}' has no registered multimodal projector.")
-        current = model.multimodal_calibration or {}
-        if current.get("status") == "active":
-            resolved = self.lifecycle.resolve_multimodal_admission_profile(name)
-            if resolved is not None:
-                return {"model": name, "status": "active", "profile_id": resolved["profile_id"]}
+        current = dict(model.multimodal_calibration or {})
+        if current.get("status") == "calibrating":
+            return {"model": name, "status": "pending", "reason": "calibration_already_running"}
 
         def report(stage: str, message: str) -> None:
             if callable(progress_callback):
@@ -1998,9 +1996,24 @@ class VRAMdManager:
                     logger.debug("Calibration progress callback failed", exc_info=True)
 
         def save_failure(reason: str, *, pending: bool = False) -> dict[str, Any]:
-            previous = self.model_registry.get(name).multimodal_calibration or {}
+            if current.get("status") in {"active", "stale"} and isinstance(current.get("profile"), dict):
+                self.model_registry.set_multimodal_calibration(name, current)
+                resolved = self.lifecycle.resolve_multimodal_admission_profile(name)
+                restored = dict(self.model_registry.get(name).multimodal_calibration or current)
+                if resolved is not None:
+                    restored["status"] = "active"
+                    restored["last_calibration_error"] = reason
+                    self.model_registry.set_multimodal_calibration(name, restored)
+                    return {
+                        "model": name, "status": "active",
+                        "profile_id": resolved["profile_id"], "reason": reason,
+                    }
+                if restored.get("status") == "stale":
+                    restored["last_calibration_error"] = reason
+                    self.model_registry.set_multimodal_calibration(name, restored)
+                    return {"model": name, "status": "stale", "reason": reason}
             record = {
-                **previous,
+                **current,
                 "status": "pending" if pending else "failed",
                 "reason": reason,
             }
