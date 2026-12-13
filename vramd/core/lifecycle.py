@@ -1105,6 +1105,7 @@ class LifecycleController:
                     parallel_requests=effective_parallel_requests,
                     threads=effective_threads,
                     allow_gpu_overcommit=allow_gpu_overcommit,
+                    exact_gpu_layers=exact_gpu_layers,
                 )
             finally:
                 selector.estimator = original_estimator
@@ -1122,6 +1123,7 @@ class LifecycleController:
         parallel_requests: int,
         threads: int,
         allow_gpu_overcommit: bool,
+        exact_gpu_layers: int | None = None,
     ) -> ModelMemoryEstimate:
         """Use llama.cpp's no-allocation fit estimate for supplementary admission."""
         estimator = getattr(self, "llama_cpp_estimator", None)
@@ -1194,7 +1196,11 @@ class LifecycleController:
             current.available_vram_mb = budget.allocatable_vram_mb
             current.feasible = False
 
-            if gpu != "auto" or current.gpu_layers == 0:
+            if (
+                exact_gpu_layers is not None
+                or gpu != "auto"
+                or current.gpu_layers == 0
+            ):
                 raise RuntimeError(
                     "llama.cpp no-allocation estimate exceeds the effective "
                     f"resource budget (RAM {required_ram:.2f}/{budget.allocatable_ram_mb:.2f} MiB, "
