@@ -1975,7 +1975,8 @@ class LifecycleController:
                     ) from sleep_error
                 return False
 
-            self._enforce_retained_worker_limit()
+            if unload_on_failure:
+                self._enforce_retained_worker_limit()
             return True
 
     def _sleep_worker_before_unload(self, name: str, worker) -> None:
