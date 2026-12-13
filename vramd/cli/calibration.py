@@ -227,7 +227,10 @@ def _canonical_cuda_pci_bus_id(value: str) -> str:
     """Normalize NVML's eight-digit domain to CUDA's four-digit PCI form."""
     if not isinstance(value, str):
         raise ValueError("Evidence GPU PCI bus ID is invalid.")
-    match = re.fullmatch(\n        r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])",\n        value,\n    )
+    match = re.fullmatch(
+        r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\.([0-7])",
+        value,
+    )
     if match is None:
         raise ValueError("Evidence GPU PCI bus ID is invalid.")
     domain, bus, device, function = match.groups()
