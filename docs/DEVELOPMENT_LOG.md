@@ -2139,3 +2139,15 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - The user cannot run further model-load/inference/GPU tests for the time being. Current phase is implementation-only: no tests, builds, model loads, inference, GPU queries, benchmarks, or Commander actions. Add/review source and tests, but clearly mark tests unrun.
 - betterVRAMd branch: `vmm-sleep-wake`; source HEAD at the start of this reconciliation: `a6275dd560aab36724625c663dc302620bccf9aa`. Documentation updates were committed afterward on the same branch. No local test/build/hardware operation was performed during this documentation reconciliation.
 
+
+## 2026-12-13 — File-bearing inference lifecycle progress implemented (software validation pending)
+
+- Added request-scoped progress callback ownership to the manager's queued submission path. The callback is registered before the request can be claimed, removed on queued cancellation, and released when execution reaches a terminal state.
+- The API forwards queued request progress through SSE as typed `bettervramd.request` progress events. The SSE consumer validates/parses these events, and the WebUI updates the active message/composer status without fabricating token deltas.
+- Manager progress stages now include image-input validation, preparation/wake, image processing plus generation, cleanup, and successful return to sleep. Existing text streaming remains unchanged.
+- CLI interactive chat now uses `LifecycleReporter` and passes `on_progress`, matching the existing CLI `run` path. It finishes the lifecycle indicator when reasoning/content streaming begins or when the request terminates.
+- Authored focused tests for manager callback registration/cleanup, API image-request progress, SSE event parsing, WebUI status handling, and CLI chat callback wiring. **None of these tests have been executed.**
+- This is source implementation only. No local tests, builds, model loads, inference, GPU queries, or Commander actions were performed.
+- The next P1 items are Manage → Advanced focus/caret retention during background refresh and registered-metadata cache hit/miss/invalidation diagnostics. P4 retained-worker calibration remains a separate source-only task.
+- betterVRAMd branch: `vmm-sleep-wake`; source changes for this slice are committed on the branch. Software validation remains pending by user preference.
+
