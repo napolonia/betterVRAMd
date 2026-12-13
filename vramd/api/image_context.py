@@ -148,5 +148,5 @@ def filter_message_image_context(content: Any, selected_image_ids: set[str]) -> 
         )
     ]
     if not filtered:
-        return content
+        return None
     return filtered
