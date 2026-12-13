@@ -298,9 +298,11 @@ def handle_run(args, manager=None) -> int:
         gpu_layers = evidence.get("gpu_layers")
         if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or gpu_layers < 1:
             raise ValueError("Evidence record has an invalid GPU-layer target.")
-        worker_config = app.lifecycle.get_retained_worker_config(
+        worker_snapshot_before = app.lifecycle.get_retained_worker_snapshot(
             model_name, require_sleeping=True
         )
+        worker_config = worker_snapshot_before["config"]
+        worker_pid_before = worker_snapshot_before["pid"]
         model_record, projector_record = _verified_artifacts(app, model_name)
         verify_calibration_evidence(
             evidence,
@@ -386,6 +388,26 @@ def handle_run(args, manager=None) -> int:
             completed.status.value if completed is not None else
             (app.get_request(request_id).status.value if request_id is not None else "not_submitted")
         )
+        worker_state_after = app.lifecycle.get_model_state(model_name)
+        worker_pid_after = None
+        try:
+            worker_snapshot_after = app.lifecycle.get_retained_worker_snapshot(
+                model_name,
+                require_sleeping=False,
+                require_running=False,
+                allow_quarantined=True,
+            )
+            worker_pid_after = worker_snapshot_after["pid"]
+        except Exception as worker_snapshot_error:
+            if cleanup_error is None:
+                cleanup_error = (
+                    "Could not verify retained worker after calibration: "
+                    f"{worker_snapshot_error}"
+                )
+        worker_same_process = worker_pid_after == worker_pid_before
+        worker_returned_to_sleep = (
+            worker_same_process and worker_state_after == "sleeping"
+        )
         diagnostics = collector.snapshot()
         record = {
             "schema_version": 1,
@@ -395,6 +417,13 @@ def handle_run(args, manager=None) -> int:
             "gpu_layers": gpu_layers,
             "request_id": request_id,
             "request_status": terminal_status,
+            "worker_lifecycle": {
+                "pid_before": worker_pid_before,
+                "pid_after": worker_pid_after,
+                "state_after": worker_state_after,
+                "same_process": worker_same_process,
+                "returned_to_sleep": worker_returned_to_sleep,
+            },
             "inputs": [
                 {
                     "path": str(image.path.expanduser().resolve()),
@@ -431,6 +460,7 @@ def handle_run(args, manager=None) -> int:
             and terminal_status == "completed"
             and run_error is None
             and cleanup_error is None
+            and worker_returned_to_sleep
         )
         output = _write_run_record(args.output, record)
         print(json.dumps({
@@ -438,6 +468,8 @@ def handle_run(args, manager=None) -> int:
             "complete": record["complete"],
             "output": str(output),
             "request_status": terminal_status,
+            "worker_returned_to_sleep": worker_returned_to_sleep,
+            "worker_pid": worker_pid_after,
             "cuda_samples": len(diagnostics["events"]),
             "nvml_samples": len(nvml_samples),
             "minimum_cuda_free_bytes": diagnostics["minimum_cuda_free_bytes"],
