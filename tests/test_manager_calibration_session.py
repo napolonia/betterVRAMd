@@ -284,3 +284,52 @@ def test_revoked_calibration_capability_can_release_quarantined_retained_worker(
     assert session.revoked
     assert value._calibration_session is None
 
+
+
+
+def test_model_registration_automatically_attempts_multimodal_calibration():
+    value = VRAMdManager.__new__(VRAMdManager)
+    value.state = ManagerState.RUNNING
+    value._operation_lock = threading.RLock()
+    value._startup_model_compatibility = {}
+    model = SimpleNamespace(
+        name="vision-model",
+        mmproj_path="/models/mmproj-vision.gguf",
+    )
+    value.lifecycle = SimpleNamespace(
+        register_model=lambda path, **kwargs: model,
+    )
+    value.model_registry = SimpleNamespace(
+        get_inspection=lambda name: {
+            "compatibility": {"status": "compatible", "reasons": []},
+        },
+    )
+    attempted = []
+    value.calibrate_model = lambda name, progress_callback=None: (
+        attempted.append((name, progress_callback))
+        or {"model": name, "status": "active"}
+    )
+
+    callback = lambda event: None
+    registered = value.register_model("/models/vision-model.gguf", progress_callback=callback)
+
+    assert registered is model
+    assert attempted == [("vision-model", callback)]
+
+
+def test_model_registration_without_projector_does_not_attempt_calibration():
+    value = VRAMdManager.__new__(VRAMdManager)
+    value.state = ManagerState.RUNNING
+    value._operation_lock = threading.RLock()
+    value._startup_model_compatibility = {}
+    model = SimpleNamespace(name="text-model", mmproj_path=None)
+    value.lifecycle = SimpleNamespace(register_model=lambda path, **kwargs: model)
+    value.model_registry = SimpleNamespace(
+        get_inspection=lambda name: {"compatibility": {"status": "none", "reasons": []}},
+    )
+    attempted = []
+    value.calibrate_model = lambda *args, **kwargs: attempted.append(args)
+
+    value.register_model("/models/text-model.gguf")
+
+    assert attempted == []
