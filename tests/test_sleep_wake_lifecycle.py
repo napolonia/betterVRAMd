@@ -4970,7 +4970,7 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto"
+        name="example", budget=budget, gpu="auto", parallel_requests=1
     )
 
 
