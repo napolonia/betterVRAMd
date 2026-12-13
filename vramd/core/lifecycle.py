@@ -26,11 +26,6 @@ from vramd.worker.pool import WorkerPool
 
 logger = logging.getLogger(__name__)
 
-# Profiles are deliberately empty until a workload envelope has been validated
-# against a specific model, projector and llama-server binary.
-MULTIMODAL_ADMISSION_PROFILES: dict[str, dict] = {}
-
-
 class LifecycleController:
     """Coordinate models, RAM caching and inference processes."""
 
@@ -145,11 +140,12 @@ class LifecycleController:
 
     def resolve_multimodal_admission_profile(self, name: str) -> dict | None:
         """Return a profile only when model, projector and server identities match."""
-        profile = MULTIMODAL_ADMISSION_PROFILES.get(name)
+        model = self.registry.get(name)
+        calibration = model.multimodal_calibration or {}
+        profile = calibration.get("profile") if calibration.get("status") == "active" else None
         if not isinstance(profile, dict):
             return None
         try:
-            model = self.registry.get(name)
             if model.mmproj_path is None:
                 return None
             identity_provider = getattr(self, "gpu_identity_provider", None)
@@ -214,6 +210,11 @@ class LifecycleController:
             # to the logical NVML/CUDA device index for profile reuse.
             return None
         if profile.get("identity") != identity:
+            if calibration.get("status") == "active":
+                self.registry.set_multimodal_calibration(name, {
+                    **calibration, "status": "stale",
+                    "reason": "runtime_identity_changed", "stale_detected_at": time.time(),
+                })
             return None
         required = {
             "profile_id", "max_images", "max_total_bytes",
@@ -253,6 +254,37 @@ class LifecycleController:
         ):
             return None
         return dict(profile)
+
+
+    def install_multimodal_calibration_profile(
+        self, name: str, profile: dict, *, evidence_path: str | None = None,
+        evidence_sha256: str | None = None, experimental: bool = True,
+    ) -> dict:
+        """Persist a verified candidate against this model's existing registry entry."""
+        from vramd.core.calibration import CalibrationCandidate
+
+        model = self.registry.get(name)
+        if model.mmproj_path is None:
+            raise ValueError(f"Model '{name}' has no registered multimodal projector.")
+        candidate = CalibrationCandidate.from_profile(profile)
+        normalized = candidate.to_profile()
+        normalized["mime_types"] = sorted(normalized["mime_types"])
+        record = {
+            "status": "active", "profile": normalized,
+            "evidence_path": evidence_path, "evidence_sha256": evidence_sha256,
+            "experimental": bool(experimental), "activated_at": time.time(),
+        }
+        self.registry.set_multimodal_calibration(name, record)
+        if self.resolve_multimodal_admission_profile(name) is None:
+            self.registry.set_multimodal_calibration(name, {
+                **record, "status": "stale",
+                "reason": "profile_identity_does_not_match_current_runtime",
+            })
+            raise ValueError(
+                "The profile was saved but is stale for the current model, projector, "
+                "GPU, server or runtime identity. It remains in the registry for review."
+            )
+        return dict(record)
 
     def get_retained_worker_snapshot(
         self,
