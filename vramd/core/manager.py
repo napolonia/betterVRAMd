@@ -1249,6 +1249,7 @@ class VRAMdManager:
         )
         execution_error: Exception | None = None
         cancelled = False
+        interrupted = False
         cleanup_error: Exception | None = None
         failure_phase: str | None = None
         result = None
@@ -1575,6 +1576,16 @@ class VRAMdManager:
             if self.scheduler.is_cancel_requested(request.request_id):
                 raise InferenceCancelledError("Inference request was cancelled.")
 
+        except KeyboardInterrupt:
+            # Preserve the interrupt for the CLI, but first let the normal
+            # cleanup path terminalize the scheduler request and release any
+            # calibration reservation after worker teardown.
+            cancelled = True
+            interrupted = True
+            logger.info(
+                "Inference request %s interrupted by the user",
+                request.request_id,
+            )
         except InferenceCancelledError:
             cancelled = True
             logger.info(
@@ -1719,6 +1730,12 @@ class VRAMdManager:
             )
 
         try:
+            if interrupted:
+                self.scheduler.mark_cancelled(
+                    request.request_id,
+                    **({"result": partial_result} if partial_result is not None else {}),
+                )
+                raise KeyboardInterrupt
             if cancelled and execution_error is None and cleanup_error is None:
                 if partial_result is not None:
                     return self.scheduler.mark_cancelled(
