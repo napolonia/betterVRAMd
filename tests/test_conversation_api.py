@@ -2173,7 +2173,7 @@ def test_conversation_turn_can_select_an_older_image_by_ordinal(conversation_api
     assert status == 200
     submitted = manager.submitted[-1].messages
     assert submitted[0]["content"][1]["type"] == "image_file"
-    assert submitted[1]["content"] == "Image 2."
+    assert submitted[1]["content"] == "Description 1."
     assert submitted[-1] == {
         "role": "user", "content": "Describe the first image again."
     }
