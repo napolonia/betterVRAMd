@@ -2068,3 +2068,65 @@ def test_queued_context_refresh_can_reactivate_an_older_image_outside_text_conte
     assert request.messages[0][0] == "user"
     assert request.messages[0][1][1]["type"] == "image_file"
     assert request.messages[-1] == ("user", "What is shown?")
+
+
+
+def test_non_streaming_persistent_chat_does_not_replay_image_for_answer_followup(
+    conversation_api, monkeypatch
+):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    _, uploaded = call(
+        base,
+        f"/v1/conversations/{conversation_id}/attachments",
+        method="POST",
+        payload={"data_url": _png_data_url()},
+    )
+    reference = uploaded["data"]
+    manager.conversation_database.append_message(
+        conversation_id,
+        "user",
+        [{"type": "text", "text": "Describe this image."}, reference],
+        client_message_id="nonstream-image-turn",
+    )
+    manager.conversation_database.append_message(
+        conversation_id,
+        "assistant",
+        "It shows a red car.",
+        client_message_id="assistant-nonstream-image-turn",
+    )
+    captured = {}
+
+    def capture_run(**kwargs):
+        captured.update(kwargs)
+        return InferenceResult(text="Text-only answer", reasoning_text="", finish_reason="stop")
+
+    monkeypatch.setattr(manager, "run", capture_run)
+    status, _ = call(
+        base,
+        "/v1/chat/completions",
+        method="POST",
+        payload={
+            "model": "test-model",
+            "messages": [
+                {"role": "user", "content": [
+                    {"type": "text", "text": "Describe this image."},
+                    {"type": "image_url", "image_url": {"url": _png_data_url()}},
+                ]},
+                {"role": "assistant", "content": "It shows a red car."},
+                {"role": "user", "content": "I want to discuss the subject of your answer."},
+            ],
+            "stream": False,
+            "conversation_id": conversation_id,
+            "client_message_id": "nonstream-answer-followup",
+            "conversation_content": "I want to discuss the subject of your answer.",
+        },
+    )
+
+    assert status == 200
+    assert captured["messages"] == [
+        {"role": "user", "content": "Describe this image."},
+        {"role": "assistant", "content": "It shows a red car."},
+        {"role": "user", "content": "I want to discuss the subject of your answer."},
+    ]
