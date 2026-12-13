@@ -170,7 +170,7 @@ def capture_source_provenance(source_path: str | Path) -> dict:
     def hash_untracked(paths: bytes) -> tuple[list[str], str]:
         digest = hashlib.sha256()
         files = []
-        for raw_path in paths.split(b"\\0"):
+        for raw_path in paths.split(b"\0"):
             if not raw_path:
                 continue
             relative = os.fsdecode(raw_path)
@@ -180,7 +180,7 @@ def capture_source_provenance(source_path: str | Path) -> dict:
                     f"Untracked source entry is not a regular file: {relative}"
                 )
             identity = capture_file_identity(candidate)
-            digest.update(raw_path + b"\\0" + identity["sha256"].encode("ascii"))
+            digest.update(raw_path + b"\0" + identity["sha256"].encode("ascii"))
             files.append(relative)
         return sorted(files), digest.hexdigest()
 
