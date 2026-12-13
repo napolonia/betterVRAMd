@@ -227,7 +227,7 @@ def _canonical_cuda_pci_bus_id(value: str) -> str:
     """Normalize NVML's eight-digit domain to CUDA's four-digit PCI form."""
     if not isinstance(value, str):
         raise ValueError("Evidence GPU PCI bus ID is invalid.")
-    match = re.fullmatch(r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])", value)
+    match = re.fullmatch(\n        r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])",\n        value,\n    )
     if match is None:
         raise ValueError("Evidence GPU PCI bus ID is invalid.")
     domain, bus, device, function = match.groups()
@@ -247,7 +247,7 @@ def _write_run_record(path: Path, record: dict) -> Path:
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             json.dump(record, stream, indent=2, sort_keys=True, allow_nan=False)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary_name, target)
