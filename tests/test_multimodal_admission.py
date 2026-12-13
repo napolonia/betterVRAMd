@@ -334,3 +334,44 @@ def test_registry_backed_profile_resolves_and_stale_identity_is_persisted(tmp_pa
     server_path.write_bytes(b"server")
     assert controller.resolve_multimodal_admission_profile("model") == profile
     assert registry.get("model").multimodal_calibration["status"] == "active"
+
+
+
+def test_restore_active_model_selection_does_not_wake_or_replace_workers():
+    from threading import RLock
+    from types import SimpleNamespace
+
+    from vramd.core.lifecycle import LifecycleController
+
+    previous_worker = SimpleNamespace(
+        is_running=True,
+        is_quarantined=False,
+        is_asleep=True,
+    )
+    target_worker = SimpleNamespace(
+        is_running=True,
+        is_quarantined=False,
+        is_asleep=True,
+    )
+    workers = {"previous": previous_worker, "target": target_worker}
+    controller = LifecycleController.__new__(LifecycleController)
+    controller._lock = RLock()
+    controller.worker_pool = SimpleNamespace(get=lambda name: workers.get(name))
+    controller.worker = target_worker
+    controller._active_model = "target"
+    controller._model_gpu_layers = {"previous": 8, "target": 12}
+    controller._model_gpu_policy = {"previous": "auto", "target": "max"}
+
+    controller.restore_active_model_selection("previous")
+
+    assert controller.active_model == "previous"
+    assert controller.worker is previous_worker
+    assert controller._active_gpu_layers == 8
+    assert controller._active_gpu_policy == "auto"
+    assert previous_worker.is_asleep is True
+    assert target_worker.is_asleep is True
+
+    controller.restore_active_model_selection(None)
+
+    assert controller.active_model is None
+    assert controller.worker is None
