@@ -324,6 +324,7 @@ Updated those three expectations in commit `fd92ee6`. Awaiting a focused rerun; 
 - [x] **Edit latest user message stays in the same conversation:** The prompt is updated in place, prior assistant outcome rows are removed from the active transcript, and the edited prompt is submitted again. No branch or backup is created.
 - [x] **Earlier-message edit requires an explicit choice:** The existing custom WebUI dialog offers **Branch conversation** or **Clear following messages**. Cancel leaves the conversation unchanged.
 - [x] **Branch conversation preserves the original:** It uses the existing explicit branch API and History ancestry. It does not show a backup marker.
+- [x] **Removed regenerate-as-branch:** The legacy branch API operation and WebUI path for Regenerate-as-branch are removed. The branch API now creates branches only for an explicitly selected earlier-message edit.
 - [x] **Clear following messages preserves one recoverable backup:** The original selected user message and all following messages remain durable but are excluded from the active transcript/context. Managed attachment records and original message/request/attempt metadata remain intact.
 - [x] **Backup marker appears only for clear:** A compact **Restore backup** marker is rendered immediately before the edited message.
 - [x] **Restore replaces the active continuation:** The existing custom confirmation dialog warns that the edited continuation will be cleared. Confirm restores the preserved pre-edit messages; Cancel changes nothing. The replaced continuation is not backed up.
