@@ -382,6 +382,10 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
     database.append_assistant_response(
         conversation["id"], "Edited continuation answer", request_id=56
     )
+    database.link_message_to_request(conversation["id"], edited["id"], 58)
+    database.append_assistant_response(
+        conversation["id"], "Regenerated continuation answer", request_id=58
+    )
     new_turn = database.append_message(
         conversation["id"], "user", "New edited continuation", request_id=54
     )
