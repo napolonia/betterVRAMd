@@ -379,6 +379,14 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
     }
     assert all(row["position"] > 5 for row in archived)
 
+    new_turn = database.append_message(
+        conversation["id"], "user", "New edited continuation", request_id=54
+    )
+    database.append_assistant_response(
+        conversation["id"], "New edited answer", request_id=54
+    )
+    assert new_turn["id"] != selected["id"]
+
     restored = database.restore_conversation_backup(conversation["id"])
     assert [message["content"] for message in restored["messages"]] == [
         "First question", "First answer", "Original second question",
