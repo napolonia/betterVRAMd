@@ -2767,8 +2767,8 @@ class BetterVRAMdAPI:
                     operation = payload.get("operation")
                     source_message_id = payload.get("message_id")
                     operation_id = payload.get("operation_id")
-                    if operation not in {"edit", "regenerate"}:
-                        raise ApiRequestError(400, "'operation' must be 'edit' or 'regenerate'.")
+                    if operation != "edit":
+                        raise ApiRequestError(400, "Only edited prompts can create a conversation branch.")
                     if not isinstance(source_message_id, str) or not source_message_id.strip():
                         raise ApiRequestError(400, "'message_id' must be a non-empty string.")
                     if (
@@ -2777,14 +2777,9 @@ class BetterVRAMdAPI:
                         or len(operation_id) > 128
                     ):
                         raise ApiRequestError(400, "'operation_id' must contain 1 to 128 characters.")
-                    if operation == "edit":
-                        replacement_text = payload.get("content")
-                        if not isinstance(replacement_text, str):
-                            raise ApiRequestError(400, "Edited 'content' must be text.")
-                    else:
-                        if "content" in payload:
-                            raise ApiRequestError(400, "Regenerate does not accept replacement content.")
-                        replacement_text = None
+                    replacement_text = payload.get("content")
+                    if not isinstance(replacement_text, str):
+                        raise ApiRequestError(400, "Edited 'content' must be text.")
                     include_target_message = payload.get("include_target_message", True)
                     if not isinstance(include_target_message, bool):
                         raise ApiRequestError(400, "'include_target_message' must be a boolean.")
@@ -2841,42 +2836,8 @@ class BetterVRAMdAPI:
                         )
                         if target is None or target["role"] != "user":
                             raise ApiRequestError(404, "Source user message not found.")
-                        if operation == "regenerate":
-                            following = next(
-                                (
-                                    message for message in source["messages"]
-                                    if message["position"] == target["position"] + 1
-                                ),
-                                None,
-                            )
-                            following_content = (
-                                following.get("content") if following is not None else None
-                            )
-                            terminal_outcomes = {
-                                "completed", "failed", "cancelled", "incomplete", "interrupted"
-                            }
-                            if isinstance(following_content, dict):
-                                outcome = following_content.get("status")
-                                terminal = (
-                                    outcome in terminal_outcomes
-                                    if outcome is not None
-                                    else isinstance(following_content.get("text"), str)
-                                )
-                            else:
-                                # Legacy successful assistant messages are stored as plain text.
-                                terminal = isinstance(following_content, str)
-                            if (
-                                following is None
-                                or following["role"] != "assistant"
-                                or not terminal
-                            ):
-                                raise ApiRequestError(
-                                    409,
-                                    "The selected turn must reach a terminal outcome before it can be regenerated.",
-                                )
-                        branch_target_content = (
-                            database.replace_message_text(target["content"], replacement_text)
-                            if operation == "edit" else target["content"]
+                        branch_target_content = database.replace_message_text(
+                            target["content"], replacement_text
                         )
                         target_index = next(
                             index for index, message in enumerate(source["messages"])
