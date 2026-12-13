@@ -997,8 +997,8 @@ class ConversationDatabase:
         mime_type, size_bytes, and sha256. The caller removes staged files if
         this transaction fails or returns an existing idempotent result.
         """
-        if operation not in {"edit", "regenerate"}:
-            raise ValueError("Branch operation must be 'edit' or 'regenerate'.")
+        if operation != "edit":
+            raise ValueError("Only edited prompts can create a conversation branch.")
         if (
             not isinstance(operation_id, str)
             or not operation_id.strip()
@@ -1096,16 +1096,10 @@ class ConversationDatabase:
                 connection.rollback()
                 raise ConversationNotFoundError("Source user message not found.")
             target_message = source_messages[target_index]
-            if operation == "edit":
-                if replacement_content is None:
-                    connection.rollback()
-                    raise ValueError("Edited content is required.")
-                target_content = replacement_content
-            else:
-                if replacement_content is not None:
-                    connection.rollback()
-                    raise ValueError("Regenerate does not accept replacement content.")
-                target_content = target_message["content"]
+            if replacement_content is None:
+                connection.rollback()
+                raise ValueError("Edited content is required.")
+            target_content = replacement_content
             target_content_json = self._serialize_content(target_content)
             target_options_json = self._serialize_generation_options(
                 generation_options_override
@@ -1138,7 +1132,7 @@ class ConversationDatabase:
 
             branch_id = uuid.uuid4().hex
             now = time.time()
-            title_suffix = " (edited)" if operation == "edit" else " (regenerated)"
+            title_suffix = " (edited)"
             title = self._validate_title((source_row["title"][:200 - len(title_suffix)] + title_suffix))
             connection.execute(
                 """
@@ -1218,9 +1212,7 @@ class ConversationDatabase:
                         content_json,
                         now,
                         (
-                            message.get("request_id")
-                            if operation == "regenerate" and message["role"] == "assistant"
-                            else None
+                            None
                         ),
                         f"branch-{branch_id}" if is_target else None,
                         target_options_json if is_target else (
