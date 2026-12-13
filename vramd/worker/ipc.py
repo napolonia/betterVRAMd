@@ -431,12 +431,16 @@ class WorkerIPCClient:
     def _validate_diagnostic_event(data: dict[str, Any]) -> None:
         """Validate the versioned CUDA phase sample before exposing it."""
         required = {
-            "phase", "monotonic_ns", "timestamp_unix_ns",
+            "schema_version", "phase", "monotonic_ns", "timestamp_unix_ns",
             "cuda_free_bytes", "cuda_total_bytes", "device_pci_bus_id", "pid",
         }
         if set(data) != required:
             raise WorkerIPCProtocolError(
                 "Worker IPC diagnostic event has missing or unknown fields."
+            )
+        if data["schema_version"] != 1 or isinstance(data["schema_version"], bool):
+            raise WorkerIPCProtocolError(
+                "Worker IPC diagnostic schema version is unsupported."
             )
         if not isinstance(data["phase"], str) or data["phase"] not in {
             "request_start", "mtmd_encode", "output_decode_batch", "request_end",
