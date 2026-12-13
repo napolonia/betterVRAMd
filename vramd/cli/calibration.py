@@ -1,6 +1,5 @@
 """Explicit CLI operations for multimodal calibration evidence."""
 
-import argparse
 import json
 from pathlib import Path
 
