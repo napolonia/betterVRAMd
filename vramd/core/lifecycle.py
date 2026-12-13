@@ -142,6 +142,62 @@ class LifecycleController:
             ),
         )
 
+    def current_multimodal_calibration_identity(self, name: str) -> dict:
+        """Build the exact model/GPU/server/runtime identity used by admission."""
+        model = self.registry.get(name)
+        if model.mmproj_path is None:
+            raise RuntimeError("Model has no registered multimodal projector.")
+        identity_provider = getattr(self, "gpu_identity_provider", None)
+        if not callable(identity_provider):
+            raise RuntimeError("Physical GPU identity is unavailable.")
+        gpu_identity = identity_provider()
+        required = {
+            "uuid", "pci_bus_id", "device_name", "total_vram_bytes",
+            "driver_version",
+        }
+        if not isinstance(gpu_identity, dict) or not required.issubset(gpu_identity):
+            raise RuntimeError("Physical GPU identity is incomplete.")
+        if not all(
+            isinstance(gpu_identity[key], str) and gpu_identity[key].strip()
+            for key in ("uuid", "pci_bus_id", "device_name", "driver_version")
+        ):
+            raise RuntimeError("Physical GPU identity contains invalid fields.")
+        total_vram_bytes = gpu_identity["total_vram_bytes"]
+        if isinstance(total_vram_bytes, bool) or not isinstance(total_vram_bytes, int) or total_vram_bytes <= 0:
+            raise RuntimeError("Physical GPU memory identity is invalid.")
+        worker = self._worker_for(name, create=False)
+        runtime_config = (
+            getattr(worker, "config", None)
+            if worker is not None and worker.process is not None
+            else None
+        ) or self.config
+        return {
+            "gpu": {key: gpu_identity[key] for key in (
+                "uuid", "pci_bus_id", "device_name", "total_vram_bytes", "driver_version"
+            )},
+            "model": self._file_fingerprint(model.path),
+            "mmproj": self._file_fingerprint(model.mmproj_path),
+            "llama_server": self._file_fingerprint(runtime_config.llama_server),
+            "llama_fit_params": (
+                self._file_fingerprint(runtime_config.llama_fit_params)
+                if runtime_config.llama_fit_params is not None else None
+            ),
+            "runtime": {
+                "context_size": runtime_config.context_size,
+                "parallel_requests": runtime_config.worker_max_parallel_requests,
+                "threads": runtime_config.threads,
+                "gpu_offload": runtime_config.gpu_offload,
+                "device_index": runtime_config.device_index,
+                "max_vram_mb": runtime_config.max_vram_mb,
+                "minimum_free_vram_mb": runtime_config.minimum_free_vram_mb,
+                "runtime_overhead_reserve_mb": runtime_config.runtime_overhead_reserve_mb,
+                "automatic_budget": runtime_config.automatic_budget,
+                "allow_gpu_overcommit": runtime_config.allow_gpu_overcommit,
+                "gpu_enabled": runtime_config.gpu_enabled,
+                "estimate_safety_multiplier": runtime_config.estimate_safety_multiplier,
+            },
+        }
+
     def resolve_multimodal_admission_profile(self, name: str) -> dict | None:
         """Return a profile only when model, projector and server identities match."""
         model = self.registry.get(name)
