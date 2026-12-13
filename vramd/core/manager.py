@@ -1582,6 +1582,8 @@ class VRAMdManager:
             # calibration reservation after worker teardown.
             cancelled = True
             interrupted = True
+            if not self.scheduler.is_cancel_requested(request.request_id):
+                self.scheduler.request_cancel_running(request.request_id)
             logger.info(
                 "Inference request %s interrupted by the user",
                 request.request_id,
