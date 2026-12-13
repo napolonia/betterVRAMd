@@ -241,3 +241,21 @@ test("choice dialog distinguishes branch, clear-following, and cancel", async ()
     assert.equal(await promise, null);
   }
 });
+
+
+
+test("three-way choice keeps all visible actions inside the focus trap", () => {
+  const {api, doc, elements} = createHarness();
+  void api.choose("Choose how to continue");
+  const cancel = elements.get("confirmation-cancel");
+  const alternate = elements.get("confirmation-alternate");
+  const ok = elements.get("confirmation-ok");
+
+  doc.activeElement = alternate;
+  doc.dispatch("keydown", {key: "Tab"});
+  assert.equal(ok.focusCount, 1);
+
+  doc.activeElement = ok;
+  doc.dispatch("keydown", {key: "Tab"});
+  assert.equal(cancel.focusCount, 2);
+});
