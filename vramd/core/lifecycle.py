@@ -1714,11 +1714,6 @@ class LifecycleController:
                     )
                 )
             ):
-                if calibration_candidate is not None:
-                    raise RuntimeError(
-                        "The retained worker is not healthy enough for calibration; "
-                        "it was left tracked and unchanged."
-                    )
                 self._unload_model(name)
                 worker = None
 
