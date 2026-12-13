@@ -13,10 +13,12 @@ def _fixture(tmp_path):
     build_dir = tmp_path / "build-cuda"
     build_dir.mkdir()
     cmake_cache = build_dir / "CMakeCache.txt"
+    cublas_library = build_dir / "libcublas.so.12"
     manifest = tmp_path / "build-manifest.json"
     executable.write_bytes(b"server-binary")
     model.write_bytes(b"model-content")
     projector.write_bytes(b"projector-content")
+    cublas_library.write_bytes(b"fixture-cublas-library")
     cmake_cache.write_text(
         "CMAKE_CUDA_ARCHITECTURES:STRING=61\n"
         "GGML_CUDA_NO_VMM:BOOL=OFF\n"
@@ -32,7 +34,12 @@ def _fixture(tmp_path):
         "cmake_cache_sha256": calibration.capture_file_identity(cmake_cache)["sha256"],
         "cuda_toolkit_version": "12.6",
         "cuda_runtime": "libcudart.so.12",
-        "linked_cuda_libraries": [{"name": "libcublas.so", "version": "12"}],
+        "linked_cuda_libraries": [{
+            "name": "libcublas.so.12",
+            "path": str(cublas_library),
+            "sha256": calibration.capture_file_identity(cublas_library)["sha256"],
+            "version": "12",
+        }],
         "cuda_architectures": ["61"],
         "compiler": "GNU",
         "compiler_version": "13.3",
