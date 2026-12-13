@@ -1465,6 +1465,32 @@ class BetterVRAMdAPI:
                             400,
                             "'context_client_message_ids' must identify the selected user turns and end with the current client message ID.",
                         )
+                if image_context_attachment_ids is not None:
+                    existing_conversation = owner.manager.conversation_database.get_conversation(
+                        payload["conversation_id"]
+                    )
+                    available_image_ids = {
+                        part.get("attachment_id")
+                        for saved_message in existing_conversation["messages"]
+                        if saved_message.get("role") == "user"
+                        and isinstance(saved_message.get("content"), list)
+                        for part in saved_message["content"]
+                        if isinstance(part, dict)
+                        and part.get("type") == "image_attachment"
+                    }
+                    current_content = payload.get("conversation_content")
+                    if isinstance(current_content, list):
+                        available_image_ids.update(
+                            part.get("attachment_id")
+                            for part in current_content
+                            if isinstance(part, dict)
+                            and part.get("type") == "image_attachment"
+                        )
+                    if not set(image_context_attachment_ids).issubset(available_image_ids):
+                        raise ApiRequestError(
+                            400,
+                            "An explicitly selected image does not belong to this conversation.",
+                        )
                 conversation_turn = (
                     owner._prepare_persistent_conversation_turn(
                         payload, model_name=response_model, options=options
@@ -3438,6 +3464,76 @@ class BetterVRAMdAPI:
                             payload.get("messages"),
                             image_directory=Path(image_directory),
                         )
+                        context_client_message_ids = payload.get(
+                            "context_client_message_ids"
+                        )
+                        image_context_attachment_ids = payload.get(
+                            "image_context_attachment_ids"
+                        )
+                        conversation_id_value = payload.get("conversation_id")
+                        current_client_message_id_value = payload.get("client_message_id")
+                        if context_client_message_ids is not None and (
+                            not isinstance(conversation_id_value, str)
+                            or not isinstance(current_client_message_id_value, str)
+                            or not isinstance(context_client_message_ids, list)
+                            or not context_client_message_ids
+                            or any(
+                                not isinstance(item, str)
+                                or not item.strip()
+                                or len(item) > 128
+                                for item in context_client_message_ids
+                            )
+                            or len(set(context_client_message_ids)) != len(context_client_message_ids)
+                            or context_client_message_ids[-1] != current_client_message_id_value
+                        ):
+                            raise ApiRequestError(
+                                400,
+                                "'context_client_message_ids' must identify selected user turns and end with the current client message ID.",
+                            )
+                        if image_context_attachment_ids is not None:
+                            if (
+                                not isinstance(conversation_id_value, str)
+                                or not isinstance(current_client_message_id_value, str)
+                                or not isinstance(image_context_attachment_ids, list)
+                                or len(image_context_attachment_ids) > DEFAULT_MAX_IMAGES
+                                or any(
+                                    not isinstance(item, str)
+                                    or not re.fullmatch(r"[0-9a-f]{32}", item)
+                                    for item in image_context_attachment_ids
+                                )
+                                or len(set(image_context_attachment_ids)) != len(image_context_attachment_ids)
+                            ):
+                                raise ApiRequestError(
+                                    400,
+                                    "'image_context_attachment_ids' must be a unique list of valid attachment IDs.",
+                                )
+                            existing_conversation = owner.manager.conversation_database.get_conversation(
+                                conversation_id_value
+                            )
+                            available_image_ids = {
+                                part.get("attachment_id")
+                                for saved_message in existing_conversation["messages"]
+                                if saved_message.get("role") == "user"
+                                and isinstance(saved_message.get("content"), list)
+                                for part in saved_message["content"]
+                                if isinstance(part, dict)
+                                and part.get("type") == "image_attachment"
+                            }
+                            current_content = payload.get("conversation_content")
+                            if isinstance(current_content, list):
+                                available_image_ids.update(
+                                    part.get("attachment_id")
+                                    for part in current_content
+                                    if isinstance(part, dict)
+                                    and part.get("type") == "image_attachment"
+                                )
+                            if not set(image_context_attachment_ids).issubset(
+                                available_image_ids
+                            ):
+                                raise ApiRequestError(
+                                    400,
+                                    "An explicitly selected image does not belong to this conversation.",
+                                )
                         conversation_turn = owner._prepare_persistent_conversation_turn(
                             payload, model_name=model, options=options
                         )
