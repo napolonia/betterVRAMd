@@ -149,6 +149,10 @@ class LifecycleController:
             profile = MULTIMODAL_ADMISSION_PROFILES.get(name)
         if not isinstance(profile, dict):
             return None
+        worker = self._worker_for(name, create=False)
+        runtime_config = self.config
+        if worker is not None and worker.process is not None:
+            runtime_config = getattr(worker, "config", None) or self.config
         try:
             if model.mmproj_path is None:
                 return None
@@ -189,24 +193,24 @@ class LifecycleController:
                     self._file_fingerprint(model.mmproj_path)
                     if model.mmproj_path is not None else None
                 ),
-                "llama_server": self._file_fingerprint(self.config.llama_server),
+                "llama_server": self._file_fingerprint(runtime_config.llama_server),
                 "llama_fit_params": (
-                    self._file_fingerprint(self.config.llama_fit_params)
+                    self._file_fingerprint(runtime_config.llama_fit_params)
                     if self.config.llama_fit_params is not None else None
                 ),
                 "runtime": {
-                    "context_size": self.config.context_size,
-                    "parallel_requests": self.config.worker_max_parallel_requests,
-                    "threads": self.config.threads,
-                    "gpu_offload": self.config.gpu_offload,
-                    "device_index": self.config.device_index,
-                    "max_vram_mb": self.config.max_vram_mb,
-                    "minimum_free_vram_mb": self.config.minimum_free_vram_mb,
-                    "runtime_overhead_reserve_mb": self.config.runtime_overhead_reserve_mb,
-                    "automatic_budget": self.config.automatic_budget,
-                    "allow_gpu_overcommit": self.config.allow_gpu_overcommit,
-                    "gpu_enabled": self.config.gpu_enabled,
-                    "estimate_safety_multiplier": self.config.estimate_safety_multiplier,
+                    "context_size": runtime_config.context_size,
+                    "parallel_requests": runtime_config.worker_max_parallel_requests,
+                    "threads": runtime_config.threads,
+                    "gpu_offload": runtime_config.gpu_offload,
+                    "device_index": runtime_config.device_index,
+                    "max_vram_mb": runtime_config.max_vram_mb,
+                    "minimum_free_vram_mb": runtime_config.minimum_free_vram_mb,
+                    "runtime_overhead_reserve_mb": runtime_config.runtime_overhead_reserve_mb,
+                    "automatic_budget": runtime_config.automatic_budget,
+                    "allow_gpu_overcommit": runtime_config.allow_gpu_overcommit,
+                    "gpu_enabled": runtime_config.gpu_enabled,
+                    "estimate_safety_multiplier": runtime_config.estimate_safety_multiplier,
                 },
             }
         except Exception:
