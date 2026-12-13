@@ -5104,19 +5104,19 @@
       || pendingImages.length
     ) return false;
     const text = String(prompt).toLowerCase();
-    if (/\\b(?:your answer|the answer|your response|the response|your explanation|the explanation|subject of (?:your|the) answer|topic of (?:your|the) answer|what you said|what you wrote)\\b/.test(text)) {
+    if (/\b(?:your answer|the answer|your response|the response|your explanation|the explanation|subject of (?:your|the) answer|topic of (?:your|the) answer|what you said|what you wrote)\b/.test(text)) {
       return false;
     }
-    if (/\\b(?:image|picture|photo|photograph|screenshot|diagram)\\b/.test(text)) {
+    if (/\b(?:image|picture|photo|photograph|screenshot|diagram)\b/.test(text)) {
       return false;
     }
-    if (/\\b(?:first|1st|second|2nd|third|3rd|fourth|4th|last|previous)\\s+(?:one|image|picture|photo|photograph|screenshot)\\b/.test(text)) {
+    if (/\b(?:first|1st|second|2nd|third|3rd|fourth|4th|last|previous)\s+(?:one|image|picture|photo|photograph|screenshot)\b/.test(text)) {
       return false;
     }
-    if (/\\b(?:both|all|these|those|two|multiple)\\s+(?:images|pictures|photos|of them|ones)\\b/.test(text)) {
+    if (/\b(?:both|all|these|those|two|multiple)\s+(?:images|pictures|photos|of them|ones)\b/.test(text)) {
       return false;
     }
-    return /\\b(?:it|this|that|these|those|shown|depicted|visible|the same one)\\b/.test(text);
+    return /\b(?:it|this|that|these|those|shown|depicted|visible|the same one)\b/.test(text);
   }
 
   function renderPendingImages() {
