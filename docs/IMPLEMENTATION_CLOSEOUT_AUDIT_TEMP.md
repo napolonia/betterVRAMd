@@ -269,6 +269,7 @@
 - [x] Add a compact, collapsed-by-default composer picker for manually selecting one or more previous images; selected IDs are sent as a one-turn override and cleared after scheduler admission. The API validates ownership, preserves the selected source turn even when context trimming omitted it, and carries the override through queued refresh and `/turns` submissions.
 - [x] Add full API regressions for selecting an older image by ordinal and selecting multiple prior images from a conversation with several image turns.
 - **Status:** BACKEND + MANUAL OVERRIDE + AMBIGUITY PROMPT IMPLEMENTED; focused Python/Node tests and browser acceptance still need to be run.
+- **Validation follow-up:** First local run reported 3 Python failures and 1 Node failure. Fixed ordinal/plural reference gating (`second one`, `both of them`), corrected the Advanced settings render guard, and aligned the ordinal API assertion with the selected image turn's paired assistant context. Focused suites must be rerun before marking validation complete.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
