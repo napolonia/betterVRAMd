@@ -169,7 +169,7 @@ The P4 source implementation is in place and the historical hardware investigati
 
 ### Remaining work
 
-1. Run the new focused evidence and CLI tests after pulling. They have been added but have not been executed in this session.
+1. Run the **14 new focused evidence and CLI tests** after pulling. They have been added but have not been executed in this session.
 2. Prepare a truthful build manifest from the exact existing llama.cpp build, including the CMakeCache and linked-library identities. No build was performed or inspected for this implementation.
 3. When explicitly authorized, run the capture and verification commands. Capture executes only `llama-server --version` and performs NVML identity lookup; it does not load a model or run inference.
 4. Only after evidence is captured and verified, plan a repeatable image workload calibration series. Do not enable a profile until every supported boundary case retains at least 512 MiB CUDA free at every observed peak.
