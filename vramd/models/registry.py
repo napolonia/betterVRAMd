@@ -281,21 +281,21 @@ class ModelRegistry:
         if name in self.models:
             raise ValueError(f"Model already registered: {name}")
 
+        selected_mmproj = (
+            explicit_mmproj
+            if explicit_mmproj is not None
+            else self._find_projector(model_path)
+        )
         info = ModelInfo(
             name=name,
             path=model_path,
             size_bytes=model_path.stat().st_size,
             format="gguf",
             registered_at=time.time(),
-            mmproj_path=(
-                explicit_mmproj
-                if explicit_mmproj is not None
-                else self._find_projector(model_path)
-            ),
+            mmproj_path=selected_mmproj,
             multimodal_calibration=(
                 {"status": "pending", "profile": None, "reason": "registration_requires_calibration"}
-                if (explicit_mmproj is not None or self._find_projector(model_path) is not None)
-                else None
+                if selected_mmproj is not None else None
             ),
         )
         if inspection is not None and not isinstance(inspection, dict):
