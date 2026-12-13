@@ -269,9 +269,24 @@
 - [x] Add a compact, collapsed-by-default composer picker for manually selecting one or more previous images; selected IDs are sent as a one-turn override and cleared after scheduler admission. The API validates ownership, preserves the selected source turn even when context trimming omitted it, and carries the override through queued refresh and `/turns` submissions.
 - [x] Add full API regressions for selecting an older image by ordinal and selecting multiple prior images from a conversation with several image turns.
 - **UI refinement:** Previous images picker now renders saved-image thumbnails, image labels and clearer helper text; thumbnail data is fetched from the conversation attachment endpoint and cached for the picker session.
-- **Status:** BACKEND + MANUAL OVERRIDE + AMBIGUITY PROMPT IMPLEMENTED; focused Python/Node tests and browser acceptance still need to be run.
-- **Validation follow-up:** First local run reported 3 Python failures and 1 Node failure. Fixed ordinal/plural reference gating (`second one`, `both of them`), corrected the Advanced settings render guard, and aligned the ordinal API assertion with the selected image turn's paired assistant context. Focused suites must be rerun before marking validation complete.
+- **Status:** BACKEND + MANUAL OVERRIDE + AMBIGUITY PROMPT IMPLEMENTED. User manually confirmed the core sequence: image question → text-only follow-up → reference first image → attach a new image → reference both images. User reports the Previous images picker now appears, but its thumbnail image is not loading correctly; visual acceptance remains open.
+- **Validation follow-up:** First local run reported 3 Python failures and 1 Node failure. Fixed ordinal/plural reference gating (`second one`, `both of them`), corrected the Advanced settings render guard, and aligned the ordinal API assertion with the selected image turn's paired assistant context. User subsequently reports the focused Node suite passes **47/47**. Do not infer Python-suite status from this result; thumbnail loading still needs diagnosis and browser acceptance.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
 | 2026-12-13 | Per-turn image context | Traced persistent conversation reconstruction in `vramd/api/server.py`: prior user messages are reconstructed with image attachments, and `describe_image_workload()` scans the full reconstructed message history. This explains why a later text-only turn can still invoke multimodal processing. | Record a new implementation item: preserve textual history and stored attachments, but resolve only the image context relevant to each turn. |
+
+
+### F2. Regenerate / Edit semantics versus conversation branching
+
+- [ ] Discuss and decide the intended user-facing semantics for **Regenerate** and **Edit**. The user explicitly does not want every regenerate/edit action to create a conversation branch by default.
+- [ ] Compare interaction models before implementation: keep regeneration as another attempt for the same logical turn; define what editing a prior user message does to later turns; decide when (if ever) an explicit branch/fork action is appropriate.
+- [ ] Define preservation and visibility of previous assistant attempts, request IDs, generation metrics, and downstream conversation history when a message is edited or regenerated.
+- [ ] Decide whether editing a user message replaces the prompt and invalidates later context, creates an alternate continuation, or offers a deliberate choice. Do not assume one of these behaviours before discussion.
+- [ ] Specify how retry after failure/cancellation differs from user-triggered Regenerate, and how both relate to the logical turn and attempt history.
+- [ ] Only after the interaction model is agreed, audit the current implementation and tests, then implement the chosen semantics and focused regressions.
+- **Status:** DESIGN DISCUSSION REQUIRED. No implementation direction has been approved. Avoid “branch everything” as the default assumption.
+
+| Date | Area | Finding / evidence | Decision |
+|---|---|---|---|
+| 2026-12-13 | Regenerate/Edit vs branching | User raised concern that current regenerate/edit behaviour branches too aggressively and explicitly asked to save this for discussion before implementation. | Add as a design task; do not prescribe or implement branch-everything semantics. |
