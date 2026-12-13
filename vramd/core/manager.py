@@ -193,6 +193,11 @@ class VRAMdManager:
     def _exclusive_inference_operation(self):
         """Pause request admission and wait until the active model is unused."""
         with self._inference_condition:
+            with self._submission_lock:
+                if getattr(self, "_calibration_session", None) is not None:
+                    raise RuntimeError(
+                        "Model lifecycle operations are blocked during a calibration session."
+                    )
             while (
                 self._active_inference_count
                 or self._inference_transition
