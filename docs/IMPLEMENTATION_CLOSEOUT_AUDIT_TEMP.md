@@ -339,3 +339,8 @@ User-reported focused run: `.venv/bin/python -m pytest -q tests/test_manager_cal
 - Automatic registration calibration now forwards the original `progress_callback` to `calibrate_model()`, preserving progress reporting through the automatic setup path.
 - Image requests without a validated profile were already rejected before model preparation. Standardized the error text to `Image inference has no validated multimodal VRAM profile.`, retaining fail-closed admission.
 - Changes committed in the manager update immediately preceding this audit entry. Awaiting the same focused test command; no pass is claimed yet.
+
+
+### F1 WebUI Advanced-editor regression follow-up (2026-12-13)
+
+User-reported `node --test tests/*.js`: **110 passed, 1 failed**. The failing regression exposed a real render-guard issue: the condition also entered when the schema inventory was unavailable, then reset `advancedConfigRendered` to false after an earlier successful render. A later successful refresh could rebuild the user-owned Advanced editors. Changed the guard so rendering is retried only until the first successful render; transient schema failures thereafter leave the existing editors and their state intact. Commit: `f063ac7`. Awaiting the full Node rerun; no pass is claimed yet.
