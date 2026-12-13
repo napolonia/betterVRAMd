@@ -1640,7 +1640,8 @@ class VRAMdManager:
                             "drain_active",
                         )
                         retain_model_for_queued_work = (
-                            cleanup_model is not None
+                            not calibration_request
+                            and cleanup_model is not None
                             and self.scheduler.has_queued_for_model(cleanup_model)
                             and not (
                                 policy == "fair"
