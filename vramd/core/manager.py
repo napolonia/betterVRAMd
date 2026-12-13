@@ -1161,7 +1161,7 @@ class VRAMdManager:
             if active_model is not None and callable(capacity_getter):
                 max_running = capacity_getter(active_model)
             with self._submission_lock:
-                calibration_session = self._calibration_session
+                calibration_session = getattr(self, "_calibration_session", None)
                 selected_request_id = request_id
                 if calibration_session is not None:
                     owned_request_id = calibration_session.request_id
@@ -2079,7 +2079,7 @@ class VRAMdManager:
                 raise RuntimeError(
                     "VRAMDManager must be running to submit inference requests."
                 )
-            if self._calibration_session is not None:
+            if getattr(self, "_calibration_session", None) is not None:
                 raise RuntimeError(
                     "Ordinary inference submissions are blocked during a calibration session."
                 )
@@ -2133,7 +2133,7 @@ class VRAMdManager:
             with self._submission_lock:
                 if self.state != ManagerState.RUNNING:
                     raise RuntimeError("Calibration requires a running manager.")
-                if self._calibration_session is not None:
+                if getattr(self, "_calibration_session", None) is not None:
                     raise RuntimeError("A calibration session is already active.")
                 status = self.scheduler.get_status()
                 if status["queued"] or status["running"]:
