@@ -239,6 +239,21 @@ def test_explicit_sleep_preserves_quarantined_worker_when_unload_fails(controlle
     controller.cache.unload.assert_not_called()
 
 
+def test_calibration_sleep_failure_quarantines_without_unloading_retained_worker(controller):
+    controller.worker.sleep_model.side_effect = RuntimeError("sleep failed")
+    controller.worker.quarantine = Mock()
+    controller._model_gpu_layers = {"example": 4}
+    controller._unload_model = Mock()
+    controller.shutdown = Mock()
+
+    with pytest.raises(RuntimeError, match="preserved without unloading"):
+        controller.sleep_model("example", unload_on_failure=False)
+
+    controller.worker.quarantine.assert_called_once()
+    controller._unload_model.assert_not_called()
+    controller.shutdown.assert_not_called()
+
+
 def test_sleep_failure_shuts_down_retained_worker(controller, caplog):
     controller.worker.sleep_model.side_effect = RuntimeError("sleep failed")
     controller.shutdown = Mock()
