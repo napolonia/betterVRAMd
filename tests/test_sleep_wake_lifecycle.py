@@ -102,16 +102,15 @@ def test_retention_maintenance_preserves_live_quarantined_worker(controller):
 
 
 def test_model_switch_unloads_quarantined_worker_without_sleep(controller):
-    controller.worker.is_quarantined = True
-    controller.worker.process = Mock()
-    controller.worker.stop.side_effect = lambda: setattr(
-        controller.worker, "process", None
-    )
+    worker = controller.worker
+    worker.is_quarantined = True
+    worker.process = Mock()
+    worker.stop.side_effect = lambda: setattr(worker, "process", None)
 
     controller.sleep_active_model_for_switch("next-model")
 
-    controller.worker.sleep_model.assert_not_called()
-    controller.worker.stop.assert_called_once_with()
+    worker.sleep_model.assert_not_called()
+    worker.stop.assert_called_once_with()
     assert controller._active_model is None
     assert controller.worker is None
 
@@ -132,13 +131,14 @@ def test_model_switch_keeps_quarantined_worker_tracked_when_stop_fails(controlle
 
 
 def test_model_switch_unloads_dead_active_worker_before_admission(controller):
-    controller.worker.is_running = False
-    controller.worker.process = Mock()
-    controller.worker.stop = Mock()
+    worker = controller.worker
+    worker.is_running = False
+    worker.process = Mock()
+    worker.stop = Mock()
 
     controller.sleep_active_model_for_switch("next-model")
 
-    controller.worker.stop.assert_called_once_with()
+    worker.stop.assert_called_once_with()
     assert controller._active_model is None
     assert controller.worker is None
     controller.cache.unload.assert_not_called()
@@ -210,14 +210,15 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
 
 
 def test_explicit_sleep_unloads_quarantined_worker_without_sleep(controller):
-    controller.worker.is_quarantined = True
-    controller.worker.stop = Mock()
+    worker = controller.worker
+    worker.is_quarantined = True
+    worker.stop = Mock()
 
     result = controller.sleep_model("example")
 
     assert result is False
-    controller.worker.sleep_model.assert_not_called()
-    controller.worker.stop.assert_called_once_with()
+    worker.sleep_model.assert_not_called()
+    worker.stop.assert_called_once_with()
     assert controller._active_model is None
     assert controller.worker is None
 
