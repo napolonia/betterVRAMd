@@ -139,6 +139,51 @@ def test_edit_branch_preserves_original_and_only_copies_prefix(tmp_path):
     assert all(message["id"] not in {first["id"], answer["id"], selected["id"]} for message in branch["messages"])
 
 
+def test_assistant_answer_branch_copies_through_selected_answer_without_modifying_source(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    source = database.create_conversation("Long project")
+    first = database.append_message(source["id"], "user", "Earlier question")
+    first_answer = database.append_message(
+        source["id"], "assistant", "Earlier answer",
+        generation_metadata={"version": 1, "completion_tokens": 12},
+    )
+    selected_user = database.append_message(source["id"], "user", "Selected question")
+    selected_answer = database.append_message(
+        source["id"], "assistant", "Selected answer",
+        request_id=71,
+        generation_metadata={"version": 1, "completion_tokens": 24},
+    )
+    database.append_message(source["id"], "user", "Later question")
+    original_before = database.get_conversation(source["id"])
+
+    branch = database.create_conversation_branch(
+        source["id"], selected_answer["id"],
+        operation="assistant",
+        operation_id="assistant-branch-001",
+    )
+
+    assert database.get_conversation(source["id"]) == original_before
+    assert branch["parent_conversation_id"] == source["id"]
+    assert branch["forked_from_message_id"] == selected_answer["id"]
+    assert branch["title"] == "Long project (branch)"
+    assert [message["content"] for message in branch["messages"]] == [
+        "Earlier question", "Earlier answer", "Selected question", "Selected answer"
+    ]
+    assert [message["role"] for message in branch["messages"]] == [
+        "user", "assistant", "user", "assistant"
+    ]
+    assert branch["messages"][-1]["generation_metadata"] == {
+        "version": 1, "completion_tokens": 24
+    }
+    assert all(message["request_id"] is None for message in branch["messages"])
+    assert all(
+        message["id"] not in {
+            first["id"], first_answer["id"], selected_user["id"], selected_answer["id"]
+        }
+        for message in branch["messages"]
+    )
+
+
 def test_regenerate_is_not_a_branch_operation(tmp_path):
     import pytest
 
