@@ -1589,7 +1589,8 @@ class ConversationDatabase:
                 SELECT messages.*, conversations.parent_conversation_id
                 FROM messages
                 JOIN conversations ON conversations.id = messages.conversation_id
-                WHERE messages.id = ? AND messages.conversation_id = ? AND messages.role = 'user'
+                WHERE messages.id = ? AND messages.conversation_id = ?
+                    AND messages.role = 'user' AND messages.is_backup = 0
                 """,
                 (message_id, conversation_id),
             ).fetchone()
