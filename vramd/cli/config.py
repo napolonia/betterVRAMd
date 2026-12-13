@@ -76,7 +76,7 @@ def register_commands(subparsers) -> None:
         help="Save the override for future application launches instead of changing this session.",
     )
     add_output_options(update, json_output=True)
-    update.set_defaults(handler=handle_set, requires_manager=False)
+    update.set_defaults(handler=handle_set)
 
     save = commands.add_parser(
         "save",
