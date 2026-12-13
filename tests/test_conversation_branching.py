@@ -173,14 +173,14 @@ def test_branch_prefix_uses_existing_failed_turn_recovery_rules(tmp_path):
     selected = database.append_message(source["id"], "user", "Next prompt")
 
     branch = database.create_conversation_branch(
-        source["id"], selected["id"], operation="regenerate",
-        operation_id="regen-recovery-001",
+        source["id"], selected["id"], operation="edit",
+        operation_id="edit-recovery-001", replacement_content="Edited next prompt",
     )
 
     assert [message["content"] for message in branch["messages"]] == [
         "Failed with useful partial",
         "Useful partial answer",
-        "Next prompt",
+        "Edited next prompt",
     ]
 
 
@@ -230,8 +230,8 @@ def test_pending_branch_prompt_settings_can_change_only_before_claim(tmp_path):
         },
     )
     branch = database.create_conversation_branch(
-        source["id"], selected["id"], operation="regenerate",
-        operation_id="regen-settings-update-001",
+        source["id"], selected["id"], operation="edit",
+        operation_id="edit-settings-update-001", replacement_content="Prompt",
     )
     target = branch["messages"][-1]
     options = {
