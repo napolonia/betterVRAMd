@@ -27,7 +27,6 @@ def test_version_command_emits_clean_json_when_requested(monkeypatch, capsys):
     assert captured.err == ""
 
 
-
 def _leaf_parsers(parser):
     import argparse
 
@@ -76,7 +75,7 @@ def test_model_register_help_explains_registration_and_projector(capsys):
     assert "GGUF_PATH" in normalized_output
     assert "does not load model weights" in normalized_output
     assert "--mmproj GGUF_PATH" in normalized_output
-    assert "use 'vramd model load' before inference" in normalized_output
+    assert "Use 'vramd model load' before inference" in normalized_output
 
 
 def test_resource_estimate_and_queue_cancel_help_identify_arguments(capsys):
