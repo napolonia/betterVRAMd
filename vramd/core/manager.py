@@ -1960,6 +1960,7 @@ class VRAMdManager:
             if progress_callback is not None:
                 registration_options["progress_callback"] = progress_callback
             model = self.lifecycle.register_model(path, **registration_options)
+            mmproj_path = getattr(model, "mmproj_path", None)
             model_name = getattr(model, "name", None)
             if isinstance(model_name, str):
                 record = self.model_registry.get_inspection(model_name)
@@ -1971,13 +1972,13 @@ class VRAMdManager:
                 self._startup_model_compatibility[model_name] = {
                     "mmproj_compatibility": compatibility.get(
                         "status",
-                        "none" if model.mmproj_path is None else "not_checked",
+                        "none" if mmproj_path is None else "not_checked",
                     ),
                     "mmproj_compatibility_reasons": list(
                         compatibility.get("reasons", [])
                     ),
                 }
-        if model.mmproj_path is not None and self.state == ManagerState.RUNNING:
+        if mmproj_path is not None and self.state == ManagerState.RUNNING:
             try:
                 result = self.calibrate_model(model.name, progress_callback=progress_callback)
                 if result.get("status") != "active":
