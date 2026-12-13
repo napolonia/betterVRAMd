@@ -1858,12 +1858,20 @@ class LifecycleController:
                                 }
                             self._touch_model(name)
                             return worker.backend
-                        except Exception:
+                        except Exception as wake_error:
                             wake_failed = True
                             logger.exception(
                                 "Wake failed for model %s; replacing only its worker",
                                 name,
                             )
+                            if calibration_candidate is not None:
+                                worker.quarantine(
+                                    f"Calibration wake failed: {wake_error}"
+                                )
+                                raise RuntimeError(
+                                    "Calibration wake failed; the retained worker "
+                                    "was quarantined without unloading."
+                                ) from wake_error
 
             if wake_failed and getattr(self, "worker_pool", None) is None:
                 # Compatibility path for legacy single-worker controller shells.
@@ -1875,6 +1883,10 @@ class LifecycleController:
                     recovery_options["parallel_requests"] = effective_parallel_requests
                 if effective_threads is not None:
                     recovery_options["threads"] = effective_threads
+                if admission_profile is not None:
+                    recovery_options["exact_gpu_layers"] = admission_profile[
+                        "gpu_layers"
+                    ]
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
                 backend = self._load_with_recovery(**recovery_options)
