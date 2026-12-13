@@ -88,3 +88,30 @@ Runner update: commit `5ececd6aa5b0833b1163a2f4fef88a2f897fbf34` sets process-lo
 - Production profile registry: empty.
 - Image-bearing admission: fail-closed.
 - 512 MiB reserve: unchanged.
+
+
+## Session 2026-12-13 13:29 UTC — 6,144-context matrix completed
+
+- Session: `/home/hramos/bettervramd-calibration/session-20261213-132932`
+- Archive: `/home/hramos/bettervramd-calibration/session-20261213-132932/p4-calibration-results.tar.gz`
+- Archive SHA-256: `a4247e368d2b11a148792f679985c51e506e9a42af1f4b3893edea584bf7c25d`
+- Model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`
+- Exact placement: 16 GPU layers
+- Captured context: 6,144 tokens
+- Reserve: 512 MiB CUDA free VRAM
+- User reported: **Matrix complete.**
+- Runner reported: evidence only; no production profile was registered or enabled.
+- Fixture images were excluded from the archive; run records retain fixture hashes and dimensions.
+
+The archive completion message alone does not expose per-case repetitions, CUDA minima, or any failure details. Those measurements must be extracted from the archived run records before deciding whether the candidate meets the 512 MiB reserve acceptance criterion. Do not mark the candidate accepted based only on the matrix-complete message.
+
+### Lifecycle coverage caveat
+
+This matrix was executed by the temporary runner's one-request-per-process workflow, not through a single persistent betterVRAMd shell-managed worker. Consequently, it is evidence for the captured per-run calibration workload and must not be represented as validation of repeated managed SLEEP/WAKE across the matrix. The ordinary text-only lifecycle test documented separately did validate load, inference, user-confirmed sleep/wake, unload, and manager shutdown.
+
+For a follow-up managed multimodal lifecycle validation, prefer one persistent `vramd shell` manager/worker and exercise sleep/wake between requests, with a single final unload. Preserve the completed archive and its evidence; do not rerun this matrix merely to change orchestration unless the extracted measurements reveal a specific gap requiring it.
+
+- Candidate acceptance: pending inspection of archived run records.
+- Production profile registry: remains empty.
+- Image-bearing admission: remains fail-closed pending full P4 acceptance.
+- 512 MiB reserve: unchanged.
