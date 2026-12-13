@@ -643,3 +643,23 @@ def test_projector_reassociation_invalidates_only_that_models_profile(tmp_path: 
     restored = ModelRegistry(tmp_path, tmp_path / "models.json")
     assert restored.get("example").mmproj_path == second_projector.resolve()
     assert restored.get("example").multimodal_calibration == calibration
+
+
+
+def test_calibrating_state_is_persisted_and_restored(tmp_path: Path):
+    model_path = tmp_path / "vision.gguf"
+    projector_path = tmp_path / "mmproj-vision.gguf"
+    manifest = tmp_path / "models.json"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+    registry = ModelRegistry(tmp_path, manifest)
+    registry.register(model_path, mmproj_path=projector_path)
+
+    registry.set_multimodal_calibration("vision", {
+        "status": "calibrating",
+        "previous_status": "pending",
+        "profile": None,
+    })
+
+    restored = ModelRegistry(tmp_path, manifest)
+    assert restored.get("vision").multimodal_calibration["status"] == "calibrating"
