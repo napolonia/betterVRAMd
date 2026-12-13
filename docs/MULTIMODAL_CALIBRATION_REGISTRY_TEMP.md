@@ -1,0 +1,112 @@
+# Per-model multimodal calibration registry integration (Temporary)
+
+**Status:** Active task, not implemented yet.  
+**Branch:** `vmm-sleep-wake`  
+**Started:** 2026-12-13  
+**Purpose:** Preserve the agreed implementation scope so work resumes without drifting into a global calibration setting or per-request calibration workflow.
+
+## User's required outcome
+
+Calibration is performed per model when that model is registered with an mmproj. The resulting profile is saved with that model's existing registry/cached metadata. On application startup, betterVRAMd restores registered models and their saved calibration information, validates whether the profile still matches the current environment, and makes a valid profile available to ordinary image/document inference.
+
+The user does **not** want to calibrate every time they submit an image or document.
+
+## Non-negotiable design decisions
+
+1. **Per-model persistence:** Store calibration state/profile/evidence reference in each model's existing registry entry. Do not introduce a separate global calibration profile setting or an unrelated database.
+2. **Reuse the existing registry:** Extend `ModelInfo` and the existing atomic registry manifest save/load mechanism. The registry already persists model paths, mmproj association, inspection data and chat capabilities, and restores them on startup.
+3. **Registration-time workflow:** When registering a model with an mmproj, identify the model/projector and check for matching calibration evidence. Calibrate at registration/setup when the required worker/runtime is available. If calibration cannot run at that moment, registration must still succeed and the model must be marked clearly as calibration-pending, with a way to complete/import calibration later.
+4. **Startup restoration:** On app startup, load the saved per-model profile from the registry and check its identity. Do not load model weights just to restore or validate registry metadata.
+5. **Normal inference:** Ordinary CLI and WebUI image/document requests must resolve and use that model's saved profile automatically. No calibration session, evidence capture, or user action should be required per image request.
+6. **Staleness is per model:** Mark a profile stale if a relevant identity changes, including model file, mmproj file, llama-server executable/build, physical GPU/driver, or profile-relevant runtime settings. Do not invalidate unrelated models' profiles.
+7. **Experimental use is allowed:** This is a personal local project, not a production/company deployment. Make the feature usable with the available calibration evidence even if the calibration is not perfect. Clearly label experimental/unverified limitations; do not pretend a placeholder is a validated safety margin. Do not impose an arbitrary production-only barrier that prevents the user from using their own profile.
+8. **Keep diagnostics:** Retain explicit calibration/verification diagnostics as tools for setup and troubleshooting. They are not part of ordinary per-request inference.
+9. **One shared implementation:** CLI and WebUI must use the same registry-backed profile and lifecycle resolution. Avoid separate CLI/API calibration state.
+
+## Existing implementation facts
+
+- `vramd/models/registry.py` defines `ModelInfo` and `ModelRegistry`. The registry manifest is version 1 and atomically saves/loads model entries, including `mmproj_path` and `inspection`.
+- `vramd/core/lifecycle.py` currently defines a process-global empty `MULTIMODAL_ADMISSION_PROFILES` mapping. `resolve_multimodal_admission_profile()` currently reads from it and validates model/projector/GPU/server/runtime identity.
+- `vramd/core/manager.py` resolves a profile for ordinary image requests but rejects the request if no matching profile exists. A separate private one-request `CalibrationSession` exists for diagnostics; it is not the ordinary inference path.
+- `vramd/core/calibration.py` provides evidence reading/verification and immutable `CalibrationCandidate` handling.
+- `vramd/cli/calibration.py` provides explicit calibration diagnostic commands. The API currently has no shared registry-backed calibration workflow.
+- Registration already discovers a matching mmproj and persists its association. Startup already restores the registry without opening/mapping model weights.
+
+## Implementation scope
+
+### 1. Registry model
+
+- [ ] Add a per-model calibration record to `ModelInfo` (schema/status, profile data, evidence provenance/identity, timestamps as appropriate).
+- [ ] Validate registry-loaded calibration records; preserve backward compatibility with existing version-1 manifests that have no calibration field.
+- [ ] Persist calibration data through the existing atomic registry save/load.
+- [ ] Ensure unregister removes only that model's calibration data.
+- [ ] Ensure re-registration or mmproj reassociation cannot accidentally retain a profile for a different model/projector identity.
+
+### 2. Registration/setup workflow
+
+- [ ] On registration with an mmproj, create an explicit calibration state (pending/available/stale/failed as appropriate).
+- [ ] Reuse matching existing evidence/profile when identity matches.
+- [ ] Provide a registration-time calibration path when the worker/runtime is available.
+- [ ] If calibration cannot run immediately, complete registration successfully and expose a clear pending state plus a later setup/import action.
+- [ ] Do not run calibration again on every application start if the saved profile still matches.
+
+### 3. Startup and identity validation
+
+- [ ] Restore each model's calibration record from the registry.
+- [ ] Revalidate relevant identities without loading model weights.
+- [ ] Keep a matching profile available; mark only mismatched model profiles stale.
+- [ ] Do not silently discard saved evidence/profile information when stale.
+
+### 4. Ordinary inference path
+
+- [ ] Replace the global `MULTIMODAL_ADMISSION_PROFILES` source with registry-backed per-model resolution.
+- [ ] Ensure manager and lifecycle use the same resolver and same profile identity.
+- [ ] Ensure ordinary CLI and WebUI requests use the saved profile automatically.
+- [ ] Do not invoke `begin_calibration_session()` or `_submit_calibration_request()` for ordinary image/document requests.
+- [ ] Preserve request validation (image count, byte/pixel limits, MIME types) and normal scheduler/worker lifecycle.
+
+### 5. CLI and WebUI
+
+- [ ] Expose per-model calibration status/details in model info/list as appropriate.
+- [ ] Provide setup/import/verify/recalibrate controls using the shared application/lifecycle implementation.
+- [ ] Keep explicit diagnostic reruns separate from normal inference.
+- [ ] Avoid a global calibration page/setting that loses model association.
+
+### 6. Tests and documentation
+
+- [ ] Add focused registry tests for persistence, backward compatibility, unregister, and stale identity.
+- [ ] Add focused lifecycle/manager tests proving ordinary image requests resolve the registered model's profile without a calibration session.
+- [ ] Add focused CLI/API/WebUI coverage for shared status and setup actions.
+- [ ] Reconcile `CALIBRATION_EVIDENCE.md`, `CALIBRATION_RUNBOOK.md`, `P4_CALIBRATION_RESULTS.md`, `DEVELOPMENT_STATUS.md`, and `ROADMAP.md` after implementation. Remove obsolete instructions that say the profile registry must remain permanently empty or that all ordinary image requests must remain fail-closed once this new user-approved workflow is implemented.
+
+## Existing P4 evidence to reuse
+
+The 2026-12-13 16-GPU-layer / 6,144-context matrix is complete: 15/15 runs, 543 CUDA samples, minimum CUDA free memory 647,967,540 bytes (617.95 MiB). Do not rerun this matrix merely to integrate registry persistence.
+
+- Archive: `/home/hramos/bettervramd-calibration/session-20261213-132932/p4-calibration-results.tar.gz`
+- Archive SHA-256: `a4247e368d2b11a148792f679985c51e506e9a42af1f4b3893edea584bf7c25d`
+- Evidence SHA-256: `9cba7022cc750eb8a867154e14a429557605b0b8c59edf3cc7b8ff7d46de24ad`
+- Model: `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`
+- Projector: matching BF16 mmproj.
+- Candidate envelope: JPEG/PNG; max 4 images; max 1,228,800 pixels/image; max 4,915,200 aggregate pixels; max 4,053,930 aggregate encoded bytes.
+- `additional_vram_headroom_mb=1` in the temporary candidate is a placeholder, not a validated safety margin. Preserve that qualification if the candidate is imported/activated.
+
+The matrix used isolated calibration processes; it did not itself prove repeated persistent-worker SLEEP/WAKE behavior. Do not conflate that limitation with the new registry-persistence task or demand rerunning the completed matrix. Any additional live hardware acceptance must be narrowly scoped and explicitly agreed with the user.
+
+## Explicit exclusions / anti-drift rules
+
+- Do not create a global calibration setting/file as the primary source of truth.
+- Do not calibrate on every image/document request.
+- Do not force the user to repeat the completed 15-case P4 matrix.
+- Do not make registration fail merely because calibration cannot run immediately.
+- Do not silently enable a profile against a changed model/projector/GPU/runtime identity.
+- Do not silently drop stale profile/evidence records.
+- Do not claim the 1 MiB placeholder is a proven safety reserve.
+- Do not treat this task as permission for broad GPU stress testing or unrelated P4 rework.
+- Do not change unrelated UI, scheduler, model-loading, VRAM reserve, or llama.cpp behavior unless a concrete dependency requires it.
+
+## Progress log
+
+| Date | Progress |
+|---|---|
+| 2026-12-13 | User confirmed per-model calibration at registration, saved in the existing model registry/cached metadata, restored and checked at application startup, then reused automatically for ordinary inference. This document records the agreed task before implementation. |
