@@ -314,85 +314,66 @@ def maybe_update_and_build(log: Path) -> None:
 def prepare_fixtures() -> tuple[dict[str, Path], dict]:
     if not SOURCE_IMAGE.is_file():
         raise RuntimeError(f"Source image not found: {SOURCE_IMAGE}")
-
-    # Keep this runner dependency-free. The user's WSL environment has no
-    # installed image conversion utility, so calibrate the original JPEG only.
-    files = {"jpeg": SOURCE_IMAGE.resolve()}
     try:
         from PIL import Image
-    except ImportError:
-        Image = None
-
-    if Image is not None:
-        with Image.open(SOURCE_IMAGE) as opened:
-            width, height = opened.size
-    else:
-        # The source was independently identified as a 1280x960 JPEG during
-        # preflight. Read dimensions from the JPEG SOF marker without decoding.
-        data = SOURCE_IMAGE.read_bytes()
-        if not data.startswith(b"\xff\xd8"):
-            raise RuntimeError("Source image is not a JPEG file.")
-        pos = 2
-        width = height = 0
-        while pos + 4 <= len(data):
-            if data[pos] != 0xFF:
-                pos += 1
-                continue
-            while pos < len(data) and data[pos] == 0xFF:
-                pos += 1
-            if pos >= len(data):
-                break
-            marker = data[pos]
-            pos += 1
-            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
-                continue
-            if pos + 2 > len(data):
-                break
-            segment_length = int.from_bytes(data[pos:pos + 2], "big")
-            if segment_length < 2 or pos + segment_length > len(data):
-                break
-            if marker in (
-                0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
-                0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
-            ):
-                if segment_length < 7:
-                    break
-                height = int.from_bytes(data[pos + 3:pos + 5], "big")
-                width = int.from_bytes(data[pos + 5:pos + 7], "big")
-                break
-            pos += segment_length
-        if width < 1 or height < 1:
-            raise RuntimeError("Could not read JPEG dimensions from its frame header.")
-
-    size = SOURCE_IMAGE.stat().st_size
-    if size > MAX_IMAGE_BYTES:
+    except ImportError as exc:
         raise RuntimeError(
-            f"Source JPEG is {size} bytes, above the 8 MiB per-image input limit."
-        )
+            "Pillow is required for the full JPEG/PNG/WebP calibration matrix. "
+            "Install it in the project virtual environment with: "
+            ".venv/bin/python -m pip install Pillow"
+        ) from exc
+
+    fixture_dir = OUT / "fixtures"
+    fixture_dir.mkdir(parents=True, exist_ok=True)
+    with Image.open(SOURCE_IMAGE) as opened:
+        image = opened.convert("RGB")
+    width, height = image.size
     pixels = width * height
-    metadata = {
-        "jpeg": {
-            "path": str(SOURCE_IMAGE.resolve()),
+    files = {
+        "jpeg": SOURCE_IMAGE.resolve(),
+        "png": fixture_dir / "calibration.png",
+        "webp": fixture_dir / "calibration.webp",
+        "high_byte_jpeg": fixture_dir / "calibration-high-byte.jpg",
+    }
+    image.save(files["png"], format="PNG", optimize=True, compress_level=9)
+    image.save(files["webp"], format="WEBP", quality=90, method=6)
+    image.save(
+        files["high_byte_jpeg"],
+        format="JPEG",
+        quality=100,
+        subsampling=0,
+        optimize=False,
+        progressive=False,
+    )
+    metadata = {}
+    for label, path in files.items():
+        size = path.stat().st_size
+        metadata[label] = {
+            "path": str(path),
             "size_bytes": size,
-            "sha256": sha256(SOURCE_IMAGE),
+            "sha256": sha256(path),
             "width": width,
             "height": height,
             "pixels": pixels,
         }
-    }
+        if size > MAX_IMAGE_BYTES:
+            raise RuntimeError(
+                f"{label} fixture is {size} bytes, above the 8 MiB per-image input limit."
+            )
+    aggregate_bytes = sum(item["size_bytes"] for item in metadata.values())
+    if aggregate_bytes > MAX_TOTAL_BYTES:
+        raise RuntimeError(
+            f"Fixture envelope is {aggregate_bytes} bytes, above the 16 MiB aggregate input limit."
+        )
     return files, {
         "width": width,
         "height": height,
         "pixels_per_image": pixels,
         "max_images": 4,
-        "max_total_bytes": 4 * size,
+        "max_total_bytes": aggregate_bytes,
         "max_total_pixels": 4 * pixels,
         "fixtures": metadata,
-        "format_scope": ["image/jpeg"],
-        "format_scope_note": (
-            "JPEG-only calibration: PNG and WebP were not tested because no "
-            "image conversion library or utility is installed."
-        ),
+        "format_scope": ["image/jpeg", "image/png", "image/webp"],
     }
 
 
@@ -403,7 +384,7 @@ def save_profile_spec(meta: dict) -> Path:
         "max_total_bytes": meta["max_total_bytes"],
         "max_pixels_per_image": meta["pixels_per_image"],
         "max_total_pixels": meta["max_total_pixels"],
-        "mime_types": ["image/jpeg"],
+        "mime_types": ["image/jpeg", "image/png", "image/webp"],
         # Diagnostic placeholder only. This is not a proposed production margin.
         "additional_vram_headroom_mb": 1,
     }
@@ -508,11 +489,16 @@ def main() -> int:
         say("Stopped after evidence capture. No image inference was run.")
         return 0
 
-    # Count-boundary matrix for the available JPEG fixture. Format diversity
-    # is intentionally excluded and must be calibrated separately.
     cases = [
-        (f"jpeg-count-{count}", [files["jpeg"]] * count)
-        for count in (1, 2, 3, 4)
+        ("jpeg-single", [files["jpeg"]]),
+        ("png-single", [files["png"]]),
+        ("webp-single", [files["webp"]]),
+        ("high-byte-single", [files["high_byte_jpeg"]]),
+        ("max-count-four-jpeg", [files["jpeg"]] * 4),
+        (
+            "mixed-four",
+            [files["jpeg"], files["png"], files["webp"], files["high_byte_jpeg"]],
+        ),
     ]
     run_env = os.environ.copy()
     run_env["GGML_CUDA_PHASE_STATS"] = "1"
