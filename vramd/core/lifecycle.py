@@ -2106,7 +2106,6 @@ class LifecycleController:
                 gpu_layers = getattr(self, "_model_gpu_layers", {}).get(name)
                 gpu_policy = getattr(self, "_model_gpu_policy", {}).get(name)
                 state = self.get_model_state(name)
-                multimodal_calibration = getattr(model, "multimodal_calibration", None)
                 models.append({
                     "name": name,
                     "path": str(model.path),
@@ -2118,11 +2117,6 @@ class LifecycleController:
                     "chat_capabilities": (
                         dict(model.chat_capabilities)
                         if model.chat_capabilities is not None
-                        else None
-                    ),
-                    "multimodal_calibration": (
-                        dict(multimodal_calibration)
-                        if multimodal_calibration is not None
                         else None
                     ),
                     "size_bytes": model.size_bytes,
