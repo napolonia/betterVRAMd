@@ -313,7 +313,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             pending_messages = [*history, {"role": "user", "content": user_content}]
 
             stream = InferenceStream(content_title="Assistant", quiet=quiet)
-            progress = LifecycleReporter(quiet=quiet)
+            progress = LifecycleReporter(
+                enabled=not quiet,
+                color=False if getattr(args, "no_color", False) else None,
+            )
             progress.update("submitting", "Submitting chat request.")
             stream_started = False
 
