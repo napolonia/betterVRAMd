@@ -691,8 +691,10 @@ def test_background_refresh_does_not_rebuild_settings_editors():
     render_start = app.index('function renderConfig(')
     render_end = app.index('function renderDiscoveredModels(', render_start)
     render_config = app[render_start:render_end]
-    assert "if (!advancedConfigRendered || configFieldInventoryUnavailable)" in render_config
-    assert "advancedConfigRendered = !configFieldInventoryUnavailable;" in render_config
+    assert "if (!advancedConfigRendered)" in render_config
+    assert "if (!configFieldInventoryUnavailable)" in render_config
+    assert "advancedConfigRendered = true;" in render_config
+    assert "advancedConfigRendered = !configFieldInventoryUnavailable;" not in render_config
     assert "async function refreshAdvancedConfigInventory()" in app
     assert "renderAdvancedConfig(config, configFieldInventory);" in app
     assert "window.setInterval(() => {" in app
