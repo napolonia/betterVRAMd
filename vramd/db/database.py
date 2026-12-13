@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 7
+    SCHEMA_VERSION = 8
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -196,6 +196,22 @@ class ConversationDatabase:
                 if version < 7:
                     connection.execute(
                         "ALTER TABLE messages ADD COLUMN generation_metadata_json TEXT"
+                    )
+                if version < 8:
+                    connection.execute(
+                        "ALTER TABLE messages ADD COLUMN is_backup INTEGER NOT NULL DEFAULT 0 CHECK(is_backup IN (0, 1))"
+                    )
+                    connection.execute(
+                        """
+                        CREATE TABLE conversation_backups (
+                            conversation_id TEXT PRIMARY KEY
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            marker_message_id TEXT NOT NULL,
+                            start_position INTEGER NOT NULL CHECK(start_position >= 0),
+                            position_offset INTEGER NOT NULL CHECK(position_offset > 0),
+                            created_at REAL NOT NULL
+                        )
+                        """
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
@@ -428,6 +444,7 @@ class ConversationDatabase:
                 if "generation_metadata_json" in row.keys() and row["generation_metadata_json"] is not None
                 else None
             ),
+            "is_backup": bool(row["is_backup"]) if "is_backup" in row.keys() else False,
         }
 
     def create_conversation(
@@ -479,7 +496,7 @@ class ConversationDatabase:
                 """
                 SELECT c.*, (
                     SELECT COUNT(*) FROM messages m
-                    WHERE m.conversation_id = c.id
+                    WHERE m.conversation_id = c.id AND m.is_backup = 0
                 ) AS message_count
                 FROM conversations c
                 ORDER BY c.pinned DESC, c.updated_at DESC, c.id
@@ -508,13 +525,19 @@ class ConversationDatabase:
             messages = connection.execute(
                 """
                 SELECT * FROM messages
-                WHERE conversation_id = ?
+                WHERE conversation_id = ? AND is_backup = 0
                 ORDER BY position ASC
                 """,
                 (conversation_id,),
             ).fetchall()
+            backup = connection.execute(
+                "SELECT marker_message_id FROM conversation_backups WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()
         result = self._conversation(row)
         result["messages"] = [self._message(message) for message in messages]
+        result["backup_marker_message_id"] = backup["marker_message_id"] if backup else None
+        result["has_backup"] = backup is not None
         return result
 
     def update_title(self, conversation_id: str, title: str) -> dict[str, Any]:
@@ -674,6 +697,7 @@ class ConversationDatabase:
                     LEFT JOIN message_requests AS request_link
                         ON request_link.message_id = message.id
                     WHERE message.conversation_id = ?
+                        AND message.is_backup = 0
                         AND message.role = 'user'
                         AND (
                             message.request_id = ?
@@ -1031,7 +1055,7 @@ class ConversationDatabase:
                 connection.rollback()
                 raise ConversationNotFoundError("Source conversation not found.")
             source_rows = connection.execute(
-                "SELECT * FROM messages WHERE conversation_id = ? ORDER BY position",
+                "SELECT * FROM messages WHERE conversation_id = ? AND is_backup = 0 ORDER BY position",
                 (source_conversation_id,),
             ).fetchall()
             source_messages = [self._message(row) for row in source_rows]
@@ -1213,6 +1237,155 @@ class ConversationDatabase:
         result["duplicate"] = False
         return result
 
+    def edit_message_in_conversation(
+        self,
+        conversation_id: str,
+        message_id: str,
+        replacement_content: Any,
+        *,
+        generation_options: dict[str, Any] | None = None,
+        preserve_following_as_backup: bool = False,
+    ) -> dict[str, Any]:
+        """Edit a user prompt in place, optionally retaining its old continuation once."""
+        content_json = self._serialize_content(replacement_content)
+        options_json = self._serialize_generation_options(generation_options)
+        new_client_message_id = "edit-" + uuid.uuid4().hex
+        now = time.time()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            conversation = connection.execute(
+                "SELECT id FROM conversations WHERE id = ?", (conversation_id,)
+            ).fetchone()
+            if conversation is None:
+                connection.rollback()
+                raise ConversationNotFoundError("Conversation not found.")
+            target = connection.execute(
+                """SELECT * FROM messages
+                   WHERE id = ? AND conversation_id = ? AND role = 'user' AND is_backup = 0""",
+                (message_id, conversation_id),
+            ).fetchone()
+            if target is None:
+                connection.rollback()
+                raise ConversationNotFoundError("Active user message not found.")
+            following = connection.execute(
+                """SELECT * FROM messages
+                   WHERE conversation_id = ? AND is_backup = 0 AND position > ?
+                   ORDER BY position""",
+                (conversation_id, target["position"]),
+            ).fetchall()
+            if preserve_following_as_backup:
+                existing_backup = connection.execute(
+                    "SELECT 1 FROM conversation_backups WHERE conversation_id = ?",
+                    (conversation_id,),
+                ).fetchone()
+                if existing_backup is not None:
+                    connection.rollback()
+                    raise ConversationOperationConflictError(
+                        "This conversation already has a recoverable backup. Restore it before creating another."
+                    )
+                max_position = connection.execute(
+                    "SELECT COALESCE(MAX(position), -1) FROM messages WHERE conversation_id = ?",
+                    (conversation_id,),
+                ).fetchone()[0]
+                offset = int(max_position) + 2
+                connection.execute(
+                    """UPDATE messages
+                       SET position = position + ?, is_backup = 1
+                       WHERE conversation_id = ? AND is_backup = 0 AND position >= ?""",
+                    (offset, conversation_id, target["position"]),
+                )
+                connection.execute(
+                    """INSERT INTO conversation_backups(
+                           conversation_id, marker_message_id, start_position,
+                           position_offset, created_at
+                       ) VALUES (?, ?, ?, ?, ?)""",
+                    (conversation_id, new_client_message_id, target["position"], offset, now),
+                )
+                connection.execute(
+                    """INSERT INTO messages(
+                           id, conversation_id, position, role, content_json, created_at,
+                           request_id, client_message_id, generation_options_json,
+                           generation_metadata_json, is_backup
+                       ) VALUES (?, ?, ?, 'user', ?, ?, NULL, ?, ?, NULL, 0)""",
+                    (
+                        uuid.uuid4().hex, conversation_id, target["position"],
+                        content_json, now, new_client_message_id,
+                        options_json if options_json is not None else target["generation_options_json"],
+                    ),
+                )
+            else:
+                if any(message["role"] != "assistant" for message in following):
+                    connection.rollback()
+                    raise ValueError(
+                        "Only the latest user turn can be edited without clearing later messages."
+                    )
+                connection.execute(
+                    "DELETE FROM messages WHERE conversation_id = ? AND is_backup = 0 AND position > ?",
+                    (conversation_id, target["position"]),
+                )
+                connection.execute(
+                    "DELETE FROM message_requests WHERE message_id = ?",
+                    (message_id,),
+                )
+                connection.execute(
+                    """UPDATE messages SET content_json = ?, request_id = NULL,
+                           client_message_id = ?, generation_options_json = ?,
+                           generation_metadata_json = NULL
+                       WHERE id = ? AND conversation_id = ? AND is_backup = 0""",
+                    (
+                        content_json, new_client_message_id,
+                        options_json if options_json is not None else target["generation_options_json"],
+                        message_id, conversation_id,
+                    ),
+                )
+            connection.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (now, conversation_id),
+            )
+            edited = connection.execute(
+                """SELECT * FROM messages
+                   WHERE conversation_id = ? AND client_message_id = ? AND is_backup = 0""",
+                (conversation_id, new_client_message_id),
+            ).fetchone()
+            connection.commit()
+        return self._message(edited)
+
+    def restore_conversation_backup(self, conversation_id: str) -> dict[str, Any]:
+        """Replace the edited continuation with the single preserved pre-edit continuation."""
+        now = time.time()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            backup = connection.execute(
+                "SELECT * FROM conversation_backups WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if backup is None:
+                connection.rollback()
+                raise ConversationNotFoundError("No conversation backup is available.")
+            connection.execute(
+                """DELETE FROM messages
+                   WHERE conversation_id = ? AND is_backup = 0 AND position >= ?""",
+                (conversation_id, backup["start_position"]),
+            )
+            connection.execute(
+                """UPDATE messages SET position = position - ?, is_backup = 0
+                   WHERE conversation_id = ? AND is_backup = 1 AND position >= ?""",
+                (
+                    backup["position_offset"], conversation_id,
+                    backup["start_position"] + backup["position_offset"],
+                ),
+            )
+            connection.execute(
+                "DELETE FROM conversation_backups WHERE conversation_id = ?",
+                (conversation_id,),
+            )
+            connection.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (now, conversation_id),
+            )
+            connection.commit()
+        return self.get_conversation(conversation_id)
+
     def list_pending_turns(self) -> list[dict[str, Any]]:
         """Return submitted user turns without a persisted assistant outcome."""
         with self._connection() as connection:
@@ -1221,6 +1394,7 @@ class ConversationDatabase:
                 SELECT user_message.*
                 FROM messages AS user_message
                 WHERE user_message.role = 'user'
+                  AND user_message.is_backup = 0
                   AND user_message.request_id IS NOT NULL
                   AND NOT EXISTS (
                       SELECT 1 FROM messages AS assistant_message
@@ -1242,6 +1416,7 @@ class ConversationDatabase:
                 LEFT JOIN message_requests AS request_link
                     ON request_link.message_id = message.id
                 WHERE message.role = 'user'
+                    AND message.is_backup = 0
                     AND (
                         message.request_id = ?
                         OR request_link.request_id = ?
@@ -1366,7 +1541,7 @@ class ConversationDatabase:
                 cursor = connection.execute(
                     """
                     UPDATE messages SET request_id = ?
-                    WHERE id = ? AND conversation_id = ? AND request_id = ?
+                    WHERE id = ? AND conversation_id = ? AND request_id = ? AND is_backup = 0
                     """,
                     (str(request_id), message_id, conversation_id, expected_request_id),
                 )
