@@ -1544,6 +1544,13 @@ class VRAMdManager:
                     {"role": role, "content": content}
                     for role, content in request.messages
                 ]
+                if calibration_request:
+                    diagnostic_consumer = calibration_session.diagnostic_consumer
+                    if not callable(diagnostic_consumer):
+                        raise RuntimeError(
+                            "Calibration session has no active diagnostic collector."
+                        )
+                    generation_options["on_diagnostic"] = diagnostic_consumer
                 result = backend.generate_messages(
                     structured_messages,
                     **generation_options,
