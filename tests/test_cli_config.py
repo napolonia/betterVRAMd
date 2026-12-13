@@ -34,6 +34,9 @@ class ConfigManager:
 
 def test_config_parser_exposes_editing_commands():
     parser = create_parser()
+    session_set_args = parser.parse_args(["config", "set", "context_size", "4096"])
+    assert session_set_args.requires_manager is True
+
     for command in (
         ["config", "list"],
         ["config", "set", "context_size", "4096", "--json"],
