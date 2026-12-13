@@ -2657,6 +2657,100 @@ class BetterVRAMdAPI:
                     except (ValueError, TypeError) as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     return {"data": conversation}
+                if path.startswith("/v1/conversations/") and path.endswith("/edit"):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/edit")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    message_id = payload.get("message_id")
+                    replacement_text = payload.get("content")
+                    preserve_backup = payload.get("preserve_following_as_backup", False)
+                    generation_options = payload.get("generation_options")
+                    if not isinstance(message_id, str) or not message_id.strip():
+                        raise ApiRequestError(400, "'message_id' must be a non-empty string.")
+                    if not isinstance(replacement_text, str):
+                        raise ApiRequestError(400, "Edited 'content' must be text.")
+                    if not isinstance(preserve_backup, bool):
+                        raise ApiRequestError(400, "'preserve_following_as_backup' must be a boolean.")
+                    if generation_options is not None and not isinstance(generation_options, dict):
+                        raise ApiRequestError(400, "'generation_options' must be an object.")
+                    if set(payload) - {"message_id", "content", "preserve_following_as_backup", "generation_options"}:
+                        raise ApiRequestError(400, "Edit request contains unsupported fields.")
+                    database = owner.manager.conversation_database
+                    try:
+                        source = database.get_conversation(conversation_id)
+                        target = next(
+                            (message for message in source["messages"] if message["id"] == message_id),
+                            None,
+                        )
+                        if target is None or target["role"] != "user":
+                            raise ApiRequestError(404, "Active user message not found.")
+                        if callable(getattr(owner.manager, "list_requests", None)):
+                            requests = owner.manager.list_requests()
+                            for request in requests:
+                                status = getattr(request, "status", None)
+                                status = getattr(status, "value", status)
+                                if status in {"queued", "running"}:
+                                    raise ApiRequestError(
+                                        409, "Wait for queued or running requests to finish before editing conversation history."
+                                    )
+                        edited_content = database.replace_message_text(
+                            target["content"], replacement_text
+                        )
+                        _conversation_content_for_inference(
+                            edited_content,
+                            conversation_id=conversation_id,
+                            attachment_store=owner.manager.attachment_store,
+                            image_state={"count": 0, "total_bytes": 0},
+                            library_store=getattr(owner.manager, "library_store", None),
+                            document_state={"count": 0, "total_bytes": 0},
+                            allow_library_snapshots=True,
+                        )
+                        edited = database.edit_message_in_conversation(
+                            conversation_id,
+                            message_id,
+                            edited_content,
+                            generation_options=generation_options,
+                            preserve_following_as_backup=preserve_backup,
+                        )
+                        return {"data": edited}
+                    except ApiRequestError:
+                        raise
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, str(exc)) from exc
+                    except ConversationOperationConflictError as exc:
+                        raise ApiRequestError(409, str(exc)) from exc
+                    except (ValueError, TypeError) as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+
+                if path.startswith("/v1/conversations/") and path.endswith("/restore-backup"):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/restore-backup")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    if payload:
+                        raise ApiRequestError(400, "Restore-backup request does not accept fields.")
+                    try:
+                        if callable(getattr(owner.manager, "list_requests", None)):
+                            requests = owner.manager.list_requests()
+                            for request in requests:
+                                status = getattr(request, "status", None)
+                                status = getattr(status, "value", status)
+                                if status in {"queued", "running"}:
+                                    raise ApiRequestError(
+                                        409, "Wait for queued or running requests to finish before restoring a conversation backup."
+                                    )
+                        restored = owner.manager.conversation_database.restore_conversation_backup(
+                            conversation_id
+                        )
+                        return {"data": restored}
+                    except ApiRequestError:
+                        raise
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, str(exc)) from exc
+
                 if path.startswith("/v1/conversations/") and path.endswith("/branches"):
                     conversation_id = unquote(
                         path[len("/v1/conversations/"):-len("/branches")].rstrip("/")
