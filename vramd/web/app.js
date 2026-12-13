@@ -2728,11 +2728,11 @@
     // configuration too, but must never rebuild these controls after their first
     // successful render. A transient schema fetch failure must not replace a
     // focused editor with an unavailable-state message or discard its caret/value.
-    if (!advancedConfigRendered || configFieldInventoryUnavailable) {
+    if (!advancedConfigRendered) {
       if (!configFieldInventoryUnavailable) {
         renderAdvancedConfig(config, configFieldInventory);
+        advancedConfigRendered = true;
       }
-      advancedConfigRendered = !configFieldInventoryUnavailable;
     }
     byId("chat-priority-wrap").hidden = true;
     const workerState = status.model_state || "unloaded";
