@@ -257,6 +257,7 @@ def test_backend_routes_image_messages_through_native_chat_completion(tmp_path):
         "usage": {"prompt_tokens": 23, "completion_tokens": 4},
     }
     tokens = []
+    diagnostics = []
 
     result = backend.generate_messages(
         [{
@@ -268,6 +269,7 @@ def test_backend_routes_image_messages_through_native_chat_completion(tmp_path):
         }],
         max_tokens=8,
         on_token=tokens.append,
+        on_diagnostic=diagnostics.append,
     )
 
     assert result.text == "A small image."
@@ -279,6 +281,8 @@ def test_backend_routes_image_messages_through_native_chat_completion(tmp_path):
     command, payload = client.request.call_args.args[:2]
     assert command == "chat_completion"
     assert payload["stream"] is False
+    assert payload["diagnostics"] is True
+    assert client.request.call_args.kwargs["on_diagnostic"] == diagnostics.append
     assert payload["messages"][0]["content"][0] == {
         "type": "text",
         "text": "Describe this.",
