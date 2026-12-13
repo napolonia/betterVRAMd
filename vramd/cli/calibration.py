@@ -102,7 +102,7 @@ def register_commands(subparsers) -> None:
         ),
     )
     run.add_argument("evidence", type=Path, help="Previously captured calibration evidence JSON.")
-    run.add_argument("image", type=Path, help="One local JPEG, PNG or WebP calibration image.")
+    run.add_argument("images", type=Path, nargs="+", help="One or more local JPEG, PNG or WebP images in a single request.")
     run.add_argument(
         "--llama-source", type=Path,
         help="llama.cpp source checkout (defaults to the configured llama_cpp_directory).",
@@ -304,7 +304,7 @@ def handle_run(args, manager=None) -> int:
         ):
             raise ValueError("Evidence candidate does not match the sealed calibration identity and GPU-layer target.")
         candidate = CalibrationCandidate.from_profile(profile)
-        image = load_image(args.image)
+        images = [load_image(path) for path in args.images]
         if not isinstance(args.max_tokens, int) or isinstance(args.max_tokens, bool) or args.max_tokens < 1:
             raise ValueError("--max-tokens must be a positive integer.")
         monitor = app.gpu_monitor
@@ -335,8 +335,8 @@ def handle_run(args, manager=None) -> int:
             messages = [{
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": "Describe the image briefly."},
-                    image.to_message_part(),
+                    {"type": "text", "text": "Describe the supplied image or images briefly."},
+                    *(image.to_message_part() for image in images),
                 ],
             }]
             request = app._submit_calibration_request(
@@ -373,14 +373,23 @@ def handle_run(args, manager=None) -> int:
             "gpu_layers": gpu_layers,
             "request_id": request_id,
             "request_status": terminal_status,
-            "input": {
-                "path": str(image.path.expanduser().resolve()),
-                "sha256": image.sha256,
-                "mime_type": image.mime_type,
-                "size_bytes": image.size_bytes,
-                "width": image.width,
-                "height": image.height,
-                "pixels": image.width * image.height,
+            "inputs": [
+                {
+                    "path": str(image.path.expanduser().resolve()),
+                    "sha256": image.sha256,
+                    "mime_type": image.mime_type,
+                    "size_bytes": image.size_bytes,
+                    "width": image.width,
+                    "height": image.height,
+                    "pixels": image.width * image.height,
+                }
+                for image in images
+            ],
+            "workload": {
+                "image_count": len(images),
+                "total_bytes": sum(image.size_bytes for image in images),
+                "total_pixels": sum(image.width * image.height for image in images),
+                "mime_types": sorted({image.mime_type for image in images}),
             },
             "cuda": diagnostics,
             "nvml": nvml_samples,
