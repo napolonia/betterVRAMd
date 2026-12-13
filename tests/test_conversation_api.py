@@ -569,9 +569,10 @@ def test_branch_copies_validated_legacy_library_snapshot_without_mutating_source
     retry_status, retry = call(
         base, f"/v1/conversations/{source_id}/branches", method="POST",
         payload={
-            "operation": "regenerate",
+            "operation": "edit",
             "message_id": selected["id"],
             "operation_id": "legacy-library-branch-001",
+            "content": "Regenerate this",
             "generation_options": {
                 "model": "test-model",
                 "max_tokens": 512,
