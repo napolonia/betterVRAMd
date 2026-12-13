@@ -28,6 +28,7 @@ def manager(*, queued=0, running=0, active_model=None, worker_state="sleeping"):
     value = VRAMdManager.__new__(VRAMdManager)
     value.state = ManagerState.RUNNING
     value._submission_lock = threading.RLock()
+    value._operation_lock = threading.RLock()
     value._inference_condition = threading.Condition(threading.RLock())
     value._active_inference_count = 0
     value._inference_transition = False
@@ -37,12 +38,13 @@ def manager(*, queued=0, running=0, active_model=None, worker_state="sleeping"):
         get_status=lambda: {"queued": queued, "running": running},
     )
     state = {"value": worker_state}
+    pid = {"value": 12345}
     worker_config = SimpleNamespace(context_size=6144)
     value.lifecycle = SimpleNamespace(
         active_model=active_model,
         get_retained_worker_snapshot=lambda name, **kwargs: {
             "config": worker_config,
-            "pid": 12345,
+            "pid": pid["value"],
             "gpu_layers": 8,
             "state": state["value"],
             "is_running": state["value"] == "sleeping",
@@ -55,6 +57,7 @@ def manager(*, queued=0, running=0, active_model=None, worker_state="sleeping"):
         get_model_state=lambda name: state["value"],
     )
     value._test_worker_state = state
+    value._test_worker_pid = pid
     return value
 
 
@@ -87,12 +90,41 @@ def test_manager_rejects_calibration_when_queue_or_worker_is_not_idle(
     assert value._calibration_session is None
 
 
+def test_existing_sleeping_worker_is_the_calibration_target():
+    value = manager(active_model="fixture-model")
+    session = begin(value)
+
+    assert session.model_name == "fixture-model"
+    assert session.worker_pid == 12345
+
+
+def test_calibration_blocks_concurrent_model_lifecycle_operations():
+    value = manager()
+    begin(value)
+
+    with pytest.raises(RuntimeError, match="blocked during a calibration session"):
+        with value._exclusive_inference_operation():
+            pass
+
+
 def test_ordinary_submissions_are_blocked_while_calibration_owns_manager():
     value = manager()
     begin(value)
 
     with pytest.raises(RuntimeError, match="blocked during a calibration session"):
         value.submit_request("fixture-model", "ordinary text prompt")
+
+
+def test_calibration_request_must_target_the_reserved_worker(monkeypatch):
+    value = manager()
+    session = begin(value)
+
+    with pytest.raises(RuntimeError, match="does not match the retained worker"):
+        value._submit_calibration_request(
+            session,
+            "other-model",
+            [{"role": "user", "content": "image placeholder"}],
+        )
 
 
 def test_calibration_session_cannot_be_submitted_through_another_manager():
@@ -117,6 +149,18 @@ def test_manager_ends_unsubmitted_session_and_revokes_capability():
 
     assert session.revoked
     assert value._calibration_session is None
+
+
+def test_manager_refuses_to_end_session_if_retained_worker_pid_changes():
+    value = manager()
+    session = begin(value)
+    value._test_worker_pid["value"] = 54321
+
+    with pytest.raises(RuntimeError, match="process changed during calibration"):
+        value.end_calibration_session(session)
+
+    assert value._calibration_session is session
+    assert not session.revoked
 
 
 def test_manager_refuses_to_end_session_while_retained_worker_is_awake():
