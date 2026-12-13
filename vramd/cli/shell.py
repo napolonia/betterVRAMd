@@ -471,7 +471,15 @@ def handle_shell(args: argparse.Namespace) -> int:
                     exit_code = 1
                     continue
 
-                if getattr(command_args, "requires_manager", True):
+                requires_manager = getattr(command_args, "requires_manager", True)
+                if (
+                    getattr(command_args, "command", None) == "config"
+                    and getattr(command_args, "config_command", None) == "set"
+                    and getattr(command_args, "persist", False)
+                ):
+                    requires_manager = False
+
+                if requires_manager:
                     result = handler(command_args, manager)
                 else:
                     result = handler(command_args)
