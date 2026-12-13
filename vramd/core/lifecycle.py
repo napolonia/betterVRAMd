@@ -254,21 +254,29 @@ class LifecycleController:
             return None
         return dict(profile)
 
-    def get_retained_worker_config(
-        self, name: str, *, require_sleeping: bool = True
-    ) -> VRAMdConfig:
-        """Return the effective config of an existing healthy retained worker."""
+    def get_retained_worker_snapshot(
+        self,
+        name: str,
+        *,
+        require_sleeping: bool = False,
+        require_running: bool = True,
+        allow_quarantined: bool = False,
+    ) -> dict:
+        """Return identity and effective settings for one retained worker."""
         with self._lock:
             self.registry.get(name)
             worker = self._worker_for(name, create=False)
-            if (
-                worker is None
-                or worker.process is None
-                or not worker.is_running
-                or worker.is_quarantined
-            ):
+            if worker is None or worker.process is None:
                 raise RuntimeError(
-                    f"Model '{name}' does not have a healthy retained worker."
+                    f"Model '{name}' does not have a retained worker process."
+                )
+            if require_running and not worker.is_running:
+                raise RuntimeError(
+                    f"Model '{name}' retained worker is not running."
+                )
+            if worker.is_quarantined and not allow_quarantined:
+                raise RuntimeError(
+                    f"Model '{name}' retained worker is quarantined."
                 )
             if require_sleeping and not worker.is_asleep:
                 raise RuntimeError(
@@ -280,7 +288,23 @@ class LifecycleController:
                 raise RuntimeError(
                     f"Model '{name}' has no retained worker configuration."
                 )
-            return worker_config
+            return {
+                "config": worker_config,
+                "pid": worker.process.pid,
+                "gpu_layers": getattr(self, "_model_gpu_layers", {}).get(name),
+                "gpu_policy": getattr(self, "_model_gpu_policy", {}).get(name),
+                "state": worker.model_state,
+                "is_running": worker.is_running,
+                "is_quarantined": worker.is_quarantined,
+            }
+
+    def get_retained_worker_config(
+        self, name: str, *, require_sleeping: bool = True
+    ) -> VRAMdConfig:
+        """Return the effective config of an existing healthy retained worker."""
+        return self.get_retained_worker_snapshot(
+            name, require_sleeping=require_sleeping
+        )["config"]
 
     def validate_calibration_candidate(
         self,
