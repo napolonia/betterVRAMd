@@ -764,3 +764,137 @@ def test_worker_ipc_stream_callback_error_drains_stream_and_preserves_channel():
         client.close()
         thread.join(timeout=1)
     assert not errors
+
+
+def _valid_cuda_diagnostic(phase="mtmd_encode"):
+    return {
+        "phase": phase,
+        "monotonic_ns": 123456789,
+        "timestamp_unix_ns": 1730000000000000000,
+        "cuda_free_bytes": 700 * 1024 * 1024,
+        "cuda_total_bytes": 4096 * 1024 * 1024,
+        "device_uuid": "GPU-test-uuid",
+        "pid": 4321,
+    }
+
+
+def test_worker_ipc_routes_typed_diagnostics_to_matching_request():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready_message())
+            request = receive_frame(worker_socket)
+            for phase in ("request_start", "mtmd_encode", "output_decode_batch", "request_end"):
+                send_frame(worker_socket, {
+                    "version": PROTOCOL_VERSION,
+                    "id": request["id"],
+                    "event": "diagnostic",
+                    "data": _valid_cuda_diagnostic(phase),
+                })
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": request["id"],
+                "ok": True,
+                "result": {"streamed": True},
+            })
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            worker_socket.close()
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    chunks = []
+    diagnostics = []
+    try:
+        client.wait_ready(timeout=1)
+        result = client.request_stream(
+            "completion",
+            {"stream": True},
+            timeout=1,
+            on_chunk=chunks.append,
+            on_diagnostic=diagnostics.append,
+            request_tag=81,
+        )
+        assert result == {"streamed": True}
+        assert chunks == []
+        assert [sample["phase"] for sample in diagnostics] == [
+            "request_start", "mtmd_encode", "output_decode_batch", "request_end",
+        ]
+        assert all(sample["pid"] == 4321 for sample in diagnostics)
+        assert client.is_ready and not client.is_closed
+    finally:
+        client.close()
+        thread.join(timeout=1)
+    assert not errors
+
+
+def test_worker_ipc_rejects_diagnostic_event_without_explicit_consumer():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+
+    def worker():
+        send_frame(worker_socket, ready_message())
+        request = receive_frame(worker_socket)
+        send_frame(worker_socket, {
+            "version": PROTOCOL_VERSION,
+            "id": request["id"],
+            "event": "diagnostic",
+            "data": _valid_cuda_diagnostic(),
+        })
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    try:
+        client.wait_ready(timeout=1)
+        with pytest.raises(WorkerIPCProtocolError, match="without a diagnostic consumer"):
+            client.request_stream(
+                "completion", {"stream": True}, timeout=1, on_chunk=lambda _: None
+            )
+        assert client.is_closed
+    finally:
+        client.close()
+        worker_socket.close()
+        thread.join(timeout=1)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda sample: sample.update(phase=[]),
+    lambda sample: sample.update(cuda_free_bytes=True),
+    lambda sample: sample.update(cuda_free_bytes=5 * 1024 * 1024 * 1024),
+    lambda sample: sample.update(device_uuid=""),
+    lambda sample: sample.update(extra="unexpected"),
+])
+def test_worker_ipc_rejects_malformed_cuda_diagnostic_events(mutate):
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    sample = _valid_cuda_diagnostic()
+    mutate(sample)
+
+    def worker():
+        send_frame(worker_socket, ready_message())
+        request = receive_frame(worker_socket)
+        send_frame(worker_socket, {
+            "version": PROTOCOL_VERSION,
+            "id": request["id"],
+            "event": "diagnostic",
+            "data": sample,
+        })
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    try:
+        client.wait_ready(timeout=1)
+        with pytest.raises(WorkerIPCProtocolError, match="diagnostic"):
+            client.request_stream(
+                "completion", {"stream": True}, timeout=1,
+                on_chunk=lambda _: None, on_diagnostic=lambda _: None,
+            )
+        assert client.is_closed
+    finally:
+        client.close()
+        worker_socket.close()
+        thread.join(timeout=1)
