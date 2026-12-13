@@ -769,12 +769,12 @@ class LifecycleController:
                     self._metadata_cache[key] = dict(file_record["metadata"])
             if progress_callback is not None:
                 progress_callback({
-                    "stage": "completed",
-                    "progress": 100,
+                    "stage": "registration_complete" if model.mmproj_path is not None else "completed",
+                    "progress": 90 if model.mmproj_path is not None else 100,
                     "message": (
                         f"Model {model.name} registered successfully. "
                         + (
-                            "Multimodal calibration will be attempted automatically during registration when the manager is idle."
+                            "Starting automatic multimodal calibration."
                             if model.mmproj_path is not None
                             else "No multimodal projector is associated."
                         )
