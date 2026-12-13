@@ -2106,11 +2106,11 @@ class VRAMdManager:
         """Queue the one image request owned by the active calibration session."""
         if on_submitted is not None and not callable(on_submitted):
             raise TypeError("on_submitted must be callable.")
-        if describe_image_workload(messages) is None:
-            raise ValueError("A calibration request must contain image input.")
         with self._submission_lock:
             if self._calibration_session is not session or session.revoked:
                 raise RuntimeError("Calibration session is not active.")
+            if describe_image_workload(messages) is None:
+                raise ValueError("A calibration request must contain image input.")
             if session.request_id is not None:
                 raise RuntimeError("Calibration session already owns a request.")
             if self.state != ManagerState.RUNNING:
