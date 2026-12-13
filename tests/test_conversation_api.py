@@ -2130,3 +2130,96 @@ def test_non_streaming_persistent_chat_does_not_replay_image_for_answer_followup
         {"role": "assistant", "content": "It shows a red car."},
         {"role": "user", "content": "I want to discuss the subject of your answer."},
     ]
+
+
+
+def test_conversation_turn_can_select_an_older_image_by_ordinal(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    references = []
+    for _ in range(2):
+        _, uploaded = call(
+            base,
+            f"/v1/conversations/{conversation_id}/attachments",
+            method="POST",
+            payload={"data_url": _png_data_url()},
+        )
+        references.append(uploaded["data"])
+    for index, reference in enumerate(references, start=1):
+        manager.conversation_database.append_message(
+            conversation_id,
+            "user",
+            [{"type": "text", "text": f"Image {index}."}, reference],
+            client_message_id=f"ordinal-image-{index}",
+        )
+        manager.conversation_database.append_message(
+            conversation_id,
+            "assistant",
+            f"Description {index}.",
+            client_message_id=f"assistant-ordinal-image-{index}",
+        )
+
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={
+            "content": "Describe the first image again.",
+            "client_message_id": "ordinal-image-followup",
+        },
+    )
+
+    assert status == 200
+    submitted = manager.submitted[-1].messages
+    assert submitted[0]["content"][1]["type"] == "image_file"
+    assert submitted[1]["content"] == "Image 2."
+    assert submitted[-1] == {
+        "role": "user", "content": "Describe the first image again."
+    }
+
+
+def test_conversation_turn_can_select_multiple_prior_images(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    references = []
+    for _ in range(2):
+        _, uploaded = call(
+            base,
+            f"/v1/conversations/{conversation_id}/attachments",
+            method="POST",
+            payload={"data_url": _png_data_url()},
+        )
+        references.append(uploaded["data"])
+    for index, reference in enumerate(references, start=1):
+        manager.conversation_database.append_message(
+            conversation_id,
+            "user",
+            [{"type": "text", "text": f"Image {index}."}, reference],
+            client_message_id=f"multi-image-{index}",
+        )
+        manager.conversation_database.append_message(
+            conversation_id,
+            "assistant",
+            f"Description {index}.",
+            client_message_id=f"assistant-multi-image-{index}",
+        )
+
+    status, _ = call(
+        base,
+        f"/v1/conversations/{conversation_id}/turns",
+        method="POST",
+        payload={
+            "content": "Compare both images.",
+            "client_message_id": "multi-image-followup",
+        },
+    )
+
+    assert status == 200
+    submitted = manager.submitted[-1].messages
+    assert submitted[0]["content"][1]["type"] == "image_file"
+    assert submitted[2]["content"][1]["type"] == "image_file"
+    assert submitted[-1] == {
+        "role": "user", "content": "Compare both images."
+    }
