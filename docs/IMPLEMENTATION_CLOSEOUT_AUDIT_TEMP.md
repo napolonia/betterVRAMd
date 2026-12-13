@@ -255,3 +255,28 @@
 | 2026-12-13 | Capability boundaries | Reconciled the unavailable archive, chat override, restart, terminal/log, plugin-execution, and Library retrieval capabilities against the Priority 1/6/7 scope notes. | Confirmed as explicit boundaries, not lost implementation work. |
 
 **Do not delete this file until every active audit row is resolved and all durable deferred decisions and remaining tasks are reconciled into the permanent documentation.**
+
+
+## F. Additional implementation work identified after the closeout audit
+
+### F1. Per-turn image context resolution
+
+- [ ] Replace unconditional historical-image replay with per-turn image-context selection. The current conversation reconstruction resolves image attachments from prior user messages, and workload classification scans the reconstructed history. Consequently, a text-only follow-up can be classified as multimodal and resend an earlier image even when the user is discussing the previous answer rather than the image.
+- [ ] Preserve the full textual conversation history and retain uploaded images in their original message/attachment records. Do not solve this by deleting old attachments or globally dropping image history.
+- [ ] Introduce an explicit active-image-context resolution step before multimodal workload classification and inference preparation. Only selected images for the current turn should be materialized into the inference messages and passed to `describe_image_workload()`.
+- [ ] Apply these intended behaviours:
+  - A newly attached image takes priority; do not automatically include unrelated images from earlier turns.
+  - A follow-up that clearly asks another question about a previously discussed image can reactivate that image.
+  - A follow-up about the previous assistant answer or its subject, without referring back to the image, should remain text-only.
+  - A user can explicitly refer back to an older image; resolve and include that particular image.
+  - When the user explicitly refers to multiple images, include only those images.
+  - When the reference is genuinely ambiguous, ask the user which image they mean rather than silently sending every historical image.
+- [ ] Provide a user-controlled fallback/override to include a previous image when automatic context resolution does not select the intended image. Keep the interaction compact and consistent with the existing composer.
+- [ ] Keep the resolver independent of the vision/mmproj path: it must not load or invoke the projector merely to decide which images are relevant. Use conversation text and attachment/message metadata for the decision.
+- [ ] Add focused regression coverage for: repeated questions about one image; text-only discussion of an assistant answer after an image turn; a second new image replacing the first as active context; explicit reference to an older image; explicit reference to multiple images; ambiguous references; and ensuring unrelated historical images are not sent.
+- [ ] Verify that a turn with no selected image follows the ordinary text-only inference path, even when the conversation contains older image attachments.
+- **Status:** DESIGN AGREED; NOT IMPLEMENTED. The user confirmed that real conversations include these distinct patterns and approved adding this work to the implementation closeout tracker. Do not treat the current historical-image replay behaviour as the desired final behaviour.
+
+| Date | Area | Finding / evidence | Decision |
+|---|---|---|---|
+| 2026-12-13 | Per-turn image context | Traced persistent conversation reconstruction in `vramd/api/server.py`: prior user messages are reconstructed with image attachments, and `describe_image_workload()` scans the full reconstructed message history. This explains why a later text-only turn can still invoke multimodal processing. | Record a new implementation item: preserve textual history and stored attachments, but resolve only the image context relevant to each turn. |
