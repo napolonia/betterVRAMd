@@ -148,6 +148,7 @@ def capture_source_provenance(source_path: str | Path) -> dict:
         )
     root_text = _run(["git", "-C", str(source), "rev-parse", "--show-toplevel"])
     root = Path(root_text).resolve(strict=True)
+
     def read_git_state() -> tuple[str, bytes, bytes, bytes, bytes]:
         current_commit = _run(["git", "-C", str(root), "rev-parse", "HEAD"])
         current_status = _git_bytes(
