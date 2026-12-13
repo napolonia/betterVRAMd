@@ -146,7 +146,7 @@ P4 is **partially accepted, not closed**. The controlled 16-layer / 6,144-contex
 - Profile identity includes model/projector and helper/server file fingerprints, effective runtime/admission settings, exact GPU-layer target, logical device index, physical NVML GPU UUID/PCI/name/VRAM, and NVIDIA driver version. Physical identity and driver version are mandatory; missing identity never falls back to device index.
 - Profile headroom is applied to a copied resource budget. It does not alter the original budget, configured minimum-free floor, RAM budget, or the configured **512 MiB runtime free-VRAM reserve**.
 - Successful worker start records the selected profile; SLEEP/WAKE retains it; confirmed unload/shutdown clears it.
-- User-reported full Python suite: **1,099 passed in 138.32s**. Focused calibration evidence/CLI tests: **14/14 passed** before the additional source-provenance race test. The latest full JavaScript checkpoint remains **104/104**. The new provenance and CLI manager-routing tests are authored but unrun.
+- User-run software regression: focused Python set **233/233 passed**, complete Python suite **1,184/1,184 passed in 135.19s**, and complete JavaScript suite **107/107 passed** (2026-12-13). The focused set is included in the full Python count. This validates software regressions only, not managed multimodal hardware lifecycle.
 
 ### Hardware evidence and disposition
 
