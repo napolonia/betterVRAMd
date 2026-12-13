@@ -117,6 +117,7 @@ def test_calibration_evidence_records_candidate_without_enabling_it(evidence_inp
 
 
 def test_automatic_calibration_fixtures_cover_bounded_jpeg_and_png_workload(tmp_path):
+    pytest.importorskip("PIL")
     from PIL import Image
 
     from vramd.core.calibration import create_calibration_fixture_images
