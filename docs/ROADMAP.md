@@ -16,7 +16,7 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
-**Latest automated regression baseline (user-run 2026-12-13):** full Python suite **1,099 passed in 138.32s**. Focused calibration evidence/CLI tests passed **14/14** before one additional source-provenance race test was added. The focused CLI sleep/unload suite passed **5/5**. The latest full JavaScript result remains **104/104**. All newer routing, progress, metadata, focus and retained-worker calibration tests are authored but unrun. Automated tests are separate from live hardware acceptance.
+**Latest automated regression baseline (user-run 2026-12-13, after commits `5879547` and `9d240b2`):** full Python suite **1,184 passed in 135.19s**; full JavaScript suite **107/107 passed**. The focused Python regression set passed **233/233** and is included in the full Python count. The focused coverage includes the repaired CLI, dashboard, calibration, manager lifecycle, parallel inference, shared-worker abort, projector persistence, and sleep/wake paths. These are software results, not live managed multimodal or GPU acceptance.
 
 **P4 measured-memory admission:** the 16-GPU-layer / 6,144-context JPEG/PNG matrix completed **15/15 runs** across five cases × three repetitions. Across **543 CUDA samples**, minimum free memory was **647,967,540 bytes (617.95 MiB)**, **105.95 MiB above** the 512 MiB reserve; no sample breached the reserve. Archive SHA-256: `a4247e368d2b11a148792f679985c51e506e9a42af1f4b3893edea584bf7c25d`. The matrix used one request per process and does not prove managed retained-worker SLEEP/WAKE. The retained-worker calibration implementation is now committed but unvalidated. Image-bearing requests remain fail-closed and the multimodal profile registry remains empty. Do not repeat the completed matrix.
 
@@ -64,9 +64,9 @@ The following are separate capability boundaries or deferred acceptance choices,
 
 **Active functional follow-ups (not visual redesign):**
 
-0. **File-bearing inference progress: SOURCE IMPLEMENTED; ACCEPTANCE PENDING.** Manager requests now support request-scoped progress callbacks; queued API/SSE forwards validated lifecycle stages; the WebUI consumes them and updates the per-message/composer status; CLI interactive chat now uses the same lifecycle reporter already used by `run`. Stages include image validation, model preparation/wake, image processing/generation, cleanup, and sleep. No token deltas are fabricated. Focused manager/API/SSE/WebUI/CLI regression tests have been authored but **not run**. Resume software validation later; no real model load is needed.
-1. **Manage → Advanced focus retention: SOURCE FIX IMPLEMENTED; BROWSER ACCEPTANCE PENDING.** After the first successful editor render, transient schema-fetch failures no longer trigger a full editor rebuild during background refresh. This prevents a focused input from losing its DOM node, caret, or unsaved value. A focused source regression was authored but not run; browser acceptance remains pending.
-2. **Registered metadata cache diagnostics: SOURCE IMPLEMENTED; VALIDATION PENDING.** Startup now distinguishes unchanged model/projector fingerprint cache hits, changed fingerprints whose SHA-256 still matches and whose parsed metadata is reused, and actual metadata reinspection after content identity changes. Per-file details are logged at DEBUG and the startup summary at INFO. Deterministic temporary-file coverage was authored; tests have not been run. No model load is needed.
+0. **File-bearing inference progress: SOURCE IMPLEMENTED; SOFTWARE REGRESSION TESTED.** Manager requests support request-scoped progress callbacks; queued API/SSE forwards validated lifecycle stages; the WebUI consumes them for per-message/composer status; interactive CLI chat uses the lifecycle reporter. The full Python and JavaScript suites pass at the current baseline. No real model load was part of this validation.
+1. **Manage → Advanced focus retention: SOURCE FIX IMPLEMENTED; SOURCE REGRESSION TESTED; BROWSER ACCEPTANCE PENDING.** Once the editor has rendered successfully, transient schema-refresh failures no longer rebuild its controls. The JavaScript regression is included in the passing **107/107** full Node suite. Manual browser confirmation of focus, caret position, and unsaved-value preservation across a real background refresh remains pending.
+2. **Registered metadata cache diagnostics: SOURCE IMPLEMENTED; SOFTWARE REGRESSION TESTED.** Startup distinguishes unchanged model/projector cache hits, fingerprint changes with matching SHA-256 and metadata reuse, and actual metadata reinspection after content changes. Focused temporary-file coverage is included in the passing full Python suite. No live model-file mutation or model load was performed.
 
 The following are separate capability boundaries or deferred acceptance choices, not unfinished redesign work:
 1. **Conversation archive:** unavailable because the conversation API has no archive operation.
@@ -110,7 +110,7 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 
 ## Priority 4 — Multimodal resource accounting and recovery
 
-**Status: CALIBRATION MATRIX PASSED; RETAINED-WORKER IMPLEMENTATION COMMITTED; SOFTWARE VALIDATION AND HARDWARE ACCEPTANCE PENDING.** The production profile registry remains empty and ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** is unchanged.
+**Status: CALIBRATION MATRIX PASSED; RETAINED-WORKER SOURCE AND SOFTWARE VALIDATION COMPLETE; HARDWARE ACCEPTANCE PENDING.** The production profile registry remains empty and ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** is unchanged.
 
 ### Implemented
 
@@ -124,7 +124,7 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 - Calibration preparation reuses and wakes that same worker. It does not unload or replace it; concurrent manager lifecycle operations are blocked while the capability is active.
 - Successful calibration returns the same worker to sleep without retention-limit eviction. Wake, request, or sleep failures quarantine and preserve the worker instead of using calibration cleanup to unload it. Session release verifies the same PID and sleeping/quarantined terminal state.
 - The run record now captures worker PID before/after, final worker state, same-process identity, and whether the worker returned to sleep. A run cannot be marked complete without same-PID sleep restoration.
-- Focused tests for retained-worker reuse, worker-effective context, process identity, lifecycle isolation, and non-destructive failure cleanup have been authored but **not run**.
+- Focused Python regression coverage for retained-worker calibration, worker-effective context, process identity, lifecycle isolation, non-destructive failure handling, and related CLI/manager paths passed **233/233**. The complete Python suite passed **1,184/1,184**; the complete JavaScript suite passed **107/107**. The focused set is included in the full Python result.
 
 ### Hardware findings and calibration result
 
@@ -135,11 +135,11 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 - WebP is excluded for this tested build because its decoder rejected the fixture before image processing. This is not a universal WebP support claim.
 - The matrix used one request per process. It does not validate repeated manager-owned SLEEP/WAKE on a single retained worker. The attempted managed image request was rejected by the normal fail-closed admission check; no image inference occurred in that attempt. Separate text-only managed sleep/wake and the CLI manual sleep command have passed.
 
-### Remaining work (implementation complete; validation deferred)
+### Remaining work (hardware acceptance only)
 
-- The source path for one-use retained-worker calibration and effective worker identity is implemented on `vmm-sleep-wake`. No local tests or build checks have been run after these changes; the new focused tests are authored and explicitly unrun.
-- Resume software validation only when the user asks. The focused set should cover retained-worker snapshot/effective context, exact GPU-layer matching, one-use capability/model binding, no lifecycle replacement, PID preservation, success-to-sleep, cancellation/failure quarantine, and complete diagnostics. Do not start a full suite by default.
-- Review the resulting run record and diagnostic collection path during source review. No production profile or admission-policy change is part of this implementation.
+- Source implementation and software regression validation are complete at the current branch head. Do not repeat the broad software suites without a new regression or source change.
+- When the user has a stable GPU/WSL environment and explicitly authorizes an idle-GPU window, perform only the bounded managed multimodal lifecycle probe described below. Do not rerun the 15-case matrix.
+- Review the resulting run record and diagnostic collection path during that hardware acceptance. No production profile or admission-policy change is part of this work.
 
 ### Deferred hardware acceptance
 

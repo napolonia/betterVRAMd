@@ -20,7 +20,7 @@ The evidence CLI can capture and verify exact inputs, and `--profile-spec` recor
 
 The private `calibration run` source path has now been revised for the retained-worker requirement. It requires a healthy sleeping worker, verifies evidence against that worker's effective launch configuration and exact GPU-layer placement, binds the one-use capability to the model and worker PID, and reuses the same process. Concurrent manager lifecycle operations are blocked while the capability is active. On success the same worker is returned to sleep without retention-limit eviction; on wake/request/sleep uncertainty it is quarantined and preserved rather than unloaded. The run record captures PID before/after and final state, and cannot be marked complete unless the same process is sleeping.
 
-**These source changes have not been software-tested. Do not retry `calibration run` yet.** The previous shell attempt failed evidence verification before image inference because manager-global context was 2,048 while the retained worker's per-load context was 6,144. The current source now uses the worker's effective configuration, but this correction remains unvalidated. No managed image inference has occurred.
+**Software regression validation: PASS (user-run 2026-12-13).** The focused Python regression set passed **233/233**, the complete Python suite passed **1,184/1,184**, and the complete JavaScript suite passed **107/107**. The previous shell attempt failed evidence verification before image inference because manager-global context was 2,048 while the retained worker's per-load context was 6,144. The current source uses the worker's effective configuration and preserves the retained worker/PID. These tests do not constitute a managed image inference or hardware lifecycle acceptance. No managed image inference has occurred.
 
 The separate 16-layer / 6,144-context workload matrix is complete and recorded in [P4_CALIBRATION_RESULTS.md](P4_CALIBRATION_RESULTS.md): 15/15 runs, 543 CUDA samples, minimum 617.95 MiB free, no samples below the 512 MiB reserve. It used one request per process and does not prove manager-owned repeated SLEEP/WAKE. Do not repeat the matrix. The only future hardware action, after software validation and explicit user approval, is a bounded managed lifecycle probe using the existing retained worker.
 
@@ -52,7 +52,7 @@ The `calibration capture` and `calibration verify` commands seal and re-check ex
 
 Do not implement the Python capability by adding a temporary entry to the production profile registry or by making `resolve_multimodal_admission_profile()` accept a global override. Do not treat text chunks, one-second polling, or before/after NVML snapshots as phase telemetry. Do not weaken the existing 512 MiB reserve, max-VRAM, minimum-free, or estimator policy to make a candidate fit.
 
-**Remaining software validation:** run the focused calibration/manager/IPC tests and then the full Python suite locally. Review cancellation and teardown failure behavior with injected workers. Only after those checks pass should a separately approved hardware window be used. No hardware run is authorized by implementation or test completion.
+**Software validation: COMPLETE.** The user-run focused regression set and full Python/JavaScript suites pass at the counts above. No hardware run is authorized by implementation or test completion. The only remaining acceptance is the separately approved managed hardware probe described above, after the GPU/WSL environment is stable.
 
 ## Stage 1: read-only preflight
 

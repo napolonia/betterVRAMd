@@ -6,12 +6,13 @@
 
 ### State at handover
 
-- betterVRAMd repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- betterVRAMd repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, current source/documentation head before this reconciliation: `9d240b2583b20c168bbcce20fb65ad8e79d68ec5`.
 - llama.cpp repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`.
 - P4 source implementation and historical CUDA/NVML accounting audit are complete.
 - The 16-GPU-layer / 6,144-context JPEG/PNG calibration matrix **passed its measured reserve criterion**, but P4 is not closed because persistent manager-owned multimodal SLEEP/WAKE on the same retained worker has not been validated.
 - The production multimodal profile registry remains empty. Ordinary image-bearing requests remain fail-closed. The configured **512 MiB CUDA free-VRAM reserve** and all admission policy remain unchanged.
 - The completed matrix must not be repeated merely to change its orchestration.
+- Current software regression baseline (user-run 2026-12-13): full Python **1,184 passed in 135.19s**; full JavaScript **107/107 passed**. Focused Python regression set **233/233 passed**, included in the full Python count. These results do not prove live multimodal lifecycle acceptance.
 
 ### Completed calibration matrix — do not repeat
 
@@ -31,27 +32,18 @@
 ### Managed lifecycle evidence and current implementation state
 
 - Separate text-only manager lifecycle validation succeeded: inference woke a retained sleeping worker and the manager returned it to sleep. The explicit CLI `model sleep` command was subsequently validated against a retained worker; the worker remained tracked and VRAM was released.
-- An attempted image request through ordinary `run --image` was correctly rejected by fail-closed admission because no production profile is registered. No image inference occurred.
-- An attempted `calibration run` from the persistent shell failed evidence verification before image inference. The manager configuration reported `context_size=2048`, while the retained worker had been launched with `--context 6144`. The verifier compared the manager-global setting rather than the worker's effective launch setting.
-- The source path has since been revised: `calibration run` requires a healthy retained sleeping worker, verifies against its effective worker config and exact GPU-layer placement, binds the one-use capability to the model/PID, and reuses that process. Manager lifecycle operations are blocked while the capability is active. Success returns the same PID to sleep without retention eviction; failure/cancellation/uncertain sleep quarantines and preserves the worker rather than unloading it.
-- Session release verifies the same worker PID and sleeping or quarantined terminal state. The run record captures PID before/after, final state and same-process/sleep result; a record cannot be complete unless the same process is sleeping.
-- Focused tests for retained-worker reuse, worker-effective context, exact layer placement, PID identity, lifecycle isolation, and non-destructive failure cleanup have been authored but **not run**. Do not retry `calibration run` until software validation is later authorized.
+- An ordinary image-bearing request was correctly rejected by fail-closed admission because no production profile is registered. No managed image inference occurred.
+- An attempted `calibration run` failed evidence verification before image inference because manager-global context was 2,048 while the retained worker had been launched with `--context 6144`. The source has since been corrected to verify the retained worker's effective configuration and exact GPU-layer placement.
+- The calibration path now requires a healthy retained sleeping worker, binds the one-use capability to model/PID, reuses that process without unload/replacement, blocks conflicting manager lifecycle operations, and requires same-PID sleep restoration for a complete run. Wake/request/sleep uncertainty quarantines and preserves the worker rather than unloading it.
+- Software regression validation for these changes and related CLI/manager/dashboard paths is now complete: focused Python **233/233**, full Python **1,184/1,184**, and full JavaScript **107/107** (user-run 2026-12-13). These are software results only; the calibration path has not completed a managed image request on hardware.
+- No build, model load, inference, GPU query, or hardware acceptance was performed during the latest software regression closeout.
 
-### Current implementation-only phase
+### Current handover and safety constraints
 
-- The user cannot run further model-load/inference/GPU tests for the time being. Do not request or initiate model loads, inference, builds, GPU queries, benchmarks, Desktop Commander operations, or hardware acceptance.
-- Continue with source inspection, implementation, mock/unit test authoring, and documentation reconciliation. Tests may be added but must be marked **authored, not executed**.
-- Do not change the 512 MiB reserve, local configuration, model/projector files, llama.cpp build, or production profile registry.
-- When the user later explicitly authorizes a suitable idle-GPU window, perform only a bounded managed multimodal lifecycle probe using the existing persistent shell worker: wake, process the calibrated JPEG fixture, capture diagnostics, sleep, and repeat once. Do not rerun the 15-case matrix.
-
-### Automated validation checkpoint
-
-- User-run full Python suite: **1,099 passed in 138.32s** (2026-12-13), zero failures.
-- Focused calibration evidence/CLI suite: **14 passed in 0.86s**, before the later source-provenance race test was added.
-- Focused CLI model sleep/unload suite: **5 passed**.
-- New source-provenance race, config manager-routing, file-progress, metadata diagnostics, retained-worker calibration, and Advanced focus tests are authored but have not been executed.
-- Latest full JavaScript checkpoint remains **104/104**; no new JavaScript suite was run for the calibration evidence changes.
-- These are software results only and do not replace the hardware/lifecycle boundary above.
+- The next P4 step is hardware acceptance only, after the user's GPU/WSL environment is stable and the user explicitly approves an idle-GPU window.
+- Use only a bounded managed multimodal lifecycle probe with the existing persistent shell worker: wake, process the calibrated JPEG fixture, capture diagnostics, return to sleep, and repeat once. Preserve the same worker PID.
+- Do not rerun the 15-case matrix. Do not change the 512 MiB reserve, local configuration, model/projector files, llama.cpp build, or production profile registry.
+- Keep the production profile registry empty and ordinary image-bearing requests fail-closed until managed lifecycle, identity, diagnostics, and reserve acceptance are complete.
 
 ---
 

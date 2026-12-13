@@ -1,3 +1,13 @@
+## 2026-12-13 — Reconcile software regression failures and close software validation
+
+- Reviewed the full Python regression report: the earlier run had 51 failures across CLI progress reporting, dashboard Advanced settings refresh, manager test fixtures, sleep/wake lifecycle fixtures, calibration fixture identity, and projector-persistence mocks.
+- Corrected the CLI lifecycle reporter construction and limited lifecycle progress output to interactive chat; repaired fixture initialization/expectations to match the current manager and resource contracts; aligned calibration fixtures with the evidence model identity; updated projector-persistence mocks to the diagnostics inspection method; and added a worker-PID consistency guard before calibration request submission.
+- Preserved the Advanced editor's state contract: retry initial rendering until the first successful schema-backed render, but do not rebuild already-rendered controls after a transient schema refresh failure.
+- User-run focused Python regression set: **233 passed**. User-run complete Python suite: **1,184 passed in 135.19s**. User-run complete JavaScript suite: **107/107 passed**. The focused Python result is included in the full Python total.
+- Source fixes were committed on `vmm-sleep-wake` in `5879547` and `9d240b2`. No local build, model load, inference, GPU query, or hardware acceptance was performed for this software regression closeout.
+- P4 calibration source implementation is now software-regression-tested, but managed multimodal image inference and repeated retained-worker SLEEP/WAKE remain unvalidated. Keep the production profile registry empty and ordinary image-bearing requests fail-closed. Do not repeat the completed 15-run calibration matrix.
+- Advanced editor focus retention has source regression coverage; manual browser confirmation remains pending.
+
 ## 2026-12-11 — Validate SLEEP-before-unload on both UI paths
 
 - The user enabled `[worker].sleep_before_unload` and tested both Models → Manage → Unload and the top-bar Unload action against real GPU-resident workers.
