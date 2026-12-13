@@ -111,11 +111,23 @@ def resolve_image_context(
 
     has_image_reference = bool(_IMAGE_REFERENCE_RE.search(prompt))
     has_deictic_reference = bool(_DEICTIC_REFERENCE_RE.search(prompt))
-    if not has_image_reference and not has_deictic_reference:
+    ordinal = _ORDINAL_IMAGE_REFERENCE_RE.search(prompt)
+    plural_reference = bool(_PLURAL_IMAGE_REFERENCE_RE.search(prompt)) and bool(
+        re.search(
+            r"\\b(?:both|all|these|those|two|multiple)\\s+(?:of\\s+)?(?:them|ones)\\b",
+            prompt,
+            re.IGNORECASE,
+        )
+    )
+    if not (
+        has_image_reference
+        or has_deictic_reference
+        or ordinal
+        or plural_reference
+    ):
         return set()
 
     all_ids = [attachment_id for _, ids in image_turns for attachment_id in ids]
-    ordinal = _ORDINAL_IMAGE_REFERENCE_RE.search(prompt)
     if ordinal:
         word = ordinal.group(1).lower()
         if word in {"first", "1st"}:
