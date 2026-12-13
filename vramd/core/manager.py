@@ -2086,6 +2086,11 @@ class VRAMdManager:
                         if active_state != "sleeping":
                             return save_failure("another_model_is_active", pending=True)
 
+                    # Keep calibration placement selection and final admission on
+                    # the same resource snapshot. A second snapshot can shrink
+                    # the available budget between these checks and reject the
+                    # exact placement that was just selected.
+                    budget = self.get_resource_budget()
                     worker_snapshot = None
                     try:
                         worker_snapshot = self.lifecycle.get_retained_worker_snapshot(
@@ -2112,9 +2117,8 @@ class VRAMdManager:
                         parallel_requests = worker_config.worker_max_parallel_requests
                         threads = worker_config.threads
                     else:
-                        base_budget = self.get_resource_budget()
                         calibration_budget = self.lifecycle._budget_with_multimodal_headroom(
-                            base_budget, 64
+                            budget, 64
                         )
                         estimate = self.lifecycle.select_model_configuration(
                             name=name,
@@ -2155,7 +2159,6 @@ class VRAMdManager:
                         "reason": None,
                     })
                     report("preparing_worker", "Preparing the model with the provisional image-memory reserve.")
-                    budget = self.get_resource_budget()
                     self.lifecycle.prepare_model_for_inference(
                         name,
                         budget,
