@@ -3297,6 +3297,15 @@ class BetterVRAMdAPI:
                         )
                     owner._finish_model_load()
                     return {"loaded_model": loaded_model}
+                if path.startswith("/v1/models/") and path.endswith("/calibrate"):
+                    name = unquote(path[len("/v1/models/"):-len("/calibrate")]).strip("/")
+                    if not name or "/" in name:
+                        raise ApiRequestError(400, "Invalid model name.")
+                    result = self._manager_operation(
+                        "model_calibration_failed",
+                        lambda: owner.manager.calibrate_model(name),
+                    )
+                    return {"data": result}
                 if path == "/v1/models/sleep":
                     name = payload.get("name")
                     if not isinstance(name, str) or not name.strip():
