@@ -242,6 +242,45 @@ def capture_build_manifest(path: str | Path) -> dict:
     }
 
 
+def capture_profile_inputs(path: str | Path, *, gpu_layers: int) -> dict:
+    """Capture a proposed profile envelope without registering or enabling it."""
+    _validate_gpu_layers(gpu_layers)
+    identity = capture_file_identity(path)
+    try:
+        profile = json.loads(Path(identity["path"]).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise CalibrationEvidenceError(f"Could not read profile candidate: {exc}") from exc
+    if identity != capture_file_identity(identity["path"]):
+        raise CalibrationEvidenceError("Profile candidate changed while being read.")
+    required = {
+        "profile_id", "max_images", "max_total_bytes", "max_pixels_per_image",
+        "max_total_pixels", "mime_types", "additional_vram_headroom_mb", "gpu_layers",
+    }
+    if not isinstance(profile, dict) or not required.issubset(profile):
+        raise CalibrationEvidenceError("Profile candidate is missing required envelope fields.")
+    for key in (
+        "max_images", "max_total_bytes", "max_pixels_per_image",
+        "max_total_pixels", "additional_vram_headroom_mb", "gpu_layers",
+    ):
+        value = profile[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise CalibrationEvidenceError(f"Profile candidate {key} must be a positive integer.")
+    if profile["max_total_pixels"] < profile["max_pixels_per_image"]:
+        raise CalibrationEvidenceError("Profile total-pixel ceiling is below its per-image ceiling.")
+    if profile["gpu_layers"] != gpu_layers:
+        raise CalibrationEvidenceError("Profile candidate GPU-layer target does not match --gpu-layers.")
+    mime_types = profile["mime_types"]
+    if (
+        not isinstance(mime_types, list)
+        or not mime_types
+        or not all(item in {"image/jpeg", "image/png", "image/webp"} for item in mime_types)
+    ):
+        raise CalibrationEvidenceError("Profile candidate MIME types are invalid.")
+    if not isinstance(profile["profile_id"], str) or not profile["profile_id"].strip():
+        raise CalibrationEvidenceError("Profile candidate profile_id must be non-empty.")
+    return {"file": identity, "profile": profile}
+
+
 def _validate_artifact_record(
     record: Mapping | None, label: str, *, required: bool
 ) -> dict | None:
@@ -329,6 +368,7 @@ def create_calibration_evidence(
     model_record: Mapping,
     projector_record: Mapping | None,
     fit_params_path: str | Path | None = None,
+    profile_spec_path: str | Path | None = None,
     gpu_identity: Mapping,
     runtime: Mapping,
     gpu_layers: int,
@@ -361,6 +401,10 @@ def create_calibration_evidence(
         },
         "source": capture_source_provenance(source_path),
         "build": capture_build_manifest(build_manifest_path),
+        "profile_inputs": (
+            capture_profile_inputs(profile_spec_path, gpu_layers=gpu_layers)
+            if profile_spec_path is not None else None
+        ),
         "gpu": _validate_gpu_identity(gpu_identity),
         "runtime": {**dict(runtime), "gpu_layers": gpu_layers},
     })
@@ -375,6 +419,7 @@ def verify_calibration_evidence(
     model_record: Mapping,
     projector_record: Mapping | None,
     fit_params_path: str | Path | None = None,
+    profile_spec_path: str | Path | None = None,
     gpu_identity: Mapping,
     runtime: Mapping,
     gpu_layers: int,
@@ -414,6 +459,10 @@ def verify_calibration_evidence(
         },
         "source": capture_source_provenance(source_path),
         "build": capture_build_manifest(build_manifest_path),
+        "profile_inputs": (
+            capture_profile_inputs(profile_spec_path, gpu_layers=gpu_layers)
+            if profile_spec_path is not None else None
+        ),
         "gpu": _validate_gpu_identity(gpu_identity),
         "runtime": {**dict(runtime), "gpu_layers": gpu_layers},
     }
