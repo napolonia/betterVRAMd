@@ -1978,11 +1978,17 @@ class VRAMdManager:
                     ),
                 }
         if model.mmproj_path is not None and self.state == ManagerState.RUNNING:
-            result = self.calibrate_model(model.name, progress_callback=progress_callback)
-            if result.get("status") != "active":
-                logger.info(
-                    "Model %s registered; multimodal calibration remains %s: %s",
-                    model.name, result.get("status"), result.get("reason", "not completed"),
+            try:
+                result = self.calibrate_model(model.name, progress_callback=progress_callback)
+                if result.get("status") != "active":
+                    logger.info(
+                        "Model %s registered; multimodal calibration remains %s: %s",
+                        model.name, result.get("status"), result.get("reason", "not completed"),
+                    )
+            except Exception:
+                logger.exception(
+                    "Model %s was registered, but automatic multimodal calibration could not start.",
+                    model.name,
                 )
         return model
 
@@ -2344,7 +2350,13 @@ class VRAMdManager:
             and calibration.get("status") in {"pending", "stale", "failed"}
             and self.state == ManagerState.RUNNING
         ):
-            self.calibrate_model(name)
+            try:
+                self.calibrate_model(name)
+            except Exception:
+                logger.exception(
+                    "Projector association was saved for %s, but automatic calibration could not start.",
+                    name,
+                )
         return updated
 
     def get_default_model(self) -> str | None:
