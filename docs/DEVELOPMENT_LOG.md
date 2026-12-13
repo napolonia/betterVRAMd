@@ -2094,3 +2094,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - Added `docs/CALIBRATION_EVIDENCE.md` and updated Development Status, Roadmap, and the P4 audit handover.
 - The evidence checksum is an integrity checksum/stable identifier, not a digital signature. Runtime profile resolution remains stat-based and no evidence record is automatically consumed by admission.
 - No local build, llama-server version query, GPU/NVML query, model load, inference, Commander call, reserve/admission/config/model/build change, or profile activation was performed in this implementation session. Hardware audit remains complete and unchanged; image-profile calibration remains pending.
+
+
+## 2026-12-13 — Calibration evidence captured and verified
+
+- The user ran the focused calibration evidence and CLI tests: **14 passed in 0.86s**.
+- Inspected the existing llama.cpp `build-cuda` build and saved a truthful build manifest. No rebuild was performed. The manifest records Ninja/Release, CUDA 12.6, SM 6.1, GCC 13.4.0, `GGML_CUDA_NO_VMM=OFF`, `GGML_CUDA_NO_POOL_VMM=ON`, the CMakeCache digest, and linked CUDA library identities/hashes.
+- The configured `llama-server` resolves to the inspected executable; SHA-256: `ecf81d8ab8d05851cc7775c931b17ddd1936552721d8baf0d6bdf54e9f90d9d4`.
+- User-approved capture succeeded for `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M` at 20 GPU layers. Evidence SHA-256: `c69c8ed587efc1383f5fc8301e8e173947f41220048e75d8402d868ea00005e0`.
+- The subsequent verification returned `verified: true`, with the same evidence checksum, executable hash, GPU UUID `GPU-46d17b4f-6c07-73d1-19f4-acf151a89737`, and 20-layer target. The manager started/stopped normally; no model was loaded and no inference was run.
+- This closes the evidence-capture/verification stage only. The historical 20/33-layer image run still breached the 512 MiB CUDA reserve (427.95 MiB free). The profile registry remains empty and image-bearing admission remains fail-closed pending bounded image calibration in an explicitly approved idle-GPU window.
+- No reserve, admission policy, local config, model, projector, llama.cpp build, or profile state was changed.
