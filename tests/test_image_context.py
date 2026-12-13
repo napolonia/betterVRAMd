@@ -99,3 +99,20 @@ def test_unselected_images_are_removed_without_losing_text_or_library_parts():
     assert filter_message_image_context(content, {"c" * 32}) == [
         content[0], content[2], content[3]
     ]
+
+
+
+def test_explicit_image_context_override_selects_only_requested_prior_images():
+    messages = [
+        _user("image-1", "First image", "a" * 32),
+        {"role": "assistant", "content": "A red car."},
+        _user("image-2", "Second image", "b" * 32),
+        {"role": "assistant", "content": "A blue bicycle."},
+        _user("followup", "Let's return to the visual details."),
+    ]
+
+    assert resolve_image_context(
+        messages,
+        current_client_message_id="followup",
+        image_context_attachment_ids={"a" * 32},
+    ) == {"a" * 32}
