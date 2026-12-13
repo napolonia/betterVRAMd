@@ -1086,6 +1086,16 @@ class VRAMdManager:
                 self._synchronous_request_id = None
                 self._inference_condition.notify_all()
 
+    def _admit_generation(self) -> None:
+        """Atomically reject generation after a sibling request fails."""
+        with self._inference_condition:
+            abort_reason = self._active_model_abort_reason
+            if abort_reason is not None:
+                raise RuntimeError(
+                    "Cannot begin generation because another request has "
+                    f"marked the active worker for abort: {abort_reason}"
+                )
+
     def _set_request_phase(self, request_id: int, phase: str) -> None:
         """Record diagnostics without allowing telemetry to interrupt inference."""
         try:
@@ -1448,14 +1458,18 @@ class VRAMdManager:
                     "Inference request was cancelled before generation began."
                 )
 
+            # This lock acquisition is the generation-admission boundary.
+            # Requests admitted before a sibling publishes an abort may drain;
+            # requests arriving after it must not touch the failing worker.
+            self._admit_generation()
+            safe_to_sleep_after_error = False
+            generation_started = True
             self._set_request_phase(request.request_id, "generating")
             logger.info(
                 "Beginning inference request %s for model %s",
                 request.request_id,
                 request.model_name,
             )
-            safe_to_sleep_after_error = False
-            generation_started = True
             generation_options = {
                 "max_tokens": request.max_tokens,
                 "temperature": request.temperature,
