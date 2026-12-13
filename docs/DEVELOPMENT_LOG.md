@@ -2160,3 +2160,17 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - These are source-only changes. No tests, builds, model loads, inference, GPU queries or Commander actions were performed.
 - Remaining P1 acceptance: execute focused software tests when the user asks to resume validation, then verify Advanced focus/caret retention in the browser. The cache behavior requires only temporary-file tests, not a real model load.
 
+
+## 2026-12-13 — Retained-worker multimodal calibration path implemented (unvalidated)
+
+- Changed calibration sessions to bind to a specific model and retained worker PID. Session acquisition now requires a healthy, sleeping worker, checks the candidate's exact GPU-layer placement, and validates the candidate against the worker's effective configuration.
+- Added a retained-worker snapshot API exposing effective config, PID, GPU-layer placement/policy and lifecycle state. Calibration evidence verification now uses the worker config, fixing the 2,048 manager-default versus 6,144 per-load context mismatch without changing the manager's global configuration.
+- Changed lifecycle preparation to reuse the existing retained worker for the one-use calibration request. It no longer unloads/replaces the worker or requires a pre-existing production admission record for the private capability; candidate identity and exact placement are revalidated at lifecycle boundaries.
+- Manager calibration reservation blocks ordinary submissions and concurrent model lifecycle operations, authorizes exactly one image request for the bound model, and verifies the same worker PID on release.
+- Successful calibration cleanup returns the same retained worker to SLEEP 2.0 without retention-limit eviction. Wake, request, or sleep uncertainty quarantines and preserves the worker rather than using calibration cleanup to unload it.
+- Calibration run records now include worker PID before/after, final state, same-process identity, and sleep-restoration status. A run is complete only if the same process is confirmed sleeping.
+- Authored mock/unit/CLI coverage for retained-worker reuse, worker-effective context, exact GPU-layer placement, session/model/PID binding, lifecycle isolation, sleep restoration, and non-destructive failure/quarantine. **No tests have been executed.**
+- The earlier shell attempt remains a failed pre-inference attempt; no managed image inference has yet been performed. The completed 15-run one-process calibration matrix is unchanged and must not be repeated.
+- No local tests, builds, model loads, inference, GPU queries or Commander actions were performed. The implementation is source-only and not yet software-validated.
+- Source code baseline for this slice began at `90dccb24cdf6b355ef1a06549377a3aac8550d6c`; subsequent source/test commits remain on `vmm-sleep-wake`.
+
