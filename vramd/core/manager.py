@@ -1584,6 +1584,37 @@ class VRAMdManager:
             interrupted = True
             if not self.scheduler.is_cancel_requested(request.request_id):
                 self.scheduler.request_cancel_running(request.request_id)
+
+            # KeyboardInterrupt unwinds the blocking backend call before its
+            # normal cancellation path can run. Signal the active worker over
+            # its independent cancellation channel before lifecycle teardown.
+            with self._active_cancel_lock:
+                cancel_callback = getattr(
+                    self, "_active_cancel_callbacks", {}
+                ).get(request.request_id)
+                if (
+                    cancel_callback is None
+                    and getattr(self, "_active_cancel_request_id", None)
+                    == request.request_id
+                ):
+                    cancel_callback = getattr(
+                        self, "_active_cancel_callback", None
+                    )
+            if cancel_callback is not None:
+                try:
+                    if not cancel_callback():
+                        logger.warning(
+                            "Backend did not accept cancellation for interrupted "
+                            "request %s; continuing with worker teardown",
+                            request.request_id,
+                        )
+                except Exception:
+                    logger.exception(
+                        "Could not signal backend cancellation for interrupted "
+                        "request %s; continuing with worker teardown",
+                        request.request_id,
+                    )
+
             logger.info(
                 "Inference request %s interrupted by the user",
                 request.request_id,
