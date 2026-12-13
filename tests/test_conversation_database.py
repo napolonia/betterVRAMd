@@ -23,7 +23,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
         tables = {
             row[0]
             for row in connection.execute(
@@ -305,7 +305,7 @@ def test_assistant_outcomes_remain_distinct_across_scheduler_restarts(
     ]
 
 
-def test_branch_copies_assistant_generation_metadata_and_request_id(tmp_path: Path):
+def test_edit_branch_copies_assistant_generation_metadata_and_request_id(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     source = database.create_conversation("Source")
     first_user = database.append_message(
@@ -329,7 +329,7 @@ def test_branch_copies_assistant_generation_metadata_and_request_id(tmp_path: Pa
     branch = database.create_conversation_branch(
         source["id"],
         second_user["id"],
-        operation="regenerate",
+        operation="edit",
         operation_id="metadata-branch-001",
         include_target_message=False,
     )
@@ -502,6 +502,8 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
         connection.execute("DROP TABLE message_requests")
         connection.execute("ALTER TABLE conversations DROP COLUMN pinned")
         connection.execute("ALTER TABLE messages DROP COLUMN generation_metadata_json")
+        connection.execute("DROP TABLE conversation_backups")
+        connection.execute("ALTER TABLE messages DROP COLUMN is_backup")
         connection.execute("PRAGMA user_version = 4")
 
     migrated = ConversationDatabase(database_file)
@@ -511,7 +513,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
     assert migrated.get_message_by_request(17)["id"] == user["id"]
     assert restored["messages"][0]["generation_metadata"] is None
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
 
 
 def test_set_pinned_rejects_invalid_values_and_missing_conversations(tmp_path: Path):
