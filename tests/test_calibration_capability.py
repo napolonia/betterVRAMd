@@ -118,9 +118,8 @@ def test_diagnostic_collector_requires_ordered_complete_phases():
 def test_diagnostic_collector_rejects_missing_or_misordered_phases():
     collector = CalibrationDiagnosticCollector("0000:01:00.0")
     collector(diagnostic("request_start", 100))
-    collector(diagnostic("output_decode_batch", 200))
     with pytest.raises(ValueError, match="before MTMD encode"):
-        collector(diagnostic("output_decode_batch", 300))
+        collector(diagnostic("output_decode_batch", 200))
 
 
 def test_diagnostic_collector_rejects_identity_timestamp_and_pid_changes():
