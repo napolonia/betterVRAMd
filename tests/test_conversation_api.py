@@ -408,7 +408,7 @@ def test_regenerate_is_not_exposed_as_a_branch_operation(conversation_api):
     )
 
     assert status == 400
-    assert "Only edited prompts" in response["error"]["message"]
+    assert response["error"]["message"] == "Branch operation must be edit or assistant."
 
 
 def test_failed_branch_creation_cleans_staged_image_clones(conversation_api):
@@ -595,7 +595,10 @@ def test_assistant_answer_branch_api_preserves_source_and_stops_at_answer(conver
     selected_answer = manager.conversation_database.append_message(
         source_id, "assistant", "Selected answer",
         request_id=71,
-        generation_metadata={"version": 1, "completion_tokens": 24},
+        generation_metadata={
+            "version": 1, "elapsed_seconds": 2.0,
+            "completion_tokens": 24, "tokens_per_second": 12.0,
+        },
     )
     manager.conversation_database.append_message(source_id, "user", "Later question")
     original_before = manager.conversation_database.get_conversation(source_id)
@@ -615,7 +618,8 @@ def test_assistant_answer_branch_api_preserves_source_and_stops_at_answer(conver
         "Earlier question", "Earlier answer", "Selected question", "Selected answer"
     ]
     assert branch["messages"][-1]["generation_metadata"] == {
-        "version": 1, "completion_tokens": 24
+        "version": 1, "elapsed_seconds": 2.0,
+        "completion_tokens": 24, "tokens_per_second": 12.0,
     }
     assert all(message["request_id"] is None for message in branch["messages"])
     assert manager.conversation_database.get_conversation(source_id) == original_before
