@@ -4808,7 +4808,7 @@
           if (message.role === "user") {
             if (
               conversation.backup_marker_message_id
-              && message.clientMessageId === conversation.backup_marker_message_id
+              && message.messageId === conversation.backup_marker_message_id
             ) {
               const backupMarker = addText(area, "div", "", "chat-backup-marker");
               addText(backupMarker, "span", "Earlier continuation");
