@@ -2,6 +2,8 @@ import json
 from argparse import Namespace
 from types import SimpleNamespace
 
+import pytest
+
 from vramd.cli.main import create_parser
 from vramd.cli.model import handle_sleep
 
@@ -9,13 +11,14 @@ from vramd.cli.model import handle_sleep
 class SleepManager:
     config = SimpleNamespace(debug=False)
 
-    def __init__(self):
+    def __init__(self, states):
+        self.states = states
         self.sleep_calls = []
 
     def list_models(self):
         return [
-            {"name": "example-model"},
-            {"name": "another-model"},
+            {"name": name, "state": state}
+            for name, state in self.states
         ]
 
     def sleep_model(self, name):
@@ -23,23 +26,56 @@ class SleepManager:
         return True
 
 
-def test_model_sleep_command_parses_model_name():
-    args = create_parser().parse_args(["model", "sleep", "example"])
+def test_model_sleep_command_needs_no_model_name():
+    args = create_parser().parse_args(["model", "sleep"])
 
     assert args.model_command == "sleep"
-    assert args.name == "example"
+    assert not hasattr(args, "name")
     assert args.handler is handle_sleep
 
 
-def test_model_sleep_uses_manager_lifecycle_and_reports_retained_worker(capsys):
-    manager = SleepManager()
-    args = Namespace(name="example", json=True, debug=False)
+def test_model_sleep_targets_the_only_awake_model(capsys):
+    manager = SleepManager([
+        ("sleeping-model", "sleeping"),
+        ("awake-model", "awake"),
+    ])
+    args = Namespace(json=True, debug=False)
 
     assert handle_sleep(args, manager) == 0
 
-    assert manager.sleep_calls == ["example-model"]
+    assert manager.sleep_calls == ["awake-model"]
     result = json.loads(capsys.readouterr().out)
     assert result == {
-        "sleeping_model": "example-model",
+        "sleeping_model": "awake-model",
         "retained": True,
     }
+
+
+def test_model_sleep_reports_when_nothing_is_awake(capsys):
+    manager = SleepManager([
+        ("sleeping-model", "sleeping"),
+        ("registered-model", "registered"),
+    ])
+    args = Namespace(json=True, debug=False)
+
+    assert handle_sleep(args, manager) == 0
+
+    assert manager.sleep_calls == []
+    result = json.loads(capsys.readouterr().out)
+    assert result == {
+        "sleeping_model": None,
+        "message": "No model is currently awake.",
+    }
+
+
+def test_model_sleep_refuses_ambiguous_multiple_awake_models():
+    manager = SleepManager([
+        ("awake-one", "awake"),
+        ("awake-two", "awake"),
+    ])
+    args = Namespace(json=True, debug=False)
+
+    with pytest.raises(RuntimeError, match="multiple models are awake"):
+        handle_sleep(args, manager)
+
+    assert manager.sleep_calls == []
