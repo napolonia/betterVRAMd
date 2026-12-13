@@ -33,6 +33,10 @@ const apiServer = fs.readFileSync(
   path.join(__dirname, "..", "vramd", "api", "server.py"),
   "utf8",
 );
+const streamingSource = () => fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "web", "streaming.js"),
+  "utf8",
+);
 
 test("saved messages restore generation metrics and separately labelled IDs", () => {
   assert.match(app, /generationMetadata: saved\.generation_metadata \|\| null/);
@@ -381,6 +385,20 @@ test("Settings success feedback clears only when the user changes category", () 
   assert.doesNotMatch(app, /textContent = "Applied\."/);
   assert.doesNotMatch(app, /textContent = "Editing available\."/);
 });
+
+test("attachment-bearing chat requests display server lifecycle progress before tokens arrive", () => {
+  assert.match(apiServer, /on_progress=on_progress/);
+  assert.match(apiServer, /"type": "progress"/);
+  assert.match(streamingSource(), /payload\?\.type === "progress"/);
+  const progressHandler = app.indexOf('if (channel === "progress")');
+  const handlerEnd = app.indexOf('if (channel !== "thinking") return;', progressHandler);
+  assert.notEqual(progressHandler, -1);
+  assert.notEqual(handlerEnd, -1);
+  const handler = app.slice(progressHandler, handlerEnd);
+  assert.match(handler, /token\?\.stage/);
+  assert.match(handler, /updateChatRequestStatus\(request, status, message/);
+});
+
 
 test("Model registration uses shared asynchronous progress before reporting success", () => {
   const start = app.indexOf("async function registerModelWithProgress(payload)");
