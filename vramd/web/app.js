@@ -5096,6 +5096,7 @@
       });
       const preview = document.createElement("img");
       preview.className = "chat-image-context-thumbnail";
+      preview.dataset.attachmentId = item.id;
       preview.alt = item.label + " preview";
       preview.loading = "lazy";
       const caption = document.createElement("span");
@@ -5112,7 +5113,9 @@
           item.conversationId, item.id
         ).then((dataUrl) => {
           item.previewDataUrl = dataUrl;
-          if (preview.isConnected) preview.src = dataUrl;
+          options.querySelectorAll(".chat-image-context-thumbnail").forEach((candidate) => {
+            if (candidate.dataset.attachmentId === item.id) candidate.src = dataUrl;
+          });
         }).catch(() => {
           preview.alt = item.label + " preview unavailable";
           preview.classList.add("is-unavailable");
