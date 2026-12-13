@@ -48,14 +48,14 @@ This checkpoint closes the ordinary text-only load/inference/sleep-wake/unload v
 
 ### Temporary P4 calibration runner prepared — 2026-12-13
 
-- Added `scripts/p4_calibration_temp.py` (betterVRAMd commit `e978071ac78422f9ef2584568f1f21ebaef07e03`).
+- Added `scripts/p4_calibration_temp.py` (betterVRAMd commit `4d645975cb06cef757f3edca1cea386118ceeb34`).
 - The runner checks the local source/build, offers an explicit fast-forward to the current `fork/bettervramd-vmm` branch, and asks separately before rebuilding the existing `build-cuda` `llama-server` target.
 - It generates a build manifest from the actual CMake cache and linked libraries, prepares JPEG/PNG/WebP plus a high-byte JPEG fixture from the existing `~/temp-image/29052010.jpg`, captures and verifies sealed evidence, and proposes a private candidate at **16 GPU layers**. This is a conservative test target after the known 20-layer reserve breach, not a pre-judged passing target.
 - The initial candidate covers up to four images, all three supported static formats, the fixture's per-image pixel dimensions, and the combined fixture byte/pixel envelope. The 1 MiB candidate headroom is a diagnostic placeholder only, not a production recommendation.
 - If the user confirms an idle GPU window, it runs six workload cases (JPEG, PNG, WebP, high-byte JPEG, four-image count boundary, and mixed formats), with three repetitions per case. It stops at the first incomplete run or any CUDA free-memory sample below **512 MiB**.
 - CUDA phase and pool/matmul path diagnostics are enabled only in the calibration subprocess environment. Raw run records, logs, manifest, evidence, and summary are archived; fixture images are excluded from the archive.
 - The script does not change configuration, reserve values, model files, or the production profile registry. It does not activate a profile. Its one-request-per-process matrix does not itself exercise SLEEP/WAKE; existing managed multimodal lifecycle evidence remains separate.
-- Follow-up hardening after the first preflight attempt: runner commit `e978071ac78422f9ef2584568f1f21ebaef07e03` now reuses an existing `llama-server` by default (asks before rebuilding) and creates PNG/WebP/high-byte JPEG fixtures with ImageMagick when Pillow is unavailable. The first attempt stopped at fixture preparation because Pillow was absent; no image inference occurred.
+- Follow-up hardening after the first preflight attempt: runner commit `e978071ac78422f9ef2584568f1f21ebaef07e03` now reuses an existing `llama-server` by default (asks before rebuilding) and creates PNG/WebP/high-byte JPEG fixtures with ImageMagick or ffmpeg when Pillow is unavailable. The first attempt stopped at fixture preparation because Pillow was absent; no image inference occurred.
 - The script has not been run through a complete calibration matrix. A separate idle-GPU confirmation is required before image inference.
 
 ### Hardware evidence: do not repeat
