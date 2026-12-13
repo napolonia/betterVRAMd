@@ -2313,24 +2313,34 @@ class VRAMdManager:
                     raise RuntimeError(
                         "Calibration cannot take ownership while a different model is active."
                     )
-                get_worker_config = getattr(
-                    self.lifecycle, "get_retained_worker_config", None
+                snapshot_getter = getattr(
+                    self.lifecycle, "get_retained_worker_snapshot", None
                 )
                 validate_candidate = getattr(
                     self.lifecycle, "validate_calibration_candidate", None
                 )
-                if not callable(get_worker_config) or not callable(validate_candidate):
+                if not callable(snapshot_getter) or not callable(validate_candidate):
                     raise RuntimeError(
                         "Calibration requires lifecycle support for retained-worker validation."
                     )
-                get_worker_config(model_name, require_sleeping=True)
+                worker_snapshot = snapshot_getter(
+                    model_name, require_sleeping=True
+                )
+                candidate_profile = candidate.to_profile()
+                if worker_snapshot.get("gpu_layers") != candidate_profile["gpu_layers"]:
+                    raise RuntimeError(
+                        "The retained worker GPU-layer placement does not match the candidate."
+                    )
                 validate_candidate(model_name, candidate)
                 if self.lifecycle.get_model_state(model_name) != "sleeping":
                     raise RuntimeError(
                         "Calibration requires the selected retained worker to be sleeping."
                     )
                 session = CalibrationSession(
-                    candidate, diagnostic_consumer, model_name=model_name
+                    candidate,
+                    diagnostic_consumer,
+                    model_name=model_name,
+                    worker_pid=worker_snapshot["pid"],
                 )
                 self._calibration_session = session
                 return session
@@ -2404,10 +2414,31 @@ class VRAMdManager:
                     raise RuntimeError("Calibration request has not reached a terminal state.")
             if session.model_name is not None:
                 worker_state = self.lifecycle.get_model_state(session.model_name)
-                if worker_state not in {"sleeping", "cleanup_required", "registered"}:
+                if worker_state not in {"sleeping", "cleanup_required"}:
                     raise RuntimeError(
                         "Cannot end calibration while the retained worker is awake; "
                         "it must sleep or remain quarantined."
+                    )
+                snapshot_getter = getattr(
+                    self.lifecycle, "get_retained_worker_snapshot", None
+                )
+                if not callable(snapshot_getter):
+                    raise RuntimeError(
+                        "Cannot verify retained worker identity at calibration release."
+                    )
+                worker_snapshot = snapshot_getter(
+                    session.model_name,
+                    require_sleeping=False,
+                    require_running=False,
+                    allow_quarantined=True,
+                )
+                if (
+                    session.worker_pid is not None
+                    and worker_snapshot.get("pid") != session.worker_pid
+                ):
+                    raise RuntimeError(
+                        "The retained worker process changed during calibration; "
+                        "the manager reservation remains active."
                     )
                 if self.lifecycle.active_model not in {None, session.model_name}:
                     raise RuntimeError(
