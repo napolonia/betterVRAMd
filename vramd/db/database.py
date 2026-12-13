@@ -724,7 +724,7 @@ class ConversationDatabase:
                     following = connection.execute(
                         """
                         SELECT position, role FROM messages
-                        WHERE conversation_id = ? AND position = ?
+                        WHERE conversation_id = ? AND position = ? AND is_backup = 0
                         """,
                         (conversation_id, position),
                     ).fetchone()
