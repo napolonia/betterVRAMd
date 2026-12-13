@@ -110,7 +110,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     debug = getattr(args, "debug", None)
 
-    if getattr(args, "requires_manager", True):
+    requires_manager = getattr(args, "requires_manager", True)
+    if (
+        getattr(args, "command", None) == "config"
+        and getattr(args, "config_command", None) == "set"
+        and getattr(args, "persist", False)
+    ):
+        requires_manager = False
+
+    if requires_manager:
         return run_with_manager(
             lambda manager: handler(args, manager),
             debug=debug,
