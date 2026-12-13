@@ -5040,6 +5040,7 @@
     const options = byId("chat-image-context-options");
     if (!picker || !options) return;
     const available = new Map();
+    let imageNumber = 0;
     for (const message of chatHistory) {
       if (message.role !== "user" || !Array.isArray(message.savedContent)) continue;
       const text = message.savedContent
@@ -5050,9 +5051,11 @@
       for (const part of message.savedContent) {
         if (part?.type !== "image_attachment" || typeof part.attachment_id !== "string") continue;
         if (!available.has(part.attachment_id)) {
+          imageNumber += 1;
           available.set(part.attachment_id, {
             id: part.attachment_id,
-            label: text ? text.replace(/\\s+/g, " ").slice(0, 64) : "Image attachment",
+            label: "Image " + imageNumber + " · "
+              + (text ? text.replace(/\\s+/g, " ").slice(0, 56) : "Image attachment"),
           });
         }
       }
