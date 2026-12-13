@@ -1712,14 +1712,13 @@ class LifecycleController:
                         f"Model '{name}' is already retained without the requested "
                         "multimodal admission profile. Unload it before using image input."
                     )
-            retained_policy = getattr(self, "_model_gpu_policy", {}).get(
-                name,
-                (
+            retained_policy = getattr(self, "_model_gpu_policy", {}).get(name)
+            if retained_policy is None:
+                retained_policy = (
                     self._active_gpu_policy
                     if name == self._active_model
                     else getattr(getattr(worker, "config", None), "gpu_offload", None)
-                ),
-            )
+                )
             if gpu is None:
                 gpu = (
                     retained_policy
