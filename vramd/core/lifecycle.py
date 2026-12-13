@@ -1724,7 +1724,15 @@ class LifecycleController:
                 or not isinstance(retained_parallel_requests, int)
                 or retained_parallel_requests <= 0
             ):
-                retained_parallel_requests = None
+                retained_parallel_requests = getattr(
+                    self.config, "worker_max_parallel_requests", None
+                )
+                if (
+                    isinstance(retained_parallel_requests, bool)
+                    or not isinstance(retained_parallel_requests, int)
+                    or retained_parallel_requests <= 0
+                ):
+                    retained_parallel_requests = None
             effective_context_size = (
                 context_size if context_size is not None else retained_context
             )
@@ -1886,6 +1894,13 @@ class LifecycleController:
                 raise RuntimeError(
                     "Selected model configuration is not feasible "
                     "under the current resource budget."
+                )
+            if (
+                admission_profile is not None
+                and estimate.gpu_layers != admission_profile["gpu_layers"]
+            ):
+                raise RuntimeError(
+                    "Selected GPU layer placement does not match the validated multimodal profile."
                 )
             # Only discard a retained process after the replacement placement
             # has passed ordinary resource admission. Changed runtime settings
