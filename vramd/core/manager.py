@@ -408,6 +408,22 @@ class VRAMdManager:
                             "Startup: inspecting registered model metadata (%d/%d): %s",
                             index, len(registered), name,
                         )
+                calibration = model.multimodal_calibration or {}
+                if calibration.get("status") == "active":
+                    profile = self.lifecycle.resolve_multimodal_admission_profile(name)
+                    current_calibration = self.model_registry.get(name).multimodal_calibration or {}
+                    logger.info(
+                        "Startup: multimodal calibration %s for %s.",
+                        "restored and identity-verified" if profile is not None
+                        else current_calibration.get("status", "unavailable"),
+                        name,
+                    )
+                elif model.mmproj_path is not None:
+                    logger.info(
+                        "Startup: multimodal calibration %s for %s.",
+                        calibration.get("status", "pending"),
+                        name,
+                    )
                 self._startup_model_compatibility[name] = {
                     "mmproj_compatibility": inspected.get(
                         "mmproj_compatibility",
