@@ -140,12 +140,11 @@ def register_commands(subparsers) -> None:
 
     sleep = commands.add_parser(
         "sleep",
-        help="Put a retained model worker to sleep while preserving its registration.",
-    )
-    sleep.add_argument(
-        "name",
-        metavar="MODEL",
-        help="Registered model name or unique prefix to put to sleep.",
+        help="Put the currently awake model worker to sleep.",
+        description=(
+            "Sleep the currently awake model while preserving its worker and registration. "
+            "If no model is awake, report that and do nothing."
+        ),
     )
     add_output_options(sleep, json_output=True)
     sleep.set_defaults(handler=handle_sleep)
@@ -501,7 +500,30 @@ def handle_load(args, manager=None) -> int:
 
 def handle_sleep(args, manager=None) -> int:
     def operation(app):
-        name = _select_model_match(args.name, app, args)
+        awake = [
+            item for item in app.list_models()
+            if isinstance(item, dict)
+            and isinstance(item.get("name"), str)
+            and str(item.get("state", "")).casefold() == "awake"
+        ]
+        if not awake:
+            emit(
+                {
+                    "sleeping_model": None,
+                    "message": "No model is currently awake.",
+                },
+                title="Model sleep",
+                json_output=getattr(args, "json", False),
+            )
+            return 0
+        if len(awake) > 1:
+            names = sorted(item["name"] for item in awake)
+            raise RuntimeError(
+                "Cannot sleep a model safely: multiple models are awake: "
+                + ", ".join(names)
+            )
+
+        name = awake[0]["name"]
         retained = app.sleep_model(name)
         emit(
             {"sleeping_model": name, "retained": retained},
