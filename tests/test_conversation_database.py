@@ -23,7 +23,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
         tables = {
             row[0]
             for row in connection.execute(
@@ -513,7 +513,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
     assert migrated.get_message_by_request(17)["id"] == user["id"]
     assert restored["messages"][0]["generation_metadata"] is None
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
 
 
 def test_set_pinned_rejects_invalid_values_and_missing_conversations(tmp_path: Path):
