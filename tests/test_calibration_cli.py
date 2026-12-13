@@ -159,11 +159,15 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
                 estimate_safety_multiplier=1.0,
             )
             self.gpu_monitor = Monitor()
-            self.lifecycle = SimpleNamespace(active_model=None)
+            self.lifecycle = SimpleNamespace(
+                active_model="Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M",
+                get_retained_worker_config=lambda name, require_sleeping=True: self.config,
+            )
             self._calibration_session = None
             self.scheduler = SimpleNamespace(cancel_if_queued=lambda request_id: True)
 
-        def begin_calibration_session(self, candidate, consumer):
+        def begin_calibration_session(self, candidate, consumer, *, model_name):
+            self.calibration_model_name = model_name
             self.candidate = candidate
             self._calibration_session = SimpleNamespace(diagnostic_consumer=consumer)
             return self._calibration_session
@@ -217,6 +221,7 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
     assert record["candidate_profile_id"] == "candidate-fixture"
     assert manager._calibration_session is None
     assert isinstance(manager.candidate, CalibrationCandidate)
+    assert manager.calibration_model_name == "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M"
 
 
 def test_calibration_cleanup_revokes_and_attempts_release_when_cancellation_fails():
