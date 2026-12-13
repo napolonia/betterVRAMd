@@ -349,3 +349,8 @@ User-reported `node --test tests/*.js`: **110 passed, 1 failed**. The failing re
 ### F1 retained-worker test fixture follow-up (2026-12-13)
 
 User-reported focused run of `tests/test_multi_model_lifecycle.py`: **28 passed, 1 failed**. The failing retained-worker context/thread test used the shared bare `Mock` layer selector without configuring its estimator. Its `safety_margin` therefore resolved to a Mock, causing `ModelMemoryEstimator` validation to fail before the retained-worker guard under test. Added a valid estimator configuration and deterministic selector result locally to that test only; production validation remains unchanged. Commit: `8c624c1`. Awaiting the focused rerun; no pass is claimed yet.
+
+
+### F1 retained-worker runtime-change guard (2026-12-13)
+
+The follow-up run of `tests/test_multi_model_lifecycle.py` still failed the retained-worker context/thread test, now later in the path: the sleeping worker was allowed to fall through to replacement loading instead of rejecting an explicit runtime change. This is a production lifecycle contract gap, not just a fixture issue. Added an early guard in `LifecycleController.prepare_model_for_inference()` that rejects explicit context-size or thread changes when a retained worker process exists, before resource estimation, cache operations, or replacement loading. This preserves the retained process and produces the expected retained-setting error. Commit: `bd25441`. Awaiting focused rerun; no pass is claimed yet.
