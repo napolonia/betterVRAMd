@@ -1,6 +1,7 @@
 """Mock-only HTTP tests for persistent conversation endpoints."""
 import base64
 import json
+from pathlib import Path
 import re
 import sys
 import urllib.error
@@ -14,6 +15,7 @@ import pytest
 from vramd.api.server import ApiRequestError, BetterVRAMdAPI
 from vramd.db import AttachmentStore, ConversationDatabase, LibraryStore
 from vramd.inference.base import InferenceResult
+from vramd.inference.media import ImageInput
 
 
 class ConversationManager:
@@ -1974,14 +1976,10 @@ def test_conversation_turn_rejects_image_context_override_from_another_conversat
 def test_queued_context_refresh_applies_manual_image_override(conversation_api):
     manager, _ = conversation_api
     conversation = manager.conversation_database.create_conversation("Queued image context")
-    _, uploaded = call(
-        "http://127.0.0.1:0",
-        "/unused",
-    ) if False else (None, None)
     image = manager.attachment_store.save_image(
         conversation["id"],
-        __import__("vramd.inference.media", fromlist=["ImageInput"]).ImageInput(
-            path=__import__("pathlib").Path("queued-context.png"),
+        ImageInput(
+            path=Path("queued-context.png"),
             mime_type="image/png",
             data=base64.b64decode(_png_data_url().split(",", 1)[1]),
         ),
