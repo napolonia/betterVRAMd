@@ -247,3 +247,86 @@ def test_exact_multimodal_gpu_layer_target_bypasses_auto_placement(tmp_path):
     assert estimator.requested_layers == [16]
     assert estimate.gpu_layers == 16
 
+
+
+
+def test_registry_backed_profile_resolves_and_stale_identity_is_persisted(tmp_path):
+    from vramd.models.registry import ModelRegistry
+
+    model_path = tmp_path / "model.gguf"
+    projector_path = tmp_path / "mmproj-model.gguf"
+    server_path = tmp_path / "llama-server"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+    server_path.write_bytes(b"server")
+    registry = ModelRegistry(tmp_path, tmp_path / "registry.json")
+    registry.register(model_path, mmproj_path=projector_path)
+
+    controller = LifecycleController.__new__(LifecycleController)
+    controller._lock = RLock()
+    controller.registry = registry
+    controller.gpu_identity_provider = lambda: {
+        "uuid": "GPU-fixture",
+        "pci_bus_id": "00000000:01:00.0",
+        "device_name": "GTX fixture",
+        "total_vram_bytes": 4096 * 1024 * 1024,
+        "driver_version": "551.86",
+    }
+    controller.config = SimpleNamespace(
+        llama_server=server_path,
+        llama_fit_params=None,
+        context_size=6144,
+        worker_max_parallel_requests=1,
+        threads=4,
+        gpu_offload="auto",
+        device_index=0,
+        max_vram_mb=4000,
+        minimum_free_vram_mb=256,
+        runtime_overhead_reserve_mb=512,
+        automatic_budget=False,
+        allow_gpu_overcommit=False,
+        gpu_enabled=True,
+        estimate_safety_multiplier=1.15,
+    )
+    identity = {
+        "gpu": controller.gpu_identity_provider(),
+        "model": controller._file_fingerprint(model_path),
+        "mmproj": controller._file_fingerprint(projector_path),
+        "llama_server": controller._file_fingerprint(server_path),
+        "llama_fit_params": None,
+        "runtime": {
+            "context_size": 6144,
+            "parallel_requests": 1,
+            "threads": 4,
+            "gpu_offload": "auto",
+            "device_index": 0,
+            "max_vram_mb": 4000,
+            "minimum_free_vram_mb": 256,
+            "runtime_overhead_reserve_mb": 512,
+            "automatic_budget": False,
+            "allow_gpu_overcommit": False,
+            "gpu_enabled": True,
+            "estimate_safety_multiplier": 1.15,
+        },
+    }
+    profile = {
+        "profile_id": "registry-profile",
+        "identity": identity,
+        "max_images": 4,
+        "max_total_bytes": 4_000_000,
+        "max_pixels_per_image": 1_200_000,
+        "max_total_pixels": 4_800_000,
+        "mime_types": ["image/jpeg", "image/png"],
+        "additional_vram_headroom_mb": 1,
+        "gpu_layers": 16,
+    }
+    registry.set_multimodal_calibration("model", {
+        "status": "active", "profile": profile, "experimental": True,
+    })
+
+    assert controller.resolve_multimodal_admission_profile("model") == profile
+
+    server_path.write_bytes(b"changed server")
+    assert controller.resolve_multimodal_admission_profile("model") is None
+    assert registry.get("model").multimodal_calibration["status"] == "stale"
+    assert registry.get("model").multimodal_calibration["profile"] == profile
