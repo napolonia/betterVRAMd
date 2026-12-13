@@ -2689,9 +2689,9 @@ class BetterVRAMdAPI:
                         if callable(getattr(owner.manager, "list_requests", None)):
                             requests = owner.manager.list_requests()
                             for request in requests:
-                                status = getattr(request, "status", None)
+                                status = request.get("status") if isinstance(request, dict) else getattr(request, "status", None)
                                 status = getattr(status, "value", status)
-                                if status in {"queued", "running"}:
+                                if status in {"queued", "running", "preparing", "cancelling", "cleaning_up", "admitted", "submitting"}:
                                     raise ApiRequestError(
                                         409, "Wait for queued or running requests to finish before editing conversation history."
                                     )
@@ -2736,9 +2736,9 @@ class BetterVRAMdAPI:
                         if callable(getattr(owner.manager, "list_requests", None)):
                             requests = owner.manager.list_requests()
                             for request in requests:
-                                status = getattr(request, "status", None)
+                                status = request.get("status") if isinstance(request, dict) else getattr(request, "status", None)
                                 status = getattr(status, "value", status)
-                                if status in {"queued", "running"}:
+                                if status in {"queued", "running", "preparing", "cancelling", "cleaning_up", "admitted", "submitting"}:
                                     raise ApiRequestError(
                                         409, "Wait for queued or running requests to finish before restoring a conversation backup."
                                     )
