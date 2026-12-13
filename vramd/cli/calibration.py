@@ -408,10 +408,16 @@ def handle_run(args, manager=None) -> int:
             ),
             "cleanup_error": cleanup_error,
         }
+        record["complete"] = (
+            diagnostics["complete"]
+            and terminal_status == "completed"
+            and run_error is None
+            and cleanup_error is None
+        )
         output = _write_run_record(args.output, record)
         print(json.dumps({
             "captured": True,
-            "complete": diagnostics["complete"] and terminal_status == "completed" and cleanup_error is None,
+            "complete": record["complete"],
             "output": str(output),
             "request_status": terminal_status,
             "cuda_samples": len(diagnostics["events"]),
@@ -420,11 +426,6 @@ def handle_run(args, manager=None) -> int:
             "model": model_name,
             "candidate_profile_id": candidate.profile_id,
         }, indent=2))
-        return 0 if (
-            record["cuda"]["complete"]
-            and terminal_status == "completed"
-            and run_error is None
-            and cleanup_error is None
-        ) else 1
+        return 0 if record["complete"] else 1
 
     return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
