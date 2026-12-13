@@ -386,7 +386,7 @@ class ModelRegistry:
             if not isinstance(record, dict):
                 raise ValueError("multimodal calibration record must be an object")
             status = record.get("status")
-            if status not in {"pending", "active", "stale", "failed"}:
+            if status not in {"pending", "calibrating", "active", "stale", "failed"}:
                 raise ValueError("invalid multimodal calibration status")
             if status == "active" and not isinstance(record.get("profile"), dict):
                 raise ValueError("active multimodal calibration requires a profile")
