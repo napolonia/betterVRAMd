@@ -1968,3 +1968,59 @@ def test_conversation_turn_rejects_image_context_override_from_another_conversat
     assert status == 400
     assert "does not belong" in response["error"]["message"]
     assert manager.submitted == []
+
+
+
+def test_queued_context_refresh_applies_manual_image_override(conversation_api):
+    manager, _ = conversation_api
+    conversation = manager.conversation_database.create_conversation("Queued image context")
+    _, uploaded = call(
+        "http://127.0.0.1:0",
+        "/unused",
+    ) if False else (None, None)
+    image = manager.attachment_store.save_image(
+        conversation["id"],
+        __import__("vramd.inference.media", fromlist=["ImageInput"]).ImageInput(
+            path=__import__("pathlib").Path("queued-context.png"),
+            mime_type="image/png",
+            data=base64.b64decode(_png_data_url().split(",", 1)[1]),
+        ),
+    )
+    database = manager.conversation_database
+    prior = database.append_message(
+        conversation["id"],
+        "user",
+        [{"type": "text", "text": "Original image."}, image],
+        client_message_id="queued-image-turn",
+    )
+    database.append_message(
+        conversation["id"],
+        "assistant",
+        "It shows a red car.",
+        client_message_id="assistant-queued-image-turn",
+    )
+    current = database.append_message(
+        conversation["id"],
+        "user",
+        "Let's return to the visual details.",
+        client_message_id="queued-image-followup",
+    )
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=777,
+        messages=(("user", "client supplied history"),),
+    )
+    api._queued_conversation_contexts[777] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": current["client_message_id"],
+        "client_message_ids": [
+            prior["client_message_id"],
+            current["client_message_id"],
+        ],
+        "image_context_attachment_ids": [image["attachment_id"]],
+    }
+
+    api._prepare_queued_conversation_context(request)
+
+    assert request.messages[0][0] == "user"
+    assert request.messages[0][1][1]["type"] == "image_file"
