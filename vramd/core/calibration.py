@@ -71,15 +71,24 @@ class CalibrationCandidate:
 class CalibrationSession:
     """One-request capability with explicit, irreversible revocation."""
 
-    __slots__ = ("candidate", "_lock", "_request_id", "_revoked")
+    __slots__ = (
+        "candidate", "_lock", "_request_id", "_revoked", "_diagnostic_consumer",
+    )
 
-    def __init__(self, candidate: CalibrationCandidate):
+    def __init__(
+        self,
+        candidate: CalibrationCandidate,
+        diagnostic_consumer=None,
+    ):
         if not isinstance(candidate, CalibrationCandidate):
             raise TypeError("candidate must be a CalibrationCandidate.")
+        if diagnostic_consumer is not None and not callable(diagnostic_consumer):
+            raise TypeError("diagnostic_consumer must be callable or None.")
         self.candidate = candidate
         self._lock = RLock()
         self._request_id: int | None = None
         self._revoked = False
+        self._diagnostic_consumer = diagnostic_consumer
 
     @property
     def request_id(self) -> int | None:
@@ -90,6 +99,11 @@ class CalibrationSession:
     def revoked(self) -> bool:
         with self._lock:
             return self._revoked
+
+    @property
+    def diagnostic_consumer(self):
+        with self._lock:
+            return self._diagnostic_consumer
 
     def bind_request(self, request_id: int) -> None:
         if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id < 0:
@@ -109,3 +123,4 @@ class CalibrationSession:
         with self._lock:
             self._revoked = True
             self._request_id = None
+            self._diagnostic_consumer = None
