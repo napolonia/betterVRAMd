@@ -5954,6 +5954,7 @@
         picker.accept = "application/json,.json";
         const selectedFile = await new Promise((resolve) => {
           picker.addEventListener("change", () => resolve(picker.files?.[0] || null), {once: true});
+          picker.addEventListener("cancel", () => resolve(null), {once: true});
           picker.click();
         });
         if (!selectedFile) return;
