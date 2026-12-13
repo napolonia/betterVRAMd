@@ -1936,6 +1936,10 @@ class LifecycleController:
                     recovery_options["parallel_requests"] = effective_parallel_requests
                 if effective_threads is not None:
                     recovery_options["threads"] = effective_threads
+                if admission_profile is not None:
+                    recovery_options["exact_gpu_layers"] = admission_profile[
+                        "gpu_layers"
+                    ]
                 if callable(progress_callback):
                     recovery_options["progress_callback"] = progress_callback
                 backend = self._load_with_recovery(**recovery_options)
