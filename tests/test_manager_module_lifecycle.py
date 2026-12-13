@@ -254,7 +254,7 @@ def test_parallel_requests_share_preparation_and_defer_sleep_until_last_finishes
     generation_releases = {"first": release_first, "second": release_second}
     generation_started = {"first": first_generating, "second": second_generating}
 
-    def prepare(*, name, budget, force):
+    def prepare(*, name, budget, force, **kwargs):
         preparation_entered.set()
         assert release_preparation.wait(timeout=3)
         manager.lifecycle.active_model = name
@@ -336,7 +336,7 @@ def test_parallel_generation_failure_aborts_only_after_sibling_drains(manager):
     release_failure = Event()
     release_sibling = Event()
 
-    def prepare(*, name, budget, force):
+    def prepare(*, name, budget, force, **kwargs):
         preparation_entered.set()
         assert release_preparation.wait(timeout=3)
         manager.lifecycle.active_model = name
@@ -430,7 +430,7 @@ def test_parallel_cancellation_waits_for_sibling_before_sleep(manager):
     release_cancelled_generation = Event()
     release_sibling = Event()
 
-    def prepare(*, name, budget, force):
+    def prepare(*, name, budget, force, **kwargs):
         preparation_entered.set()
         assert release_preparation.wait(timeout=3)
         manager.lifecycle.active_model = name
@@ -515,7 +515,15 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
     assert order.mock_calls == [
         call.switch_sleep("example"),
         call.budget(),
-        call.prepare(name="example", budget=manager.get_resource_budget.return_value, force=False),
+        call.prepare(
+            name="example",
+            budget=manager.get_resource_budget.return_value,
+            gpu="auto",
+            context_size=2048,
+            parallel_requests=1,
+            threads=4,
+            force=False,
+        ),
         call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, stop=None, timeout=None),
         call.sleep("example"),
     ]
@@ -654,6 +662,9 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     worker.config = SimpleNamespace(
         shutdown_timeout_seconds=0.1,
         force_termination=False,
+        context_size=2048,
+        threads=4,
+        worker_max_parallel_requests=1,
     )
     worker._process = Mock()
     worker._process.poll.return_value = None
@@ -676,7 +687,12 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     )
     lifecycle._model_gpu_layers = {"example": 4}
     lifecycle._model_gpu_policy = {"example": "auto"}
-    lifecycle.config = SimpleNamespace(gpu_offload="auto", threads=4)
+    lifecycle.config = SimpleNamespace(
+        gpu_offload="auto",
+        context_size=2048,
+        threads=4,
+        worker_max_parallel_requests=1,
+    )
     lifecycle.worker = worker
     lifecycle._active_model = "example"
     lifecycle._active_gpu_layers = 4
@@ -931,7 +947,7 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
 
     manager.lifecycle.abort_model.side_effect = abort_and_clear_active_model
 
-    def prepare_recovered_model(*, name, budget, force):
+    def prepare_recovered_model(*, name, budget, force, **kwargs):
         manager.lifecycle.active_model = name
 
     manager.lifecycle.prepare_model_for_inference.side_effect = (
@@ -956,6 +972,10 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
     assert manager.lifecycle.prepare_model_for_inference.call_args == call(
         name="example",
         budget=manager.get_resource_budget.return_value,
+        gpu="auto",
+        context_size=2048,
+        parallel_requests=1,
+        threads=4,
         force=False,
     )
     assert manager.lifecycle.backend.generate.call_count == 2
