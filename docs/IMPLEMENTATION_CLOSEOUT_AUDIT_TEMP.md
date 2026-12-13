@@ -344,3 +344,8 @@ User-reported focused run: `.venv/bin/python -m pytest -q tests/test_manager_cal
 ### F1 WebUI Advanced-editor regression follow-up (2026-12-13)
 
 User-reported `node --test tests/*.js`: **110 passed, 1 failed**. The failing regression exposed a real render-guard issue: the condition also entered when the schema inventory was unavailable, then reset `advancedConfigRendered` to false after an earlier successful render. A later successful refresh could rebuild the user-owned Advanced editors. Changed the guard so rendering is retried only until the first successful render; transient schema failures thereafter leave the existing editors and their state intact. Commit: `f063ac7`. Awaiting the full Node rerun; no pass is claimed yet.
+
+
+### F1 retained-worker test fixture follow-up (2026-12-13)
+
+User-reported focused run of `tests/test_multi_model_lifecycle.py`: **28 passed, 1 failed**. The failing retained-worker context/thread test used the shared bare `Mock` layer selector without configuring its estimator. Its `safety_margin` therefore resolved to a Mock, causing `ModelMemoryEstimator` validation to fail before the retained-worker guard under test. Added a valid estimator configuration and deterministic selector result locally to that test only; production validation remains unchanged. Commit: `8c624c1`. Awaiting the focused rerun; no pass is claimed yet.
