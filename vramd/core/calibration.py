@@ -214,6 +214,32 @@ def capture_build_manifest(path: str | Path) -> dict:
         raise CalibrationEvidenceError(
             "linked_cuda_libraries must be a list of strings or objects."
         )
+    linked_library_files = []
+    for item in manifest["linked_cuda_libraries"]:
+        if isinstance(item, str):
+            if not item.strip():
+                raise CalibrationEvidenceError("Linked CUDA library names cannot be empty.")
+            continue
+        if (
+            not isinstance(item.get("name"), str)
+            or not item["name"].strip()
+            or not isinstance(item.get("path"), str)
+            or not item["path"].strip()
+            or not isinstance(item.get("sha256"), str)
+        ):
+            raise CalibrationEvidenceError(
+                "Linked CUDA library objects require name, path and sha256 fields."
+            )
+        library_identity = capture_file_identity(item["path"])
+        if library_identity["sha256"] != item["sha256"]:
+            raise CalibrationEvidenceError(
+                f"Linked CUDA library SHA-256 does not match: {item['name']}"
+            )
+        linked_library_files.append({
+            "name": item["name"],
+            **library_identity,
+            "version": item.get("version"),
+        })
     if (
         not isinstance(manifest["cuda_architectures"], list)
         or not manifest["cuda_architectures"]
@@ -239,6 +265,7 @@ def capture_build_manifest(path: str | Path) -> dict:
         "manifest": manifest,
         "cmake_cache": cmake_cache,
         "compile_commands": compile_commands,
+        "linked_cuda_library_files": linked_library_files,
     }
 
 
