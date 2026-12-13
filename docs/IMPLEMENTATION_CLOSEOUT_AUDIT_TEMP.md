@@ -17,13 +17,13 @@
 
 ### A1. File-bearing inference progress (original item 0)
 
-- [x] Manager supports request-scoped progress callbacks.
-- [x] Queued API/SSE forwards validated lifecycle stages.
-- [x] WebUI maps progress to per-message/composer status.
-- [x] Interactive CLI chat uses the lifecycle reporter.
-- [x] User-run full Python/JavaScript regression evidence is recorded (2026-12-13: 1,184 Python, 107 Node).
-- [x] No live model load is required for this source/regression item.
-- **Audit result:** Documented as source-implemented and software-regression-tested. No further work unless a source regression is found.
+- [~] Manager supports request-scoped progress callbacks (source presence alone does not establish that file-bearing CLI requests report progress correctly).
+- [~] Queued API/SSE forwards validated lifecycle stages; end-to-end file-bearing WebUI behavior has not yet been accepted.
+- [ ] CLI image-bearing inference: user explicitly reports this was not implemented/working during the earlier image tests. Reproduce or inspect the current CLI path and implement/fix progress reporting if still absent.
+- [ ] WebUI file-bearing inference: verify progress is surfaced during an image/file-bearing request, not merely ordinary text inference.
+- [ ] Regression coverage: establish that tests exercise file-bearing CLI and WebUI paths and assert observable progress stages; general lifecycle/progress tests are insufficient.
+- [ ] User acceptance: confirm the relevant CLI and WebUI behaviors once implementation and focused regression coverage are in place.
+- **Audit result:** NOT COMPLETE. Previous [x] marks and the claim that interactive CLI chat uses the lifecycle reporter were too strong. The user's direct report from the image-testing session is contrary evidence. Treat P1.0 as unverified and likely incomplete until current code paths and focused tests establish otherwise. Do not count the 1,184/107 or 1,156 Python suite results as proof of this feature.
 
 ### A2. Manage → Advanced focus retention (original item 1)
 
