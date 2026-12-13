@@ -68,15 +68,15 @@ The user does **not** want to calibrate every time they submit an image or docum
 ### 5. CLI and WebUI
 
 - [ ] Expose per-model calibration status/details in model info/list as appropriate.
-- [~] WebUI can import a sealed evidence JSON file per model and displays its calibration status; CLI has `calibration activate` with full evidence verification. A one-click live calibration runner from registration remains to be implemented.
+- [~] WebUI can import a sealed evidence JSON file per model and displays its calibration status; the API checks model/projector/server SHA-256 and lifecycle identity. CLI has `calibration activate` with full evidence verification. A one-click live calibration runner from registration remains to be implemented.
 - [x] Explicit diagnostic reruns remain separate from normal inference.
 - [ ] Avoid a global calibration page/setting that loses model association.
 
 ### 6. Tests and documentation
 
-- [~] Added focused persistence/projector-reassociation regression tests; still need startup stale-identity and API import coverage.
-- [ ] Add focused lifecycle/manager tests proving ordinary image requests resolve the registered model's profile without a calibration session.
-- [~] Added CLI activation parser coverage; add API/WebUI import interaction coverage.
+- [~] Added focused registry persistence/projector-reassociation and lifecycle stale-identity regression tests; execution is still pending.
+- [~] Added lifecycle coverage proving a registry-backed profile resolves without the global profile map and becomes stale on identity change; ordinary manager image-request coverage is still pending.
+- [~] Added CLI activation parser coverage and WebUI import/status source. API/WebUI interaction regression coverage and browser acceptance are still pending.
 - [ ] Reconcile `CALIBRATION_EVIDENCE.md`, `CALIBRATION_RUNBOOK.md`, `P4_CALIBRATION_RESULTS.md`, `DEVELOPMENT_STATUS.md`, and `ROADMAP.md` after implementation. Remove obsolete instructions that say the profile registry must remain permanently empty or that all ordinary image requests must remain fail-closed once this new user-approved workflow is implemented.
 
 ## Existing P4 evidence to reuse
@@ -121,3 +121,5 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - Added API evidence import endpoint `POST /v1/models/{model}/calibration` and WebUI per-model status/import action. Imported WebUI profiles are marked experimental and must match the current runtime identity.
 - Added registry persistence/projector reassociation tests and CLI activation parser test. These have not yet been executed.
 - Remaining: add/execute focused tests; verify the API import endpoint's artifact checks; ensure status rendering and import interaction work in browser; decide whether registration should offer a one-click calibration capture/run workflow (registration remains non-blocking and marks pending when no saved profile exists).
+
+- Follow-up commits through `c51e6e4` added registry record validation and exact artifact checks for WebUI imports. No tests or browser checks have been executed from this editing session; do not mark acceptance complete until the user runs the focused validation.
