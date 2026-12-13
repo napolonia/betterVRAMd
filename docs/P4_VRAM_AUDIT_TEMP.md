@@ -2,11 +2,12 @@
 
 > Temporary handoff / investigation ledger. This file preserves detailed historical evidence and source investigation; it is not the canonical project status. The **Current handover snapshot** below is authoritative and supersedes older chronological notes where their status differs. Durable status is mirrored in `DEVELOPMENT_STATUS.md` and `ROADMAP.md`. Retire this file only when P4 is closed.
 
-## Current handover snapshot — 2026-12-12
+## Current handover snapshot — 2026-12-13
 
 ### State at handover
 
 - betterVRAMd branch: `vmm-sleep-wake`
+- Branch HEAD after calibration evidence implementation and documentation reconciliation: `6f180abd0c0ccb4b4a89f3458ddc9fe338ff89b1`
 - Source implementation HEAD before doc-only reconciliation: `aa25c4c720b256ae0fe749ad54e4219dbdc4a40f`
 - Base documentation reconciliation commit: `cde2de84b2978ccc989a8ec2f8246842890c69be` (subsequent commits only pin the handover revision in the ledger/log).
 - Matching llama.cpp source branch last reviewed: `bettervramd-vmm`, HEAD `8b9a6b72fff7423fefe560546509c08be8a82f83`
@@ -49,7 +50,7 @@ The evidence capture and verification implementation is now present on `vmm-slee
 - The required build manifest binds build directory, CMake generator/type, CMakeCache path/SHA-256, CUDA toolkit/runtime, linked CUDA library identities where available, architecture targets, compiler/toolchain, and explicit `GGML_CUDA_NO_VMM` / `GGML_CUDA_NO_POOL_VMM` values. Optional `compile_commands.json` identity is captured.
 - Evidence also records physical NVML GPU UUID/PCI/name/VRAM, strict driver version, effective runtime settings, and exact GPU-layer target. An optional proposed profile envelope can be captured and reverified as candidate context only.
 - CLI: `vramd calibration capture` and `vramd calibration verify`. Verification requires explicit source and build-manifest paths and rehashes the current artifacts. See [CALIBRATION_EVIDENCE.md](CALIBRATION_EVIDENCE.md) for the manifest and command details.
-- Focused evidence/CLI tests have been added but **have not yet been run**. No local build, executable version query, GPU/NVML query, model load, inference, or Commander call was performed during implementation.
+- **14 focused evidence/CLI tests** have been added but **have not yet been run**. No local build, executable version query, GPU/NVML query, model load, inference, or Commander call was performed during implementation.
 - The evidence checksum is an integrity checksum/stable identifier, not a digital signature. Runtime profile resolution remains stat-based; no per-request hashing was added and no profile is automatically registered or enabled.
 
 ### Next work
