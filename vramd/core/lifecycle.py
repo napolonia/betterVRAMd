@@ -26,6 +26,10 @@ from vramd.worker.pool import WorkerPool
 
 logger = logging.getLogger(__name__)
 
+# Compatibility fallback for lightweight integrations predating registry-backed profiles.
+MULTIMODAL_ADMISSION_PROFILES: dict[str, dict] = {}
+
+
 class LifecycleController:
     """Coordinate models, RAM caching and inference processes."""
 
