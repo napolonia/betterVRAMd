@@ -269,6 +269,26 @@ def _write_run_record(path: Path, record: dict) -> Path:
     return target.resolve()
 
 
+def _cleanup_calibration_session(app, session, request) -> str | None:
+    """Attempt every cleanup stage without releasing an active worker reservation."""
+    errors = []
+    if getattr(app, "_calibration_session", None) is session:
+        if request is not None:
+            try:
+                app.scheduler.cancel_if_queued(request.request_id)
+            except Exception as error:
+                errors.append(f"request cancellation failed: {error}")
+        try:
+            app._revoke_calibration_capability(session)
+        except Exception as error:
+            errors.append(f"capability revocation failed: {error}")
+        try:
+            app.end_calibration_session(session)
+        except Exception as error:
+            errors.append(f"session release failed: {error}")
+    return "; ".join(errors) or None
+
+
 def handle_run(args, manager=None) -> int:
     def operation(app):
         evidence = read_evidence(args.evidence)
@@ -354,14 +374,7 @@ def handle_run(args, manager=None) -> int:
             except Exception as error:
                 run_error = str(error)
         finally:
-            if getattr(app, "_calibration_session", None) is session:
-                try:
-                    if request is not None:
-                        app.scheduler.cancel_if_queued(request.request_id)
-                    app._revoke_calibration_capability(session)
-                    app.end_calibration_session(session)
-                except Exception as error:
-                    cleanup_error = str(error)
+            cleanup_error = _cleanup_calibration_session(app, session, request)
 
         request_id = request.request_id if request is not None else None
         terminal_status = (
