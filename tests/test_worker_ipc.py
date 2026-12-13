@@ -73,7 +73,6 @@ def test_worker_ipc_ready_handshake_and_request_round_trip():
         assert result == {"status": "sleeping", "echo": {"reason": "test"}}
     finally:
         client.close()
-        release_worker.set()
         thread.join(timeout=1)
     assert not errors
 
@@ -834,6 +833,7 @@ def test_worker_ipc_routes_typed_diagnostics_to_matching_request():
         assert client.is_ready and not client.is_closed
     finally:
         client.close()
+        release_worker.set()
         thread.join(timeout=1)
     assert not errors
 
