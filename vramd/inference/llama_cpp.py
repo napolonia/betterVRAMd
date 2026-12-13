@@ -316,8 +316,11 @@ class LlamaCppBackend(InferenceBackend):
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         request_tag: int | None = None,
+        on_diagnostic: Callable[[dict], None] | None = None,
     ) -> InferenceResult:
         """Format structured messages and trim whole old turns to fit context."""
+        if on_diagnostic is not None and not callable(on_diagnostic):
+            raise TypeError("on_diagnostic must be callable.")
         if on_token is not None and not callable(on_token):
             raise TypeError("on_token must be callable.")
         if on_event is not None and not callable(on_event):
@@ -380,8 +383,11 @@ class LlamaCppBackend(InferenceBackend):
                 on_token=on_token,
                 on_event=on_event,
                 request_tag=request_tag,
+                on_diagnostic=on_diagnostic,
             )
 
+        if on_diagnostic is not None:
+            raise ValueError("Worker diagnostics are only supported for image-bearing requests.")
         if any(not isinstance(item["content"], str) for item in normalized):
             raise ValueError("Typed content parts must include a supported image.")
 
@@ -744,6 +750,7 @@ class LlamaCppBackend(InferenceBackend):
         on_token: Callable[[str], None] | None,
         on_event: Callable[[str, str], None] | None,
         request_tag: int | None = None,
+        on_diagnostic: Callable[[dict], None] | None = None,
     ) -> InferenceResult:
         """Submit image-bearing messages through llama.cpp's native chat route."""
         if not self.is_ready():
@@ -822,6 +829,7 @@ class LlamaCppBackend(InferenceBackend):
             payload,
             timeout,
             request_tag=request_tag,
+            on_diagnostic=on_diagnostic,
         )
         choices = data.get("choices")
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
