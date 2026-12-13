@@ -4555,7 +4555,7 @@
       const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
       if (loadSequence !== conversationLoadSequence) return;
       const conversation = result.data;
-      refreshConversationImageAttachments(conversation.messages || []);
+      refreshConversationImageAttachments(conversationId, conversation.messages || []);
       manualImageContextAttachmentIds.clear();
       renderImageContextPicker();
       const messages = [];
@@ -5044,7 +5044,7 @@
     });
   }
 
-  function refreshConversationImageAttachments(savedMessages) {
+  function refreshConversationImageAttachments(conversationId, savedMessages) {
     conversationImageAttachments.clear();
     let imageNumber = 0;
     for (const message of savedMessages || []) {
@@ -5062,7 +5062,7 @@
           id: part.attachment_id,
           label: "Image " + imageNumber,
           description: text ? text.replace(/\s+/g, " ").slice(0, 72) : "Image attachment",
-          conversationId: activeConversationId,
+          conversationId,
         });
       }
     }
