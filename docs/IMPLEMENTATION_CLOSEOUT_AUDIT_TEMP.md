@@ -330,3 +330,12 @@ Updated those three expectations in commit `fd92ee6`. Awaiting a focused rerun; 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
 | 2026-12-13 | Regenerate/Edit vs branching | User raised concern that current regenerate/edit behaviour branches too aggressively and explicitly asked to save this for discussion before implementation. | Add as a design task; do not prescribe or implement branch-everything semantics. |
+
+
+### F1 focused manager calibration and image-admission follow-up (2026-12-13)
+
+User-reported focused run: `.venv/bin/python -m pytest -q tests/test_manager_calibration_session.py tests/test_manager_parallel_inference.py` produced **25 passed, 2 failed**.
+
+- Automatic registration calibration now forwards the original `progress_callback` to `calibrate_model()`, preserving progress reporting through the automatic setup path.
+- Image requests without a validated profile were already rejected before model preparation. Standardized the error text to `Image inference has no validated multimodal VRAM profile.`, retaining fail-closed admission.
+- Changes committed in the manager update immediately preceding this audit entry. Awaiting the same focused test command; no pass is claimed yet.
