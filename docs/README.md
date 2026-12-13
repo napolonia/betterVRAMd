@@ -17,6 +17,7 @@ This directory contains the maintained documentation for betterVRAMd.
 
 - [HTTP API](http-api.md)
 - [Private worker IPC](worker-ipc.md)
+- [Controlled multimodal calibration runbook](CALIBRATION_RUNBOOK.md) — gated hardware procedure, evidence capture, synchronized measurement requirements, and fail-closed acceptance criteria.
 - [Custom llama.cpp VMM project](https://github.com/napolonia/llama.cpp/tree/bettervramd-vmm/docs/bettervramd-vmm)
 
 ## Documentation ownership
