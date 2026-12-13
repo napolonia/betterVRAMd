@@ -416,6 +416,13 @@ class VRAMdManager:
                             index, len(registered), name,
                         )
                 calibration = model.multimodal_calibration or {}
+                if calibration.get("status") == "calibrating":
+                    calibration = {
+                        **calibration,
+                        "status": "pending",
+                        "reason": "previous_calibration_interrupted_by_shutdown",
+                    }
+                    self.model_registry.set_multimodal_calibration(name, calibration)
                 if calibration.get("status") == "active":
                     profile = self.lifecycle.resolve_multimodal_admission_profile(name)
                     current_calibration = self.model_registry.get(name).multimodal_calibration or {}
