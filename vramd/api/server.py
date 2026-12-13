@@ -2698,6 +2698,13 @@ class BetterVRAMdAPI:
                         edited_content = database.replace_message_text(
                             target["content"], replacement_text
                         )
+                        has_non_text_attachment = isinstance(edited_content, list) and any(
+                            isinstance(part, dict)
+                            and part.get("type") in {"image_attachment", "library_document"}
+                            for part in edited_content
+                        )
+                        if not replacement_text.strip() and not has_non_text_attachment:
+                            raise ApiRequestError(400, "The edited prompt must contain text or retain an attachment.")
                         _conversation_content_for_inference(
                             edited_content,
                             conversation_id=conversation_id,
