@@ -73,6 +73,7 @@ def test_worker_ipc_ready_handshake_and_request_round_trip():
         assert result == {"status": "sleeping", "echo": {"reason": "test"}}
     finally:
         client.close()
+        release_worker.set()
         thread.join(timeout=1)
     assert not errors
 
@@ -782,6 +783,7 @@ def test_worker_ipc_routes_typed_diagnostics_to_matching_request():
     client_socket, worker_socket = socket.socketpair()
     client = WorkerIPCClient(client_socket)
     errors = []
+    release_worker = threading.Event()
 
     def worker():
         try:
@@ -800,6 +802,10 @@ def test_worker_ipc_routes_typed_diagnostics_to_matching_request():
                 "ok": True,
                 "result": {"streamed": True},
             })
+            # Keep the transport alive until the client-side assertions have
+            # observed the completed request. Closing immediately races the
+            # reader thread's EOF handling against the readiness assertion.
+            release_worker.wait(timeout=2)
         except Exception as exc:
             errors.append(exc)
         finally:
