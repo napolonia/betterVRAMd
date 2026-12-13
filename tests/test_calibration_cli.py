@@ -185,7 +185,10 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
         def begin_calibration_session(self, candidate, consumer, *, model_name):
             self.calibration_model_name = model_name
             self.candidate = candidate
-            self._calibration_session = SimpleNamespace(diagnostic_consumer=consumer)
+            self._calibration_session = SimpleNamespace(
+                diagnostic_consumer=consumer,
+                worker_pid=456,
+            )
             return self._calibration_session
 
         def _submit_calibration_request(self, session, model_name, messages, **kwargs):
