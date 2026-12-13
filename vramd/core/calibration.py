@@ -206,21 +206,33 @@ class CalibrationDiagnosticCollector:
             self._last_timestamp_unix_ns = timestamp_unix_ns
             self._events.append(dict(event))
 
-    def finalize(self) -> dict[str, Any]:
-        """Return raw samples and peak-safe minimum, or reject an incomplete run."""
+    def snapshot(self) -> dict[str, Any]:
+        """Return collected CUDA events without implying the series is complete."""
         with self._lock:
-            if not self._ended:
-                raise RuntimeError("Calibration diagnostics are incomplete; request_end is missing.")
+            free_values = [
+                event["cuda_free_bytes"]
+                for event in self._events
+                if isinstance(event.get("cuda_free_bytes"), int)
+                and not isinstance(event.get("cuda_free_bytes"), bool)
+            ]
             return {
                 "schema_version": 1,
                 "device_pci_bus_id": self.expected_pci_bus_id,
                 "pid": self._pid,
                 "cuda_total_bytes": self._total_bytes,
-                "minimum_cuda_free_bytes": min(
-                    event["cuda_free_bytes"] for event in self._events
-                ),
+                "complete": self._ended,
+                "minimum_cuda_free_bytes": min(free_values) if free_values else None,
                 "events": tuple(dict(event) for event in self._events),
             }
+
+    def finalize(self) -> dict[str, Any]:
+        """Return raw samples and peak-safe minimum, or reject an incomplete run."""
+        result = self.snapshot()
+        if not result["complete"]:
+            raise RuntimeError("Calibration diagnostics are incomplete; request_end is missing.")
+        if result["minimum_cuda_free_bytes"] is None:
+            raise RuntimeError("Calibration diagnostics contain no valid CUDA free-memory samples.")
+        return result
 
 
 # Calibration evidence is deliberately separate from the production profile
