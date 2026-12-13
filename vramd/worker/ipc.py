@@ -437,7 +437,7 @@ class WorkerIPCClient:
             raise WorkerIPCProtocolError(
                 "Worker IPC diagnostic event has missing or unknown fields."
             )
-        if data["phase"] not in {
+        if not isinstance(data["phase"], str) or data["phase"] not in {
             "request_start", "mtmd_encode", "output_decode_batch", "request_end",
         }:
             raise WorkerIPCProtocolError(
