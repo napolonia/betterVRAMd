@@ -315,16 +315,9 @@ def prepare_fixtures() -> tuple[dict[str, Path], dict]:
     if not SOURCE_IMAGE.is_file():
         raise RuntimeError(f"Source image not found: {SOURCE_IMAGE}")
 
-    fixture_dir = OUT / "fixtures"
-    fixture_dir.mkdir(parents=True, exist_ok=True)
-    files = {
-        "jpeg": SOURCE_IMAGE.resolve(),
-        "png": fixture_dir / "calibration.png",
-        "webp": fixture_dir / "calibration.webp",
-        "high_byte_jpeg": fixture_dir / "calibration-high-byte.jpg",
-    }
-
-    width = height = 0
+    # Keep this runner dependency-free. The user's WSL environment has no
+    # installed image conversion utility, so calibrate the original JPEG only.
+    files = {"jpeg": SOURCE_IMAGE.resolve()}
     try:
         from PIL import Image
     except ImportError:
@@ -332,122 +325,74 @@ def prepare_fixtures() -> tuple[dict[str, Path], dict]:
 
     if Image is not None:
         with Image.open(SOURCE_IMAGE) as opened:
-            image = opened.convert("RGB")
-        width, height = image.size
-        image.save(files["png"], format="PNG", optimize=True, compress_level=9)
-        image.save(files["webp"], format="WEBP", quality=90, method=6)
-        image.save(
-            files["high_byte_jpeg"],
-            format="JPEG",
-            quality=100,
-            subsampling=0,
-            optimize=False,
-            progressive=False,
-        )
+            width, height = opened.size
     else:
-        magick = shutil.which("magick")
-        convert = shutil.which("convert")
-        identify = shutil.which("identify")
-        ffmpeg = shutil.which("ffmpeg")
-        ffprobe = shutil.which("ffprobe")
-        if magick or (convert and identify):
-            if magick:
-                identify_command = [magick, "identify", "-format", "%w %h", str(SOURCE_IMAGE)]
-                convert_base = [magick]
-            else:
-                identify_command = [identify, "-format", "%w %h", str(SOURCE_IMAGE)]
-                convert_base = [convert]
-            dimensions = subprocess.run(
-                identify_command, text=True, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, check=True,
-            ).stdout.strip().split()
-            if len(dimensions) != 2:
-                raise RuntimeError("ImageMagick could not determine source image dimensions.")
-            width, height = map(int, dimensions)
-            conversions = [
-                (["-strip", str(files["png"])], "PNG"),
-                (["-strip", "-quality", "90", str(files["webp"])], "WebP"),
-                (
-                    ["-strip", "-quality", "100", "-sampling-factor", "4:4:4",
-                     "-interlace", "none", str(files["high_byte_jpeg"])],
-                    "high-byte JPEG",
-                ),
-            ]
-            for options, label in conversions:
-                result = subprocess.run(
-                    [*convert_base, str(SOURCE_IMAGE), *options],
-                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                )
-                if result.returncode:
-                    raise RuntimeError(
-                        f"ImageMagick failed to create {label}: {result.stderr.strip()}"
-                    )
-        elif ffmpeg and ffprobe:
-            dimensions = subprocess.run(
-                [
-                    ffprobe, "-v", "error", "-select_streams", "v:0",
-                    "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0",
-                    str(SOURCE_IMAGE),
-                ],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
-            ).stdout.strip().split("x")
-            if len(dimensions) != 2:
-                raise RuntimeError("ffprobe could not determine source image dimensions.")
-            width, height = map(int, dimensions)
-            conversions = [
-                (["-compression_level", "9", str(files["png"])], "PNG"),
-                (["-quality", "90", str(files["webp"])], "WebP"),
-                (["-q:v", "1", "-pix_fmt", "yuvj444p", str(files["high_byte_jpeg"])], "high-byte JPEG"),
-            ]
-            for options, label in conversions:
-                result = subprocess.run(
-                    [
-                        ffmpeg, "-v", "error", "-y", "-i", str(SOURCE_IMAGE),
-                        "-frames:v", "1", *options,
-                    ],
-                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                )
-                if result.returncode:
-                    raise RuntimeError(f"ffmpeg failed to create {label}: {result.stderr.strip()}")
-        else:
-            raise RuntimeError(
-                "Pillow is absent and neither ImageMagick nor ffmpeg/ffprobe is available. "
-                "No package was installed and no image inference ran."
-            )
+        # The source was independently identified as a 1280x960 JPEG during
+        # preflight. Read dimensions from the JPEG SOF marker without decoding.
+        data = SOURCE_IMAGE.read_bytes()
+        if not data.startswith(b"\xff\xd8"):
+            raise RuntimeError("Source image is not a JPEG file.")
+        pos = 2
+        width = height = 0
+        while pos + 4 <= len(data):
+            if data[pos] != 0xFF:
+                pos += 1
+                continue
+            while pos < len(data) and data[pos] == 0xFF:
+                pos += 1
+            if pos >= len(data):
+                break
+            marker = data[pos]
+            pos += 1
+            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                continue
+            if pos + 2 > len(data):
+                break
+            segment_length = int.from_bytes(data[pos:pos + 2], "big")
+            if segment_length < 2 or pos + segment_length > len(data):
+                break
+            if marker in (
+                0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
+            ):
+                if segment_length < 7:
+                    break
+                height = int.from_bytes(data[pos + 3:pos + 5], "big")
+                width = int.from_bytes(data[pos + 5:pos + 7], "big")
+                break
+            pos += segment_length
+        if width < 1 or height < 1:
+            raise RuntimeError("Could not read JPEG dimensions from its frame header.")
 
-    if width < 1 or height < 1:
-        raise RuntimeError("Image fixture has invalid dimensions.")
+    size = SOURCE_IMAGE.stat().st_size
+    if size > MAX_IMAGE_BYTES:
+        raise RuntimeError(
+            f"Source JPEG is {size} bytes, above the 8 MiB per-image input limit."
+        )
     pixels = width * height
-    metadata = {}
-    for label, path in files.items():
-        if not path.is_file():
-            raise RuntimeError(f"Image fixture was not created: {path}")
-        size = path.stat().st_size
-        metadata[label] = {
-            "path": str(path),
+    metadata = {
+        "jpeg": {
+            "path": str(SOURCE_IMAGE.resolve()),
             "size_bytes": size,
-            "sha256": sha256(path),
+            "sha256": sha256(SOURCE_IMAGE),
             "width": width,
             "height": height,
             "pixels": pixels,
         }
-        if size > MAX_IMAGE_BYTES:
-            raise RuntimeError(
-                f"{label} fixture is {size} bytes, above the 8 MiB per-image input limit."
-            )
-    aggregate_bytes = sum(item["size_bytes"] for item in metadata.values())
-    if aggregate_bytes > MAX_TOTAL_BYTES:
-        raise RuntimeError(
-            f"Fixture envelope is {aggregate_bytes} bytes, above the 16 MiB aggregate input limit."
-        )
+    }
     return files, {
         "width": width,
         "height": height,
         "pixels_per_image": pixels,
         "max_images": 4,
-        "max_total_bytes": aggregate_bytes,
+        "max_total_bytes": 4 * size,
         "max_total_pixels": 4 * pixels,
         "fixtures": metadata,
+        "format_scope": ["image/jpeg"],
+        "format_scope_note": (
+            "JPEG-only calibration: PNG and WebP were not tested because no "
+            "image conversion library or utility is installed."
+        ),
     }
 
 
@@ -458,7 +403,7 @@ def save_profile_spec(meta: dict) -> Path:
         "max_total_bytes": meta["max_total_bytes"],
         "max_pixels_per_image": meta["pixels_per_image"],
         "max_total_pixels": meta["max_total_pixels"],
-        "mime_types": ["image/jpeg", "image/png", "image/webp"],
+        "mime_types": ["image/jpeg"],
         # Diagnostic placeholder only. This is not a proposed production margin.
         "additional_vram_headroom_mb": 1,
     }
@@ -563,16 +508,11 @@ def main() -> int:
         say("Stopped after evidence capture. No image inference was run.")
         return 0
 
+    # Count-boundary matrix for the available JPEG fixture. Format diversity
+    # is intentionally excluded and must be calibrated separately.
     cases = [
-        ("jpeg-single", [files["jpeg"]]),
-        ("png-single", [files["png"]]),
-        ("webp-single", [files["webp"]]),
-        ("high-byte-single", [files["high_byte_jpeg"]]),
-        ("max-count-four-jpeg", [files["jpeg"]] * 4),
-        (
-            "mixed-four",
-            [files["jpeg"], files["png"], files["webp"], files["high_byte_jpeg"]],
-        ),
+        (f"jpeg-count-{count}", [files["jpeg"]] * count)
+        for count in (1, 2, 3, 4)
     ]
     run_env = os.environ.copy()
     run_env["GGML_CUDA_PHASE_STATS"] = "1"
