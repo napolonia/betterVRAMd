@@ -218,3 +218,56 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
     assert record["candidate_profile_id"] == "candidate-fixture"
     assert manager._calibration_session is None
     assert isinstance(manager.candidate, CalibrationCandidate)
+
+
+def test_calibration_cleanup_revokes_and_attempts_release_when_cancellation_fails():
+    calls = []
+    session = object()
+
+    class Scheduler:
+        def cancel_if_queued(self, request_id):
+            calls.append(("cancel", request_id))
+            raise OSError("scheduler unavailable")
+
+    class Manager:
+        _calibration_session = session
+        scheduler = Scheduler()
+
+        def _revoke_calibration_capability(self, owned_session):
+            assert owned_session is session
+            calls.append(("revoke",))
+
+        def end_calibration_session(self, owned_session):
+            assert owned_session is session
+            calls.append(("release",))
+            raise RuntimeError("worker remains active")
+
+    request = type("Request", (), {"request_id": 123})()
+    error = cli_calibration._cleanup_calibration_session(Manager(), session, request)
+
+    assert calls == [("cancel", 123), ("revoke",), ("release",)]
+    assert "request cancellation failed: scheduler unavailable" in error
+    assert "session release failed: worker remains active" in error
+
+
+def test_calibration_cleanup_attempts_release_when_capability_revocation_fails():
+    calls = []
+    session = object()
+
+    class Manager:
+        _calibration_session = session
+        scheduler = type("Scheduler", (), {"cancel_if_queued": lambda self, request_id: calls.append(("cancel", request_id))})()
+
+        def _revoke_calibration_capability(self, owned_session):
+            calls.append(("revoke",))
+            raise RuntimeError("revocation failed")
+
+        def end_calibration_session(self, owned_session):
+            calls.append(("release",))
+            raise RuntimeError("reservation retained")
+
+    error = cli_calibration._cleanup_calibration_session(Manager(), session, None)
+
+    assert calls == [("revoke",), ("release",)]
+    assert "capability revocation failed: revocation failed" in error
+    assert "session release failed: reservation retained" in error
