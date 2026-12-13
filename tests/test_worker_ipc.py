@@ -768,6 +768,7 @@ def test_worker_ipc_stream_callback_error_drains_stream_and_preserves_channel():
 
 def _valid_cuda_diagnostic(phase="mtmd_encode"):
     return {
+        "schema_version": 1,
         "phase": phase,
         "monotonic_ns": 123456789,
         "timestamp_unix_ns": 1730000000000000000,
