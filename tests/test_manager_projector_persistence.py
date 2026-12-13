@@ -142,7 +142,7 @@ def test_startup_prepares_registered_and_discovered_projector_metadata(tmp_path)
     def unexpected_reinspection(*args, **kwargs):
         raise AssertionError("ordinary model-list/discovery reads must use startup cache")
 
-    manager.lifecycle.inspect_model_with_status = unexpected_reinspection
+    manager.lifecycle.inspect_model_with_diagnostics = unexpected_reinspection
     manager.lifecycle.inspect_projector_paths = unexpected_reinspection
 
     listed = manager.list_models()
