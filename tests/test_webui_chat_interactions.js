@@ -627,3 +627,11 @@ test("ambiguous references with multiple images ask the user to select", () => {
   assert.match(app, /if \(picker\) picker\.open = true/);
   assert.match(app, /conversationImageAttachments\.size < 2/);
 });
+
+
+
+test("manual previous-image selection is consumed after scheduler admission", () => {
+  assert.match(app, /imageContextAttachmentIds: submittedImageContextAttachmentIds/);
+  assert.match(app, /for \(const attachmentId of request\.imageContextAttachmentIds \|\| \[\]\)/);
+  assert.match(app, /manualImageContextAttachmentIds\.delete\(attachmentId\)/);
+});
