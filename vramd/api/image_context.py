@@ -32,7 +32,7 @@ _PLURAL_IMAGE_REFERENCE_RE = re.compile(
 )
 _ORDINAL_IMAGE_REFERENCE_RE = re.compile(
     r"\b(first|1st|second|2nd|third|3rd|fourth|4th|last|previous)\s+"
-    r"(?:image|picture|photo|photograph|screenshot)\b",
+    r"(?:one|image|picture|photo|photograph|screenshot)\b",
     re.IGNORECASE,
 )
 
@@ -132,7 +132,7 @@ def resolve_image_context(
     if _PLURAL_IMAGE_REFERENCE_RE.search(prompt) and (
         has_image_reference
         or re.search(
-            r"\\b(?:both|all|these|those|two|multiple)\\s+(?:of\\s+)?(?:them|ones)\\b",
+            r"\b(?:both|all|these|those|two|multiple)\s+(?:of\s+)?(?:them|ones)\b",
             prompt,
             re.IGNORECASE,
         )
