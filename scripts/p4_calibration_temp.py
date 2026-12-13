@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import subprocess
+import shutil
 import sys
 import tarfile
 import time
@@ -290,47 +291,108 @@ def maybe_update_and_build(log: Path) -> None:
             log=log,
         )
     check_llama_source()
-    if not ask("Build llama-server from this exact source in the existing build-cuda directory?"):
-        raise RuntimeError("Build declined; stopping before calibration.")
-    run(
-        ["cmake", "--build", str(BUILD), "--target", "llama-server", "-j2"],
-        cwd=LLAMA,
-        log=log,
-    )
+    server = BUILD / "bin" / "llama-server"
+    if server.is_file():
+        if ask("Rebuild llama-server from this exact source in the existing build-cuda directory?"):
+            run(
+                ["cmake", "--build", str(BUILD), "--target", "llama-server", "-j2"],
+                cwd=LLAMA,
+                log=log,
+            )
+        else:
+            say("Reusing the existing llama-server executable; no rebuild requested.")
+    else:
+        if not ask("Build llama-server from this exact source in the existing build-cuda directory?"):
+            raise RuntimeError("Build declined and no existing llama-server executable is available.")
+        run(
+            ["cmake", "--build", str(BUILD), "--target", "llama-server", "-j2"],
+            cwd=LLAMA,
+            log=log,
+        )
 
 
 def prepare_fixtures() -> tuple[dict[str, Path], dict]:
     if not SOURCE_IMAGE.is_file():
         raise RuntimeError(f"Source image not found: {SOURCE_IMAGE}")
-    try:
-        from PIL import Image
-    except ImportError as exc:
-        raise RuntimeError("Pillow is required in the betterVRAMd virtual environment; no package was installed.") from exc
 
     fixture_dir = OUT / "fixtures"
     fixture_dir.mkdir(parents=True, exist_ok=True)
-    with Image.open(SOURCE_IMAGE) as opened:
-        image = opened.convert("RGB")
-    width, height = image.size
-    pixels = width * height
     files = {
         "jpeg": SOURCE_IMAGE.resolve(),
         "png": fixture_dir / "calibration.png",
         "webp": fixture_dir / "calibration.webp",
         "high_byte_jpeg": fixture_dir / "calibration-high-byte.jpg",
     }
-    image.save(files["png"], format="PNG", optimize=True, compress_level=9)
-    image.save(files["webp"], format="WEBP", quality=90, method=6)
-    image.save(
-        files["high_byte_jpeg"],
-        format="JPEG",
-        quality=100,
-        subsampling=0,
-        optimize=False,
-        progressive=False,
-    )
+
+    width = height = 0
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+
+    if Image is not None:
+        with Image.open(SOURCE_IMAGE) as opened:
+            image = opened.convert("RGB")
+        width, height = image.size
+        image.save(files["png"], format="PNG", optimize=True, compress_level=9)
+        image.save(files["webp"], format="WEBP", quality=90, method=6)
+        image.save(
+            files["high_byte_jpeg"],
+            format="JPEG",
+            quality=100,
+            subsampling=0,
+            optimize=False,
+            progressive=False,
+        )
+    else:
+        magick = shutil.which("magick")
+        convert = shutil.which("convert")
+        identify = shutil.which("identify")
+        if magick:
+            identify_command = [magick, "identify", "-format", "%w %h", str(SOURCE_IMAGE)]
+            convert_base = [magick]
+        elif convert and identify:
+            identify_command = [identify, "-format", "%w %h", str(SOURCE_IMAGE)]
+            convert_base = [convert]
+        else:
+            raise RuntimeError(
+                "Pillow is absent and ImageMagick (magick, or convert + identify) "
+                "is unavailable. No package was installed and no image inference ran."
+            )
+
+        dimensions = subprocess.run(
+            identify_command, text=True, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, check=True,
+        ).stdout.strip().split()
+        if len(dimensions) != 2:
+            raise RuntimeError("ImageMagick could not determine source image dimensions.")
+        width, height = map(int, dimensions)
+        conversions = [
+            (["-strip", str(files["png"])], "PNG"),
+            (["-strip", "-quality", "90", str(files["webp"])], "WebP"),
+            (
+                ["-strip", "-quality", "100", "-sampling-factor", "4:4:4",
+                 "-interlace", "none", str(files["high_byte_jpeg"])],
+                "high-byte JPEG",
+            ),
+        ]
+        for options, label in conversions:
+            result = subprocess.run(
+                [*convert_base, str(SOURCE_IMAGE), *options],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            if result.returncode:
+                raise RuntimeError(
+                    f"ImageMagick failed to create {label}: {result.stderr.strip()}"
+                )
+
+    if width < 1 or height < 1:
+        raise RuntimeError("Image fixture has invalid dimensions.")
+    pixels = width * height
     metadata = {}
     for label, path in files.items():
+        if not path.is_file():
+            raise RuntimeError(f"Image fixture was not created: {path}")
         size = path.stat().st_size
         metadata[label] = {
             "path": str(path),
