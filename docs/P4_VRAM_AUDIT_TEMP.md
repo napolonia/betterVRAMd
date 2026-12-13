@@ -30,6 +30,22 @@
 - The full Python/JavaScript suites have **not** been rerun after the final physical-GPU/driver identity commits. The latest 8-test focused run validates the driver identity slice.
 - No local build, model load, inference, GPU query, or Desktop Commander action was performed for the physical-GPU/driver identity source changes.
 
+### Ordinary text-only model lifecycle validation — 2026-12-13
+
+A separate, bounded hardware validation was completed on the user's GTX 1050. This validates the ordinary text-only model lifecycle; it is **not** multimodal P4 calibration and does not change P4 acceptance.
+
+- Model: `qwen2.5-coder-3b-instruct-q4_k_m`; context 2048; parallel slots 1.
+- Pre-load estimate: GPU placement, 37/37 GPU layers, estimated VRAM 2,220 MiB, estimated RAM 184 MiB, feasible. The estimate explicitly excludes some runtime/backend overhead and is not a measured allocation.
+- Actual load: worker reached READY; manager status showed the worker tracked and the model awake.
+- Live resource sample after load: GTX 1050 total 4,096 MiB, used 2,161.73 MiB, free **1,934.27 MiB**. This is 1,422.27 MiB above the configured 512 MiB reserve.
+- Text inference returned the exact requested output: `betterVRAMd text inference OK`.
+- SLEEP/WAKE: user confirmed the transition succeeded. It produced no terminal output, so this is recorded as user-confirmed rather than supported by captured transition logs.
+- Unload: reported `Resources Released Yes`; manager status showed no active model, no running/tracked worker, zero retained models, and no last error.
+- Shell exit returned normally.
+- No config, model files, reserve settings, or llama.cpp build were changed during this validation.
+
+This checkpoint closes the ordinary text-only load/inference/sleep-wake/unload validation for this session. It does **not** establish multimodal reserve compliance, enable a profile, or close P4. Image-bearing admission remains fail-closed and the multimodal profile registry remains empty.
+
 ### Hardware evidence: do not repeat
 
 - The CUDA/NVML accounting offset for this GTX 1050 / WSL / driver setup was reconciled to ordinary CUDA MTMD projector tensor allocations. The stable used-memory offset was approximately **639.92 MiB**; paired free-memory values differed by **552.05 MiB**. These telemetry sources are not interchangeable.
