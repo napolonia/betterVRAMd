@@ -464,7 +464,7 @@ class WorkerIPCClient:
         pci_bus_id = data["device_pci_bus_id"]
         if (
             not isinstance(pci_bus_id, str)
-            or re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]", pci_bus_id) is None
+            or re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]", pci_bus_id) is None
         ):
             raise WorkerIPCProtocolError(
                 "Worker IPC diagnostic PCI bus ID is invalid."
