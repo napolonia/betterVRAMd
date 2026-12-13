@@ -2110,6 +2110,7 @@ class VRAMdManager:
     def begin_calibration_session(
         self,
         candidate: CalibrationCandidate,
+        diagnostic_consumer: Callable[[dict[str, Any]], None],
     ) -> CalibrationSession:
         """Reserve an idle manager for one private calibration request.
 
@@ -2118,6 +2119,8 @@ class VRAMdManager:
         """
         if not isinstance(candidate, CalibrationCandidate):
             raise TypeError("candidate must be a CalibrationCandidate.")
+        if not callable(diagnostic_consumer):
+            raise TypeError("diagnostic_consumer must be callable.")
         # Match execute_next's lock order: inference condition before submission.
         with self._inference_condition:
             with self._submission_lock:
@@ -2140,7 +2143,7 @@ class VRAMdManager:
                     raise RuntimeError(
                         "Calibration requires no retained active model; unload it first."
                     )
-                session = CalibrationSession(candidate)
+                session = CalibrationSession(candidate, diagnostic_consumer)
                 self._calibration_session = session
                 return session
 
