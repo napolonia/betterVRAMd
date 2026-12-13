@@ -663,3 +663,28 @@ def test_calibrating_state_is_persisted_and_restored(tmp_path: Path):
 
     restored = ModelRegistry(tmp_path, manifest)
     assert restored.get("vision").multimodal_calibration["status"] == "calibrating"
+
+
+
+def test_removing_projector_preserves_profile_as_stale_history(tmp_path: Path):
+    model_path = tmp_path / "example.gguf"
+    projector_path = tmp_path / "mmproj-example.gguf"
+    manifest = tmp_path / "models.json"
+    model_path.write_bytes(b"model")
+    projector_path.write_bytes(b"projector")
+    registry = ModelRegistry(tmp_path, manifest)
+    registry.register(model_path, mmproj_path=projector_path)
+    profile = {"profile_id": "previous-profile"}
+    registry.set_multimodal_calibration("example", {
+        "status": "active",
+        "profile": profile,
+    })
+
+    registry.set_projector("example", None)
+
+    calibration = registry.get("example").multimodal_calibration
+    assert calibration["status"] == "stale"
+    assert calibration["profile"] == profile
+    restored = ModelRegistry(tmp_path, manifest)
+    assert restored.get("example").mmproj_path is None
+    assert restored.get("example").multimodal_calibration == calibration
