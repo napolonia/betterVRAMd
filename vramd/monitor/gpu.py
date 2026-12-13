@@ -1,5 +1,6 @@
 
 from dataclasses import dataclass, asdict
+import time
 
 import pynvml
 
@@ -140,6 +141,86 @@ class GPUMonitor:
             "pci_bus_id": pci_bus_id,
             "device_name": name,
             "total_vram_bytes": total_vram_bytes,
+        }
+
+    def capture_calibration_sample(
+        self,
+        phase: str,
+        request_id: int,
+        *,
+        cuda_event: dict | None = None,
+    ) -> dict:
+        """Capture a timestamped NVML sample correlated to one CUDA phase event.
+
+        NVML device-wide values remain separate from CUDA allocator values. The
+        CUDA event is retained only as a correlation anchor; neither reading is
+        substituted for the other.
+        """
+        if not isinstance(phase, str) or not phase.strip():
+            raise ValueError("Calibration sample phase must be non-empty.")
+        if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id < 0:
+            raise ValueError("Calibration sample request_id must be non-negative.")
+        if cuda_event is not None:
+            if not isinstance(cuda_event, dict):
+                raise TypeError("cuda_event must be a mapping or None.")
+            if (
+                isinstance(cuda_event.get("monotonic_ns"), bool)
+                or not isinstance(cuda_event.get("monotonic_ns"), int)
+                or isinstance(cuda_event.get("pid"), bool)
+                or not isinstance(cuda_event.get("pid"), int)
+            ):
+                raise ValueError("CUDA correlation event has invalid timestamp or PID.")
+
+        before_ns = time.monotonic_ns()
+        identity = self.get_device_identity()
+        memory = pynvml.nvmlDeviceGetMemoryInfo(self.handle)
+        after_ns = time.monotonic_ns()
+        worker_pid = cuda_event.get("pid") if cuda_event is not None else None
+        process_used_bytes = None
+        if worker_pid is not None:
+            process_query = getattr(
+                pynvml, "nvmlDeviceGetComputeRunningProcesses", None
+            )
+            if callable(process_query):
+                try:
+                    processes = process_query(self.handle)
+                except pynvml.NVMLError:
+                    processes = None
+                if processes is not None:
+                    for process in processes:
+                        if getattr(process, "pid", None) == worker_pid:
+                            process_used_bytes = getattr(
+                                process, "usedGpuMemory", None
+                            )
+                            break
+
+        return {
+            "schema_version": 1,
+            "source": "nvml",
+            "phase": phase,
+            "request_id": request_id,
+            "sample_monotonic_before_ns": before_ns,
+            "sample_monotonic_after_ns": after_ns,
+            "sample_monotonic_ns": (before_ns + after_ns) // 2,
+            "timestamp_unix_ns": time.time_ns(),
+            "device_uuid": identity["uuid"],
+            "device_pci_bus_id": identity["pci_bus_id"],
+            "driver_version": identity["driver_version"],
+            "device_name": identity["device_name"],
+            "total_bytes": memory.total,
+            "used_bytes": memory.used,
+            "free_bytes": memory.free,
+            "worker_pid": worker_pid,
+            "worker_process_used_bytes": process_used_bytes,
+            "cuda_event_monotonic_ns": (
+                cuda_event["monotonic_ns"] if cuda_event is not None else None
+            ),
+            "cuda_event_free_bytes": (
+                cuda_event.get("cuda_free_bytes") if cuda_event is not None else None
+            ),
+            "cuda_event_total_bytes": (
+                cuda_event.get("cuda_total_bytes") if cuda_event is not None else None
+            ),
         }
 
     def get_status(self) -> dict:
