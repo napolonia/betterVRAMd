@@ -256,7 +256,7 @@ class LifecycleController:
                 "llama_server": self._file_fingerprint(runtime_config.llama_server),
                 "llama_fit_params": (
                     self._file_fingerprint(runtime_config.llama_fit_params)
-                    if self.config.llama_fit_params is not None else None
+                    if runtime_config.llama_fit_params is not None else None
                 ),
                 "runtime": {
                     "context_size": runtime_config.context_size,
