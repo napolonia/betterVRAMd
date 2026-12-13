@@ -2348,6 +2348,8 @@ class VRAMdManager:
     def cancel_request(self, request_id: int) -> str:
         """Cancel a queued request or request cooperative active cancellation."""
         if self.scheduler.cancel_if_queued(request_id):
+            with self._submission_lock:
+                self._request_progress_callbacks.pop(request_id, None)
             return "cancelled"
 
         request = self.scheduler.request_cancel_running(request_id)
