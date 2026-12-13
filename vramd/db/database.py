@@ -997,8 +997,8 @@ class ConversationDatabase:
         mime_type, size_bytes, and sha256. The caller removes staged files if
         this transaction fails or returns an existing idempotent result.
         """
-        if operation != "edit":
-            raise ValueError("Only edited prompts can create a conversation branch.")
+        if operation not in {"edit", "assistant"}:
+            raise ValueError("Branch operation must be edit or assistant.")
         if (
             not isinstance(operation_id, str)
             or not operation_id.strip()
@@ -1092,14 +1092,21 @@ class ConversationDatabase:
                 (i for i, message in enumerate(source_messages) if message["id"] == source_message_id),
                 None,
             )
-            if target_index is None or source_messages[target_index]["role"] != "user":
+            expected_role = "user" if operation == "edit" else "assistant"
+            if target_index is None or source_messages[target_index]["role"] != expected_role:
                 connection.rollback()
-                raise ConversationNotFoundError("Source user message not found.")
+                raise ConversationNotFoundError(f"Source {expected_role} message not found.")
             target_message = source_messages[target_index]
-            if replacement_content is None:
-                connection.rollback()
-                raise ValueError("Edited content is required.")
-            target_content = replacement_content
+            if operation == "edit":
+                if replacement_content is None:
+                    connection.rollback()
+                    raise ValueError("Edited content is required.")
+                target_content = replacement_content
+            else:
+                if replacement_content is not None or not include_target_message:
+                    connection.rollback()
+                    raise ValueError("Assistant branches must include the selected answer without replacement.")
+                target_content = target_message["content"]
             target_content_json = self._serialize_content(target_content)
             target_options_json = self._serialize_generation_options(
                 generation_options_override
@@ -1132,7 +1139,7 @@ class ConversationDatabase:
 
             branch_id = uuid.uuid4().hex
             now = time.time()
-            title_suffix = " (edited)"
+            title_suffix = " (edited)" if operation == "edit" else " (branch)"
             title = self._validate_title((source_row["title"][:200 - len(title_suffix)] + title_suffix))
             connection.execute(
                 """
@@ -1212,8 +1219,8 @@ class ConversationDatabase:
                         content_json,
                         now,
                         None,
-                        f"branch-{branch_id}" if is_target else None,
-                        target_options_json if is_target else (
+                        f"branch-{branch_id}" if is_target and message["role"] == "user" else None,
+                        target_options_json if is_target and message["role"] == "user" else (
                             self._serialize_generation_options(message.get("generation_options"))
                             if message["role"] == "user" else None
                         ),
