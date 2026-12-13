@@ -85,12 +85,14 @@ function createHarness() {
     "confirmation-message",
     "confirmation-input",
     "confirmation-cancel",
+    "confirmation-alternate",
     "confirmation-ok",
   ].forEach((id) => doc.getElementById(id));
 
   doc.getElementById("confirmation-dialog").focusables = [
     doc.getElementById("confirmation-cancel"),
     doc.getElementById("confirmation-input"),
+    doc.getElementById("confirmation-alternate"),
     doc.getElementById("confirmation-ok"),
   ];
   const trigger = new FakeElement();
@@ -211,4 +213,31 @@ test("all twelve WebUI confirmation sites use the reusable dialog", () => {
   const modelHandlerEnd = app.indexOf('\n  byId("model-details").addEventListener', modelHandlerStart);
   const modelHandler = app.slice(modelHandlerStart, modelHandlerEnd);
   assert.ok(modelHandler.indexOf("betterVRAMdConfirmation.confirm") < modelHandler.indexOf("modelActionInProgress = true;"));
+});
+
+
+test("choice dialog distinguishes branch, clear-following, and cancel", async () => {
+  {
+    const {api, elements} = createHarness();
+    const promise = api.choose("How should the edited prompt continue?", {
+      title: "Edit earlier message",
+      confirmLabel: "Branch",
+      alternateLabel: "Clear following messages",
+    });
+    assert.equal(elements.get("confirmation-alternate").hidden, false);
+    elements.get("confirmation-ok").dispatch("click");
+    assert.equal(await promise, "branch");
+  }
+  {
+    const {api, elements} = createHarness();
+    const promise = api.choose("How should the edited prompt continue?");
+    elements.get("confirmation-alternate").dispatch("click");
+    assert.equal(await promise, "clear");
+  }
+  {
+    const {api, elements} = createHarness();
+    const promise = api.choose("How should the edited prompt continue?");
+    elements.get("confirmation-cancel").dispatch("click");
+    assert.equal(await promise, null);
+  }
 });
