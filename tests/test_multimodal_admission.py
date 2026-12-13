@@ -199,6 +199,9 @@ def test_exact_multimodal_gpu_layer_target_bypasses_auto_placement(tmp_path):
     class ExactEstimator:
         def __init__(self):
             self.requested_layers = []
+            self.context_size = 2048
+            self.parallel_requests = 1
+            self.safety_margin = 1.15
 
         def estimate(self, metadata, budget, *, gpu_layers, allow_gpu_overcommit=False):
             self.requested_layers.append(gpu_layers)
