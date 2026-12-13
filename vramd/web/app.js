@@ -6438,7 +6438,9 @@
         if (channel === "progress") {
           const stage = typeof token?.stage === "string" ? token.stage : "";
           const message = typeof token?.message === "string" ? token.message : "";
-          const status = stage === "generating" ? "running" : "preparing";
+          const status = ["generating", "cleaning_up", "sleeping"].includes(stage)
+            ? "running"
+            : "preparing";
           if (request.status !== "cancelling") {
             updateChatRequestStatus(request, status, message || undefined);
           }
