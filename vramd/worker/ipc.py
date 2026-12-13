@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import socket
 import struct
 import threading
@@ -463,11 +464,7 @@ class WorkerIPCClient:
         pci_bus_id = data["device_pci_bus_id"]
         if (
             not isinstance(pci_bus_id, str)
-            or len(pci_bus_id) > 32
-            or len(pci_bus_id) < 12
-            or pci_bus_id[4:5] != ":"
-            or pci_bus_id[7:8] != ":"
-            or pci_bus_id[10:11] != "."
+            or re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]", pci_bus_id) is None
         ):
             raise WorkerIPCProtocolError(
                 "Worker IPC diagnostic PCI bus ID is invalid."
