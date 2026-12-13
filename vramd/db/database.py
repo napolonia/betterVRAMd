@@ -1114,11 +1114,19 @@ class ConversationDatabase:
                 else target_message.get("generation_options")
             )
 
-            prefix = self._eligible_branch_prefix(source_messages, target_index)
-            messages_to_copy = (
-                [*prefix, {**target_message, "content": json.loads(target_content_json)}]
-                if include_target_message else list(prefix)
-            )
+            if operation == "assistant":
+                messages_to_copy = self._eligible_branch_prefix(
+                    source_messages, target_index + 1
+                )
+                if not messages_to_copy or messages_to_copy[-1]["id"] != source_message_id:
+                    connection.rollback()
+                    raise ValueError("The selected assistant answer is not eligible for branching.")
+            else:
+                prefix = self._eligible_branch_prefix(source_messages, target_index)
+                messages_to_copy = (
+                    [*prefix, {**target_message, "content": json.loads(target_content_json)}]
+                    if include_target_message else list(prefix)
+                )
             referenced_ids: set[str] = set()
             for message in messages_to_copy:
                 referenced_ids.update(self._attachment_ids(message["content"]))
