@@ -332,11 +332,9 @@ def prepare_fixtures() -> tuple[dict[str, Path], dict]:
     files = {
         "jpeg": SOURCE_IMAGE.resolve(),
         "png": fixture_dir / "calibration.png",
-        "webp": fixture_dir / "calibration.webp",
         "high_byte_jpeg": fixture_dir / "calibration-high-byte.jpg",
     }
     image.save(files["png"], format="PNG", optimize=True, compress_level=9)
-    image.save(files["webp"], format="WEBP", quality=90, method=6)
     image.save(
         files["high_byte_jpeg"],
         format="JPEG",
@@ -373,7 +371,9 @@ def prepare_fixtures() -> tuple[dict[str, Path], dict]:
         "max_total_bytes": aggregate_bytes,
         "max_total_pixels": 4 * pixels,
         "fixtures": metadata,
-        "format_scope": ["image/jpeg", "image/png", "image/webp"],
+        # The current llama.cpp build failed to decode the WebP fixture before
+        # MTMD processing. Keep this calibration envelope to proven decoders.
+        "format_scope": ["image/jpeg", "image/png"],
     }
 
 
@@ -384,7 +384,7 @@ def save_profile_spec(meta: dict) -> Path:
         "max_total_bytes": meta["max_total_bytes"],
         "max_pixels_per_image": meta["pixels_per_image"],
         "max_total_pixels": meta["max_total_pixels"],
-        "mime_types": ["image/jpeg", "image/png", "image/webp"],
+        "mime_types": ["image/jpeg", "image/png"],
         # Diagnostic placeholder only. This is not a proposed production margin.
         "additional_vram_headroom_mb": 1,
     }
@@ -492,12 +492,11 @@ def main() -> int:
     cases = [
         ("jpeg-single", [files["jpeg"]]),
         ("png-single", [files["png"]]),
-        ("webp-single", [files["webp"]]),
         ("high-byte-single", [files["high_byte_jpeg"]]),
         ("max-count-four-jpeg", [files["jpeg"]] * 4),
         (
             "mixed-four",
-            [files["jpeg"], files["png"], files["webp"], files["high_byte_jpeg"]],
+            [files["jpeg"], files["png"], files["high_byte_jpeg"], files["jpeg"]],
         ),
     ]
     run_env = os.environ.copy()
