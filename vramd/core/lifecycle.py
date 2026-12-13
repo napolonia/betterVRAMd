@@ -1636,6 +1636,11 @@ class LifecycleController:
                     )
                 )
             ):
+                if calibration_candidate is not None:
+                    raise RuntimeError(
+                        "The retained worker is not healthy enough for calibration; "
+                        "it was left tracked and unchanged."
+                    )
                 self._unload_model(name)
                 worker = None
 
@@ -1724,6 +1729,16 @@ class LifecycleController:
                                 name,
                             )
 
+            if wake_failed and calibration_candidate is not None:
+                if worker is not None:
+                    worker.quarantine(
+                        "Calibration WAKE failed; retained worker remains tracked."
+                    )
+                raise RuntimeError(
+                    "Calibration WAKE failed; the retained worker was quarantined "
+                    "without unloading or replacing it."
+                )
+
             if wake_failed and getattr(self, "worker_pool", None) is None:
                 # Compatibility path for legacy single-worker controller shells.
                 self.shutdown()
@@ -1789,6 +1804,14 @@ class LifecycleController:
                 and worker.is_running
                 and (worker.is_asleep or wake_failed or worker.is_quarantined)
             ):
+                if calibration_candidate is not None:
+                    worker.quarantine(
+                        "Calibration cannot replace an existing retained worker."
+                    )
+                    raise RuntimeError(
+                        "Calibration cannot replace the retained worker; it remains "
+                        "tracked and quarantined."
+                    )
                 if wake_failed and getattr(self, "worker_pool", None) is None:
                     self.shutdown()
                 else:
