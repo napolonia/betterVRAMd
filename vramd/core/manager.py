@@ -347,24 +347,62 @@ class VRAMdManager:
         self._startup_model_compatibility = {}
         for index, (name, model) in enumerate(registered.items(), start=1):
             try:
-                inspect_with_status = getattr(
-                    self.lifecycle, "inspect_model_with_status", None
+                inspect_with_diagnostics = getattr(
+                    self.lifecycle, "inspect_model_with_diagnostics", None
                 )
-                if callable(inspect_with_status):
-                    inspected, metadata_cached = inspect_with_status(name)
+                if callable(inspect_with_diagnostics):
+                    inspected, inspection_events = inspect_with_diagnostics(name)
+                    actions = {
+                        event.get("action")
+                        for event in inspection_events
+                        if isinstance(event, dict)
+                    }
+                    if actions and actions.issubset({"fingerprint_cache_hit"}):
+                        logger.info(
+                            "Startup: metadata cache hit (%d/%d): %s; model/projector fingerprints unchanged.",
+                            index, len(registered), name,
+                        )
+                    elif "metadata_reinspected" in actions:
+                        logger.info(
+                            "Startup: metadata reinspection (%d/%d): %s; content identity changed or no verified metadata was available.",
+                            index, len(registered), name,
+                        )
+                    elif "hash_verified_metadata_reused" in actions:
+                        logger.info(
+                            "Startup: metadata hash verified (%d/%d): %s; changed file fingerprint had matching content and persisted metadata was reused.",
+                            index, len(registered), name,
+                        )
+                    else:
+                        logger.info(
+                            "Startup: metadata inspection completed (%d/%d): %s.",
+                            index, len(registered), name,
+                        )
+                    for event in inspection_events:
+                        logger.debug(
+                            "Startup metadata %s %s: %s",
+                            event.get("role", "file"),
+                            event.get("action", "unknown"),
+                            event.get("path", ""),
+                        )
                 else:
-                    inspected = self.lifecycle.inspect_model(name)
-                    metadata_cached = False
-                if metadata_cached:
-                    logger.info(
-                        "Startup: using cached metadata (%d/%d): %s",
-                        index, len(registered), name,
+                    inspect_with_status = getattr(
+                        self.lifecycle, "inspect_model_with_status", None
                     )
-                else:
-                    logger.info(
-                        "Startup: inspecting registered model metadata (%d/%d): %s",
-                        index, len(registered), name,
-                    )
+                    if callable(inspect_with_status):
+                        inspected, metadata_cached = inspect_with_status(name)
+                    else:
+                        inspected = self.lifecycle.inspect_model(name)
+                        metadata_cached = False
+                    if metadata_cached:
+                        logger.info(
+                            "Startup: using cached metadata (%d/%d): %s",
+                            index, len(registered), name,
+                        )
+                    else:
+                        logger.info(
+                            "Startup: inspecting registered model metadata (%d/%d): %s",
+                            index, len(registered), name,
+                        )
                 self._startup_model_compatibility[name] = {
                     "mmproj_compatibility": inspected.get(
                         "mmproj_compatibility",
