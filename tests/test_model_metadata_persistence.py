@@ -243,3 +243,39 @@ def test_inspection_status_distinguishes_cached_metadata_from_reinspection(tmp_p
     assert cached is False
     assert metadata["metadata"]["fixture.content"] == "updated model fixture"
     assert inspected == [str(model_path.resolve())]
+
+def test_inspection_diagnostics_distinguish_fingerprint_hash_and_reinspection(
+    tmp_path,
+):
+    model_path = tmp_path / "vision-model.gguf"
+    projector_path = tmp_path / "mmproj-vision-model.gguf"
+    model_path.write_bytes(b"valid model fixture")
+    projector_path.write_bytes(b"valid projector fixture")
+    manager, _ = make_manager(tmp_path)
+    manager.register_model(str(model_path), mmproj_path=str(projector_path))
+
+    _, events = manager.lifecycle.inspect_model_with_diagnostics("vision-model")
+    assert {(event["role"], event["action"]) for event in events} == {
+        ("model", "fingerprint_cache_hit"),
+        ("projector", "fingerprint_cache_hit"),
+    }
+
+    previous_mtime = model_path.stat().st_mtime_ns
+    os.utime(
+        model_path,
+        ns=(model_path.stat().st_atime_ns, previous_mtime + 2_000_000),
+    )
+    _, events = manager.lifecycle.inspect_model_with_diagnostics("vision-model")
+    assert ("model", "hash_verified_metadata_reused") in {
+        (event["role"], event["action"]) for event in events
+    }
+    assert ("projector", "fingerprint_cache_hit") in {
+        (event["role"], event["action"]) for event in events
+    }
+
+    model_path.write_bytes(b"updated model fixture")
+    metadata, events = manager.lifecycle.inspect_model_with_diagnostics("vision-model")
+    assert metadata["metadata"]["fixture.content"] == "updated model fixture"
+    assert ("model", "metadata_reinspected") in {
+        (event["role"], event["action"]) for event in events
+    }
