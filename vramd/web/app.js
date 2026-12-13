@@ -1763,16 +1763,6 @@
         nameCell, model.mmproj_compatibility || "none",
         model.mmproj_compatibility_reasons || [], true
       );
-      const calibration = model.multimodal_calibration || null;
-      if (model.mmproj_path) {
-        const calibrationStatus = calibration?.status || "pending";
-        addText(
-          nameCell, "small",
-          "Image calibration · " + calibrationStatus.replaceAll("_", " ")
-            + (calibration?.experimental ? " · experimental" : ""),
-          calibrationStatus === "active" ? "residency-detail" : "muted"
-        );
-      }
       if (model.cached) {
         const cacheSize = model.cache_size_bytes == null
           ? "size unavailable" : mb(model.cache_size_bytes) + " mapped";
@@ -1947,20 +1937,6 @@
         ? "Unload the worker and release model mappings before changing this association."
         : "Set, replace or clear the multimodal projector path.";
       actions.appendChild(projectorButton);
-      if (model.mmproj_path) {
-        const calibrationStatus = model.multimodal_calibration?.status || "pending";
-        const calibrationButton = actionButton(
-          calibrationStatus === "active" ? "Recalibrate"
-            : calibrationStatus === "calibrating" ? "Calibrating…" : "Calibrate",
-          "calibrate",
-          name
-        );
-        calibrationButton.disabled = calibrationStatus === "calibrating";
-        calibrationButton.title = calibrationStatus === "active"
-          ? "Run the one-time multimodal setup probe again."
-          : "Run the one-time multimodal setup probe for this model.";
-        actions.appendChild(calibrationButton);
-      }
       // Keep the disclosure after every lifecycle button, at the end of the row.
       actions.appendChild(loadAdvanced);
 
@@ -5953,22 +5929,7 @@
       renderModelActionProgress(name, action);
     }
     try {
-      if (action === "calibrate") {
-        button.textContent = "Calibrating…";
-        const result = await api("/v1/models/" + encodeURIComponent(name) + "/calibrate", {
-          method: "POST",
-          body: JSON.stringify({}),
-        });
-        if (result.data?.status === "active" && result.data?.reason) {
-          successMessage = "Recalibration did not complete. The existing profile remains active: "
-            + result.data.reason.replaceAll("_", " ") + ".";
-        } else if (result.data?.status === "active") {
-          successMessage = "Multimodal calibration saved for " + name + ".";
-        } else {
-          successMessage = "Calibration is " + (result.data?.status || "pending")
-            + (result.data?.reason ? ": " + result.data.reason.replaceAll("_", " ") : ".");
-        }
-      } else if (action === "inspect") {
+      if (action === "inspect") {
         const inspection = await api("/v1/models/" + encodeURIComponent(name) + "/inspect");
         renderInspection(name, inspection);
       } else if (action === "estimate") {
