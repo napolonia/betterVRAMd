@@ -35,11 +35,16 @@ def manager():
     instance.state = ManagerState.RUNNING
     instance.config = SimpleNamespace(
         gpu_offload="auto",
+        context_size=2048,
+        threads=4,
         worker_max_parallel_requests=1,
     )
     instance.lifecycle = Mock()
     instance.lifecycle.active_model = "example"
     instance.lifecycle.get_model_state.return_value = "awake"
+    instance.lifecycle.get_parallel_capacity.side_effect = (
+        lambda _name: instance.config.worker_max_parallel_requests
+    )
     instance.lifecycle.backend.is_ready.return_value = True
     instance.model_registry = Mock()
     instance.model_registry.models = {"example": object()}
