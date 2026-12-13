@@ -83,8 +83,8 @@ class ModelRegistry:
                         and not isinstance(multimodal_calibration.get("profile"), dict)
                     ):
                         raise ValueError("active multimodal calibration requires a profile")
-                    if mmproj_value is None:
-                        raise ValueError("multimodal calibration requires a registered projector")
+                    if mmproj_value is None and multimodal_calibration.get("status") != "stale":
+                        raise ValueError("non-stale multimodal calibration requires a registered projector")
                 if inspection is not None and not isinstance(inspection, dict):
                     raise ValueError("invalid model inspection record")
                 if chat_capabilities is not None:
@@ -367,10 +367,22 @@ class ModelRegistry:
         previous_calibration = model.multimodal_calibration
         model.mmproj_path = projector_path
         if previous != projector_path:
-            model.multimodal_calibration = (
-                {"status": "pending", "profile": None, "reason": "projector_association_changed"}
-                if projector_path is not None else None
+            saved_profile = (
+                previous_calibration.get("profile")
+                if isinstance(previous_calibration, dict)
+                else None
             )
+            if isinstance(saved_profile, dict):
+                model.multimodal_calibration = {
+                    **previous_calibration,
+                    "status": "stale",
+                    "reason": "projector_association_changed",
+                }
+            else:
+                model.multimodal_calibration = (
+                    {"status": "pending", "profile": None, "reason": "projector_association_changed"}
+                    if projector_path is not None else None
+                )
         try:
             self._save()
         except Exception:
@@ -390,8 +402,8 @@ class ModelRegistry:
                 raise ValueError("invalid multimodal calibration status")
             if status == "active" and not isinstance(record.get("profile"), dict):
                 raise ValueError("active multimodal calibration requires a profile")
-            if model.mmproj_path is None:
-                raise ValueError("multimodal calibration requires a registered projector")
+            if model.mmproj_path is None and status != "stale":
+                raise ValueError("non-stale multimodal calibration requires a registered projector")
         previous = model.multimodal_calibration
         model.multimodal_calibration = record
         try:
