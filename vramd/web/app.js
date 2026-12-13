@@ -4194,6 +4194,7 @@
       if (!prompt) throw new Error("The edited prompt is missing from the restored conversation.");
       chatHistory = chatHistory.filter((message) => message.messageId !== prompt.messageId);
       pendingBranchTurn = {message: prompt};
+      setComposerEditMode(false);
       restoreMessageAttachments(prompt.content);
       restoreMessageGenerationOptions(prompt.generationOptions);
       byId("chat-input").value = String(editedText || "");
