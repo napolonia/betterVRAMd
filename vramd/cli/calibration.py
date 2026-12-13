@@ -298,18 +298,21 @@ def handle_run(args, manager=None) -> int:
         gpu_layers = evidence.get("gpu_layers")
         if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or gpu_layers < 1:
             raise ValueError("Evidence record has an invalid GPU-layer target.")
+        worker_config = app.lifecycle.get_retained_worker_config(
+            model_name, require_sleeping=True
+        )
         model_record, projector_record = _verified_artifacts(app, model_name)
         verify_calibration_evidence(
             evidence,
-            executable_path=app.config.llama_server,
-            source_path=args.llama_source or app.config.llama_cpp_directory,
+            executable_path=worker_config.llama_server,
+            source_path=args.llama_source or worker_config.llama_cpp_directory,
             build_manifest_path=args.build_manifest,
             model_record=model_record,
             projector_record=projector_record,
-            fit_params_path=app.config.llama_fit_params,
+            fit_params_path=worker_config.llama_fit_params,
             profile_spec_path=args.profile_spec,
             gpu_identity=_physical_gpu_identity(app),
-            runtime=_runtime_inputs(app.config),
+            runtime=_runtime_inputs(worker_config),
             gpu_layers=gpu_layers,
             model_name=model_name,
         )
@@ -347,7 +350,9 @@ def handle_run(args, manager=None) -> int:
                 sampler(event["phase"], request_id, cuda_event=event)
             )
 
-        session = app.begin_calibration_session(candidate, consume_diagnostic)
+        session = app.begin_calibration_session(
+            candidate, consume_diagnostic, model_name=model_name
+        )
         request = None
         completed = None
         run_error = None
