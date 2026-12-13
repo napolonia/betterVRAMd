@@ -278,7 +278,7 @@ def test_calibration_capture_reports_gpu_from_sealed_identity(tmp_path, monkeypa
 
     evidence = {
         "evidence_sha256": "a" * 64,
-        "identity": {"gpu": {"uuid": "GPU-fixture"}},
+        "identity": {"gpu": {"uuid": "GPU-fixture", "pci_bus_id": "0000:01:00.0"}},
         "artifacts": {"llama_server": {"sha256": "b" * 64}},
     }
     target = tmp_path / "evidence.json"
@@ -287,6 +287,18 @@ def test_calibration_capture_reports_gpu_from_sealed_identity(tmp_path, monkeypa
             llama_server="/tmp/llama-server",
             llama_cpp_directory="/tmp/llama.cpp",
             llama_fit_params=None,
+            context_size=4096,
+            worker_max_parallel_requests=1,
+            threads=4,
+            gpu_offload="max",
+            device_index=0,
+            max_vram_mb=4000,
+            minimum_free_vram_mb=256,
+            runtime_overhead_reserve_mb=512,
+            automatic_budget=True,
+            allow_gpu_overcommit=False,
+            gpu_enabled=True,
+            estimate_safety_multiplier=1.0,
         ),
         lifecycle=SimpleNamespace(),
     )
