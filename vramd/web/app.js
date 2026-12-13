@@ -19,6 +19,7 @@
   let chatLibraryPickerAppendInProgress = false;
   let activeConversationId = null;
   let activeConversationTitle = null;
+  let activeConversationHasBackup = false;
   let editingConversationMessage = null;
   let pendingBranchTurn = null;
   let branchCreationInProgress = false;
@@ -3538,6 +3539,7 @@
     renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
+    activeConversationHasBackup = false;
     updateChatHeader();
     updateChatRequestActivity();
     replaceWebNavigationState("chat");
@@ -4662,6 +4664,7 @@
     });
     activeConversationId = result.data.id;
     activeConversationTitle = title;
+    activeConversationHasBackup = false;
     updateChatHeader();
     replaceWebNavigationState("chat");
     await refreshConversationHistory();
@@ -4692,6 +4695,7 @@
       const result = await api("/v1/conversations/" + encodeURIComponent(conversationId));
       if (loadSequence !== conversationLoadSequence) return;
       const conversation = result.data;
+      activeConversationHasBackup = conversation.has_backup === true;
       refreshConversationImageAttachments(conversationId, conversation.messages || []);
       manualImageContextAttachmentIds.clear();
       renderImageContextPicker();
@@ -6498,6 +6502,14 @@
       const isLatest = latestUserMessage?.messageId === editState.userMessage.messageId;
       if (isLatest) {
         await editSavedMessageAndResubmit(editState.userMessage, message, false);
+      } else if (activeConversationHasBackup) {
+        const branch = await window.betterVRAMdConfirmation.confirm(
+          "This conversation already has one recoverable backup. To avoid nested backups, restore it before clearing another continuation. You can still create a separate branch.",
+          {title: "Edit an earlier message", confirmLabel: "Branch conversation"}
+        );
+        if (branch) {
+          await createBranchAndResubmit("edit", editState.userMessage, message, true);
+        }
       } else {
         const choice = await window.betterVRAMdConfirmation.choose(
           "This message has later turns. Branching keeps the original conversation intact. Clearing following messages continues here and keeps one Restore backup marker before the edited message.",
