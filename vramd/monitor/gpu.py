@@ -175,7 +175,7 @@ class GPUMonitor:
             cuda_pci = cuda_event.get("device_pci_bus_id")
             pci_match = (
                 re.fullmatch(
-                    r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\\.([0-7])",
+                    r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\.([0-7])",
                     cuda_pci,
                 )
                 if isinstance(cuda_pci, str) else None
