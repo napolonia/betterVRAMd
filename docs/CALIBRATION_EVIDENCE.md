@@ -96,29 +96,18 @@ The manifest itself is hashed and embedded in the evidence. It is a build-proven
 
 ## Optional profile candidate
 
-A profile-spec JSON file contains the proposed admission envelope:
+A profile-spec JSON file contains a proposed admission envelope. All limits must be positive, and `gpu_layers` must match the capture command. The candidate is evidence context only; capturing or verifying evidence does not itself activate a profile.
 
-```json
-{
-  "profile_id": "candidate-name",
-  "max_images": 1,
-  "max_total_bytes": 524288,
-  "max_pixels_per_image": 1228800,
-  "max_total_pixels": 1228800,
-  "mime_types": ["image/jpeg"],
-  "additional_vram_headroom_mb": 256,
-  "gpu_layers": 20
-}
-```
-
-All limits must be positive. `gpu_layers` must match the command argument. The profile candidate is evidence context only; it is not inserted into `MULTIMODAL_ADMISSION_PROFILES`.
-
-## Integrity and activation boundary
+## Integrity and diagnostic activation boundary
 
 The evidence file includes an `evidence_sha256` checksum over its canonical JSON content. This detects accidental corruption and provides a stable record identifier; it is **not a digital signature** and does not authenticate who created or approved the file.
 
 The verification command re-hashes the current executable, model, projector, fit helper, CMake cache, supplied linked libraries and manifest, then compares source, GPU, driver and runtime inputs. A successful verification means the current inputs match that captured record at verification time.
 
-The runtime multimodal profile resolver remains stat-based for fast request handling. It does not hash large artifacts on every request and does not automatically consume this evidence file. Before any profile can be enabled, the evidence must be explicitly verified, the executable/build must remain controlled and unchanged, and the profile activation must bind to the verified evidence digest. This workflow does not activate profiles.
+Evidence capture/verify/run/activate remains a diagnostic and recovery workflow. `calibration activate` can explicitly verify and store a previously captured profile in a model's registry entry, but normal registration does not require evidence-file import and the WebUI/API do not expose an import action.
 
-The 2026-12-13 16-layer / 6,144-context workload matrix retained at least 512 MiB CUDA free in all 543 observed samples. The profile registry nevertheless remains empty until the candidate also passes a manager-owned retained-worker SLEEP/WAKE lifecycle check and the verified identity can be bound to the effective worker launch settings.
+Normal model setup is handled by the shared manager workflow: registration attempts one bounded managed image probe when the manager is idle and the physical GPU/CUDA/NVML diagnostics are available. The resulting experimental profile and probe summary are stored directly in that model's existing registry entry. If setup cannot run, the model remains pending/failed and Manage offers a Calibrate action. Ordinary image requests reuse the saved profile; they do not capture evidence or recalibrate per request.
+
+The runtime multimodal profile resolver remains stat-based for fast request handling. It checks the saved profile against the current model/projector/server/GPU/driver/runtime identity without hashing large artifacts on every request. An identity mismatch marks only that model stale and preserves its saved profile.
+
+The 2026-12-13 16-layer / 6,144-context P4 workload matrix retained at least 512 MiB CUDA free in all 543 observed samples. That matrix remains historical evidence for its exact identity and was not rerun for automatic setup. The current automatic setup performs a separate single managed probe and marks its profile experimental; it does not claim the P4 matrix's repeatability.
