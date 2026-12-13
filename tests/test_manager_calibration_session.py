@@ -40,7 +40,14 @@ def manager(*, queued=0, running=0, active_model=None, worker_state="sleeping"):
     worker_config = SimpleNamespace(context_size=6144)
     value.lifecycle = SimpleNamespace(
         active_model=active_model,
-        get_retained_worker_config=lambda name, require_sleeping=True: worker_config,
+        get_retained_worker_snapshot=lambda name, **kwargs: {
+            "config": worker_config,
+            "pid": 12345,
+            "gpu_layers": 8,
+            "state": state["value"],
+            "is_running": state["value"] == "sleeping",
+            "is_quarantined": state["value"] == "cleanup_required",
+        },
         validate_calibration_candidate=lambda name, candidate: {
             "profile_id": candidate.profile_id,
             "gpu_layers": 8,
