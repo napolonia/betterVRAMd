@@ -58,7 +58,7 @@ def test_calibration_run_parser_requires_evidence_image_manifest_and_output():
 
     assert args.calibration_command == "run"
     assert args.evidence == Path("/tmp/fixture-evidence.json")
-    assert args.image == Path("/tmp/fixture-image.jpg")
+    assert args.images == [Path("/tmp/fixture-image.jpg")]
     assert args.build_manifest == Path("/tmp/llama-build.json")
     assert args.output == Path("/tmp/fixture-run.json")
     assert args.max_tokens == 32
@@ -212,7 +212,9 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
     assert record["cuda"]["complete"] is True
     assert len(record["cuda"]["events"]) == 4
     assert len(record["nvml"]) == 4
-    assert record["input"]["sha256"] == "b" * 64
+    assert record["inputs"][0]["sha256"] == "b" * 64
+    assert record["workload"]["image_count"] == 1
+    assert record["workload"]["total_pixels"] == 128
     assert record["candidate_profile_id"] == "candidate-fixture"
     assert manager._calibration_session is None
     assert isinstance(manager.candidate, CalibrationCandidate)
