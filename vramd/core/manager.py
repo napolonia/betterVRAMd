@@ -1992,6 +1992,7 @@ class VRAMdManager:
         if model.mmproj_path is None:
             raise ValueError(f"Model '{name}' has no registered multimodal projector.")
         current = dict(model.multimodal_calibration or {})
+        previous_active_model = self.lifecycle.active_model
         if current.get("status") == "calibrating":
             return {"model": name, "status": "pending", "reason": "calibration_already_running"}
 
@@ -2209,6 +2210,8 @@ class VRAMdManager:
                 )
                 if session.worker_pid != after["pid"]:
                     raise RuntimeError("Calibration changed the retained worker process.")
+                if self._calibration_session is None:
+                    self.lifecycle.restore_active_model_selection(previous_active_model)
                 summary = {
                     "method": "single_bounded_setup_probe",
                     "experimental": True,
@@ -2249,6 +2252,12 @@ class VRAMdManager:
         except Exception as error:
             logger.exception("Automatic multimodal calibration failed for %s", name)
             report("calibration_failed", f"Calibration did not complete: {error}")
+            if self._calibration_session is None:
+                try:
+                    if self.lifecycle.get_model_state(name) in {"sleeping", "registered", "unloaded"}:
+                        self.lifecycle.restore_active_model_selection(previous_active_model)
+                except Exception:
+                    logger.debug("Could not restore the previous active model selection.", exc_info=True)
             reason = str(error)
             normalized_reason = reason.casefold()
             retryable = any(token in normalized_reason for token in (
