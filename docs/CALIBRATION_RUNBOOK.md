@@ -16,9 +16,11 @@ Preserve the current resource policy throughout calibration:
 
 ## Current execution blocker
 
-The evidence CLI can capture and verify exact inputs, and `--profile-spec` records a proposed envelope only. It does **not** make that profile admissible. With the production profile registry empty, betterVRAMd correctly rejects image requests before generation.
+The evidence CLI can capture and verify exact inputs, and `--profile-spec` records a proposed envelope only. It does **not** make that profile admissible. With the production profile registry empty, ordinary betterVRAMd image requests correctly remain rejected.
 
-Therefore, the hardware matrix below is a preparation checklist, not an instruction to bypass admission manually. Before running it, provide a separately reviewed calibration-only execution path that:
+A private `calibration run` workflow has now been added. It re-verifies the sealed evidence, constructs the candidate only in memory, reserves an idle manager for one image request, routes CUDA phase events to the request-scoped collector, samples NVML at each phase callback, and tears down the worker before revoking the session. It writes a separate run record and never mutates the production profile registry. The implementation and new tests still require a local full-suite review; no hardware run has been performed or authorized by this code change.
+
+The hardware matrix below remains a preparation checklist, not permission to run it. The calibration-only path must continue to satisfy these constraints:
 
 1. Uses the exact configured `llama-server` executable and the same model/projector, build, GPU, driver, and runtime settings being calibrated.
 2. Allows only the explicitly bounded candidate workload for the duration of the calibration session.
@@ -27,7 +29,7 @@ Therefore, the hardware matrix below is a preparation checklist, not an instruct
 5. Emits timestamped CUDA free-memory samples at MTMD encode and output-bearing decode phases, plus enough identity information to correlate them with NVML samples.
 6. Cannot be enabled through ordinary configuration or exposed as a normal user-facing inference mode.
 
-Until that path exists and is reviewed, do not edit the registry, relax admission, or use a direct unmanaged worker as a substitute for end-to-end manager acceptance.
+Until the new workflow has passed local software validation and you explicitly approve a hardware window, do not edit the registry, relax admission, or use a direct unmanaged worker as a substitute for end-to-end manager acceptance.
 
 ## Source audit: calibration-only path design
 
@@ -87,7 +89,20 @@ Before any workload, inspect the evidence JSON and confirm that the model, proje
 
 ## Stage 3: controlled workload matrix
 
-Only run this stage after the calibration-only execution path in **Current execution blocker** is implemented and explicitly approved.
+Only run this stage after the calibration-only execution path in **Current execution blocker** has passed local software validation and you explicitly approve the hardware window.
+
+Example single-request probe using the evidence file captured in Stage 2:
+
+```bash
+.venv/bin/python -m vramd calibration run \
+  ~/bettervramd-calibration/MODEL_NAME-evidence.json \
+  ~/temp-image/29052010.jpg \
+  --llama-source ~/llama.cpp \
+  --build-manifest ~/llama.cpp/build-cuda/bettervramd-build-manifest.json \
+  --output ~/bettervramd-calibration/MODEL_NAME-run-01.json
+```
+
+If capture used `--profile-spec PATH`, pass the same `--profile-spec PATH` to `run`. The command accepts one image and executes one bounded request. Its output keeps raw CUDA and NVML samples separate, records the image hash/dimensions and request disposition, and marks the run incomplete unless the request, CUDA series and teardown all complete. It does not repeat the workload or derive/activate a production profile.
 
 Hold the complete runtime identity and exact GPU-layer target constant for the entire series. Define a narrow candidate envelope before testing; do not start from the API's maximum upload limits and assume they are calibrated limits.
 
