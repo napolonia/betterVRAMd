@@ -307,3 +307,114 @@ def test_branch_rejects_reused_operation_id_for_different_request_fingerprint(tm
             operation_id="same-payload-operation", replacement_content="Different edit",
             request_fingerprint="b" * 64,
         )
+
+
+
+def test_edit_latest_prompt_replaces_answer_in_same_conversation_without_backup(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Latest edit")
+    user = database.append_message(
+        conversation["id"], "user", "Original prompt",
+        request_id=41,
+        generation_options={"model": "coder", "max_tokens": 128, "temperature": 0.4, "top_p": 0.9},
+    )
+    database.append_assistant_response(
+        conversation["id"], "Original answer", request_id=41
+    )
+
+    edited = database.edit_message_in_conversation(
+        conversation["id"], user["id"], "Corrected prompt"
+    )
+    restored = database.get_conversation(conversation["id"])
+
+    assert edited["id"] == user["id"]
+    assert edited["content"] == "Corrected prompt"
+    assert edited["request_id"] is None
+    assert edited["client_message_id"].startswith("edit-")
+    assert [message["role"] for message in restored["messages"]] == ["user"]
+    assert restored["messages"][0]["content"] == "Corrected prompt"
+    assert restored["has_backup"] is False
+    assert restored["backup_marker_message_id"] is None
+
+
+def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuation(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Earlier edit")
+    first = database.append_message(conversation["id"], "user", "First question")
+    first_answer = database.append_message(
+        conversation["id"], "assistant", "First answer", request_id=51
+    )
+    selected = database.append_message(
+        conversation["id"], "user", "Original second question", request_id=52
+    )
+    old_answer = database.append_message(
+        conversation["id"], "assistant", "Original second answer", request_id=52
+    )
+    later = database.append_message(conversation["id"], "user", "Later question")
+    later_answer = database.append_message(
+        conversation["id"], "assistant", "Later answer", request_id=53
+    )
+
+    edited = database.edit_message_in_conversation(
+        conversation["id"], selected["id"], "Corrected second question",
+        preserve_following_as_backup=True,
+    )
+    active = database.get_conversation(conversation["id"])
+
+    assert [message["content"] for message in active["messages"]] == [
+        "First question", "First answer", "Corrected second question"
+    ]
+    assert active["has_backup"] is True
+    assert active["backup_marker_message_id"] == edited["client_message_id"]
+    assert edited["id"] != selected["id"]
+
+    with database._connection() as connection:
+        backup_rows = connection.execute(
+            "SELECT id, position, is_backup FROM messages WHERE conversation_id = ? ORDER BY position",
+            (conversation["id"],),
+        ).fetchall()
+    archived = [row for row in backup_rows if row["is_backup"]]
+    assert {row["id"] for row in archived} == {
+        selected["id"], old_answer["id"], later["id"], later_answer["id"]
+    }
+    assert all(row["position"] > 5 for row in archived)
+
+    restored = database.restore_conversation_backup(conversation["id"])
+    assert [message["content"] for message in restored["messages"]] == [
+        "First question", "First answer", "Original second question",
+        "Original second answer", "Later question", "Later answer",
+    ]
+    assert [message["id"] for message in restored["messages"]] == [
+        first["id"], first_answer["id"], selected["id"], old_answer["id"],
+        later["id"], later_answer["id"],
+    ]
+    assert restored["has_backup"] is False
+    assert restored["backup_marker_message_id"] is None
+
+
+def test_conversation_allows_only_one_unrestored_backup(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("One backup")
+    first = database.append_message(conversation["id"], "user", "First")
+    database.append_message(conversation["id"], "assistant", "First answer")
+    selected = database.append_message(conversation["id"], "user", "Second")
+    database.append_message(conversation["id"], "assistant", "Second answer")
+    database.edit_message_in_conversation(
+        conversation["id"], selected["id"], "Edited second",
+        preserve_following_as_backup=True,
+    )
+
+    import pytest
+    with pytest.raises(ConversationOperationConflictError, match="already has a recoverable backup"):
+        database.edit_message_in_conversation(
+            conversation["id"], first["id"], "Edited first",
+            preserve_following_as_backup=True,
+        )
+
+
+def test_restore_without_backup_is_rejected(tmp_path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("No backup")
+    import pytest
+    with pytest.raises(Exception, match="No conversation backup"):
+        database.restore_conversation_backup(conversation["id"])
