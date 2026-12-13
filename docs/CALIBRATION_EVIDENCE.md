@@ -35,7 +35,7 @@ Pass the same `--profile-spec` path to verification if one was supplied during c
 - Resolve and SHA-256 hash the exact configured `llama-server`, recording its path, size, `mtime_ns`, and its own `--version` output. The executable is run only for this explicit version query.
 - Hash the registered model and projector and compare those hashes with their persisted registration inspection records. A stale record, including a same-size replacement that preserved `mtime_ns`, fails closed.
 - Record the optional configured fit-parameter helper file identity.
-- Record llama.cpp source root, commit, tracked dirty diff digest, untracked source paths and content digest, and submodule status.
+- Record llama.cpp source root, commit, tracked dirty diff digest, untracked source paths and content digest, and submodule status. The source state and untracked content are sampled again after hashing; capture fails if the tree changes during that window.
 - Hash and validate the supplied build manifest, its CMake cache, optional `compile_commands.json`, and any linked CUDA library files whose paths and SHA-256 values are supplied.
 - Record NVML physical GPU UUID, PCI bus ID, name, VRAM capacity, and exact NVIDIA driver version.
 - Record the effective context, parallelism, threads, GPU policy/device, VRAM limits/reserves, overcommit/budget flags, estimator multiplier, and exact GPU-layer target.
