@@ -175,7 +175,7 @@ def test_calibration_run_executes_one_isolated_request_and_writes_raw_samples(
                 get_retained_worker_snapshot=lambda name, **kwargs: {
                     "config": self.worker_config,
                     "pid": 456,
-                    "gpu_layers": 16,
+                    "gpu_layers": 20,
                 },
                 get_model_state=lambda name: "sleeping",
             )
