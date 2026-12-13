@@ -2716,10 +2716,10 @@
       byId("config-request-timeout").value = config.worker_request_timeout_seconds ?? 300;
     }
     // Settings editors are user-owned form state. Background monitoring polls
-    // configuration too, but must never rebuild these controls while the user
-    // is editing them. The inventory is rendered once and refreshed only by an
-    // explicit save/reset operation or a successful first load.
-    if (!advancedConfigRendered || configFieldInventoryUnavailable) {
+    // configuration too, but must never rebuild these controls after their first
+    // successful render. A transient schema fetch failure must not replace a
+    // focused editor with an unavailable-state message or discard its caret/value.
+    if (!advancedConfigRendered) {
       renderAdvancedConfig(config, configSchema || []);
       advancedConfigRendered = !configFieldInventoryUnavailable;
     }
