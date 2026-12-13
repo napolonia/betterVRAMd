@@ -93,6 +93,31 @@ test("consumeSSE reports scheduler admission before generation starts", async ()
   assert.deepEqual(tokens, ["answer"]);
 });
 
+test("consumeSSE forwards request lifecycle progress events", async () => {
+  const response = responseFromChunks([
+    'data: {"object":"bettervramd.request","type":"submitted","request_id":"92"}\n\n',
+    'data: {"object":"bettervramd.request","type":"started","request_id":"92"}\n\n',
+    'data: {"object":"bettervramd.request","type":"progress","request_id":"92","stage":"waking_model","message":"Waking retained worker."}\n\n',
+    'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+  const events = [];
+  await consumeSSE(
+    response,
+    () => {},
+    (name, value) => events.push([name, value]),
+  );
+  assert.deepEqual(events, [
+    ["request_started", "92"],
+    ["progress", {
+      stage: "waking_model",
+      message: "Waking retained worker.",
+    }],
+    ["content", "answer"],
+  ]);
+});
+
+
 test("consumeSSE preserves validated elapsed completion time", async () => {
   const response = new Response([
     'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n',
