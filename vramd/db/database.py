@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 8
+    SCHEMA_VERSION = 9
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -200,6 +200,35 @@ class ConversationDatabase:
                 if version < 8:
                     connection.execute(
                         "ALTER TABLE messages ADD COLUMN is_backup INTEGER NOT NULL DEFAULT 0 CHECK(is_backup IN (0, 1))"
+                    )
+                if version < 9:
+                    connection.execute(
+                        """
+                        CREATE TABLE conversation_fork_operations_v9 (
+                            operation_id TEXT PRIMARY KEY,
+                            source_conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                            source_message_id TEXT NOT NULL,
+                            branch_conversation_id TEXT NOT NULL UNIQUE REFERENCES conversations(id) ON DELETE CASCADE,
+                            operation TEXT NOT NULL CHECK(operation IN ('edit', 'assistant', 'regenerate')),
+                            created_at REAL NOT NULL,
+                            request_fingerprint TEXT
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        INSERT INTO conversation_fork_operations_v9(
+                            operation_id, source_conversation_id, source_message_id,
+                            branch_conversation_id, operation, created_at, request_fingerprint
+                        )
+                        SELECT operation_id, source_conversation_id, source_message_id,
+                               branch_conversation_id, operation, created_at, request_fingerprint
+                        FROM conversation_fork_operations
+                        """
+                    )
+                    connection.execute("DROP TABLE conversation_fork_operations")
+                    connection.execute(
+                        "ALTER TABLE conversation_fork_operations_v9 RENAME TO conversation_fork_operations"
                     )
                     connection.execute(
                         """
