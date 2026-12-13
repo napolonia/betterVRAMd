@@ -171,8 +171,10 @@ def test_calibration_sample_correlates_nvml_memory_with_cuda_phase(monkeypatch):
         "mtmd_encode",
         42,
         cuda_event={
+            "phase": "mtmd_encode",
             "pid": 1234,
             "monotonic_ns": 90,
+            "device_pci_bus_id": "0000:01:00.0",
             "cuda_free_bytes": 1500 * MIB,
             "cuda_total_bytes": 4096 * MIB,
         },
