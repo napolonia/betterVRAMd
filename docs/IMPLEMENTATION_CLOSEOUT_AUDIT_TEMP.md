@@ -64,6 +64,15 @@
 - [~] Deliberately slowed/observable queue scenario was left as optional because transitions were often under one second. Re-run only if a concrete ambiguity/regression warrants it.
 - **Audit result:** Accepted in normal browser workflow; intermediate-state inspection is a caveat, not a known defect.
 
+### A11. Queue/wake navigation, request ownership, and attachment revision
+
+- [x] Submission is not rejected solely because model load/WAKE is in progress; model/options are captured before scheduler admission.
+- [x] Once conversation/request identity exists, an awaiting-admission request can detach from the shared composer so the user can navigate or start New Chat.
+- [x] Composer release and draft cleanup are scoped to the owning conversation and submitted revision; a newer draft or attachment is not cleared by a delayed admission callback.
+- [x] Attachment add/remove operations advance composer ownership revision.
+- [x] Focused helper/SSE/WebUI regression coverage and user browser acceptance are recorded in the retired checklist.
+- **Audit result:** Historical implementation and browser acceptance are recorded as complete. Preserve the brief initial-preparation navigation guard; it is intentional.
+
 ### A6. Current/Recent sidebar, pinning, favicon
 
 - [x] Current contains pinned conversations; Recent contains unpinned conversations.
@@ -131,6 +140,13 @@
 - [ ] Verify throughput/memory/cancellation/stability under the real target worker only if a safe, explicitly authorized runtime window is available.
 - **Boundary:** Do not repeat the prior attempt to sleep both retained models; it crashed the PC and is inconclusive. The observed two-model-loaded limitation was identified by the user as host/computer-side, not an application defect. Do not track it as an app bug.
 
+### B4. Active-model selection after unload
+
+- [x] Shared model-selection helper prefers an awake worker, then active retained worker, then another retained worker, then registered default.
+- [x] Node regression coverage exercises the fallback order.
+- [ ] Browser acceptance of New Chat selecting the remaining resident model after another model is unloaded is not separately located in the historical acceptance record.
+- **Audit result:** Source and automated regression fix are recorded; keep only browser confirmation pending if that scenario is important to close.
+
 ### B3. Active-model queue draining / lifecycle invariants
 
 - [x] The intended `drain_active` behavior is documented and implemented.
@@ -189,7 +205,7 @@
 
 ### C7. Latest regression-count consistency
 
-- [ ] Reconcile the current documentation baseline of 1,184 Python / 107 Node with the latest user-reported full Python result of 1,156 passed (2026-12-13) and the separate passing context-trimming Node results. Confirm exact command, commit, and whether the 1,184 count is later or stale before changing the permanent baseline.
+- [ ] Reconcile the current documentation baseline of 1,184 Python / 107 Node with the latest user-reported full Python result of 1,156 passed in 132.92s (2026-12-13); the separate context-trimming Node tests also passed, but the latest full Node count is not confirmed by the current conversation evidence. Confirm exact command, commit, and whether the 1,184/107 documentation baseline is stale before changing the permanent baseline.
 - **Status:** Documentation/result-count discrepancy identified. Do not silently choose one count.
 
 ## D. Permanent-document consistency checks
@@ -211,5 +227,7 @@
 | 2026-12-13 | P1 metadata cache | Inspected manager startup logging and lifecycle cache events. INFO distinguishes cache hit, reinspection, and hash-verified reuse; DEBUG records per-file actions. Later Development Status says live model-file mutation is not required because deterministic temporary-file coverage exists. | Source/software evidence found; Roadmap wording is stale. |
 | 2026-12-13 | App-style confirmations | Inspected all current WebUI script references, reusable helper, markup, CSS, and `tests/test_confirmation_dialog.js`. Twelve confirmation call sites use the helper; no native confirmation calls remain in the page scripts. | Implemented and automated-tested; browser acceptance not found. |
 | 2026-12-13 | Scheduling policy | Inspected scheduler and manager code plus deterministic scheduler/manager lifecycle tests for drain-active, fair rotation, and sibling-safe cleanup. | Source/test audit passed; live over-capacity browser acceptance remains open. |
+| 2026-12-13 | Queue/wake ownership | Recovered the historical queue/wake navigation and request-ownership fixes, including attachment revision protection and browser acceptance. | Historical implementation/acceptance recorded complete. |
+| 2026-12-13 | Active-model selection | Confirmed shared fallback helper and Node regression coverage in the current branch. | Source/test complete; separate browser check not located. |
 
 **Do not delete this file until every active audit row is resolved and all durable deferred decisions and remaining tasks are reconciled into the permanent documentation.**
