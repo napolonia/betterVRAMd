@@ -2,6 +2,8 @@
 
 This is the durable result record for the 16-GPU-layer, 6,144-context JPEG/PNG calibration matrix on the GTX 1050 / WSL environment. It records the measured candidate envelope only. It does **not** close P4 or authorize a production admission profile.
 
+**Historical snapshot:** statements below that the profile registry was empty describe the state at the time of this P4 run. The later automatic per-model setup workflow creates separate experimental profiles from a bounded managed probe; it does not activate this P4 candidate or rerun the 15-case matrix.
+
 ## Session and immutable artifacts
 
 - Session: `/home/hramos/bettervramd-calibration/session-20261213-132932`
