@@ -89,6 +89,44 @@ def test_request_submission_hook_runs_before_request_is_returned(manager):
     assert request.status == RequestStatus.QUEUED
 
 
+def test_request_progress_callback_is_registered_before_submission_hook(manager):
+    progress_events = []
+    observed = []
+
+    def report_progress(stage, message):
+        progress_events.append((stage, message))
+
+    request = manager.submit_request(
+        "demo",
+        prompt="queued work",
+        on_progress=report_progress,
+        on_submitted=lambda submitted: observed.append(
+            manager._request_progress_callbacks.get(submitted.request_id)
+        ),
+    )
+
+    assert observed == [report_progress]
+    assert manager._request_progress_callbacks[request.request_id] is report_progress
+
+
+def test_request_progress_callback_is_removed_when_submission_hook_fails(manager):
+    def report_progress(_stage, _message):
+        pass
+
+    def fail_persistence(_request):
+        raise OSError("database unavailable")
+
+    with pytest.raises(OSError, match="database unavailable"):
+        manager.submit_request(
+            "demo",
+            prompt="queued work",
+            on_progress=report_progress,
+            on_submitted=fail_persistence,
+        )
+
+    assert manager._request_progress_callbacks == {}
+
+
 def test_request_submission_cancels_queued_request_when_persistence_hook_fails(manager):
     def fail_persistence(_request):
         raise OSError("database unavailable")
