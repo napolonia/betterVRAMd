@@ -415,31 +415,6 @@ class VRAMdManager:
                             "Startup: inspecting registered model metadata (%d/%d): %s",
                             index, len(registered), name,
                         )
-                calibration = model.multimodal_calibration or {}
-                if calibration.get("status") == "calibrating":
-                    previous_status = calibration.get("previous_status", "pending")
-                    calibration = {
-                        **calibration,
-                        "status": previous_status if previous_status in {"active", "stale"} and isinstance(calibration.get("profile"), dict) else "pending",
-                        "reason": "previous_calibration_interrupted_by_shutdown",
-                    }
-                    calibration.pop("previous_status", None)
-                    self.model_registry.set_multimodal_calibration(name, calibration)
-                if calibration.get("status") in {"active", "stale"}:
-                    profile = self.lifecycle.resolve_multimodal_admission_profile(name)
-                    current_calibration = self.model_registry.get(name).multimodal_calibration or {}
-                    logger.info(
-                        "Startup: multimodal calibration %s for %s.",
-                        "restored and identity-verified" if profile is not None
-                        else current_calibration.get("status", "unavailable"),
-                        name,
-                    )
-                elif model.mmproj_path is not None:
-                    logger.info(
-                        "Startup: multimodal calibration %s for %s.",
-                        calibration.get("status", "pending"),
-                        name,
-                    )
                 self._startup_model_compatibility[name] = {
                     "mmproj_compatibility": inspected.get(
                         "mmproj_compatibility",
@@ -2444,6 +2419,7 @@ class VRAMdManager:
                 if info["mmproj_path"] is not None
                 else None
             )
+            info.pop("multimodal_calibration", None)
             return info
 
     def inspect_model(self, name: str, *, force: bool = False) -> dict:
