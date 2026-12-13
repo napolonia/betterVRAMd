@@ -2871,8 +2871,12 @@ class BetterVRAMdAPI:
                             database.replace_message_text(target["content"], replacement_text)
                             if operation == "edit" else target["content"]
                         )
+                        target_index = next(
+                            index for index, message in enumerate(source["messages"])
+                            if message["id"] == source_message_id
+                        )
                         prefix = database._eligible_branch_prefix(
-                            source["messages"], target["position"]
+                            source["messages"], target_index
                         )
                         branch_messages = [
                             *prefix,
