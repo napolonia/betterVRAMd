@@ -48,3 +48,10 @@ The next run will produce a new session directory and must receive a fresh expli
 - Production profile registry: remains empty.
 - Image-bearing admission: remains fail-closed.
 - 512 MiB reserve and user configuration: unchanged.
+
+
+## Runner envelope follow-up
+
+A code review of the narrowed mixed-format matrix found that its aggregate byte ceiling must count duplicate inputs in the actual four-image request, not just the unique fixture files. The runner now computes the maximum payload across the four-JPEG case and the mixed case (two JPEGs, one PNG, one high-byte JPEG), and records that value as `max_total_bytes`. The unique fixture total is retained separately as `fixture_bytes`.
+
+Follow-up runner commit: `21db3dcd74c624a26f28a4046216935e7da086ec`. This is a preflight-envelope correction; no new calibration run or hardware inference has occurred.
