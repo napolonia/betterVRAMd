@@ -3,6 +3,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from vramd.core.budget import ResourceBudget
+from vramd.core.calibration import CalibrationCandidate
 from vramd.core.lifecycle import LifecycleController
 import vramd.core.lifecycle as lifecycle_module
 
@@ -143,6 +144,10 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
     )
 
     assert controller.resolve_multimodal_admission_profile("fixture-model") == profile
+    candidate = CalibrationCandidate.from_profile(profile)
+    assert controller.validate_calibration_candidate(
+        "fixture-model", candidate
+    ) == candidate.to_profile()
 
     profile_without_pixel_ceiling = dict(profile)
     profile_without_pixel_ceiling.pop("max_total_pixels")
@@ -177,6 +182,12 @@ def test_multimodal_profile_requires_exact_model_projector_and_server_identity(
         "driver_version": "different-driver",
     }
     assert controller.resolve_multimodal_admission_profile("fixture-model") is None
+    try:
+        controller.validate_calibration_candidate("fixture-model", candidate)
+    except RuntimeError as exc:
+        assert "identity" in str(exc)
+    else:
+        raise AssertionError("Expected calibration candidate identity mismatch")
     controller.gpu_identity_provider = lambda: identity["gpu"]
 
     server_path.write_bytes(b"server binary changed")
